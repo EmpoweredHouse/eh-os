@@ -2,12 +2,21 @@ defmodule Ehos.Licensing.Store do
   @moduledoc """
   What the installation keeps of its licenses in its database (D-212): its key pair, the licenses
   it holds, what its answers revoked, and the version every write raises in the same transaction,
-  which a node reads to learn cheaply whether anything changed.
+  which a node reads to learn cheaply whether anything changed; and its calls to the license
+  server: the registration it started and its report.
   """
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ehos.Licensing.{InstallationKey, License, Revocation, StoredLicense}
+  alias Ehos.Licensing.{
+    InstallationKey,
+    License,
+    PendingRegistration,
+    ReportState,
+    Revocation,
+    StoredLicense
+  }
+
   alias Ehos.Repo
 
   @typedoc "The installation's identity: its identifier and its private key."
@@ -73,11 +82,12 @@ defmodule Ehos.Licensing.Store do
   end
 
   @doc """
-  Keeps `license`, installed by the principal `installed_by`, drops the stored licenses whose
+  Keeps `license`, installed by the principal `installed_by` (`nil` for one a report's answer
+  brought), drops the stored licenses whose
   `jti`s are in `dropped`, and raises the version. Run in the transaction of the decision, after
   `lock/0`. A license stored already under the same `jti` takes the new token.
   """
-  @spec put(License.t(), [String.t()], Ecto.UUID.t()) :: :ok
+  @spec put(License.t(), [String.t()], Ecto.UUID.t() | nil) :: :ok
   def put(%License{} = license, dropped, installed_by) do
     {_count, _rows} =
       Repo.insert_all(
@@ -103,6 +113,16 @@ defmodule Ehos.Licensing.Store do
     # key only a newer release knows, stays for the node that can.
     {_count, _rows} = Repo.delete_all(from l in StoredLicense, where: l.jti in ^dropped)
     _ = if license.edition == :ee, do: ee_ended(license.exp)
+    raised()
+  end
+
+  @doc """
+  Drops the stored licenses whose `jti`s are `dropped`, and raises the version. Run in the
+  transaction of the decision, after `lock/0`.
+  """
+  @spec drop([String.t()]) :: :ok
+  def drop(dropped) do
+    {_count, _rows} = Repo.delete_all(from l in StoredLicense, where: l.jti in ^dropped)
     raised()
   end
 
@@ -146,6 +166,66 @@ defmodule Ehos.Licensing.Store do
 
   defp raised do
     {1, _rows} = Repo.update_all("licensing_version", inc: [version: 1])
+    :ok
+  end
+
+  @doc "The registration an administrator started last, or `nil`."
+  @spec registration() :: PendingRegistration.t() | nil
+  def registration, do: Repo.get(PendingRegistration, true)
+
+  @doc """
+  Keeps a new registration, pending, in place of the one before: `fields` are its codes, its
+  address, its interval, when it ends and when it starts, and who started it.
+  """
+  @spec start_registration(map()) :: PendingRegistration.t()
+  def start_registration(fields) do
+    row = Map.merge(fields, %{id: true, state: :pending})
+
+    Repo.insert!(struct(PendingRegistration, row),
+      on_conflict: :replace_all,
+      conflict_target: [:id]
+    )
+  end
+
+  @doc """
+  Changes the pending registration whose code is `device_code`: `changes` set its interval and
+  next poll, or how it ended. A registration replaced meanwhile is left as it is.
+  """
+  @spec registration_changed(String.t(), keyword()) :: :ok
+  def registration_changed(device_code, changes) do
+    {_count, _rows} =
+      Repo.update_all(
+        from(r in PendingRegistration,
+          where: r.device_code == ^device_code and r.state == :pending
+        ),
+        set: changes
+      )
+
+    :ok
+  end
+
+  @doc """
+  Takes, until the transaction ends, the report's own lock: one node at a time decides whether a
+  report or a poll is due. Never D-47's lock, which every grant takes.
+  """
+  @spec lock_calls() :: :ok
+  def lock_calls do
+    %{rows: [[_void]]} =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        "ehos.licensing.calls"
+      ])
+
+    :ok
+  end
+
+  @doc "The report's row: whether it is full, when the next is due, and the last one sent."
+  @spec report() :: ReportState.t()
+  def report, do: Repo.get!(ReportState, true)
+
+  @doc "Sets the report's `changes`: its next time, its count of failures, or the last one sent."
+  @spec report_changed(keyword()) :: :ok
+  def report_changed(changes) do
+    {1, _rows} = Repo.update_all(ReportState, set: changes)
     :ok
   end
 end

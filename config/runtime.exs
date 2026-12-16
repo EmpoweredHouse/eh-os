@@ -166,6 +166,10 @@ Ehos.ProcessEnvironment.read!(fn ->
          Ehos.DeploymentIdentities.GitHubApp,
          Ehos.DeploymentIdentities.GitHubApp.from_env!(env)
 
+  # D-212: the license server the installation registers with and reports to; none turns the call
+  # off.
+  config :ehos, Ehos.Licensing.Server, Ehos.Licensing.Server.from_env!(env)
+
   # #464: the log store the chart runs, when the installation keeps logs. The password is read at
   # each reading, so a new one needs no restart.
   config :ehos, Ehos.Telemetry, Ehos.Telemetry.from_env!(env)

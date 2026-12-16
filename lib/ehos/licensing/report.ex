@@ -1,0 +1,172 @@
+defmodule Ehos.Licensing.Report do
+  @moduledoc """
+  The installation's report to the license server, and what its answer brings (D-212,
+  `docs/licensing-protocol.md`).
+
+  - It is sent every `report` days of the license in force, the first at a time chosen at random
+    within that period, by one node: `run/3` takes the calls' own lock, claims the report by
+    moving its next time ahead and commits, then calls, then records the body sent and how it
+    ended. Another node that runs meanwhile finds it not due.
+  - A failed report is tried again after a delay that grows with each failure, up to a day, with
+    jitter. Whatever it ends in, the licenses the installation holds stay in force.
+  - An installation sends none while it holds no license, or while the license in force says
+    `none`; nor while an upgrade rolls out past this release, whose newer pods report.
+  - The full report says how many applications, utility services and environments there are, and
+    which of the license's features are in use. With the report off, it says only the license and
+    EHOS's version.
+  """
+
+  alias Ehos.Applications
+  alias Ehos.Audit
+  alias Ehos.Environments
+  alias Ehos.Licensing.{Answer, Client, License, Messages, Node, Queue, Release, Store}
+  alias Ehos.Repo
+
+  @day 86_400
+  @first_retry 300
+
+  @typedoc """
+  What a run did: sent the report, and how it ended (`:ok`, or a `t:Ehos.Licensing.Client.error/0`);
+  or sent none, and why.
+  """
+  @type run ::
+          {:sent, :ok | Client.error()}
+          | :not_due
+          | :unregistered
+          | :no_report
+          | :upgrade
+
+  @doc """
+  Sends the report to `server` at `now` when it is due, or at once with `force: true`, as
+  "Check now" asks. Other `opts` go to `Ehos.Licensing.Client`.
+  """
+  @spec run(String.t(), integer(), keyword()) :: run()
+  def run(server, now, opts \\ []) do
+    {force, opts} = Keyword.pop(opts, :force, false)
+    {:ok, claimed} = Repo.transact(fn -> {:ok, claimed(force, now)} end)
+    sent(claimed, server, now, opts)
+  end
+
+  @doc """
+  Whether the installation reports, and the license in force that says how often: `{:ok, license}`,
+  or why it sends none.
+  """
+  @spec reporting(integer()) :: {:ok, License.t()} | {:error, :unregistered | :no_report}
+  def reporting(now) do
+    keys = Release.current().keys()
+    context = Node.context(keys, Store.identity().kid, Store.revocations(), now)
+
+    case Queue.in_force(Node.held(context), now) do
+      nil -> {:error, :unregistered}
+      %License{report: :none} -> {:error, :no_report}
+      license -> {:ok, license}
+    end
+  end
+
+  defp claimed(force, now) do
+    :ok = Store.lock_calls()
+    state = Store.report()
+
+    cond do
+      Audit.upgrade_in_progress?() -> :upgrade
+      not force and is_integer(state.next_at) and state.next_at > now -> :not_due
+      true -> due(force, state, now)
+    end
+  end
+
+  defp due(force, state, now) do
+    case reporting(now) do
+      {:ok, license} -> scheduled(force, state, license, now)
+      {:error, reason} -> reason
+    end
+  end
+
+  # D-212: the first report at a time chosen at random within the license's period.
+  defp scheduled(false = _force, %{next_at: nil}, license, now) do
+    :ok = Store.report_changed(next_at: now + :rand.uniform(license.report * @day))
+    :not_due
+  end
+
+  defp scheduled(_force, state, license, now) do
+    # Claimed: another node finds the next report ahead, even if this one never records.
+    :ok = Store.report_changed(next_at: now + retry_delay(state.failures))
+    {:claimed, license, state}
+  end
+
+  # 5 minutes, doubled for each failure in a row, at most a day, and up to a quarter more.
+  defp retry_delay(failures) do
+    delay = min(@first_retry * Integer.pow(2, min(failures, 10)), @day)
+    delay + :rand.uniform(div(delay, 4))
+  end
+
+  defp sent({:claimed, license, state}, server, now, opts) do
+    body = body(license, state.full, server, now)
+
+    case Client.current().report(server, body, opts) do
+      # The server saw this `jti` before: a new report, with a new one, once.
+      {:error, {:refused, "replayed_report"}} ->
+        body = body(license, state.full, server, now)
+        recorded(Client.current().report(server, body, opts), body, state, now)
+
+      result ->
+        recorded(result, body, state, now)
+    end
+  end
+
+  defp sent(skipped, _server, _now, _opts), do: skipped
+
+  defp body(license, full, server, now) do
+    Messages.report(Store.identity(), server, now, claims(license, full))
+  end
+
+  defp claims(license, false = _full),
+    do: %{license: license.jti, version: Ehos.Version.version()}
+
+  defp claims(license, true = _full) do
+    kinds = Applications.count_by_kind()
+
+    license
+    |> claims(false)
+    |> Map.merge(%{
+      applications: kinds.application,
+      utility_services: kinds.service,
+      environments: Environments.count(),
+      # No Enterprise feature exists yet; each feature's record says how its use is counted.
+      features_in_use: []
+    })
+  end
+
+  defp recorded({:ok, answer}, body, _state, now) do
+    _summary = Answer.keep(answer, now)
+
+    next_at =
+      case reporting(now) do
+        {:ok, license} -> now + license.report * @day
+        {:error, _none} -> nil
+      end
+
+    :ok =
+      Store.report_changed(body: body, sent_at: now, result: "ok", failures: 0, next_at: next_at)
+
+    {:sent, :ok}
+  end
+
+  defp recorded({:error, reason}, body, state, now) do
+    :ok =
+      Store.report_changed(
+        body: body,
+        sent_at: now,
+        result: result(reason),
+        failures: state.failures + 1
+      )
+
+    {:sent, reason}
+  end
+
+  @doc "How a report ended, as the report's row keeps it and EHOS's API says it."
+  @spec result(:ok | Client.error()) :: String.t()
+  def result(:ok), do: "ok"
+  def result({:refused, code}), do: code
+  def result({:status, status}), do: "status_#{status}"
+  def result(reason) when is_atom(reason), do: Atom.to_string(reason)
+end

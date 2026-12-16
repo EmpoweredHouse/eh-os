@@ -1,0 +1,238 @@
+defmodule Ehos.Licensing.ReportTest do
+  # D-212 (#2607): the report against a server that answers from the protocol's examples: its body,
+  # what its answer brings, the refusals it records, the bounds of the call, and one report from
+  # two processes that stand for two governance nodes.
+  #
+  # Not async: two processes report at once, through the test's shared sandbox and global mocks.
+  use Ehos.DataCase, async: false, group: :licensing
+
+  import Hammox
+
+  alias Ehos.Licensing.{Answer, ClientImpl, ClientMock, ReleaseMock, Report, Store}
+  alias Ehos.LicensingFakeServer, as: FakeServer
+  alias Ehos.LicensingProtocolExamples, as: Examples
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-212"
+  # The refused statement and license are logged.
+  @moduletag :capture_log
+
+  @server Examples.server()
+  @day 86_400
+  @ce_jti "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11"
+  @ee_jti "b3e2a8d4-61f7-4f0a-8a8e-5c2d9e4f1b22"
+
+  setup :verify_on_exit!
+
+  setup do
+    Hammox.set_mox_global()
+    :ok = FakeServer.install_identity!()
+    stub(ReleaseMock, :keys, &FakeServer.keys/0)
+    stub(ReleaseMock, :features, fn -> [] end)
+    stub_with(ClientMock, ClientImpl)
+
+    # The installation registered: it holds the CE license of the registration's last poll.
+    registered = FakeServer.example("06-token-success")
+    hold([registered["response"]["body"]["access_token"]], registered["time"])
+    :ok
+  end
+
+  test "the full report says what the protocol lists, and an answer with nothing new changes nothing" do
+    example = FakeServer.example("07-report-nothing-new")
+    server = FakeServer.start(["07-report-nothing-new"])
+    now = example["time"]
+    version = Store.version()
+
+    assert Report.run(@server, now, force: true, plug: FakeServer.plug(server)) == {:sent, :ok}
+
+    [{"/api/v1/reports", body}] = FakeServer.requests(server)
+    claims = claims(body)
+    assert claims["license"] == @ce_jti
+    assert claims["version"] == Ehos.Version.version()
+    assert %{"applications" => _, "utility_services" => _, "environments" => _} = claims
+    assert claims["features_in_use"] == []
+
+    # The body kept is the one sent, byte for byte; the next report is due in 7 days.
+    report = Store.report()
+    assert {report.body, report.sent_at, report.result, report.failures} == {body, now, "ok", 0}
+    assert report.next_at == now + 7 * @day
+    assert Store.version() == version
+  end
+
+  test "with the report off, the body has only the license and EHOS's version" do
+    :ok = Store.report_changed(full: false)
+    server = FakeServer.start(["08-report-minimal"])
+    now = FakeServer.example("08-report-minimal")["time"]
+
+    assert Report.run(@server, now, force: true, plug: FakeServer.plug(server)) == {:sent, :ok}
+
+    [{"/api/v1/reports", body}] = FakeServer.requests(server)
+    assert claims(body) |> Map.keys() |> Enum.sort() == ~w(aud iat iss jti license version)
+  end
+
+  test "an answer with a new EE license puts it in force" do
+    now = report("09-report-new-license")
+
+    assert {:ok, %{jti: @ee_jti, edition: :ee}} = Report.reporting(now)
+    assert jtis() == Enum.sort([@ce_jti, @ee_jti])
+  end
+
+  test "an answer that revokes the EE license drops it and keeps its jti until its end" do
+    _now = report("09-report-new-license")
+    now = report("10-report-revoked-license")
+
+    assert {:ok, %{jti: @ce_jti}} = Report.reporting(now)
+    assert jtis() == [@ce_jti]
+    assert MapSet.member?(Store.revocations().jtis, @ee_jti)
+  end
+
+  test "an answer that revokes the CE key keeps the CE license signed again by its standby" do
+    _now = report("09-report-new-license")
+    now = report("11-report-revoked-key")
+
+    assert MapSet.member?(Store.revocations().kids, Examples.kid("ce"))
+    assert jtis() == Enum.sort([@ce_jti, @ee_jti])
+
+    [ce] = Enum.filter(Store.licenses(), &(&1.jti == @ce_jti))
+
+    assert ce.token |> JOSE.JWS.peek_protected() |> Jason.decode!() |> Map.fetch!("kid") ==
+             Examples.kid("ce_standby")
+
+    assert {:ok, %{jti: @ee_jti}} = Report.reporting(now)
+  end
+
+  test "an EE license signed by the CE key is refused, and the CE license stays in force" do
+    now = report("16-report-wrong-edition-key")
+
+    assert jtis() == [@ce_jti]
+    assert {:ok, %{jti: @ce_jti, edition: :ce}} = Report.reporting(now)
+  end
+
+  test "a statement from the standby key of the other edition revokes nothing" do
+    now = report("17-report-wrong-edition-revocation")
+
+    assert Store.revocations().kids == MapSet.new()
+    assert {:ok, %{jti: @ee_jti}} = Report.reporting(now)
+  end
+
+  test "a refused report is recorded, tried again later, and leaves the license in force" do
+    for {name, code} <- [
+          {"12-report-refused-audience", "invalid_audience"},
+          {"14-report-refused-stale", "stale_report"},
+          {"15-report-refused-signature", "invalid_signature"}
+        ] do
+      :ok = Store.report_changed(failures: 0)
+      server = FakeServer.start([name])
+      now = FakeServer.example(name)["time"]
+
+      assert Report.run(@server, now, force: true, plug: FakeServer.plug(server)) ==
+               {:sent, {:refused, code}}
+
+      [{"/api/v1/reports", body}] = FakeServer.requests(server)
+      report = Store.report()
+      assert {report.body, report.result, report.failures} == {body, code, 1}
+      # Tried again after 5 minutes, and up to a quarter more.
+      assert report.next_at in (now + 300)..(now + 375)
+      assert {:ok, %{jti: @ce_jti}} = Report.reporting(now)
+    end
+  end
+
+  test "a report the server saw before is sent again once, with a new jti" do
+    server = FakeServer.start(["13-report-refused-replay", "07-report-nothing-new"])
+    now = FakeServer.example("07-report-nothing-new")["time"]
+
+    assert Report.run(@server, now, force: true, plug: FakeServer.plug(server)) == {:sent, :ok}
+
+    [{_path, first}, {_path2, second}] = FakeServer.requests(server)
+    assert claims(first)["jti"] != claims(second)["jti"]
+    assert Store.report().body == second
+  end
+
+  test "a refused connection leaves the license in force and fails at once" do
+    {:ok, socket} = :gen_tcp.listen(0, [:binary, active: false])
+    {:ok, port} = :inet.port(socket)
+    :ok = :gen_tcp.close(socket)
+    now = FakeServer.example("07-report-nothing-new")["time"]
+
+    assert Report.run("https://127.0.0.1:#{port}", now, force: true, proxy: nil) ==
+             {:sent, :unreachable}
+
+    assert Store.report().result == "unreachable"
+    assert {:ok, %{jti: @ce_jti}} = Report.reporting(now)
+  end
+
+  @tag timeout: 30_000
+  test "a server that never answers leaves the license in force and fails within 10 seconds" do
+    {:ok, socket} = :gen_tcp.listen(0, [:binary, active: false])
+    {:ok, port} = :inet.port(socket)
+    _acceptor = spawn_link(fn -> hold_open(socket) end)
+    now = FakeServer.example("07-report-nothing-new")["time"]
+
+    {elapsed_us, result} =
+      :timer.tc(fn ->
+        Report.run("https://127.0.0.1:#{port}", now, force: true, proxy: nil)
+      end)
+
+    assert result == {:sent, :timeout}
+    assert elapsed_us < 11_000_000
+    assert {:ok, %{jti: @ce_jti}} = Report.reporting(now)
+  end
+
+  test "two processes standing for two nodes send one report" do
+    server = FakeServer.start(["07-report-nothing-new", "07-report-nothing-new"])
+    now = FakeServer.example("07-report-nothing-new")["time"]
+    :ok = Store.report_changed(next_at: now)
+
+    results =
+      1..2
+      |> Enum.map(fn _node ->
+        Task.async(fn -> Report.run(@server, now, plug: FakeServer.plug(server)) end)
+      end)
+      |> Task.await_many()
+
+    assert Enum.sort(results) == Enum.sort([{:sent, :ok}, :not_due])
+    assert length(FakeServer.requests(server)) == 1
+  end
+
+  test "the first report is scheduled at random within the license's period, and none is sent before" do
+    now = FakeServer.example("07-report-nothing-new")["time"]
+
+    assert Report.run(@server, now) == :not_due
+    next_at = Store.report().next_at
+    assert next_at in (now + 1)..(now + 7 * @day)
+    assert Report.run(@server, next_at - 1) == :not_due
+  end
+
+  test "an unregistered installation sends no report" do
+    :ok = Store.drop([@ce_jti])
+    now = FakeServer.example("07-report-nothing-new")["time"]
+
+    assert Report.run(@server, now, force: true) == :unregistered
+    assert Store.report().body == nil
+  end
+
+  # Sends the report of the example `name`, at its time, and answers that time.
+  defp report(name) do
+    server = FakeServer.start([name])
+    now = FakeServer.example(name)["time"]
+    assert Report.run(@server, now, force: true, plug: FakeServer.plug(server)) == {:sent, :ok}
+    now
+  end
+
+  defp hold(tokens, now) do
+    {:ok, _summary} =
+      Repo.transact(fn ->
+        :ok = Store.lock()
+        {:ok, Answer.licenses(tokens, nil, now)}
+      end)
+  end
+
+  defp jtis, do: Store.licenses() |> Enum.map(& &1.jti) |> Enum.sort()
+
+  defp claims(token), do: token |> JOSE.JWS.peek_payload() |> Jason.decode!()
+
+  defp hold_open(socket) do
+    {:ok, _connection} = :gen_tcp.accept(socket)
+    Process.sleep(:infinity)
+  end
+end

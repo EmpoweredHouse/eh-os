@@ -1,0 +1,78 @@
+defmodule Ehos.Licensing.Messages do
+  @moduledoc """
+  What the installation signs for the license server with its own key (D-212,
+  `docs/licensing-protocol.md`): the assertion each request of the registration carries
+  (RFC 7523, with the public key in `cnf.jwk`, RFC 7800), and the report. Each carries `iat`,
+  `aud`, the server's address, and a new `jti`, so the server refuses one that is old, sent
+  elsewhere or seen before.
+  """
+
+  @alg "Ed25519"
+  # How long an assertion holds: the protocol allows 300 seconds, and a poll needs far less.
+  @assertion_seconds 60
+
+  @typedoc "The installation's identity (`t:Ehos.Licensing.Store.identity/0`)."
+  @type identity :: %{kid: String.t(), jwk: JOSE.JWK.t()}
+
+  @typedoc """
+  What a report says beyond who sends it and to whom: the license in force's `jti` and EHOS's
+  version, and, in the full report only, the counts and the features in use.
+  """
+  @type report_claims :: %{
+          required(:license) => String.t(),
+          required(:version) => String.t(),
+          optional(:applications) => non_neg_integer(),
+          optional(:utility_services) => non_neg_integer(),
+          optional(:environments) => non_neg_integer(),
+          optional(:features_in_use) => [String.t()]
+        }
+
+  @doc """
+  The assertion of the installation `identity` for the license server `server`, signed at `now`
+  (seconds since the Unix epoch), with a new `jti`.
+  """
+  @spec assertion(identity(), String.t(), integer()) :: String.t()
+  def assertion(identity, server, now) do
+    {_modules, public} = JOSE.JWK.to_public_map(identity.jwk)
+
+    sign(identity, "ehos-registration+jwt", %{
+      "iss" => identity.kid,
+      "sub" => identity.kid,
+      "aud" => server,
+      "iat" => now,
+      "exp" => now + @assertion_seconds,
+      "jti" => Ecto.UUID.generate(),
+      "cnf" => %{"jwk" => Map.take(public, ["kty", "crv", "x"])}
+    })
+  end
+
+  @doc """
+  The report of the installation `identity` to `server`, signed at `now` with a new `jti`:
+  exactly the claims `claims` give and those that say who sends it to whom.
+  """
+  @spec report(identity(), String.t(), integer(), report_claims()) :: String.t()
+  def report(identity, server, now, claims) do
+    claims =
+      claims
+      |> Map.new(fn {name, value} -> {Atom.to_string(name), value} end)
+      |> Map.merge(%{
+        "iss" => identity.kid,
+        "aud" => server,
+        "iat" => now,
+        "jti" => Ecto.UUID.generate()
+      })
+
+    sign(identity, "ehos-report+jwt", claims)
+  end
+
+  defp sign(identity, typ, claims) do
+    header = %{"alg" => @alg, "typ" => typ, "kid" => identity.kid}
+
+    {_modules, token} =
+      identity.jwk
+      |> JOSE.JWS.sign(Jason.encode!(claims), header)
+      |> JOSE.JWS.compact()
+
+    token
+  end
+end
