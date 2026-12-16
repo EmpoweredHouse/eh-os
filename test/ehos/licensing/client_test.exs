@@ -73,8 +73,61 @@ defmodule Ehos.Licensing.ClientTest do
     assert ClientImpl.report(@server, "report", plug: &Plug.Conn.send_resp(&1, 200, "{}")) ==
              {:error, :malformed}
 
-    assert ClientImpl.token(@server, %{}, plug: &Plug.Conn.send_resp(&1, 302, "")) ==
-             {:error, {:status, 302}}
+    # A redirect is not followed, also with a place to go.
+    redirect = fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("location", "https://elsewhere.example/oauth/token")
+      |> Plug.Conn.send_resp(302, "")
+    end
+
+    assert ClientImpl.token(@server, %{}, plug: redirect) == {:error, {:status, 302}}
+  end
+
+  test "a code past its bounds, or an address to open that is not https, brings nothing" do
+    example = FakeServer.example("01-device-authorization")
+    body = example["response"]["body"]
+
+    for changed <- [
+          %{"expires_in" => 3_601},
+          %{"expires_in" => 1_000_000_000_000},
+          %{"interval" => 0},
+          %{"interval" => 61},
+          %{"user_code" => String.duplicate("A", 33)},
+          %{"verification_uri" => "javascript:alert(1)"},
+          %{"verification_uri" => "http://get-license.empowered.house/register"},
+          %{"verification_uri_complete" => "data:text/html,hello"}
+        ] do
+      answer = %{
+        example
+        | "response" => %{example["response"] | "body" => Map.merge(body, changed)}
+      }
+
+      assert ClientImpl.device_authorization(@server, %{}, plug: plug(answer)) ==
+               {:error, :malformed},
+             "accepted #{inspect(Map.keys(changed))}"
+    end
+  end
+
+  test "a report's answer past its bounds brings nothing" do
+    revoked = for n <- 1..257, do: %{"jti" => "jti-#{n}"}
+
+    for body <- [
+          %{
+            "licenses" => List.duplicate("token", 33),
+            "revoked_licenses" => [],
+            "revoked_keys" => []
+          },
+          %{"licenses" => [], "revoked_licenses" => revoked, "revoked_keys" => []},
+          %{"licenses" => [], "revoked_licenses" => [], "revoked_keys" => List.duplicate("t", 9)},
+          %{
+            "licenses" => [],
+            "revoked_licenses" => [%{"jti" => String.duplicate("j", 129)}],
+            "revoked_keys" => []
+          }
+        ] do
+      json = fn conn -> Plug.Conn.send_resp(conn, 200, Jason.encode!(body)) end
+      assert ClientImpl.report(@server, "report", plug: json) == {:error, :malformed}
+    end
   end
 
   test "an answer over 1 MiB is not read" do

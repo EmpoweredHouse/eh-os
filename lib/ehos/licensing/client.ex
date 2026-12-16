@@ -82,6 +82,17 @@ defmodule Ehos.Licensing.ClientImpl do
   # D-212: the most of an answer the installation reads.
   @max_body_bytes 1_048_576
 
+  # The bounds of what an answer may hold (`docs/licensing-protocol.md`, "Bounds of a call"): a
+  # server, compromised or wrong, makes no more work and no more rows than these.
+  @max_expires_in 3_600
+  @max_interval 60
+  @max_user_code 32
+  @max_uri 2_048
+  @max_licenses 32
+  @max_revoked_licenses 256
+  @max_revoked_keys 8
+  @max_jti 128
+
   @impl true
   def device_authorization(server, form, opts) do
     with {:ok, body} <- call(server, "/oauth/device_authorization", [form: form], opts) do
@@ -145,18 +156,27 @@ defmodule Ehos.Licensing.ClientImpl do
            "expires_in" => expires_in
          } = body
        )
-       when is_binary(device_code) and is_binary(user_code) and is_binary(uri) and
-              is_integer(expires_in) and expires_in > 0 do
-    {:ok,
-     %{
-       device_code: device_code,
-       user_code: user_code,
-       verification_uri: uri,
-       verification_uri_complete: string_or_nil(body["verification_uri_complete"]),
-       expires_in: expires_in,
-       # RFC 8628: 5 seconds when the server names none.
-       interval: positive(body["interval"], 5)
-     }}
+       when is_binary(device_code) and byte_size(device_code) <= @max_uri and
+              is_binary(user_code) and byte_size(user_code) <= @max_user_code and
+              is_integer(expires_in) and expires_in in 1..@max_expires_in do
+    complete = body["verification_uri_complete"]
+    # RFC 8628: 5 seconds when the server names none.
+    interval = Map.get(body, "interval", 5)
+
+    if address?(uri) and (is_nil(complete) or address?(complete)) and is_integer(interval) and
+         interval in 1..@max_interval do
+      {:ok,
+       %{
+         device_code: device_code,
+         user_code: user_code,
+         verification_uri: uri,
+         verification_uri_complete: complete,
+         expires_in: expires_in,
+         interval: interval
+       }}
+    else
+      {:error, :malformed}
+    end
   end
 
   defp device_code(_body), do: {:error, :malformed}
@@ -165,7 +185,9 @@ defmodule Ehos.Licensing.ClientImpl do
   defp license(_body), do: {:error, :malformed}
 
   defp answer(%{"licenses" => licenses, "revoked_licenses" => revoked, "revoked_keys" => keys})
-       when is_list(licenses) and is_list(revoked) and is_list(keys) do
+       when is_list(licenses) and length(licenses) <= @max_licenses and is_list(revoked) and
+              length(revoked) <= @max_revoked_licenses and is_list(keys) and
+              length(keys) <= @max_revoked_keys do
     if Enum.all?(licenses ++ keys, &is_binary/1) and Enum.all?(revoked, &revoked?/1) do
       {:ok,
        %{
@@ -180,14 +202,14 @@ defmodule Ehos.Licensing.ClientImpl do
 
   defp answer(_body), do: {:error, :malformed}
 
-  defp revoked?(%{"jti" => jti} = revoked) when is_binary(jti),
+  defp revoked?(%{"jti" => jti} = revoked) when is_binary(jti) and byte_size(jti) <= @max_jti,
     do: is_integer(revoked["exp"]) or not is_map_key(revoked, "exp")
 
   defp revoked?(_revoked), do: false
 
-  defp string_or_nil(value) when is_binary(value), do: value
-  defp string_or_nil(_value), do: nil
+  # The address a person is told to open: `https`, with a host, and bounded.
+  defp address?(uri) when is_binary(uri) and byte_size(uri) <= @max_uri,
+    do: match?(%URI{scheme: "https", host: host} when host not in [nil, ""], URI.parse(uri))
 
-  defp positive(value, _default) when is_integer(value) and value > 0, do: value
-  defp positive(_value, default), do: default
+  defp address?(_uri), do: false
 end
