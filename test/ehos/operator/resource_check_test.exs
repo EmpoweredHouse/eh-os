@@ -923,8 +923,11 @@ defmodule Ehos.Operator.ResourceCheckTest do
       "EHOS_RESOURCE_VERSION" => "17"
     }
 
-    if channel_binding, do: Map.put(env, "PGCHANNELBINDING", channel_binding), else: env
+    with_channel_binding(env, channel_binding)
   end
+
+  defp with_channel_binding(env, nil), do: env
+  defp with_channel_binding(env, value), do: Map.put(env, "PGCHANNELBINDING", value)
 
   defp impostor_startup do
     {:startup,
