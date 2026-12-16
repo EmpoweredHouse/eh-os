@@ -39,13 +39,13 @@ wrote the plan briefs it and checks its result.
 | 2 · The core in eh-os, with no network | ☑ | [#2589](https://github.com/EmpoweredHouse/eh-os/issues/2589), [#2595](https://github.com/EmpoweredHouse/eh-os/pull/2595), [ehos-tools#1667](https://github.com/EmpoweredHouse/ehos-tools/pull/1667) |
 | 3 · The protocol's examples | ☑ | [#2588](https://github.com/EmpoweredHouse/eh-os/issues/2588), [#2592](https://github.com/EmpoweredHouse/eh-os/pull/2592) |
 | 4 · The license server in `ehos_license` | ◐ | [#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616) |
-| 5 · eh-os online: registration and the report | ◐ | [#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607) |
+| 5 · eh-os online: registration and the report | ☑ | [#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607), [#2613](https://github.com/EmpoweredHouse/eh-os/pull/2613), [ehos-tools#1668](https://github.com/EmpoweredHouse/ehos-tools/pull/1668) |
 | 6 · Live, and the run on Kestrow | ☐ | — |
 
-**Current:** phases 1, 2 and 3 are done (16 December 2026): an installation checks and installs a license offline, and the License page, the API and `ehosctl license show` and `install` show and install it. Phase 5 is under way. The user accepted D-236, under which the license server signs CE licenses with a secret and the founders sign EE licenses offline, each edition with a key and an offline standby; the EE key also signs CE licenses whose `report` is `none`. The protocol's examples and its reference page, `docs/licensing-protocol.md`, follow D-236.
+**Current:** phases 1, 2, 3 and 5 are done (16 December 2026): an installation checks and installs a license offline, registers with the license server by a code a person enters there, and sends its report, whose answer brings its licenses and revocations. The License page, the API and `ehosctl license` do each of these. No license server answers yet: phase 4, under way, builds it. The user accepted D-236, under which the license server signs CE licenses with a secret and the founders sign EE licenses offline, each edition with a key and an offline standby; the EE key also signs CE licenses whose `report` is `none`. The protocol's examples and its reference page, `docs/licensing-protocol.md`, follow D-236.
 
-**Next:** phase 5 goes on, on the core phase 2 merged. Phase 4 can start now: it copies the
-examples in `test/support/fixtures/licensing/protocol/` into `ehos_license`. Phase 0 starts when the lawyer answers on #2578.
+**Next:** phase 4 goes on: the license server in `ehos_license`, from the
+examples in `test/support/fixtures/licensing/protocol/`. Phase 6 follows it. Phase 0 starts when the lawyer answers on #2578.
 
 Phase 0 runs at any time and blocks nothing. Phases 1, 2 and 3 touch different files and run
 beside each other. Phase 4 needs phase 1's record accepted and phase 3's examples. Phase 5 needs
