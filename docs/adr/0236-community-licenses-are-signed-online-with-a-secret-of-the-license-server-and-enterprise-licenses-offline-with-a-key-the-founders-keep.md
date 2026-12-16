@@ -23,9 +23,9 @@ Supersedes
 [D-213](0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md),
 accepted on 15 December 2026 and not built. Amends
 [D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md):
-where the signing keys are kept, that each key signs licenses of one edition, how a standby key
-comes into use, how the risk of a leaked key is reduced, and what the license server keeps of a
-report. Takes back D-213's amendments of
+where the signing keys are kept, which key may sign which license, the keys a release carries, how
+a standby key comes into use, which key may revoke which `kid`, when a bought EE license arrives,
+how the risk of a leaked key is reduced, and what the license server keeps of a report. Takes back D-213's amendments of
 [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
 and
 [D-136](0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md),
@@ -82,21 +82,24 @@ Chosen option: **"Two keys: a secret of the license server signs CE licenses, an
 the founders keep signs EE licenses"**, because it needs nothing EHOS does not already do, and the
 key a workload holds turns no Enterprise feature on, so a leak of it costs almost nothing.
 
-- **The keys.** Each license is signed by a key of its edition. A release of eh-os carries four
-  public keys, each under its `kid` and marked with the edition it may sign and its role: the CE
-  key and the CE standby, and the EE key and the EE standby. The governance plane refuses a license
-  whose `kid` the release does not mark for that license's `edition`, so an EE license signed by
-  the CE key is no license. It also refuses a license whose `report` is `none` unless an EE key or
-  the EE standby signed it, since `none` stops the call that brings revocations; a CE license with
-  `none` comes only with an EE license with `none` (D-212), which a founder signs offline anyway.
-  All four keys are Ed25519, made by a founder outside any installation.
+- **The keys.** A release of eh-os carries four public keys, each under its `kid` and marked with
+  the edition it may sign and its role: the CE key and the CE standby, marked `ce`, and the EE key
+  and the EE standby, marked `ee`. All four are Ed25519, made by a founder outside any
+  installation. The governance plane accepts:
+  - an EE license only when a key marked `ee` signed it, so an EE license signed by the CE key is no
+    license;
+  - a CE license whose `report` is from 1 to 30 days only when a key marked `ce` signed it;
+  - a CE license whose `report` is `none` only when a key marked `ee` signed it, since `none` stops
+    the call that brings revocations. Such a license comes only with an EE license with `none`
+    (D-212), which a founder signs offline anyway, so no key marked `ce` can stop an installation's
+    call.
 - **The CE key** is a secret of the license server's production environment. Its `ehos.yaml` names
   it in `needs.secrets` and does not pin its version. A person who holds `ehos.secret.manage` there
   ([D-103](0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md))
   sets its value. EHOS keeps it as D-99 keeps any secret: in OpenBao, and in a Kubernetes Secret in
   the environment's namespace once a deployment resolves it. The workload receives it as an
   environment variable at start. The server signs with it the CE license of a registration, and
-  the CE license that comes with each EE license (D-212).
+  the CE license that comes with each EE license (D-212), except one with `report` `none`.
 - **The EE key** never enters an installation, a repository, a CI job or a networked service. The
   founders keep it offline. A staff member prepares an EE license on `get-license.empowered.house`;
   a founder signs it offline and uploads the signed license; the server stores it only if its
@@ -131,10 +134,11 @@ key a workload holds turns no Enterprise feature on, so a leak of it costs almos
   - The next release carries a new standby key of that edition, made and kept offline.
 - **A leak.** EmpoweredHouse revokes the leaked `kid` as D-212 says: in the answers to reports,
   once the licenses of that `kid` are signed again, and in every later release. The statement that
-  revokes a `kid` has a `typ` of its own, so it is never taken for a license, and is signed by the
-  key the release marks as the standby of the same edition; the governance plane refuses one signed
-  by any other key. A leaked standby key is revoked only by a release, since no offline key ranks
-  above it.
+  revokes a `kid` has a `typ` of its own, so it is never taken for a license. It names only a `kid`
+  the release carries, and is signed by the key the release marks as the standby of that `kid`'s
+  edition; the governance plane refuses any other statement, so no statement can revoke a key that
+  a later release brings. A leaked standby key is revoked only by a release, since no offline key
+  ranks above it.
 - **What the server keeps of a report.** Besides an installation's latest list of features in use
   (D-212), the server keeps the SHA-256 of the body of each installation's last report, so a person
   can check that the body the console shows is the body the server received. It keeps nothing more
@@ -210,7 +214,10 @@ says.
   as a report naming a license it never issued.
 - Bad, because once a standby key is in use, no offline key of that edition is left for the
   installations that run a release without the new standby. A second leak of that edition cannot be
-  revoked for them: their only way out is to upgrade.
+  revoked for them: their only way out is to upgrade. Once the CE standby is the license server's
+  key, it is also the key those releases accept for a CE `kid`'s revocation. Whoever then copies it
+  can revoke the CE keys those releases carry, so those installations become unregistered until a
+  later release brings a new CE key and they register again. This widens nothing.
 - Bad, because a person who may set the application's secrets (D-103) can replace the CE key with
   one of their own. CE licenses signed with it are refused by every installation, since its `kid`
   is in no release, so this stops registration and widens nothing. It is in EHOS's audit log.
@@ -231,12 +238,14 @@ Tests and checks to write with the code (none exists yet):
 
 - In eh-os, `test/ehos/licensing/keys_test.exs` (licensing plan, phase 2): each `kid` in the
   release's keys file is the RFC 7638 thumbprint of its key and is marked with its edition and its
-  role; the file holds exactly one standby key of each edition; no `kid` disappears from the file
-  between releases.
-- In eh-os, `test/ehos/licensing_test.exs` (phase 2): an EE license signed by a CE key, and a CE
-  license signed by an EE key, are no license; a license with `report` `none` signed by the CE key
-  is no license; a statement that revokes a `kid`, signed by any key but the one marked as the
-  standby of that `kid`'s edition, or with a license's `typ`, is refused.
+  role; besides revoked keys, the file holds at least one signing key and exactly one standby key of
+  each edition; no `kid` disappears from the file between releases.
+- In eh-os, `test/ehos/licensing_test.exs` (phase 2): an EE license signed by a key marked `ce`, a
+  CE license with a `report` from 1 to 30 signed by a key marked `ee`, and a license with `report`
+  `none` signed by a key marked `ce`, are no license, and a CE license with `report` `none` signed
+  by the EE standby holds; a statement that revokes a `kid`, signed by any key but the one marked as
+  the standby of that `kid`'s edition, with a license's `typ`, or naming a `kid` the release does
+  not carry, is refused.
 - In `ehos_license` (phase 4): the server signs only CE licenses; it stores an uploaded EE license
   only if its signature holds under the EE `kid`; it reads the CE key only from the environment
   variable its `ehos.yaml` names, which does not pin the secret's version; it refuses to start
@@ -308,6 +317,7 @@ Decided under [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587), from
 2026, is reported on #2587; it brought the second key, the full list of the CE key's readers, the
 roles that "only the founders" means, and the standby keys' limits.
 
-Revisit after the security review of EmpoweredHouse's installation, if the number of EE licenses
-grows so that a founder's offline step costs too much, or when another application needs a key
+Revisit after the security review of EmpoweredHouse's installation, before EE is sold through a
+web page as D-212 allows, if the number of EE licenses grows so that a founder's offline step
+costs too much, or when another application needs a key
 that it never holds.

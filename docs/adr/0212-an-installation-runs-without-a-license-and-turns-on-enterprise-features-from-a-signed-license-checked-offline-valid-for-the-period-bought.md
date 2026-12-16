@@ -261,7 +261,7 @@ provider never signed in before may sign in after a lapse.
   standby `kid`, and the next release carries a new standby key of that edition, made and kept
   offline. When the key was leaked, the next report also brings a statement, with a `typ` of its
   own and signed with the key the release marks as the standby of that edition, that the old `kid`
-  is revoked; the installation keeps it and refuses
+  is revoked; a statement that names a `kid` the release does not carry is refused; the installation keeps it and refuses
   that `kid` from then on. Before it revokes the `kid`, EmpoweredHouse signs again, with the standby
   key, every license of that `kid` that has not ended, and the answer that brings the revocation
   brings them, so a registered installation stays registered.
@@ -276,7 +276,8 @@ provider never signed in before may sign in after a lapse.
   `report` `none` is taken back only when the installation upgrades.
 - The governance plane checks a license with no network call: the header's `typ` is
   `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` is one the release carries and marks for
-  the license's `edition`; a license whose `report` is `none` is signed by an EE key (D-236);
+  the license's `edition`, except that a CE license whose `report` is `none` must be signed by a key
+  marked `ee` (D-236);
   the header carries no key of its own (`jwk`, `jku`, `x5u`), and a license whose header does is
   refused; a license whose `edition` is `ce` names no features; the signature holds; `iss` is
   `get-license.empowered.house`; `sub` is its own identifier; `iat` is not ahead of its clock by
@@ -474,10 +475,11 @@ Tests to write with the code (none exists yet):
   with no license, with a lapsed one and with a valid one.
 - After a `kid` is revoked, the next report leaves a CE installation registered, with its license
   signed again by the standby key; a release lists no revoked `jti` of a CE license.
-- A license signed by a key the release marks for the other edition, and a license with `report`
-  `none` signed by the CE key, are treated as no license; a statement that revokes a `kid` is
-  refused unless the key the release marks as the standby of that `kid`'s edition signed it, with
-  the statement's own `typ` (D-236).
+- An EE license signed by a key marked `ce`, a CE license with a `report` from 1 to 30 signed by a
+  key marked `ee`, and a license with `report` `none` signed by a key marked `ce` are treated as no
+  license; a CE license with `report` `none` signed by a key marked `ee` holds; a statement that
+  revokes a `kid` is refused unless the key the release marks as the standby of that `kid`'s
+  edition signed it, with the statement's own `typ`, and the release carries that `kid` (D-236).
 - After a license is installed, or a `kid` revoked, on one node of the governance plane, another
   node answers with the new set of features.
 - Asking whether a feature is on reads no database and checks no signature.
