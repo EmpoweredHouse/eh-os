@@ -496,7 +496,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "file_log:\\s+(#[^\\n]*\\s+)*include: \\[/var/log/pods/ehos-system_\\*/\\*/\\*\\.log, /var/log/pods/ehos-system_\\*/\\*/\\*\\.log\\.\\*\\]\\s+exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*, /var/log/pods/ehos-system_ehos-telemetry-platform-collector-\\*/\\*/\\*, /var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
+          pattern: "file_log:\\s+(#[^\\n]*\\s+)*include: \\[/var/log/pods/ehos-system_\\*/\\*/\\*\\.log, /var/log/pods/ehos-system_\\*/\\*/\\*\\.log\\.\\*\\]\\s+exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-platform-collector-\\*/\\*/\\*, /var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "pipelines:\\s+logs/files:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/parse, transform/body, transform/redact, batch/handoff\\]\\s+exporters: \\[otlp_http/platform\\]\\n*$"

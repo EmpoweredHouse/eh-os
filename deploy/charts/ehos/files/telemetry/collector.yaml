@@ -42,10 +42,10 @@ extensions:
 receivers:
   file_log:
     {{- if eq .role "platform" }}
-    # EHOS's own files, OpenBao's audit among them. Not the collectors' own lines, which would come
-    # back to them.
+    # EHOS's own files, OpenBao's audit among them, and the applications' collector's, which say
+    # what a flood costs it. Not its own lines, which would come back to it.
     include: [/var/log/pods/{{ .namespace }}_*/*/*.log, /var/log/pods/{{ .namespace }}_*/*/*.log.*]
-    exclude: [/var/log/pods/{{ .namespace }}_{{ .collector }}-*/*/*, /var/log/pods/{{ .namespace }}_{{ .platformCollector }}-*/*/*, /var/log/pods/*/*/*.gz, /var/log/pods/*/*/*.tmp]
+    exclude: [/var/log/pods/{{ .namespace }}_{{ .platformCollector }}-*/*/*, /var/log/pods/*/*/*.gz, /var/log/pods/*/*/*.tmp]
     {{- else }}
     # The environments' files only, whose pods filter/ehos may keep, so a noisy pod elsewhere costs
     # the collector nothing.

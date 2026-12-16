@@ -173,6 +173,8 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       &(&1 == 1)
     )
 
+    # CI's cluster has one node, so the flood and EHOS's line meet the same collectors.
+    assert restarts != [], "no collector of EHOS's own runs"
     assert platform_collector_restarts() == restarts
     assert count(@platform_store, @platform, flood) == 0
 

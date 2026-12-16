@@ -79,6 +79,8 @@ development and not in the contrib distribution.
    image.
 4. **A proxy of EHOS's own in front of the OTLP receiver**, which limits each pod's requests.
 5. **An exporter and a queue for each environment**, rendered by the operator.
+6. **An OTLP collector in each environment**, a Deployment the operator makes and the
+   environment's quota pays for, which sends on to the node's collector.
 
 ## Decision outcome
 
@@ -89,8 +91,8 @@ the pinned image and no code of EHOS's own.
 As `deploy/charts/ehos/files/telemetry/collector.yaml` and `templates/_telemetry_collector.tpl`
 render them:
 
-- `<release>-telemetry-platform-collector` reads the files of EHOS's namespace, except both
-  collectors' own, and sends them to EHOS's tenant and to the destination. It takes no OTLP, and
+- `<release>-telemetry-platform-collector` reads the files of EHOS's namespace, except its own,
+  and sends them to EHOS's tenant and to the destination. It takes no OTLP, and
   only the operator reaches its pod, for its metrics. Its state is in
   `/var/lib/ehos/<release>-telemetry-platform-collector` on the node.
 - `<release>-telemetry-collector` reads only the files of the environments' namespaces,
@@ -114,9 +116,20 @@ render them:
 - Good, because the applications' collector no longer reads the files of namespaces whose lines it
   drops, such as the ingress controller's, so a noisy pod there costs it nothing.
 - Good, because the decompressors that #458 could not bound are gone.
+- Good, because EHOS's collector reads the applications' collector's own log, so what a flood
+  costs it, refused data and restarts, is in EHOS's logs.
 - Bad, because each node runs one more pod: 50m of CPU and 64Mi of memory requested, up to 500m
-  and 256Mi, and its own share of the disk's bound for queues. With the store and a destination,
-  each queue's share falls from 2Gi / 10 to 2Gi / 14.
+  and 256Mi, and its own share of the disk's bound for queues. With the store alone, each queue's
+  share of 2Gi falls from 341 MiB to 256 MiB; with a destination too, from 205 MiB to 146 MiB.
+- Bad, because the separation is by memory, by a kill and by queue, not by everything. Both
+  collectors share `telemetry.collector.resources`: EHOS's is sure of its 50m CPU request only,
+  and the environments' containers have no CPU limit. Both write their queues, with an fsync each,
+  to the same disk. On a busy node, an application can still slow EHOS's collector. Risk for the
+  user to accept; mitigation: resources of its own for EHOS's collector.
+- Bad, because EHOS's collector reads every pod of EHOS's namespace in one receiver. An application
+  that makes the governance plane, the store or its proxy log at its rate, through many requests
+  or many errors, delays OpenBao's audit in the same collector. Risk for the user to accept;
+  mitigation: a receiver of its own for OpenBao's audit.
 - Bad, because the applications still share their receiver, their memory, their CPU and their
   queue. A workload that writes faster than the collector reads delays the other applications'
   lines. While the store is down, it fills the applications' queue on the disk, and the queue then
@@ -136,9 +149,19 @@ render them:
   destination get the last 10 to 20 MiB of each EHOS container once more. Lines still queued for
   EHOS's tenant in the applications' collector's queue at that moment are not sent: its file,
   `exporter_otlp_http_platform*`, stays on the node uncounted until a person removes it, as
-  `values.yaml` says. While the store is up and takes each batch, the queue holds little.
+  `values.yaml` says. The new network rules admit a collector to the store's proxy by a label the
+  old pods lack, so from the upgrade until its node's pod is replaced, a few minutes, the old
+  collector queues every line it reads, and its lines for EHOS's tenant are left in that file.
+  A rollback does the same in reverse: the single collector reads EHOS's files again from the
+  offsets it kept, and EHOS's collector's queue is left on each node.
 - Bad, because the collectors share one service account and its role, so a compromised EHOS
-  collector can look up every pod, as the applications' can.
+  collector can look up every pod, as the applications' can. They also share the store's password
+  and the destination's header: a compromised applications' collector, the one that reads what
+  workloads send, can still write lines as EHOS's, to EHOS's tenant and to the destination. Risk
+  for the user to accept; mitigation: a user of the proxy for each collector, each limited to its
+  tenant.
+- Bad, because the jobs the operator runs inside an environment, such as a role binding's grants,
+  are read by the applications' collector and kept in the applications' tenant, as before.
 - Neutral: the configuration is one file, rendered once for each role; the processors that
   attribute, filter and redact a line are the same in both.
 
@@ -149,7 +172,10 @@ render them:
   shares of the disk, and the compression.
 - `test/cluster/telemetry_flood_test.exs`: a workload floods over OTLP and its files; EHOS's line
   written during the flood reaches its store within 60 seconds, EHOS's collector does not restart,
-  another application's line still arrives, and a request in zstd is refused.
+  another application's line still arrives, and a request in zstd is refused. CI's cluster has one
+  node, so the flood and EHOS's line meet the same collectors. The flood is about 8 MiB at a time,
+  so the test shows the paths are apart, not that the applications' collector was taken to its
+  limit.
 - `test/cluster/telemetry_failover_test.exs` and `telemetry_test.exs`: EHOS's collector carries on
   after an outage from its queue, and reaches nothing it does not need.
 - [FM-10](../TESTING.md#outages) still holds: a flood of logs costs logs, never business work.
@@ -161,7 +187,8 @@ render them:
 - Good, because the separation is by process, which the kernel enforces: memory, CPU, a kill, the
   queues and the read offsets.
 - Good, because it uses the pinned image and the chart's one configuration file.
-- Good, because it is undone in a release, at the cost of one more read of EHOS's files.
+- Good, because it is undone in a release, at the cost of one more read of EHOS's files and an
+  unsent queue on each node.
 - Bad, because of the pod and the disk's share, as above.
 
 ### 2. One collector, with EHOS's files read apart and refused last
@@ -195,11 +222,21 @@ render them:
   environment, and the disk's bound would split into a share for each, too small for an outage.
 - Bad, because the applications of one environment would still share.
 
+### 6. An OTLP collector in each environment
+
+- Good, because a workload that floods over OTLP would fill its own environment's collector and
+  quota, not the node's.
+- Bad, because the files, the larger part of what a workload writes, still go through the node's
+  collector, and the applications of one environment still share.
+- Bad, because the operator would run, upgrade and watch one more Deployment in each environment,
+  with a network rule and a queue of its own, and an application's own quota would pay for EHOS's
+  collector.
+
 ## More information
 
 Decided under [#458](https://github.com/EmpoweredHouse/eh-os/issues/458), step 1.4 of
 [the plan "Logs and audit as evidence"](../plans/logs-and-audit-as-evidence.md). The red team of
-the first draft, which proposed option 2, is on the issue.
+the first draft, which proposed option 2, is on the issue, and so is the red team of this text.
 
 The collector's sources: `exporter/exporterhelper/internal/queuebatch/config.go`,
 `config/confighttp/server.go` and `compression.go`, `pkg/stanza/fileconsumer/file.go` and
