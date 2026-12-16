@@ -74,10 +74,10 @@ capabilities:
 #586: the scratch volume of one of EHOS's own pods, whose root filesystem is read-only: on the
 node's disk, at most its container's `ephemeral-storage` limit from `.resources`, so a pod that
 writes more is evicted rather than fill the disk. `.default` when the limit is unset, as under
-`helm upgrade --reuse-values` from before it existed.
+`helm upgrade --reuse-values` from before it existed. `.name` is the volume's, `tmp` when unset.
 */ -}}
 {{- define "ehos.tmpVolume" -}}
-- name: tmp
+- name: {{ .name | default "tmp" }}
   emptyDir:
     sizeLimit: {{ index ((.resources | default dict).limits | default dict) "ephemeral-storage" | default .default | quote }}
 {{- end -}}
