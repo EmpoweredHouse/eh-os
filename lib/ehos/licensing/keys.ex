@@ -5,8 +5,8 @@ defmodule Ehos.Licensing.Keys do
   stays in it for good, and a revoked EE license's `jti` stays until a day after its `exp`.
 
   The file is a JSON object: `keys`, a list of Ed25519 public keys as JWKs, each with its `kid`,
-  the key's RFC 7638 thumbprint; `edition`, `ce` or `ee`, the only edition whose licenses it may
-  sign; and `role`, `signing` for the key that signs that edition's licenses and `standby` for the
+  the key's RFC 7638 thumbprint; `edition`, `ce` or `ee`, the edition it is marked with, whose
+  licenses it may sign as `Ehos.Licensing.License` says (D-236); and `role`, `signing` for the key that signs that edition's licenses and `standby` for the
   key EmpoweredHouse keeps offline, the only one that may sign a statement that a key of its
   edition is revoked; `revoked_kids`, a list of `kid`s; `revoked_jtis`, a list of
   `{"jti", "exp"}`. It is read once, as the governance plane starts, and kept in
@@ -26,7 +26,7 @@ defmodule Ehos.Licensing.Keys do
           revoked_jtis: %{optional(String.t()) => integer()}
         }
 
-  @typedoc "A trusted public key, the only edition whose licenses it may sign, and its role."
+  @typedoc "A trusted public key, the edition it is marked with, and its role."
   @type key :: %{jwk: JOSE.JWK.t(), edition: :ce | :ee, role: :signing | :standby}
 
   @doc "The file the release carries."

@@ -49,7 +49,7 @@ defmodule Ehos.Licensing.KeyRevocationTest do
       assert KeyRevocation.verify(statement(new_key(), ce), c.context) == {:error, :kid_unknown}
     end
 
-    test "when it names a kid the release does not carry, or the standby key itself", c do
+    test "when it names a kid the release does not carry, or a standby key", c do
       standby = JOSE.JWK.thumbprint(c.keys.ce_standby)
       later = JOSE.JWK.thumbprint(new_key())
 
@@ -60,6 +60,14 @@ defmodule Ehos.Licensing.KeyRevocationTest do
                {:error, :revoked_kid}
 
       assert KeyRevocation.verify(statement(c.keys.ce_standby, 7), c.context) ==
+               {:error, :revoked_kid}
+
+      second = new_key()
+      second_kid = JOSE.JWK.thumbprint(second)
+      trusted = %{jwk: JOSE.JWK.to_public(second), edition: :ce, role: :standby}
+      context = %{c.context | keys: Map.put(c.context.keys, second_kid, trusted)}
+
+      assert KeyRevocation.verify(statement(c.keys.ce_standby, second_kid), context) ==
                {:error, :revoked_kid}
     end
 

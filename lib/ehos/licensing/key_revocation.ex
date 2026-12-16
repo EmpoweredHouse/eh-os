@@ -34,8 +34,7 @@ defmodule Ehos.Licensing.KeyRevocation do
     * `:not_standby` — the key that signed it is not a standby key;
     * `:signature` — the signature does not hold;
     * `:iss` — not issued by `https://get-license.empowered.house`;
-    * `:revoked_kid` — it names no `kid` the release carries, the standby key itself, or a key of
-      the other edition.
+    * `:revoked_kid` — it names no signing key the release carries of the standby key's edition.
   """
   @type refusal ::
           :malformed
@@ -127,7 +126,7 @@ defmodule Ehos.Licensing.KeyRevocation do
   defp revoked_kid(%{"revoked_kid" => kid}, standby_kid, standby, context)
        when is_binary(kid) and kid != standby_kid do
     case context.keys do
-      %{^kid => %{edition: edition}} when edition == standby.edition -> {:ok, kid}
+      %{^kid => %{edition: edition, role: :signing}} when edition == standby.edition -> {:ok, kid}
       _other -> {:error, :revoked_kid}
     end
   end

@@ -56,6 +56,18 @@ defmodule Ehos.Licensing.LicenseTest do
              License.verify(sign(c.key.ee, claims(@sub, @now, %{"report" => "none"})), c.context)
   end
 
+  test "the EE standby key signs an EE license and a CE license with report none", c do
+    standby = new_key()
+    trusted = %{jwk: JOSE.JWK.to_public(standby), edition: :ee, role: :standby}
+    context = %{c.context | keys: Map.put(c.context.keys, JOSE.JWK.thumbprint(standby), trusted)}
+
+    assert {:ok, %License{edition: :ce, report: :none}} =
+             License.verify(sign(standby, claims(@sub, @now, %{"report" => "none"})), context)
+
+    assert {:ok, %License{edition: :ee}} =
+             License.verify(sign(standby, ee_claims(@sub, @now)), context)
+  end
+
   describe "is no license" do
     test "with a changed claim", c do
       [header, _payload, signature] = String.split(sign(c.key, claims(@sub, @now)), ".")
@@ -79,6 +91,9 @@ defmodule Ehos.Licensing.LicenseTest do
       claims = claims(@sub, @now)
 
       assert License.verify(sign(c.key, claims, %{"typ" => :drop}), c.context) == {:error, :typ}
+
+      assert License.verify(sign(c.key, claims, %{"typ" => "ehos-key-revocation+jwt"}), c.context) ==
+               {:error, :typ}
 
       assert License.verify(forged(c.key.ce, claims, %{"alg" => "EdDSA"}), c.context) ==
                {:error, :alg}
