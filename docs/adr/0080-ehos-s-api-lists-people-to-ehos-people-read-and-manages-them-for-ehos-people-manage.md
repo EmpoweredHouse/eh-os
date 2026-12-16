@@ -7,6 +7,8 @@ consulted: []
 
 # D-80 · EHOS's API lists people for `ehos.people.read` and manages them for `ehos.people.manage`, a person has a name, and sign-in offers `email` and `profile`
 
+*Narrowed by [D-242](0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md) (accepted, 16 December 2026):* "whoever signs in to any application is a person in EHOS" holds for the people the company lets in; a person who comes to one application by themselves is an account of that application, never a person in EHOS.
+
 ## Context and problem statement
 
 An application's forms name people. The first deployed application, appunite-equipment, records
