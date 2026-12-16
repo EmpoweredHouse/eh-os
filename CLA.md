@@ -13,10 +13,10 @@ License Agreement V2.2 (https://www.apache.org/licenses/icla.pdf). What changed 
 - A contributor signs through the CLA check of the pull request (CLA Assistant), not on paper.
 - Section 9 names the governing law, which the lawyer decides.
 Open for the lawyer: a license or an assignment, and a separate corporate agreement (question 5);
-the registered address and KRS number of Empowered House PSA; the governing law; whether contributors need a privacy notice for
-the record that CLA Assistant keeps (with an access token of each signer's GitHub account), and a
-regular export of that record to EmpoweredHouse.
-CLA Assistant shows the text from a GitHub Gist: the Gist must stay equal to this file.
+the registered address and KRS number of Empowered House PSA; the governing law; whether
+contributors need a privacy notice for the record that CLA Assistant keeps (with an access token of
+each signer's GitHub account), and a regular export of that record to EmpoweredHouse. CLA Assistant
+shows the text from a GitHub Gist: the Gist must stay equal to this file.
 -->
 
 Thank you for your interest in EHOS. To make clear which rights come with a Contribution, the
@@ -54,12 +54,12 @@ outstanding shares, or (iii) beneficial ownership of such entity.
 "Contribution" shall mean any original work of authorship, including any modifications or additions
 to an existing work, that is intentionally submitted by You to EmpoweredHouse for inclusion in, or
 documentation of, the eh-os repository and the software that EmpoweredHouse builds from it (the
-"Work"). For the purposes of this definition, "submitted" means any form of electronic, verbal, or written
-communication sent to EmpoweredHouse or its representatives, including but not limited to
+"Work"). For the purposes of this definition, "submitted" means any form of electronic, verbal, or
+written communication sent to EmpoweredHouse or its representatives, including but not limited to
 communication on electronic mailing lists, source code control systems, and issue tracking systems
 that are managed by, or on behalf of, EmpoweredHouse for the purpose of discussing and improving the
-Work, but excluding communication that is conspicuously marked or otherwise designated in writing
-by You as "Not a Contribution."
+Work, but excluding communication that is conspicuously marked or otherwise designated in writing by
+You as "Not a Contribution."
 
 ## 2. Grant of Copyright License
 
