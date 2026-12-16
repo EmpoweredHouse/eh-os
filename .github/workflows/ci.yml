@@ -597,7 +597,7 @@ jobs:
             'Enum.each(System.get_env(), fn {name, value} -> IO.puts(name <> "=" <> value) end)' |
             environment_refusals EHOS_ROLE >>environment.log
           docker exec governance cat /proc/1/environ | tr '\0' '\n' |
-            environment_refusals "DATABASE_URL DATABASE_TLS SECRET_KEY_BASE PHX_HOST SIGNING_KEYS_DIR EHOS_ROLE" >>environment.log
+            environment_refusals "DATABASE_URL DATABASE_TLS DATABASE_CHANNEL_BINDING SECRET_KEY_BASE PHX_HOST SIGNING_KEYS_DIR EHOS_ROLE" >>environment.log
           test ! -s environment.log || {
             cat environment.log
             exit 1
