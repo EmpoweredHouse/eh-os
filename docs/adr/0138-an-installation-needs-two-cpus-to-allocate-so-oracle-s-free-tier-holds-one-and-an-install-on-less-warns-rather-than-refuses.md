@@ -11,6 +11,8 @@ consulted: [D-77, D-84, "#892", "#253", "ehos-tools#431"]
 CPUs, `ehosctl install` and `upgrade` warn below either, and a chart test holds EHOS's own requests
 to half of both, and its memory limits to what k3s leaves of the floor.
 
+*To be amended by [D-241](0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md) (proposed, 16 December 2026, not accepted yet):* the 2 CPUs stay the minimum, now because the requests of EHOS, its controllers and k3s's add-ons need about one CPU, and the warning's threshold comes from that record rather than from #892.
+
 ## Context and problem statement
 
 [D-84](0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md)
