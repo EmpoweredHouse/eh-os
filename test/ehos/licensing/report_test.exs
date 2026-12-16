@@ -137,6 +137,23 @@ defmodule Ehos.Licensing.ReportTest do
     end
   end
 
+  test "a report that raises before it records waits longer each time, as a refused one does" do
+    now = FakeServer.example("07-report-nothing-new")["time"]
+    mock_report(fn _server, _body, _opts -> raise "the call raised" end)
+
+    assert_raise RuntimeError, fn -> Report.run(@server, now, force: true) end
+    assert Store.report().failures == 1
+    assert Store.report().next_at in (now + 300)..(now + 375)
+
+    mock_report(fn _server, _body, _opts -> raise "the call raised" end)
+    later = now + 400
+
+    assert_raise RuntimeError, fn -> Report.run(@server, later) end
+    assert Store.report().failures == 2
+    # 10 minutes, and up to a quarter more.
+    assert Store.report().next_at in (later + 600)..(later + 750)
+  end
+
   test "a report the server saw before is sent again once, with a new jti" do
     server = FakeServer.start(["13-report-refused-replay", "07-report-nothing-new"])
     now = FakeServer.example("07-report-nothing-new")["time"]
@@ -226,6 +243,8 @@ defmodule Ehos.Licensing.ReportTest do
         {:ok, Answer.licenses(tokens, nil, now)}
       end)
   end
+
+  defp mock_report(report), do: expect(ClientMock, :report, report)
 
   defp jtis, do: Store.licenses() |> Enum.map(& &1.jti) |> Enum.sort()
 

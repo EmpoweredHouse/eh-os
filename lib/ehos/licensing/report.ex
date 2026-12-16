@@ -88,8 +88,15 @@ defmodule Ehos.Licensing.Report do
   end
 
   defp scheduled(_force, state, license, now) do
-    # Claimed: another node finds the next report ahead, even if this one never records.
-    :ok = Store.report_changed(next_at: now + retry_delay(state.failures))
+    # Claimed: another node finds the next report ahead, even if this one never records. The claim
+    # counts as a failure until a success sets the count back, so a report that raises or dies
+    # before it records still waits longer each time.
+    :ok =
+      Store.report_changed(
+        next_at: now + retry_delay(state.failures),
+        failures: state.failures + 1
+      )
+
     {:claimed, license, state}
   end
 
@@ -136,30 +143,34 @@ defmodule Ehos.Licensing.Report do
     })
   end
 
+  # The licenses the answer brings and the report's record commit together.
   defp recorded({:ok, answer}, body, _state, now) do
-    _summary = Answer.keep(answer, now)
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        _summary = Answer.keep(answer, now)
 
-    next_at =
-      case reporting(now) do
-        {:ok, license} -> now + license.report * @day
-        {:error, _none} -> nil
-      end
+        next_at =
+          case reporting(now) do
+            {:ok, license} -> now + license.report * @day
+            {:error, _none} -> nil
+          end
 
-    :ok =
-      Store.report_changed(body: body, sent_at: now, result: "ok", failures: 0, next_at: next_at)
+        {:ok,
+         Store.report_changed(
+           body: body,
+           sent_at: now,
+           result: "ok",
+           failures: 0,
+           next_at: next_at
+         )}
+      end)
 
     {:sent, :ok}
   end
 
-  defp recorded({:error, reason}, body, state, now) do
-    :ok =
-      Store.report_changed(
-        body: body,
-        sent_at: now,
-        result: result(reason),
-        failures: state.failures + 1
-      )
-
+  # The claim counted the failure already.
+  defp recorded({:error, reason}, body, _state, now) do
+    :ok = Store.report_changed(body: body, sent_at: now, result: result(reason))
     {:sent, reason}
   end
 
