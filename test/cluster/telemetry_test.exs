@@ -1109,6 +1109,15 @@ defmodule Ehos.Cluster.TelemetryTest do
                 "app.kubernetes.io/component=telemetry-security-store",
                 "-o",
                 "wide"
+              ],
+              # A store whose node has less than minFreeDiskSpace free takes no line, and says so here.
+              [
+                "-n",
+                namespace(),
+                "logs",
+                "-l",
+                "app.kubernetes.io/component=telemetry-security-store",
+                "--tail=20"
               ]
             ] do
           {output, _status} = kubectl(args)

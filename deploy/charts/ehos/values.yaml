@@ -929,7 +929,9 @@ telemetry:
       maxSize: 2Gi
       # -- The security store takes no new line while the node's disk has less free than this, a
       # whole number of `Mi`, `Gi` or `Ti`. It always keeps its last two days, so a flood of requests
-      # from the internet stops here rather than fill the disk that EHOS's databases use.
+      # from the internet stops here rather than fill the disk that EHOS's databases use. The store
+      # counts the free space of its volume's filesystem: on a storage class that gives the volume a
+      # disk of its own, set it below `storageSize` less `maxSize`, or the store takes no line.
       minFreeDiskSpace: 4Gi
       # -- The size of the security store's volume, and its storage class; empty uses the cluster's
       # default. The volume is kept when the release is uninstalled.

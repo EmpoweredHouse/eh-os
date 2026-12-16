@@ -128,7 +128,11 @@ defmodule EhosWeb.Objects do
          {{:all, [EhosWeb.InstallationMailLive, {"ehos.mail.manage", :platform}]},
           ~p"/installation/mail"}
        ]},
-      {"logs", "Logs", [{EhosWeb.PlatformLogsLive, ~p"/installation/logs"}]},
+      {"logs", "Logs",
+       [
+         {EhosWeb.PlatformLogsLive, ~p"/installation/logs"},
+         {EhosWeb.SecurityLogsLive, ~p"/installation/logs/security"}
+       ]},
       {"audit", "Audit", [{EhosWeb.AuditLive, ~p"/installation/audit"}]}
     ]
   end
