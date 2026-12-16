@@ -38,6 +38,8 @@ defmodule Ehos.Licensing.Keys do
   Started as a child of the governance plane's supervisor, it returns `:ignore` once it is kept.
   """
   @spec start_link(keyword()) :: :ignore
+  # sobelow_skip ["Traversal.FileModule"]
+  # The path is the release's own file, or one the supervisor's code names: no input reaches it.
   def start_link(opts) do
     path = Keyword.get_lazy(opts, :path, &path/0)
 
