@@ -1412,6 +1412,8 @@ tests:
                   key: uri
             - name: DATABASE_CA_CERT_FILE
               value: /etc/ehos/database-ca/ca.crt
+            - name: DATABASE_CHANNEL_BINDING
+              value: require
             - name: SECRET_KEY_BASE
               valueFrom:
                 secretKeyRef:
@@ -1427,7 +1429,8 @@ tests:
   # token four more, D-113: the two sign-in limits two more, and D-214: an assistant's two limits
   # and mcp-inspector three more, and the hosts of its AI assistant clients and whether the MCP
   # server runs two more. D-143: production's quota and limits are one more for both, and D-237:
-  # the prefixes an environment runs images from one more.
+  # the prefixes an environment runs images from one more, and D-240: the channel binding one
+  # more for both.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -1435,10 +1438,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 16
+          count: 17
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 33
+          count: 34
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none
@@ -1953,6 +1956,141 @@ tests:
           content:
             name: DATABASE_TLS
             value: disable
+
+  # D-240: the login to the governance database is bound to the TLS channel unless the installer
+  # lowers it for an external database; the migrations and the server read the same value.
+  - it: requires channel binding on CloudNativePG's database
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+
+  - it: refuses to lower channel binding on CloudNativePG's database
+    set:
+      governance.database.channelBinding: prefer
+    asserts:
+      - failedTemplate:
+          errorPattern: "EHOS requires it on CloudNativePG's"
+
+  - it: accepts require, said again, on CloudNativePG's database
+    set:
+      governance.database.channelBinding: require
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+
+  - it: requires channel binding on an external database unless the installer lowers it
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+
+  - it: gives an external database the channel binding the installer names
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.channelBinding: prefer
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: prefer
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: prefer
+
+  - it: disables channel binding on an external database whose TLS is off
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.tls: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: disable
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: disable
+
+  - it: refuses channel binding on an external database whose TLS is off
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.tls: false
+      governance.database.channelBinding: prefer
+    asserts:
+      - failedTemplate:
+          errorPattern: "channelBinding needs TLS"
+
+  - it: refuses a channel binding EHOS does not know
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.channelBinding: always
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be require, prefer or disable"
+
+  # `helm upgrade --reuse-values` from a release before the value keeps values without it.
+  - it: requires channel binding when the value is missing
+    set:
+      governance.database.channelBinding: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
 
   - it: refuses to turn TLS off for CloudNativePG's database
     set:

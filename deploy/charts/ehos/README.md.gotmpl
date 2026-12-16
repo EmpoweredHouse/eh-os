@@ -41,6 +41,16 @@ own CA, as with Amazon RDS, Cloud SQL or Supabase, needs that CA in `caSecretNam
 without TLS is refused unless `governance.database.tls=false`, which sends the password and the
 governance data unencrypted.
 
+The governance plane also binds its login to the TLS connection (SCRAM-SHA-256-PLUS, D-240). A
+server that holds a certificate the governance plane trusts, but not the database's key, then
+cannot take the password or pass the login on. The database must offer SCRAM-SHA-256-PLUS, which
+PostgreSQL does for a role whose password is stored as SCRAM-SHA-256. For a database that
+already exists, `governance.database.channelBinding` can lower this: `prefer` binds when the
+database offers it, as behind a proxy that signs the login in itself, and `disable` never binds,
+as behind a proxy that ends TLS. With `governance.database.tls=false` the value is `disable`. With
+CloudNativePG it is always `require`. A lowered value is logged as the governance plane starts,
+and shown on the console's installation page and in `ehosctl status`.
+
 Four secrets are generated on first install and read back from the cluster on every upgrade: the key
 that signs sessions, the password of the database role the server connects as (D-39), the keys that
 sign credentials (D-33), and the log store's credentials (D-232). Tools that render the chart without

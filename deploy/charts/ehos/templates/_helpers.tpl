@@ -225,6 +225,33 @@ true
 {{- end -}}
 
 {{/*
+How the governance plane binds its login to its database to the TLS channel (D-240): `require`
+for CloudNativePG's database, which nothing changes; for an external database, the installer's
+`channelBinding`, `require` unless set, or `disable` unless set when TLS is off. A connection
+without TLS has no channel to bind to, so `require` or `prefer` with `tls: false` is refused. A
+missing value, as `helm upgrade --reuse-values` from an earlier release leaves, is the default.
+*/}}
+{{- define "ehos.databaseChannelBinding" -}}
+{{- $database := .Values.governance.database -}}
+{{- $value := toString ($database.channelBinding | default "") -}}
+{{- if not (has $value (list "" "require" "prefer" "disable")) -}}
+{{- fail "governance.database.channelBinding must be require, prefer or disable (D-240)" -}}
+{{- else if $database.cloudnativepg.enabled -}}
+{{- if and $value (ne $value "require") -}}
+{{- fail "governance.database.channelBinding can lower channel binding only for an external database: EHOS requires it on CloudNativePG's (D-240)" -}}
+{{- end -}}
+require
+{{- else if include "ehos.databaseTlsDisabled" . -}}
+{{- if and $value (ne $value "disable") -}}
+{{- fail "governance.database.channelBinding needs TLS: with governance.database.tls=false, set it to disable or leave it empty (D-240)" -}}
+{{- end -}}
+disable
+{{- else -}}
+{{- $value | default "require" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 The operator's leader-election lease. bonny names it `<namespace>-<operator name>-<hash>`, where the
 operator name is config/config.exs's `operator_name` and the hash is the first 16 bytes of the
 SHA-1 of the operator module's name, in hex (Bonny.Operator.LeaderElector). The chart names it so

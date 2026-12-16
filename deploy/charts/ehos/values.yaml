@@ -169,6 +169,16 @@ governance:
     # certificate. `false` sends the password and the governance data unencrypted; it is refused
     # with CloudNativePG or together with `caSecretName` (D-30).
     tls: true
+    # -- With `cloudnativepg.enabled` false: whether the governance plane binds its password
+    # login to the TLS connection (SCRAM-SHA-256-PLUS), so that a server with a certificate the
+    # governance plane trusts, but not the database's key, cannot take the password or pass the
+    # login on. `require`, `prefer` (bind when the database offers it) or `disable`. Empty means
+    # `require`, or `disable` with `tls: false`, which refuses the other values. A database behind
+    # a proxy that ends TLS needs `disable`; one behind a proxy that signs the login in itself
+    # needs `prefer` unless the proxy offers SCRAM-SHA-256-PLUS. With CloudNativePG, only
+    # `require` is accepted. A value other than `require` is shown on the console's installation
+    # page and in `ehosctl status`.
+    channelBinding: ""
     # -- Connections in the pool, per replica.
     poolSize: 10
   ingress:
