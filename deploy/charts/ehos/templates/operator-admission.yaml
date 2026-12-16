@@ -991,7 +991,7 @@ spec:
         variables.images.all(image, image.matches(r'{{ include "ehos.allowedImagesPattern" . }}'))
       message: >-
         A pod in an environment runs only images pinned by digest from
-        {{ join ", " .Values.environments.allowedImagePrefixes }}.
+        {{ include "ehos.allowedImagePrefixes" . | fromJsonArray | join ", " }}.
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

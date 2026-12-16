@@ -6,9 +6,18 @@ defmodule Ehos.SettingsStubs do
   about.
 
   Four eyes is stubbed on, as the tests of promotion prove it; `config/runtime.exs` writes it off.
+  The prefixes an environment runs images from are the registries the tests' images are under.
   The operator's settings for environments are the chart's defaults (`Ehos.OperatorSettings`), and
   it runs no events.
   """
+
+  @image_prefixes [
+    "ghcr.io/",
+    "registry.example/",
+    "registry.example.com/",
+    "k3d-ehos-registry.localhost:5111/",
+    "quay.io/"
+  ]
 
   # Test support may reach into anything it sets up for a test.
   use Boundary, top_level?: true, check: [out: false]
@@ -27,6 +36,9 @@ defmodule Ehos.SettingsStubs do
     Hammox.stub_with(Ehos.Credentials.SettingsMock, Ehos.Credentials.SettingsImpl)
     Hammox.stub_with(Ehos.Telemetry.SettingsMock, Ehos.Telemetry.SettingsImpl)
     Hammox.stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> true end)
+    # D-237: the registries the tests' images are under; a test of the refusal stubs fewer.
+    Hammox.stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn -> @image_prefixes end)
+
     Hammox.stub(Ehos.Operator.SettingsMock, :environment, &Ehos.OperatorSettings.environment/0)
     # D-206: the chart runs no events unless it is asked to, as the test configuration does.
     Hammox.stub(Ehos.Operator.SettingsMock, :nats, fn -> nil end)

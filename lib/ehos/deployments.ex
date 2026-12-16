@@ -27,6 +27,7 @@ defmodule Ehos.Deployments do
       Ehos.Credentials,
       Ehos.DataAccess,
       Ehos.Environments,
+      Ehos.Installation,
       Ehos.Landscape,
       Ehos.Mailer,
       Ehos.Principals,
@@ -77,6 +78,7 @@ defmodule Ehos.Deployments do
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Installation
   alias Ehos.Landscape
   alias Ehos.Repo
   alias Ehos.Resources
@@ -251,6 +253,7 @@ defmodule Ehos.Deployments do
           :forbidden
           | :not_found
           | :invalid_image
+          | :image_not_allowed
           | :promotion_required
           | [String.t()]
           | :unbound
@@ -925,6 +928,17 @@ defmodule Ehos.Deployments do
   defp assistant_document(%{document: document}), do: document
   defp assistant_document(document), do: document
 
+  # The image with the prefixes refused, for the record, as `Ehos.Builds` keeps it.
+  defp image_allowed(image) do
+    case Installation.image_allowed(image) do
+      :ok ->
+        :ok
+
+      {:error, reason, details: details} ->
+        {:error, reason, details: Map.put(details, "image", image)}
+    end
+  end
+
   defp decided(scope, environment, image, parsed, opts) do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
@@ -941,6 +955,11 @@ defmodule Ehos.Deployments do
          known = Applications.lock_application({:name, name}),
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
+         # D-237: an image the installation's environments would not run, whether deployed or
+         # promoted, whose approval comes here without deploy/5's checks. After the capability
+         # (on an approval, the requester's, and the approver holds ehos.release.approve there),
+         # so the refusal goes only to someone who governs the application there.
+         :ok <- image_allowed(image),
          :ok <- Checks.its_own(environment, known),
          # D-175: a registered workload never changes its kind. After the capability, so the
          # refusal tells only a person who may deploy the application there what it was

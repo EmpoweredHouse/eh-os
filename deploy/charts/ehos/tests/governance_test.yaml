@@ -122,6 +122,33 @@ tests:
       - failedTemplate:
           errorPattern: "installation.region must be one line of text of at most 100 characters"
 
+  # D-237: the prefixes the image policy allows, from the helper that makes its pattern, so the
+  # governance plane refuses what the policy would.
+  - it: gives the governance plane the prefixes an environment runs images from
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["ghcr.io/empoweredhouse/"]'
+
+  - it: gives the governance plane each allowed prefix once, in the order given
+    set:
+      environments.allowedImagePrefixes:
+        ["registry.example.com:5000/", "ghcr.io/empoweredhouse/", "registry.example.com:5000/"]
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["registry.example.com:5000/","ghcr.io/empoweredhouse/"]'
+
   - it: gives the governance plane the ephemeral environments' settings, whole numbers as given (D-98)
     set:
       environments.ephemeral.defaultHours: 12
@@ -1290,6 +1317,8 @@ tests:
               value: "10"
             - name: EHOS_INSTALLATION
               value: "{}"
+            - name: EHOS_IMAGES_ALLOWED
+              value: '["ghcr.io/empoweredhouse/"]'
             - name: EHOS_EPHEMERAL
               value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"defaultHours":24,"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"maxHours":168,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
             - name: EHOS_ENVIRONMENT_QUOTA
@@ -1319,7 +1348,8 @@ tests:
   # #464: the store's address and password file two more, D-99: OpenBao's address, role, CA and
   # token four more, D-113: the two sign-in limits two more, and D-214: an assistant's two limits
   # and mcp-inspector three more, and the hosts of its AI assistant clients and whether the MCP
-  # server runs two more. D-143: production's quota and limits are one more for both.
+  # server runs two more. D-143: production's quota and limits are one more for both, and D-237:
+  # the prefixes an environment runs images from one more.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -1327,10 +1357,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 15
+          count: 16
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 32
+          count: 33
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none

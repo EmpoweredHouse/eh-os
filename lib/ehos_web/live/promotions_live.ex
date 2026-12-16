@@ -1419,6 +1419,9 @@ defmodule EhosWeb.PromotionsLive do
     do:
       "Production does not accept this candidate, for these reasons: #{Enum.join(refusals, "; ")}."
 
+  # D-237: with the prefixes the installation allows, as EHOS's API says it.
+  defp said(:image_not_allowed), do: Ehos.Installation.image_refusal()
+
   defp said(reason) do
     sentence = Promotions.summary(reason)
     String.capitalize(String.first(sentence)) <> String.slice(sentence, 1..-1//1) <> "."

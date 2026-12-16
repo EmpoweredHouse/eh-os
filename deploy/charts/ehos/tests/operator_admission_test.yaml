@@ -158,6 +158,23 @@ tests:
           path: spec.validations[0].expression
           pattern: "registry\\\\\\.example\\\\\\.com:5000/\\|ghcr\\\\\\.io/empoweredhouse/"
 
+  # D-237: test/ehos/images_test.exs holds Ehos.Images to this pattern, and its table of images to
+  # both: a change to how the chart makes it changes both tests.
+  - it: makes the pattern and the message from the same prefixes it gives the governance plane
+    set:
+      environments.allowedImagePrefixes: ["registry.example.com:5000/", "ghcr.io/empoweredhouse/"]
+    documentIndex: 2
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: |-
+            image\.matches\(r'\^\(registry\\\.example\\\.com:5000/\|ghcr\\\.io/empoweredhouse/\)\[\^@\]\+@sha256:\[a-f0-9\]\{64\}\$'\)
+      - equal:
+          path: spec.validations[0].message
+          value: >-
+            A pod in an environment runs only images pinned by digest from
+            registry.example.com:5000/, ghcr.io/empoweredhouse/.
+
   - it: refuses a prefix that does not end in a slash, and an empty list
     set:
       environments.allowedImagePrefixes: ["ghcr.io/empoweredhouse"]
