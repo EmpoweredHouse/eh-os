@@ -1,6 +1,6 @@
 # The images an environment runs
 
-Status: building · 2026-12-15 · target branch `main`
+Status: done · 2026-12-16 · target branch `main`
 
 ## Status / handoff
 
@@ -15,12 +15,12 @@ runs beside the stages and builds [D-237](../adr/0237-ehos-refuses-an-image-the-
 | 0 · The decision | ☑ | D-237, accepted 15 December 2026, lands with phase 1 |
 | 1 · EHOS refuses an image the installation would not run | ☑ | [#2557](https://github.com/EmpoweredHouse/eh-os/issues/2557), [#2580](https://github.com/EmpoweredHouse/eh-os/pull/2580) |
 | 2 · A pipeline is narrowed to its own repository | ☑ | [#2558](https://github.com/EmpoweredHouse/eh-os/issues/2558), [#2590](https://github.com/EmpoweredHouse/eh-os/pull/2590) |
-| 3 · The chart allows the GitHub App owner's organization | ◐ | [#2559](https://github.com/EmpoweredHouse/eh-os/issues/2559), [#2585](https://github.com/EmpoweredHouse/eh-os/pull/2585) |
-| 4 · ehosctl writes and keeps the owner | ☐ | [#2559](https://github.com/EmpoweredHouse/eh-os/issues/2559), in ehos-tools |
+| 3 · The chart allows the GitHub App owner's organization | ☑ | [#2559](https://github.com/EmpoweredHouse/eh-os/issues/2559), [#2585](https://github.com/EmpoweredHouse/eh-os/pull/2585) |
+| 4 · ehosctl writes and keeps the owner | ☑ | [#2559](https://github.com/EmpoweredHouse/eh-os/issues/2559), [ehos-tools#1662](https://github.com/EmpoweredHouse/ehos-tools/issues/1662), [ehos-tools#1663](https://github.com/EmpoweredHouse/ehos-tools/pull/1663) |
 
-**Current:** steps 1 and 2 are merged. Step 3 is in review.
+**Current:** all four steps are merged.
 
-**Next:** step 3 merges; step 4 follows it.
+**Next:** [#2603](https://github.com/EmpoweredHouse/eh-os/issues/2603), the architecture page and `INSTALLING.md` once an `ehosctl` release has step 4; [ehos-tools#1664](https://github.com/EmpoweredHouse/ehos-tools/issues/1664), what ehosctl's step left.
 
 ## In short
 

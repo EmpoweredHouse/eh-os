@@ -206,6 +206,7 @@ defmodule Ehos.Application do
   def children(%{role: :governance} = settings) do
     # D-149: the data gateway's calls, on a listener, a pool and a certificate of their own.
     # D-212: the licenses this node holds in memory, checked.
+    # D-212: the calls to the license server, as one node at a time makes each.
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
@@ -249,6 +250,7 @@ defmodule Ehos.Application do
     ] ++
       started_if(settings.starts.trusted, Ehos.DeploymentIdentities.Trusted) ++
       started_if(settings.starts.licensing, Ehos.Licensing.Node) ++
+      started_if(settings.starts.licensing, Ehos.Licensing.Caller) ++
       tls(settings) ++
       [EhosWeb.Endpoint] ++
       health_server(settings) ++

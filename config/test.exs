@@ -101,6 +101,9 @@ config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsMock
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsMock
 # D-212: a test that installs a license trusts a key of its own.
 config :ehos, Ehos.Licensing.Release, impl: Ehos.Licensing.ReleaseMock
+# D-212: the license server's address, and the calls to it, which a test stubs or expects.
+config :ehos, Ehos.Licensing.Server, impl: Ehos.Licensing.ServerMock
+config :ehos, Ehos.Licensing.Client, impl: Ehos.Licensing.ClientMock
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsMock
 config :ehos, Ehos.DataAccess.Settings, impl: Ehos.DataAccess.SettingsMock
 config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceMock

@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by D-240
 date: 2026-09-30
 decision-makers: [Emil]
 consulted: [Postgrex 0.22.4, D-59]
 ---
 
 # D-61 · Workloads connect to their database without channel binding, since Postgrex does not offer it, and the risk D-59 meant to close is accepted until it does
+
+Superseded by [D-240](0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md): Postgrex 0.23.1 offers channel binding, and EHOS will require it (accepted, 16 December 2026, not built yet).
 
 Amends [D-59](0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), which is
 accepted: its bullet "a workload connects with `channel_binding=require`" does not hold. D-59

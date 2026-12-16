@@ -68,6 +68,8 @@ config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentit
 config :ehos, Ehos.EgressProxy.Request, impl: Ehos.EgressProxy.RequestImpl
 config :ehos, Ehos.DeploymentIdentities.GitHub, impl: Ehos.DeploymentIdentities.GitHubImpl
 config :ehos, Ehos.DeploymentIdentities.GitHubApp, impl: Ehos.DeploymentIdentities.GitHubAppImpl
+config :ehos, Ehos.Licensing.Server, impl: Ehos.Licensing.ServerImpl
+config :ehos, Ehos.Licensing.Client, impl: Ehos.Licensing.ClientImpl
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitImpl
 config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatusImpl

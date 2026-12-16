@@ -190,6 +190,10 @@ defmodule Ehos.Audit do
       "Read the AI assistant clients the installation lists (recorded only when refused, D-214)",
     "license.read" => "Read the installation's licenses (recorded only when refused, D-212)",
     "license.install" => "Install a license on the installation (D-212)",
+    "license.register" =>
+      "Register the installation with the license server, which gives a code to enter (D-212)",
+    "license.refresh" => "Send the installation's report to the license server now (D-212)",
+    "license.report" => "Send the license server the full report, or only its minimum (D-212)",
     "assistant_client.add" => "List the URL of an AI assistant's client (D-214)",
     "assistant_client.remove" =>
       "Remove the URL of an AI assistant's client, and end its sign-ins (D-214)",
