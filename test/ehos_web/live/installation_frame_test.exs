@@ -9,6 +9,9 @@ defmodule EhosWeb.InstallationFrameTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
 
+  alias Ehos.Accounts.Scope
+  alias Ehos.Environments.Templates
+
   @moduletag evidence: "D-223"
   @moduletag :capture_log
 
@@ -21,8 +24,11 @@ defmodule EhosWeb.InstallationFrameTest do
     Ehos.InstallationCluster.mock_list(%{})
     Ehos.LogStore.stub_log_store([])
 
-    %{conn: log_in_person(conn, administrator)}
+    %{conn: log_in_person(conn, administrator), administrator: administrator}
   end
+
+  # The header as it renders: the same on every page of the installation.
+  defp header(view), do: view |> element("#object-header") |> render()
 
   defp tabs(view) do
     view
@@ -59,33 +65,47 @@ defmodule EhosWeb.InstallationFrameTest do
     end
   end
 
-  test "a page under a tab names its path, has a switcher, and marks the tab it is under", %{
-    conn: conn
-  } do
+  # D-239: the header is the installation's on every page; a page under a tab has its line under
+  # the tabs, with a link back, its name, and a switcher where it has siblings.
+  test "a page under a tab keeps the installation's header, and has its own line under the tabs",
+       %{conn: conn, administrator: administrator} do
     environment = environment_fixture()
     resource = resource_fixture()
 
+    {:ok, template} =
+      Templates.create(Scope.for_person(administrator), %{"name" => "standard"})
+
     pages = [
       {~p"/installation/environments/#{environment.name}", "environments", environment.name},
+      {~p"/installation/templates/#{template.name}", "templates", template.name},
       {~p"/installation/resources/#{resource.name}", "resources", resource.name}
     ]
+
+    {:ok, list, _html} = live(conn, ~p"/installation/environments")
+    header = header(list)
 
     for {path, active, name} <- pages do
       {:ok, view, _html} = live(conn, path)
 
-      assert has_element?(view, "#object-path a", "Installation"), path
-      assert has_element?(view, "#object-switcher summary", name), path
-      assert has_element?(view, "#object-switcher-#{name}[aria-current=page]"), path
-      assert has_element?(view, "#object-switcher-all"), path
+      assert header(view) == header, path
       assert has_element?(view, "#object-tab-#{active}[aria-current=page]"), path
+      assert has_element?(view, ~s(#level-back[href="/installation/#{active}"])), path
+      assert has_element?(view, "#level-header h2 #level-switcher summary", name), path
+      assert has_element?(view, "#level-switcher-#{name}[aria-current=page]"), path
+      assert has_element?(view, "#level-switcher-all"), path
+      # The layout puts the installation first.
+      assert page_title(view) == "#{Ehos.Installation.display_name()} · #{name} · EHOS", path
     end
   end
 
   test "the domains of every application are a page under the tab Domains", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/installation/domains/applications")
 
-    assert has_element?(view, "#object-header h1", "Domains of applications")
-    assert has_element?(view, ~s(#object-path a[href="/installation/domains"]), "Domains")
+    assert has_element?(view, "#object-header h1", Ehos.Installation.display_name())
+    refute has_element?(view, "#object-path")
+    assert has_element?(view, "#level-header h2", "Domains of applications")
+    refute has_element?(view, "#level-switcher")
+    assert has_element?(view, ~s(#level-back[href="/installation/domains"]), "Domains")
     assert has_element?(view, "#object-tab-domains[aria-current=page]")
 
     {:ok, view, _html} = live(conn, ~p"/installation/domains")

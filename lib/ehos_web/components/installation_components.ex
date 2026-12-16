@@ -3,15 +3,16 @@ defmodule EhosWeb.InstallationComponents do
   The frame of the installation's pages (D-223): its header and its one row of tabs, from the
   `@object` that `on_mount {EhosWeb.ObjectHooks, :installation}` assigns.
 
-  A tab of the installation has its name as the title and no path. A page under a tab, such as one
-  shared environment, has its own name as the title, the path to it above, and a switcher to its
-  siblings; the row of tabs marks the tab it is under.
+  The header is the installation's on every page, with no path (D-239). A page under a tab, such
+  as one shared environment, keeps it, and gets a line of its own under the tabs: a link back to
+  the tab, its own name, a switcher to its siblings, and its actions; the row of tabs marks the
+  tab it is under.
   """
 
   use Phoenix.Component
   use EhosWeb, :verified_routes
 
-  import EhosDesign.Components, only: [object_header: 1, object_tabs: 1]
+  import EhosDesign.Components, only: [object_header: 1, object_tabs: 1, level_header: 1]
 
   @doc """
   The installation's header and tabs. `active` is the id of the tab the page shows or is under.
@@ -24,7 +25,7 @@ defmodule EhosWeb.InstallationComponents do
         object={@object}
         active="resources"
         title={@resource.name}
-        path={[{"Resources", ~p"/installation/resources"}]}
+        back={{"All resources", ~p"/installation/resources"}}
         switcher={@switcher}
       />
   """
@@ -33,35 +34,29 @@ defmodule EhosWeb.InstallationComponents do
 
   attr :title, :string,
     default: nil,
-    doc: "the page's own name, under a tab; the installation's by default"
+    doc: "the name of a page under a tab, in the line under the tabs; none on a tab"
 
-  attr :path, :list, default: [], doc: "the tab above a page under it, as `{label, to}`"
-  attr :switcher, :map, default: nil, doc: "the siblings, as `<.object_header>` takes them"
+  attr :back, :any,
+    default: nil,
+    doc: "under a tab, the page above it, as `{label, to}`; required with `title`"
 
-  slot :actions, doc: "the actions of the page, at the right of the title"
+  attr :patch, :boolean, default: false, doc: "whether the same LiveView shows the page above"
+  attr :switcher, :map, default: nil, doc: "the siblings, as `<.level_header>` takes them"
+
+  slot :actions, doc: "the actions of the tab, or of the page under it, at the right of its title"
 
   @spec installation_frame(map()) :: Phoenix.LiveView.Rendered.t()
   def installation_frame(assigns) do
-    assigns =
-      assign(assigns,
-        shown_title: assigns.title || assigns.object.title,
-        shown_path:
-          if(assigns.path == [],
-            do: [],
-            else: [{"Installation", first_tab(assigns.object)} | assigns.path]
-          )
-      )
-
     ~H"""
     <div class="space-y-4">
-      <.object_header title={@shown_title} path={@shown_path} switcher={@switcher}>
-        <:actions :if={@actions != []}>{render_slot(@actions)}</:actions>
+      <.object_header title={@object.title}>
+        <:actions :if={is_nil(@title) and @actions != []}>{render_slot(@actions)}</:actions>
       </.object_header>
       <.object_tabs tabs={@object.tabs} active={@active} />
+      <.level_header :if={@title} title={@title} back={@back} patch={@patch} switcher={@switcher}>
+        <:actions :if={@actions != []}>{render_slot(@actions)}</:actions>
+      </.level_header>
     </div>
     """
   end
-
-  # The installation leads to the first tab the person may open, as the menu does.
-  defp first_tab(%{tabs: [first | _others]}), do: first.to
 end

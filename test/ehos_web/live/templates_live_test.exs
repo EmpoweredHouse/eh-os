@@ -167,7 +167,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     refute has_element?(page, "#template-default")
     page |> element("#template-make-default") |> render_click()
     assert has_element?(page, "#template-default")
-    assert has_element?(page, "#object-switcher-standard", "Default")
+    assert has_element?(page, "#level-switcher-standard", "Default")
     refute has_element?(page, "#template-make-default")
     assert %{default: true} = Templates.get_template_by_name("standard")
   end

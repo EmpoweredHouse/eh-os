@@ -55,7 +55,7 @@ defmodule EhosWeb.EnvironmentLive do
         object={@object}
         active="environments"
         title={@environment.name}
-        path={[{"Environments", ~p"/installation/environments"}]}
+        back={{"All environments", ~p"/installation/environments"}}
         switcher={switcher(@siblings, @environment)}
       >
         <:actions :if={@landscape?}>
@@ -580,6 +580,7 @@ defmodule EhosWeb.EnvironmentLive do
 
         {:ok,
          socket
+         |> assign(:page_title, environment.name)
          |> assign(:environment, environment)
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
          |> assign(:remove?, Environments.remove?(socket.assigns.current_scope, environment))
