@@ -151,10 +151,15 @@ render them:
   node's EHOS collector reads EHOS's current files from their start, so the store and the
   destination get the last 10 to 20 MiB of each EHOS container once more. Lines still queued for
   EHOS's tenant in the applications' collector's queue at that moment are not sent: its file,
-  `exporter_otlp_http_platform*`, stays on the node uncounted until a person removes it, as
+  `queue/exporter_otlp_http_platform*`, stays on the node uncounted until a person removes it, as
   `values.yaml` says. The new network rules admit a collector to the store's proxy by a label the
   old pods lack, so from the upgrade until its node's pod is replaced, a few minutes, the old
   collector queues every line it reads, and its lines for EHOS's tenant are left in that file.
+  The operator does not read the old pod's counts in those minutes either, since it finds the
+  collectors by the same label. A line left in that file reaches the store only from EHOS's
+  collector's first read, and is lost if the kubelet has rotated its file out by then.
+  Mitigation: upgrade while the store is up, once the old collector's `otlp_http/platform`
+  queue is empty (its metric `otelcol_exporter_queue_size`).
   A rollback does the same in reverse: the single collector reads EHOS's files again from the
   offsets it kept, and EHOS's collector's queue is left on each node.
 - Bad, because the collectors share one service account and its role, so a compromised EHOS
