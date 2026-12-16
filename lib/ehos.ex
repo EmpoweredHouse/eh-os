@@ -75,6 +75,7 @@ defmodule Ehos do
       Environments.Templates,
       Grants,
       Health,
+      Images,
       Installation,
       Installation.Domain,
       Installation.Domain.Checker,

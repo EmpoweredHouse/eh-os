@@ -2,8 +2,8 @@ defmodule Ehos.Installation.Settings do
   @moduledoc """
   What the installation's chart says, as `config/runtime.exs` sets it from
   `Ehos.Installation.from_env!/1`: the values of the company's DNS records, the domains a person
-  may map, and whether four eyes holds on promotions. The installer's description of the
-  installation is in `Ehos.Console.Settings`.
+  may map, the prefixes an environment runs images from, and whether four eyes holds on
+  promotions. The installer's description of the installation is in `Ehos.Console.Settings`.
 
   A test that needs another value stubs `Ehos.Installation.SettingsMock`; `Ehos.DataCase` stubs it
   with `Ehos.Installation.SettingsImpl` for the rest, and four eyes on, since the tests of
@@ -31,6 +31,13 @@ defmodule Ehos.Installation.Settings do
   """
   @callback four_eyes?() :: boolean()
 
+  @doc """
+  The registry prefixes an environment runs images from, `EHOS_IMAGES_ALLOWED` (D-237, the chart's
+  `environments.allowedImagePrefixes`), which the image policy `ehos-environment-images` is made
+  from; `nil` when the variable is unset, and no prefix is checked.
+  """
+  @callback allowed_image_prefixes() :: [String.t(), ...] | nil
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -50,6 +57,13 @@ defmodule Ehos.Installation.SettingsImpl do
   @impl true
   def allowed_domains,
     do: :ehos |> Application.fetch_env!(Ehos.Installation) |> Keyword.fetch!(:allowed_domains)
+
+  @impl true
+  def allowed_image_prefixes,
+    do:
+      :ehos
+      |> Application.fetch_env!(Ehos.Installation)
+      |> Keyword.fetch!(:allowed_image_prefixes)
 
   @impl true
   def four_eyes?,

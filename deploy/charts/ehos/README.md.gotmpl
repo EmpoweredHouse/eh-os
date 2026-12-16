@@ -481,9 +481,10 @@ logs.
 - In `ehos-data`, a `Role` for the operator: the database roles and the `apps` database of each
   binding, and their passwords' Secrets, which it may create and delete but never read (D-55).
 - The admission policies that confine the operator's writes, admit in an environment only pods
-  whose images are pinned by digest from `environments.allowedImagePrefixes`, and let nobody but
-  the operator label a namespace as an environment's, which `ehos-data` admits, unlabel one, or
-  change its Pod Security labels (D-54, D-55).
+  whose images are pinned by digest from `environments.allowedImagePrefixes`, or from
+  `ghcr.io/<owner>/` when `governance.github.app.owner` names the organization of the GitHub App,
+  and let nobody but the operator label a namespace as an environment's, which `ehos-data` admits,
+  unlabel one, or change its Pod Security labels (D-54, D-55, D-237).
 
 ## Uninstalling
 

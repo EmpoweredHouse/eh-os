@@ -1165,6 +1165,8 @@ defmodule EhosWeb.DeployLive do
     with {:environment, %{} = environment} <-
            {:environment, Enum.find(environments, &(&1.name == name))},
          {:image, true} <- {:image, Ehos.Cluster.pinned?(image)},
+         # D-237: refused before the confirm, as the deployment would be.
+         {:allowed, :ok} <- {:allowed, Ehos.Installation.image_allowed(image)},
          {:ok, preview} <- Review.preview(scope, environment, document, opts) do
       socket
       |> assign(:refused, [])
@@ -1181,6 +1183,9 @@ defmodule EhosWeb.DeployLive do
 
       {:image, false} ->
         refused_at(socket, :image, refusal(:invalid_image, name))
+
+      {:allowed, {:error, :image_not_allowed, _details}} ->
+        refused_at(socket, :image, refusal(:image_not_allowed, name))
 
       {:error, :forbidden} ->
         refused(socket, [refusal(:forbidden, name)])
@@ -1298,6 +1303,8 @@ defmodule EhosWeb.DeployLive do
     "The image has no valid digest. Name the image by its digest. Format: " <>
       "<registry>[:<port>]/<repository>@sha256:<64 hexadecimal digits>, in lowercase ASCII."
   end
+
+  def refusal(:image_not_allowed, _environment), do: Ehos.Installation.image_refusal()
 
   def refusal(:forbidden, environment) do
     "You cannot deploy this application to #{environment}. Ask a person who manages role " <>

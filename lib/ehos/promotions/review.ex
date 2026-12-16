@@ -26,6 +26,7 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Deployments.Promotion
+  alias Ehos.Installation
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Promotions
   alias Ehos.Promotions.{Callers, ReaderCheck, Readers}
@@ -466,6 +467,7 @@ defmodule Ehos.Promotions.Review do
       review.breaks == [] or review.breaks_held,
       is_nil(review.callers) or (review.callers.held and not review.callers.changed),
       as_asked?(review) and review.refusals == [],
+      Installation.image_allowed(review.promotion.image) == :ok,
       review.requester_can_deploy == true and review.candidate_active,
       not review.register.needed or review.register.held
     ]
