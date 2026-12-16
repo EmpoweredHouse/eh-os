@@ -118,7 +118,12 @@ defmodule Ehos.ClusterTelemetryStores do
     |> Base.decode64!()
   end
 
-  defp state do
+  @doc """
+  What a cluster test prints when a line does not arrive: the stores' pods, their objects'
+  conditions, and the last lines of both collectors' logs.
+  """
+  @spec state() :: String.t()
+  def state do
     selector = "app.kubernetes.io/component in (telemetry-store,telemetry-platform-store)"
     {pods, _status} = kubectl(["-n", namespace(), "get", "pods", "-l", selector, "-o", "wide"])
 

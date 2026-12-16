@@ -8,7 +8,7 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
   # failover tier, since it upgrades the release. The routes are telemetry_test.exs's.
   use Ehos.ClusterCase, async: false
 
-  import Ehos.ClusterTelemetryStores, only: [await_count: 4, count: 3]
+  import Ehos.ClusterTelemetryStores, only: [await_count: 4, count: 3, state: 0]
 
   @moduletag timeout: :timer.minutes(20)
 
@@ -156,7 +156,9 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
 
     # The markers are written only once the flood runs and the collector has taken a request.
     assert await_output(env_namespace, flood_pod, "#{flood_file} 200"),
-           "the collector took none of the flood's requests"
+           "the collector took none of the flood's requests; the flood's last answers:\n" <>
+             (kubectl(["-n", env_namespace, "logs", flood_pod, "--tail=20"]) |> elem(0)) <>
+             "\n" <> state()
 
     quiet = marker()
 
@@ -217,11 +219,11 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
     send() {
       exec 3<>/dev/tcp/#{@collector_host}/4318 || return
       printf 'POST /v1/logs HTTP/1.1\\r\\nHost: #{@collector_host}\\r\\nContent-Type: application/json\\r\\nContent-Length: %d\\r\\nConnection: close\\r\\n\\r\\n%s' "${#body}" "$body" >&3
-      head -c 12 <&3 | cut -c 10-12
+      timeout 30 head -c 12 <&3 | cut -c 10-12
       exec 3<&-
     }
     for c in $(seq 1 #{connections}); do
-      ( while true; do status=$(send 2>/dev/null); echo "#{file_marker} ${status:-none} $c $RANDOM"; done ) &
+      ( while true; do status=$(send 2>/dev/null); echo "#{file_marker} ${status:-none} $c $RANDOM"; [ -n "$status" ] || sleep 1; done ) &
     done
     wait
     """
