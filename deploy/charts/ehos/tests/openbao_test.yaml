@@ -42,10 +42,10 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: GOMEMLIMIT
-            value: 160MiB
+            value: 200MiB
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 176Mi
+          value: 256Mi
       - equal:
           path: spec.template.spec.containers[0].resources.requests.memory
           value: 48Mi

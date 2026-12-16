@@ -398,10 +398,11 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].resources.requests.cpu
           value: 100m
-      # D-241: its peak on the reference installation, 80Mi, and 128Mi above it.
+      # D-241: the request is its peak on the reference installation, 80Mi. The limit stays until
+      # its worst case at maxTunnels is worked out; at 256Mi a pod is OOMKilled as it starts (#2284).
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 208Mi
+          value: 512Mi
       - notExists:
           path: spec.template.spec.containers[0].resources.limits.cpu
       - matchRegex:

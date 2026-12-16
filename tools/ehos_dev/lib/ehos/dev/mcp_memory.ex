@@ -3,10 +3,10 @@ defmodule Ehos.Dev.McpMemory do
   Measures the memory of the MCP server, the `mcp` role (D-214), in a built EHOS image, so the
   chart's `mcp.resources` are set from a measurement (#2212).
 
-  `measure/2` runs the image in Docker with the `mcp` role and the chart's CPU limit of 500m, as on
-  a node with a set number of CPUs (2 by default, the least an installation has, D-138). The
-  virtual machine starts one scheduler, with allocators of its own, for each CPU of the node, not
-  of its limit, so a node with more CPUs uses more memory. Docker shows the container every CPU of
+  `measure/2` runs the image in Docker with the `mcp` role and no CPU limit, as the chart runs it
+  (D-241), as on a node with a set number of CPUs (2 by default, the least an installation has,
+  D-138). The virtual machine starts one scheduler, with allocators of its own, for each CPU of
+  the node, so a node with more CPUs uses more memory. Docker shows the container every CPU of
   its host whatever its CPU set, so the node's count is given to the virtual machine as `+S`.
 
   It reads the container's anonymous memory from its cgroup. That is most of what a pod's memory
@@ -273,14 +273,14 @@ defmodule Ehos.Dev.McpMemory do
   end
 
   @doc false
-  # The role's `docker run` arguments: a scheduler for each of `cpus` CPUs, the chart's CPU limit,
-  # the measurement's network, where the client finds it as `mcp`, the role's settings as the
+  # The role's `docker run` arguments: a scheduler for each of `cpus` CPUs, no CPU limit, as the
+  # chart's, the measurement's network, where the client finds it as `mcp`, the role's settings as the
   # chart's defaults give them, and the release started as `bin/server` starts it, with
   # distribution on for `rpc`. Public for its test.
   @spec run_args(String.t(), String.t(), Path.t(), pos_integer()) :: [String.t()]
   def run_args(name, image, dir, cpus) do
     ["run", "--detach", "--name", name, "--network", name, "--network-alias", "mcp"] ++
-      ["--cpus", "0.5", "--memory", "2g", "--env", "ELIXIR_ERL_OPTIONS=+S #{cpus}"] ++
+      ["--memory", "2g", "--env", "ELIXIR_ERL_OPTIONS=+S #{cpus}"] ++
       ["--user", "root", "--volume", "#{dir}:#{@mount}:ro"] ++
       role_env() ++
       ["--env", "RELEASE_COOKIE=#{random()}"] ++

@@ -18,11 +18,12 @@ set:
   environments.ingress.tls: true
 tests:
   # D-241: each role of EHOS's image that runs Erlang requests its peak on the reference
-  # installation, which `mix ehos.chart.check` holds. Its memory limit, 128Mi above that or the
-  # MCP server's measured worst case, stops a role that grows. None has a CPU limit, so every role
-  # starts as fast as the node allows on an upgrade. The egress proxy also runs the image, but as Squid (D-135), and is not listed
-  # here.
-  - it: gives each of the six roles its memory limit by the rule, and no CPU limit
+  # installation, which `mix ehos.chart.check` holds. Its memory limit stays where it was before
+  # the measurement until its worst case is worked out: the operator and the gateway stopped with
+  # `OOMKilled` as they started at 256Mi (#2280, #2284). None has a CPU limit, so every role starts
+  # as fast as the node allows on an upgrade. The egress proxy also runs the image, but as Squid
+  # (D-135), and is not listed here.
+  - it: gives each of the six roles its memory limit from before the measurement, and no CPU limit
     templates:
       - templates/governance.yaml
       - templates/operator.yaml
@@ -40,7 +41,7 @@ tests:
           pattern: '^ghcr\.io/empoweredhouse/ehos@sha256:'
       - matchRegex:
           path: spec.template.spec.containers[0].resources.limits.memory
-          pattern: '^(208|224|256|496)Mi$'
+          pattern: '^(512|640)Mi$'
       - notExists:
           path: spec.template.spec.containers[0].resources.limits.cpu
 

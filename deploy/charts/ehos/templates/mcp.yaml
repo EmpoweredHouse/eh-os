@@ -33,7 +33,7 @@ reaches the role over plain HTTP inside the cluster.
 {{- /* values.yaml's: the request measured on the reference installation, the limit with `mix ehos.mcp.memory` (D-241, #2212). */ -}}
 {{- $resources := $given.resources | default (dict
   "requests" (dict "cpu" "50m" "memory" "80Mi" "ephemeral-storage" "32Mi")
-  "limits" (dict "memory" "496Mi" "ephemeral-storage" "64Mi")) -}}
+  "limits" (dict "memory" "640Mi" "ephemeral-storage" "64Mi")) -}}
 {{- $issuer := include "ehos.issuer" . -}}
 {{- if not (regexMatch `^https://[^:/]+$` $issuer) -}}
 {{- fail (printf "the MCP server needs EHOS's issuer as https://<host> with no port, not %s (D-214): set mcp.enabled to false to install without it" $issuer) -}}

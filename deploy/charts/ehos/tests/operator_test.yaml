@@ -28,8 +28,10 @@ tests:
           apiVersion: v1
         not: true
 
-  # D-241: the operator's peak on the reference installation, its start included, and 128Mi above
-  # it. `mix ehos.chart.check` holds the request to the measurement.
+  # D-241: the request is the operator's peak on the reference installation, its start included,
+  # which `mix ehos.chart.check` holds. Its memory grows with the environments it manages, and it
+  # was OOMKilled as it started at 256Mi with three of them (#2280): the limit stays until that
+  # growth is worked out.
   - it: gives the operator a memory limit above what it was measured to use
     documentSelector:
       path: kind
@@ -40,7 +42,7 @@ tests:
           value: 96Mi
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 224Mi
+          value: 512Mi
 
   - it: runs the image by digest
     documentSelector:

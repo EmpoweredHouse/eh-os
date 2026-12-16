@@ -53,10 +53,10 @@ tests:
               - key: key
                 path: key
 
-  # D-241: the request is the role's peak on the reference installation; the limit is the most
-  # `mix ehos.mcp.memory` saw the container hold with its caches full at maxViews and 8 requests
-  # served for real, 488Mi with the page cache (#2212, #2292). Measure again before the limit goes
-  # lower.
+  # D-241: the request is the role's peak on the reference installation. `mix ehos.mcp.memory` saw
+  # the container hold up to 488Mi with its caches full at maxViews and 8 requests served for real,
+  # the page cache included, but under a CPU limit of 500m it no longer has (#2212, #2292). Measure
+  # again without it before the limit goes lower.
   - it: gives the role a memory limit above what it was measured to use at maxViews
     documentSelector:
       path: kind
@@ -67,7 +67,7 @@ tests:
           value: 80Mi
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 496Mi
+          value: 640Mi
 
   - it: keeps the same memory when mcp.resources is not given
     set:
@@ -81,7 +81,7 @@ tests:
           value: 80Mi
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 496Mi
+          value: 640Mi
 
   - it: gives the role the CA of the applications' addresses, when the installation has one
     set:

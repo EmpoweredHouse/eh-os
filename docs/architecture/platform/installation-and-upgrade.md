@@ -164,12 +164,12 @@ What runs today departs from this in places:
   The AWS and OVHcloud modules are checked, but no account has run them
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
 - The chart and the operator's pods request what the measurement gives, with no CPU limits, and
-  `mix ehos.chart.check` holds them to it. The rest of the measurement is not built yet: k3s keeps
-  no memory of its own, ehos_platform's controllers have no memory limit, and `ehosctl` warns only
-  below 2 CPUs and does not check the memory. The log store of EHOS's own lines and the operator's
-  bus and egress proxies were not measured, and are sized from what they replace or from their own
-  earlier measurements
-  ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952),
+  `mix ehos.chart.check` holds them to it. Where a pod's worst case is not worked out yet, its memory
+  limit is the one it had before the measurement. The rest of the measurement is not built yet: k3s
+  keeps no memory of its own, ehos_platform's controllers have no memory limit, and `ehosctl` warns
+  only below 2 CPUs and does not check the memory. The log store of EHOS's own lines and the
+  operator's bus and egress proxies were not measured, and are sized from what they replace or from
+  their own earlier measurements ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952),
   [#1972](https://github.com/EmpoweredHouse/eh-os/issues/1972),
   [ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)).
 - The installation's state is kept on the installation administrator's workstation, encrypted, and
