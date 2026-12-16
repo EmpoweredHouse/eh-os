@@ -14,8 +14,8 @@ An installation uses the protocol for three things:
 - It registers one time, and receives a CE license.
 - It sends a report at an interval that its license sets, and receives its licenses and revocations
   in the answer.
-- It learns that a signing key of the license server is revoked, and receives its licenses signed
-  again by the standby key of that edition.
+- It learns that a signing key of the license server is revoked. It receives the licenses of that
+  key signed again by the standby key of the same edition.
 
 The installation checks each license without a call to the license server. If the license server
 does not answer, the licenses that the installation holds stay in force.
@@ -40,6 +40,10 @@ The address of the license server is the same string in three places:
 - the `iss` of each license;
 - the `aud` of each request;
 - the `iss` of each statement that revokes a key.
+
+The release of EHOS carries each public key one time, under its `kid`. Each key has one edition,
+`ce` or `ee`, and one role: signing key or standby key. If a standby key starts to sign licenses, the
+next release carries it as a signing key, with a new standby key.
 
 No header of a signed token carries a key (`jwk`, `jku`, `x5u` or `x5c`). The receiver refuses a
 token whose header has one.
@@ -222,6 +226,7 @@ When the installation receives an answer, it does these steps in this order:
 | A revoked license | The CE license, and the EE license in `revoked_licenses` | [10](../test/support/fixtures/licensing/protocol/10-report-revoked-license.json) |
 | A revoked key | A statement signed by the CE standby key, and the CE license signed again by it | [11](../test/support/fixtures/licensing/protocol/11-report-revoked-key.json) |
 | A license signed by the key of the other edition | The CE license, and an EE license that the CE key signed. The installation refuses the EE license. | [16](../test/support/fixtures/licensing/protocol/16-report-wrong-edition-key.json) |
+| A statement from the standby key of the other edition | The CE and EE licenses, and a statement in which the CE standby key revokes the EE key. The installation refuses the statement. | [17](../test/support/fixtures/licensing/protocol/17-report-wrong-edition-revocation.json) |
 
 ### Refusals
 
@@ -264,9 +269,10 @@ The installation refuses a license if one of these is true:
 
 - `typ` is not `ehos-license+jwt`, or `alg` is not `Ed25519`.
 - The release does not carry the `kid`, or the `kid` is revoked.
-- The key is marked with the wrong edition. An EE license needs a key marked `ee`. A CE license
-  whose `report` is from 1 to 30 needs a key marked `ce`. A CE license whose `report` is `none`
-  needs a key marked `ee`.
+- `edition` is not `ce` and not `ee`.
+- The key is not marked with the edition that may sign the license. An EE license needs a key
+  marked `ee`. A CE license whose `report` is from 1 to 30 needs a key marked `ce`. A CE license
+  whose `report` is `none` needs a key marked `ee`.
 - The header carries a key.
 - The signature does not hold.
 - `iss` is not the address of the license server, or `sub` is not the identifier of the
@@ -315,11 +321,15 @@ The installation accepts a statement only if each of these is true:
 
 The installation keeps the revoked `kid` with no end. Only a standby key can sign a statement, and
 no statement revokes a standby key. So a person who holds a leaked signing key cannot revoke a
-standby key. Only a new release revokes a standby key.
+standby key. Only a new release revokes a standby key. A standby key of one edition cannot revoke
+a key of the other edition. So a leak of the CE keys cannot turn off an EE license.
 
-The same answer carries each license of that edition that did not end, signed again by the standby
-key. The licenses of the other edition keep their signatures. Each license keeps its claims, `jti` and `iat` included. Only the `kid` and the
-signature change, so the license in force stays the same.
+Example of a refusal: [17-report-wrong-edition-revocation.json](../test/support/fixtures/licensing/protocol/17-report-wrong-edition-revocation.json).
+
+The same answer carries each license of the revoked key that did not end, signed again by the
+standby key. The licenses of other keys keep their signatures. Each license that is signed again
+keeps its claims, `jti` and `iat` included. Only the `kid` and the signature change, so the
+license in force stays the same.
 
 Example: [11-report-revoked-key.json](../test/support/fixtures/licensing/protocol/11-report-revoked-key.json).
 

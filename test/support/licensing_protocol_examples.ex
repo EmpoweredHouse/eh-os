@@ -101,7 +101,8 @@ defmodule Ehos.LicensingProtocolExamples do
         report_refused_replay(keys),
         report_refused_stale(keys),
         report_refused_signature(keys),
-        report_wrong_edition_key(keys)
+        report_wrong_edition_key(keys),
+        report_wrong_edition_revocation(keys)
       ],
       fn example -> {example["name"] <> ".json", example} end
     )
@@ -402,6 +403,40 @@ defmodule Ehos.LicensingProtocolExamples do
         decoded("/request/body", report),
         decoded("/response/body/licenses/0", ce),
         decoded("/response/body/licenses/1", forged)
+      ]
+    )
+  end
+
+  defp report_wrong_edition_revocation(keys) do
+    report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b10", @ee_jti, :full)
+    ce = license(keys, "ce", ce_claims(keys))
+    ee = license(keys, "ee", ee_claims(keys))
+
+    # A statement as one forged with a leaked CE standby key would be: it names the EE key.
+    statement =
+      sign(
+        keys,
+        "ce_standby",
+        %{"typ" => "ehos-key-revocation+jwt", "kid" => keys["ce_standby"].kid},
+        %{
+          "iss" => @server,
+          "iat" => @second_report - @day,
+          "jti" => "e4a1c9b2-7d3f-4a6e-9c8b-1f2e3d4c5b02",
+          "revoked_kid" => keys["ee"].kid
+        }
+      )
+
+    example(
+      "17-report-wrong-edition-revocation",
+      "An answer with a statement in which the CE standby key revokes the EE key. Only the EE standby key may revoke the EE key, so the installation refuses the statement and keeps the EE license.",
+      @second_report,
+      report_request(report.token),
+      response(200, answer([ce.token, ee.token], [], [statement.token])),
+      [
+        decoded("/request/body", report),
+        decoded("/response/body/licenses/0", ce),
+        decoded("/response/body/licenses/1", ee),
+        decoded("/response/body/revoked_keys/0", statement)
       ]
     )
   end

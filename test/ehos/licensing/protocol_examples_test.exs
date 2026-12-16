@@ -235,7 +235,8 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}}} <- files do
         # The EE license reached the installation in 09's answer, and holds until 10's revokes it.
         in_force =
-          if file in ~w(10-report-revoked-license.json 11-report-revoked-key.json),
+          if file in ~w(10-report-revoked-license.json 11-report-revoked-key.json
+                        17-report-wrong-edition-revocation.json),
             do: ee,
             else: ce
 
@@ -316,11 +317,25 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
       assert %{"edition" => "ce"} = license!(ce, "ce", example)
 
-      # The signature holds, so only the rule that a key signs its own edition refuses it.
-      {header, claims} = verified!(forged, JOSE.JWK.from_map(Examples.public("ce")))
-      assert header["kid"] == Examples.kid("ce")
-      assert claims["edition"] == "ee"
+      # Every other check holds, so only the rule that a key signs its own edition refuses it.
+      assert %{"edition" => "ee"} = license!(forged, "ce", example, edition_check: false)
       refute signer_role(forged) in @keys_of_edition["ee"]
+    end
+
+    test "a statement in which the CE standby key revokes the EE key is refused, and the EE license is kept",
+         %{files: files} do
+      example = files["17-report-wrong-edition-revocation.json"]
+      [statement] = example["response"]["body"]["revoked_keys"]
+      [ce, ee] = example["response"]["body"]["licenses"]
+
+      # The signature holds, so only the rule on the edition of the standby key refuses it.
+      {header, claims} = verified!(statement, JOSE.JWK.from_map(Examples.public("ce_standby")))
+      assert header["typ"] == @statement_typ
+      assert claims["revoked_kid"] == Examples.kid("ee")
+      refute header["kid"] == Examples.kid(@standby_of["ee"])
+
+      assert %{"edition" => "ce"} = license!(ce, "ce", example)
+      assert %{"edition" => "ee"} = license!(ee, "ee", example)
     end
 
     test "always list licenses, revoked licenses and revoked keys", %{files: files} do
@@ -407,7 +422,9 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   # The role of the test key whose `kid` the token's header names.
   defp signer_role(token) do
     kid = token |> JOSE.JWS.peek_protected() |> Jason.decode!() |> Map.fetch!("kid")
-    Enum.find_value(test_keys(), fn {role, map} -> if map["kid"] == kid, do: role end)
+
+    Enum.find_value(test_keys(), fn {role, map} -> if map["kid"] == kid, do: role end) ||
+      flunk("#{kid} is the kid of no test key")
   end
 
   defp peek(token), do: token |> JOSE.JWS.peek_payload() |> Jason.decode!()
@@ -426,12 +443,14 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   end
 
   # D-212, "The governance plane checks a license with no network call", at the example's time.
-  defp license!(token, role, example) do
+  defp license!(token, role, example, opts \\ []) do
     {header, claims} = verified!(token, JOSE.JWK.from_map(Examples.public(role)))
     now = example["time"]
 
-    assert role in Map.fetch!(@keys_of_edition, signing_edition(claims)),
-           "a #{role} key signed an #{claims["edition"]} license with report #{claims["report"]}"
+    if Keyword.get(opts, :edition_check, true) do
+      assert role in Map.fetch!(@keys_of_edition, signing_edition(claims)),
+             "a #{role} key signed an #{claims["edition"]} license with report #{claims["report"]}"
+    end
 
     assert header["typ"] == @license_typ
     assert header["kid"] == Examples.kid(role)
