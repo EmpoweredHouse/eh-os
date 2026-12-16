@@ -15,12 +15,11 @@ defmodule Ehos.Licensing.KeyRevocation do
 
   @typedoc """
   What a statement is checked against: the keys the release carries, by `kid`, with the edition
-  and role of each; the `kid`s already revoked; and `now`, in seconds since the Unix epoch.
+  and role of each, and the `kid`s already revoked.
   """
   @type context :: %{
           keys: %{optional(String.t()) => Keys.key()},
-          revoked_kids: MapSet.t(String.t()),
-          now: integer()
+          revoked_kids: MapSet.t(String.t())
         }
 
   @typedoc """
@@ -35,7 +34,7 @@ defmodule Ehos.Licensing.KeyRevocation do
     * `:not_standby` — the key that signed it is not a standby key;
     * `:signature` — the signature does not hold;
     * `:iss` — not issued by `https://get-license.empowered.house`;
-    * `:iat` — no `iat`, or issued ahead of the installation's clock by more than 60 seconds;
+    * `:iat` — no `iat`, or an `iat` that is not a time in seconds;
     * `:revoked_kid` — it names no signing key the release carries of the standby key's edition.
   """
   @type refusal ::
@@ -64,7 +63,7 @@ defmodule Ehos.Licensing.KeyRevocation do
          {:ok, standby_kid, standby} <- standby(header, context),
          {:ok, claims} <- signed_claims(standby.jwk, token),
          :ok <- issued(claims),
-         :ok <- in_time(claims, context) do
+         :ok <- issued_at(claims) do
       revoked_kid(claims, standby_kid, standby, context)
     end
   end
@@ -127,11 +126,10 @@ defmodule Ehos.Licensing.KeyRevocation do
 
   defp issued(_claims), do: {:error, :iss}
 
-  defp in_time(%{"iat" => iat}, context) when is_integer(iat) do
-    if iat <= context.now + License.skew(), do: :ok, else: {:error, :iat}
-  end
-
-  defp in_time(_claims, _context), do: {:error, :iat}
+  # A statement only revokes, and only the standby key signs one, so its `iat` is not held to the
+  # clock: an installation whose clock runs behind still drops a leaked key.
+  defp issued_at(%{"iat" => iat}) when is_integer(iat), do: :ok
+  defp issued_at(_claims), do: {:error, :iat}
 
   defp revoked_kid(%{"revoked_kid" => kid}, standby_kid, standby, context)
        when is_binary(kid) and kid != standby_kid do

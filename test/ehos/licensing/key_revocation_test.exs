@@ -27,7 +27,7 @@ defmodule Ehos.Licensing.KeyRevocationTest do
         {JOSE.JWK.thumbprint(jwk), %{jwk: JOSE.JWK.to_public(jwk), edition: edition, role: role}}
       end)
 
-    %{keys: keys, context: %{keys: trusted, revoked_kids: MapSet.new(), now: @iat}}
+    %{keys: keys, context: %{keys: trusted, revoked_kids: MapSet.new()}}
   end
 
   test "the standby key of the edition revokes that edition's signing key", c do
@@ -36,6 +36,14 @@ defmodule Ehos.Licensing.KeyRevocationTest do
 
     assert KeyRevocation.verify(statement(c.keys.ce_standby, ce), c.context) == {:ok, ce}
     assert KeyRevocation.verify(statement(c.keys.ee_standby, ee), c.context) == {:ok, ee}
+  end
+
+  test "a statement issued at any time revokes, so a clock that runs behind still drops the key",
+       c do
+    ce = JOSE.JWK.thumbprint(c.keys.ce)
+    later = Map.put(claims(ce), "iat", @iat + 86_400 * 365)
+
+    assert KeyRevocation.verify(signed(c.keys.ce_standby, later, %{}), c.context) == {:ok, ce}
   end
 
   describe "revokes nothing" do
@@ -112,14 +120,6 @@ defmodule Ehos.Licensing.KeyRevocationTest do
 
       assert KeyRevocation.verify("not.a.token", c.context) == {:error, :malformed}
       assert KeyRevocation.verify(nil, c.context) == {:error, :malformed}
-    end
-
-    test "when it was issued more than 60 seconds ahead of the clock", c do
-      ce = JOSE.JWK.thumbprint(c.keys.ce)
-      token = statement(c.keys.ce_standby, ce)
-
-      assert KeyRevocation.verify(token, %{c.context | now: @iat - 60}) == {:ok, ce}
-      assert KeyRevocation.verify(token, %{c.context | now: @iat - 61}) == {:error, :iat}
     end
 
     test "when its iat is missing or not an integer", c do

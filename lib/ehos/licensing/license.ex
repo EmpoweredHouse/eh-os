@@ -107,10 +107,6 @@ defmodule Ehos.Licensing.License do
   @spec typ() :: String.t()
   def typ, do: @typ
 
-  @doc "How far, in seconds, an `iat` may be ahead of the installation's clock."
-  @spec skew() :: pos_integer()
-  def skew, do: @skew
-
   @doc "The longest token the installation keeps, in bytes."
   @spec max_length() :: pos_integer()
   def max_length, do: @max_length
