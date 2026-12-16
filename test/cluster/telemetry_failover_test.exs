@@ -126,7 +126,6 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
        %{tmp_dir: dir} do
     store = ["-n", namespace(), "deployment/#{@store}"]
     marker = marker()
-    stopped = System.monotonic_time(:millisecond)
 
     node =
       try do
@@ -136,6 +135,9 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
           ["-n", namespace(), "wait", "--for=delete", "pod"] ++
             ["-l", @store_pods, "--timeout=2m"]
         )
+
+        # The outage starts once the store's pod is gone.
+        stopped = System.monotonic_time(:millisecond)
 
         pod = writer!(~s(echo "#{marker}"), %{"telemetry-test" => "queued"}, dir)
 
@@ -167,7 +169,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
             ["--grace-period=0", "--force"]
         )
 
-        kubectl!(["rollout", "status", "--timeout=2m" | @collector])
+        await_collector_ready(node)
         # The new collector found the queue on the node, still waiting for the store. It started
         # while the store was down, and a store that is down makes it drop nothing: its lines wait.
         assert_queued(node, "--- before it was stopped:\n" <> stopped_lines, :none)
@@ -203,6 +205,38 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
 
     if drops == :none and dropped != 0,
       do: flunk("the collector dropped #{dropped} lines\n" <> earlier <> collector_lines(node))
+  end
+
+  # Waits until a collector on `node` is Ready, so its metrics answer: a DaemonSet's rollout status
+  # can still count the pod just deleted. Fails after `seconds` with the state of each collector
+  # pod on the node.
+  defp await_collector_ready(node, seconds \\ 120) do
+    states =
+      Enum.reduce_while(1..seconds, "", fn attempt, _last ->
+        if attempt > 1, do: Process.sleep(1_000)
+
+        {output, _status} =
+          kubectl(
+            ["-n", namespace(), "get", "pods", "-l", @collector_pods] ++
+              ["--field-selector", "spec.nodeName=#{node}", "-o"] ++
+              [
+                ~s|jsonpath={range .items[*]}{.metadata.name}={.metadata.deletionTimestamp}=| <>
+                  ~s|{.status.conditions[?(@.type=="Ready")].status};{end}|
+              ]
+          )
+
+        states = last_line(output)
+
+        ready? =
+          states
+          |> String.split(";", trim: true)
+          |> Enum.any?(&match?([_pod, "", "True"], String.split(&1, "=")))
+
+        if ready?, do: {:halt, :ready}, else: {:cont, states}
+      end)
+
+    if states != :ready,
+      do: flunk("no collector on #{node} was Ready within #{seconds} s: #{inspect(states)}")
   end
 
   # What a failure prints: the last lines of the collector on `node`, or why kubectl could not
