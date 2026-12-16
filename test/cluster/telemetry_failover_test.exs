@@ -26,6 +26,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
 
   # The store of EHOS's own lines, which the test stops (D-233).
   @store "ehos-telemetry-platform-store"
+  @store_pods "app.kubernetes.io/component=telemetry-platform-store"
   @collector ["-n", "ehos-system", "daemonset/ehos-telemetry-collector"]
   # EHOS's tenant (D-94).
   @platform "2"
@@ -133,7 +134,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
 
         kubectl!(
           ["-n", namespace(), "wait", "--for=delete", "pod"] ++
-            ["-l", "app.kubernetes.io/component=telemetry-store", "--timeout=2m"]
+            ["-l", @store_pods, "--timeout=2m"]
         )
 
         pod = writer!(~s(echo "#{marker}"), %{"telemetry-test" => "queued"}, dir)
