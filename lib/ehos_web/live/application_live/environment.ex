@@ -89,23 +89,14 @@ defmodule EhosWeb.ApplicationLive.Environment do
     required: true,
     doc: "each environment the reader may see, with the deployment in force there or nil"
 
-  attr :limit, :integer, default: nil, doc: "the rows shown, on an overview; all when nil"
   attr :title, :string, required: true
 
   @doc """
   The environments of the application that the reader may see, production first, each with what
-  runs there, its state and when an ephemeral one expires, and a link to its page. On an overview,
-  the first `limit` rows, and a link to all of them.
+  runs there, its state and when an ephemeral one expires, and a link to its page.
   """
   @spec places(map()) :: Phoenix.LiveView.Rendered.t()
   def places(assigns) do
-    assigns =
-      assign(
-        assigns,
-        :rows,
-        if(assigns.limit, do: Enum.take(assigns.places, assigns.limit), else: assigns.places)
-      )
-
     ~H"""
     <.table_card id={@id} title={@title} count={length(@places)}>
       <:description>
@@ -115,7 +106,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
       <:empty>
         No environments that you can see. An environment shows here when a person deploys {@application.name} to it, or when a person gives you a role binding in one.
       </:empty>
-      <.table id={"#{@id}-list"} rows={@rows} row_id={&"#{@id}-#{&1.environment.name}"}>
+      <.table id={"#{@id}-list"} rows={@places} row_id={&"#{@id}-#{&1.environment.name}"}>
         <:col :let={row} label="Environment">
           <.link
             navigate={~p"/applications/#{@application.name}/environments/#{row.environment.name}"}
@@ -148,15 +139,6 @@ defmodule EhosWeb.ApplicationLive.Environment do
           <span :if={is_nil(row.environment.expires_at)} class="text-fg-tertiary">—</span>
         </:col>
       </.table>
-      <:foot :if={@limit && length(@places) > @limit}>
-        <.link
-          id={"#{@id}-all"}
-          navigate={~p"/applications/#{@application.name}/environments"}
-          class="underline"
-        >
-          All environments ({length(@places)})
-        </.link>
-      </:foot>
     </.table_card>
     """
   end
