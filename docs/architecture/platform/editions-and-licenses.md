@@ -32,10 +32,11 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
   revocations. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
-- **The signing keys.** Each license is signed by a key of its edition. EmpoweredHouse's
-  license server signs Community licenses with a key that is a [secret](../operation/secrets.md)
-  of its production environment, and the founders sign Enterprise licenses offline, with a key that
-  never enters an installation
+- **The signing keys.** Each license is signed by a key of its edition, except a Community
+  license that allows no report, which the founders sign with the Enterprise key. EmpoweredHouse's
+  license server signs the other Community licenses with a key that is a
+  [secret](../operation/secrets.md) of its production environment, and the founders sign
+  Enterprise licenses offline, with a key that never enters an installation
   ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
 
 ## What runs today
@@ -54,7 +55,11 @@ license is checked and no report is sent. No Enterprise feature exists yet, so n
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
   the revocation. This holds for the founders' offline key and its standby,
   and a leaked standby is revoked only by a release. The key the license server holds can sign
-  only Community licenses, but whoever administers EmpoweredHouse's installation, may promote the
-  license server or reads its namespace can read it.
+  only Community licenses that report, so a leak of it can make installations report less often,
+  or register an installation EmpoweredHouse never saw; once its standby is in use, it can also
+  revoke the Community keys of older releases. D-236 lists who can read it, a much wider set than
+  the people who run the license server: among them whoever's code reaches a promoted build,
+  whoever sets the application's secrets, the cluster's controllers and administrators, whoever
+  holds a backup, and whoever breaks into the license server.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.
