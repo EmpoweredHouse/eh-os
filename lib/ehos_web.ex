@@ -107,7 +107,8 @@ defmodule EhosWeb do
       # Core UI components
       import EhosWeb.CoreComponents
       # D-86: the frame of an object's page and the table card, from the design system.
-      import EhosDesign.Components, only: [object_header: 1, object_tabs: 1, table_card: 1]
+      import EhosDesign.Components,
+        only: [object_header: 1, object_tabs: 1, level_header: 1, table_card: 1]
 
       # Common modules used in templates
       alias EhosWeb.Layouts

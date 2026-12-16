@@ -137,7 +137,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
       insert_session(c, reader(c))
       view = tab(c, deployer)
 
-      assert has_element?(view, "#object-switcher-#{c.environment.name}[aria-current='page']")
+      assert has_element?(view, "#level-switcher-#{c.environment.name}[aria-current='page']")
       refute has_element?(view, "#data-sessions")
       assert events("data.session.read", deployer) == []
     end

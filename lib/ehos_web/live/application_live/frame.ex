@@ -2,8 +2,9 @@ defmodule EhosWeb.ApplicationLive.Frame do
   @moduledoc """
   The frame of each tab of an application (D-223, D-230): its header, its one row of tabs, and
   under them what the application is and one sentence on what the tab shows, from the `@object` that
-  `on_mount {EhosWeb.ObjectHooks, :application}` assigns. The page of one environment has the
-  environment's name as its title, the path to it above, and a switcher to the others.
+  `on_mount {EhosWeb.ObjectHooks, :application}` assigns. The header is the application's on every
+  page (D-239): the page of one environment keeps it, and gets a line under the tabs with a link
+  back to all environments, the environment's name with a switcher to the others, and its links.
   """
 
   use EhosWeb, :html
@@ -59,16 +60,18 @@ defmodule EhosWeb.ApplicationLive.Frame do
       )
 
     ~H"""
-    <.object_header
-      title={if(@environment, do: @environment.name, else: @application.name)}
-      path={header_path(@application, @environment)}
-      switcher={if(@environment, do: switcher(@application, @environments, @environment))}
+    <.object_header title={@application.name} path={[{"Applications", ~p"/applications"}]} />
+    <.object_tabs tabs={@tabs} active={@active} />
+    <.level_header
+      :if={@environment}
+      title={@environment.name}
+      back={{"All environments", ~p"/applications/#{@application.name}/environments"}}
+      switcher={switcher(@application, @environments, @environment)}
     >
-      <:actions :if={@environment}>
+      <:actions>
         <.environment_links application={@application} environment={@environment} logs?={@logs?} />
       </:actions>
-    </.object_header>
-    <.object_tabs tabs={@tabs} active={@active} />
+    </.level_header>
     <p id="application-kind" class="text-sm text-fg-secondary">
       <%= if @environment do %>
         {environment_kind(@environment, @application)}
@@ -88,18 +91,6 @@ defmodule EhosWeb.ApplicationLive.Frame do
   defp still_theirs?("previews", assigns), do: assigns.previews?
   defp still_theirs?("promotions", assigns), do: assigns.builds?
   defp still_theirs?(_tab, _assigns), do: true
-
-  # The path above the title: the list of applications, and, on the page of an environment, the
-  # application and its tab Environments.
-  defp header_path(_application, nil), do: [{"Applications", ~p"/applications"}]
-
-  defp header_path(application, _environment) do
-    [
-      {"Applications", ~p"/applications"},
-      {application.name, ~p"/applications/#{application.name}"},
-      {"Environments", ~p"/applications/#{application.name}/environments"}
-    ]
-  end
 
   # The switcher of the page of an environment: the others the reader may see, production first.
   defp switcher(application, environments, environment) do

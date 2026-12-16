@@ -20,9 +20,11 @@ bottom of the menu opens the account. Three objects have one row of tabs each:
 | The account | Roles, Profile, Sign-ins, AI assistants, Credentials, Data sessions, Activity |
 
 A place is written as a path: `Application › Secrets` is the Secrets tab of an application. A
-sub-object has a page of its own, with a switcher in its header. These are the sub-objects: an
-environment of an application, a shared environment, an environment template, a resource, a
-promotion, a person and an agent.
+sub-object has a page of its own. Under a tab of an application or of the installation, the page
+keeps the header and the tabs of its object, and has its own line under the tabs: a link back,
+its name, a switcher to its siblings where it has some, and its actions. These are the
+sub-objects: an environment of an application, a shared environment, an environment template, a
+resource, a promotion, a domain of a deployment, a person and an agent.
 `(Environment)` after a place names the board of the canvas that draws it.
 
 The canvas is
@@ -45,7 +47,7 @@ earlier address sends the browser to the new one (D-230).
 | `/applications/:name/promotions` | `EhosWeb.PromotionsLive` | Application › Promotions: the versions, each with its step and its menu "Actions", and the latest promotions (Builds, Releases). |
 | `/applications/:name/promotions/deploy` | `EhosWeb.DeployLive` | Application › Promotions, "Try in a preview", which opens in its place (Builds, Builds-refused). |
 | `/applications/:name/environments` | `EhosWeb.ApplicationEnvironmentsLive` | Application › Environments (Environments). |
-| `/applications/:name/environments/:environment` | `EhosWeb.ApplicationEnvironmentLive` | The page of an environment of the application, under Application › Environments, with a switcher in its header (Environment). |
+| `/applications/:name/environments/:environment` | `EhosWeb.ApplicationEnvironmentLive` | The page of an environment of the application, under Application › Environments, with a switcher in its line under the tabs (Environment). |
 | `/applications/:name/previews` | `EhosWeb.ApplicationPreviewsLive` | Application › Previews (Previews). |
 | `/applications/:name/access` | `EhosWeb.ApplicationAccessLive` | Application › Access, the roles and their versions (Access). |
 | `/applications/:name/domains` | `EhosWeb.ApplicationDomainsLive` | Application › Domains, the card "Domains" with the domains of this application only (Domains). |
@@ -57,15 +59,15 @@ earlier address sends the browser to the new one (D-230).
 | `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you, the full list with the agreements already given, from the foot of For you on Home. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
 | `/deploy` | `EhosWeb.DeployLive` | "Deploy an image by hand", from the foot of the card of Application › Promotions, for a person who names no application first. |
 | `/installation/environments` | `EhosWeb.EnvironmentsLive` | Installation › Environments (Platform-Environments). `?new` opens the form "New environment" in the head of the card. The ephemeral environments of one application also show on Application › Environments (Environments). |
-| `/installation/environments/:name` | `EhosWeb.EnvironmentLive` | The page of a shared environment, under Installation › Environments, with a switcher (Platform-Environment). |
+| `/installation/environments/:name` | `EhosWeb.EnvironmentLive` | The page of a shared environment, under Installation › Environments, with a switcher in its line under the tabs (Platform-Environment). |
 | `/landscape` | `EhosWeb.LandscapeLive` | The map of production, from the page of an environment, with no link in the menu (Landscape). |
 | `/environments/:name/landscape` | `EhosWeb.LandscapeLive` | The map of the environment named. The switcher in its header picks another environment (Landscape). |
 | `/installation/templates` | `EhosWeb.TemplatesLive` | Installation › Templates (Templates). |
 | `/installation/templates/new` | `EhosWeb.TemplatesLive` | Installation › Templates, the form "New environment template" in the head of the card. |
-| `/installation/templates/:name` | `EhosWeb.TemplatesLive` | The page of an environment template, under Installation › Templates, with a switcher (Template). |
+| `/installation/templates/:name` | `EhosWeb.TemplatesLive` | The page of an environment template, under Installation › Templates, with a switcher in its line under the tabs (Template). |
 | `/installation/templates/:name/edit` | `EhosWeb.TemplatesLive` | The page of an environment template, "Change" on its card "General" (Template). |
 | `/installation/resources` | `EhosWeb.ResourcesLive` | Installation › Resources (Resources). `?classify=` opens the form that sets the class of a resource in the head of the card. |
-| `/installation/resources/:name` | `EhosWeb.ResourceLive` | The page of a resource, under Installation › Resources, with a switcher (Resource). |
+| `/installation/resources/:name` | `EhosWeb.ResourceLive` | The page of a resource, under Installation › Resources, with a switcher in its line under the tabs (Resource). |
 | `/installation` | `EhosWeb.InstallationLive` | Installation › Overview (Installation). |
 | `/installation/mail` | `EhosWeb.InstallationMailLive` | Installation › Mail (Inst-Mail). |
 | `/installation/domains` | `EhosWeb.InstallationDomainLive` | Installation › Domains, the card "DNS records of the installation" (Inst-Domains). |

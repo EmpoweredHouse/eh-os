@@ -21,7 +21,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
 
   @doc """
   The environment's logs, for whoever may read them there, and its landscape: the actions in the
-  header of the page of an environment.
+  line of the page of an environment. Both leave it, so their words say where they go (D-239).
   """
   @spec environment_links(map()) :: Phoenix.LiveView.Rendered.t()
   def environment_links(assigns) do
@@ -33,7 +33,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
         navigate={~p"/applications/#{@application.name}/logs?#{[environment: @environment.name]}"}
         class="inline-flex items-center gap-1 text-sm underline"
       >
-        <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
+        <.icon name="hero-queue-list" class="size-4" /> Logs, in the tab Logs
       </.link>
 
       <%!-- D-123 (#799): an environment whose tab shows is one whose landscape its reader may read;
@@ -43,7 +43,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
         navigate={~p"/landscape?#{[environment: @environment.name, application: @application.name]}"}
         class="inline-flex items-center gap-1 text-sm underline"
       >
-        <.icon name="hero-share" class="size-4" /> {@environment.name}'s landscape
+        <.icon name="hero-share" class="size-4" /> The landscape of {@environment.name}
       </.link>
     </div>
     """

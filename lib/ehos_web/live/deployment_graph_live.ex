@@ -30,21 +30,22 @@ defmodule EhosWeb.DeploymentGraphLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.object_header
+      <%!-- D-239: the application's header; the deployment's line under the tabs leads back to
+           the environment it is in. --%>
+      <.object_header title={@application.name} path={[{"Applications", ~p"/applications"}]} />
+      <.object_tabs :if={@object} tabs={@object.tabs} active="environments" />
+      <.level_header
         title={
           if(@domain_name,
-            do: "The domain #{@domain_name} of #{@application.name}",
-            else: @application.name
+            do: "The domain #{@domain_name}",
+            else: "Contracts of the deployment"
           )
         }
-        path={[
-          {"Applications", ~p"/applications"},
-          {@application.name, ~p"/applications/#{@application.name}"},
+        back={
           {@environment.name,
            ~p"/applications/#{@application.name}/environments/#{@environment.name}"}
-        ]}
+        }
       />
-      <.object_tabs :if={@object} tabs={@object.tabs} active="environments" />
       <p id="graph-explained" class="text-sm text-fg-secondary">
         The contracts and process modules that this deployment to
         <.link navigate={
@@ -126,7 +127,7 @@ defmodule EhosWeb.DeploymentGraphLive do
       {:ok, deployment, later} ->
         {:ok,
          socket
-         |> assign(:page_title, "Contracts of #{deployment.application.name}")
+         |> assign(:page_title, "Contracts · #{deployment.application.name}")
          |> assign(:deployment, deployment)
          |> assign(:application, deployment.application)
          # D-223: the frame of the application, while the page keeps its own refusal.

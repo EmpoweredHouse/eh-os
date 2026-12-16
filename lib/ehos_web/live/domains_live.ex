@@ -29,7 +29,7 @@ defmodule EhosWeb.DomainsLive do
         object={@object}
         active="domains"
         title="Domains of applications"
-        path={[{"Domains", tab_to(@object, "domains")}]}
+        back={{"Domains", tab_to(@object, "domains")}}
       />
 
       <.mappings_card
@@ -56,7 +56,12 @@ defmodule EhosWeb.DomainsLive do
   def mount(_params, _session, socket) do
     case Mappings.assign_mappings(socket) do
       {:ok, socket} ->
-        {:ok, socket}
+        {:ok,
+         assign(
+           socket,
+           :page_title,
+           "Domains of applications · #{Ehos.Installation.display_name()}"
+         )}
 
       {:error, :forbidden} ->
         {:ok, socket |> put_flash(:error, refusal(:forbidden)) |> redirect(to: ~p"/")}

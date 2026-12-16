@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'In the console, a page under a tab now keeps the header and the tabs of its application or of the installation. This applies to an environment, an environment template, a resource, the review of a promotion, a domain of a deployment, and Domains of applications. The name of the page, a link back, a switcher to its siblings and its actions are in one line under the tabs. The browser''s tab names the page and its object, such as "production · books". The links of an environment say where they go: "Logs, in the tab Logs" and "The landscape of production".'
+time: 2026-12-16T19:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2591
