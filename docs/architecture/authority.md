@@ -5,9 +5,11 @@ carry, and where a request that is not allowed is refused.
 
 A company that runs its applications on EHOS decides access in one place. Each application says
 what can be done in it, as capabilities and roles generated from its contract. People who may decide
-access bind those roles to people, for one application in one environment. Everyone signs in
-through EHOS, and every application decides each call from a short credential EHOS signed, without
-asking EHOS again.
+access bind those roles to people, for one application in one environment. Everyone the company
+lets in signs in through EHOS, and every application decides each call from a short credential
+EHOS signed, without asking EHOS again. A person who comes to one application by themselves holds
+an account of that application instead
+([signing in to an application](authority/application-sign-in.md)).
 
 ![Who acts, on the left: a person, a deployment identity and a workload principal; EHOS's governance plane in the middle, with its OpenID Connect provider issuing credentials, the role bindings, and its console and API; an application on the right, whose ehos_contract_auth checks the credential; numbered connectors for what each one presents to which](img/authority.svg)
 

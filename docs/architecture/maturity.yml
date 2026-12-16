@@ -189,7 +189,7 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-161, D-222, D-163, D-207]
+    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-161, D-222, D-163, D-207, D-242]
     stages: [4, 11]
     pulls: [1360]
     gaps: [G-3, G-13]
@@ -210,7 +210,7 @@ concepts:
     area: authority
     title: Signing in to an application
     badge: built
-    records: [D-64, D-66, D-68, D-69, D-70, D-71, D-88, D-89, D-113, D-166, D-168]
+    records: [D-64, D-66, D-68, D-69, D-70, D-71, D-88, D-89, D-113, D-166, D-168, D-242]
     stages: [9]
   people-directory:
     area: authority
