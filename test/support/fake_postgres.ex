@@ -1,21 +1,23 @@
 defmodule Ehos.FakePostgres do
   @moduledoc """
   A false PostgreSQL server for the tests of channel binding (D-240): an impostor who holds a
-  certificate that the client trusts, as a holder of the data CA's key would, and who asks for the
-  password instead of binding the login to the TLS channel.
+  certificate that the client trusts, as a holder of the data CA's key would, and who does not bind
+  the login to the TLS channel.
 
   It speaks only the start of PostgreSQL's protocol: it accepts the SSL request, completes the TLS
   handshake with a certificate for `localhost` from a test CA, reads the startup message, and then,
   by its mode:
 
     * `:cleartext` asks for the password in clear;
+    * `:md5` asks for the password as an md5 digest, which an impostor can break offline;
     * `:scram` offers SCRAM-SHA-256 without SCRAM-SHA-256-PLUS;
+    * `:trust` says that the login succeeded without any exchange, and that it is ready for queries;
     * `:close` closes the connection.
 
-  After that it reads one message, closes, and sends the test process that started it
-  `{Ehos.FakePostgres, :connection, received}`, where `received` lists what the client sent, in
-  order. It never completes a login: what the test needs to see is whether the client sent a
-  password, and how it chose to sign in.
+  In each mode but `:close`, it then reads one message of the client. It closes, and sends the test
+  process that started it `{Ehos.FakePostgres, :connection, received}`, where `received` lists what
+  the client sent, in order. What the test needs to see is whether the client sent a password, and
+  whether it went on with a server that never proved its identity.
 
   No Elixir library plays a PostgreSQL server; this one is written for these tests.
   """
@@ -24,7 +26,7 @@ defmodule Ehos.FakePostgres do
   @protocol_3 196_608
 
   @typedoc "What the impostor does once it has the startup message."
-  @type mode() :: :cleartext | :scram | :close
+  @type mode() :: :cleartext | :md5 | :scram | :trust | :close
 
   @typedoc "One message of the client, as the impostor read it."
   @type message() ::
@@ -42,7 +44,7 @@ defmodule Ehos.FakePostgres do
   loopback address. Each connection it serves ends in a message to the caller.
   """
   @spec start!(mode()) :: t()
-  def start!(mode) when mode in [:cleartext, :scram, :close] do
+  def start!(mode) when mode in [:cleartext, :md5, :scram, :trust, :close] do
     %{server_config: server, client_config: client} = certificates()
     owner = self()
 
@@ -110,8 +112,11 @@ defmodule Ehos.FakePostgres do
   end
 
   defp parameters(binary) do
+    # Names and values end in NUL, and the list ends in one more: drop only those two last parts, so
+    # an empty value keeps its place.
     binary
-    |> String.split(<<0>>, trim: true)
+    |> String.split(<<0>>)
+    |> Enum.drop(-2)
     |> Enum.chunk_every(2)
     |> Map.new(fn [name, value] -> {name, value} end)
   end
@@ -123,6 +128,22 @@ defmodule Ehos.FakePostgres do
     [startup | next(ssl, :cleartext)]
   end
 
+  defp answer(startup, ssl, :md5) do
+    :ok = :ssl.send(ssl, <<?R, 12::32, 5::32, "salt">>)
+    [startup | next(ssl, :md5)]
+  end
+
+  defp answer(startup, ssl, :trust) do
+    :ok =
+      :ssl.send(ssl, [
+        <<?R, 8::32, 0::32>>,
+        parameter("server_version", "17.0"),
+        <<?Z, 5::32, ?I>>
+      ])
+
+    [startup | next(ssl, :trust)]
+  end
+
   defp answer(startup, ssl, :scram) do
     mechanisms = <<"SCRAM-SHA-256", 0, 0>>
     :ok = :ssl.send(ssl, <<?R, byte_size(mechanisms) + 8::32, 10::32, mechanisms::binary>>)
@@ -130,8 +151,8 @@ defmodule Ehos.FakePostgres do
   end
 
   # One message, or none when the client closes. A client that refuses the server ends the
-  # session with a Terminate message, or closes. A client that neither answers nor closes fails the test: the task crashes, and the
-  # test waits for its message in vain.
+  # session with a Terminate message, or closes. A client that neither answers nor closes fails
+  # the test: the task crashes, and the test waits for its message in vain.
   defp next(ssl, mode) do
     with {:ok, <<type, length::32>>} <- :ssl.recv(ssl, 5, 5_000),
          {:ok, body} <- body(ssl, length - 4) do
@@ -144,7 +165,8 @@ defmodule Ehos.FakePostgres do
   defp body(_ssl, 0), do: {:ok, <<>>}
   defp body(ssl, length), do: :ssl.recv(ssl, length, 5_000)
 
-  defp message(?p, body, :cleartext), do: {:password, String.trim_trailing(body, <<0>>)}
+  defp message(?p, body, mode) when mode in [:cleartext, :md5],
+    do: {:password, String.trim_trailing(body, <<0>>)}
 
   defp message(?p, body, :scram) do
     [mechanism, <<_length::32, data::binary>>] = :binary.split(body, <<0>>)
@@ -153,4 +175,9 @@ defmodule Ehos.FakePostgres do
 
   defp message(?X, <<>>, _mode), do: :terminate
   defp message(type, body, _mode), do: {:message, type, body}
+
+  defp parameter(name, value) do
+    body = <<name::binary, 0, value::binary, 0>>
+    <<?S, byte_size(body) + 4::32, body::binary>>
+  end
 end
