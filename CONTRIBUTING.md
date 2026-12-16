@@ -10,7 +10,8 @@ eh-os is under the [Elastic License 2.0](LICENSE). Before EmpoweredHouse merges 
 request, you sign the [contributor license agreement](CLA.md). The CLA check on your pull request,
 run by [CLA Assistant](https://cla-assistant.io/), gives a link to the agreement. Open the link and
 sign in with GitHub. Then accept the agreement. Until you sign, the check fails and the pull request
-is not merged. CLA Assistant, a service that SAP runs, keeps the record of your signature. [Licensing EHOS](docs/licensing.md)
+is not merged. CLA Assistant, a service that SAP runs, keeps the record of your signature, as [the CLA](CLA.md)
+says. [Licensing EHOS](docs/licensing.md)
 says what the agreement grants.
 
 ## Language

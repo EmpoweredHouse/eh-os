@@ -2,8 +2,9 @@ Copyright 2026 [LICENSOR: the legal name of the EmpoweredHouse company that hold
 this software. A placeholder until the lawyer names the company.]
 
 The software in this repository is licensed under the Elastic License 2.0, whose text follows. The
-licensor is the company named above. The files in assets/vendor/ come from other projects and keep
-their own licenses.
+licensor is the company named above. The files in assets/vendor/ and the fonts embedded in
+docs/architecture/img/ come from other projects and keep their own licenses. Where a file states its
+own license, that license applies to that file.
 
 Elastic License 2.0
 

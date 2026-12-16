@@ -37,7 +37,7 @@ features are on.
 
 An Enterprise license turns on the features that it names, for the period that your company
 bought. When the period ends, the installation goes back to Community. An Enterprise feature then
-keeps what narrows and protects access. It stops what widens access or adds something new.
+keeps what narrows access or protects the installation. It stops what widens access or adds something new.
 
 ## What does EmpoweredHouse promise about Community?
 
@@ -98,8 +98,8 @@ that the license check protects. The license check is these parts of EHOS:
 - the public keys and the revocations that each release carries, in `priv/licensing/keys.json`;
 - each place where EHOS asks `Ehos.Licensing` whether an Enterprise feature is on.
 
-You may change any other part of EHOS, if the change keeps the notices of the licensor and does not
-work around the license check. A change that improves the license check is welcome as a
+If your change keeps the notices of the licensor and does not work around the license check, you
+may change any other part of EHOS. A change that improves the license check is welcome as a
 contribution. The page on [editions and licenses](architecture/platform/editions-and-licenses.md)
 says how the license check works.
 
@@ -131,14 +131,17 @@ license of the installation sets, 7 days by default. The report contains these i
 - the names of the Enterprise features in use.
 
 The report contains no names of applications, no data of applications and no information about
-the people of your company. The license server links each report to the account of the person who
-registered the installation, and to the company of that person. It keeps only the latest list of
-Enterprise features in use and a SHA-256 hash of the last report. It also sees the IP address that
+the people of your company. When a person registers the installation, the license server keeps the email address of
+that person and the name of their company. The license server links each report to that person and
+that company. Of the reports, it keeps the latest
+list of Enterprise features in use and a SHA-256 hash of the last report. It keeps the identifier
+of each report for 5 minutes, to refuse a copy of the report. It also sees the IP address that
 the report comes from.
 
 An administrator can reduce the report to its minimum with `ehosctl license report off`. The
 minimum report contains only the identifier of the installation, the identifier of its license and
-the version of EHOS. The administrator can see the last report exactly as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to
+the version of EHOS. It also carries the time when the installation sent it. The administrator can see the last
+report exactly as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to
 work.
 
 A license can also allow no report. EmpoweredHouse gives such a license to a company that allows
@@ -161,7 +164,8 @@ A registered installation also receives a new license in the answer to its next 
 ## What does the contributor license agreement (CLA) grant?
 
 Before EmpoweredHouse merges your first contribution to eh-os, you sign the
-[CLA](../CLA.md) one time. A check on your pull request asks you to sign it.
+[CLA](../CLA.md). A check on your pull request asks you to sign it. A new version of the CLA asks
+you to sign again.
 
 The CLA gives EmpoweredHouse the right to distribute your contribution under ELv2, under any other
 license and under commercial terms. You keep the copyright in your contribution. A version of EHOS
