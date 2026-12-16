@@ -418,6 +418,60 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert Enum.at(steps, 4).detail == "The step returned neither a result nor an error"
     end
 
+    test "gives :mask the bytes the cluster holds as its pull credential, and the auth in them",
+         %{opts: opts} do
+      test_pid = self()
+      auth = Base.encode64("u:t")
+      held = Base.encode64(~s({"auths":{"ghcr.io":{"auth":"#{auth}","username":"u"}}}))
+      secret = Jason.encode!(%{"data" => %{".dockerconfigjson" => held}}, pretty: true)
+
+      # kubectl merges its warnings, before and after the object, into what the runner reads.
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "get", "secret", "ehos-pull-credential", "-o", "json"],
+         {"E1216 memcache.go:265] couldn't get resource list\n" <> secret <> "\nWarning: x\n", 0}}
+      ])
+
+      mask = fn value ->
+        send(test_pid, {:mask, value})
+        :ok
+      end
+
+      assert {:ok, _steps} = ServerCheck.run(Keyword.put(opts, :mask, mask))
+      assert_received {:mask, ^held}
+      assert_received {:mask, ^auth}
+      refute_received {:mask, _more}
+    end
+
+    test "fails the install when the pull credential cannot be read for :mask, printing none of it",
+         %{opts: opts} do
+      mask = fn _value -> flunk("nothing to mask") end
+      hidden = "what it printed is not shown, since it can hold the credential"
+
+      for {answer, detail} <- [
+            {{"held-bytes", 1},
+             "`kubectl get secret ehos-pull-credential` failed with exit status 1; " <> hidden},
+            {{~s({"data":{}}), 0},
+             "ehos-system holds no .dockerconfigjson in ehos-pull-credential for the log to mask"},
+            {{"held-bytes", 0},
+             "`kubectl get secret ehos-pull-credential` printed no JSON object; " <> hidden},
+            {{:error, :not_found},
+             "`kubectl` is not installed. Run `mix ehos.doctor` to see what is missing"}
+          ] do
+        Process.put(:kubectl_answers, [
+          {["-n", "ehos-system", "get", "secret", "ehos-pull-credential"], answer}
+        ])
+
+        assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :mask, mask))
+        assert Enum.at(steps, 4).detail == detail
+      end
+    end
+
+    test "reads no Secret without :mask", %{opts: opts} do
+      assert {:ok, _steps} = ServerCheck.run(opts)
+
+      refute Enum.any?(Process.get(:calls), fn {"kubectl", args} -> "secret" in args end)
+    end
+
     test "writes into the probe only the address it parsed, never a scope beside it", %{
       opts: opts
     } do

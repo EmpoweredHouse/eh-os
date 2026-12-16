@@ -33,6 +33,9 @@ defmodule Mix.Tasks.Ehos.Server.Check do
       (`Ehos.Dev.ServerCheck.oracle?/2`); on AWS and GCP, as `ehosctl server` reads them;
     * mise, which `ehosctl` runs OpenTofu, Helm and kubectl through, at the versions it pins.
 
+  In a GitHub Actions job (`GITHUB_ACTIONS` is `true`), it reads the pull credential the cluster
+  holds once EHOS is installed, and masks it in the job's log.
+
   ## Options
 
     * `--version` — the EHOS release to install, `0.17.0` or later: it must be a release, which is checked
@@ -115,6 +118,16 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     outcome(result)
   end
 
+  # In a GitHub Actions job, given `GITHUB_ACTIONS`, what the cluster holds as its pull credential
+  # joins the log's mask (#2568), as the Cluster job's own step does for its cluster. Public for
+  # its test.
+  @doc false
+  @spec mask(String.t() | nil) :: (String.t() -> :ok) | nil
+  def mask("true"), do: &add_mask/1
+  def mask(_elsewhere), do: nil
+
+  defp add_mask(value), do: Mix.shell().info("::add-mask::" <> value)
+
   # A failed program's error is an `EhosPlatform.Failure`, which `Mix.raise/1` takes as its text.
   # Public for its test.
   @doc false
@@ -167,7 +180,11 @@ defmodule Mix.Tasks.Ehos.Server.Check do
          {:ok, binary} <- ehosctl(),
          {:ok, opts} <- releases(opts, token),
          {:ok, key} <- ServerCheck.ssh_key(key) do
-      {outcome, steps} = ServerCheck.run(Keyword.merge(opts, ssh_key: key, binary: binary))
+      mask = mask(environment.get("GITHUB_ACTIONS"))
+
+      {outcome, steps} =
+        ServerCheck.run(Keyword.merge(opts, ssh_key: key, binary: binary, mask: mask))
+
       summary = ServerCheck.summary(steps, Keyword.take(opts, [:version, :upgrade_to, :provider]))
       Mix.shell().info(summary)
       write_summary(options[:summary] || environment.get("GITHUB_STEP_SUMMARY"), summary)
