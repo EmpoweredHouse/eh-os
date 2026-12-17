@@ -1085,6 +1085,8 @@ defmodule Ehos.Operator.Nats.Streams do
       delivery: pass.delivery,
       floors: floors(in_place, pass),
       created: created_at(pass),
+      # #2531: the consumers of streams the pass did not list, whose creation it does not know.
+      unlisted: for(consumer <- unlisted(pass, wanted), do: consumer.name),
       # D-226: the consumers whose parked copies the pass purged, which the status lists no more.
       purged: pass.purged,
       deadline: pass.deadline
