@@ -73,7 +73,7 @@ gives the data's namespace and each environment apart from the data authority. A
 bound to one, and its grants Job, verify it against the same, mounted in their pods where the
 data authority is ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 
-A login to a database is bound to the TLS channel: EHOS's own connections and its applications'
+A password login to a database is bound to the TLS channel: EHOS's own and its applications'
 require channel binding. So whoever holds the data authority's key and sits on the network path
 can neither take the password in clear nor relay the login. A database outside the installation,
 and EHOS's own database when the installer names it, can lower it. The check of the first says
@@ -91,7 +91,9 @@ to the connection that the installer wrote, at `require` when the value is not s
 What runs falls short of that for an application that an earlier `ehos_app` configured, and for a
 second connection of an application that does not pass the value. Both keep Postgrex's default,
 which binds only when the database offers it. An impostor that does not offer it can then ask for
-the password. On a Postgrex older than 0.23 they never bind. D-240 names this departure.
+the password. On a Postgrex older than 0.23.1 they never bind, and nor does an application whose
+Postgrex requirement the installer could not read and raise. D-240 names the first departure, and
+[#2645](https://github.com/EmpoweredHouse/eh-os/issues/2645) the others.
 Whoever holds a database's own server key can relay a login even at `require`.
 
 ## Who holds the keys
@@ -191,7 +193,8 @@ machine; on several it would cross the network
   authority until the installer moves it: it is a trial.
 - **An application that an earlier `ehos_app` configured does not require channel binding.** Its
   driver binds only when the database offers it, and on a Postgrex older than 0.23 never. It
-  requires it once its next upgrade runs `ehos_app` 0.50.0 or later. Nothing shows which deployed
+  requires it once the installer of `ehos_app` 0.50.0 or later runs on it again and it is
+  deployed. Nothing shows which deployed
   applications still sign in so: PostgreSQL does not record whether a login was bound
   ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md),
   [#2645](https://github.com/EmpoweredHouse/eh-os/issues/2645)).

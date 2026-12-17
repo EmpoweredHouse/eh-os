@@ -1398,9 +1398,10 @@ The Jobs of EHOS sign in to the database with a password, over TLS. By default, 
 sign-in to its TLS connection (SCRAM-SHA-256-PLUS). A person on the path may hold a certificate from
 the CA of the entry, but not the key of the server. That person then cannot take the password. That
 person also cannot pass the sign-in on. PostgreSQL binds the sign-in of a role whose password it
-keeps as SCRAM-SHA-256. EHOS gives each application bound to the database the same value, but
-applications do not apply it yet. If the server cannot bind, EHOS does not sign in, and the check fails at
-its `channelBinding` line. The line says why, and which value of `channelBinding` works:
+keeps as SCRAM-SHA-256. EHOS gives each application bound to the database the same value. An
+application applies it once the installer of `ehos_app` 0.50.0 or later configured it: it then
+refuses a server that cannot bind, as the Jobs do, until the entry lowers the value. If the server
+cannot bind, EHOS does not sign in, and the check fails at its `channelBinding` line. The line says why, and which value of `channelBinding` works:
 
 - `prefer` for a role whose password the server keeps as md5. Before you lower the value, try to
   set the password again as SCRAM-SHA-256: `SET password_encryption = 'scram-sha-256';`, then
@@ -1599,7 +1600,8 @@ right to end connections.
   this version. Its check then fails, and its deployments wait. The check's `channelBinding` line
   names the value that works ([Bind the sign-in to TLS](#bind-the-sign-in-to-tls)).
   Each application with a database restarts once in the upgrade, as EHOS gives it the value in a
-  new variable. Applications do not apply the value yet.
+  new variable. An application applies the value once the installer of `ehos_app` 0.50.0 or later
+  configured it.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.
