@@ -401,7 +401,7 @@ tests:
       # #433: a span's events are redacted as the span is.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "trace_statements:\\s+- context: spanevent\\s+statements: &span[\\s\\S]*?- \\*credentials\\s+- \\*query\\s+- context: span\\s+statements: \\*span"
+          pattern: "trace_statements:\\s+- context: spanevent\\s+statements: &span[\\s\\S]*?- \\*credentials\\s+- \\*query\\s+[\\s\\S]*?- context: span\\s+statements: \\*span"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "resource/forget:\\s+attributes:\\s+- \\{pattern: '\\^\\(ehos\\|service\\|deployment\\|k8s\\)"
@@ -492,7 +492,7 @@ tests:
       # Basic Multilingual Plane, before each level and after the last.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- delete_matching_keys\\(attributes, \"\\(\\?s\\)\\^\\.\\{129,\\}\\$\\|\\^\\.\\{0\\}\\[\\^\\[:ascii:\\]\\]\\.\\{42,\\}\\|[^\"]*\\|\\^\\.\\{43,\\}\\[\\^\\[:ascii:\\]\\]\\|\\^\\.\\{0\\}\\[\\\\\\\\x\\{10000\\}-\\\\\\\\x\\{10FFFF\\}\\]\\.\\{32,\\}\\|[^\"]*\\|\\^\\.\\{33,\\}\\[\\\\\\\\x\\{10000\\}-\\\\\\\\x\\{10FFFF\\}\\]\"\\)\\s+- limit\\(attributes, 500, \\[\"message\", \"msg\", \"log\\.level\", \"level\"\\]\\)\\s+- set\\(cache\\[\"cut\"\\], true\\) where Len\\(attributes\\) < cache\\[\"fields\"\\]\\s+- flatten\\(attributes, depth=1\\)"
+          pattern: "- limit\\(attributes, 500, \\[\"message\", \"msg\", \"log\\.level\", \"level\", \"log\\.iostream\", \"log\\.file\\.path\"\\]\\)\\s+- delete_matching_keys\\(attributes, \"\\(\\?s\\)\\^\\.\\{129,\\}\\$\\|\\^\\.\\{0\\}\\[\\^\\[:ascii:\\]\\]\\.\\{42,\\}\\|[^\"]*\\|\\^\\.\\{43,\\}\\[\\^\\[:ascii:\\]\\]\\|\\^\\.\\{0\\}\\[\\\\\\\\x\\{10000\\}-\\\\\\\\x\\{10FFFF\\}\\]\\.\\{32,\\}\\|[^\"]*\\|\\^\\.\\{33,\\}\\[\\\\\\\\x\\{10000\\}-\\\\\\\\x\\{10FFFF\\}\\]\"\\)\\s+- set\\(cache\\[\"cut\"\\], true\\) where Len\\(attributes\\) < cache\\[\"fields\"\\]\\s+- flatten\\(attributes, depth=1\\)"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "set\\(cache\\[\"cut\"\\], true\\) where Len\\(attributes\\) < cache\\[\"fields\"\\]\\s+- &reserved"
@@ -500,6 +500,13 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "- set\\(body, Substring\\(body, 0, 1048576, true\\)\\) where IsString\\(body\\) and Len\\(body\\) > 1048576"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- set\\(cache\\[\"cut\"\\], true\\) where IsList\\(body\\)\\s+- set\\(body, \"\"\\) where IsMap\\(body\\) or IsList\\(body\\)"
+      # Spans: the same bounds on values, with no mark.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- \\*query\\s+- truncate_all\\(attributes, 32768, true, \"\\[cut\\]\"\\)\\s+- truncate_all\\(attributes, 1024, true, \"\\[cut\\]\"\\) where Len\\(String\\(attributes\\)\\) > 524288\\s+- context: span\\s+statements: \\*span"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "- set\\(body, \"\"\\) where body != nil and not \\(IsString\\(body\\) or IsInt\\(body\\) or IsDouble\\(body\\) or IsBool\\(body\\)\\)\\s+- set\\(attributes\\[\"ehos\\.truncated\"\\], true\\) where cache\\[\"cut\"\\] == true"
@@ -510,7 +517,7 @@ tests:
       # Each value to 32 KiB, and the fields to 512 KiB in all.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- truncate_all\\(attributes, 32768, true, \"\\[cut\\]\"\\)[\\s\\S]*?- keep_keys\\(attributes, \\[\"log\\.level\", \"level\"\\]\\) where Len\\(String\\(attributes\\)\\) > 524288\\s+- set\\(attributes\\[\"ehos\\.truncated\"\\], true\\) where cache\\[\"cut\"\\] == true"
+          pattern: "- truncate_all\\(attributes, 32768, true, \"\\[cut\\]\"\\)[\\s\\S]*?- truncate_all\\(attributes, 1024, true, \"\\[cut\\]\"\\) where Len\\(String\\(attributes\\)\\) > 524288\\s+- keep_keys\\(attributes, \\[\"log\\.level\", \"level\", \"log\\.iostream\", \"log\\.file\\.path\"\\]\\) where Len\\(String\\(attributes\\)\\) > 524288\\s+- set\\(attributes\\[\"ehos\\.truncated\"\\], true\\) where cache\\[\"cut\"\\] == true"
       # The resource and the scope, which count towards the same limits.
       - matchRegex:
           path: data["config.yaml"]
@@ -536,7 +543,7 @@ tests:
           pattern: "- set\\(body, Substring\\(body, 0, 1048576, true\\)\\) where IsString\\(body\\) and Len\\(body\\) > 1048576"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- keep_keys\\(attributes, \\[\"log\\.level\", \"level\"\\]\\) where Len\\(String\\(attributes\\)\\) > 524288"
+          pattern: "- keep_keys\\(attributes, \\[\"log\\.level\", \"level\", \"log\\.iostream\", \"log\\.file\\.path\"\\]\\) where Len\\(String\\(attributes\\)\\) > 524288"
 
   - it: reads only the environments' files and takes OTLP in gzip alone in the applications' collector
     template: templates/telemetry-collector.yaml

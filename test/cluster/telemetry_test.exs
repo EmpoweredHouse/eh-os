@@ -141,6 +141,8 @@ defmodule Ehos.Cluster.TelemetryTest do
     refute encoded =~ "target-test-code"
     # The net drops a request's query string, not the rest of its URL.
     assert line["url.path"] == "/callback"
+    # D-247: a line within the store's limits is not marked as cut.
+    refute Map.has_key?(line, "ehos.truncated")
     assert lines(@platform, marker) == []
   end
 
@@ -151,25 +153,30 @@ defmodule Ehos.Cluster.TelemetryTest do
     tmp_dir: dir,
     env_namespace: env_namespace
   } do
+    keyed = marker()
     wide = marker()
     long = marker()
     long_key = String.duplicate("k", 130)
 
-    # Two lines: one with a key of 130 bytes and 1200 fields, of which the collector keeps some at
-    # random, and one with a value of 40 000 bytes.
+    # Three lines: a key of 130 bytes beside a few fields, which only the bound on keys drops; 1200
+    # fields, of which the collector keeps 500 at random; and a value of 40 000 bytes.
     script =
-      ~s|{ printf '{"msg":"#{wide}","level":"info","nested":{"#{long_key}":1}'; | <>
+      ~s|printf '{"msg":"#{keyed}","level":"info","#{long_key}":1,"kept":1}\\n'; | <>
+        ~s|{ printf '{"msg":"#{wide}","level":"info"'; | <>
         ~s|for i in $(seq 1 1200); do printf ',"f%d":%d' $i $i; done; echo '}'; }; | <>
         ~s|printf '{"msg":"#{long}","big":"%s"}\\n' "$(head -c 40000 /dev/zero \| tr '\\0' v)"|
 
     writer!(env_namespace, script, operator_labels("telemetry-test"), dir)
 
+    keyed_line = await_cut_line(keyed)
+    assert keyed_line["ehos.truncated"] == "true"
+    assert keyed_line["kept"] == "1"
+    refute Map.has_key?(keyed_line, long_key)
+
     wide_line = await_cut_line(wide)
     assert wide_line["ehos.truncated"] == "true"
     assert wide_line["level"] == "info"
-    assert Enum.all?(Map.keys(wide_line), &(byte_size(&1) <= 128))
-    refute Enum.any?(Map.keys(wide_line), &String.starts_with?(&1, "nested."))
-    assert map_size(wide_line) < 1000
+    assert Enum.count(Map.keys(wide_line), &String.starts_with?(&1, "f")) < 500
 
     long_line = await_cut_line(long)
     assert long_line["ehos.truncated"] == "true"
