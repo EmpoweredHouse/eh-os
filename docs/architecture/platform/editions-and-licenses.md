@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/licensing.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)
 
 <!-- /generated -->
 
@@ -36,8 +36,11 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   license that allows no report, which the founders sign with the Enterprise key. EmpoweredHouse's
   license server signs the other Community licenses with a key that is a
   [secret](../operation/secrets.md) of its production environment, and the founders sign
-  Enterprise licenses offline, with a key that never enters an installation
+  Enterprise licenses with a key that never enters an installation
   ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
+  The founders keep that key and both standby keys in 1Password, the Enterprise key in one vault
+  and the standbys in another, and sign on a founder's laptop
+  ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)).
 - **A feature that is off.** One list of Enterprise features, which the release and the license
   server share, names each one. A feature asks the license only through `Ehos.Licensing`, and the
   governance plane answers from each node's memory. A feature that is off stays on its page with
@@ -83,7 +86,7 @@ Where it falls short of the target:
   installation that does not upgrade, so a refund does not end it.
 - **A leaked signing key** can sign an Enterprise license for any period, with no report. An
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
-  the revocation. This holds for the founders' offline key and its standby, and a leaked standby
+  the revocation. This holds for the founders' Enterprise key and its standby, and a leaked standby
   is revoked only by a release. Either edition's standby can also sign the revocation of
   any key of its edition that a release marking it as standby carries, accepted by every
   installation that runs such a release, so a leaked standby served by the license server can

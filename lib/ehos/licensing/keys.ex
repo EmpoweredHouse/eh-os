@@ -7,7 +7,7 @@ defmodule Ehos.Licensing.Keys do
   The file is a JSON object: `keys`, a list of Ed25519 public keys as JWKs, each with its `kid`,
   the key's RFC 7638 thumbprint; `edition`, `ce` or `ee`, the edition it is marked with, whose
   licenses it may sign as `Ehos.Licensing.License` says (D-236); and `role`, `signing` for the key that signs that edition's licenses and `standby` for the
-  key EmpoweredHouse keeps offline, the only one that may sign a statement that a key of its
+  key EmpoweredHouse keeps apart from it to replace it (D-248), the only one that may sign a statement that a key of its
   edition is revoked; `revoked_kids`, a list of `kid`s; `revoked_jtis`, a list of
   `{"jti", "exp"}`. It is read once, as the governance plane starts, and kept in
   `:persistent_term`; a file that does not read stops the node, since the release is broken.

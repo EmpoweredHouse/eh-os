@@ -23,6 +23,11 @@ force. A gap before a license bought ahead is not a lapse. From 30 days before a
 off, a banner in the console and mail to the administrators of the platform warn of it, and the
 banner says the lapse for 30 days after it.
 
+*Amended by [D-248](0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md) (accepted, 17 December 2026):* the key that signs EE licenses and the
+standby keys are kept in 1Password, not offline; "signs offline" below means with the offline
+signer, on a founder's laptop. A new standby is no longer "made and kept offline", and the
+mitigation of a leaked key no longer rests on the EE key never entering a networked service.
+
 ## In short
 
 EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.
