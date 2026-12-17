@@ -476,7 +476,8 @@ proposes this record.
 
 Not decided here: whether the report also sends the digest of the image that runs, so that the
 license server could flag an installation that runs a build EmpoweredHouse did not release. It
-changes what an installation sends to EmpoweredHouse (D-212), so it needs a decision of its own.
+changes what an installation sends to EmpoweredHouse (D-212), so it needs a decision of its own:
+[#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662).
 
 The 30 and 7 days follow common practice for subscriptions; the 30 days after a lapse match the
 first of them. Revisit when the first feature is built, if the banner turns out to be noise for a
