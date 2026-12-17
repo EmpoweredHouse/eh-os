@@ -361,6 +361,12 @@ with the state `lapsed`. No application stops.
   the header for up to an hour, until it reads the stored version again
   (`Ehos.Licensing.Node` checks it each hour). Accepted: the License page and the refusal are right
   at once on the node that installed it, and a banner an hour late harms no one.
+- Bad, because after a revocation is stored, another node whose memory says a feature is on still
+  allows an action that widens access for up to an hour, until it reads the stored version again:
+  `require/1` reads it only when memory says off. Accepted by the user on 17 December 2026: a
+  revocation is rare, the node that stores it refuses at once, and D-212 leaves deliberate use
+  past a license to the license and the agreement, not the code. Reading the version at most once
+  every 5 seconds also when memory says on would close it, at the cost of that read.
 - Bad, because the record adds state: when each feature last stopped, the messages of mail sent,
   and the threshold each person closed. Accepted: one row for each feature name, one for each
   recipient and threshold of an end date, and one for each person.
