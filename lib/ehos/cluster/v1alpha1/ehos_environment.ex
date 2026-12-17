@@ -123,6 +123,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                   readTo: %{type: :integer, format: :int64, minimum: 0},
                   advisoriesSince: %{type: :string, format: :"date-time"},
                   unseen: %{type: :integer, format: :int64, minimum: 0},
+                  unknownPasses: %{type: :integer, format: :int64, minimum: 0},
                   full: %{type: :boolean},
                   count: %{type: :integer, format: :int64, minimum: 0},
                   # #2289: so that a person sees the count of the applications they may see.

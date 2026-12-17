@@ -432,6 +432,10 @@ spec:
                       format: int64
                       minimum: 0
                       type: integer
+                    unknownPasses:
+                      format: int64
+                      minimum: 0
+                      type: integer
                     unseen:
                       format: int64
                       minimum: 0

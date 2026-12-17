@@ -83,11 +83,15 @@ defmodule Ehos.Operator.Nats.Parking do
   # application's name, at most 63 bytes, and its number: 256 of them add about 25 KB to the
   # object, within what `Ehos.Operator.Nats.Delivery.recorded/0` leaves free.
   @applications 256
+  # #2531: which pass in a row at an advisory whose consumer's creation it does not know counts
+  # its message as lost and reads on, about 5 minutes after the first: those before it stop there.
+  @unknown_passes 10
 
   # What a pass takes for a value the last one did not record.
   @begun %{
     "readTo" => 0,
     "unseen" => 0,
+    "unknownPasses" => 0,
     "full" => false,
     "count" => 0,
     "messages" => [],
@@ -262,6 +266,7 @@ defmodule Ehos.Operator.Nats.Parking do
       read_to: recorded["readTo"],
       since: recorded["advisoriesSince"],
       unseen: recorded["unseen"],
+      unknown_passes: recorded["unknownPasses"],
       full: recorded["full"],
       count: recorded["count"],
       # #2289: nil until a pass counts them, so that the console counts the messages listed.
@@ -312,6 +317,7 @@ defmodule Ehos.Operator.Nats.Parking do
       %{
         "readTo" => pass.read_to,
         "unseen" => pass.unseen,
+        "unknownPasses" => pass.unknown_passes,
         "full" => pass.full,
         "count" => pass.count,
         "messages" => Enum.take(pass.messages, @listed),
@@ -652,7 +658,7 @@ defmodule Ehos.Operator.Nats.Parking do
   # `EHOS_PARKED` before it made the consumer in place, is of a grant revoked since: one a consumer
   # deleted with its grant left, or one parked before the pass made the consumer again. The
   # consumer of a later grant does not take it. A consumer made before its grant's time takes such
-  # messages itself, and gets its own copies of them, as `revoked?/4` parks them. Both times are
+  # messages itself, and gets its own copies of them, as `revoked/4` parks them. Both times are
   # NATS's. A copy without them, or a consumer whose time the operator refused or whose creation it
   # does not know, waits.
   defp granted(copy, %{since: %DateTime{} = since, name: name}, created) do
@@ -853,7 +859,7 @@ defmodule Ehos.Operator.Nats.Parking do
     Enum.reduce_while((pass.read_to + 1)..upto//1, pass, fn sequence, pass ->
       with false <- late?(pass),
            {:ok, pass} <- advisory_taken(pass, connection, sequence, context) do
-        {:cont, %{pass | read_to: sequence}}
+        {:cont, %{pass | read_to: sequence, unknown_passes: 0}}
       else
         true -> {:halt, late(pass)}
         {:stop, pass} -> {:halt, pass}
@@ -894,18 +900,27 @@ defmodule Ehos.Operator.Nats.Parking do
       # it, or of another event, is not the one the consumer did not take. D-226: one an older
       # consumer took, before the grant of the consumer NATS holds now, is not parked.
       {:ok, message} ->
-        # #2531: one the pass cannot tell from a message of an older consumer, as it did not list
-        # the consumer, waits for a pass that does.
-        case revoked(message, advisory, consumer, pass) do
-          :revoked -> {:ok, pass}
-          :unknown -> {:stop, pass}
-          :current -> current(pass, connection, {message, advisory, consumer, seq}, now)
-        end
+        taken(pass, connection, {message, advisory, consumer, seq}, now)
 
       {:error, message} ->
         {:stop, failed(pass, message)}
     end
   end
+
+  # #2531: a message the pass cannot tell from one of an older consumer, as it did not list the
+  # consumer, waits for a pass that does. The advisories after it wait too, as their store keeps
+  # one place read; so that a stream not listed for long does not hold them all, the tenth pass in
+  # a row at it counts the message as lost.
+  defp taken(pass, connection, {message, advisory, consumer, seq} = advised, now) do
+    case revoked(message, advisory, consumer, pass) do
+      :revoked -> {:ok, pass}
+      :unknown when pass.unknown_passes + 1 < @unknown_passes -> {:stop, unknown(pass)}
+      :unknown -> {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
+      :current -> current(pass, connection, advised, now)
+    end
+  end
+
+  defp unknown(pass), do: %{pass | unknown_passes: pass.unknown_passes + 1}
 
   defp current(pass, connection, {message, advisory, consumer, seq}, now) do
     if advised?(message, advisory, consumer),
