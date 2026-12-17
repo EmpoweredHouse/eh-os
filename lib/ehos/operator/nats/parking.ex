@@ -13,8 +13,9 @@ defmodule Ehos.Operator.Nats.Parking do
   lost.
 
   Every loss has a number in the status: advisories `EHOS_PARKING` discarded before the operator
-  read them (`unseen`), and messages gone from their stream before they were copied, or too large
-  to copy (`lost`). When
+  read them (`unseen`), and messages gone from their stream before they were copied, too large
+  to copy, or that the operator could not tell from a message of a consumer of an earlier grant
+  for 5 minutes, as it did not list the consumers of their stream (`lost`, with the reason). When
   `EHOS_PARKED` is full, the operator stops at that advisory (`full`) and copies nothing more until
   a person delivers again or drops what is parked. A copy too large for NATS to keep is recorded
   as lost, with that reason, and the pass goes on.
@@ -83,15 +84,18 @@ defmodule Ehos.Operator.Nats.Parking do
   # application's name, at most 63 bytes, and its number: 256 of them add about 25 KB to the
   # object, within what `Ehos.Operator.Nats.Delivery.recorded/0` leaves free.
   @applications 256
-  # #2531: which pass in a row at an advisory whose consumer's creation it does not know counts
-  # its message as lost and reads on, about 5 minutes after the first: those before it stop there.
-  @unknown_passes 10
+  # #2531: how long, on the operator's clock, passes stop at advisories whose consumer's creation
+  # they do not know, before they count those messages as lost and read on.
+  @unknown_seconds 300
+  @unknown_grant "The operator did not list the durable consumers of its stream for 5 minutes, so " <>
+                   "it could not tell whether the consumer in place or one of an earlier grant " <>
+                   "did not take the message. The message stays in the stream of its publisher " <>
+                   "until the stream drops it."
 
   # What a pass takes for a value the last one did not record.
   @begun %{
     "readTo" => 0,
     "unseen" => 0,
-    "unknownPasses" => 0,
     "full" => false,
     "count" => 0,
     "messages" => [],
@@ -266,7 +270,8 @@ defmodule Ehos.Operator.Nats.Parking do
       read_to: recorded["readTo"],
       since: recorded["advisoriesSince"],
       unseen: recorded["unseen"],
-      unknown_passes: recorded["unknownPasses"],
+      unknown_since: at(recorded["unknownSince"]),
+      unknown_lost?: false,
       full: recorded["full"],
       count: recorded["count"],
       # #2289: nil until a pass counts them, so that the console counts the messages listed.
@@ -317,7 +322,6 @@ defmodule Ehos.Operator.Nats.Parking do
       %{
         "readTo" => pass.read_to,
         "unseen" => pass.unseen,
-        "unknownPasses" => pass.unknown_passes,
         "full" => pass.full,
         "count" => pass.count,
         "messages" => Enum.take(pass.messages, @listed),
@@ -326,6 +330,7 @@ defmodule Ehos.Operator.Nats.Parking do
         "waiting" => Enum.take(Enum.reverse(pass.waiting) ++ waited(pass), @listed)
       }
       |> maybe_put("advisoriesSince", pass.since)
+      |> maybe_put("unknownSince", pass.unknown_since && DateTime.to_iso8601(pass.unknown_since))
       |> maybe_put("counts", pass.counts)
 
     %{
@@ -840,32 +845,45 @@ defmodule Ehos.Operator.Nats.Parking do
   defp since(%{since: recorded} = pass, created) when recorded in [nil, created],
     do: %{pass | since: created}
 
-  defp since(pass, created), do: %{pass | since: created, read_to: 0}
+  defp since(pass, created), do: %{pass | since: created, read_to: 0, unknown_since: nil}
 
   defp from_parking(pass, connection, state, context) do
     first = state["first_seq"] || 0
     last = state["last_seq"] || 0
 
     # A stream made again, as after a lost volume, counts from 1 again.
-    pass = if pass.read_to > last, do: %{pass | read_to: 0}, else: pass
+    pass = if pass.read_to > last, do: %{pass | read_to: 0, unknown_since: nil}, else: pass
 
     pass =
       if last >= first and first > pass.read_to + 1 and state["messages"] not in [nil, 0],
-        do: %{pass | unseen: pass.unseen + first - pass.read_to - 1, read_to: first - 1},
+        do: %{
+          pass
+          | unseen: pass.unseen + first - pass.read_to - 1,
+            read_to: first - 1,
+            unknown_since: nil
+        },
         else: pass
 
     upto = min(last, pass.read_to + @per_pass)
 
-    Enum.reduce_while((pass.read_to + 1)..upto//1, pass, fn sequence, pass ->
+    (pass.read_to + 1)..upto//1
+    |> Enum.reduce_while(pass, fn sequence, pass ->
       with false <- late?(pass),
            {:ok, pass} <- advisory_taken(pass, connection, sequence, context) do
-        {:cont, %{pass | read_to: sequence, unknown_passes: 0}}
+        {:cont, advanced(pass, sequence)}
       else
         true -> {:halt, late(pass)}
         {:stop, pass} -> {:halt, pass}
       end
     end)
+    |> read_all(last)
   end
+
+  # #2531: a pass that read every advisory ends a wait, so that a later one waits anew.
+  defp read_all(%{read_to: read_to} = pass, last) when read_to >= last,
+    do: %{pass | unknown_since: nil, unknown_lost?: false}
+
+  defp read_all(pass, _last), do: pass
 
   defp advisory_taken(pass, connection, sequence, context) do
     case JetStream.message(connection, @parking, %{"seq" => sequence}) do
@@ -900,7 +918,7 @@ defmodule Ehos.Operator.Nats.Parking do
       # it, or of another event, is not the one the consumer did not take. D-226: one an older
       # consumer took, before the grant of the consumer NATS holds now, is not parked.
       {:ok, message} ->
-        taken(pass, connection, {message, advisory, consumer, seq}, now)
+        decided(pass, connection, {message, advisory, consumer, seq}, now)
 
       {:error, message} ->
         {:stop, failed(pass, message)}
@@ -909,18 +927,53 @@ defmodule Ehos.Operator.Nats.Parking do
 
   # #2531: a message the pass cannot tell from one of an older consumer, as it did not list the
   # consumer, waits for a pass that does. The advisories after it wait too, as their store keeps
-  # one place read; so that a stream not listed for long does not hold them all, the tenth pass in
-  # a row at it counts the message as lost.
-  defp taken(pass, connection, {message, advisory, consumer, seq} = advised, now) do
+  # one place read; so that a stream not listed for long does not hold them all, the passes stop
+  # for 5 minutes from the first stop, and then count such messages as lost, with why, until an
+  # advisory is decided again.
+  defp decided(pass, connection, {message, advisory, consumer, _seq} = advised, now) do
     case revoked(message, advisory, consumer, pass) do
       :revoked -> {:ok, pass}
-      :unknown when pass.unknown_passes + 1 < @unknown_passes -> {:stop, unknown(pass)}
-      :unknown -> {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
+      :unknown -> unknown(pass, advised, now)
       :current -> current(pass, connection, advised, now)
     end
   end
 
-  defp unknown(pass), do: %{pass | unknown_passes: pass.unknown_passes + 1}
+  defp unknown(%{unknown_since: nil} = pass, _advised, now),
+    do: {:stop, %{pass | unknown_since: now}}
+
+  defp unknown(pass, {message, _advisory, consumer, seq}, now) do
+    waited = DateTime.diff(now, pass.unknown_since)
+
+    cond do
+      # A clock that went back starts the wait again.
+      waited < 0 ->
+        {:stop, %{pass | unknown_since: now}}
+
+      waited < @unknown_seconds ->
+        {:stop, pass}
+
+      true ->
+        lost = unknown_lost(message, consumer, seq, now)
+        {:ok, %{pass | lost: pass.lost ++ [lost], unknown_lost?: true}}
+    end
+  end
+
+  defp unknown_lost(message, consumer, seq, now) do
+    headers = Map.new(message["headers"] || [])
+
+    consumer
+    |> lost(seq, now)
+    |> Map.put("reason", @unknown_grant)
+    |> maybe_put("id", headers["Ehos-Parked-Id"] || headers["Nats-Msg-Id"])
+    |> maybe_put("publishedAt", time(message["time"]))
+  end
+
+  # An advisory decided ends the wait at one whose consumer's creation was not known; one counted
+  # as lost for it keeps the wait's start, so that the next such advisory is counted at once.
+  defp advanced(%{unknown_lost?: true} = pass, sequence),
+    do: %{pass | read_to: sequence, unknown_lost?: false}
+
+  defp advanced(pass, sequence), do: %{pass | read_to: sequence, unknown_since: nil}
 
   defp current(pass, connection, {message, advisory, consumer, seq}, now) do
     if advised?(message, advisory, consumer),
@@ -1234,6 +1287,15 @@ defmodule Ehos.Operator.Nats.Parking do
       event: headers["Ehos-Parked-Event"] || "",
       engine_consumer: headers["Ehos-Parked-Engine-Consumer"] || ""
     }
+  end
+
+  defp at(nil), do: nil
+
+  defp at(text) do
+    case DateTime.from_iso8601(text) do
+      {:ok, at, _offset} -> at
+      {:error, _reason} -> nil
+    end
   end
 
   defp time(nil), do: nil

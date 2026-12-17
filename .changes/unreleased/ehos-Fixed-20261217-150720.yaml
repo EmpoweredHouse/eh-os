@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: The operator no longer drops, without a trace, an event that a subscriber did not take while the time of its grant is ahead of the operator's clock. It parks the event once it knows when NATS made the subscriber's consumer.
+body: The operator no longer drops, without a trace, an event that a subscriber did not take while the time of its grant is ahead of the operator's clock. It parks the event once it knows when NATS made the subscriber's consumer. If it does not know that for 5 minutes, the event shows as lost, with the reason.
 time: 2026-12-17T15:07:20.635264+01:00
 custom:
     Breaking: "No"

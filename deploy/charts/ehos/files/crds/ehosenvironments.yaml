@@ -432,10 +432,9 @@ spec:
                       format: int64
                       minimum: 0
                       type: integer
-                    unknownPasses:
-                      format: int64
-                      minimum: 0
-                      type: integer
+                    unknownSince:
+                      format: date-time
+                      type: string
                     unseen:
                       format: int64
                       minimum: 0

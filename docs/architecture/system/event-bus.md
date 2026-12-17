@@ -175,8 +175,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     consumer tells such a message from one of an earlier consumer. A pass that did not list the
     consumer's stream does not know that time, for any grant: parking stops at the message, and
     the advisories of the whole environment after it wait, until a pass that lists the stream
-    decides. If ten passes in a row stop there, about 5 minutes, the tenth counts the message as
-    lost and reads on
+    decides. After 5 minutes on the operator's clock, a pass counts such messages as lost, with
+    a reason that says the message is still in its stream, and reads on. NATS can drop the oldest
+    advisories as unseen if their store fills during the wait
     ([#2531](https://github.com/EmpoweredHouse/eh-os/issues/2531);
     [D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md),
     [D-231](../../adr/0231-a-consumer-the-operator-makes-again-at-once-for-a-grant-ahead-of-its-clock-starts-at-the-remake-not-at-the-grant-s-time.md)).

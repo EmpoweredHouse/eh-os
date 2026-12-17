@@ -1661,20 +1661,15 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                  @now
                )
 
-      assert %{"readTo" => 0, "unknownPasses" => 1, "lost" => []} = status
+      assert %{"readTo" => 0, "unknownSince" => "2026-11-28T12:00:00Z", "lost" => []} = status
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
-    # #2531: nine passes in a row stopped at the advisory, about 5 minutes: the tenth counts the
-    # message as lost and reads on, so that the advisories after it are not held longer.
-    test "counts as lost what a consumer it did not list for ten passes did not take", c do
-      stub_ahead(c, refuse: "$JS.API.CONSUMER.LIST.billing")
-
-      environment =
-        put_in(environment(["billing"]), ["status", "eventsParked"], %{
-          "readTo" => 0,
-          "unknownPasses" => 9
-        })
+    # #2531: passes stopped at the advisory since 11:57: this one, at 12:00, stops there too, and
+    # keeps when the wait began.
+    test "keeps stopping at what a consumer it did not list did not take for 5 minutes", c do
+      account = stub_ahead(c, refuse: "$JS.API.CONSUMER.LIST.billing")
+      environment = unknown_since(environment(["billing"]), "2026-11-28T11:57:00Z")
 
       assert {:ok, %{parking: %{parked: [], status: status}}} =
                Streams.ensure(
@@ -1685,9 +1680,54 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                  @now
                )
 
-      assert %{"readTo" => 1, "unknownPasses" => 0, "lost" => [lost]} = status
-      assert %{"consumer" => consumer, "streamSequence" => 5} = lost
-      assert consumer == c.ledger
+      assert %{"readTo" => 0, "unknownSince" => "2026-11-28T11:57:00Z", "lost" => []} = status
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
+    # #2531: passes stopped at the advisories since 11:55, 5 minutes: this one counts both
+    # messages of the consumer it did not list as lost, with why, and reads on, so that the
+    # advisories after them are not held longer.
+    test "counts as lost what a consumer it did not list for 5 minutes did not take", c do
+      account =
+        stub_ahead(c,
+          refuse: "$JS.API.CONSUMER.LIST.billing",
+          billing: [{6, @invoices, "{}", [{"Nats-Msg-Id", "event-6"}]}],
+          parking: [advisory(2, c.ledger, 6, "2026-11-28T11:41:00Z")]
+        )
+
+      environment = unknown_since(environment(["billing"]), "2026-11-28T11:55:00Z")
+
+      assert {:ok, %{parking: %{parked: [], status: status}}} =
+               Streams.ensure(
+                 @conn,
+                 environment,
+                 granted_deployments(%{@ledger => "2026-11-28T12:05:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert %{"readTo" => 2, "lost" => [five, six]} = status
+      refute Map.has_key?(status, "unknownSince")
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+
+      assert five == %{
+               "consumer" => c.ledger,
+               "application" => "office",
+               "event" => @invoices,
+               "engineConsumer" => @ledger,
+               "streamSequence" => 5,
+               "id" => "event-5",
+               "publishedAt" => "2026-11-28T11:00:00Z",
+               "at" => "2026-11-28T12:00:00Z",
+               "reason" =>
+                 "The operator did not list the durable consumers of its stream for 5 minutes, " <>
+                   "so it could not tell whether the consumer in place or one of an earlier grant " <>
+                   "did not take the message. The message stays in the stream of its publisher " <>
+                   "until the stream drops it."
+             }
+
+      assert %{"streamSequence" => 6, "id" => "event-6", "reason" => "The operator did not" <> _} =
+               six
     end
 
     # #2531: the grant of 11:30 is not ahead, and message 5, of 11:00, is from before it: only
@@ -1705,7 +1745,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                  @now
                )
 
-      assert %{"readTo" => 0, "unknownPasses" => 1, "lost" => []} = status
+      assert %{"readTo" => 0, "unknownSince" => "2026-11-28T12:00:00Z", "lost" => []} = status
     end
 
     # #2531: a pass that lists the consumer reads that NATS made it at 10:59, before message 5 and
@@ -2198,7 +2238,6 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert Map.delete(status, "advisoriesSince") == %{
                "readTo" => 0,
                "unseen" => 0,
-               "unknownPasses" => 0,
                "full" => false,
                "count" => 0,
                "counts" => [],
@@ -4020,8 +4059,10 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           "EHOS_PARKED" => {parked, []}
         },
         messages: %{
-          "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
-          "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")]
+          "billing" =>
+            [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}] ++ (opts[:billing] || []),
+          "EHOS_PARKING" =>
+            [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")] ++ (opts[:parking] || [])
         },
         consumer_info: %{{"billing", c.ledger} => %{"created" => "2026-11-28T10:59:00Z"}},
         refuse: opts[:refuse]
@@ -4030,6 +4071,9 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     mock_keys_and_ca(c.keys)
     stub
   end
+
+  defp unknown_since(environment, at),
+    do: put_in(environment, ["status", "eventsParked"], %{"readTo" => 0, "unknownSince" => at})
 
   # A consumer started at `since`, whose metadata names `since` as its grant's time.
   defp granted_consumer(engine_consumer, since) do
