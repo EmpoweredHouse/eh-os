@@ -304,7 +304,7 @@ Done when: `ehos_license`'s CI is green on the examples and on its own end-to-en
   `kid` never enters eh-os's file.
 - A test that replays the examples from phase 3, copied into the repository, against the server.
 - On EmpoweredHouse's installation: the production and staging environments; the CE key made, and
-  the EE key and both standby keys made and kept offline; only the founders hold the roles D-236
+  the EE key and both standby keys made and kept in 1Password (D-248); only the founders hold the roles D-236
   names; review by a second person on `main`, enforced for administrators; the D-140 `external` mail agreement for
   production and the SMTP relay.
 - [ ] `ehos_license`'s CI

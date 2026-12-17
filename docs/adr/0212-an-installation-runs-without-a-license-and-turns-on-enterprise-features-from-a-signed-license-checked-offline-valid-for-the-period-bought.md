@@ -16,6 +16,11 @@ it: the key that signs a license, the keys a release carries, how a standby key 
 which key signs the revocation of a `kid`, the check, when a bought EE license arrives, what the
 server keeps of a report, and how the risk of a leaked key is reduced.
 
+*Amended by [D-248](0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md) (accepted, 17 December 2026):* the key that signs EE licenses and the
+standby keys are kept in 1Password, not offline; "signs offline" below means with the offline
+signer, on a founder's laptop. A new standby is no longer "made and kept offline", and the
+mitigation of a leaked key no longer rests on the EE key never entering a networked service.
+
 ## In short
 
 EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.

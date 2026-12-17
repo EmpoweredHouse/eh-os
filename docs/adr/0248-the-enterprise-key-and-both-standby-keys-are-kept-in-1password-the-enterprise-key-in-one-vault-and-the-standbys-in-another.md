@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-17
 decision-makers: [Emil]
 consulted: [D-212, D-236, "the red team of this record"]
