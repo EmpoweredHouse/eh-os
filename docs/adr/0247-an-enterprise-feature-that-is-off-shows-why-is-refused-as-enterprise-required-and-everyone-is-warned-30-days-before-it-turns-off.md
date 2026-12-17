@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-17
 decision-makers: [Emil]
 consulted: [D-20, D-140, D-211, D-212, D-236, "docs/refusals.md", "docs/DESIGN.md"]
