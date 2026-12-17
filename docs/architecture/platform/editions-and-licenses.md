@@ -62,6 +62,9 @@ Where it falls short of the target:
   phases of the [licensing plan](../../plans/licensing.md).
 - **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
   production key yet, so no license installs outside a test.
+- **Nothing yet says that a feature needs Enterprise.** How a feature that is off shows in the
+  console, how EHOS's API and `ehosctl` refuse it, and how people are warned before an EE license
+  ends is planned in [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md) (proposed).
 
 ## What it will not protect against
 
