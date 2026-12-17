@@ -99,6 +99,9 @@ defmodule Ehos.ImageEnvironmentTest do
       {{- if .Values.proxy }}
           value: x
       {{- end }}
+        - name: no_value
+        - name: http-proxy.dotted
+          value: x
       containers:
         - name: governance
           image: ehos
@@ -108,7 +111,8 @@ defmodule Ehos.ImageEnvironmentTest do
       """
 
       assert template_names(template) ==
-               ~w(http_proxy Mixed_Case ld_preload commented_out value_from_first behind_an_action)
+               ~w(http_proxy Mixed_Case ld_preload commented_out value_from_first behind_an_action
+                    no_value http-proxy.dotted)
     end
 
     test "refuses an entry in flow form, whose name it reads only in part" do
@@ -127,7 +131,10 @@ defmodule Ehos.ImageEnvironmentTest do
       - name: |
           PIPE
       - name: !!str TAGGED
+      - name: {{ $variable }}
+        value: x
       - name: ehos-governance
+        image: ehos
       """
 
       assert unread_entries({"t.yaml", template}) ==
@@ -138,7 +145,8 @@ defmodule Ehos.ImageEnvironmentTest do
                    "- name : SPACED",
                    "- name: >-",
                    "- name: |",
-                   "- name: !!str TAGGED"
+                   "- name: !!str TAGGED",
+                   "- name: {{ $variable }}"
                  ],
                  &"t.yaml writes an entry the scan does not read: #{&1}"
                )
@@ -195,15 +203,17 @@ defmodule Ehos.ImageEnvironmentTest do
   test "the scan of the admission policy reads a name in lower or mixed case" do
     policy = """
     # a comment's 's: is no name
-    variable.name in ['EHOS_ROLE', 'http_proxy'] &&
+    variable.name in ['EHOS_ROLE', 'http_proxy', 'http-proxy'] &&
     variable.name == 'Mixed_Case' &&
-    ['https_proxy=%s', 'Ld_Preload:secret/key'] &&
+    ['https_proxy=%s', 'Ld_Preload:secret/key', 'no.proxy=x'] &&
     request.userInfo.username == 'system:serviceaccount:kube-system:job-controller' &&
     request.operation == 'CREATE'
     """
 
     assert Enum.sort(policy_names(policy)) ==
-             Enum.sort(~w(EHOS_ROLE http_proxy Mixed_Case https_proxy Ld_Preload))
+             Enum.sort(
+               ~w(EHOS_ROLE http_proxy http-proxy Mixed_Case https_proxy Ld_Preload no.proxy)
+             )
   end
 
   test "each module of the operator that builds a pod of the image is read" do
@@ -232,12 +242,12 @@ defmodule Ehos.ImageEnvironmentTest do
   defp policy_names(policy) do
     code = String.replace(policy, ~r/^\s*#.*$/m, "")
     capitals = ~r/["']([A-Z][A-Z0-9_]*)(?:[=:]|')/
-    in_value = ~r/["'](\w+)(?:=|:(?!serviceaccount:))/
+    in_value = ~r/["']([\w.-]+)(?:=|:(?!serviceaccount:))/
     compared = ~r/variable\.name\s*(?:==\s*|in\s*\[)([^\]&|)]*)/
 
     compared_names =
       for [list] <- Regex.scan(compared, code, capture: :all_but_first),
-          [name] <- Regex.scan(~r/["'](\w+)["']/, list, capture: :all_but_first),
+          [name] <- Regex.scan(~r/["']([^"']+)["']/, list, capture: :all_but_first),
           do: name
 
     [capitals, in_value]
@@ -272,9 +282,16 @@ defmodule Ehos.ImageEnvironmentTest do
   end
 
   # Each list entry is its dash's line and the lines below it indented further, blank lines,
-  # comments and template actions among them; its own keys are those at the column of its first key, so a key of a
-  # `valueFrom` below it is not one of them.
+  # comments and template actions among them; its own keys are those at the column of its first
+  # key, so a key of a `valueFrom` below it is not one of them. In a template of the image, an
+  # entry whose own keys are `name` and at most `value` and `valueFrom` is a variable's: its name
+  # is read as written, in any case and with any character Kubernetes accepts, and a name the
+  # scan cannot read, such as a template action, is refused by `unread_entries/1`.
   defp entry_names(template) do
+    for {:name, name} <- variable_entries(template), do: name
+  end
+
+  defp variable_entries(template) do
     lines = String.split(template, "\n")
 
     for {line, index} <- Enum.with_index(lines),
@@ -283,9 +300,13 @@ defmodule Ehos.ImageEnvironmentTest do
         first = String.duplicate(" ", key_column) <> String.slice(line, key_column..-1//1),
         keys =
           entry_keys([first | entry_lines(Enum.drop(lines, index + 1), dash_column)], key_column),
-        Map.has_key?(keys, "value") or Map.has_key?(keys, "valueFrom"),
-        [_, name] <- [Regex.run(~r/\A["']?(\w+)["']?\s*(?:#.*)?\z/, Map.get(keys, "name", ""))],
-        do: name
+        Map.has_key?(keys, "name"),
+        keys |> Map.keys() |> Enum.all?(&(&1 in ~w(name value valueFrom))) do
+      case Regex.run(~r/\A(["']?)([^"'\s#{}]+)\1\s*(?:#.*)?\z/, keys["name"]) do
+        [_, _, name] -> {:name, name}
+        nil -> {:unread, String.trim(line)}
+      end
+    end
   end
 
   defp entry_lines(lines, dash_column) do
@@ -312,8 +333,14 @@ defmodule Ehos.ImageEnvironmentTest do
     flow = ~r/^\s*-\s*\{(?!\{).*$/m
     key = ~r/^\s*(?:-\s*)?(?:["']name["']\s*:|name\s+:|name:\s*[>|!]).*$/m
 
-    for [line] <- Regex.scan(flow, template) ++ Regex.scan(key, template),
-        do: "#{path} writes an entry the scan does not read: #{String.trim(line)}"
+    unread =
+      for(
+        [line] <- Regex.scan(flow, template) ++ Regex.scan(key, template),
+        do: String.trim(line)
+      ) ++
+        for({:unread, line} <- variable_entries(template), do: line)
+
+    for line <- Enum.uniq(unread), do: "#{path} writes an entry the scan does not read: #{line}"
   end
 
   defp unread_entries(path), do: unread_entries({path, File.read!(path)})
