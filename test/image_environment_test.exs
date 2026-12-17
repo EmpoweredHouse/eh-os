@@ -86,6 +86,19 @@ defmodule Ehos.ImageEnvironmentTest do
             secretKeyRef: {name: s, key: k}
         - value: x
           name: ld_preload
+        - name: commented_out
+          # a comment between the keys
+
+          value: x
+        - valueFrom:
+            secretKeyRef:
+              name: a-secret
+              key: k
+          name: value_from_first
+        - name: behind_an_action
+      {{- if .Values.proxy }}
+          value: x
+      {{- end }}
       containers:
         - name: governance
           image: ehos
@@ -94,7 +107,8 @@ defmodule Ehos.ImageEnvironmentTest do
           containerPort: 4000
       """
 
-      assert template_names(template) == ~w(http_proxy Mixed_Case ld_preload)
+      assert template_names(template) ==
+               ~w(http_proxy Mixed_Case ld_preload commented_out value_from_first behind_an_action)
     end
 
     test "refuses an entry in flow form, whose name it reads only in part" do
@@ -249,14 +263,47 @@ defmodule Ehos.ImageEnvironmentTest do
   # there, so a name Kubernetes accepts in lower case is held to the list as well.
   defp template_names(template) do
     capitals = ~r/(?:^|[{,\s])name:\s*["']?([A-Z][A-Z0-9_]*)["']?\s*(?:[,}#]|$)/m
-    name_first = ~r/^\s*-\s*name:\s*["']?(\w+)["']?\s*(?:#.*)?\n\s*value(?:From)?:/m
-    value_first = ~r/^\s*-\s*value(?:From)?:.*\n\s*name:\s*["']?(\w+)["']?\s*(?:#.*)?$/m
 
-    [capitals, name_first, value_first]
-    |> Enum.flat_map(&Regex.scan(&1, template, capture: :all_but_first))
+    capitals
+    |> Regex.scan(template, capture: :all_but_first)
     |> List.flatten()
+    |> Kernel.++(entry_names(template))
     |> Enum.uniq()
   end
+
+  # Each list entry is its dash's line and the lines below it indented further, blank lines,
+  # comments and template actions among them; its own keys are those at the column of its first key, so a key of a
+  # `valueFrom` below it is not one of them.
+  defp entry_names(template) do
+    lines = String.split(template, "\n")
+
+    for {line, index} <- Enum.with_index(lines),
+        [_, {0, dash_column}, {key_column, _}] <-
+          [Regex.run(~r/^( *)-\s+(\S)/, line, return: :index)],
+        first = String.duplicate(" ", key_column) <> String.slice(line, key_column..-1//1),
+        keys =
+          entry_keys([first | entry_lines(Enum.drop(lines, index + 1), dash_column)], key_column),
+        Map.has_key?(keys, "value") or Map.has_key?(keys, "valueFrom"),
+        [_, name] <- [Regex.run(~r/\A["']?(\w+)["']?\s*(?:#.*)?\z/, Map.get(keys, "name", ""))],
+        do: name
+  end
+
+  defp entry_lines(lines, dash_column) do
+    Enum.take_while(lines, fn line ->
+      String.trim(line) == "" or String.trim_leading(line) =~ ~r/\A(#|\{\{)/ or
+        indent(line) > dash_column
+    end)
+  end
+
+  defp entry_keys(block, key_column) do
+    for line <- block,
+        indent(line) == key_column,
+        [_, key, value] <- [Regex.run(~r/\A\s*([A-Za-z]+):\s*(.*?)\s*\z/, line)],
+        into: %{},
+        do: {key, value}
+  end
+
+  defp indent(line), do: byte_size(line) - byte_size(String.trim_leading(line, " "))
 
   # An entry in flow form (`- {name: …}`, not a template action `- {{ … }}`) may hold a name the
   # scan reads only in part, and a `name` key that is quoted or spaced, or whose value is a block
