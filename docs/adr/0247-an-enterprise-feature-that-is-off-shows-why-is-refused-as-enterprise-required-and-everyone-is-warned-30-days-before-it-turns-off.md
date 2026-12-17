@@ -151,9 +151,10 @@ both use:
   end and no held license that named it and ended;
 - `starts_later`: an EE license held names the feature and starts later, as after a gap between
   two licenses;
-- `lapsed`: no license held turns the feature on now, and it has a row of an end, or an EE license
-  held named it and its `exp` has passed. Until the loop writes the row, the end is that `exp`, so
-  the state does not change when the row is written.
+- `lapsed`: no license held turns the feature on now or names it and starts later, and it has a row
+  of an end, or an EE license held named it and its `exp` has passed. A held license that starts
+  later wins: the gap before it is `starts_later`, as D-212 says. Until the loop writes the row, the
+  end is that `exp`, so the state does not change when the row is written.
 
 ### The check
 
@@ -164,6 +165,9 @@ carries to the caller everything its sentence needs, read once (`Ehos.Audit.deci
 code of a `{code, value}` reason and the details of an entry). The call reads the node's memory,
 as `enabled?/1` does: when memory says off, the node's process reads the stored version at most
 once every 5 seconds, and the caller waits at most 2 seconds for it, then answers from memory.
+Memory that says on counts for at most an hour after the node last read the stored version: past
+that, `require/1` reads it before it answers `:ok`, and if the read fails the decision fails with
+it, as the action, which writes to the same database, would.
 Inside `Audit.decide`, it comes after the capability is checked, so a person who may not do the
 action is refused as `missing_capability` first. The decision runs with `bounded: true` (D-169),
 since a caller who holds the capability can repeat the refusal at will. What narrows or protects
@@ -203,8 +207,10 @@ check is a visible change to the license check and nothing else turns a feature 
    list is never partial.
    A Mix task writes that list, each place with its feature, into a generated region of
    [docs/licensing.md](../licensing.md), the page that names the license check, and with `--check`
-   CI fails while the list differs from the code. Removing or moving a check changes that page in
-   the same diff. Each entry of `features.json` that is not retired has at least one place, or the
+   CI fails while the list differs from the code. Removing a check, or moving it to another
+   function, changes that page in the same diff. Moving it within one function, for example after
+   the action it guards, does not; the review of that diff sees it, as it sees any other change to
+   the check. Each entry of `features.json` that is not retired has at least one place, or the
    task fails. The building step adds `features.json` and this check to the parts of the license
    check that the page lists.
 
@@ -263,11 +269,12 @@ person.
 
 ### The warnings before an EE license ends
 
-A warning holds while an Enterprise feature that is on now will be off at the `exp` of the EE
-license in force: no license held, a license bought ahead included, keeps it on from that moment.
-A license that takes over at once and names the same features ends the warning. A gap before the
-next license, or a next license that names fewer features, keeps it, and it names the features that
-will turn off. An installation that never held EE sees no warning.
+Each Enterprise feature that is on now has an end of cover: the `exp` of the last license in an
+unbroken chain of held EE licenses that name it, each starting no later than the `exp` of the one
+before, a license bought ahead included. A warning holds from 30 days before a feature's end of
+cover, and names the features whose end of cover is that date. A license that extends the chain
+moves the end, and ends the warning for the features it names. The banner, the mail and the
+header all use that end. An installation that never held EE sees no warning.
 
 - **The License page** always shows the end of the EE license in force, with the number of days
   left, and the warning as a notice while it holds.
@@ -320,7 +327,9 @@ with the state `lapsed`. No application stops.
   on, the end of the EE license in force with the days left, and the warning or the lapse in the
   banner's words.
 - A command of a feature that is off prints the refusal above.
-- Any other command prints the warning, from the API's header, as one line on standard error, at
+- Any other command prints the warning, from the API's header, as one line on standard error that
+  says the date and names `ehosctl license show` for the features, since the header carries only
+  the date, at
   most once a day for each installation on a machine, and only while standard error is a terminal,
   so a pipeline's log never holds it and standard output and `--json` stay as a script reads them.
   Where `ehosctl` keeps when it last printed it is ehos-tools' own decision; it does not rewrite
@@ -363,10 +372,11 @@ with the state `lapsed`. No application stops.
   at once on the node that installed it, and a banner an hour late harms no one.
 - Bad, because after a revocation is stored, another node whose memory says a feature is on still
   allows an action that widens access for up to an hour, until it reads the stored version again:
-  `require/1` reads it only when memory says off. Accepted by the user on 17 December 2026: a
-  revocation is rare, the node that stores it refuses at once, and D-212 leaves deliberate use
-  past a license to the license and the agreement, not the code. Reading the version at most once
-  every 5 seconds also when memory says on would close it, at the cost of that read.
+  `require/1` reads it when memory says off, or when memory that says on is older than an hour, so a
+  node whose reload keeps failing does not stretch the hour. Accepted by the user on 17 December
+  2026: a revocation is rare, the node that stores it refuses at once, and D-212 leaves deliberate
+  use past a license to the license and the agreement, not the code. Reading the version at most
+  once every 5 seconds also when memory says on would close it, at the cost of that read.
 - Bad, because the record adds state: when each feature last stopped, the messages of mail sent,
   and the threshold each person closed. Accepted: one row for each feature name, one for each
   recipient and threshold of an end date, and one for each person.
