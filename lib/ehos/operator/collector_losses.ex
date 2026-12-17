@@ -70,7 +70,8 @@ defmodule Ehos.Operator.CollectorLosses do
 
     * `:conn` — the connection to the Kubernetes API, required;
     * `:collector` — where the collectors run, the chart's `telemetry` peer of the environments'
-      settings (`Ehos.Operator.Environment`), with its `"namespace"` and `"podLabels"`, required;
+      settings (`Ehos.Operator.Environment`), with its `"namespace"` and the
+      `"collectorPodLabels"` that both collectors' pods carry (D-246), required;
     * `:interval` — milliseconds between readings; defaults to a minute;
     * `:reading_timeout` — milliseconds one collector's reading may take before it is dropped and
       its count kept; defaults to 15 seconds, longer than the reader's own bound on an answer,
@@ -136,7 +137,7 @@ defmodule Ehos.Operator.CollectorLosses do
     state = %{
       conn: Keyword.fetch!(opts, :conn),
       namespace: Map.fetch!(collector, "namespace"),
-      labels: Map.fetch!(collector, "podLabels"),
+      labels: Map.fetch!(collector, "collectorPodLabels"),
       interval: Keyword.get(opts, :interval, :timer.minutes(1)),
       reading_timeout: Keyword.get(opts, :reading_timeout, :timer.seconds(15)),
       leader: Keyword.get(opts, :leader, Ehos.Operator.Manager),

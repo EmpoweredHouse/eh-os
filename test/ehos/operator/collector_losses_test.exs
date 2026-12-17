@@ -13,8 +13,13 @@ defmodule Ehos.Operator.CollectorLossesTest do
 
   @conn %K8s.Conn{}
   @namespace "ehos-system"
-  @labels %{"app.kubernetes.io/component" => "telemetry-collector"}
-  @collector %{"namespace" => @namespace, "podLabels" => @labels}
+  # D-246: the labels both collectors' pods carry, not those of the one workloads send to.
+  @labels %{"ehos.empowered.house/log-collector" => "true"}
+  @collector %{
+    "namespace" => @namespace,
+    "podLabels" => %{"app.kubernetes.io/component" => "telemetry-collector"},
+    "collectorPodLabels" => @labels
+  }
   @hour :timer.hours(1)
 
   setup :verify_on_exit!
