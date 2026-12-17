@@ -1411,7 +1411,8 @@ its `channelBinding` line. The line says why, and which value of `channelBinding
 - `disable` behind a proxy that ends TLS and passes the sign-in on, such as a load balancer that
   ends TLS.
 
-Lower the value only for a server that you know cannot bind, such as one whose provider says so.
+Lower the value only for a server that you know cannot bind, such as one whose provider says so,
+or for one that you know is behind a proxy that ends TLS.
 The check reads what the server answers. A person on the path with a certificate from the CA of
 the entry can choose that answer, and so make the check advise a lower value.
 
@@ -2486,7 +2487,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `✗ channelBinding: The server does not offer a bound sign-in` | A proxy signs EHOS in itself, or a proxy ends TLS | Set `channelBinding: prefer` in the entry, or `disable` behind a proxy that ends TLS |
 | `✗ channelBinding: The server refuses the binding of the sign-in` | A proxy in front of the server ends TLS | Set `channelBinding: disable` in the entry |
 | `✓ channelBinding: … the entry sets channelBinding to prefer` or `disable` | The entry lowers the binding. A person who holds a certificate from its CA on the path can take the password | Set `require` when the server can bind. If the path may have been held, rotate the password of the managing role |
-| `✗ signIn: The server closed the connection during the sign-in` | The server, or a proxy in front of it, ended the connection after TLS was set up | Read the log of the server, or of the proxy, for why it ended the sign-in |
+| `✗ signIn: The server closed the connection during the sign-in` | The server, or a proxy in front of it, ended the connection after TLS was set up | Read the log of the server, or of the proxy, for why it ended the sign-in. If the log has no such sign-in and the entry sets `channelBinding` to `prefer` or `disable`, a person on the path may have the password: rotate the password of the managing role |
 | `✗ signIn: The server refuses the managing role` | The password in the Secret `ehos-data/ehos-external-<database>` is not the password of the managing role, or the role may not sign in | Set the password again with `\password` as your own role, from the password file. Then replace the Secret: `kubectl -n ehos-data create secret generic ehos-external-billing --type=kubernetes.io/basic-auth --from-literal=username=ehos_manager --from-file=password=ehos-manager.password --dry-run=client -o yaml \| kubectl apply -f -`. EHOS checks again within 5 minutes during the first hour that the check fails, and within the hour after that |
 | `✗ tlsRequired: The server asks for a password without TLS` | The database accepts a connection without TLS | Make the database refuse it: on Cloud SQL, `gcloud sql instances patch INSTANCE --ssl-mode=ENCRYPTED_ONLY`; on RDS, set `rds.force_ssl` to 1 |
 | `✗ version: The server runs PostgreSQL 15; EHOS needs 16 or later` | The database is too old | Upgrade the database to PostgreSQL 16 or later with the tools of the provider |

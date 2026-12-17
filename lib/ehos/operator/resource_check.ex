@@ -73,7 +73,7 @@ defmodule Ehos.Operator.ResourceCheck do
   # D-240: a server on the path chooses what it answers, and can make the check advise a lower
   # value to take the password.
   @check_the_server "Lower it only for a server you know cannot bind, such as one whose " <>
-                      "provider says so."
+                      "provider says so, or one you know is behind a proxy that ends TLS."
 
   # D-170: the status lists this many groups, 100 schemas, and counts the rest.
   @listed_groups 200
@@ -372,8 +372,8 @@ defmodule Ehos.Operator.ResourceCheck do
   def failed_connection(%DBConnection.ConnectionError{message: "tcp " <> _rest} = error),
     do: [unreachable(error)]
 
-  # Postgrex says "ssl connect" for the TLS handshake alone; a recv or a send fails after it, once
-  # the certificate verified, during the sign-in.
+  # Postgrex says "ssl connect" for the TLS handshake alone; every other ssl action fails after
+  # it, once the certificate verified, while the connection is set up: the sign-in, mostly.
   def failed_connection(%DBConnection.ConnectionError{message: "ssl connect" <> _rest} = error) do
     [
       passed("reachable", "The server answers."),

@@ -703,7 +703,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
                  "message" =>
                    message <>
                      " Lower it only for a server you know cannot bind, such as one whose " <>
-                     "provider says so."
+                     "provider says so, or one you know is behind a proxy that ends TLS."
                }
              ]
     end
