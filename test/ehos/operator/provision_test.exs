@@ -609,7 +609,15 @@ defmodule Ehos.Operator.ProvisionTest do
         impostor(server, dir, "prefer")
       end)
 
-      assert %{"provisioned" => false} = ran()
+      # The impostor closes once it has the password: the sign-in ended, not the certificate.
+      assert ran() == %{
+               "provisioned" => false,
+               "reason" => "ManagingRoleRefused",
+               "message" =>
+                 "The server closed the connection during the sign-in: ssl recv (idle): " <>
+                   "closed. Read the server's log for why it ended the sign-in."
+             }
+
       assert_receive {Ehos.FakePostgres, :connection, received}
       assert received == [impostor_startup(), {:password, "the-managing-password"}]
     end

@@ -170,9 +170,14 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     ([#2529](https://github.com/EmpoweredHouse/eh-os/issues/2529)). Unverified, NATS may choose again
     when it recovers a consumer that has delivered nothing, after a restart or a change of leader;
     a time still ahead then skips what was published since the remake
-    ([#2530](https://github.com/EmpoweredHouse/eh-os/issues/2530)). While it is ahead, a pass
-    that does not know when NATS made the consumer drops a message the subscriber did not take
-    after ten deliveries without parking it or counting it as lost
+    ([#2530](https://github.com/EmpoweredHouse/eh-os/issues/2530)). While it is ahead, every
+    message the consumer takes comes before the grant's time, and only the time NATS made the
+    consumer tells such a message from one of an earlier consumer. A pass that did not list the
+    consumer's stream does not know that time, for any grant: parking stops at the message, and
+    the advisories of the whole environment after it wait, until a pass that lists the stream
+    decides. After 5 minutes on the operator's clock, a pass counts such messages as lost, with
+    a reason that says the message is still in its stream, and reads on. NATS can drop the oldest
+    advisories as unseen if their store fills during the wait
     ([#2531](https://github.com/EmpoweredHouse/eh-os/issues/2531);
     [D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md),
     [D-231](../../adr/0231-a-consumer-the-operator-makes-again-at-once-for-a-grant-ahead-of-its-clock-starts-at-the-remake-not-at-the-grant-s-time.md)).
