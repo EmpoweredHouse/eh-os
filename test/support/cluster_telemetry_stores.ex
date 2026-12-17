@@ -118,8 +118,16 @@ defmodule Ehos.ClusterTelemetryStores do
     |> Base.decode64!()
   end
 
-  defp state do
-    selector = "app.kubernetes.io/component in (telemetry-store,telemetry-platform-store)"
+  @doc """
+  What a cluster test prints when a line does not arrive: the stores' and the collectors' pods,
+  their objects' conditions, and the last lines of both collectors' logs.
+  """
+  @spec state() :: String.t()
+  def state do
+    selector =
+      "app.kubernetes.io/component in " <>
+        "(telemetry-store,telemetry-platform-store,telemetry-collector,telemetry-platform-collector)"
+
     {pods, _status} = kubectl(["-n", namespace(), "get", "pods", "-l", selector, "-o", "wide"])
 
     # Each object's conditions, or a volume's phase, and nothing else of it: no Secret, no argument.
@@ -136,10 +144,16 @@ defmodule Ehos.ClusterTelemetryStores do
           ~s({range .status.conditions[*]}{.type}={.status} {.reason} {.message}; {end}{"\n"}{end})
       ])
 
-    {collector, _status} =
-      kubectl(["-n", namespace(), "logs", "daemonset/ehos-telemetry-collector", "--tail=40"])
+    # D-246: the applications' collector sends the applications' tenant, EHOS's collector EHOS's.
+    collectors =
+      for collector <- ["ehos-telemetry-collector", "ehos-telemetry-platform-collector"] do
+        {log, _status} =
+          kubectl(["-n", namespace(), "logs", "daemonset/#{collector}", "--tail=40"])
+
+        "The log of #{collector}:\n#{log}"
+      end
 
     "The stores' pods:\n#{pods}\nTheir objects' conditions:\n#{conditions}\n" <>
-      "The collector's log:\n#{collector}"
+      Enum.join(collectors, "\n")
   end
 end

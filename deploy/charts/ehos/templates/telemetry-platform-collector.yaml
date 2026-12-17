@@ -1,0 +1,4 @@
+{{- /* D-246: the collector of EHOS's own lines, beside the applications' on each node. */ -}}
+{{- if include "ehos.telemetryEnabled" . }}
+{{ include "ehos.telemetryCollectorObjects" (dict "context" . "role" "platform") }}
+{{- end }}

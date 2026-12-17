@@ -96,7 +96,7 @@ tests:
                   matchLabels:
                     app.kubernetes.io/name: ehos
                     app.kubernetes.io/instance: ehos
-                    app.kubernetes.io/component: telemetry-collector
+                    ehos.empowered.house/log-collector: "true"
             ports:
               - port: 8888
                 protocol: TCP
