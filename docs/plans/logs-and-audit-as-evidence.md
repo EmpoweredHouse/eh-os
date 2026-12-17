@@ -31,7 +31,7 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | 1.1 · The log store's credentials split | ☑ | [#560](https://github.com/EmpoweredHouse/eh-os/issues/560), D-232, in [#2553](https://github.com/EmpoweredHouse/eh-os/pull/2553) |
 | 1.2 · EHOS's own lines on a store of their own | ☑ | [#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443), D-233, in [#2561](https://github.com/EmpoweredHouse/eh-os/pull/2561) |
 | 1.3 · The collector's queue on the node's disk | ☑ | [#450](https://github.com/EmpoweredHouse/eh-os/issues/450), D-238, in [#2566](https://github.com/EmpoweredHouse/eh-os/pull/2566) |
-| 1.4 · A limit per workload in the collector | ◐ | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458) |
+| 1.4 · A limit per workload in the collector | ☑ | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458), [#2641](https://github.com/EmpoweredHouse/eh-os/pull/2641) |
 | 1.5 · A `/tmp` of its own for `migrate` | ☑ | [#2445](https://github.com/EmpoweredHouse/eh-os/issues/2445), in [#2637](https://github.com/EmpoweredHouse/eh-os/pull/2637) |
 | 2.1 · The ingress controller's access log and the security tenant | ◐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
 | 2.2 · The node's journal: sshd, sudo, k3s | ◐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
@@ -43,9 +43,9 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | 3.4 · The console, `ehosctl` and the guide | ☐ | — |
 | 4 · The closing test, the run on Kestrow, the architecture | ☐ | [#2450](https://github.com/EmpoweredHouse/eh-os/issues/2450) |
 
-**Current:** steps 1.1 and 1.2 are done (15 December 2026): vmauth in front of the stores, D-232 accepted; EHOS's own lines and OpenBao's audit on a store of their own, D-233 accepted. Step 1.3 is done (16 December 2026): the collector keeps its unsent lines in a queue on the node's disk, bounded in bytes, and the operator counts and logs the lines it drops, D-238 accepted. Step 1.5 is done (17 December 2026): the migrations have a `/tmp` of their own and write no crash dump. Steps 1.4, 2.1 and 2.2 are in progress.
+**Current:** steps 1.1 and 1.2 are done (15 December 2026): vmauth in front of the stores, D-232 accepted; EHOS's own lines and OpenBao's audit on a store of their own, D-233 accepted. Step 1.3 is done (16 December 2026): the collector keeps its unsent lines in a queue on the node's disk, bounded in bytes, and the operator counts and logs the lines it drops, D-238 accepted. Step 1.5 is done (17 December 2026): the migrations have a `/tmp` of their own and write no crash dump. Step 1.4 is done (17 December 2026): EHOS's own lines have a collector of their own on each node, which shares no process, memory limit or queue with the applications', D-246 accepted. Steps 2.1 and 2.2 are in progress.
 
-**Next:** steps 1.4, 2.1 and 2.2, in progress; step 1.4 changes the collector's configuration that step 1.3 left. Steps 2.3 and 2.4 can start beside them. [#2605](https://github.com/EmpoweredHouse/eh-os/issues/2605) bounds each line before the exporters, so that none is dropped uncounted.
+**Next:** steps 2.1 and 2.2, in progress. Steps 2.3 and 2.4 can start beside them. [#2605](https://github.com/EmpoweredHouse/eh-os/issues/2605) bounds each line before the exporters, so that none is dropped uncounted.
 
 Phases 1 and 2 can run beside each other. Inside each, the steps are independent, except where
 two touch the same file: 1.1 and 1.2 both change the store's template, and 1.3 and 1.4 the
