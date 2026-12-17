@@ -69,6 +69,12 @@ defmodule Ehos.Operator.ResourceCheck do
 
   @marker "ehos-resource-check "
   @minimum_version 16
+
+  # D-240: a server on the path chooses what it answers, and can make the check advise a lower
+  # value to take the password.
+  @check_the_server "Lower it only for a server you know cannot bind, such as one whose " <>
+                      "provider says so."
+
   # D-170: the status lists this many groups, 100 schemas, and counts the rest.
   @listed_groups 200
   # Databases a provider keeps for itself, which its administrator cannot take CONNECT on. The
@@ -366,13 +372,27 @@ defmodule Ehos.Operator.ResourceCheck do
   def failed_connection(%DBConnection.ConnectionError{message: "tcp " <> _rest} = error),
     do: [unreachable(error)]
 
-  def failed_connection(%DBConnection.ConnectionError{message: "ssl " <> _rest} = error) do
+  # Postgrex says "ssl connect" for the TLS handshake alone; a recv or a send fails after it, once
+  # the certificate verified, during the sign-in.
+  def failed_connection(%DBConnection.ConnectionError{message: "ssl connect" <> _rest} = error) do
     [
       passed("reachable", "The server answers."),
       failed(
         "certificate",
         "The server's certificate does not verify against the entry's ca, for its host's " <>
           "name: #{Exception.message(error)}. Correct the ca or the host of its entry."
+      )
+    ]
+  end
+
+  def failed_connection(%DBConnection.ConnectionError{message: "ssl " <> _rest} = error) do
+    [
+      passed("reachable", "The server answers."),
+      passed("certificate", "Its certificate verifies by name against the entry's ca."),
+      failed(
+        "signIn",
+        "The server closed the connection during the sign-in: #{Exception.message(error)}. " <>
+          "Read the server's log for why it ended the sign-in."
       )
     ]
   end
@@ -385,7 +405,8 @@ defmodule Ehos.Operator.ResourceCheck do
   end
 
   # D-240: Postgrex 0.23's refusals at require, before it sends a password. Each says why the
-  # server cannot bind the sign-in, and which value of the entry would work.
+  # server cannot bind the sign-in, and which value of the entry would work. A server on the path
+  # chooses what it answers, so the advice to lower the value says to check the server first.
   def failed_connection(
         %Postgrex.Error{postgres: nil, message: "channel binding is required" <> _} = error
       ),
@@ -448,7 +469,7 @@ defmodule Ehos.Operator.ResourceCheck do
     [
       passed("reachable", "The server answers."),
       passed("certificate", "Its certificate verifies by name against the entry's ca."),
-      failed("channelBinding", message)
+      failed("channelBinding", message <> " " <> @check_the_server)
     ]
   end
 

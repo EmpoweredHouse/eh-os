@@ -589,6 +589,11 @@ defmodule Ehos.Operator.ResourceCheckTest do
     assert Enum.map(ResourceCheck.failed_connection(no_tls), &{&1["name"], &1["passed"]}) ==
              [{"reachable", true}, {"certificate", false}]
 
+    closed = %DBConnection.ConnectionError{message: "ssl recv (idle): closed"}
+
+    assert Enum.map(ResourceCheck.failed_connection(closed), &{&1["name"], &1["passed"]}) ==
+             [{"reachable", true}, {"certificate", true}, {"signIn", false}]
+
     refused = %Postgrex.Error{
       postgres: %{code: :invalid_password, message: "password authentication failed"}
     }
@@ -692,7 +697,14 @@ defmodule Ehos.Operator.ResourceCheckTest do
                  "passed" => true,
                  "message" => "Its certificate verifies by name against the entry's ca."
                },
-               %{"name" => "channelBinding", "passed" => false, "message" => message}
+               %{
+                 "name" => "channelBinding",
+                 "passed" => false,
+                 "message" =>
+                   message <>
+                     " Lower it only for a server you know cannot bind, such as one whose " <>
+                     "provider says so."
+               }
              ]
     end
   end
@@ -891,16 +903,20 @@ defmodule Ehos.Operator.ResourceCheckTest do
       server = Ehos.FakePostgres.start!(:cleartext)
       mock_variables(impostor_variables(server, dir, "prefer"))
 
-      # The impostor closes once it has the password, which the check reads as a lost channel.
+      # The impostor closes once it has the password: the certificate verified, the sign-in ended.
       assert printed_result() == [
                %{"name" => "reachable", "passed" => true, "message" => "The server answers."},
                %{
                  "name" => "certificate",
+                 "passed" => true,
+                 "message" => "Its certificate verifies by name against the entry's ca."
+               },
+               %{
+                 "name" => "signIn",
                  "passed" => false,
                  "message" =>
-                   "The server's certificate does not verify against the entry's ca, for its " <>
-                     "host's name: ssl recv (idle): closed. Correct the ca or the host of its " <>
-                     "entry."
+                   "The server closed the connection during the sign-in: ssl recv (idle): " <>
+                     "closed. Read the server's log for why it ended the sign-in."
                }
              ]
 

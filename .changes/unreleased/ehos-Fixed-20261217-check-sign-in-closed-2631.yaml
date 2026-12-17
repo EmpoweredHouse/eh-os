@@ -1,0 +1,8 @@
+project: ehos
+kind: Fixed
+body: |-
+  The check of a database outside the installation says that the server closed the connection during the sign-in, at its `signIn` line, where it blamed the certificate before. Its `channelBinding` line now says to lower the value only for a server you know cannot bind: a server on the path chooses what the check reads.
+time: 2026-12-17T09:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2631
