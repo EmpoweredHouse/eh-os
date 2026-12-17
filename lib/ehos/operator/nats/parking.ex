@@ -13,8 +13,9 @@ defmodule Ehos.Operator.Nats.Parking do
   lost.
 
   Every loss has a number in the status: advisories `EHOS_PARKING` discarded before the operator
-  read them (`unseen`), and messages gone from their stream before they were copied, or too large
-  to copy (`lost`). When
+  read them (`unseen`), and messages gone from their stream before they were copied, too large
+  to copy, or that the operator could not tell from a message of a consumer of an earlier grant
+  for 5 minutes, as it did not list the consumers of their stream (`lost`, with the reason). When
   `EHOS_PARKED` is full, the operator stops at that advisory (`full`) and copies nothing more until
   a person delivers again or drops what is parked. A copy too large for NATS to keep is recorded
   as lost, with that reason, and the pass goes on.
@@ -83,6 +84,13 @@ defmodule Ehos.Operator.Nats.Parking do
   # application's name, at most 63 bytes, and its number: 256 of them add about 25 KB to the
   # object, within what `Ehos.Operator.Nats.Delivery.recorded/0` leaves free.
   @applications 256
+  # #2531: how long, on the operator's clock, passes stop at advisories whose consumer's creation
+  # they do not know, before they count those messages as lost and read on.
+  @unknown_seconds 300
+  @unknown_grant "The operator did not list the durable consumers of its stream for 5 minutes, so " <>
+                   "it could not tell whether the consumer in place or one of an earlier grant " <>
+                   "did not take the message. The message stays in the stream of its publisher " <>
+                   "until the stream drops it."
 
   # What a pass takes for a value the last one did not record.
   @begun %{
@@ -113,8 +121,10 @@ defmodule Ehos.Operator.Nats.Parking do
   change to take what is delivered again, whether it made `EHOS_PARKED` this pass, what NATS said
   of each consumer in place and of its stream (`delivery`), which sets the room a copy delivered
   again may take (D-218), with how far each consumer in place that the pass did not make had
-  acknowledged its stream by an earlier pass (`floors`), and the monotonic time, in milliseconds,
-  after which the pass begins nothing more (`deadline`), none if `nil`.
+  acknowledged its stream by an earlier pass (`floors`), when NATS made each consumer in place
+  that the pass did not make (`created`), the consumers of streams whose consumers the pass did
+  not list (`unlisted`), and the monotonic time, in milliseconds, after which the pass begins
+  nothing more (`deadline`), none if `nil`.
   """
   @type facts :: %{
           in_place: [consumer()],
@@ -125,6 +135,7 @@ defmodule Ehos.Operator.Nats.Parking do
           delivery: [Ehos.Operator.Nats.Delivery.facts()],
           floors: %{String.t() => non_neg_integer()},
           created: %{String.t() => DateTime.t()},
+          unlisted: [String.t()],
           purged: [String.t()],
           deadline: integer() | nil
         }
@@ -259,6 +270,8 @@ defmodule Ehos.Operator.Nats.Parking do
       read_to: recorded["readTo"],
       since: recorded["advisoriesSince"],
       unseen: recorded["unseen"],
+      unknown_since: at(recorded["unknownSince"]),
+      unknown_lost?: false,
       full: recorded["full"],
       count: recorded["count"],
       # #2289: nil until a pass counts them, so that the console counts the messages listed.
@@ -285,6 +298,7 @@ defmodule Ehos.Operator.Nats.Parking do
       deadline: Map.fetch!(facts, :deadline),
       floors: Map.fetch!(facts, :floors),
       created: Map.fetch!(facts, :created),
+      unlisted: Map.fetch!(facts, :unlisted),
       budget: @per_pass,
       wanted: wanted,
       unsettled: Map.get(facts, :unsettled, [])
@@ -316,6 +330,7 @@ defmodule Ehos.Operator.Nats.Parking do
         "waiting" => Enum.take(Enum.reverse(pass.waiting) ++ waited(pass), @listed)
       }
       |> maybe_put("advisoriesSince", pass.since)
+      |> maybe_put("unknownSince", pass.unknown_since && DateTime.to_iso8601(pass.unknown_since))
       |> maybe_put("counts", pass.counts)
 
     %{
@@ -648,7 +663,7 @@ defmodule Ehos.Operator.Nats.Parking do
   # `EHOS_PARKED` before it made the consumer in place, is of a grant revoked since: one a consumer
   # deleted with its grant left, or one parked before the pass made the consumer again. The
   # consumer of a later grant does not take it. A consumer made before its grant's time takes such
-  # messages itself, and gets its own copies of them, as `revoked?/4` parks them. Both times are
+  # messages itself, and gets its own copies of them, as `revoked/4` parks them. Both times are
   # NATS's. A copy without them, or a consumer whose time the operator refused or whose creation it
   # does not know, waits.
   defp granted(copy, %{since: %DateTime{} = since, name: name}, created) do
@@ -830,32 +845,45 @@ defmodule Ehos.Operator.Nats.Parking do
   defp since(%{since: recorded} = pass, created) when recorded in [nil, created],
     do: %{pass | since: created}
 
-  defp since(pass, created), do: %{pass | since: created, read_to: 0}
+  defp since(pass, created), do: %{pass | since: created, read_to: 0, unknown_since: nil}
 
   defp from_parking(pass, connection, state, context) do
     first = state["first_seq"] || 0
     last = state["last_seq"] || 0
 
     # A stream made again, as after a lost volume, counts from 1 again.
-    pass = if pass.read_to > last, do: %{pass | read_to: 0}, else: pass
+    pass = if pass.read_to > last, do: %{pass | read_to: 0, unknown_since: nil}, else: pass
 
     pass =
       if last >= first and first > pass.read_to + 1 and state["messages"] not in [nil, 0],
-        do: %{pass | unseen: pass.unseen + first - pass.read_to - 1, read_to: first - 1},
+        do: %{
+          pass
+          | unseen: pass.unseen + first - pass.read_to - 1,
+            read_to: first - 1,
+            unknown_since: nil
+        },
         else: pass
 
     upto = min(last, pass.read_to + @per_pass)
 
-    Enum.reduce_while((pass.read_to + 1)..upto//1, pass, fn sequence, pass ->
+    (pass.read_to + 1)..upto//1
+    |> Enum.reduce_while(pass, fn sequence, pass ->
       with false <- late?(pass),
            {:ok, pass} <- advisory_taken(pass, connection, sequence, context) do
-        {:cont, %{pass | read_to: sequence}}
+        {:cont, advanced(pass, sequence)}
       else
         true -> {:halt, late(pass)}
         {:stop, pass} -> {:halt, pass}
       end
     end)
+    |> read_all(last)
   end
+
+  # #2531: a pass that read every advisory ends a wait, so that a later one waits anew.
+  defp read_all(%{read_to: read_to} = pass, last) when read_to >= last,
+    do: %{pass | unknown_since: nil, unknown_lost?: false}
+
+  defp read_all(pass, _last), do: pass
 
   defp advisory_taken(pass, connection, sequence, context) do
     case JetStream.message(connection, @parking, %{"seq" => sequence}) do
@@ -890,56 +918,109 @@ defmodule Ehos.Operator.Nats.Parking do
       # it, or of another event, is not the one the consumer did not take. D-226: one an older
       # consumer took, before the grant of the consumer NATS holds now, is not parked.
       {:ok, message} ->
-        cond do
-          revoked?(message, advisory, consumer, pass.created) ->
-            {:ok, pass}
-
-          advised?(message, advisory, consumer) ->
-            kept(pass, connection, {message, advisory, consumer}, now)
-
-          true ->
-            {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
-        end
+        decided(pass, connection, {message, advisory, consumer, seq}, now)
 
       {:error, message} ->
         {:stop, failed(pass, message)}
     end
   end
 
-  # A message published before the consumer's grant is of an older consumer, unless NATS says it
-  # made the consumer it holds now before it gave the advisory: a consumer kept in place from
-  # before its grant's time takes such messages itself. A consumer the pass made, or did not read,
-  # has no such time, and starts at its grant.
-  defp revoked?(message, advisory, %{since: %DateTime{} = since, name: name}, created) do
-    case DateTime.from_iso8601(message["time"] || "") do
-      {:ok, published, _offset} ->
-        DateTime.before?(published, since) and older?(advisory, Map.get(created, name))
-
-      {:error, _reason} ->
-        false
+  # #2531: a message the pass cannot tell from one of an older consumer, as it did not list the
+  # consumer, waits for a pass that does. The advisories after it wait too, as their store keeps
+  # one place read; so that a stream not listed for long does not hold them all, the passes stop
+  # for 5 minutes from the first stop, and then count such messages as lost, with why, until an
+  # advisory is decided again.
+  defp decided(pass, connection, {message, advisory, consumer, _seq} = advised, now) do
+    case revoked(message, advisory, consumer, pass) do
+      :revoked -> {:ok, pass}
+      :unknown -> unknown(pass, advised, now)
+      :current -> current(pass, connection, advised, now)
     end
   end
 
-  # D-228: a consumer made again for a grant ahead of the operator's clock starts at that time,
-  # which the pass refuses all the same.
-  defp revoked?(
+  defp unknown(%{unknown_since: nil} = pass, _advised, now),
+    do: {:stop, %{pass | unknown_since: now}}
+
+  defp unknown(pass, {message, _advisory, consumer, seq}, now) do
+    waited = DateTime.diff(now, pass.unknown_since)
+
+    cond do
+      # A clock that went back starts the wait again.
+      waited < 0 ->
+        {:stop, %{pass | unknown_since: now}}
+
+      waited < @unknown_seconds ->
+        {:stop, pass}
+
+      true ->
+        lost = unknown_lost(message, consumer, seq, now)
+        {:ok, %{pass | lost: pass.lost ++ [lost], unknown_lost?: true}}
+    end
+  end
+
+  defp unknown_lost(message, consumer, seq, now) do
+    headers = Map.new(message["headers"] || [])
+
+    consumer
+    |> lost(seq, now)
+    |> Map.put("reason", @unknown_grant)
+    |> maybe_put("id", headers["Ehos-Parked-Id"] || headers["Nats-Msg-Id"])
+    |> maybe_put("publishedAt", time(message["time"]))
+  end
+
+  # An advisory decided ends the wait at one whose consumer's creation was not known; one counted
+  # as lost for it keeps the wait's start, so that the next such advisory is counted at once.
+  defp advanced(%{unknown_lost?: true} = pass, sequence),
+    do: %{pass | read_to: sequence, unknown_lost?: false}
+
+  defp advanced(pass, sequence), do: %{pass | read_to: sequence, unknown_since: nil}
+
+  defp current(pass, connection, {message, advisory, consumer, seq}, now) do
+    if advised?(message, advisory, consumer),
+      do: kept(pass, connection, {message, advisory, consumer}, now),
+      else: {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
+  end
+
+  # A message published before the consumer's grant is of an older consumer, unless NATS says it
+  # made the consumer it holds now before it gave the advisory: a consumer kept in place from
+  # before its grant's time takes such messages itself. A consumer the pass made, or that NATS
+  # gave no creation time of, starts at its grant; one not in place is of an older grant. One of
+  # a stream the pass did not list may be either (#2531).
+  defp revoked(message, advisory, %{since: %DateTime{} = since} = consumer, pass) do
+    with {:ok, published, _offset} <- DateTime.from_iso8601(message["time"] || ""),
+         true <- DateTime.before?(published, since) do
+      older(advisory, consumer, pass)
+    else
+      _after_or_unknown -> :current
+    end
+  end
+
+  # D-228: a consumer made again for a grant ahead of the operator's clock is made at that time,
+  # which the pass refuses all the same. D-231: NATS starts it at the remake, so that every
+  # message it takes comes before that time, and only when NATS made it tells them apart.
+  defp revoked(
          message,
          advisory,
          %{since: {:refused, _}, ahead: %DateTime{} = at} = consumer,
-         created
+         pass
        ),
-       do: revoked?(message, advisory, %{consumer | since: at}, created)
+       do: revoked(message, advisory, %{consumer | since: at}, pass)
 
-  defp revoked?(_message, _advisory, _consumer, _created), do: false
+  defp revoked(_message, _advisory, _consumer, _pass), do: :current
 
-  defp older?(advisory, %DateTime{} = made) do
+  defp older(advisory, %{name: name}, pass) do
+    case Map.fetch(pass.created, name) do
+      {:ok, made} -> if older?(advisory, made), do: :revoked, else: :current
+      :error -> if name in pass.unlisted, do: :unknown, else: :revoked
+    end
+  end
+
+  defp older?(advisory, made) do
     case DateTime.from_iso8601(advisory["timestamp"] || "") do
       {:ok, advised, _offset} -> DateTime.before?(advised, made)
       {:error, _reason} -> true
     end
   end
-
-  defp older?(_advisory, nil), do: true
 
   defp advised?(message, advisory, consumer) do
     subject? = message["subject"] in [consumer.event, "#{consumer.event}.again.#{consumer.name}"]
@@ -1206,6 +1287,15 @@ defmodule Ehos.Operator.Nats.Parking do
       event: headers["Ehos-Parked-Event"] || "",
       engine_consumer: headers["Ehos-Parked-Engine-Consumer"] || ""
     }
+  end
+
+  defp at(nil), do: nil
+
+  defp at(text) do
+    case DateTime.from_iso8601(text) do
+      {:ok, at, _offset} -> at
+      {:error, _reason} -> nil
+    end
   end
 
   defp time(nil), do: nil
