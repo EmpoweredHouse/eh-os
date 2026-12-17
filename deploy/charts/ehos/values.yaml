@@ -826,7 +826,7 @@ telemetry:
     # before the container is killed. It applies to each of the two collectors.
     goMemLimit: 200MiB
     # -- Requests and limits of each collector's container. Each node runs two: one for the
-    # applications' lines and one for EHOS's own, so a flood from an application cannot stop EHOS's
+    # applications' lines and one for EHOS's own, which share no process, memory limit or queue
     # (D-246). A collector's memory limiter refuses new data at 80% of the memory limit, so a burst
     # loses logs, never the node's memory. `ephemeral-storage` bounds its own logs (#586); its queues
     # are bounded by `queue.diskSize`.
