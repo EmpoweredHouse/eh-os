@@ -273,8 +273,9 @@ Each Enterprise feature that is on now has an end of cover: the `exp` of the las
 unbroken chain of held EE licenses that name it, each starting no later than the `exp` of the one
 before, a license bought ahead included. A warning holds from 30 days before a feature's end of
 cover, and names the features whose end of cover is that date. A license that extends the chain
-moves the end, and ends the warning for the features it names. The banner, the mail and the
-header all use that end. An installation that never held EE sees no warning.
+moves the end for the features it names: their warning ends if the new end is more than 30 days
+away, and otherwise continues with the new date. The banner, the mail and the header all use that
+end. An installation that never held EE sees no warning.
 
 - **The License page** always shows the end of the EE license in force, with the number of days
   left, and the warning as a notice while it holds.
