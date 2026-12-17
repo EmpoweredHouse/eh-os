@@ -144,6 +144,39 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert lines(@platform, marker) == []
   end
 
+  # D-247: the store ignores a whole entry with a field name over 128 bytes or over 2 MB, and drops
+  # one with more than 1000 fields, and only logs it. The collector cuts such a line and marks it.
+  @tag :tmp_dir
+  test "a line past what the store takes is cut, kept, and says it was cut", %{
+    tmp_dir: dir,
+    env_namespace: env_namespace
+  } do
+    wide = marker()
+    long = marker()
+    long_key = String.duplicate("k", 130)
+
+    # Two lines: one with a key of 130 bytes and 1200 fields, of which the collector keeps some at
+    # random, and one with a value of 40 000 bytes.
+    script =
+      ~s|{ printf '{"msg":"#{wide}","level":"info","nested":{"#{long_key}":1}'; | <>
+        ~s|for i in $(seq 1 1200); do printf ',"f%d":%d' $i $i; done; echo '}'; }; | <>
+        ~s|printf '{"msg":"#{long}","big":"%s"}\\n' "$(head -c 40000 /dev/zero \| tr '\\0' v)"|
+
+    writer!(env_namespace, script, operator_labels("telemetry-test"), dir)
+
+    wide_line = await_cut_line(wide)
+    assert wide_line["ehos.truncated"] == "true"
+    assert wide_line["level"] == "info"
+    assert Enum.all?(Map.keys(wide_line), &(byte_size(&1) <= 128))
+    refute Enum.any?(Map.keys(wide_line), &String.starts_with?(&1, "nested."))
+    assert map_size(wide_line) < 1000
+
+    long_line = await_cut_line(long)
+    assert long_line["ehos.truncated"] == "true"
+    assert byte_size(long_line["big"]) == 32_768
+    assert String.ends_with?(long_line["big"], "[cut]")
+  end
+
   # Only a line that parses as JSON loses its raw text (#428).
   @tag :tmp_dir
   test "a line that only looks like JSON keeps its text", %{
@@ -1019,6 +1052,23 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     on_exit(fn -> kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"]) end)
     pod
+  end
+
+  # The one line holding `marker` in the applications' tenant, or a failure with the stores' and
+  # the collectors' state, whose logs say what the store refused.
+  defp await_cut_line(marker) do
+    Enum.find_value(1..90, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+
+      case lines(@applications, marker) do
+        [line] -> line
+        _none -> nil
+      end
+    end) ||
+      flunk(
+        "the cut line #{marker} did not reach the applications' store within 90 s\n" <>
+          Ehos.ClusterTelemetryStores.state()
+      )
   end
 
   defp await_lines(tenant, marker) do
