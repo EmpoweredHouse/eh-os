@@ -18,9 +18,10 @@ defmodule Ehos.DockerfileTest do
   # loader load a native library into the VM (LD_*).
   @code_path_variables ~r/^(ERL_\w*|RELEASE_\w*|ELIXIR_ERL_OPTIONS|LD_\w*|HOME|XDG_CONFIG_HOME)$/
 
-  # What rel/env.sh.eex sets today, and the only of those names it may use. None of them adds a
-  # directory to the code path.
-  @release_settings ~w(RELEASE_MODE RELEASE_DISTRIBUTION RELEASE_TMP ERL_CRASH_DUMP)
+  # What rel/env.sh.eex and the scripts in rel/overlays/bin set today, and the only of those names
+  # they may use. None of them adds a directory to the code path. bin/migrate turns the crash dump
+  # off (#2445).
+  @release_settings ~w(RELEASE_MODE RELEASE_DISTRIBUTION RELEASE_TMP ERL_CRASH_DUMP ERL_CRASH_DUMP_BYTES)
 
   # The VM flags that add a directory to the code path or read a boot script, a configuration or
   # more flags from a file.
@@ -31,7 +32,15 @@ defmodule Ehos.DockerfileTest do
   end
 
   test "the release's own scripts add nothing to the code path" do
-    assert env_sh_refusals(File.read!("rel/env.sh.eex")) == []
+    overlays =
+      "rel/overlays/**/*" |> Path.wildcard(match_dot: true) |> Enum.filter(&File.regular?/1)
+
+    assert "rel/overlays/bin/migrate" in overlays
+
+    for script <- ["rel/env.sh.eex" | overlays] do
+      assert env_sh_refusals(script, File.read!(script)) == []
+    end
+
     assert vm_args_refusals(File.read!("rel/vm.args.eex")) == []
     assert vm_args_refusals(File.read!("rel/remote.vm.args.eex")) == []
   end
@@ -233,7 +242,7 @@ defmodule Ehos.DockerfileTest do
       export ERL_CRASH_DUMP=/tmp/erl_crash.dump
       """
 
-      assert env_sh_refusals(env_sh) == [
+      assert env_sh_refusals("rel/env.sh.eex", env_sh) == [
                "rel/env.sh.eex names ELIXIR_ERL_OPTIONS",
                "rel/env.sh.eex names RELEASE_VSN",
                "rel/env.sh.eex names ERL_LIBS",
@@ -402,13 +411,13 @@ defmodule Ehos.DockerfileTest do
   # variables, exported or not, and a shell has many forms of one (`export A=1 B=2`, `${B:=x}`,
   # `B+=x`) and of a condition on one (`case $RELEASE_COMMAND`). So any use of such a name outside a
   # comment is refused, save the settings it holds today.
-  defp env_sh_refusals(env_sh) do
-    code = String.replace(env_sh, ~r/^\s*#.*$/m, "")
+  defp env_sh_refusals(script, text) do
+    code = String.replace(text, ~r/^\s*#.*$/m, "")
 
     for [name] <- Regex.scan(~r/\b[A-Z_][A-Z0-9_]*\b/, code) |> Enum.uniq(),
         name =~ @code_path_variables,
         name not in @release_settings,
-        do: "rel/env.sh.eex names #{name}"
+        do: "#{script} names #{name}"
   end
 
   # A line may hold several flags, and a flag's value may be on the next line.

@@ -184,7 +184,8 @@ Done when: the chart tests and CI's Cluster job show each item below. Stop after
     that floods over OTLP from one pod while another pod's lines and EHOS's still arrive, and the
     collector does not restart.
 - **1.5 · A `/tmp` of its own for `migrate` (#2445).** An emptyDir of its own for the init
-  container, and `ERL_CRASH_DUMP_BYTES=0` in the owner's environment.
+  container, and `ERL_CRASH_DUMP_BYTES=0` in `bin/migrate`, which runs as the owner: the pod's
+  environment sets no `ERL_*` variable (D-224).
   - Tests first: `deploy/charts/ehos/tests/governance_test.yaml` (modified).
 - [ ] `mix test` for the files each step changes
 - [ ] `MIX_TEST_PARTITION=<name> mix precommit`

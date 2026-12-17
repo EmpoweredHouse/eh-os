@@ -1,5 +1,10 @@
 #!/bin/sh
 set -eu
 
+# The migrations run as the database's owner, so the VM writes no crash dump that could hold the
+# owner's credentials (#2445). The setting is here, not in the pod's environment, which sets no
+# ERL_* variable (D-224).
+export ERL_CRASH_DUMP_BYTES=0
+
 cd -P -- "$(dirname -- "$0")"
 exec ./ehos eval Ehos.Release.migrate
