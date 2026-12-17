@@ -75,24 +75,28 @@ line leaves only a count; options 3 and 4 do not work (below).
 What the collector does, in both collectors, in `deploy/charts/ehos/files/telemetry/collector.yaml`:
 
 - **It flattens one level at a time**, ten times, in place of `flatten(attributes, depth=10)`.
-  Before each level and after the last it drops every empty key (#454), every key the store would
-  refuse, and the fields past the limit. Each level then copies a key at most once per child, so
-  memory grows linearly with the record. The same 200 KB line now leaves the collector in under
-  25 seconds at 85 MiB.
+  Before each level and after the last it drops every empty key (#454), the fields past the limit,
+  and then every key the store would refuse. Each level then copies a key at most once per child,
+  so memory grows linearly with the record. The same 200 KB line now leaves the collector at
+  85 MiB; five lines of 1 MiB, each a key of 120 characters above 100 000 leaves, take about
+  4 seconds at half a core, the collector's start included.
 - **A key is too long** past 128 characters, past 42 with a character outside ASCII (3 bytes each
   at most), or past 32 with one outside the Basic Multilingual Plane (4 bytes). So every key kept is
-  128 bytes or less.
-- **A record keeps at most 500 fields**; `message`, `msg`, `log.level` and `level` are kept first,
-  the rest at random (`limit`).
-- **Its body is cut to 1 MiB**, the most `file_log` reads of a line, and emptied when it is not
-  text (bytes over OTLP).
-- **Each value is cut to 32 KiB**, ending in `[cut]`; past 512 KiB of fields in all, measured as
-  JSON, only `log.level` and `level` are kept.
+  128 bytes or less. The pattern runs after the limit on fields, so it sees at most 500 keys.
+- **A record keeps at most 500 fields**; `message`, `msg`, `log.level`, `level`, `log.iostream` and
+  `log.file.path` are kept first, the rest at random (`limit`).
+- **Its body is cut to 1 MiB**, and emptied when it is not text (bytes or a list over OTLP).
+  `file_log` flushes a line past 1 MiB in pieces; the first, 1 MiB or more, is marked.
+- **Each value is cut to 32 KiB**, ending in `[cut]`. Past 512 KiB of fields in all, measured as
+  JSON, each value is cut to 1 KiB, and past that again only the level, the stream and the file
+  are kept.
 - **The resource keeps 64 fields and the scope 32**, each value cut to 1 KiB, and 128 KiB and
   64 KiB in all; the resource keeps the collector's own names first.
 - **A cut record carries `ehos.truncated: true`**, and a cut resource or scope
   `ehos.truncated_resource: true` on the resource, so on each of its records. A workload cannot set
   either: the collector deletes its own names from what a workload sends before it sets them.
+- **A span** sent to the destination gets the same bounds on keys, fields and values, and no mark
+  on the span; its resource and scope get theirs, and their mark.
 
 With these bounds a record holds at most 1 MiB of body, 512 KiB of fields, and 192 KiB of resource
 and scope, under the store's 2 MiB and the batch's 4 MiB, and about 600 fields with those the
@@ -100,27 +104,31 @@ collector and the store add, under 1000.
 
 ### Consequences
 
-- Good, because the store no longer drops a line for a long field name, too many fields or its size;
-  the line is kept, and `ehos.truncated:true` finds every one that was cut.
+- Good, because the store no longer drops an ordinary line for a long field name, too many fields
+  or its size; the line is kept, and `ehos.truncated:true` finds every one that was cut.
 - Good, because one record no longer takes the collector's memory: the work is linear in it.
 - Good, because the risk D-238 accepted until #2605 is gone: a record no longer grows past the
   batch limit inside the collector.
 - Bad, because a stored line is not what its workload wrote, and the mark says only that something
-  was cut, not what. A record past 500 fields keeps a random 500; a line past 512 KiB of fields
-  keeps its body and its level alone. Mitigation: the limits are far above what EHOS and the
-  application template write; the workload's own output keeps the whole line.
+  was cut, not what. A record past 500 fields keeps a random 500, which differ if the line is read
+  again; a line past 512 KiB of fields after the second cut keeps its body, level and stream
+  alone. Mitigation: the limits are far above what EHOS and the application template write.
+- Bad, because nobody is told that a line was cut: the mark is found by a query, and the operator
+  counts no cut. That is the option the user chose over a count.
 - Bad, because a key with a character outside ASCII is dropped past 42 characters, though it may be
   under 128 bytes: a regular expression cannot count bytes. A flattened path in Polish of more than
   42 characters is dropped and the line marked.
-- Bad, because the configuration grows to about 165 KB: 50 levels of flattening, each with a
-  regular expression of about 2 KB, matched against each key. That costs CPU on every record.
-- Bad, because a span sent to the destination is bounded the same way, without a mark: its fields
-  past 500 are dropped, and its long keys.
-- Bad, because nesting past twenty levels is still not flattened, as before: a credential that deep
-  is not redacted. The 512 KiB bound still applies to it.
-- Bad, because the store's other drops stay unread: an entry with a timestamp out of its range is
-  counted in `vl_rows_dropped_total` and nothing in EHOS reports it. Follow-up: #2605's closing
-  comment names the issue.
+- Bad, because the configuration grows to about 165 KB, with 50 levels of flattening, each matching
+  a pattern of about 2 KB against at most 500 keys.
+- Bad, because a workload can still lose its own line whole, unmarked, on purpose: nesting past
+  twenty levels is not flattened by the collector but is by the store, whose names then pass its
+  limits; and a double that is NaN or infinite makes the JSON measure fail, so the bounds on the
+  total do not apply. Only the workload's own line is lost. #2657 has the operator read the store's
+  count of what it refuses. A credential nested past twenty levels is not redacted, as before.
+- Bad, because a line past 1 MiB is still stored in pieces, of which the first is marked and the
+  others are not, each unparsed with its raw text and so its credentials: #2655.
+- Bad, because a stored line of more than 1 MiB, which these bounds allow, ends a person's follow of
+  the logs: #2656.
 
 ### Confirmation
 
@@ -129,10 +137,12 @@ collector and the store add, under 1000.
   than one level, the key pattern before each level, the limits, the body, the values, the resource,
   the scope and the marks. Both fail on the configuration before this record.
 - `test/cluster/telemetry_test.exs`, "a line past what the store takes is cut, kept, and says it was
-  cut": a line with a key of 130 bytes and 1200 fields, and a line with a value of 40 000 bytes,
-  reach the applications' store marked, with every key 128 bytes or less, fewer than 1000 fields,
-  and the value cut to 32 KiB. Before this record the store ignored the first line whole.
-- The same file's redaction tests still pass: bounding changes nothing about what is dropped.
+  cut": a line with a key of 130 bytes beside a few fields reaches the applications' store marked,
+  without the key and with the others; a line of 1200 fields keeps fewer than 500; a value of
+  40 000 bytes is cut to 32 KiB. Before this record the store ignored the first two lines whole.
+- The same file's redaction test still passes, and its line, within the limits, carries no mark.
+- What only a local run shows, recorded on #2605: OTLP bodies, resource and scope, the second cut,
+  keys outside ASCII, and memory and time on the largest lines.
 
 ## Pros and cons of the options
 
@@ -152,8 +162,6 @@ the operator logs it.
 - Good, because every stored line is whole.
 - Bad, because of a long line only a count is left: no trace of what it said, from whom, or when,
   beyond the operator's log.
-- Bad, because the collector still needs a measure of a record's size, which OTTL does not have; the
-  JSON length is an estimate.
 - Bad, because the flattening must still be bounded, so most of option 1's work is needed anyway.
 
 ### 3. Raise the store's limits

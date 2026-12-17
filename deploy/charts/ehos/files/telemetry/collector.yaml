@@ -88,7 +88,7 @@ receivers:
 
 {{- /*
   D-247: what the store refuses whole, and only logs, a record must not reach. VictoriaLogs ignores
-  an entry with a field name over 128 bytes or an estimated JSON length over 2 MB, and drops one
+  an entry with a field name over 128 bytes or an estimated JSON length over 2 MiB, and drops one
   with more than 1000 fields. A key is too long past 128 characters, or past 42 with a character
   outside ASCII (3 bytes each at most) or 32 with one outside the Basic Multilingual Plane (4
   bytes), so no key the collector keeps passes 128 bytes. A regular expression counts characters,
@@ -250,7 +250,7 @@ processors:
           # D-247: each value cut to 32 KiB, and the fields to 512 KiB in all, measured as JSON: past
           # that, each value is cut to 1 KiB, and past it again only the line's level and stream are
           # kept. JSON fails on a double that is NaN or infinite, and these bounds then do not apply. With the body's 1 MiB and the resource's and scope's
-          # bounds below, a record stays well under the store's 2 MB and the batch's 4 MiB.
+          # bounds below, a record stays well under the store's 2 MiB and the batch's 4 MiB.
           - set(cache["size"], Len(String(attributes)))
           - truncate_all(attributes, 32768, true, "[cut]")
           - set(cache["cut"], true) where Len(String(attributes)) < cache["size"]

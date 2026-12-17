@@ -146,7 +146,7 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert lines(@platform, marker) == []
   end
 
-  # D-247: the store ignores a whole entry with a field name over 128 bytes or over 2 MB, and drops
+  # D-247: the store ignores a whole entry with a field name over 128 bytes or over 2 MiB, and drops
   # one with more than 1000 fields, and only logs it. The collector cuts such a line and marks it.
   @tag :tmp_dir
   test "a line past what the store takes is cut, kept, and says it was cut", %{
