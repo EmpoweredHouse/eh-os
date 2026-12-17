@@ -32,7 +32,7 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | 1.2 · EHOS's own lines on a store of their own | ☑ | [#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443), D-233, in [#2561](https://github.com/EmpoweredHouse/eh-os/pull/2561) |
 | 1.3 · The collector's queue on the node's disk | ☑ | [#450](https://github.com/EmpoweredHouse/eh-os/issues/450), D-238, in [#2566](https://github.com/EmpoweredHouse/eh-os/pull/2566) |
 | 1.4 · A limit per workload in the collector | ◐ | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458) |
-| 1.5 · A `/tmp` of its own for `migrate` | ◐ | [#2445](https://github.com/EmpoweredHouse/eh-os/issues/2445) |
+| 1.5 · A `/tmp` of its own for `migrate` | ☑ | [#2445](https://github.com/EmpoweredHouse/eh-os/issues/2445), in [#2637](https://github.com/EmpoweredHouse/eh-os/pull/2637) |
 | 2.1 · The ingress controller's access log and the security tenant | ◐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
 | 2.2 · The node's journal: sshd, sudo, k3s | ◐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
 | 2.3 · The API server's audit log | ☐ | [#561](https://github.com/EmpoweredHouse/eh-os/issues/561) |
@@ -43,9 +43,9 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | 3.4 · The console, `ehosctl` and the guide | ☐ | — |
 | 4 · The closing test, the run on Kestrow, the architecture | ☐ | [#2450](https://github.com/EmpoweredHouse/eh-os/issues/2450) |
 
-**Current:** steps 1.1 and 1.2 are done (15 December 2026): vmauth in front of the stores, D-232 accepted; EHOS's own lines and OpenBao's audit on a store of their own, D-233 accepted. Step 1.3 is done (16 December 2026): the collector keeps its unsent lines in a queue on the node's disk, bounded in bytes, and the operator counts and logs the lines it drops, D-238 accepted.
+**Current:** steps 1.1 and 1.2 are done (15 December 2026): vmauth in front of the stores, D-232 accepted; EHOS's own lines and OpenBao's audit on a store of their own, D-233 accepted. Step 1.3 is done (16 December 2026): the collector keeps its unsent lines in a queue on the node's disk, bounded in bytes, and the operator counts and logs the lines it drops, D-238 accepted. Step 1.5 is done (17 December 2026): the migrations have a `/tmp` of their own and write no crash dump. Steps 1.4, 2.1 and 2.2 are in progress.
 
-**Next:** step 1.4, which changes the collector's configuration that step 1.3 left; step 1.5 and phase 2 can start beside it. [#2605](https://github.com/EmpoweredHouse/eh-os/issues/2605) bounds each line before the exporters, so that none is dropped uncounted.
+**Next:** steps 1.4, 2.1 and 2.2, in progress; step 1.4 changes the collector's configuration that step 1.3 left. Steps 2.3 and 2.4 can start beside them. [#2605](https://github.com/EmpoweredHouse/eh-os/issues/2605) bounds each line before the exporters, so that none is dropped uncounted.
 
 Phases 1 and 2 can run beside each other. Inside each, the steps are independent, except where
 two touch the same file: 1.1 and 1.2 both change the store's template, and 1.3 and 1.4 the
@@ -186,7 +186,8 @@ Done when: the chart tests and CI's Cluster job show each item below. Stop after
     lines still arrive within a minute, EHOS's collector does not restart, and another
     application's line still arrives.
 - **1.5 · A `/tmp` of its own for `migrate` (#2445).** An emptyDir of its own for the init
-  container, and `ERL_CRASH_DUMP_BYTES=0` in the owner's environment.
+  container, and `ERL_CRASH_DUMP_BYTES=0` in `bin/migrate`, which runs as the owner: the pod's
+  environment sets no `ERL_*` variable (D-224).
   - Tests first: `deploy/charts/ehos/tests/governance_test.yaml` (modified).
 - [ ] `mix test` for the files each step changes
 - [ ] `MIX_TEST_PARTITION=<name> mix precommit`
