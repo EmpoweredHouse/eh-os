@@ -1,6 +1,6 @@
 # Channel binding on a database login
 
-Status: planned · 2026-12-16 · target branch `main`
+Status: done · 2026-12-17 · target branch `main`
 
 ## In short
 
@@ -35,15 +35,13 @@ checks its result.
 | 2 · EHOS's own database | ☑ | [#2621](https://github.com/EmpoweredHouse/eh-os/issues/2621), [#2623](https://github.com/EmpoweredHouse/eh-os/pull/2623), [ehos-tools#1669](https://github.com/EmpoweredHouse/ehos-tools/pull/1669) |
 | 3 · The operator and the databases outside the installation | ☑ | [#2625](https://github.com/EmpoweredHouse/eh-os/issues/2625), [#2633](https://github.com/EmpoweredHouse/eh-os/pull/2633), [ehos-tools#1673](https://github.com/EmpoweredHouse/ehos-tools/pull/1673) |
 | 4 · Applications made by `ehos_app` | ☑ | [#2645](https://github.com/EmpoweredHouse/eh-os/issues/2645), [ehos-tools#1689](https://github.com/EmpoweredHouse/ehos-tools/pull/1689), [ehos-tools#1690](https://github.com/EmpoweredHouse/ehos-tools/pull/1690) |
-| 5 · Closing | ◐ | [#2648](https://github.com/EmpoweredHouse/eh-os/issues/2648) |
+| 5 · Closing | ☑ | [#2648](https://github.com/EmpoweredHouse/eh-os/issues/2648), [#2652](https://github.com/EmpoweredHouse/eh-os/pull/2652), [#2653](https://github.com/EmpoweredHouse/eh-os/pull/2653) |
 
-**Current:** phase 4 is released (`ehos_app` 0.50.0, 17 December 2026, ehos-tools#1689): an
-application made by `ehos_app` reads `DATABASE_CHANNEL_BINDING` into its Repo's `channel_binding`,
-requires binding when the variable is unset, refuses any other value at boot, and requires
-Postgrex 0.23.1 or later. An application an earlier `ehos_app` made gets both on its next upgrade.
+**Current:** the plan is closed (17 December 2026, #2648). The architecture pages say what binds
+each database sign-in, Cluster is green on `main`, and the retro's lessons are in
+`docs/lessons.md`.
 
-**Next:** phase 5 is under way (#2648): the certificates page, the notes on D-56, D-59 and D-61,
-the concept's badge, Cluster on `main`, and the retro over the milestone.
+**Next:** none in this plan. Its open follow-ups are under the milestone: #2649, #2650 and #2651.
 
 Phase 1 comes first: every other phase tests against what it builds. Phases 2 and 3 run one after
 the other, since both change the chart's values and its tests. Phase 4 is in ehos-tools and runs
