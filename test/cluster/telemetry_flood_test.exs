@@ -272,13 +272,10 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       Enum.reduce_while(1..60, nil, fn attempt, _last ->
         if attempt > 1, do: Process.sleep(1_000)
 
-        case kubectl(["-n", ns, "logs", pod, "--tail=200"]) do
-          {output, 0} -> if output =~ text, do: {:halt, :found}, else: {:cont, {output, 0}}
-          failed -> {:cont, failed}
-        end
+        ns |> logs(pod) |> found(text)
       end)
 
-    if last != :found do
+    unless last == :found do
       {output, status} = last
 
       {phase, _status} =
@@ -297,6 +294,13 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       )
     end
   end
+
+  defp logs(ns, pod), do: kubectl(["-n", ns, "logs", pod, "--tail=200"])
+
+  defp found({output, 0} = read, text),
+    do: if(output =~ text, do: {:halt, :found}, else: {:cont, read})
+
+  defp found(failed, _text), do: {:cont, failed}
 
   defp operator_labels(application),
     do: %{
