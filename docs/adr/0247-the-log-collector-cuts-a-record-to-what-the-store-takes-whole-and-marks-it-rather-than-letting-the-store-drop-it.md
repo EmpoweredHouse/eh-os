@@ -23,7 +23,7 @@ says it was cut. The line is kept, and a person who reads it knows that it is no
 
 ## Context and problem statement
 
-#2605 found that a record growing past the exporters' batch limit of 4 MiB is dropped inside the
+Issue #2605 found that a record growing past the exporters' batch limit of 4 MiB is dropped inside the
 collector, counted nowhere. Reading the pinned versions (collector contrib v0.162.0, VictoriaLogs
 v1.53.0; the facts and their sources are on #2605) showed that the store's limits are tighter, and
 that the batch limit is not the first one a record meets:
