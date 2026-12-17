@@ -1,48 +1,52 @@
 defmodule Ehos.DockerfileTest do
   # D-224: the release loads a module at its first call, and the code server looks in the working
   # directory before the release's lib/. The Jobs that run `/app/bin/ehos eval …` run in the image's
-  # WORKDIR, so that directory must be one the image's user, 65534, cannot write, and no variable or
-  # VM flag may add a directory to the code path. This reads the Dockerfile and the release's
-  # scripts as text, so a change to them fails before an image is built. CI's Image job checks the
-  # built image for the same, and is the full guard for the image: it also sees the modes a builder
-  # stage gives the files it copies, what a base image sets, and the Dockerfile forms this test
-  # refuses to read. For rel/env.sh.eex, CI sees only what it adds to the code path of an `eval`:
-  # this test is the only guard for the rest, such as HOME, LD_* or a setting for `start` alone.
+  # WORKDIR, so that directory must be one the image's user, 65534, cannot write, and no VM flag may
+  # add a directory to the code path. D-243: the image sets only the variables
+  # `image-environment.json` lists under `image`, and the release's scripts only the ones they set
+  # today, each on that file's `release` list. This reads the Dockerfile and the release's scripts
+  # as text, so a change to them fails before an image is built. CI's Image job checks the built
+  # image for the same, and is the full guard for the image: it also sees the modes a builder stage
+  # gives the files it copies, what a base image sets, the values, and the Dockerfile forms this
+  # test refuses to read. For the scripts, CI sees only what an `eval` gets: this test is the only
+  # guard for a setting for `start` alone.
   use ExUnit.Case, async: true
+
+  alias Ehos.ImageEnvironment
 
   @moduletag evidence: "D-224"
 
-  # The variables that add to the code path or the VM's flags (ERL_*, ELIXIR_ERL_OPTIONS), that the
-  # release's script takes its version, boot script and arguments from (RELEASE_*), that name
-  # where the boot reads `.erlang`, which it evaluates (HOME, XDG_CONFIG_HOME), or that make the
-  # loader load a native library into the VM (LD_*).
-  @code_path_variables ~r/^(ERL_\w*|RELEASE_\w*|ELIXIR_ERL_OPTIONS|LD_\w*|HOME|XDG_CONFIG_HOME)$/
+  # What rel/env.sh.eex and rel/overlays/bin/* set today, and the only names they may use: a name
+  # they read, such as RELEASE_COMMAND or HOME, could set a variable for one command alone, which
+  # CI's check of an `eval` would not see. Each is on the `release` list of image-environment.json.
+  @script_settings ~w(RELEASE_MODE RELEASE_DISTRIBUTION RELEASE_TMP ERL_CRASH_DUMP ERL_CRASH_DUMP_BYTES
+                      PHX_SERVER)
 
-  # What rel/env.sh.eex and the scripts in rel/overlays/bin set today, and the only of those names
-  # they may use. None of them adds a directory to the code path. bin/migrate turns the crash dump
-  # off (#2445).
-  @release_settings ~w(RELEASE_MODE RELEASE_DISTRIBUTION RELEASE_TMP ERL_CRASH_DUMP ERL_CRASH_DUMP_BYTES)
+  # The release's scripts: env.sh, which the release's script sources, and every file the release
+  # copies from rel/overlays, which the image runs. bin/migrate turns the crash dump off (#2445).
+  @scripts [
+    "rel/env.sh.eex"
+    | "rel/overlays/**/*" |> Path.wildcard(match_dot: true) |> Enum.filter(&File.regular?/1)
+  ]
 
   # The VM flags that add a directory to the code path or read a boot script, a configuration or
   # more flags from a file.
   @code_path_flags ~w(-pa -pz -path -boot -boot_var -code_path_choice -config -args_file -env)
 
-  test "the image runs in /app, which its user cannot change, and sets no variable that changes the code path" do
+  test "the image runs in /app, which its user cannot change, and sets only the variables its list allows" do
     assert dockerfile_refusals(File.read!("Dockerfile")) == []
   end
 
-  test "the release's own scripts add nothing to the code path" do
-    overlays =
-      "rel/overlays/**/*" |> Path.wildcard(match_dot: true) |> Enum.filter(&File.regular?/1)
-
-    assert "rel/overlays/bin/migrate" in overlays
-
-    for script <- ["rel/env.sh.eex" | overlays] do
-      assert env_sh_refusals(script, File.read!(script)) == []
-    end
-
+  test "the release's own scripts add nothing to the code path, and set only what they set today" do
+    assert "rel/overlays/bin/server" in @scripts
+    assert "rel/overlays/bin/migrate" in @scripts
+    assert Enum.flat_map(@scripts, &script_refusals(&1, File.read!(&1))) == []
     assert vm_args_refusals(File.read!("rel/vm.args.eex")) == []
     assert vm_args_refusals(File.read!("rel/remote.vm.args.eex")) == []
+  end
+
+  test "each variable the release's scripts may set is on the list of the release's variables" do
+    assert @script_settings -- Map.keys(ImageEnvironment.release()) == []
   end
 
   describe "a change to the final stage is refused" do
@@ -93,9 +97,9 @@ defmodule Ehos.DockerfileTest do
              ]
     end
 
-    test "when it sets a variable that changes the code path, the release's boot or where .erlang is read" do
+    test "when it sets a variable the image's list does not allow, in any form ENV takes" do
       env = """
-      ENV LANG=C ERL_LIBS="/tmp/lib" ELIXIR_ERL_OPTIONS="-pa /tmp"
+      ENV LANG=C ERL_LIBS="/tmp/lib" ELIXIR_ERL_OPTIONS="-pa /tmp" FEATURE=on
       ENV "RELEASE_BOOT_SCRIPT_CLEAN"=../../tmp/boot HOME=/tmp
       ENV RELEASE_VSN ../../tmp/release
       ENV "ERL_ZFLAGS" -pa /tmp
@@ -104,14 +108,15 @@ defmodule Ehos.DockerfileTest do
       """
 
       assert dockerfile_refusals(final_stage(env)) == [
-               "the final stage sets ERL_LIBS",
-               "the final stage sets ELIXIR_ERL_OPTIONS",
-               "the final stage sets RELEASE_BOOT_SCRIPT_CLEAN",
-               "the final stage sets HOME",
-               "the final stage sets RELEASE_VSN",
-               "the final stage sets ERL_ZFLAGS",
-               "the final stage sets ERL_AFLAGS",
-               "the final stage sets LD_PRELOAD"
+               "the final stage sets ERL_LIBS, which #{ImageEnvironment.path()} does not list",
+               "the final stage sets ELIXIR_ERL_OPTIONS, which #{ImageEnvironment.path()} does not list",
+               "the final stage sets FEATURE, which #{ImageEnvironment.path()} does not list",
+               "the final stage sets RELEASE_BOOT_SCRIPT_CLEAN, which #{ImageEnvironment.path()} does not list",
+               "the final stage sets HOME, which #{ImageEnvironment.path()} does not list",
+               "the final stage sets RELEASE_VSN, which #{ImageEnvironment.path()} does not list",
+               "the final stage sets ERL_ZFLAGS, which #{ImageEnvironment.path()} does not list",
+               "the final stage sets ERL_AFLAGS, which #{ImageEnvironment.path()} does not list",
+               "the final stage sets LD_PRELOAD, which #{ImageEnvironment.path()} does not list"
              ]
     end
 
@@ -229,7 +234,7 @@ defmodule Ehos.DockerfileTest do
   end
 
   describe "a change to the release's scripts is refused" do
-    test "when env.sh names a variable that changes the code path or the release's boot, in any form" do
+    test "when a script names a variable it does not set today, in any form" do
       env_sh = """
       export RELEASE_MODE="${RELEASE_MODE:-interactive}"
       # export ERL_LIBS=/commented
@@ -242,14 +247,27 @@ defmodule Ehos.DockerfileTest do
       export ERL_CRASH_DUMP=/tmp/erl_crash.dump
       """
 
-      assert env_sh_refusals("rel/env.sh.eex", env_sh) == [
+      assert script_refusals("rel/env.sh.eex", env_sh) == [
                "rel/env.sh.eex names ELIXIR_ERL_OPTIONS",
                "rel/env.sh.eex names RELEASE_VSN",
+               "rel/env.sh.eex names A",
                "rel/env.sh.eex names ERL_LIBS",
                "rel/env.sh.eex names ERL_AFLAGS",
                "rel/env.sh.eex names LD_LIBRARY_PATH",
                "rel/env.sh.eex names RELEASE_COMMAND",
                "rel/env.sh.eex names HOME"
+             ]
+    end
+
+    test "when bin/server sets a variable beside the one it sets today" do
+      server = """
+      #!/bin/sh
+      cd -P -- "$(dirname -- "$0")"
+      PHX_SERVER=true ERL_ZFLAGS="-pa /tmp" exec ./ehos start
+      """
+
+      assert script_refusals("rel/overlays/bin/server", server) == [
+               "rel/overlays/bin/server names ERL_ZFLAGS"
              ]
     end
 
@@ -393,8 +411,8 @@ defmodule Ehos.DockerfileTest do
   defp variables(stage) do
     for {"ENV", args} <- stage,
         name <- env_names(args),
-        name =~ @code_path_variables,
-        do: "the final stage sets #{name}"
+        not Map.has_key?(ImageEnvironment.image(), name),
+        do: "the final stage sets #{name}, which #{ImageEnvironment.path()} does not list"
   end
 
   # `ENV NAME=value …` sets each NAME, quoted or not; the older `ENV NAME value` sets one, and its
@@ -409,15 +427,15 @@ defmodule Ehos.DockerfileTest do
 
   # env.sh is sourced by the release's script, so an assignment there changes the script's own
   # variables, exported or not, and a shell has many forms of one (`export A=1 B=2`, `${B:=x}`,
-  # `B+=x`) and of a condition on one (`case $RELEASE_COMMAND`). So any use of such a name outside a
-  # comment is refused, save the settings it holds today.
-  defp env_sh_refusals(script, text) do
-    code = String.replace(text, ~r/^\s*#.*$/m, "")
+  # `B+=x`, `B=x exec …`) and of a condition on one (`case $RELEASE_COMMAND`). So any name in
+  # capitals outside a comment is refused, save the settings the scripts hold today; a word after a
+  # dash is a command's option, such as `cd -P`.
+  defp script_refusals(path, script) do
+    code = String.replace(script, ~r/^\s*#.*$/m, "")
 
-    for [name] <- Regex.scan(~r/\b[A-Z_][A-Z0-9_]*\b/, code) |> Enum.uniq(),
-        name =~ @code_path_variables,
-        name not in @release_settings,
-        do: "#{script} names #{name}"
+    for [name] <- Regex.scan(~r/(?<![\w-])[A-Z_][A-Z0-9_]*\b/, code) |> Enum.uniq(),
+        name not in @script_settings,
+        do: "#{path} names #{name}"
   end
 
   # A line may hold several flags, and a flag's value may be on the next line.

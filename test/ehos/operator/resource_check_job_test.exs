@@ -74,14 +74,15 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
            ]
   end
 
-  # D-224: the code server looks for a module in the working directory and in $ERL_LIBS before the
-  # release's lib/. The Job runs in the image's /app, its WORKDIR, which root owns, read-only; the test above
-  # holds its whole environment.
+  # D-224, D-243: the code server looks for a module in the working directory first. The Job runs
+  # in the image's /app, its WORKDIR, which root owns, read-only, with no variable for each Service
+  # in the namespace; the test above holds its whole environment.
   test "checks in the release's own directory, on a read-only root filesystem" do
     job = ResourceCheckJob.job("billing-db", "uid-1", @entry, 3, @started, settings())
     [container] = job["spec"]["template"]["spec"]["containers"]
 
     refute Map.has_key?(job["spec"]["template"]["spec"], "initContainers")
+    assert job["spec"]["template"]["spec"]["enableServiceLinks"] == false
     assert container["securityContext"]["readOnlyRootFilesystem"] == true
     assert Map.take(container, ["workingDir", "envFrom"]) == %{}
     refute Enum.any?(container["volumeMounts"], &(&1["mountPath"] =~ ~r{\A/app(/|\z)}))
