@@ -20,7 +20,7 @@ a variable that is missing by mistake keeps the binding. The cost falls on an ap
 before 0.43.0. Its sign-in to a database outside the installation that cannot bind fails, and no
 entry value lowers it; the way out is EHOS 0.43.0 or later and the entry's `channelBinding`. No
 command warns of it: `ehosctl upgrade` warns only before a move down to such a release, and its
-words describe applications that do not bind. EHOS 0.43.0 is released next, to close that window.
+words describe applications that do not bind. EHOS 0.43.0, released next, shortens that window; an installation leaves it when it upgrades.
 The test is `ehos_app`'s `database_channel_binding_test.exs`, "is required when EHOS gives no
 value, or an empty one".
 

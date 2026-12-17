@@ -20,8 +20,8 @@ namespace, its deny-everything rule and the operator's Role when no instance is 
 *Note, 17 December 2026 ([#2651](https://github.com/EmpoweredHouse/eh-os/issues/2651)):* Postgrex
 0.23.0 offers PostgreSQL 17's direct TLS (`ssl_negotiation: :direct`), and EHOS runs 0.23.1. The
 sentence under "The application's proxy" that says it does not is out of date, and the first
-trigger under "Revisit when" has fired. #2651 holds the revisit; until it is decided, this record
-holds as written.
+trigger under "Revisit when" has fired. #2651 holds the revisit; until it is decided, the decision
+holds.
 
 Amends: [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md), whose
 resources have a second provider; [D-55](0055-operator-realises-environments-and-deployments.md),
