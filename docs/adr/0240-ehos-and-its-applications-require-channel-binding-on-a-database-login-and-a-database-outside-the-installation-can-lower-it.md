@@ -12,6 +12,14 @@ Supersedes [D-61](0061-no-channel-binding-until-postgrex-has-it.md). Amends
 [D-59](0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), whose workload requires
 binding through that variable, not `DATABASE_URL`.
 
+*Amended on 17 December 2026 ([#2650](https://github.com/EmpoweredHouse/eh-os/issues/2650)), as Emil
+decided:* the configuration that `ehos_app` writes reads an unset or empty
+`DATABASE_CHANNEL_BINDING` as `require`, not as Postgrex's default. A variable that is missing by
+mistake then keeps the binding. The cost: an application that `ehos_app` 0.50.0 or later
+configured, on an EHOS that does not give the variable (before 0.43.0), requires binding. Its
+sign-in to a database outside the installation that cannot bind then fails, and no entry value
+lowers it. `ehosctl upgrade` warns before a move to such a version.
+
 ## In short
 
 An application signs in to its database with a password, over an encrypted connection. A person
