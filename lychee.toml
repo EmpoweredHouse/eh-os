@@ -21,6 +21,8 @@ exclude = [
   "^https://github\\.com/EmpoweredHouse/tryout",
   # And the runner Macs' provisioning, which D-184 cites.
   "^https://github\\.com/EmpoweredHouse/ehos-ci-runners",
+  # And the license server, which D-248 cites.
+  "^https://github\\.com/EmpoweredHouse/ehos_license",
   # OVHcloud's pages, which D-127 cites, answer GitHub's runners now and then with a temporary
   # redirect to themselves that never ends, while they answer 200 elsewhere (#1049).
   "^https://(docs|www)\\.ovhcloud\\.com/",

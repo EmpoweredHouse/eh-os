@@ -7,6 +7,11 @@ consulted: [D-212, D-213, D-57, D-99, D-103, D-104, D-105, D-110, D-115, D-128, 
 
 # D-236 · Community licenses are signed online with a secret of the license server, and Enterprise licenses offline with a key the founders keep
 
+*Amended by [D-248](0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md) (accepted, 17 December 2026):* the EE key and both standby keys are kept
+in 1Password, the EE key in one vault and both standbys in another, not offline on separate media.
+A founder signs with the offline signer on a founder's laptop, the key read from 1Password. What
+each key signs, how a standby comes into use and how a leak is revoked stay as below.
+
 ## In short
 
 Every EHOS license is signed by EmpoweredHouse. An earlier decision kept the one signing key in
