@@ -11,10 +11,10 @@ consulted: [D-20, D-140, D-211, D-212, D-236, "docs/refusals.md", "docs/DESIGN.m
 
 EHOS can turn on paid features from a license, but nothing yet tells a person that a feature is
 paid. Nothing warns the company before its paid license ends. Under this decision, a paid feature
-that is off stays on the page, with a sentence that says why. An administrator also gets a link to
-the License page. EHOS refuses an action that the license does not allow with one reason, the same
+that is off stays on the page, with a sentence that says why. An administrator of EHOS also gets a
+link to the License page. EHOS refuses an action that the license does not allow with one reason, the same
 in the console, in `ehosctl` and in the API. From 30 days before a paid license ends, every person
-in the console sees a banner. Administrators also get mail. Each new feature gets these parts with
+in the console sees a banner. Administrators of EHOS also get mail. Each new feature gets these parts with
 no design of its own.
 
 ## Context and problem statement
@@ -52,8 +52,9 @@ that followed changed how several of them are built; "More information" links it
   the exit code alone.
 - A new feature adds one row and one call, and gets the off state, the refusal, the warning and
   `ehosctl`'s output with no design of its own.
-- The check stays offline and reads no database, as D-212 requires of `enabled?/1`, and so do the
-  banner and the API's header, which every page and every answer carries.
+- The check stays offline, as D-212 requires of `enabled?/1`, and the API's header, which every
+  answer to a person carries, reads no database; the banner reads at most what a page reads when
+  it mounts.
 
 ## Considered options
 
@@ -102,7 +103,8 @@ rows instead of names, `ReleaseImpl` answers the table, and a test stubs `Releas
 example feature, so every part below is built and tested before the first real feature exists.
 `Ehos.Licensing.Node` takes its names from the rows.
 
-`Ehos.Licensing.enabled?/1` and `require/1` raise for a name the table does not hold, outside the
+`Ehos.Licensing.enabled?/1` and `require/1` raise for a name that `Release.current().features()`
+does not hold, so a test's stubbed example feature counts, outside the
 `rescue` that keeps `Node.enabled?/2` off when its table is missing: a misspelt name fails the
 feature's tests instead of keeping the feature off with no sign. A name in a license that the
 release does not know still turns nothing on, as D-212 says.
@@ -111,29 +113,35 @@ release does not know still turns nothing on, as D-212 says.
 
 The banner, the API's header and `require/1` need more than whether a feature is on: when the EE
 license in force ends, which of its features no license held keeps on after that, when a license
-bought ahead starts, and when the last EE license ended. Each node keeps this in memory with the
+bought ahead starts, and when each feature last stopped. Each node keeps this in memory with the
 licenses (`Ehos.Licensing.Node`), computed by `Ehos.Licensing.Queue` from the licenses held and one
-stored value: the `exp` and the features of the last EE license that was in force when it ended,
-or when the installation learned it was revoked. That value replaces `ee_exp`, which today is the
-latest `exp` of any EE license ever stored, a license bought ahead or revoked included, so it
-cannot say that a revoked license ended or that a gap has started. A node loads it with the
-licenses, and again when the stored version rises. No caller of these readings reads the database.
+stored row for each feature name: when an EE license in force that named it last ended. The end is
+the license's `exp`, or the moment the installation learned that the license was revoked, if that
+came first. The warnings loop below writes the rows: on each tick, under its lock, it records each
+feature of an EE license that was in force at its last tick and is not now, with no license server
+needed. The rows replace `ee_exp`, which today is the latest `exp` of any EE license ever stored,
+a license bought ahead or revoked included, so it cannot say that a revoked license ended or that a
+gap has started. There is at most one row for each name in the table of features. A node loads the
+rows with the licenses, and again when the stored version rises.
 
 From it, a feature that is off is in one of three states, which the refusal and `<.enterprise_off>`
 both use:
 
-- `not_licensed`: no EE license the installation holds names the feature, and none that ended did;
+- `not_licensed`: no EE license the installation holds names the feature, and it has no row of an
+  end;
 - `starts_later`: an EE license held names the feature and starts later, as after a gap between
   two licenses;
-- `lapsed`: the last EE license that ended or was revoked named it, and no license held turns it on
-  now.
+- `lapsed`: the feature has a row of an end, and no license held turns it on now.
 
 ### The check
 
 A feature asks `Ehos.Licensing.require(feature)` where it widens access or adds something: `:ok`,
-or `{:error, {:enterprise_required, feature}, entry}`, whose `entry` details hold `feature` and the
-state, so the audit row keeps them (`Ehos.Audit.decide/4` keeps the code of a `{code, value}`
-reason and the details of an entry). The call reads the node's memory, as `enabled?/1` does.
+or `{:error, {:enterprise_required, %{feature: name, state: state, date: date}}, entry}`, whose
+`entry` details hold the feature and the state, so the audit row keeps them, and whose value
+carries to the caller everything its sentence needs, read once (`Ehos.Audit.decide/5` keeps the
+code of a `{code, value}` reason and the details of an entry). The call reads the node's memory,
+as `enabled?/1` does: when memory says off, the node's process reads the stored version at most
+once every 5 seconds, and the caller waits at most 2 seconds for it, then answers from memory.
 Inside `Audit.decide`, it comes after the capability is checked, so a person who may not do the
 action is refused as `missing_capability` first. The decision runs with `bounded: true` (D-169),
 since a caller who holds the capability can repeat the refusal at will. What narrows or protects
@@ -153,9 +161,9 @@ It reads the feature's label, its state and whether the reader holds `ehos.licen
 
 | State | Sentence | Then, for a person who holds `ehos.license.manage` | Then, for anyone else |
 | --- | --- | --- | --- |
-| `not_licensed` | `<Label>` is an Enterprise feature, and the license in force does not turn it on. | Install an Enterprise license that names it on the License page. | Ask the installation administrator for an Enterprise license that names it. |
+| `not_licensed` | `<Label>` is an Enterprise feature, and the license in force does not turn it on. | Install an Enterprise license that names it on the License page, or with `ehosctl license install <file>`. | Ask an administrator of EHOS for an Enterprise license that names it. |
 | `starts_later` | `<Label>` is an Enterprise feature, and the Enterprise license that turns it on starts on `<date>`. | — | — |
-| `lapsed` | The Enterprise license ended on `<date>`, so `<label>` adds nothing new. What it set up still holds. | Install a new Enterprise license on the License page. | Ask the installation administrator for a new Enterprise license. |
+| `lapsed` | The Enterprise license ended on `<date>`, so `<label>` adds nothing new. What it set up still holds. | Install a new Enterprise license on the License page, or with `ehosctl license install <file>`. | Ask an administrator of EHOS for a new Enterprise license. |
 
 "License page" is a link to `/installation/license`. A feature that is off stays on its page, never
 hidden: after a lapse its configuration must stay visible to be secured or removed (D-212), and a
@@ -172,11 +180,12 @@ authority, so it is not Refused. The API answers 409 with
 `ehosctl` prints the message on standard error and exits with 1, and `--json` prints the body. One
 code covers every state: a script that must tell them apart reads `state`.
 
-The message is the console's first sentence for the state, and the next step for the API and
-`ehosctl` is a command, since the caller is in a terminal: for a person who holds
-`ehos.license.manage`, "Run `ehosctl license refresh` to fetch an Enterprise license that names it,
-or `ehosctl license install <file>`."; for anyone else, the console's sentence. `refusals.md` holds
-these sentences, and a test holds them to `EhosWeb.LicenseComponents` and the controller's body.
+The message is the console's sentence for the state and the caller, word for word, as
+`refusals.md` requires of every reason: its next step names both the License page and
+`ehosctl license install <file>`, so it serves a person in the console and one in a terminal.
+`refusals.md` holds these sentences, and a test holds them to `EhosWeb.LicenseComponents` and the
+controller's body. The body goes to any caller that holds the capability, a pipeline's credential
+included; its date and features are what the banner shows to every person.
 
 ### The warnings before an EE license ends
 
@@ -188,29 +197,36 @@ will turn off. An installation that never held EE sees no warning.
 
 - **The License page** always shows the end of the EE license in force, with the number of days
   left, and the warning as a notice while it holds.
-- **A banner** in the console's layout, for every person signed in, from 30 days before the end,
-  with the data from an `on_mount` hook of every `live_session` that signs a person in. It says, for
+- **A banner** in the console's layout, for every person in the console, from 30 days before the
+  end, with the data from an `on_mount` hook of the `live_session` that requires a person signed in
+  to the console, not the account pages of a person who may not open it. The hook reads, once when
+  the view mounts, whether the person holds `ehos.license.manage` and the threshold they last closed.
+  It says, for
   example, "The Enterprise license of this installation ends on 31 March 2027. Then sign-in through
   the company's identity provider adds nothing new." A person who holds `ehos.license.manage` reads
   "Install a new Enterprise license on the License page" after it, with the link; anyone else reads
-  "The installation administrator renews it".
+  "An administrator of EHOS renews it".
   - A person can close it. It shows again at the next threshold: 7 days, 1 day, the day of the
-    lapse. In the last 7 days and on the day of the lapse it cannot be closed. EHOS keeps, for each
-    person, the last threshold they closed for each end date.
+    lapse. In the last 7 days and on the day of the lapse it cannot be closed. EHOS keeps one row
+    for each person: the end date and the threshold they last closed. The server takes both from
+    its own reading, never from the event, and refuses to close a banner that cannot be closed.
   - After the lapse, it says the `lapsed` row's first sentence for 30 days, and a person can close
     it. After that, the License page and each feature's off state say it.
 - **Mail** to each enabled person who holds `ehos.license.manage` at the platform, through
   `Ehos.Mailer`, at 30, 7 and 1 days before the end and on the day of the lapse: the date, the
-  features, and the address of the License page. A loop of its own on each node sends it, whether
-  or not the chart names a license server, so an installation with no internet access, or with an
-  EE license that allows no report, is warned too. It claims a threshold under a database lock of
-  its own, in the transaction that marks it sent for that end date, and sends after the commit; a
-  delivery that fails gives the claim back, so the next tick tries again. A threshold missed while
-  no node ran, or passed already when the license was installed, is sent once, as the latest
-  threshold due. An installation that sends no mail sends none, and the banner still shows.
-- **EHOS's API** adds `ehos-enterprise-ends: <date>` to each answer to a person's credential while
-  the banner would show before the end, and `ehos-enterprise-ended: <date>` for the 30 days after a
-  lapse. A pipeline's, a workload's or an agent's credential gets neither.
+  features, and the address of the License page. A warnings loop of its own on each node, which
+  ticks each minute, sends it, whether or not the chart names a license server, so an installation
+  with no internet access, or with an EE license that allows no report, is warned too. Under a
+  database lock of its own, it claims each recipient's message for that end date and threshold
+  with the time of the claim, and sends after the commit; a sent message is marked sent. A claim not
+  marked sent within 10 minutes, after a failed delivery or a node that stopped, is claimed again,
+  at most once an hour, and each failure is logged. A threshold missed while no node ran, or passed
+  already when the license was installed, is sent once, as the latest threshold due. An
+  installation that sends no mail sends none, and the banner still shows.
+- **EHOS's API** adds `ehos-enterprise-ends: <date>` to each answer to a person's credential from 30
+  days before the end, and `ehos-enterprise-ended: <date>` for the 30 days after a lapse, from the
+  node's memory and whatever the person closed. A pipeline's, a workload's or an agent's credential
+  gets neither.
 
 Every date is a UTC date, as the License page shows its times. A day counts from the `exp`, in
 whole days of 24 hours.
@@ -228,7 +244,8 @@ with the state `lapsed`. No application stops.
 - Any other command prints the warning, from the API's header, as one line on standard error, at
   most once a day for each installation on a machine, and only while standard error is a terminal,
   so a pipeline's log never holds it and standard output and `--json` stay as a script reads them.
-  `ehosctl` keeps when it last printed it beside the sign-in to that installation.
+  Where `ehosctl` keeps when it last printed it is ehos-tools' own decision; it does not rewrite
+  the file that holds the sign-in.
 - `GET /api/v1/license` keeps `known_features` as a list of names, which released versions of
   `ehosctl` read, and adds `features`, each with its name, its label and whether it is on.
 
@@ -247,7 +264,8 @@ with the state `lapsed`. No application stops.
   the license ends and which features turn off, which until now only an administrator could read on
   the License page. Accepted: the date and the features are not secret inside the company, and the
   people who use a feature need them. The header goes to people only, and `ehosctl` prints the line
-  only to a terminal, so neither reaches a pipeline's log.
+  only to a terminal, so neither reaches a pipeline's log; a refusal's body, which a pipeline that
+  holds the capability can receive, says the date and the feature.
 - Bad, because the banner is noise for a company that chose to stop paying for EE. Mitigation: a
   person closes it until the last 7 days, it stops 30 days after the lapse, and it shows only while
   a feature that is on will turn off.
@@ -255,15 +273,22 @@ with the state `lapsed`. No application stops.
   the header for up to an hour, until it reads the stored version again
   (`Ehos.Licensing.Node` checks it each hour). Accepted: the License page and the refusal are right
   at once on the node that installed it, and a banner an hour late harms no one.
-- Bad, because the record adds state: the last EE license that ended, the thresholds of mail sent,
-  and the threshold each person closed. Accepted: each is one row for each end date, or for each
-  person and end date.
+- Bad, because the record adds state: when each feature last stopped, the messages of mail sent,
+  and the threshold each person closed. Accepted: one row for each feature name, one for each
+  recipient and threshold of an end date, and one for each person.
+- Bad, because a refused `require/1` inside `Audit.decide` can hold a database connection for up to
+  2 seconds while the node reads the stored version. Accepted: the read happens at most once every
+  5 seconds on a node, and `bounded: true` limits what a caller who repeats the refusal costs the
+  audit record.
+- Bad, because a mail can be sent twice when a node stops after the relay took it and before it is
+  marked sent. Accepted: a second warning harms no one, and a lost one is what the claim prevents.
 - Bad, because a disabled control with a notice takes space on a page for a feature the company
   does not use. Accepted: it is one notice for each card, and it is how a person learns the
   feature exists.
 - Neutral: `Release.features/0` changes from names to rows; `Node`, the License page,
-  `GET /api/v1/license` and `ehosctl license show` read the rows. The parts are built in a step of
-  their own, or with the first feature, in eh-os and `ehosctl`, and the step adds the routes' rows
+  `GET /api/v1/license` and `ehosctl license show` read the rows. What `ehosctl` prints is EHOS's,
+  as every surface of a refusal is; how `ehosctl` keeps its own state is ehos-tools'. The parts
+  are built in a step of their own, or with the first feature, in eh-os and `ehosctl`, and the step adds the routes' rows
   to [ehosctl.md](../ehosctl.md) as `AGENTS.md` asks.
 
 ### Confirmation
@@ -282,9 +307,9 @@ Tests and checks to write with the code (none exists yet), each with an example 
   the same features, nor for an installation that never held EE; the state is `starts_later` in a
   gap, and `lapsed` after a revocation and after the last `exp`, with that date.
 - In eh-os, `test/ehos/licensing_test.exs`: `require/1` answers `:ok` with EE naming the feature,
-  and `enterprise_required` with each state otherwise; a telemetry handler on the repository's
-  queries, attached for every process, counts no query while `require/1`, the banner's reading and
-  the header's reading run.
+  and `enterprise_required` with each state and its date otherwise; a telemetry handler on the
+  repository's queries counts no query in the caller's process while `require/1` and the header's
+  reading run, and the node's process reads the stored version at most once every 5 seconds.
 - In eh-os, a test of an API route that requires the example feature: a caller without the
   capability gets `missing_capability`; one with it gets 409 with `error`, `feature`, `state` and the
   sentence for that caller; the audit row holds the feature and the state; a repeated refusal is
@@ -296,12 +321,15 @@ Tests and checks to write with the code (none exists yet), each with an example 
   `docs/refusals.md` and in the API's body.
 - In eh-os, a LiveView test of the layout: no banner 31 days before the end; a banner for a person
   without `ehos.license.manage` from 30 days, with the link only for one who holds it; closed, it
-  shows again at 7 days and cannot be closed then; the lapse banner for 30 days after; none once a
-  license turns the features on again; the License page's lapse sentence.
+  shows again at 7 days and cannot be closed then, also by a crafted event; the lapse banner for 30
+  days after; none once a license turns the features on again; none on a person's account pages;
+  the License page's lapse sentence.
 - In eh-os, a test of the mail loop: mail goes at 30, 7 and 1 days and on the day of the lapse,
   with no license server named; once each when two nodes run the loop; again after a failed
   delivery; once, as the latest due, after a gap in the loop; only to enabled people who hold
-  `ehos.license.manage`; and not at all when the installation sends no mail.
+  `ehos.license.manage`; one claim not marked sent is claimed again after 10 minutes; each feature's
+  row of an end is written when its license ends by time and when it is revoked, with the moment it
+  stopped; and no mail at all when the installation sends no mail.
 - In ehos-tools, `ehosctl`'s tests: `license show` prints the features, the end and the warning;
   a refusal prints the sentence on standard error and exits with 1, and `--json` prints the body;
   the header's line goes to standard error at most once a day for each installation, only to a
@@ -372,9 +400,8 @@ Tests and checks to write with the code (none exists yet), each with an example 
 
 No issue: decided with the user on 17 December 2026, in a session started from the licensing work,
 as the first EE feature's prerequisite. The building step gets an issue under the Licensing
-milestone when it starts. The red team's report, before the user accepts the record:
-[red-team report](https://github.com/EmpoweredHouse/eh-os/pulls?q=is%3Apr+D-247) (in the pull
-request that proposes this record).
+milestone when it starts. The red team's report is in the description of the pull request that
+proposes this record.
 
 The 30 and 7 days follow common practice for subscriptions; the 30 days after a lapse match the
 first of them. Revisit when the first feature is built, if the banner turns out to be noise for a
