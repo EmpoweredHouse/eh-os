@@ -898,6 +898,57 @@ tests:
             emptyDir:
               sizeLimit: 512Mi
 
+  # #2445: the migrations run as the database's owner. Nothing they leave in /tmp, a crash dump or
+  # another file, reaches the server, which runs as a role that owns nothing. bin/migrate also
+  # writes no crash dump (release_test.exs).
+  - it: gives the migrations a /tmp of their own (#2445)
+    set:
+      governance.resources.limits.ephemeral-storage: 300Mi
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: init-tmp
+            emptyDir:
+              sizeLimit: 300Mi
+      - contains:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: init-tmp
+            mountPath: /tmp
+      - notContains:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: tmp
+          any: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: init-tmp
+          any: true
+
+  - it: bounds the migrations' /tmp even when its resources name no ephemeral-storage (#2445)
+    set:
+      governance.resources.limits.ephemeral-storage: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: init-tmp
+            emptyDir:
+              sizeLimit: 512Mi
+
   # #586: a ceiling of an installation's own made before ephemeral-storage was bounded takes
   # production's bound for it, so an ephemeral environment's disk is bounded all the same.
   - it: gives an ephemeral ceiling of its own production's disk bound when it names none (#586)
@@ -1533,11 +1584,11 @@ tests:
           content:
             name: DATABASE_TLS
             value: disable
-      # /tmp, the signing keys, the API token, the store's password and OpenBao's CA and token, and
-      # no CA.
+      # The server's /tmp and the migrations' own, the signing keys, the API token, the store's
+      # password and OpenBao's CA and token, and no CA.
       - lengthEqual:
           path: spec.template.spec.volumes
-          count: 5
+          count: 6
 
   - it: connects to an external database unencrypted only when TLS is turned off
     set:

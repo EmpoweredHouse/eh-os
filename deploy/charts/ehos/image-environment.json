@@ -45,6 +45,7 @@
     "BINDIR": "^/app/erts-[0-9.]+/bin$",
     "EMU": "^beam$",
     "ERL_CRASH_DUMP": "^/tmp/erl_crash\\.dump$",
+    "ERL_CRASH_DUMP_BYTES": "^0$",
     "HOME": "^/nonexistent$",
     "HOSTNAME": "^[A-Za-z0-9.-]+$",
     "OLDPWD": "^/app$",

@@ -101,8 +101,9 @@ The file is `deploy/charts/ehos/image-environment.json`. It holds:
   directory it must be under: `RELEASE_*` from Elixir's script (`RELEASE_ROOT`, `RELEASE_VM_ARGS`,
   `RELEASE_REMOTE_VM_ARGS` and `RELEASE_SYS_CONFIG` under `/app` or `/tmp`, `RELEASE_BOOT_SCRIPT`
   equal to `start`, …), `ROOTDIR`, `BINDIR`, `EMU` and `PROGNAME` from the VM's, the four
-  `rel/env.sh.eex` sets, `PHX_SERVER` from `bin/server`, and `HOSTNAME` and `HOME`
-  (`/nonexistent`, the home of user 65534, which does not exist), which Docker gives a container.
+  `rel/env.sh.eex` sets, `PHX_SERVER` from `bin/server`, `ERL_CRASH_DUMP_BYTES` (`0`) from
+  `bin/migrate`, and `HOSTNAME` and `HOME` (`/nonexistent`, the home of user 65534, which does not
+  exist), which Docker gives a container.
 
 The egress proxies, which run the image as Squid, declare no `env` and no `envFrom`; the rule for
 them is that, not the `pod` list.

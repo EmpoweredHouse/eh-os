@@ -19,10 +19,15 @@ defmodule Ehos.DockerfileTest do
   # What rel/env.sh.eex and rel/overlays/bin/* set today, and the only names they may use: a name
   # they read, such as RELEASE_COMMAND or HOME, could set a variable for one command alone, which
   # CI's check of an `eval` would not see. Each is on the `release` list of image-environment.json.
-  @script_settings ~w(RELEASE_MODE RELEASE_DISTRIBUTION RELEASE_TMP ERL_CRASH_DUMP PHX_SERVER)
+  @script_settings ~w(RELEASE_MODE RELEASE_DISTRIBUTION RELEASE_TMP ERL_CRASH_DUMP ERL_CRASH_DUMP_BYTES
+                      PHX_SERVER)
 
-  # The release's scripts: env.sh, which the release's script sources, and the ones the image runs.
-  @scripts ["rel/env.sh.eex" | Path.wildcard("rel/overlays/bin/*")]
+  # The release's scripts: env.sh, which the release's script sources, and every file the release
+  # copies from rel/overlays, which the image runs. bin/migrate turns the crash dump off (#2445).
+  @scripts [
+    "rel/env.sh.eex"
+    | "rel/overlays/**/*" |> Path.wildcard(match_dot: true) |> Enum.filter(&File.regular?/1)
+  ]
 
   # The VM flags that add a directory to the code path or read a boot script, a configuration or
   # more flags from a file.
@@ -34,6 +39,7 @@ defmodule Ehos.DockerfileTest do
 
   test "the release's own scripts add nothing to the code path, and set only what they set today" do
     assert "rel/overlays/bin/server" in @scripts
+    assert "rel/overlays/bin/migrate" in @scripts
     assert Enum.flat_map(@scripts, &script_refusals(&1, File.read!(&1))) == []
     assert vm_args_refusals(File.read!("rel/vm.args.eex")) == []
     assert vm_args_refusals(File.read!("rel/remote.vm.args.eex")) == []
