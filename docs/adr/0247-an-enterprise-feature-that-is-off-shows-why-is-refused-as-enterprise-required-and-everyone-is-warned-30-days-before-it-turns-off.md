@@ -99,12 +99,12 @@ Chosen: option 1 of each question, as below.
 
 One file lists every Enterprise feature ever released: `priv/licensing/features.json`, beside the
 release's keys in `priv/licensing/keys.json`, so the image is built with it. Each entry is `name`,
-`label`, `record` and `retired`. `name` is the string a license's `features` holds, in
-lower snake case, never reused or renamed (D-212). `label` is what a person reads, such as
-"Sign-in through the company's identity provider". `record` is the decision record that draws the
-feature's line. `retired` is true once no release carries the feature's code. A feature's record
-adds its entry; an entry is never removed, and only `retired` ever changes. The file belongs to the
-protocol, and `docs/licensing-protocol.md` names it: `ehos_license` reads it from eh-os at the
+`label`, `record` and `retired`. `name` is the string a license's `features` holds, in lower snake
+case, never reused or renamed (D-212). `label` is what a person reads, such as "Sign-in through the
+company's identity provider". `record` is the decision record that draws the feature's line.
+`retired` is true once no release carries the feature's code. A feature's record adds its entry; an
+entry is never removed, and only `retired` ever changes. The file belongs to the protocol, and the
+building step names it in `docs/licensing-protocol.md`: `ehos_license` reads it from eh-os at the
 same commit as the protocol's examples, which stay generated exchanges, so staff choose a feature
 for an EE license from the same names and labels, and the CI of both repositories fails when they
 differ.
@@ -112,16 +112,18 @@ differ.
 `Ehos.Licensing.Features` reads the file when it compiles (`@external_resource`) and defines a
 function for each entry that is not retired, such as `Features.idp_sign_in/0`, which answers an
 `Ehos.Licensing.Feature`, an opaque struct of `name`, `label` and `record`. `Ehos.Licensing` does
-not export `Feature`, so a struct written by hand outside it does not compile (Boundary), and the
-only way to name a feature is its function. `Ehos.Licensing.enabled?/1`, `require/1` and
-`<.enterprise_off>` take that struct, never a string. A misspelt feature is a call to a function
+not export `Feature`, so a struct literal written by hand outside it fails Boundary's check, which
+`--warnings-as-errors` makes a failure. A struct built with `struct/2` passes Boundary, so the Credo
+check under "One way to check a feature" refuses that too. `Ehos.Licensing.enabled?/1`, `require/1`
+and `<.enterprise_off>` take that struct, never a string. A misspelt feature is a call to a function
 that does not exist, which the compiler reports and `mix precommit` refuses
 (`--warnings-as-errors`): it never reaches a running installation, and no check raises at run time.
-A test builds an example feature with a helper of `test/support`, which Boundary does not check, and
-stubs `ReleaseMock` with it, so every part below is built and tested before the first real feature
-exists. `Ehos.Licensing.Release.features/0` answers the structs instead of names, `ReleaseImpl`
-answers the file's, and `Ehos.Licensing.Node` takes its names from them. A name in a license that
-the release does not know still turns nothing on, as D-212 says.
+A test builds an example feature with a helper in a module of `test/support` that declares
+`use Boundary, check: [out: false]`; `Ehos.LicensingFixtures`, which calls `Keys` today, takes
+that setting too. The test stubs `ReleaseMock` with it, so every part below is built and tested before
+the first real feature exists. `Ehos.Licensing.Release.features/0` answers the structs instead of
+names, `ReleaseImpl` answers the file's, and `Ehos.Licensing.Node` takes its names from them. A name
+in a license that the release does not know still turns nothing on, as D-212 says.
 
 ### What each node knows of Enterprise
 
@@ -175,7 +177,9 @@ check is a visible change to the license check and nothing else turns a feature 
 
 1. **One door.** A feature asks only through `Ehos.Licensing.require/1` or `enabled?/1`, with a
    struct from `Ehos.Licensing.Features`, written as the direct call `require(Features.x())`; a
-   Credo check refuses any other argument, such as a variable. `Ehos.Licensing` exports
+   Credo check refuses any other argument, such as a variable, any `feature` of
+   `<.enterprise_off>` that is not such a call, and building an `Ehos.Licensing.Feature` outside
+   `Ehos.Licensing`. `Ehos.Licensing` exports
    `Features`, the types of its readings and what its console and API call today, and no longer
    exports `Feature`, `Keys`, `Node`, `Caller`, `Queue`, `Store` or `Release`, so code outside it
    that names them does not compile (Boundary). Today it exports all but `Feature`, which does not
@@ -191,7 +195,9 @@ check is a visible change to the license check and nothing else turns a feature 
    `Ehos.Licensing.ReleaseImpl`. The other settings of the licensing, such as the address of the
    license server, cannot turn a feature on, since every license still needs the release's keys.
 3. **Every place listed.** A compiler tracer records each call to a `Features.<name>/0` function,
-   by its module and function, not its line, so an edit elsewhere in the file does not change it.
+   remote or imported, by its module and function, not its line, so an edit elsewhere in the file
+   does not change it. The task compiles the whole project with `--force` while it records, so the
+   list is never partial.
    A Mix task writes that list, each place with its feature, into a generated region of
    [docs/licensing.md](../licensing.md), the page that names the license check, and with `--check`
    CI fails while the list differs from the code. Removing or moving a check changes that page in
@@ -375,11 +381,13 @@ Tests and checks to write with the code (none exists yet). A test that needs a f
 example feature stubbed on `Ehos.Licensing.ReleaseMock`:
 
 - In eh-os, `test/ehos/licensing/features_test.exs`: each name in `features.json` is unique and in
-  lower snake case, has a label and a record, and has its function in `Ehos.Licensing.Features`. A
+  lower snake case, has a label and a record; each entry that is not retired has its function in
+  `Ehos.Licensing.Features`, and a retired one has none. A
   Mix check that CI runs on every pull request compares `features.json` with the one on `main`:
   entries may only be added, and only `retired` may change, from false to true.
 - In eh-os, the Boundary check that `mix compile` runs: a module outside `Ehos.Licensing` that calls
-  `Ehos.Licensing.Node`, `Queue`, `Store` or `Release` does not compile.
+  `Ehos.Licensing.Feature`, `Keys`, `Node`, `Caller`, `Queue`, `Store` or `Release` does not
+  compile.
 - In eh-os, a check of the release build: `MIX_ENV=prod mix compile` fails when
   `Ehos.Licensing.Release`'s `impl` is not `Ehos.Licensing.ReleaseImpl`; and a test fails when a
   name of `features.json` appears in `config/` or in the chart's values; the image built from the
