@@ -946,7 +946,11 @@ telemetry:
     # nowhere else. The collector may then connect to any address on the endpoint's port, inside
     # the cluster too, or to every port of the Service's namespace, which may not be EHOS's own,
     # `kube-system`, `ehos-ingress`, `cert-manager`, `cnpg-system` or an environment's. When it
-    # changes, the lines still queued on the nodes' disks for the old endpoint go to the new one.
+    # changes, the lines still queued on the nodes' disks for the old endpoint go to the new one,
+    # from each collector's queue directory (D-246). To keep them from it, remove
+    # `exporter_otlp_http_destination*` from both `/var/lib/ehos/<release>-telemetry-collector/queue`
+    # and `/var/lib/ehos/<release>-telemetry-platform-collector/queue` on each node first; after a
+    # rollback to a release with one collector, the second directory stays until a person removes it.
     endpoint: ""
     # -- A Secret in ehos-system whose key `authorization` is sent as the destination's
     # `Authorization` header. Empty sends none.

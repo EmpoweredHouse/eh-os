@@ -20,7 +20,7 @@ collector reads each environment's workloads' standard output and error from the
 takes log lines a workload sends to it, and takes traces when a destination for them is bound.
 EHOS's collector reads only the files of EHOS's namespace, and takes nothing a workload sends. Each
 has its own memory and queues, so a workload that floods the applications' collector, or has it
-killed, does not stop EHOS's lines. Each collector works out which application, environment and image a line belongs to from the
+killed, does not stop EHOS's collector. Each collector works out which application, environment and image a line belongs to from the
 labels of the pod it came from and of its namespace, never from what the line says: a
 key a workload sets that would claim otherwise is dropped, and only the operator and Kubernetes' own
 controllers may set those labels ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). Keys shaped like credentials are dropped on the way;

@@ -14,11 +14,11 @@ the destination gets a queue for EHOS's lines apart from the applications'.
 
 ## In short
 
-One program on each server collects the log lines of every application and of EHOS itself, its
-audit among them. An application that writes or sends as much as it can takes the memory and the
+One program on each server collects the log lines of every application and of EHOS, its audit
+among them. An application that writes or sends as much as it can takes the memory and the
 time of that program. EHOS's own lines then wait, or are lost when the program stops. After this
 decision, each server runs a second copy of the program for EHOS's own lines alone. It has its own
-memory, time and queues, so no application can delay or stop it. The applications still share
+memory and queues, so no application can fill them or stop it, though a busy server slows it. The applications still share
 their copy. One noisy application can delay the lines of the others, and can push them out of the
 queue while the log store is down.
 
@@ -162,7 +162,9 @@ render them:
   the old queue holds only the last minutes' lines, which EHOS's collector reads again from the
   files.
   A rollback does the same in reverse: the single collector reads EHOS's files again from the
-  offsets it kept, and EHOS's collector's queue is left on each node.
+  offsets it kept, and EHOS's collector's queue is left on each node. If the installation binds
+  another destination before it upgrades again, EHOS's collector sends that queue's lines for the
+  old destination to the new one, unless a person removed its directory, as `values.yaml` says.
 - Bad, because the collectors share one service account and its role, so a compromised EHOS
   collector can look up every pod, as the applications' can. They also share the store's password
   and the destination's header: a compromised applications' collector, the one that reads what
