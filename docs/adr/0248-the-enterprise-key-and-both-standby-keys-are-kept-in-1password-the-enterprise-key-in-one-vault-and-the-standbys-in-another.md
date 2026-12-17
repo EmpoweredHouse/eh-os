@@ -207,9 +207,12 @@ is kept.
 Decided by the founder on 17 December 2026, under
 [#2665](https://github.com/EmpoweredHouse/eh-os/issues/2665), while following `ehos_license`'s
 `docs/deployment.md`. The keys were already in 1Password when this record was written.
-`ehos_license`'s `docs/deployment.md` and `signer/README.md` change with it.
+`ehos_license`'s `docs/deployment.md` and `signer/README.md` change with it, and its
+[`docs/keys-and-incidents.md`](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/keys-and-incidents.md)
+says where each key is and what the founders do in each incident.
 
-The red team of this record, one round on 17 December 2026, is reported on #2665. It brought the
+The red team of this record, one round on 17 December 2026, is reported in the pull request that
+proposed it. It brought the
 split's limits, the readers of an account on a company's domain, option 2, the laptop where the
 keys were made, `contract_kek`'s own vault, the standby vault's power to revoke the EE key, the
 amendment of D-212, and the checks of the Confirmation.
