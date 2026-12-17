@@ -347,6 +347,7 @@ concepts:
     interim: true
     records: [D-30, D-45, D-59, D-62, D-79, D-117, D-155, D-158, D-162, D-170, D-240]
     stages: [5, 10]
+    pulls: [2619, 2623, 2633, 2647]
     gaps: [G-19]
 
   # Evidence
