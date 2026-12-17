@@ -173,10 +173,10 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       )
 
     during = marker()
-    during_pod = writer!(namespace(), ~s[echo "#{during}"], %{}, dir)
-    # The minute starts before the line is written, so it holds the writer's start too, and no
+    # The minute starts before the writer's pod is made, so it holds the pod's start too, and no
     # delay of the collector hides outside it.
     written = System.monotonic_time(:millisecond)
+    during_pod = writer!(namespace(), ~s[echo "#{during}"], %{}, dir)
     await_output!(namespace(), during_pod, during, "EHOS's writer did not write")
 
     await_count(
