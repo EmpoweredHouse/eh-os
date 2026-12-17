@@ -50,7 +50,7 @@ that followed changed how several of them are built; "More information" links it
   stops widening access (D-212's rule for a lapse).
 - One refusal for every surface: one code and one meaning, and a script decides from the code and
   the exit code alone.
-- A new feature adds one row and one call, and gets the off state, the refusal, the warning and
+- A new feature adds one entry and one call, and gets the off state, the refusal, the warning and
   `ehosctl`'s output with no design of its own.
 - The check stays offline, as D-212 requires of `enabled?/1`, and the API's header, which any
   answer to a person can carry, reads no database; the banner reads at most what a page reads when
@@ -71,9 +71,9 @@ Each question had its own options. The chosen one is first in each list.
    2. one code of the kind Refused;
    3. two codes, `enterprise_required` and `enterprise_lapsed`.
 3. How the off state is drawn, and how a feature declares its name:
-   1. the console's own `<.notice>`, and one table of features, each a name, a label and its
+   1. the console's own `<.notice>`, and one list of features, each a name, a label and its
       record, from which the release takes its names;
-   2. a new component in the design system `ehos_design`, with the same table;
+   2. a new component in the design system `ehos_design`, with the same list;
    3. a module for each feature, which the release lists;
    4. the names alone, with the labels kept by the console and `ehosctl`.
 4. Warnings before an EE license ends:
@@ -92,22 +92,28 @@ Each question had its own options. The chosen one is first in each list.
 
 Chosen: option 1 of each question, as below.
 
-### The table of features
+### The list of features
 
-`Ehos.Licensing.Features` holds one row for each Enterprise feature this release knows:
-`%Ehos.Licensing.Feature{name, label, record}`. `name` is the string a license's `features` holds,
-in lower snake case, never reused or renamed (D-212). `label` is what a person reads, such as
+One file lists every Enterprise feature ever released:
+`test/support/fixtures/licensing/protocol/features.json`, beside the protocol's other examples.
+Each entry is `name`, `label` and `record`. `name` is the string a license's `features` holds, in
+lower snake case, never reused or renamed (D-212). `label` is what a person reads, such as
 "Sign-in through the company's identity provider". `record` is the decision record that draws the
-feature's line. A feature's record adds its row. `Ehos.Licensing.Release.features/0` answers these
-rows instead of names, `ReleaseImpl` answers the table, and a test stubs `ReleaseMock` with an
-example feature, so every part below is built and tested before the first real feature exists.
-`Ehos.Licensing.Node` takes its names from the rows.
+feature's line. A feature's record adds its entry, and an entry is never removed or changed. The
+file belongs to the protocol: `ehos_license` reads it at the same commit as the other examples,
+so staff choose a feature for an EE license from the same names and labels, and the CI of both
+repositories fails when they differ.
 
-`Ehos.Licensing.enabled?/1` and `require/1` raise for a name that `Release.current().features()`
-does not hold, so that a test's stubbed example feature counts as known. The check runs before
-the `rescue` that keeps `Node.enabled?/2` off when its table is missing. A misspelt name fails the
-feature's tests instead of keeping the feature off with no sign. A name in a license that the
-release does not know still turns nothing on, as D-212 says.
+`Ehos.Licensing.Features` reads the file when it compiles (`@external_resource`) and defines a
+function for each entry, such as `Features.idp_sign_in/0`, which answers
+`%Ehos.Licensing.Feature{name, label, record}`. `Ehos.Licensing.enabled?/1` and `require/1` take
+that struct, never a string. A misspelt feature is a call to a function that does not exist, which
+the compiler reports and `mix precommit` refuses (`--warnings-as-errors`): it never reaches a
+running installation, and no check raises at run time. A test builds its own example feature as a
+struct and stubs `ReleaseMock` with it, so every part below is built and tested before the first
+real feature exists. `Ehos.Licensing.Release.features/0` answers the structs instead of names,
+`ReleaseImpl` answers the file's, and `Ehos.Licensing.Node` takes its names from them. A name in a
+license that the release does not know still turns nothing on, as D-212 says.
 
 ### What each node knows of Enterprise
 
@@ -124,7 +130,7 @@ whose end is not recorded yet, with no license server needed. A license is held 
 `exp`, so a loop that stops for less than a day misses none. Each write raises the stored version,
 so every node reloads. The rows replace `ee_exp`, which today is the latest `exp` of any EE license
 ever stored, a license bought ahead or revoked included, so it cannot say that a revoked license
-ended or that a gap has started. There is at most one row for each name in the table of features. A
+ended or that a gap has started. There is at most one row for each name in the list of features. A
 node loads the rows with the licenses, and again when the stored version rises.
 
 From it, a feature that is off is in one of three states, which the refusal and `<.enterprise_off>`
@@ -154,9 +160,16 @@ never asks: D-212 keeps it allowed whatever the license says.
 
 `<.enterprise_off feature="…">` (`EhosWeb.LicenseComponents`) draws the console's own `<.notice>`,
 with a lock icon and an `id`, under the head of the card, where `docs/DESIGN.md` puts a notice that
-holds for the whole card. The card's disabled controls name it through `aria-describedby`. A
-disabled control alone, or a tooltip, is not enough: neither is read from the keyboard or by a
-screen reader with its reason. No component is added to `ehos_design`; the notice moves there
+holds for the whole card. A control that the license stops has `aria-disabled="true"`, not
+`disabled`, so it keeps the focus of the keyboard, and it names the notice through
+`aria-describedby`, so a screen reader reads the reason with it. Its click reaches the LiveView,
+which answers with the refusal and changes nothing. A control with `disabled` alone, or a tooltip,
+is not enough: neither is read from the keyboard or by a screen reader with its reason.
+
+The notice is one for each card, and it stops only the controls that widen or add. After a lapse,
+the same card keeps the controls that narrow or protect, such as removing the feature's
+configuration or rotating its certificate, as D-212 requires; a feature's author never disables a
+whole card. No component is added to `ehos_design`; the notice moves there
 with the console's other components, when they move.
 
 It reads the feature's label, its state and whether the reader holds `ehos.license.manage`
@@ -259,7 +272,7 @@ with the state `lapsed`. No application stops.
 
 ### Consequences
 
-- Good, because the first feature, and every one after it, adds a row, a `require/1` call and
+- Good, because the first feature, and every one after it, adds an entry, a `require/1` call and
   `<.enterprise_off>`, and gets the off state, the refusal, the warning, the mail and `ehosctl`'s
   output that every other feature has.
 - Good, because a lapse is announced to the people who renew, by mail even when they do not open
@@ -267,7 +280,10 @@ with the state `lapsed`. No application stops.
   feature, who can ask for it in time.
 - Good, because one code serves every surface, a script reads the state from the body, and the
   audit record keeps the feature and the state of each refusal.
-- Good, because a misspelt feature name fails a test instead of keeping a feature off with no sign.
+- Good, because a misspelt feature name does not compile, instead of keeping a feature off with no
+  sign or raising on a running installation.
+- Good, because the license server and the installation read the same list of features, so a
+  license cannot name a feature with a misspelt name that no release knows.
 - Bad, because the banner, the off state and the API's header tell every person in the console when
   the license ends and which features turn off, which until now only an administrator could read on
   the License page. Accepted: the date and the features are not secret inside the company, and the
@@ -304,12 +320,12 @@ with the state `lapsed`. No application stops.
 Tests and checks to write with the code (none exists yet), each with an example feature stubbed on
 `Ehos.Licensing.ReleaseMock`:
 
-- In eh-os, `test/ehos/licensing/features_test.exs`: each name in the table is unique and in lower
-  snake case, has a label and a record; `enabled?/1` and `require/1` raise for a name that
-  `Release.current().features()` does not hold, and not for the stubbed example feature. A Mix check
-  that CI runs on every pull request compares the file of every name ever released,
-  `priv/licensing/features.txt`, with the one on `main`: lines may only be added, and each name in
-  the table is in the file.
+- In eh-os, `test/ehos/licensing/features_test.exs`: each name in `features.json` is unique and in
+  lower snake case, has a label and a record, and has its function in `Ehos.Licensing.Features`. A
+  Mix check that CI runs on every pull request compares `features.json` with the one on `main`:
+  entries may only be added, and an entry never changes.
+- In `ehos_license`, at the same commit of the examples: the features that staff can choose for an
+  EE license are exactly the names of `features.json`, with its labels.
 - In eh-os, `test/ehos/licensing/queue_test.exs`: the warning holds for an EE license with no
   successor, with a gap before the next, and with a next license that names fewer features, and
   names the features that turn off; it does not hold when a license that takes over at once names
@@ -325,8 +341,10 @@ Tests and checks to write with the code (none exists yet), each with an example 
   bounded; the headers appear for a person's credential exactly in their windows, and never for a
   pipeline's, a workload's or an agent's.
 - In eh-os, `test/ehos_web/components/license_components_test.exs`: `<.enterprise_off>` writes the
-  sentence of each state, the link only for a person who holds `ehos.license.manage`, and the
-  disabled control names the notice through `aria-describedby`; the sentences equal those in
+  sentence of each state, the link only for a person who holds `ehos.license.manage`, and a stopped
+  control has `aria-disabled="true"`, no `disabled`, and names the notice through
+  `aria-describedby`; its click is refused and changes nothing; after a lapse, a control that
+  narrows or protects stays enabled on the same card; the sentences equal those in
   `docs/refusals.md` and in the API's body.
 - In eh-os, a LiveView test of the layout: no banner 31 days before the end; a banner for a person
   without `ehos.license.manage` from 30 days, with the link only for one who holds it; closed, it
@@ -369,10 +387,11 @@ Tests and checks to write with the code (none exists yet), each with an example 
 
 ### 3. How the off state is drawn, and how a feature declares its name
 
-- `<.notice>` and one table: good, because the console has the component already, with an `id` for
-  `aria-describedby`, and `docs/DESIGN.md` already places it; good, because one place lists every
-  feature, with its label and its record, and the release, the console, the API and `ehosctl` read
-  the same row.
+- `<.notice>` and one list of features: good, because the console has the component already, with
+  an `id` for `aria-describedby`, and `docs/DESIGN.md` already places it; good, because one file
+  lists every feature, with its label and its record, and the release, the license server, the
+  console, the API and `ehosctl` read the same entry; good, because a misspelt feature does not
+  compile.
 - A new component in `ehos_design`: good, because an application built on EHOS could use it; bad,
   because it costs a pull request and a release of ehos-tools for what `<.notice>` draws, and no
   application needs it yet.
