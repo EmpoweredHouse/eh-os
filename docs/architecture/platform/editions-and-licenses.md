@@ -60,8 +60,8 @@ Where it falls short of the target:
   license server, stays unregistered until an administrator installs a license by hand, and learns
   of a revocation only with a release. The license server and its address by default come in later
   phases of the [licensing plan](../../plans/licensing.md).
-- **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
-  production key yet, so no license installs outside a test.
+- **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
+  EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
 
 ## What it will not protect against
 
