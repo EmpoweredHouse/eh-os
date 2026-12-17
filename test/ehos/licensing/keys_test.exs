@@ -26,7 +26,8 @@ defmodule Ehos.Licensing.KeysTest do
   end
 
   # D-236: the license server's staging and ephemeral environments sign with throwaway Community
-  # keys, which a preview's environment template holds. Every installation must refuse them.
+  # keys, which a preview's environment template holds. Every installation must refuse them. The
+  # list is ehos_license's priv/licensing/keys.json less these four keys: change it with that file.
   @throwaway_kids [
     "urWzQ_-uQuvOVfOCTITFQJNKyBaZGP1BbDye9pWKj2g",
     "OTLtQEFjNEtXA001xCDbvXEgkapbDmYDIxH3Q5Ls1XY"

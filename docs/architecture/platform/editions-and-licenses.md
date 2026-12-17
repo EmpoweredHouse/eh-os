@@ -61,8 +61,7 @@ Where it falls short of the target:
   of a revocation only with a release. The license server and its address by default come in later
   phases of the [licensing plan](../../plans/licensing.md).
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
-  EmpoweredHouse's keys, but until the license server answers, a license reaches an installation
-  only when an administrator installs it by hand.
+  EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
 
 ## What it will not protect against
 
