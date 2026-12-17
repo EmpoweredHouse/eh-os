@@ -52,6 +52,9 @@ that followed changed how several of them are built; "More information" links it
   the exit code alone.
 - A new feature adds one entry and one call, and gets the off state, the refusal, the warning and
   `ehosctl`'s output with no design of its own.
+- What the license key protects has an exact edge (D-211): a change that works around it is
+  plainly a change to the license check, never a setting or a flag, and a reviewer sees it in the
+  diff. The code does not try to make that change hard to make (D-212).
 - The check stays offline, as D-212 requires of `enabled?/1`, and the API's header, which any
   answer to a person can carry, reads no database; the banner reads at most what a page reads when
   it mounts.
@@ -155,6 +158,33 @@ Inside `Audit.decide`, it comes after the capability is checked, so a person who
 action is refused as `missing_capability` first. The decision runs with `bounded: true` (D-169),
 since a caller who holds the capability can repeat the refusal at will. What narrows or protects
 never asks: D-212 keeps it allowed whatever the license says.
+
+### One way to check a feature
+
+D-211 makes the license check one module, `Ehos.Licensing`, and
+[docs/licensing.md](../licensing.md) adds "each place where EHOS asks `Ehos.Licensing` whether an
+Enterprise feature is on". Source code can always be changed, so this record does not hide or
+obscure the check: whoever builds their own image can remove it, and ELv2 and the agreement,
+not the code, forbid that (D-212). What the code does is make the edge exact, so that removing a
+check is a visible change to the license check and nothing else turns a feature on:
+
+1. **One door.** A feature asks only through `Ehos.Licensing.require/1` or `enabled?/1`, with a
+   struct from `Ehos.Licensing.Features`. `Ehos.Licensing` exports `Features`, `Feature` and the
+   modules its console and API need to read a license, and no longer exports `Node`, `Queue`,
+   `Store` or `Release`, so code outside the module that reads them directly does not compile
+   (Boundary). Today the module exports all four, and outside it only `Ehos.Application` names one:
+   it starts `Node` (`lib/ehos/application.ex`), and will start it through a child specification
+   that `Ehos.Licensing` gives instead.
+2. **One input.** Only a signed license that the release's keys verify turns a feature on. No
+   setting of the application, environment variable, value of the chart or test flag does. The one
+   setting that chooses how the license check runs, `config :ehos, Ehos.Licensing.Release, impl: …`,
+   which tests point at `ReleaseMock` and its test keys, is checked when the release is built: a
+   build with `MIX_ENV=prod` fails unless it is `Ehos.Licensing.ReleaseImpl`.
+3. **Every place listed.** A Mix task generates, from `mix xref`, the list of the places that call
+   `require/1` or `enabled?/1`, each with its feature, into a generated region of
+   [docs/licensing.md](../licensing.md), the page that names the license check; CI fails while the
+   list differs from the code. Removing or moving a check changes that page in the same diff, and
+   each feature in `features.json` has at least one place, or the task fails.
 
 ### The off state in the console
 
@@ -280,6 +310,12 @@ with the state `lapsed`. No application stops.
   feature, who can ask for it in time.
 - Good, because one code serves every surface, a script reads the state from the body, and the
   audit record keeps the feature and the state of each refusal.
+- Good, because the edge of the license check that ELv2 protects is one module, one input and a
+  generated list of places: a change that works around it shows in the diff of
+  `docs/licensing.md`, and a build that trusts the test keys does not build.
+- Bad, because the check is no harder to remove than any other code: whoever builds their own image
+  can remove it. Accepted: D-211 and D-212 leave deliberate circumvention to the license and the
+  agreement, and hiding the check would cost readers and contributors more than it stops.
 - Good, because a misspelt feature name does not compile, instead of keeping a feature off with no
   sign or raising on a running installation.
 - Good, because the license server and the installation read the same list of features, so a
@@ -324,6 +360,13 @@ Tests and checks to write with the code (none exists yet), each with an example 
   lower snake case, has a label and a record, and has its function in `Ehos.Licensing.Features`. A
   Mix check that CI runs on every pull request compares `features.json` with the one on `main`:
   entries may only be added, and an entry never changes.
+- In eh-os, the Boundary check that `mix compile` runs: a module outside `Ehos.Licensing` that calls
+  `Ehos.Licensing.Node`, `Queue`, `Store` or `Release` does not compile.
+- In eh-os, a check of the release build: `MIX_ENV=prod mix compile` fails when
+  `Ehos.Licensing.Release`'s `impl` is not `Ehos.Licensing.ReleaseImpl`; and a test fails when a
+  name of `features.json` appears in `config/` or in the chart's values.
+- In eh-os, the generating task with `--check`, in CI: it fails when the list of places in
+  `docs/licensing.md` differs from what `mix xref` finds, and when a feature has no place.
 - In `ehos_license`, at the same commit of the examples: the features that staff can choose for an
   EE license are exactly the names of `features.json`, with its labels.
 - In eh-os, `test/ehos/licensing/queue_test.exs`: the warning holds for an EE license with no
@@ -430,6 +473,10 @@ No issue: decided with the user on 17 December 2026, in a session started from t
 as the first EE feature's prerequisite. The building step gets an issue under the Licensing
 milestone when it starts. The red team's report is in the description of the pull request that
 proposes this record.
+
+Not decided here: whether the report also sends the digest of the image that runs, so that the
+license server could flag an installation that runs a build EmpoweredHouse did not release. It
+changes what an installation sends to EmpoweredHouse (D-212), so it needs a decision of its own.
 
 The 30 and 7 days follow common practice for subscriptions; the 30 days after a lapse match the
 first of them. Revisit when the first feature is built, if the banner turns out to be noise for a
