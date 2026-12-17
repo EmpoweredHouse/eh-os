@@ -23,22 +23,26 @@ Amends
 [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
 where it says the Enterprise (EE) key and the standby keys are kept offline: its second decision
 driver, "The EE key", "The standby keys" (a new standby is no longer "made and kept offline"), the
-consequences that name the offline place, and the fourth item of its Confirmation. Amends
+consequences that name the offline place (among them the mitigation that keeps the standby keys
+apart from the EE key "and from each other, offline"), the fourth item of its Confirmation, and
+every other place where it says a key is kept offline. Amends
 [D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
-in the same two places: a new standby key is no longer "made and kept offline", and the mitigation
+where it says the same: a new standby key is no longer "made and kept offline", and the mitigation
 of its consequence on a leaked key no longer holds as written, since the key that signs EE licenses
-now enters a networked service. The rest of both records stays: which key signs which license, the
+now enters a networked service. Where D-212 and D-236 say a founder signs "offline", it now means
+with `ehos_license`'s offline signer, on a founder's laptop, the key read from 1Password. The rest of both records stays: which key signs which license, the
 CE key as a secret of the license server, how a standby comes into use, and how a leak is revoked.
 
-On 17 December 2026 a founder made the six keys of the licensing plan's phase 6
-([#2665](https://github.com/EmpoweredHouse/eh-os/issues/2665)), as `ehos_license`'s
+On 17 December 2026 a founder made the six keys that
+[#2665](https://github.com/EmpoweredHouse/eh-os/issues/2665) needs, as `ehos_license`'s
 [`docs/deployment.md`](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/deployment.md)
 says, on the founder's own laptop and not offline. The page's step that encrypts each offline key
 with a passphrase was not taken. Offered separate encrypted media for the three keys that D-236
 keeps offline, the founder chose 1Password instead, and stored them there the same day. Each key is
-a 1Password document, the PEM file as `openssl genpkey` wrote it, unencrypted. Both vaults are in a
-1Password account on the domain of a company that the founders own, and the founder alone is a
-member of them.
+a 1Password document, the PEM file as `openssl genpkey` wrote it, unencrypted. The two vaults that
+hold them are in a 1Password account on the domain of a company that the founders own, and the
+founder alone is a member of them. `contract_kek` was then in the EE key's vault; the third vault
+below is made for it.
 
 ## Decision drivers
 
@@ -65,8 +69,9 @@ member of them.
 Chosen option: **"1Password, the EE key in one vault and both standbys in another"**, because the
 founders keep no storage medium at all, a second founder can be given a vault rather than a copy,
 and no vault holds a key together with the standby that replaces it. Keeping no medium is the
-founders' choice, not something a driver requires: option 2 meets the first three drivers too, and
-keeps the standbys off networked devices.
+founders' choice, not something a driver requires: option 2 meets the second and third drivers,
+meets the first if the standbys' medium is kept twice, and keeps the standbys off networked
+devices.
 
 - **Where.** Three vaults, each with nothing else in it:
   - the EE key;
@@ -74,8 +79,9 @@ keeps the standbys off networked devices.
   - the license server's `contract_kek` and the public keys, so a person who recovers the server's
     personal data is not given a key that signs.
 
-  The CE key stays as D-236 says: a secret of the license server's production environment, and the
-  founder's copy is destroyed once it is set.
+  The CE key stays as D-236 says: a secret of the license server's production environment. This
+  record adds that the founder's copy is destroyed once the secret is set, and that the CE key is
+  in no vault.
 - **Who.** Only the founders are members of the vaults, and each vault has at least two members, so
   no key is lost with one person's account. No one but a founder can manage access to the vaults
   or recover a member's 1Password account.
@@ -117,19 +123,22 @@ keeps the standbys off networked devices.
   - the laptop where the keys were made, its disk and its backups, until the files are deleted and
     the backups that hold them expire.
 
-  1Password's end-to-end encryption keeps the provider itself out.
+  1Password's end-to-end encryption keeps the provider's servers out, not its client software: the
+  apps, the browser extension and the `op` CLI, and whoever can ship an update of them, read what
+  they show on each device.
 - Bad, because the vaults are split inside one account: whoever controls that account or a
   member's device reaches all three. The split stops only a vault shared by mistake, or a later
-  member given one vault and not the other. Accepted by the founders, who own the company whose
-  domain holds the account.
+  member given one vault and not the other. Accepted by the founders on the ground that, besides
+  them, no one is an owner, an administrator or in the recovery group of that account, which the
+  Confirmation checks. Owning the company does not make that true by itself.
 - Bad, because the documents are unencrypted PEM files: 1Password's access is the only lock.
   Option 5 would add a second lock.
 - Bad, because both standbys share one vault, and each standby signs licenses as soon as a release
   carries it (D-236). Whoever reads that vault can sign an EE license for any period, sign CE
-  licenses, and revoke both signing keys. A forged revocation of the EE key, uploaded on the
-  license server's Keys page or delivered by a compromised server, turns off every EE license at
-  each installation that reports, until a founder signs those licenses again. Only a release can
-  revoke the standbys. D-236 kept them apart from each other and offline; option 2 would keep them
+  licenses, and revoke both signing keys. A forged revocation of the EE key, delivered by a
+  compromised license server, turns off every EE license at each installation that reports. Signing
+  those licenses again needs the EE standby, which the forger holds, so the way out is a release
+  with new keys and an upgrade of each installation. Only a release can revoke the standbys. D-236 kept them apart from each other and offline; option 2 would keep them
   offline. Accepted by the founders on 17 December 2026, who keep no medium.
 - Bad, because when this record was written, every vault had one member. Until a second founder is
   added, losing that founder's 1Password account loses the EE key, both standbys and
@@ -143,14 +152,18 @@ up, and again at each security review, in place of D-236's "the EE key and the s
 kept offline". It fails unless each holds:
 
 - each vault has only founders as members, and at least two;
-- the standby vault holds no EE signing key, and the EE key's vault no standby;
+- each vault holds only what "Where" lists for it, no other vault or item of the account holds any
+  of the six keys, and no vault holds the CE key;
+- no replaced key is left in a document's history or in Recently Deleted;
 - no one but a founder can manage access to the vaults or recover a member's account: the
   account's owners, administrators and recovery group, its identity provider, and the mailbox its
   recovery goes to;
 - no share link, service account or Connect token reaches any of the three vaults;
 - each key document's public key is the `x` of its `kid` in `priv/licensing/keys.json`, with the
   edition and role its title names;
-- the key files were deleted from the laptop that made them, and no backup holds them.
+- the key files were deleted from the laptop that made them; the record names each backup and
+  sync that was on while they were there, and the date its copy expires. This item fails until
+  the last of those dates.
 
 The tests D-236 names stay as they are: they check which key signs which license, not where a key
 is kept.
