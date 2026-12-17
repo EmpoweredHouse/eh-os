@@ -32,6 +32,18 @@ defmodule Ehos.ReleaseTest do
     mode
   end
 
+  # #2445: the migrations run as the database's owner, and a crash dump could hold its credentials.
+  @tag :tmp_dir
+  test "bin/migrate turns the VM's crash dump off", %{tmp_dir: tmp_dir} do
+    File.cp!("rel/overlays/bin/migrate", Path.join(tmp_dir, "migrate"))
+    release = Path.join(tmp_dir, "ehos")
+    File.write!(release, ~s(#!/bin/sh\nprintf '%s %s' "${ERL_CRASH_DUMP_BYTES-unset}" "$*"\n))
+    File.chmod!(release, 0o755)
+
+    assert System.cmd("sh", [Path.join(tmp_dir, "migrate")], env: [{"ERL_CRASH_DUMP_BYTES", nil}]) ==
+             {"0 eval Ehos.Release.migrate", 0}
+  end
+
   describe "waiting for the database" do
     test "is over as soon as the database answers" do
       {:ok, calls} = Agent.start_link(fn -> 0 end)

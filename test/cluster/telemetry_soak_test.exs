@@ -19,6 +19,7 @@ defmodule Ehos.Cluster.TelemetrySoakTest do
 
   @components [
     "telemetry-collector",
+    "telemetry-platform-collector",
     "telemetry-store",
     "telemetry-platform-store",
     "telemetry-store-proxy"

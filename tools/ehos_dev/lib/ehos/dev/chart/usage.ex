@@ -50,7 +50,10 @@ defmodule Ehos.Dev.Chart.Usage do
   @unmeasured %{
     "ehos-system/ehos-telemetry-platform-store" =>
       "EHOS's own log store came after the measurement (D-233); when it was measured, " <>
-        "ehos-telemetry-store held its lines too, and it is sized as that store"
+        "ehos-telemetry-store held its lines too, and it is sized as that store",
+    "ehos-system/ehos-telemetry-platform-collector" =>
+      "EHOS's own log collector came after the measurement (D-246); when it was measured, " <>
+        "ehos-telemetry-collector carried its lines too, and it is sized as that collector"
   }
 
   @typedoc """

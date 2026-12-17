@@ -74,10 +74,10 @@ capabilities:
 #586: the scratch volume of one of EHOS's own pods, whose root filesystem is read-only: on the
 node's disk, at most its container's `ephemeral-storage` limit from `.resources`, so a pod that
 writes more is evicted rather than fill the disk. `.default` when the limit is unset, as under
-`helm upgrade --reuse-values` from before it existed.
+`helm upgrade --reuse-values` from before it existed. `.name` is the volume's, `tmp` when unset.
 */ -}}
 {{- define "ehos.tmpVolume" -}}
-- name: tmp
+- name: {{ .name | default "tmp" }}
   emptyDir:
     sizeLimit: {{ index ((.resources | default dict).limits | default dict) "ephemeral-storage" | default .default | quote }}
 {{- end -}}
@@ -667,6 +667,7 @@ collected.
 {{- toJson (dict
       "namespace" $namespace
       "podLabels" (include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | fromYaml)
+      "collectorPodLabels" (include "ehos.logCollectorLabels" . | fromYaml)
       "ports" (list (dict "port" 4318 "protocol" "TCP"))
       "traces" (not (empty .Values.telemetry.destination.endpoint))
       "endpoint" (printf "http://%s.%s.svc.cluster.local:4318" (include "ehos.telemetryCollector" .) $namespace)) -}}
@@ -1423,6 +1424,21 @@ true
 
 {{- define "ehos.telemetryCollector" -}}
 {{- include "ehos.name" (dict "context" . "component" "telemetry-collector") -}}
+{{- end -}}
+
+{{- /* D-246: the collector of EHOS's own lines, beside the applications' on each node. */ -}}
+{{- define "ehos.telemetryPlatformCollector" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-platform-collector") -}}
+{{- end -}}
+
+{{- /*
+D-246: the labels both log collectors' pods carry, by which the operator reads their counts and
+the store's proxy lets them in.
+*/ -}}
+{{- define "ehos.logCollectorLabels" -}}
+app.kubernetes.io/name: ehos
+app.kubernetes.io/instance: {{ .Release.Name }}
+ehos.empowered.house/log-collector: "true"
 {{- end -}}
 
 {{- define "ehos.telemetryStore" -}}
