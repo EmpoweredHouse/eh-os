@@ -14,11 +14,15 @@ binding through that variable, not `DATABASE_URL`.
 
 *Amended on 17 December 2026 ([#2650](https://github.com/EmpoweredHouse/eh-os/issues/2650)), as Emil
 decided:* the configuration that `ehos_app` writes reads an unset or empty
-`DATABASE_CHANNEL_BINDING` as `require`, not as Postgrex's default. A variable that is missing by
-mistake then keeps the binding. The cost: an application that `ehos_app` 0.50.0 or later
-configured, on an EHOS that does not give the variable (before 0.43.0), requires binding. Its
-sign-in to a database outside the installation that cannot bind then fails, and no entry value
-lowers it. `ehosctl upgrade` warns before a move to such a version.
+`DATABASE_CHANNEL_BINDING` as `require`, not as Postgrex's default. So on Postgrex 0.23.1 or later,
+a variable that is missing by mistake keeps the binding. The cost falls on an application that
+`ehos_app` 0.50.0 or later configured, on an EHOS that does not give the variable: every release
+before 0.43.0. Its sign-in to a database outside the installation that cannot bind fails, and no
+entry value lowers it; the way out is EHOS 0.43.0 or later and the entry's `channelBinding`. No
+command warns of it: `ehosctl upgrade` warns only before a move down to such a release, and its
+words describe applications that do not bind. EHOS 0.43.0 is released next, to close that window.
+The test is `ehos_app`'s `database_channel_binding_test.exs`, "is required when EHOS gives no
+value, or an empty one".
 
 ## In short
 

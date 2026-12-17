@@ -7,11 +7,6 @@ consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-87, D-100, D-101, D-115,
 
 # D-170 · A PostgreSQL database outside the installation is a resource the chart lists, provisioned by a Job as a managing role that is no superuser, and reached only at the address ranges the chart names
 
-*Note of 17 December 2026 ([#2651](https://github.com/EmpoweredHouse/eh-os/issues/2651)):* Postgrex
-0.23.0 offers PostgreSQL 17's direct TLS (`ssl_negotiation: :direct`), and EHOS runs 0.23.1. The
-sentences below that say it does not are out of date, and the first trigger under "Revisit when"
-has fired. #2651 holds the revisit; until it is decided, this record holds as written.
-
 *Amended by [D-201](0201-a-release-offers-a-database-outside-the-installation-once-its-check-has-passed-on-cloud-sql-and-the-run-on-rds-follows-without-holding-it.md) (accepted, 25 November 2026):* a release offers the feature once the check has passed on Cloud SQL; the run on RDS follows without holding it.
 
 *Amended on 26 November 2026 ([#1820](https://github.com/EmpoweredHouse/eh-os/issues/1820)), as Emil
@@ -21,6 +16,12 @@ out of the list keeps its `Cluster` and its sessions' roles, and the operator en
 before its time only with that Role. The cost: an installation with no data has an empty namespace
 and a Role that nothing uses. The test is `deploy/charts/ehos/tests/data_test.yaml`, "keeps the
 namespace, its deny-everything rule and the operator's Role when no instance is listed".
+
+*Note, 17 December 2026 ([#2651](https://github.com/EmpoweredHouse/eh-os/issues/2651)):* Postgrex
+0.23.0 offers PostgreSQL 17's direct TLS (`ssl_negotiation: :direct`), and EHOS runs 0.23.1. The
+sentence under "The application's proxy" that says it does not is out of date, and the first
+trigger under "Revisit when" has fired. #2651 holds the revisit; until it is decided, this record
+holds as written.
 
 Amends: [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md), whose
 resources have a second provider; [D-55](0055-operator-realises-environments-and-deployments.md),
