@@ -119,12 +119,15 @@ defmodule Ehos.ClusterTelemetryStores do
   end
 
   @doc """
-  What a cluster test prints when a line does not arrive: the stores' pods, their objects'
-  conditions, and the last lines of both collectors' logs.
+  What a cluster test prints when a line does not arrive: the stores' and the collectors' pods,
+  their objects' conditions, and the last lines of both collectors' logs.
   """
   @spec state() :: String.t()
   def state do
-    selector = "app.kubernetes.io/component in (telemetry-store,telemetry-platform-store)"
+    selector =
+      "app.kubernetes.io/component in " <>
+        "(telemetry-store,telemetry-platform-store,telemetry-collector,telemetry-platform-collector)"
+
     {pods, _status} = kubectl(["-n", namespace(), "get", "pods", "-l", selector, "-o", "wide"])
 
     # Each object's conditions, or a volume's phase, and nothing else of it: no Secret, no argument.

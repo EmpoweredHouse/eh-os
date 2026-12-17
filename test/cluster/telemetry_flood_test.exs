@@ -174,9 +174,10 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
 
     during = marker()
     during_pod = writer!(namespace(), ~s[echo "#{during}"], %{}, dir)
-    # The minute starts once the line is written, not once its pod is made.
-    await_output!(namespace(), during_pod, during, "EHOS's writer did not write")
+    # The minute starts before the line is written, so it holds the writer's start too, and no
+    # delay of the collector hides outside it.
     written = System.monotonic_time(:millisecond)
+    await_output!(namespace(), during_pod, during, "EHOS's writer did not write")
 
     await_count(
       "EHOS's line written during the flood did not reach its store while the flood ran",
@@ -283,7 +284,10 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       {phase, _status} =
         kubectl(
           ["-n", ns, "get", "pod", pod, "-o"] ++
-            [~s(jsonpath={.status.phase} {range .status.containerStatuses[*]}{.state}{end})]
+            [
+              ~s(jsonpath={.status.phase} {range .status.conditions[*]}{.type}={.status} {.reason}; {end}) <>
+                ~s({range .status.containerStatuses[*]}{.state}{end})
+            ]
         )
 
       flunk(
