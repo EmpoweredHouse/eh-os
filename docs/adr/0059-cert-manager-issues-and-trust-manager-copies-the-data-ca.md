@@ -14,8 +14,8 @@ channel binding, which Postgrex does not offer, and the relay below is an accept
 
 Amended by [D-240](0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md) (accepted, 16 December 2026), which supersedes D-61:
 Postgrex 0.23.1 offers channel binding, and a workload on a data instance requires it, through
-`DATABASE_CHANNEL_BINDING`, not `DATABASE_URL`. An application applies it once the installer of
-`ehos_app` 0.50.0 or later configured it
+`DATABASE_CHANNEL_BINDING`, not `DATABASE_URL`. An application applies it to the connection that the
+installer of `ehos_app` 0.50.0 or later wrote
 ([certificates](../architecture/operation/certificates.md#connections-to-a-database)).
 
 Settles what [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md) leaves to Stage 5's
