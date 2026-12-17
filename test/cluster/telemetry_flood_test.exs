@@ -155,10 +155,12 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       )
 
     # The markers are written only once the flood runs and the collector has taken a request.
-    assert await_output(env_namespace, flood_pod, "#{flood_file} 200"),
-           "the collector took none of the flood's requests; the flood's last answers:\n" <>
-             (kubectl(["-n", env_namespace, "logs", flood_pod, "--tail=20"]) |> elem(0)) <>
-             "\n" <> state()
+    await_output!(
+      env_namespace,
+      flood_pod,
+      "#{flood_file} 200",
+      "the collector took none of the flood's requests"
+    )
 
     quiet = marker()
 
@@ -173,7 +175,8 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
     during = marker()
     during_pod = writer!(namespace(), ~s[echo "#{during}"], %{}, dir)
     # The minute starts once the line is written, not once its pod is made.
-    assert await_output(namespace(), during_pod, during), "EHOS's writer did not write"
+    await_output!(namespace(), during_pod, during, "EHOS's writer did not write")
+    written = System.monotonic_time(:millisecond)
 
     await_count(
       "EHOS's line written during the flood did not reach its store while the flood ran",
@@ -181,6 +184,10 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       {@platform_store, @platform, during},
       &(&1 == 1)
     )
+
+    # await_count tries 60 times, and each query takes time of its own.
+    elapsed = System.monotonic_time(:millisecond) - written
+    assert elapsed <= 60_000, "EHOS's line took #{elapsed} ms to reach its store\n" <> state()
 
     await_count(
       "the other application's line written during the flood did not reach its store",
@@ -191,7 +198,7 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
 
     # CI's cluster has one node, so the flood and EHOS's line meet the same collectors.
     assert restarts != [], "no collector of EHOS's own runs"
-    assert platform_collector_restarts() == restarts
+    assert platform_collector_restarts() == restarts, "EHOS's collector restarted\n" <> state()
 
     await_count(
       "none of the flood's OTLP reached the applications' store",
@@ -204,7 +211,7 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
     assert count(@platform_store, @platform, flood_file) == 0
 
     # The collector answered the request in zstd: its answer is the writer's output.
-    assert await_output(env_namespace, quiet_pod, "HTTP/1.1 "), "no answer to the zstd request"
+    await_output!(env_namespace, quiet_pod, "HTTP/1.1 ", "no answer to the zstd request")
     answer = kubectl!(["-n", env_namespace, "logs", quiet_pod])
     assert answer =~ "HTTP/1.1 400"
     assert answer =~ "unsupported Content-Encoding: zstd"
@@ -256,15 +263,35 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
     |> Enum.sort()
   end
 
-  defp await_output(ns, pod, text) do
-    Enum.any?(1..60, fn attempt ->
-      if attempt > 1, do: Process.sleep(1_000)
+  # Waits up to 60 s for `text` in the log of `pod`, and fails with `what`, the pod's state, the
+  # last lines of its log, or why kubectl could not read it, and the stores' and collectors' state.
+  # A writer's log holds markers and HTTP status lines, no credential.
+  defp await_output!(ns, pod, text, what) do
+    last =
+      Enum.reduce_while(1..60, nil, fn attempt, _last ->
+        if attempt > 1, do: Process.sleep(1_000)
 
-      case kubectl(["-n", ns, "logs", pod]) do
-        {output, 0} -> output =~ text
-        _failed -> false
-      end
-    end)
+        case kubectl(["-n", ns, "logs", pod, "--tail=200"]) do
+          {output, 0} -> if output =~ text, do: {:halt, :found}, else: {:cont, {output, 0}}
+          failed -> {:cont, failed}
+        end
+      end)
+
+    if last != :found do
+      {output, status} = last
+
+      {phase, _status} =
+        kubectl(
+          ["-n", ns, "get", "pod", pod, "-o"] ++
+            [~s(jsonpath={.status.phase} {range .status.containerStatuses[*]}{.state}{end})]
+        )
+
+      flunk(
+        "#{what}: #{pod} is #{String.trim(phase)}; kubectl logs exited #{status}:\n" <>
+          (output |> redacted() |> String.split("\n") |> Enum.take(-20) |> Enum.join("\n")) <>
+          "\n" <> state()
+      )
+    end
   end
 
   defp operator_labels(application),
