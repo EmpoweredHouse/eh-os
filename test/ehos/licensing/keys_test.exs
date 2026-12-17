@@ -1,8 +1,8 @@
 defmodule Ehos.Licensing.KeysTest do
   # D-212, D-236 (#2589): the keys and revocations the release carries in priv/licensing/keys.json.
-  # Each kid is its key's thumbprint, each edition has a signing key and one standby key once the
-  # file holds keys, and against main's copy no kid disappears and no revoked jti
-  # disappears before a day after its license's exp.
+  # Each kid is its key's thumbprint, each edition has a signing key and one standby key, and
+  # against main's copy no kid disappears and no revoked jti disappears before a day after its
+  # license's exp.
   use ExUnit.Case, async: true
 
   import Ehos.LicensingFixtures
@@ -22,8 +22,20 @@ defmodule Ehos.Licensing.KeysTest do
   test "the release's file holds a signing key and one standby key of each edition" do
     {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
 
-    assert keys.keys != %{}
     assert incomplete(keys) == []
+  end
+
+  # D-236: the license server's staging and ephemeral environments sign with throwaway Community
+  # keys, which a preview's environment template holds. Every installation must refuse them.
+  @throwaway_kids [
+    "urWzQ_-uQuvOVfOCTITFQJNKyBaZGP1BbDye9pWKj2g",
+    "OTLtQEFjNEtXA001xCDbvXEgkapbDmYDIxH3Q5Ls1XY"
+  ]
+
+  test "the release's file holds no throwaway key of the license server" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+
+    assert @throwaway_kids |> Enum.filter(&Map.has_key?(keys.keys, &1)) == []
   end
 
   test "the count names an edition without a signing key or without exactly one standby key" do
