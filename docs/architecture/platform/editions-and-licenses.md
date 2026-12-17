@@ -41,9 +41,9 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
 - **A feature that is off.** One list of Enterprise features, which the release and the license
   server share, names each one. A feature asks the license only through `Ehos.Licensing`, and the
   governance plane answers from each node's memory. A feature that is off stays on its page with
-  its reason. EHOS's API and `ehosctl` refuse an action that widens access, with one reason. From 30
-  days before an Enterprise license ends, a banner in the console and mail to the administrators of
-  the platform warn of it ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The edge of the license check is exact: one
+  its reason. EHOS's API and `ehosctl` refuse an action that widens access, with one reason. Before
+  a feature that is on stops allowing new access, a banner in the console and mail to the
+  administrators of the platform warn of it ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The edge of the license check is exact: one
   module, one input (a signed license), and a list of every place that asks.
 
 ## What runs today

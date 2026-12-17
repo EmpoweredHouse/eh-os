@@ -135,22 +135,25 @@ stored row for each feature name: when an EE license in force that named it last
 the license's `exp`, or the moment the installation learned that the license was revoked, if that
 came first. The transaction that stores a revocation, or drops a license, writes the rows of the
 licenses it ends. The warnings loop below writes the rows of a license that ends by time: on each
-tick, under its lock, it records the features of each EE license held whose `exp` has passed and
-whose end is not recorded yet, with no license server needed. A license is held a day after its
-`exp`, so a loop that stops for less than a day misses none. Each write raises the stored version,
-so every node reloads. The rows replace `ee_exp`, which today is the latest `exp` of any EE license
-ever stored, a license bought ahead or revoked included, so it cannot say that a revoked license
-ended or that a gap has started. There is at most one row for each name in the list of features. A
-node loads the rows with the licenses, and again when the stored version rises.
+tick, under its lock, it records the features of each EE license stored whose `exp` has passed and
+whose end is not recorded yet, with no license server needed. It reads the stored licenses, not only
+those a node holds, and a license is deleted only in a transaction that writes its rows first, so a
+loop that no node ran for days still records every end it missed. Each write raises the stored
+version, so every node reloads. The rows replace `ee_exp`, which today is the latest `exp` of any EE
+license ever stored, a license bought ahead or revoked included, so it cannot say that a revoked
+license ended or that a gap has started. There is at most one row for each name in the list of
+features. A node loads the rows with the licenses, and again when the stored version rises.
 
 From it, a feature that is off is in one of three states, which the refusal and `<.enterprise_off>`
 both use:
 
 - `not_licensed`: no EE license the installation holds names the feature, and it has no row of an
-  end;
+  end and no held license that named it and ended;
 - `starts_later`: an EE license held names the feature and starts later, as after a gap between
   two licenses;
-- `lapsed`: the feature has a row of an end, and no license held turns it on now.
+- `lapsed`: no license held turns the feature on now, and it has a row of an end, or an EE license
+  held named it and its `exp` has passed. Until the loop writes the row, the end is that `exp`, so
+  the state does not change when the row is written.
 
 ### The check
 
@@ -280,8 +283,10 @@ will turn off. An installation that never held EE sees no warning.
   "An administrator of EHOS renews it".
   - A person can close it. It shows again at the next threshold: 7 days, 1 day, the day of the
     lapse. In the last 7 days and on the day of the lapse it cannot be closed. EHOS keeps one row
-    for each person: the end date and the threshold they last closed. The server takes both from
-    its own reading, never from the event, and refuses to close a banner that cannot be closed.
+    for each person: the warning they last closed, as its end date, its threshold and the features
+    it named. A warning with other features is a new warning, which shows again. The server takes
+    both from its own reading, never from the event, and refuses to close a banner that cannot be
+    closed.
   - After the lapse, it says the `lapsed` row's first sentence for 30 days, and a person can close
     it. After that, the License page and each feature's off state say it.
 - **Mail** to each enabled person who holds `ehos.license.manage` at the platform, through
@@ -289,14 +294,14 @@ will turn off. An installation that never held EE sees no warning.
   features, and the address of the License page. A warnings loop of its own on each node, which
   ticks each minute, sends it, whether or not the chart names a license server, so an installation
   with no internet access, or with an EE license that allows no report, is warned too. Under a
-  database lock of its own, it claims each recipient's message for that end date and threshold with
-  the time of the claim, and sends after the commit; a sent message is marked sent. A claim not
-  marked sent within 10 minutes, after a failed delivery or a node that stopped, is claimed again on
-  a later tick. Each recipient's message is tried at most 6 times for a threshold, each failure is
-  logged, and after the sixth EHOS logs that it gave up; the next threshold starts again. A
-  threshold missed while no node ran, or passed already when the license was installed, is sent
-  once, as the latest threshold due. An installation that sends no mail sends none, and the banner
-  still shows.
+  database lock of its own, it claims each recipient's message for that end date, threshold and set
+  of features with the time of the claim, and sends after the commit; a sent message is marked sent.
+  A claim not marked sent within 10 minutes, after a failed delivery or a node that stopped, is
+  claimed again on a later tick. Each recipient's message is tried at most 6 times for a threshold,
+  each failure is logged, and after the sixth EHOS logs that it gave up; the next threshold starts
+  again. A threshold missed while no node ran, or passed already when the license was installed, is
+  sent once, as the latest threshold due. An installation that sends no mail sends none, and the
+  banner still shows.
 - **EHOS's API** adds `ehos-enterprise-ends: <date>` to each answer to a person's credential while
   the warning holds, in the 30 days before the end, and `ehos-enterprise-ended: <date>` for the 30
   days after a lapse, from the node's memory alone: what a person closed in the console does not
