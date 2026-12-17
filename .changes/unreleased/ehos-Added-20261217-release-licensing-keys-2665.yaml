@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'An installation now accepts a license that EmpoweredHouse signed. The release lists the public keys of the Community and Enterprise editions, each with a standby key that replaces it if it is lost.'
+time: 2026-12-17T20:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2665

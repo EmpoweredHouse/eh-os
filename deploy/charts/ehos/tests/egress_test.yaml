@@ -500,6 +500,23 @@ tests:
       - exists:
           path: spec.template.metadata.annotations["checksum/config"]
 
+  # D-243: the proxy runs EHOS's image as Squid and the shell, so it declares no variable at all,
+  # and Kubernetes adds none for each Service in the namespace.
+  - it: gives the proxy no variable and no service links
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.enableServiceLinks
+          value: false
+      - notExists:
+          path: spec.template.spec.containers[*].env
+      - notExists:
+          path: spec.template.spec.containers[*].envFrom
+      - notExists:
+          path: spec.template.spec.initContainers
+
   - it: lets only the governance plane reach the proxy, and the proxy only DNS and public addresses on 443
     # The proxy's rule is the one of the two that also governs who comes in.
     documentSelector:

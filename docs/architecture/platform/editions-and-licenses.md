@@ -67,8 +67,8 @@ Where it falls short of the target:
   license server, stays unregistered until an administrator installs a license by hand, and learns
   of a revocation only with a release. The license server and its address by default come in later
   phases of the [licensing plan](../../plans/licensing.md).
-- **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
-  production key yet, so no license installs outside a test.
+- **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
+  EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
 - **Nothing yet says that a feature needs Enterprise.** The list of features, the refusal, the off
   state in the console and the warnings before an Enterprise license ends are decided
   ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). They are not built, and neither are the one way a feature asks and the

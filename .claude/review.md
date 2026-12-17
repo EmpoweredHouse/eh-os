@@ -539,6 +539,13 @@ Look for these on purpose; each one has already happened here.
   push refused `DATABASE_TLS=disable` without `DATABASE_CHANNEL_BINDING=disable`; `mix precommit`
   passed, and both `Image` jobs failed. When a change makes the release refuse a setting, read the
   `docker run` lines of `.github/workflows/ci.yml` and the compose file for it.
+- A setting under the `EHOS_` prefix passes the image's list of variables without a look at what
+  EHOS does with its value (D-243): the list trusts the prefix because EHOS evaluates no value as
+  code. A new setting whose value names a path, a module or a command can break that. Check that
+  EHOS never loads code from it (no `Code.eval*`, `:code.add_path`, `load_nif` or `Port.open` of a
+  program it names), and that a directory it names is one root owns in the image or a mounted
+  Secret or ConfigMap. A setting outside the prefix also needs its line in
+  `deploy/charts/ehos/image-environment.json`, which `test/image_environment_test.exs` asks for.
 - A test that matches a database's error builds the error PostgreSQL sends. #2625's first draft
   read a refused channel binding as `:protocol_violation`, and its tests built that error, so they
   passed. PostgreSQL raises it as 28000, `:invalid_authorization_specification`: the check would

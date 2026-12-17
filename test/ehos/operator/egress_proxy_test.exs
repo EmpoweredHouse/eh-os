@@ -126,7 +126,7 @@ defmodule Ehos.Operator.EgressProxyTest do
       assert class.(workload()) == nil
     end
 
-    test "runs EHOS's own image, its pods labelled as its selector alone, with no token" do
+    test "runs EHOS's own image, its pods labelled as its selector alone, with no token and no variable" do
       deployment =
         Enum.find(EgressProxy.objects(workload(), settings()), &(&1["kind"] == "Deployment"))
 
@@ -136,6 +136,9 @@ defmodule Ehos.Operator.EgressProxyTest do
       assert spec["template"]["metadata"]["labels"] == spec["selector"]["matchLabels"]
       assert Enum.map(pod["containers"], & &1["image"]) == [settings().image]
       assert pod["automountServiceAccountToken"] == false
+      # D-243: Squid and the shell read the image's own variables alone.
+      assert pod["enableServiceLinks"] == false
+      assert Enum.map(pod["containers"], &Map.take(&1, ["env", "envFrom"])) == [%{}]
 
       assert Enum.all?(
                pod["volumes"],
