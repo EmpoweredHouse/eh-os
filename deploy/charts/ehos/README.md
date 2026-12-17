@@ -342,9 +342,9 @@ store.
 
 Each node runs two collectors (D-246). One reads only the files of EHOS's namespace. The other
 reads only the files of the environments, and takes what their workloads send. Each collector has
-its own process, memory limit and queues. So an application that writes or sends a lot cannot fill
-the queues of EHOS's lines, or stop their collector. It can still slow that collector through the
-node's CPU and disk, which both collectors share, or by making EHOS's own pods log a lot. The applications share their collector and its queue: one that
+its own process, memory limit and queues. So an application that writes or sends a lot shares none
+of them with EHOS's lines. It can still slow their collector through the node's CPU and disk, which
+both collectors share, or by making EHOS's own pods log a lot. The applications share their collector and its queue: one that
 writes a lot can delay the lines of the others, and can fill the queue while the store is down.
 
 Each store drops its oldest days when its own data passes its limit, and always keeps its last

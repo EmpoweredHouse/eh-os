@@ -18,7 +18,7 @@ One program on each server collects the log lines of every application and of EH
 among them. An application that writes or sends as much as it can takes the memory and the
 time of that program. EHOS's own lines then wait, or are lost when the program stops. After this
 decision, each server runs a second copy of the program for EHOS's own lines alone. It has its own
-memory and queues, so no application can fill them or stop it, though a busy server slows it. The applications still share
+memory and queues, which no application shares, though a busy server still slows it. The applications still share
 their copy. One noisy application can delay the lines of the others, and can push them out of the
 queue while the log store is down.
 
