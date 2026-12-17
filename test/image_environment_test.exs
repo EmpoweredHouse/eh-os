@@ -76,6 +76,27 @@ defmodule Ehos.ImageEnvironmentTest do
                ~w(PLAIN DOUBLE SINGLE COMMENTED SECOND_KEY FLOW)
     end
 
+    test "reads a name in lower or mixed case where its entry holds a value" do
+      template = """
+      env:
+        - name: http_proxy
+          value: http://proxy
+        - name: "Mixed_Case"
+          valueFrom:
+            secretKeyRef: {name: s, key: k}
+        - value: x
+          name: ld_preload
+      containers:
+        - name: governance
+          image: ehos
+      ports:
+        - name: http
+          containerPort: 4000
+      """
+
+      assert template_names(template) == ~w(http_proxy Mixed_Case ld_preload)
+    end
+
     test "refuses an entry in flow form, whose name it reads only in part" do
       assert unread_entries({"t.yaml", "env:\n  - {name: \"A\", value: x}\n"}) == [
                "t.yaml writes an entry the scan does not read: - {name: \"A\", value: x}"
@@ -151,18 +172,24 @@ defmodule Ehos.ImageEnvironmentTest do
   end
 
   test "every name the admission policy allows a Job or the bus proxy is on the pod list" do
-    policy = File.read!(Path.join(@templates, "operator-admission.yaml"))
-
-    # A variable there is written `'NAME'`, `'NAME=value'`, `'NAME:secret/key'` or
-    # `"NAME=%s"`; the other words in capitals are operations and protocols.
-    names =
-      Regex.scan(~r/["']([A-Z][A-Z0-9_]*)(?:[=:]|')/, policy, capture: :all_but_first)
-      |> List.flatten()
-      |> Enum.uniq()
-      |> Kernel.--(@policy_words)
+    names = policy_names(File.read!(Path.join(@templates, "operator-admission.yaml")))
 
     assert "PGHOST" in names and "EHOS_BUS_PROXY_CONFIG" in names
     assert Enum.reject(names, &ImageEnvironment.pod?/1) == []
+  end
+
+  test "the scan of the admission policy reads a name in lower or mixed case" do
+    policy = """
+    # a comment's 's: is no name
+    variable.name in ['EHOS_ROLE', 'http_proxy'] &&
+    variable.name == 'Mixed_Case' &&
+    ['https_proxy=%s', 'Ld_Preload:secret/key'] &&
+    request.userInfo.username == 'system:serviceaccount:kube-system:job-controller' &&
+    request.operation == 'CREATE'
+    """
+
+    assert Enum.sort(policy_names(policy)) ==
+             Enum.sort(~w(EHOS_ROLE http_proxy Mixed_Case https_proxy Ld_Preload))
   end
 
   test "each module of the operator that builds a pod of the image is read" do
@@ -184,6 +211,29 @@ defmodule Ehos.ImageEnvironmentTest do
     end
   end
 
+  # A variable in the admission policy is written `'NAME'`, `'NAME=value'`, `'NAME:secret/key'`
+  # or `"NAME=%s"`; the other words in capitals are operations and protocols. A name in any case
+  # is read in a value (`'name=…'`, `'name:…'`, save a user's `system:serviceaccount:…`) and where
+  # the policy compares `variable.name` with it, the two places where it names a variable.
+  defp policy_names(policy) do
+    code = String.replace(policy, ~r/^\s*#.*$/m, "")
+    capitals = ~r/["']([A-Z][A-Z0-9_]*)(?:[=:]|')/
+    in_value = ~r/["'](\w+)(?:=|:(?!serviceaccount:))/
+    compared = ~r/variable\.name\s*(?:==\s*|in\s*\[)([^\]&|)]*)/
+
+    compared_names =
+      for [list] <- Regex.scan(compared, code, capture: :all_but_first),
+          [name] <- Regex.scan(~r/["'](\w+)["']/, list, capture: :all_but_first),
+          do: name
+
+    [capitals, in_value]
+    |> Enum.flat_map(&Regex.scan(&1, code, capture: :all_but_first))
+    |> List.flatten()
+    |> Kernel.++(compared_names)
+    |> Enum.uniq()
+    |> Kernel.--(@policy_words)
+  end
+
   # The literal names the chart's templates of the image and the operator's builders set.
   defp set_names do
     Enum.uniq(chart_names() ++ operator_names())
@@ -194,11 +244,18 @@ defmodule Ehos.ImageEnvironmentTest do
   end
 
   # A `name:` key whose value is a word in capitals, quoted or not, first in its entry or not:
-  # in a template of the image only a variable's name is one.
+  # in a template of the image only a variable's name is one. A name in any case is read too
+  # where its entry holds `value` or `valueFrom` beside it, which only a variable's entry does
+  # there, so a name Kubernetes accepts in lower case is held to the list as well.
   defp template_names(template) do
-    ~r/(?:^|[{,\s])name:\s*["']?([A-Z][A-Z0-9_]*)["']?\s*(?:[,}#]|$)/m
-    |> Regex.scan(template, capture: :all_but_first)
+    capitals = ~r/(?:^|[{,\s])name:\s*["']?([A-Z][A-Z0-9_]*)["']?\s*(?:[,}#]|$)/m
+    name_first = ~r/^\s*-\s*name:\s*["']?(\w+)["']?\s*(?:#.*)?\n\s*value(?:From)?:/m
+    value_first = ~r/^\s*-\s*value(?:From)?:.*\n\s*name:\s*["']?(\w+)["']?\s*(?:#.*)?$/m
+
+    [capitals, name_first, value_first]
+    |> Enum.flat_map(&Regex.scan(&1, template, capture: :all_but_first))
     |> List.flatten()
+    |> Enum.uniq()
   end
 
   # An entry in flow form (`- {name: …}`, not a template action `- {{ … }}`) may hold a name the
