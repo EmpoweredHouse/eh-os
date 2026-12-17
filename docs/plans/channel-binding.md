@@ -34,17 +34,16 @@ checks its result.
 | 1 · The impostor in the tests, and one reader of the value | ☑ | [#2615](https://github.com/EmpoweredHouse/eh-os/issues/2615), [#2619](https://github.com/EmpoweredHouse/eh-os/pull/2619) |
 | 2 · EHOS's own database | ☑ | [#2621](https://github.com/EmpoweredHouse/eh-os/issues/2621), [#2623](https://github.com/EmpoweredHouse/eh-os/pull/2623), [ehos-tools#1669](https://github.com/EmpoweredHouse/ehos-tools/pull/1669) |
 | 3 · The operator and the databases outside the installation | ☑ | [#2625](https://github.com/EmpoweredHouse/eh-os/issues/2625), [#2633](https://github.com/EmpoweredHouse/eh-os/pull/2633), [ehos-tools#1673](https://github.com/EmpoweredHouse/ehos-tools/pull/1673) |
-| 4 · Applications made by `ehos_app` | ◐ | [#2645](https://github.com/EmpoweredHouse/eh-os/issues/2645) |
+| 4 · Applications made by `ehos_app` | ☑ | [#2645](https://github.com/EmpoweredHouse/eh-os/issues/2645), [ehos-tools#1689](https://github.com/EmpoweredHouse/ehos-tools/pull/1689), [ehos-tools#1690](https://github.com/EmpoweredHouse/ehos-tools/pull/1690) |
 | 5 · Closing | ☐ | — |
 
-**Current:** phase 3 is on `main` (#2633, 16 December 2026): the operator's Jobs sign in to a
-database at `require` by default, each workload is given `DATABASE_CHANNEL_BINDING`, an entry of
-a database outside the installation can lower it with `channelBinding`, and the check of that
-database tries `require` first and names the value that works. `ehosctl resources add-database`
-takes `--channel-binding` from EHOS 0.43.0 (ehos-tools#1673).
+**Current:** phase 4 is released (`ehos_app` 0.50.0, 17 December 2026, ehos-tools#1689): an
+application made by `ehos_app` reads `DATABASE_CHANNEL_BINDING` into its Repo's `channel_binding`,
+requires binding when the variable is unset, refuses any other value at boot, and requires
+Postgrex 0.23.1 or later. An application an earlier `ehos_app` made gets both on its next upgrade.
 
-**Next:** phase 4, after the user's go: applications made by `ehos_app` read
-`DATABASE_CHANNEL_BINDING` and apply it. It runs in a session of its own, in ehos-tools.
+**Next:** phase 5, after the user's go: the certificates page, the notes on D-56, D-59 and D-61,
+the concept's badge, Cluster on `main`, and the retro over the milestone.
 
 Phase 1 comes first: every other phase tests against what it builds. Phases 2 and 3 run one after
 the other, since both change the chart's values and its tests. Phase 4 is in ehos-tools and runs
