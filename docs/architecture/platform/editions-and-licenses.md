@@ -39,12 +39,12 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   Enterprise licenses offline, with a key that never enters an installation
   ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
 - **A feature that is off.** One list of Enterprise features, which the release and the license
-  server share, names each one. A feature asks the license through one door, and the governance
-  plane answers from each node's memory. A feature that is off stays on its page with its reason, and
-  EHOS's API and `ehosctl` refuse it with one reason. From 30 days before an Enterprise license ends,
-  a banner in the console and mail to the administrators of EHOS warn of it
-  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The edge of what the license key protects is exact: one module, one
-  input, a signed license, and a list of every place that asks.
+  server share, names each one. A feature asks the license only through `Ehos.Licensing`, and the
+  governance plane answers from each node's memory. A feature that is off stays on its page with
+  its reason. EHOS's API and `ehosctl` refuse an action that widens access, with one reason. From 30
+  days before an Enterprise license ends, a banner in the console and mail to the administrators of
+  the platform warn of it ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The edge of the license check is exact: one
+  module, one input (a signed license), and a list of every place that asks.
 
 ## What runs today
 
@@ -71,8 +71,8 @@ Where it falls short of the target:
   production key yet, so no license installs outside a test.
 - **Nothing yet says that a feature needs Enterprise.** The list of features, the refusal, the off
   state in the console and the warnings before an Enterprise license ends are decided
-  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)) and not built: they come with the first Enterprise feature or a step
-  of their own.
+  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). They are not built, and neither are the one way a feature asks and the
+  generated list of places. They come with the first Enterprise feature or a step of their own.
 
 ## What it will not protect against
 
