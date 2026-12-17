@@ -19,10 +19,11 @@ defmodule Ehos.Licensing.KeysTest do
     assert Enum.all?(keys.keys, fn {kid, %{jwk: jwk}} -> JOSE.JWK.thumbprint(jwk) == kid end)
   end
 
-  test "the release's file holds no key yet, or a signing key and one standby key of each edition" do
+  test "the release's file holds a signing key and one standby key of each edition" do
     {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
 
-    if keys.keys != %{}, do: assert(incomplete(keys) == [])
+    assert keys.keys != %{}
+    assert incomplete(keys) == []
   end
 
   test "the count names an edition without a signing key or without exactly one standby key" do

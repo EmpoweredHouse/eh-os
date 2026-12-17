@@ -40,7 +40,7 @@ wrote the plan briefs it and checks its result.
 | 3 · The protocol's examples | ☑ | [#2588](https://github.com/EmpoweredHouse/eh-os/issues/2588), [#2592](https://github.com/EmpoweredHouse/eh-os/pull/2592) |
 | 4 · The license server in `ehos_license` | ◐ | [#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616) |
 | 5 · eh-os online: registration and the report | ☑ | [#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607), [#2613](https://github.com/EmpoweredHouse/eh-os/pull/2613), [ehos-tools#1668](https://github.com/EmpoweredHouse/ehos-tools/pull/1668) |
-| 6 · Live, and the run on Kestrow | ☐ | — |
+| 6 · Live, and the run on Kestrow | ◐ | [#2665](https://github.com/EmpoweredHouse/eh-os/issues/2665) |
 
 **Current:** phases 1, 2, 3 and 5 are done (16 December 2026): an installation checks and installs a license offline, registers with the license server by a code a person enters there, and sends its report, whose answer brings its licenses and revocations. The License page, the API and `ehosctl license` do each of these. No license server answers yet: phase 4, under way, builds it. The user accepted D-236, under which the license server signs CE licenses with a secret and the founders sign EE licenses offline, each edition with a key and an offline standby; the EE key also signs CE licenses whose `report` is `none`. The protocol's examples and its reference page, `docs/licensing-protocol.md`, follow D-236.
 
