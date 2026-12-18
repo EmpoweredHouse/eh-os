@@ -486,14 +486,16 @@ defmodule EhosWeb.LicenseLive do
       id: "asked",
       done: true,
       title: "Asked",
-      text: asked_text(sent),
+      text: asked_text(request.id, sent),
       time: "#{time(request.asked_at)} UTC"
     }
   end
 
-  # The last ask names the request shown only when the server took it: a refused or failed ask
-  # leaves the state of an earlier one.
-  defp asked_text(%{result: "ok", legal_name: name, country: country, contact: contact}) do
+  # The last ask names the request shown only when the server made that request of it: a refused
+  # or failed ask leaves the state of an earlier one, and a report can bring a request whose ask
+  # EHOS never recorded.
+  defp asked_text(id, %{request_id: id, legal_name: name, country: country, contact: contact})
+       when is_binary(id) do
     "This installation asked for Enterprise for #{name}, #{country}. " <>
       if(contact,
         do: "EmpoweredHouse writes to #{contact}.",
@@ -501,7 +503,7 @@ defmodule EhosWeb.LicenseLive do
       )
   end
 
-  defp asked_text(_other), do: "This installation asked for Enterprise."
+  defp asked_text(_id, _other), do: "This installation asked for Enterprise."
 
   defp later_steps(%{state: :closed} = request) do
     [

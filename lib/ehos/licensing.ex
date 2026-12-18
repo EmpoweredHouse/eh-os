@@ -116,15 +116,17 @@ defmodule Ehos.Licensing do
         }
 
   @typedoc """
-  The last Enterprise request EHOS sent: what it asked with, when, and how the call ended, as a
-  report's result says it, `request_open` when the server refused it for an open request.
+  The last Enterprise request EHOS sent: what it asked with, when, how the call ended, as a
+  report's result says it, `request_open` when the server refused it for an open request, and the
+  identifier of the request the server made of it, `nil` unless the server took it.
   """
   @type enterprise_sent_reading :: %{
           legal_name: String.t(),
           country: String.t(),
           contact: String.t() | nil,
           sent_at: DateTime.t(),
-          result: String.t()
+          result: String.t(),
+          request_id: String.t() | nil
         }
 
   @typedoc """
@@ -282,7 +284,8 @@ defmodule Ehos.Licensing do
             country: stored.country,
             contact: stored.contact,
             sent_at: DateTime.from_unix!(stored.sent_at),
-            result: stored.result
+            result: stored.result,
+            request_id: stored.sent_request_id
           }
     }
   end

@@ -81,7 +81,8 @@ defmodule Ehos.Licensing.EnterpriseTest do
                legal_name: "Example Company Ltd",
                country: "PL",
                contact: "it@example.com",
-               result: "ok"
+               result: "ok",
+               request_id: @request_id
              }
 
       assert events() == [

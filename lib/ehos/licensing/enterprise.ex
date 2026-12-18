@@ -38,27 +38,27 @@ defmodule Ehos.Licensing.Enterprise do
 
   # What was asked, how it ended and the state the answer gives commit together.
   defp recorded({:ok, state}, ask, sent_by, times) do
-    :ok = kept(ask, sent_by, times, "ok", {:ok, state})
+    :ok = kept(ask, sent_by, times, {"ok", state.id}, {:ok, state})
     {:ok, state}
   end
 
   defp recorded({:error, {:request_open, state}}, ask, sent_by, times) do
-    :ok = kept(ask, sent_by, times, "request_open", {:ok, state})
+    :ok = kept(ask, sent_by, times, {"request_open", nil}, {:ok, state})
     {:error, :request_open}
   end
 
   defp recorded({:error, reason}, ask, sent_by, times) do
-    :ok = kept(ask, sent_by, times, Report.result(reason), :none)
+    :ok = kept(ask, sent_by, times, {Report.result(reason), nil}, :none)
     {:error, reason}
   end
 
   # Under the lock an answer to a report keeps its state with, so that answer reads `answered_at`
   # either before this request or after it.
-  defp kept(ask, sent_by, times, result, state) do
+  defp kept(ask, sent_by, times, {result, request_id}, state) do
     {:ok, :ok} =
       Repo.transact(fn ->
         :ok = Store.lock()
-        :ok = Store.enterprise_request_sent(ask, sent_by, times, result)
+        :ok = Store.enterprise_request_sent(ask, sent_by, times, result, request_id)
         {:ok, state_kept(state)}
       end)
 

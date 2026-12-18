@@ -463,7 +463,8 @@ The reading:
                          "license_by": null, "license": null, "reason": null},
   "enterprise_request_sent": {"legal_name": "Kestrow Ltd", "country": "PL",
                               "contact": "it@example.com", "sent_at": "2026-12-16T10:00:00Z",
-                              "result": "ok"}
+                              "result": "ok",
+                              "request_id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01"}
 }
 ```
 
@@ -490,7 +491,9 @@ The reading:
 - `enterprise_request` is the state of the last Enterprise request, as the license server said it
   in its last answer, or `null` if the installation did not ask. The next section describes it.
 - `enterprise_request_sent` is the last Enterprise request that EHOS sent, or `null`. `result` is
-  `ok`, `request_open`, or the reason of a failed call, as in `last.result`.
+  `ok`, `request_open`, or the reason of a failed call, as in `last.result`. `request_id` is the
+  `id` of the request that the license server made of it, or `null` if the server did not take it.
+  It names the request whose company and contact these are.
 
 ### Register the installation
 

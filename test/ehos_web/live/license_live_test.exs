@@ -282,6 +282,18 @@ defmodule EhosWeb.LicenseLiveTest do
       refute has_element?(view, "#enterprise-step-asked", "Kestrow Ltd")
     end
 
+    test "names the company only for the request its ask made", c do
+      ask = %{legal_name: "Kestrow Ltd", country: "PL", contact: nil}
+      :ok = Store.enterprise_request_sent(ask, nil, {c.now, c.now}, "ok", "request-0")
+
+      # A report brings another request, whose ask EHOS never recorded.
+      :ok = Store.enterprise_state_changed(request_state(c.now, :waiting))
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      assert has_element?(view, "#enterprise-step-asked", "This installation asked for Enterprise.")
+      refute has_element?(view, "#enterprise-step-asked", "Kestrow Ltd")
+    end
+
     test "says a failed call under the timeline, and keeps the form", c do
       expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
         {:error, {:refused, "invalid_request"}}

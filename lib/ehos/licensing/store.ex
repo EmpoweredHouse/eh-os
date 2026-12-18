@@ -236,17 +236,19 @@ defmodule Ehos.Licensing.Store do
   def enterprise_request, do: Repo.get!(StoredEnterpriseRequest, true)
 
   @doc """
-  Records the Enterprise request EHOS sent for `ask`, as the principal `sent_by`, at `sent_at`, and
-  how its call ended, `result`, at `answered_at`.
+  Records the Enterprise request EHOS sent for `ask`, as the principal `sent_by`, at `sent_at`, how
+  its call ended, `result`, at `answered_at`, and the identifier of the request the server made of
+  it, `nil` unless the server took it.
   """
   @spec enterprise_request_sent(
           EnterpriseRequest.ask(),
           Ecto.UUID.t() | nil,
           {integer(), integer()},
-          String.t()
+          String.t(),
+          String.t() | nil
         ) ::
           :ok
-  def enterprise_request_sent(ask, sent_by, {sent_at, answered_at}, result) do
+  def enterprise_request_sent(ask, sent_by, {sent_at, answered_at}, result, request_id) do
     enterprise_request_changed(
       legal_name: ask.legal_name,
       country: ask.country,
@@ -254,6 +256,7 @@ defmodule Ehos.Licensing.Store do
       sent_at: sent_at,
       answered_at: answered_at,
       result: result,
+      sent_request_id: request_id,
       sent_by_id: sent_by
     )
   end

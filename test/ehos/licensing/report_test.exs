@@ -126,12 +126,12 @@ defmodule Ehos.Licensing.ReportTest do
 
     # The request went before the report, and its answer came after: the server may have read the
     # report first.
-    :ok = Store.enterprise_request_sent(ask, nil, {sent - 5, sent + 3}, "ok")
+    :ok = Store.enterprise_request_sent(ask, nil, {sent - 5, sent + 3}, "ok", nil)
     _now = report("07-report-nothing-new")
     assert %{state: :waiting} = Store.enterprise_request()
 
     # A report sent after the request's call ended says what the server holds.
-    :ok = Store.enterprise_request_sent(ask, nil, {sent - 5, sent - 1}, "ok")
+    :ok = Store.enterprise_request_sent(ask, nil, {sent - 5, sent - 1}, "ok", nil)
     _now = report("07-report-nothing-new")
     assert %{state: nil} = Store.enterprise_request()
   end
@@ -251,7 +251,7 @@ defmodule Ehos.Licensing.ReportTest do
     # While the second report is in flight, an Enterprise request's call ends: the server may have
     # read the report before the request, so its answer leaves the request's state.
     mock_report(fn _server, _body, _opts ->
-      :ok = Store.enterprise_request_sent(ask, nil, {now, now}, "ok")
+      :ok = Store.enterprise_request_sent(ask, nil, {now, now}, "ok", nil)
       Process.sleep(1_100)
       {:ok, nothing}
     end)
