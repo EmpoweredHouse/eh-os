@@ -18,7 +18,6 @@ defmodule Ehos.Licensing.StoredEnterpriseRequest do
     field :country, :string
     field :contact, :string
     field :sent_at, :integer
-    field :answered_at, :integer
     field :result, :string
     field :sent_request_id, :string
     belongs_to :sent_by, Principal
@@ -29,5 +28,6 @@ defmodule Ehos.Licensing.StoredEnterpriseRequest do
     field :license_by, :integer
     field :license, :string
     field :reason, :string
+    field :state_known_at, :integer
   end
 end

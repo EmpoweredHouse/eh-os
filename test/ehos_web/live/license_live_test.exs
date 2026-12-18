@@ -287,10 +287,16 @@ defmodule EhosWeb.LicenseLiveTest do
       :ok = Store.enterprise_request_sent(ask, nil, {c.now, c.now}, "ok", "request-0")
 
       # A report brings another request, whose ask EHOS never recorded.
-      :ok = Store.enterprise_state_changed(request_state(c.now, :waiting))
+      :ok = Store.enterprise_state_changed(request_state(c.now, :waiting), c.now)
 
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
-      assert has_element?(view, "#enterprise-step-asked", "This installation asked for Enterprise.")
+
+      assert has_element?(
+               view,
+               "#enterprise-step-asked",
+               "This installation asked for Enterprise."
+             )
+
       refute has_element?(view, "#enterprise-step-asked", "Kestrow Ltd")
     end
 
@@ -314,10 +320,13 @@ defmodule EhosWeb.LicenseLiveTest do
       license_by = c.now + 3 * @day
 
       :ok =
-        Store.enterprise_state_changed(%{
-          request_state(c.now, :accepted)
-          | license_by: license_by
-        })
+        Store.enterprise_state_changed(
+          %{
+            request_state(c.now, :accepted)
+            | license_by: license_by
+          },
+          c.now
+        )
 
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       assert has_element?(view, "#enterprise-state", "Accepted")
@@ -325,11 +334,14 @@ defmodule EhosWeb.LicenseLiveTest do
       assert has_element?(view, "#enterprise-step-licensed", "by #{day(license_by)}")
 
       :ok =
-        Store.enterprise_state_changed(%{
-          request_state(c.now, :licensed)
-          | license_by: license_by,
-            license: "ee-license-1"
-        })
+        Store.enterprise_state_changed(
+          %{
+            request_state(c.now, :licensed)
+            | license_by: license_by,
+              license: "ee-license-1"
+          },
+          c.now
+        )
 
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       assert has_element?(view, "#enterprise-state", "Licensed")
@@ -340,10 +352,13 @@ defmodule EhosWeb.LicenseLiveTest do
     test "shows a closed request's reason with its control characters as codes, and the form",
          c do
       :ok =
-        Store.enterprise_state_changed(%{
-          request_state(c.now, :closed)
-          | reason: "We could not confirm the name.\u202E\e[2J"
-        })
+        Store.enterprise_state_changed(
+          %{
+            request_state(c.now, :closed)
+            | reason: "We could not confirm the name.\u202E\e[2J"
+          },
+          c.now
+        )
 
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       assert has_element?(view, "#enterprise-state", "Closed")

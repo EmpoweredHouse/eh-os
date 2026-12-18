@@ -237,7 +237,7 @@ defmodule Ehos.Licensing.Store do
 
   @doc """
   Records the Enterprise request EHOS sent for `ask`, as the principal `sent_by`, at `sent_at`, how
-  its call ended, `result`, at `answered_at`, and the identifier of the request the server made of
+  its call ended, `result`, at `answered_at`, from when the state is known, and the identifier of the request the server made of
   it, `nil` unless the server took it.
   """
   @spec enterprise_request_sent(
@@ -254,7 +254,7 @@ defmodule Ehos.Licensing.Store do
       country: ask.country,
       contact: ask.contact,
       sent_at: sent_at,
-      answered_at: answered_at,
+      state_known_at: answered_at,
       result: result,
       sent_request_id: request_id,
       sent_by_id: sent_by
@@ -263,11 +263,13 @@ defmodule Ehos.Licensing.Store do
 
   @doc """
   Keeps `state`, the state of the last Enterprise request as the license server said it, in place
-  of the one before; `nil` when the server says the installation did not ask.
+  of the one before, as known from `known_at`; `nil` when the server says the installation did
+  not ask.
   """
-  @spec enterprise_state_changed(EnterpriseRequest.state() | nil) :: :ok
-  def enterprise_state_changed(nil) do
+  @spec enterprise_state_changed(EnterpriseRequest.state() | nil, integer()) :: :ok
+  def enterprise_state_changed(nil, known_at) do
     enterprise_request_changed(
+      state_known_at: known_at,
       request_id: nil,
       state: nil,
       asked_at: nil,
@@ -278,8 +280,9 @@ defmodule Ehos.Licensing.Store do
     )
   end
 
-  def enterprise_state_changed(state) do
+  def enterprise_state_changed(state, known_at) do
     enterprise_request_changed(
+      state_known_at: known_at,
       request_id: state.id,
       state: state.state,
       asked_at: state.asked_at,

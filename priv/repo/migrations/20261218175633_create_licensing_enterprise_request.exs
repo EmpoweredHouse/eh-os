@@ -12,8 +12,6 @@ defmodule Ehos.Repo.Migrations.CreateLicensingEnterpriseRequest do
       add :country, :text
       add :contact, :text
       add :sent_at, :bigint
-      # When its call ended: an answer to a report sent before then leaves the state.
-      add :answered_at, :bigint
       add :result, :text
       # The request the server made of it, when it took it: what was asked names only that one.
       add :sent_request_id, :text
@@ -26,6 +24,9 @@ defmodule Ehos.Repo.Migrations.CreateLicensingEnterpriseRequest do
       add :license_by, :bigint
       add :license, :text
       add :reason, :text
+      # The time from which the state is known: when the last request's call ended, or when the
+      # report whose answer last set it was sent. An answer to a report sent no later leaves it.
+      add :state_known_at, :bigint
     end
 
     create constraint(:licensing_enterprise_request, :one_row, check: "id")

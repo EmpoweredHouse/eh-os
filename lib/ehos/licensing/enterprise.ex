@@ -52,21 +52,21 @@ defmodule Ehos.Licensing.Enterprise do
     {:error, reason}
   end
 
-  # Under the lock an answer to a report keeps its state with, so that answer reads `answered_at`
+  # Under the lock an answer to a report keeps its state with, so that answer reads `state_known_at`
   # either before this request or after it.
   defp kept(ask, sent_by, times, {result, request_id}, state) do
     {:ok, :ok} =
       Repo.transact(fn ->
         :ok = Store.lock()
         :ok = Store.enterprise_request_sent(ask, sent_by, times, result, request_id)
-        {:ok, state_kept(state)}
+        {:ok, state_kept(state, elem(times, 1))}
       end)
 
     :ok
   end
 
   # A refusal whose open state is out of bounds leaves the state kept as it is.
-  defp state_kept({:ok, nil}), do: :ok
-  defp state_kept({:ok, state}), do: Store.enterprise_state_changed(state)
-  defp state_kept(:none), do: :ok
+  defp state_kept({:ok, nil}, _answered), do: :ok
+  defp state_kept({:ok, state}, answered), do: Store.enterprise_state_changed(state, answered)
+  defp state_kept(:none, _answered), do: :ok
 end

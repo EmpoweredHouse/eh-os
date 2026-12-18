@@ -108,14 +108,16 @@ defmodule Ehos.Licensing.ReportTest do
              name
     end
 
-    _now = report("23-report-enterprise-closed")
+    # Each later answer to a later report: an answer to a report sent no later is left out.
+    licensed = FakeServer.example("22-report-enterprise-licensed")["time"]
+    _now = report("23-report-enterprise-closed", licensed + 1)
 
     assert %{state: :closed, license_by: nil, license: nil, reason: reason} =
              Store.enterprise_request()
 
     assert reason =~ "We could not confirm the legal name."
 
-    _now = report("07-report-nothing-new")
+    _now = report("07-report-nothing-new", licensed + 2)
     assert %{request_id: nil, state: nil, reason: nil} = Store.enterprise_request()
   end
 
@@ -133,6 +135,20 @@ defmodule Ehos.Licensing.ReportTest do
     # A report sent after the request's call ended says what the server holds.
     :ok = Store.enterprise_request_sent(ask, nil, {sent - 5, sent - 1}, "ok", nil)
     _now = report("07-report-nothing-new")
+    assert %{state: nil} = Store.enterprise_request()
+  end
+
+  test "an answer to a report sent before the one that set the Enterprise state leaves it" do
+    sent = report("20-report-enterprise-waiting")
+    nothing = %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}
+
+    # Two reports overlap, as a scheduled one and "Check now" can: the older answer comes last.
+    mock_report(fn _server, _body, _opts -> {:ok, nothing} end)
+    assert Report.run(@server, sent - 10, force: true) == {:sent, :ok}
+    assert %{state: :waiting} = Store.enterprise_request()
+
+    mock_report(fn _server, _body, _opts -> {:ok, nothing} end)
+    assert Report.run(@server, sent + 10, force: true) == {:sent, :ok}
     assert %{state: nil} = Store.enterprise_request()
   end
 
@@ -325,9 +341,9 @@ defmodule Ehos.Licensing.ReportTest do
   end
 
   # Sends the report of the example `name`, at its time, and answers that time.
-  defp report(name) do
+  defp report(name, now \\ nil) do
     server = FakeServer.start([name])
-    now = FakeServer.example(name)["time"]
+    now = now || FakeServer.example(name)["time"]
     assert Report.run(@server, now, force: true, plug: FakeServer.plug(server)) == {:sent, :ok}
     now
   end
