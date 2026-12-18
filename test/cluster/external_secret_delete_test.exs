@@ -45,11 +45,10 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
     assert Install.delete_external_secret(opts, @database, first) ==
              {:ok, {:kept, "it changed since ehosctl read it"}}
 
-    assert present?()
-
     assert {:ok, again} = Install.external_secret(opts, @database)
+    assert held() == %{uid: uid(first), version: version(again)}
     assert Install.delete_external_secret(opts, @database, again) == {:ok, :deleted}
-    refute present?()
+    assert held() == :absent
   end
 
   test "the delete ehosctl prints is refused at a stale version and done at the version read", %{
@@ -63,11 +62,10 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
 
     assert {[error], 1} = by_hand(kubeconfig, first)
     assert error =~ "(Conflict)"
-    assert present?()
-
     assert {:ok, again} = Install.external_secret(opts, @database)
+    assert held() == %{uid: uid(first), version: version(again)}
     assert by_hand(kubeconfig, again) == {[], 0}
-    refute present?()
+    assert held() == :absent
   end
 
   # The kubeconfig the tunnel writes for an installation: the test cluster's, under the context
@@ -136,7 +134,8 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
     ])
   end
 
-  defp present? do
+  # The Secret's uid and version, never its data, so a failed assert says what was there.
+  defp held do
     case kubectl([
            "-n",
            ExternalDatabases.namespace(),
@@ -144,12 +143,19 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
            "secret",
            ExternalDatabases.secret_name(@database),
            "-o",
-           "name"
+           "jsonpath={.metadata.uid} {.metadata.resourceVersion}"
          ]) do
-      {_output, 0} -> true
-      {output, _status} -> if output =~ "NotFound", do: false, else: flunk(output)
+      {output, 0} ->
+        [uid, version] = String.split(output)
+        %{uid: uid, version: version}
+
+      {output, _status} ->
+        if output =~ "NotFound", do: :absent, else: flunk(output)
     end
   end
+
+  defp uid(held), do: held["metadata"]["uid"]
+  defp version(held), do: held["metadata"]["resourceVersion"]
 
   # The form `ehosctl` prints when the Lease is lost after Helm, ehos-tools'
   # `Ehosctl.KubectlDelete.command/3`, copied since eh-os does not depend on ehosctl: the
