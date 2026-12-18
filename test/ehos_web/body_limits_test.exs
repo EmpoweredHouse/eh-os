@@ -131,6 +131,19 @@ defmodule EhosWeb.BodyLimitsTest do
     stop(holder)
   end
 
+  test "another credential of the same subject takes the other place", %{token: token} do
+    # As the replicas of a workload, or two pipelines, each with a credential of its own.
+    {:ok, %{"sub" => sub}} = Credentials.verify(token, "ehos")
+    [holder] = hold_places(["#{sub} (credential another)"])
+
+    conn =
+      fn -> send_json(token, %{"padding" => @past_default}) end |> Task.async() |> Task.await()
+
+    assert conn.body_params["padding"] == @past_default
+    stop(holder)
+    await_free()
+  end
+
   test "a body that says a length past 1 MiB is too large before it takes a place",
        %{token: token} do
     holders = hold_every_place()
