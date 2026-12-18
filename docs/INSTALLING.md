@@ -799,6 +799,20 @@ The limits hold between reloads of the ingress controller's configuration. The i
 reloads when a route or its pods change, for example when an application deploys. After a reload
 it counts again from zero, while the connections that were open stay open (#2533).
 
+### How long an upload to the server can take
+
+`ehosctl deploy` can send up to 32 MiB of graph documents. It waits as long as the upload takes at
+1 Mbit/s: about 4.5 minutes for 32 MiB. The server accepts an upload that is this slow:
+
+- The ingress controller passes the console's HTTPS connections to the governance plane unopened.
+  It gives a client 60 seconds to send the start of a connection, and sets no limit after that.
+- The governance plane closes a request when the client sends no data for 15 seconds. It sets no
+  limit on the time of the whole upload of a deployment or a build.
+
+If a proxy in front of the server ends TLS, the ingress controller reads each request itself, and
+gives the whole request 60 seconds. A deployment of 32 MiB then needs an upload of about 4.5 Mbit/s
+or more. The proxy in front can have limits of its own: read its documentation.
+
 To check the limits on your server, keep 70 connections open to port 443 from this computer for
 1 minute, with the server's address in place of `<address>`:
 
