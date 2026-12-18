@@ -91,31 +91,40 @@ defmodule EhosWeb.Plugs.BodyReader do
 
   # The first read stopped at 64 KiB, on a route that takes more: the rest, for an API caller
   # whose credential verifies, in a place. A body that does not say its length could keep a read
-  # waiting past the deadline, a byte at a time, and is too large.
+  # waiting past the deadline, a byte at a time, and one that says a length past the limit would
+  # take a place only to be refused: both are too large, read no further.
   defp past_default({:more, first, %Plug.Conn{path_info: ["api" | _]} = conn}, length, opts)
        when length > @default_bytes and byte_size(first) >= @default_bytes do
     holder = caller!(conn)
 
-    if Plug.Conn.get_req_header(conn, "content-length") == [] do
-      {:more, first, conn}
-    else
+    if within?(conn, length) do
       deadline = System.monotonic_time(:millisecond) + @rest_within
 
       conn
       |> held!(holder)
       |> LargeBodies.read_rest(first, {Plug.Conn, :read_body, []}, opts, deadline)
+    else
+      {:more, first, conn}
     end
   end
 
   defp past_default(read, _length, _opts), do: read
 
-  # Who the credential names, verified as `EhosWeb.Plugs.APIAuth` verifies it before it decides.
+  # Whether the body says its length, and the length is within the route's limit.
+  defp within?(conn, length) do
+    case Plug.Conn.get_req_header(conn, "content-length") do
+      [declared] -> match?({bytes, ""} when bytes <= length, Integer.parse(declared))
+      _none -> false
+    end
+  end
+
+  # Who the credential names, verified as `EhosWeb.Plugs.APIAuth` verifies it before it decides:
+  # a credential that verifies always names its subject.
   defp caller!(conn) do
     with {:ok, token} <- APIAuth.bearer(conn),
          {:ok, %{"sub" => sub}} <- Credentials.verify(token, "ehos") do
       sub
     else
-      {:ok, _claims} -> throw({__MODULE__, :unauthorized, conn, :invalid})
       {:error, reason} -> throw({__MODULE__, :unauthorized, conn, reason})
     end
   end

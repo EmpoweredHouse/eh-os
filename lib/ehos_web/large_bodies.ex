@@ -35,26 +35,21 @@ defmodule EhosWeb.LargeBodies do
   @doc """
   Holds a place of `kind` for `conn`'s body, sent by `holder`, until the calling process ends,
   with an answer that closes an HTTP/1 connection; or answers `{:busy, holders}`, holding none,
-  when all places of `kind` are held, with who sent theirs.
+  when all places of `kind` are held, or `holder` already holds one, with who sent theirs.
   """
   @spec hold(Plug.Conn.t(), kind(), String.t()) :: {:ok, Plug.Conn.t()} | {:busy, [String.t()]}
   def hold(conn, kind, holder) do
     {:ok, _owner} = Registry.register(@registry, kind, holder)
     held = Registry.lookup(@registry, kind)
 
-    # Two bodies that register at once may both count the other, and both be refused.
-    if length(held) > limit(kind) do
+    # Two bodies that register at once may both count the other, and both be refused. A holder
+    # takes one place of a kind at a time, so one caller cannot hold every place.
+    if length(held) > limit(kind) or Enum.count(held, &match?({_pid, ^holder}, &1)) > 1 do
       release(kind)
       {:busy, for({pid, other} <- held, pid != self(), do: other)}
     else
-      {:ok, Plug.Conn.register_before_send(conn, &close/1)}
+      {:ok, Plug.Conn.register_before_send(conn, &EhosWeb.Plugs.OAuthRefusals.close/1)}
     end
-  end
-
-  defp close(conn) do
-    if Plug.Conn.get_http_protocol(conn) in [:"HTTP/1.0", :"HTTP/1.1"],
-      do: Plug.Conn.put_resp_header(conn, "connection", "close"),
-      else: conn
   end
 
   @doc "Gives back the place of `kind` the calling process holds, if it holds one."

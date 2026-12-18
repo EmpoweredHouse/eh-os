@@ -117,6 +117,10 @@ defmodule EhosWeb.Endpoint do
                        do: prefix ++ ["applications", :any, "builds"]
                      )
 
+  # D-250: a request whose body is past 64 KiB, or chunked, closes its connection after the answer,
+  # so that what a route leaves unread is not read to keep the connection open.
+  plug EhosWeb.Plugs.CloseAfterLargeBody
+
   plug EhosWeb.Plugs.RawBody,
     paths: @raw_body_paths,
     length: Ehos.Applications.max_manifest_bytes(),
@@ -128,15 +132,18 @@ defmodule EhosWeb.Endpoint do
   # OAuth's JSON.
   # D-250: every body is read up to 64 KiB; an API request whose credential verifies reads a JSON
   # body up to 1 MiB, past 64 KiB in one of the node's places (EhosWeb.Plugs.BodyReader). The
-  # multipart parser reads its parts itself, so its own limit is 64 KiB: the routes that take
-  # parts read them in their own plugs. D-140: EhosWeb.Plugs.Parsers reads a message's
+  # multipart parser reads its parts itself, so its own limit is 64 KiB, and so is each of its
+  # reads, which Plug makes 1 MB by default: the routes that take parts read them in their own
+  # plugs. D-140: EhosWeb.Plugs.Parsers reads a message's
   # attachments, at POST /api/v1/mail alone, past those limits.
   plug EhosWeb.Plugs.OAuthRefusals,
     plug:
       {EhosWeb.Plugs.Parsers,
        parsers: [
          {:urlencoded, length: EhosWeb.Plugs.BodyReader.default_bytes()},
-         {:multipart, length: EhosWeb.Plugs.BodyReader.default_bytes()},
+         {:multipart,
+          length: EhosWeb.Plugs.BodyReader.default_bytes(),
+          read_length: EhosWeb.Plugs.BodyReader.default_bytes()},
          {:json, length: EhosWeb.Plugs.BodyReader.api_bytes()}
        ],
        pass: ["*/*"],

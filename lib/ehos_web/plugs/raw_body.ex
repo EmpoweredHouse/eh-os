@@ -94,7 +94,7 @@ defmodule EhosWeb.Plugs.RawBody do
         |> EhosWeb.APIRefusal.refuse(
           :request_entity_too_large,
           :too_large,
-          "The document is larger than #{length} bytes."
+          too_large(conn, length)
         )
         |> Plug.Conn.halt()
 
@@ -103,5 +103,13 @@ defmodule EhosWeb.Plugs.RawBody do
     end
   catch
     {BodyReader, _refusal, _conn, _detail} = thrown -> BodyReader.refusal(thrown)
+  end
+
+  # Past 64 KiB, a document is read on only when it says its length (BodyReader).
+  defp too_large(conn, length) do
+    if Plug.Conn.get_req_header(conn, "content-length") == [],
+      do:
+        "A document past #{BodyReader.default_bytes()} bytes must say its length in Content-Length.",
+      else: "The document is larger than #{length} bytes."
   end
 end

@@ -120,6 +120,63 @@ defmodule EhosWeb.BodyLimitsTest do
     end
   end
 
+  test "one caller holds one place at a time, so it cannot hold every place", %{token: token} do
+    {:ok, %{"sub" => caller}} = Credentials.verify(token, "ehos")
+    [holder] = hold_places([caller])
+
+    conn = send_json(token, %{"padding" => @past_default})
+
+    assert json_response(conn, 429)["error"] == "too_many_calls"
+    stop(holder)
+  end
+
+  test "a body that says a length past 1 MiB is too large before it takes a place",
+       %{token: token} do
+    holders = hold_every_place()
+    json = Jason.encode!(%{"padding" => @past_default})
+
+    assert_error_sent 413, fn ->
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("content-length", "2000000")
+      |> post(@path, json)
+    end
+
+    Enum.each(holders, &stop/1)
+  end
+
+  test "a document past 64 KiB that does not say its length is refused for that",
+       %{token: token} do
+    conn =
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> post("/api/v1/applications/manifests", Jason.encode!(%{"padding" => @past_default}))
+
+    assert json_response(conn, 413) == %{
+             "error" => "too_large",
+             "message" => "A document past 65536 bytes must say its length in Content-Length."
+           }
+  end
+
+  test "the connection closes after the answer to a body past 64 KiB that no route reads" do
+    # Bandit would otherwise read what is left of it, up to 8 MB, to keep the connection open.
+    for {headers, closes} <- [
+          {[{"content-length", "70000"}], ["close"]},
+          {[{"transfer-encoding", "chunked"}], ["close"]},
+          {[{"content-length", "100"}], []}
+        ] do
+      conn =
+        build_conn()
+        |> prepend_req_headers([{"content-type", "application/octet-stream"} | headers])
+        |> post(@path, "")
+
+      assert json_response(conn, 401)["error"] == "missing"
+      assert get_resp_header(conn, "connection") == closes
+    end
+  end
+
   defp send_json(token, body) do
     build_conn()
     |> put_req_header("authorization", "Bearer #{token}")
@@ -135,14 +192,17 @@ defmodule EhosWeb.BodyLimitsTest do
     |> post(@path, json)
   end
 
-  # Every place for a large API body, held by a process of its own, as a body being read holds it.
-  defp hold_every_place do
+  # Places for a large API body, each held by a process of its own, as a body being read holds it.
+  defp hold_every_place,
+    do: hold_places(for n <- 1..LargeBodies.limit(:api), do: "holder-#{n}")
+
+  defp hold_places(names) do
     test = self()
 
-    for n <- 1..LargeBodies.limit(:api) do
+    for name <- names do
       pid =
         spawn_link(fn ->
-          {:ok, _conn} = LargeBodies.hold(build_conn(), :api, "holder-#{n}")
+          {:ok, _conn} = LargeBodies.hold(build_conn(), :api, name)
           send(test, :held)
           Process.sleep(:infinity)
         end)
@@ -154,7 +214,8 @@ defmodule EhosWeb.BodyLimitsTest do
 
   # Every place is free: the registry drops a process's place once it learns the process ended.
   defp await_free(tries \\ 100) do
-    held = for _n <- 1..LargeBodies.limit(:api), do: LargeBodies.hold(build_conn(), :api, "test")
+    held =
+      for n <- 1..LargeBodies.limit(:api), do: LargeBodies.hold(build_conn(), :api, "test-#{n}")
 
     case Enum.find(held, &match?({:busy, _holders}, &1)) do
       nil ->
