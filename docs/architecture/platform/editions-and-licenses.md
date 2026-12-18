@@ -57,19 +57,20 @@ the platform installs a license from a file, in the console or with `ehosctl`. E
 with no network call. Each node keeps the licenses in memory and computes from its clock the
 license in force. The public keys and the revocations come in a file that each release carries.
 
-While the chart names the license server, an administrator registers the installation from the
-console or with `ehosctl`, by the device authorization grant, and the installation reports as its
-license says ([#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607)). Each node may make a
+The chart names EmpoweredHouse's license server, `get-license.empowered.house`, by default; an
+empty address turns every call to it off. While the chart names it, an administrator registers the
+installation from the console or with `ehosctl`, by the device authorization grant, and the
+installation reports as its license says ([#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607)). Each node may make a
 call when one is due, under a database lock of the licensing's own, so one node makes it. Each call
 goes through the egress proxy, bounded in time and size. The answer's revocations and licenses are
 checked as a file's are, and written with the version raised, so every node learns of them.
 
 Where it falls short of the target:
 
-- **No license server answers yet.** The chart names none by default, so an installation calls no
-  license server, stays unregistered until an administrator installs a license by hand, and learns
-  of a revocation only with a release. The license server and its address by default come in later
-  phases of the [licensing plan](../../plans/licensing.md).
+- **No installation has registered yet.** The license server answers and the chart names it by
+  default. The run that registers a real installation and gives it a Community and an Enterprise
+  license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
+  installation registers, it learns of a revocation only with a release.
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
 - **Nothing yet says that a feature needs Enterprise.** The list of features, the refusal, the off
