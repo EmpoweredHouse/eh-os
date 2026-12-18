@@ -28,7 +28,7 @@ standby keys are kept in 1Password, not offline; "signs offline" below means wit
 signer, on a founder's laptop. A new standby is no longer "made and kept offline", and the
 mitigation of a leaked key no longer rests on the EE key never entering a networked service.
 
-*Amended by [D-251](0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md) (proposed, 18 December 2026, not built yet):* a person
+*Amended by [D-251](0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md) (accepted, 18 December 2026, not built yet):* a person
 registers on a page with no account, under a company name they declare, and proves their email
 with a link; nothing vouches for `org`, and an issuer checks the legal name before an EE license.
 An installation asks for Enterprise with a request it signs, and the answer to each report carries

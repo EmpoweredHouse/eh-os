@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-18
 decision-makers: [Emil]
 consulted: [D-212, D-236, D-247, "RFC 8628", "the license server's staff-first plan and its red team"]
