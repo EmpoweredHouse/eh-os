@@ -87,7 +87,8 @@ defmodule EhosDev.MixProject do
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
   # by the commit of its tag, `ehos_platform-v0.28.0`, whose `Install.delete_external_secret/3`
-  # the Secret delete test runs at the version read (#2658), whose Traefik bounds the connections of one
+  # deletes a database's Secret only at the version read, which the Secret delete test shows
+  # (#2658), whose Traefik bounds the connections of one
   # client address and of all together (D-229, #2470), whose `up` keeps the named SSH entries of
   # `ssh_from.json`, replaces those without a name with `:ssh_from` when given, and refuses a new
   # public address without `move_address: true` (ehos-tools#1413, ehos-tools#1378): eh-os calls

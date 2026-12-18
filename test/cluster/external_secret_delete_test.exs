@@ -9,7 +9,7 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
   # Async: it writes one Secret of its own name in ehos-data, which nothing else reads.
   use Ehos.ClusterCase, async: true
 
-  alias Ehos.ClusterRelease
+  alias Ehos.Dev.Cluster
   alias EhosPlatform.ExternalDatabases
   alias EhosPlatform.Install
   alias EhosPlatform.Shell
@@ -61,13 +61,12 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
     assert {:ok, first} = Install.external_secret(opts, @database)
     changed!()
 
-    assert {output, status} = by_hand(kubeconfig, first)
-    assert status != 0
-    assert output =~ "(Conflict)"
+    assert {[error], 1} = by_hand(kubeconfig, first)
+    assert error =~ "(Conflict)"
     assert present?()
 
     assert {:ok, again} = Install.external_secret(opts, @database)
-    assert {_output, 0} = by_hand(kubeconfig, again)
+    assert by_hand(kubeconfig, again) == {[], 0}
     refute present?()
   end
 
@@ -75,12 +74,16 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
   # `ehos-<installation>` the installer names.
   defp kubeconfig!(home) do
     path = Path.join([home, @installation, "kubeconfig"])
+    # It holds the cluster's admin key, as the tunnel's own does.
     File.mkdir_p!(Path.dirname(path))
+    File.chmod!(Path.dirname(path), 0o700)
 
     File.write!(
       path,
       kubectl!(["config", "view", "--raw", "--minify", "--flatten"])
     )
+
+    File.chmod!(path, 0o600)
 
     {_output, 0} =
       System.cmd(
@@ -90,7 +93,7 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
           path,
           "config",
           "rename-context",
-          ClusterRelease.context(),
+          Cluster.context(cluster()),
           "ehos-" <> @installation
         ],
         stderr_to_stdout: true
@@ -99,7 +102,17 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
     path
   end
 
+  # A run killed before its on_exit leaves the Secret on a cluster that is kept.
   defp created!(home) do
+    kubectl([
+      "-n",
+      ExternalDatabases.namespace(),
+      "delete",
+      "secret",
+      ExternalDatabases.secret_name(@database),
+      "--ignore-not-found"
+    ])
+
     file = Path.join(home, "secret.json")
 
     File.write!(
@@ -138,7 +151,9 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
     end
   end
 
-  # The form `ehosctl` prints when the Lease is lost after Helm: the DeleteOptions on stdin.
+  # The form `ehosctl` prints when the Lease is lost after Helm, ehos-tools'
+  # `Ehosctl.KubectlDelete.command/3`, copied since eh-os does not depend on ehosctl: the
+  # DeleteOptions on stdin. A delete prints the Secret with its data, which is never said.
   defp by_hand(kubeconfig, held) do
     options =
       JSON.encode!(%{
@@ -154,14 +169,18 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
       "/api/v1/namespaces/#{ExternalDatabases.namespace()}/secrets/" <>
         ExternalDatabases.secret_name(@database)
 
-    System.cmd(
-      "sh",
-      [
-        "-c",
-        "printf '%s' #{Shell.word(options)} | kubectl --kubeconfig #{Shell.word(kubeconfig)} " <>
-          "--context #{Shell.word("ehos-" <> @installation)} delete --raw #{Shell.word(path)} -f -"
-      ],
-      stderr_to_stdout: true
-    )
+    {output, status} =
+      System.cmd(
+        "sh",
+        [
+          "-c",
+          "printf '%s' #{Shell.word(options)} | kubectl --kubeconfig #{Shell.word(kubeconfig)} " <>
+            "--context #{Shell.word("ehos-" <> @installation)} delete --raw #{Shell.word(path)} " <>
+            "-f -"
+        ],
+        stderr_to_stdout: true
+      )
+
+    {output |> String.split("\n") |> Enum.filter(&(&1 =~ "Error from server")), status}
   end
 end
