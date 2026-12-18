@@ -127,7 +127,9 @@ This amends D-228's consequences. Its decision outcome holds as written.
   (`HasState`, `readStoredState`). `test/cluster/nats_recovery_test.exs` restarts the server after
   a remake for a grant 40 minutes ahead, and the consumer keeps what was published after the
   remake. The file is written without fsync: a node that loses power before it reaches the disk
-  loses it, and NATS then chooses the start again from the time ahead.
+  loses it, and NATS then chooses the start again from the time ahead. The consumer's
+  configuration is written the same way, so on a single server the consumer itself can be lost,
+  and a grant ahead makes it again only once the operator's clock is within 1 minute of it.
 - Neutral: the start is decided on the NATS server's clock, and "ahead" on the operator's. If only
   the operator's clock is behind, the grant's time is in NATS's past, and the consumer starts at
   the real grant and loses nothing. If the NATS server's clock is ahead of the governance plane's,
