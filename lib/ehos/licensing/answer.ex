@@ -3,7 +3,9 @@ defmodule Ehos.Licensing.Answer do
   Keeps what the license server sends (D-212, `docs/licensing-protocol.md`): the license a
   registration brings, and the answer to a report, in the protocol's order: the statements that
   revoke a key first, then the revoked licenses, then the licenses. Each is checked as a license
-  installed from a file is, and each write raises the version, so every node learns of it.
+  installed from a file is, and each write raises the version, so every node learns of it. The
+  answer's state of the Enterprise request is kept beside them (D-251); it turns nothing on or
+  off, so it raises no version, and a state out of bounds leaves the one kept as it is.
 
   A statement or a license that does not pass its check is left out, and the rest is kept: a
   revocation can only turn a feature off, and a license the installation refuses changes nothing.
@@ -34,6 +36,7 @@ defmodule Ehos.Licensing.Answer do
         {kids, refused_statements} = revoked_kids(answer.revoked_keys)
         jtis = revoked_jtis(answer.revoked_licenses)
         summary = licenses(answer.licenses, nil, now)
+        :ok = enterprise_state(answer.enterprise_request)
 
         {:ok,
          %{
@@ -78,6 +81,12 @@ defmodule Ehos.Licensing.Answer do
     :ok = written(kept, Enum.uniq(dropped), kept_by)
     %{kept: kept, revoked_kids: [], revoked_jtis: [], refused: refused}
   end
+
+  defp enterprise_state(:out_of_bounds) do
+    Logger.warning("The license server sent the state of an Enterprise request out of bounds")
+  end
+
+  defp enterprise_state(state), do: Store.enterprise_state_changed(state)
 
   defp written([], [], _kept_by), do: :ok
   defp written([], dropped, _kept_by), do: Store.drop(dropped)

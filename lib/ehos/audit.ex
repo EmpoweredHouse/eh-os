@@ -194,6 +194,8 @@ defmodule Ehos.Audit do
       "Register the installation with the license server, which gives a code to enter (D-212)",
     "license.refresh" => "Send the installation's report to the license server now (D-212)",
     "license.report" => "Send the license server the full report, or only its minimum (D-212)",
+    "license.request_enterprise" =>
+      "Ask the license server for Enterprise, with a request the installation signs (D-251)",
     "assistant_client.add" => "List the URL of an AI assistant's client (D-214)",
     "assistant_client.remove" =>
       "Remove the URL of an AI assistant's client, and end its sign-ins (D-214)",

@@ -144,6 +144,9 @@ the version of EHOS. It also carries the time when the installation sent it. The
 report exactly as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to
 work.
 
+When an administrator asks for an Enterprise license, the installation sends the legal name of the
+company and its country. It also sends the email of a contact, if the administrator gives one.
+
 A license can also allow no report. EmpoweredHouse gives such a license to a company that allows
 no connection to EmpoweredHouse. The founders sign such a license offline, as they sign an
 Enterprise license. An installation with that license sends nothing.
@@ -155,11 +158,17 @@ An administrator uses the console or `ehosctl`:
 | Task | Command |
 | --- | --- |
 | Register the installation and get a Community license | `ehosctl license register` |
+| Ask EmpoweredHouse for an Enterprise license | `ehosctl license request-enterprise`, or **Ask for Enterprise** on the License page |
 | Ask EmpoweredHouse for new licenses now, for example after your company bought Enterprise | `ehosctl license refresh` |
 | Install a license from a file | `ehosctl license install <file>` |
 | Show the license in force and the last report | `ehosctl license show` |
 
 A registered installation also receives a new license in the answer to its next report.
+
+After an administrator asks for Enterprise, the License page and `ehosctl license show` show the
+state of the request. EmpoweredHouse promises a decision within 2 days. After the company and
+EmpoweredHouse agree the terms, EmpoweredHouse promises the Enterprise license within 1 day. The
+license comes in the answer to a report.
 
 By default, the chart of EHOS gives the installation the address of the license server of
 EmpoweredHouse, `https://get-license.empowered.house`. If your company allows no connection to

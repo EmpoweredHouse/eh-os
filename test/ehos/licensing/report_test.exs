@@ -86,6 +86,55 @@ defmodule Ehos.Licensing.ReportTest do
     assert length(jtis()) == 2
   end
 
+  # D-251: the License page and `ehosctl license show` show the state each answer carries.
+  test "each answer keeps the state of the Enterprise request it carries, and null clears it" do
+    for {name, state, license_by, license} <- [
+          {"20-report-enterprise-waiting", :waiting, nil, nil},
+          {"21-report-enterprise-accepted", :accepted, nil, nil},
+          {"22-report-enterprise-licensed", :licensed, 1_798_970_400,
+           "d4b8f2c6-3e1a-4c7d-b9e5-0a2f1c3d4e33"}
+        ] do
+      _now = report(name)
+
+      assert %{
+               request_id: "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01",
+               state: ^state,
+               asked_at: 1_797_933_600,
+               decide_by: 1_798_106_400,
+               license_by: ^license_by,
+               license: ^license,
+               reason: nil
+             } = Store.enterprise_request(),
+             name
+    end
+
+    _now = report("23-report-enterprise-closed")
+
+    assert %{state: :closed, license_by: nil, license: nil, reason: reason} =
+             Store.enterprise_request()
+
+    assert reason =~ "We could not confirm the legal name."
+
+    _now = report("07-report-nothing-new")
+    assert %{request_id: nil, state: nil, reason: nil} = Store.enterprise_request()
+  end
+
+  test "an answer whose Enterprise request is out of bounds keeps the state held and the licenses" do
+    _now = report("20-report-enterprise-waiting")
+    example = FakeServer.example("22-report-enterprise-licensed")
+    body = put_in(example["response"]["body"]["enterprise_request"]["state"], "paid")
+
+    answer = fn conn ->
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.send_resp(200, Jason.encode!(body["response"]["body"]))
+    end
+
+    assert Report.run(@server, example["time"], force: true, plug: answer) == {:sent, :ok}
+    assert %{state: :waiting} = Store.enterprise_request()
+    assert {:ok, %{edition: :ee}} = Report.reporting(example["time"])
+  end
+
   test "an answer that revokes the EE license drops it and keeps its jti until its end" do
     _now = report("09-report-new-license")
     now = report("10-report-revoked-license")
