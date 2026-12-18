@@ -1748,6 +1748,84 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert %{"readTo" => 0, "unknownSince" => "2026-11-28T12:00:00Z", "lost" => []} = status
     end
 
+    # #2659: passes stopped at an advisory since 11:55, and NATS dropped it and the one after it
+    # before this pass: the read position jumps past them, and the wait at the advisory read next,
+    # of the same unlisted consumer, begins now, so the message is not counted as lost at once.
+    test "waits anew at what an unlisted consumer did not take after advisories it did not see",
+         c do
+      account = stub_ahead(c, refuse: "$JS.API.CONSUMER.LIST.billing", advisory: 3)
+      environment = unknown_since(environment(["billing"]), "2026-11-28T11:55:00Z")
+
+      assert {:ok, %{parking: %{parked: [], status: status}}} =
+               Streams.ensure(
+                 @conn,
+                 environment,
+                 granted_deployments(%{@ledger => "2026-11-28T12:05:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert %{
+               "readTo" => 2,
+               "unseen" => 2,
+               "unknownSince" => "2026-11-28T12:00:00Z",
+               "lost" => []
+             } = status
+
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
+    # #2659: passes stopped at an advisory since 11:55 of a stream of advisories made on
+    # 1 November; the one this pass reads is not that stream, so it reads from its first advisory,
+    # and the wait there begins now.
+    test "waits anew at what an unlisted consumer did not take in a stream of advisories made again",
+         c do
+      stub_ahead(c, refuse: "$JS.API.CONSUMER.LIST.billing")
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{
+          "readTo" => 0,
+          "advisoriesSince" => "2026-11-01T00:00:00Z",
+          "unknownSince" => "2026-11-28T11:55:00Z"
+        })
+
+      assert {:ok, %{parking: %{parked: [], status: status}}} =
+               Streams.ensure(
+                 @conn,
+                 environment,
+                 granted_deployments(%{@ledger => "2026-11-28T12:05:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert %{"readTo" => 0, "unknownSince" => "2026-11-28T12:00:00Z", "lost" => []} = status
+    end
+
+    # #2659: passes stopped at advisory 5 since 11:55, and the stream of advisories now ends at 1,
+    # as one made again under the same creation time: the pass reads from 1, and the wait there
+    # begins now.
+    test "waits anew at what an unlisted consumer did not take when the advisories end before the position read",
+         c do
+      stub_ahead(c, refuse: "$JS.API.CONSUMER.LIST.billing")
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{
+          "readTo" => 5,
+          "unknownSince" => "2026-11-28T11:55:00Z"
+        })
+
+      assert {:ok, %{parking: %{parked: [], status: status}}} =
+               Streams.ensure(
+                 @conn,
+                 environment,
+                 granted_deployments(%{@ledger => "2026-11-28T12:05:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert %{"readTo" => 0, "unknownSince" => "2026-11-28T12:00:00Z", "lost" => []} = status
+    end
+
     # #2531: a pass that lists the consumer reads that NATS made it at 10:59, before message 5 and
     # the advisory: it parks the message.
     test "parks what a consumer of a grant ahead of its clock did not take once it lists the consumer",
@@ -4046,7 +4124,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   end
 
   # #2531: the consumer an earlier pass made again at 10:59 for its grant of 12:05, ahead of the
-  # clock, which did not take message 5, of 11:00, by 11:40.
+  # clock, which did not take message 5, of 11:00, by 11:40, as the advisory at sequence
+  # `opts[:advisory]` of EHOS_PARKING, 1 unless given, says.
   defp stub_ahead(c, opts) do
     [parking, parked] = Parking.configs(1_073_741_824)
 
@@ -4062,7 +4141,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           "billing" =>
             [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}] ++ (opts[:billing] || []),
           "EHOS_PARKING" =>
-            [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")] ++ (opts[:parking] || [])
+            [advisory(opts[:advisory] || 1, c.ledger, 5, "2026-11-28T11:40:00Z")] ++
+              (opts[:parking] || [])
         },
         consumer_info: %{{"billing", c.ledger} => %{"created" => "2026-11-28T10:59:00Z"}},
         refuse: opts[:refuse]
