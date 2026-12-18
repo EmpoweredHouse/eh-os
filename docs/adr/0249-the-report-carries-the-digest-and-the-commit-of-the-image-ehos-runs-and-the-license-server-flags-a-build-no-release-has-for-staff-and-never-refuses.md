@@ -116,8 +116,9 @@ mismatch for staff"**, because the two fail in different ways and each covers th
   `image.digest` it runs the pod with, in the settings the server and its migrations share. It is a
   variable of its own, not the operator's `EHOS_IMAGE`: that one is a whole reference, and CI's
   Image job gives the operator `ehos:ci`. `Ehos.Version.Settings` holds it beside `commit`, from
-  `Ehos.Version.from_env!/1`, which reads it in every role, gives `nil` when it is unset, and raises
-  on a value that is not `sha256:` and 64 hex digits, so no process starts with one.
+  `Ehos.Version.from_env!/1`, which reads it in every role, gives `nil` when it is unset or empty,
+  and raises on a value that is not `sha256:` and 64 lowercase hex digits, so no process starts
+  with one.
 - A process started without the chart (`mix phx.server`, a test) has no digest, and sends `image`
   as `null`. Both claims are always in the body, so the body stays as the License page shows it.
 - The License page and `ehosctl license show` keep showing the body sent byte for byte, so an
@@ -145,21 +146,27 @@ mismatch for staff"**, because the two fail in different ways and each covers th
   raises D-212's flag "a version that was never released", whatever the claims, which the server
   builds with this record from the same list of releases.
 - The comparison runs after the answer is sent, apart from the report's request, so a slow or
-  failing comparison never delays or changes the answer. It writes its flags only while the
-  installation's last report is still the one it compared, matched by its `jti`, so a slow
-  comparison never marks a later report.
-- When a version is newer than the newest release the server read, it reads the list of releases
-  again, one read at a time and at most once an hour whatever the reports say: the hour is taken
-  before the read starts. Until it has read the list after such a report, it raises no flag for that
-  version, and compares the installation's last report again after the next read.
+  failing comparison never delays or changes the answer. It writes its flags in one conditional
+  update, only while the installation's last report is still the one it compared, matched by the
+  SHA-256 of its body, which the server already keeps; so a slow comparison never marks a later
+  report.
+- When a report names a version of the form `X.Y.Z` that the list of releases it read does not
+  hold, the server reads the list again, one read at a time and at most once an hour whatever the
+  reports say: the hour is taken before the read starts. Until it has read the list after such a
+  report, it raises no flag for that version, and compares the installation's last report again
+  after the next read. A version not of the form `X.Y.Z` is never released, and needs no read.
+- Each read of GitHub has a bound on its time and its size, follows a redirect only to GitHub's own
+  host for release files, and holds the `image` and `commit` of a `release.json` to the same shape
+  as a report's; a file out of shape is not used.
 - A flag is for staff of EmpoweredHouse only. The server never refuses the report for it, never
   changes the answer (the licenses and revocations it brings), never revokes a license for it, and
   never tells the installation. EmpoweredHouse answers a flag with a conversation, as D-212 says,
   and starts from the view that a changed copy is lawful unless it touched the license check.
 - Staff can mark an installation's digest as known, such as for EmpoweredHouse's own installations
   that run builds of `main`; the flag stays closed until that installation reports another digest.
-- It keeps each installation's latest digest and commit with its last report, and each flag with
-  when it was first and last seen, and nothing of earlier reports. This amends
+- It keeps each installation's latest digest and commit with its last report, and nothing else of
+  earlier reports. Each flag, with when it was first and last seen, and each digest staff marked as
+  known are kept apart from the last report, so a new report does not erase them. This amends
   [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md),
   "What the server keeps of a report", and the server's notice under the GDPR names both fields.
 - `ehos_license` accepts both claims before any release of EHOS sends them; it already ignores a
@@ -209,7 +216,8 @@ mismatch for staff"**, because the two fail in different ways and each covers th
   license and the agreement.
 - Bad, because the server trusts `release.json` as GitHub serves it, without the attestation.
   Accepted: the release cannot change once published, the read is over a verified connection to
-  GitHub, and a forged file could only hide a flag, never refuse a report.
+  GitHub, and a forged or misread file could only hide or raise a flag for staff, never refuse a
+  report or change an answer.
 - Bad, because anyone who changes the code can send a released digest and commit, and anyone who
   builds can name a released commit with one build argument. Accepted, as above: the code makes
   deliberate circumvention visible to an honest build, not impossible.
@@ -229,7 +237,7 @@ Tests to write with the code (phase 7 of
   and `commit` from `Ehos.Version.SettingsMock`, and `null` when it gives none; the minimal report
   has exactly `iss`, `aud`, `iat`, `jti`, `license`, `version`, `image` and `commit`.
 - eh-os, `Ehos.Version.from_env!/1`'s doctests: `EHOS_IMAGE_DIGEST` gives the digest, its absence
-  gives `nil`, and a value that is not `sha256:` and 64 hex digits raises.
+  gives `nil`, and a value that is not `sha256:` and 64 lowercase hex digits raises.
 - eh-os, every report example of the protocol (07 to 17) carries both claims, signed again; the
   minimal set in `test/ehos/licensing/protocol_examples_test.exs` gains them; example 13 stays
   equal to 07.

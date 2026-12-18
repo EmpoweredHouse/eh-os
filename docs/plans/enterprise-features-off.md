@@ -62,7 +62,7 @@ that alone it gets, as D-247 decides: the off state in the console, the refusal
 `docs/licensing.md`. Each part runs and is tested before any real feature exists, with an example
 feature. A build that trusts the test keys does not build. A record decides whether an
 installation's report carries the digest of the image it runs, and, if it does,
-`get-license.empowered.house` flags a digest and a commit that no release of that version has. The MCP listener's test no longer
+`get-license.empowered.house` flags a build that no release of that version has. The MCP listener's test no longer
 fails at random.
 
 ## Judge
@@ -320,8 +320,9 @@ CI is green on the same commit of the examples. Stop after: yes.
   `ehos-dev:architecture` skill: the report's minimum and the server's flags.
 - `ehos_license` (modified): a reader of eh-os's releases with a read-only token, a secret of its
   production environment; the digest and the commit kept with the report, in shape or as `null`;
-  the flags for staff after the answer, "a version that was never released" among them; the
-  digests marked as known; and its notice under the GDPR. It ships before the eh-os release that
+  the flags for staff after the answer, "a version that was never released" among them, and the
+  digests marked as known, both kept apart from the last report's row; bounded reads of GitHub; and
+  its notice under the GDPR. It ships before the eh-os release that
   sends the fields.
 - [ ] `mix test test/ehos/licensing`
 - [ ] `ehos_license`'s CI
@@ -346,7 +347,7 @@ Done when: each item of "Expected" holds, recorded on this phase's issue. Stop a
 - `docs/refusals.md`: `enterprise_required` (phase 2).
 - `docs/ehosctl.md` and `docs/installation-api.md`: `features` and the headers (phases 2 and 4).
 - `docs/licensing-protocol.md`: `features.json` (phase 1) and the digest and the commit, if any (phase 7).
-- `docs/architecture/`: the threat model (phases 1 and 7), and editions and licenses (phase 7 for
-  the report and its flags, phase 8 for the rest).
+- `docs/architecture/`: the threat model (phases 1 and 7), the governance plane's trust boundary
+  (phase 7), and editions and licenses (phase 7 for the report and its flags, phase 8 for the rest).
 - When the plan ships, what outlives it is in those pages and in D-247, and the status line here
   says `shipped`.
