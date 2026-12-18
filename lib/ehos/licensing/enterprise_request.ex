@@ -77,7 +77,7 @@ defmodule Ehos.Licensing.EnterpriseRequest do
   defp legal_name(_name), do: {:error, :invalid_legal_name}
 
   defp country(country) when is_binary(country) do
-    country = String.upcase(country)
+    country = String.upcase(country, :ascii)
     if Regex.match?(@country, country), do: {:ok, country}, else: {:error, :invalid_country}
   end
 

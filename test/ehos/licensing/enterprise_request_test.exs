@@ -54,6 +54,9 @@ defmodule Ehos.Licensing.EnterpriseRequestTest do
           {%{"legal_name" => 42}, :invalid_legal_name},
           {%{"country" => "POL"}, :invalid_country},
           {%{"country" => "P1"}, :invalid_country},
+          # Letters that only Unicode's case mapping makes two capitals.
+          {%{"country" => "ß"}, :invalid_country},
+          {%{"country" => "ﬀ"}, :invalid_country},
           {%{"country" => nil}, :invalid_country},
           {%{"contact" => "it"}, :invalid_contact},
           {%{"contact" => "it@@example.com"}, :invalid_contact},
