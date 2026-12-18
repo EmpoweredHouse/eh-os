@@ -183,6 +183,17 @@ defmodule Ehos.Licensing.ClientTest do
     end
   end
 
+  test "a refusal whose code is out of bounds is malformed, on every call" do
+    for code <- ["", "x\u0000", "Invalid", "invalid request", String.duplicate("e", 65), 7] do
+      refused = fn conn -> Plug.Conn.send_resp(conn, 400, Jason.encode!(%{error: code})) end
+
+      assert ClientImpl.enterprise_request(@server, "request", plug: refused) ==
+               {:error, :malformed}
+
+      assert ClientImpl.report(@server, "report", plug: refused) == {:error, :malformed}
+    end
+  end
+
   test "an Enterprise request answered with no state, or one out of bounds, brings nothing" do
     for body <- [%{}, %{"enterprise_request" => nil}, %{"enterprise_request" => %{"id" => "x"}}] do
       json = fn conn -> Plug.Conn.send_resp(conn, 200, Jason.encode!(body)) end

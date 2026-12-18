@@ -199,9 +199,16 @@ defmodule Ehos.Licensing.ClientImpl do
   defp decoded(status, body) do
     case {status, Jason.decode(body)} do
       {200, {:ok, %{} = body}} -> {:ok, body}
-      {400, {:ok, %{"error" => code} = body}} when is_binary(code) -> {:refused, code, body}
+      {400, {:ok, %{"error" => code} = body}} -> refusal(code, body)
       _other -> {:error, :malformed}
     end
+  end
+
+  # The code is kept and shown, so it is bounded as the protocol's codes are.
+  defp refusal(code, body) do
+    if is_binary(code) and code =~ ~r/\A[a-z0-9_]{1,64}\z/,
+      do: {:refused, code, body},
+      else: {:error, :malformed}
   end
 
   defp device_code(%{"verification_uri" => uri, "expires_in" => expires_in} = body) do
