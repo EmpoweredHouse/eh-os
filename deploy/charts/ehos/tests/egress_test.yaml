@@ -198,6 +198,7 @@ tests:
     set:
       governance.egress.proxy.allowedHosts: [token.actions.githubusercontent.com, example.com]
       governance.assistants.clientHosts: []
+      governance.license.serverUrl: ""
     documentSelector:
       path: kind
       value: ConfigMap
@@ -216,6 +217,7 @@ tests:
   - it: peeks at each tunnel's client hello and splices it only for the host it was opened to, by the client's name
     set:
       governance.assistants.clientHosts: []
+      governance.license.serverUrl: ""
     documentSelector:
       path: kind
       value: ConfigMap
@@ -262,6 +264,7 @@ tests:
     set:
       governance.egress.proxy.allowedHosts: [token.actions.githubusercontent.com, claude.ai]
       governance.assistants.clientHosts: [claude.ai, assistant.example]
+      governance.license.serverUrl: ""
     documentSelector:
       path: kind
       value: ConfigMap
@@ -298,15 +301,20 @@ tests:
           pattern: "(?m)^acl name_5 ssl::server_name --client-requested api\\.github\\.com$"
       - matchRegex:
           path: data["squid.conf"]
-          pattern: "(?s)http_access allow CONNECT host_3 port_3\nhttp_access allow CONNECT host_4 port_4\nhttp_access allow CONNECT host_5 port_5\nhttp_access deny all"
+          pattern: "(?s)http_access allow CONNECT host_3 port_3\nhttp_access allow CONNECT host_4 port_4\nhttp_access allow CONNECT host_5 port_5\nhttp_access allow CONNECT host_6 port_6\nhttp_access deny all"
       - matchRegex:
           path: data["squid.conf"]
-          pattern: "(?s)ssl_bump splice host_4 port_4 name_4\nssl_bump splice host_5 port_5 name_5\nssl_bump terminate all"
+          pattern: "(?s)ssl_bump splice host_4 port_4 name_4\nssl_bump splice host_5 port_5 name_5\nssl_bump splice host_6 port_6 name_6\nssl_bump terminate all"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_6 dstdomain -n get-license\\.empowered\\.house\nacl port_6 port 443\n"
       - notMatchRegex:
           path: data["squid.conf"]
-          pattern: "host_6"
+          pattern: "host_7"
 
   - it: admits neither github.com nor api.github.com without a GitHub App
+    set:
+      governance.license.serverUrl: ""
     documentSelector:
       path: kind
       value: ConfigMap
@@ -335,6 +343,7 @@ tests:
       governance.github.app.clientId: Iv23liExampleClientId
       governance.egress.proxy.allowedHosts: [token.actions.githubusercontent.com, api.github.com]
       governance.assistants.clientHosts: []
+      governance.license.serverUrl: ""
     documentSelector:
       path: kind
       value: ConfigMap
@@ -349,9 +358,27 @@ tests:
           path: data["squid.conf"]
           pattern: "host_4"
 
-  # D-212 (#2589): the license server's address is empty by default, which turns the call off, and
-  # the proxy admits its host only while it is set; the chart refuses an address that is not https.
+  # D-212 (#2589, #2665): the license server's address is EmpoweredHouse's by default; an empty one
+  # turns the call off. The proxy admits its host only while it is set, and the chart refuses an
+  # address that is not https.
+  - it: admits EmpoweredHouse's license server by default, after the other hosts
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_4 dstdomain -n get-license\\.empowered\\.house\nacl port_4 port 443\n"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl name_4 ssl::server_name --client-requested get-license\\.empowered\\.house$"
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "host_5"
+
   - it: admits no license server's host while its address is empty
+    set:
+      governance.license.serverUrl: ""
     documentSelector:
       path: kind
       value: ConfigMap
@@ -373,23 +400,6 @@ tests:
       - notMatchRegex:
           path: data["squid.conf"]
           pattern: "host_4"
-
-  - it: admits the license server's host after the other hosts while its address is set
-    set:
-      governance.license.serverUrl: https://get-license.empowered.house
-    documentSelector:
-      path: kind
-      value: ConfigMap
-    asserts:
-      - matchRegex:
-          path: data["squid.conf"]
-          pattern: "(?m)^acl host_4 dstdomain -n get-license\\.empowered\\.house\nacl port_4 port 443\n"
-      - matchRegex:
-          path: data["squid.conf"]
-          pattern: "(?m)^acl name_4 ssl::server_name --client-requested get-license\\.empowered\\.house$"
-      - notMatchRegex:
-          path: data["squid.conf"]
-          pattern: "host_5"
 
   - it: admits the license server's host with its path and port 443, one time
     set:

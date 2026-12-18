@@ -375,8 +375,12 @@ defmodule Ehos.Dev.ClusterTest do
       # The NATS tests' second VM in the operator's container needs room beside the operator.
       assert values["operator"] == %{"resources" => %{"limits" => %{"memory" => "512Mi"}}}
 
-      # D-214: the MCP Inspector's built-in client, which the chart leaves off, is on.
-      assert values["governance"] == %{"assistants" => %{"mcpInspector" => true}}
+      # D-214: the MCP Inspector's built-in client, which the chart leaves off, is on. #2665: no
+      # license server, so a local cluster is never registered with EmpoweredHouse's.
+      assert values["governance"] == %{
+               "assistants" => %{"mcpInspector" => true},
+               "license" => %{"serverUrl" => ""}
+             }
 
       # D-206: the cluster tests run the NATS server, which the chart leaves off, on a small volume.
       assert values["events"] == %{

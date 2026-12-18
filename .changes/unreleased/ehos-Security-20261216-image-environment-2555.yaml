@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: "EHOS's image, its pods and its Jobs set only the environment variables on one list in the chart, `image-environment.json`. A variable that is not on the list fails the checks of the image, the chart and the operator before a release. Before, the checks refused only the variables known to load code. The pods of EHOS's image no longer get a variable for each Service in their namespace. EHOS does not read those variables. A variable that a person adds to a workload by hand, outside the chart, is not checked."
-time: 2026-12-16T17:30:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2555

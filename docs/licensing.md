@@ -120,7 +120,7 @@ An administrator sees the license in force on the **License** page of the consol
 
 ## Does EHOS send data to EmpoweredHouse?
 
-An installation that is not registered sends nothing.
+An installation that is not registered and holds no license sends nothing.
 
 A registered installation sends a report to EmpoweredHouse. The report goes at the interval that the
 license of the installation sets, 7 days by default. The report contains these items:
@@ -160,6 +160,17 @@ An administrator uses the console or `ehosctl`:
 | Show the license in force and the last report | `ehosctl license show` |
 
 A registered installation also receives a new license in the answer to its next report.
+
+By default, the chart of EHOS gives the installation the address of the license server of
+EmpoweredHouse, `https://get-license.empowered.house`. If your company allows no connection to
+EmpoweredHouse, set the chart value `governance.license.serverUrl` to an empty value. Then the
+installation makes no call to the license server, and an administrator installs each license from
+a file.
+
+If an installation holds a license from a file, and the chart gives it the address, the
+installation sends its report as that license says. To keep the address out of an installation that
+you upgrade with `ehosctl upgrade`, read
+[Keep an installation off the license server](INSTALLING.md#keep-an-installation-off-the-license-server).
 
 ## What does the contributor license agreement (CLA) grant?
 
