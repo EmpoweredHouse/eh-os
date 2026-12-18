@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/licensing.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)
 
 <!-- /generated -->
 
@@ -41,6 +41,13 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   The founders keep that key and both standby keys in 1Password, the Enterprise key in one vault
   and the standbys in another, and sign on a founder's laptop
   ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)).
+- **A feature that is off.** One list of Enterprise features, which the release and the license
+  server share, names each one. A feature asks the license only through `Ehos.Licensing`, and the
+  governance plane answers from each node's memory. A feature that is off stays on its page with
+  its reason. EHOS's API and `ehosctl` refuse an action that widens access, with one reason. Before
+  a feature that is on stops allowing new access, a banner in the console and mail to the
+  administrators of the platform warn of it ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The edge of the license check is exact: one
+  module, one input (a signed license), and a list of every place that asks.
 
 ## What runs today
 
@@ -65,6 +72,10 @@ Where it falls short of the target:
   phases of the [licensing plan](../../plans/licensing.md).
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
+- **Nothing yet says that a feature needs Enterprise.** The list of features, the refusal, the off
+  state in the console and the warnings before an Enterprise license ends are decided
+  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). They are not built, and neither are the one way a feature asks and the
+  generated list of places. They come with the first Enterprise feature or a step of their own.
 
 ## What it will not protect against
 

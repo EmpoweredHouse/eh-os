@@ -16,6 +16,13 @@ it: the key that signs a license, the keys a release carries, how a standby key 
 which key signs the revocation of a `kid`, the check, when a bought EE license arrives, what the
 server keeps of a report, and how the risk of a leaked key is reduced.
 
+*Amended by [D-247](0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md) (accepted, 17 December 2026, not built yet):* a lapse is a feature's,
+not only the installation's. A feature lapses at the `exp` of the last EE license that named it,
+or when the installation learns that license was revoked, also while another EE license is in
+force. A gap before a license bought ahead is not a lapse. From 30 days before a feature turns
+off, a banner in the console and mail to the administrators of the platform warn of it, and the
+banner says the lapse for 30 days after it.
+
 *Amended by [D-248](0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md) (accepted, 17 December 2026):* the key that signs EE licenses and the
 standby keys are kept in 1Password, not offline; "signs offline" below means with the offline
 signer, on a founder's laptop. A new standby is no longer "made and kept offline", and the
