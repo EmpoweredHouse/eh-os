@@ -31,19 +31,19 @@ their issues.
 
 | Phase | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The MCP listener's test waits for each close | ◐ | [#2669](https://github.com/EmpoweredHouse/eh-os/issues/2669) |
+| 0 · The MCP listener's test waits for each close | ☑ | [#2669](https://github.com/EmpoweredHouse/eh-os/issues/2669), [#2671](https://github.com/EmpoweredHouse/eh-os/pull/2671) |
 | 1 · The list of features and the one way to check one | ☐ | |
 | 2 · The state of a feature, `require/1` and the refusal | ☐ | |
 | 3 · The off state in the console | ☐ | |
 | 4 · The warnings before an EE license ends | ☐ | |
 | 5 · `ehos_license` reads the list of features | ☐ | |
-| 6 · The record on the image's digest in the report | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
+| 6 · The record on the image's digest in the report | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2672](https://github.com/EmpoweredHouse/eh-os/pull/2672) (D-249, proposed) |
 | 7 · The digest in the report, if phase 6's record says so | ☐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
 | 8 · The judge, and the architecture | ☐ | |
 
-**Current:** phases 0 and 6 have started (18 December 2026).
+**Current:** phase 0 is done; phase 6 has started (18 December 2026).
 
-**Next:** phase 0, then phase 1. Phase 6 can start at any time.
+**Next:** phase 1. Phase 6 runs beside it.
 
 Phase 0 blocks nothing and runs at any time. Phase 2 needs phase 1. Phases 3 and 4 need phase 2,
 touch different files and run beside each other; phase 4 owns the License page's sentence for a

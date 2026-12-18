@@ -238,7 +238,7 @@ Tests to write with the code (phase 7 of
   has exactly `iss`, `aud`, `iat`, `jti`, `license`, `version`, `image` and `commit`.
 - eh-os, `Ehos.Version.from_env!/1`'s doctests: `EHOS_IMAGE_DIGEST` gives the digest, its absence
   gives `nil`, and a value that is not `sha256:` and 64 lowercase hex digits raises.
-- eh-os, every report example of the protocol (07 to 17) carries both claims, signed again; the
+- eh-os, every report example of the protocol (07 to 17, and 20 to 23) carries both claims, signed again; the
   minimal set in `test/ehos/licensing/protocol_examples_test.exs` gains them; example 13 stays
   equal to 07.
 - eh-os, the chart's tests: the governance plane's server and its migrations get `EHOS_IMAGE_DIGEST`
