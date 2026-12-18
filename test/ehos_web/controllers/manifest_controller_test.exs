@@ -26,6 +26,8 @@ defmodule EhosWeb.ManifestControllerTest do
     conn
     |> put_req_header("authorization", "Bearer #{token}")
     |> put_req_header("content-type", "application/json")
+    # D-250: a body past 64 KiB says its length, as a client's does.
+    |> put_req_header("content-length", Integer.to_string(byte_size(document)))
     |> post(@path, document)
   end
 

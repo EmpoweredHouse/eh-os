@@ -15,10 +15,12 @@ defmodule EhosWeb.Plugs.MailBodyTest do
 
     assert conn.body_params == %{"subject" => "Hello"}
 
-    assert fn -> LargeBodies.hold(conn(:post, "/"), "another") end |> Task.async() |> Task.await() ==
+    assert fn -> LargeBodies.hold(conn(:post, "/"), :mail, "another") end
+           |> Task.async()
+           |> Task.await() ==
              {:busy, ["a-workload"]}
 
-    LargeBodies.release()
+    LargeBodies.release(:mail)
   end
 
   test "refuses a body past 8 MB that does not say its length, without the place" do
@@ -27,8 +29,8 @@ defmodule EhosWeb.Plugs.MailBodyTest do
       parse([{:more, @first}], 1_000, nil)
     end
 
-    assert {:ok, _conn} = LargeBodies.hold(conn(:post, "/"), "another")
-    LargeBodies.release()
+    assert {:ok, _conn} = LargeBodies.hold(conn(:post, "/"), :mail, "another")
+    LargeBodies.release(:mail)
   end
 
   test "stops reading a body that comes slowly once the time for the rest is up" do
@@ -36,14 +38,14 @@ defmodule EhosWeb.Plugs.MailBodyTest do
 
     assert_raise Plug.TimeoutError, fn -> parse(chunks, 50) end
     # The place is given back when the request's process ends, after the answer.
-    LargeBodies.release()
+    LargeBodies.release(:mail)
   end
 
   test "refuses a first read that stopped short of 8 MB as too large, without the place" do
     # As an HTTP/2 stream's read answers when it waits past its timeout.
     assert_raise Plug.Parsers.RequestTooLargeError, fn -> parse([{:more, "{"}], 1_000) end
-    assert {:ok, _conn} = LargeBodies.hold(conn(:post, "/"), "another")
-    LargeBodies.release()
+    assert {:ok, _conn} = LargeBodies.hold(conn(:post, "/"), :mail, "another")
+    LargeBodies.release(:mail)
   end
 
   @doc false

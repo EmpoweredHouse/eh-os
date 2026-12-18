@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'The governance plane now reads at most 64 KiB of a request body from a caller without a valid credential, and answers 401 past it on EHOS''s API. A caller with a valid credential can send a JSON body of up to 1 MiB, with its length in `Content-Length`; each server reads two such bodies at a time and answers another 429 with `Retry-After`.'
+time: 2026-12-18T17:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2460

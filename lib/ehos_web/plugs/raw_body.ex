@@ -11,7 +11,9 @@ defmodule EhosWeb.Plugs.RawBody do
       plug EhosWeb.Plugs.RawBody, paths: [["api", "v1", "applications", "manifests"]], length: 1_048_576
 
   A body longer than `length` is answered 413 here, before the parsers would read the rest of it,
-  and the request goes no further.
+  and the request goes no further. It is read through `EhosWeb.Plugs.BodyReader` (D-250): past
+  64 KiB, only from a caller whose credential verifies, in one of the node's places, and answered
+  as that module says otherwise.
 
   On a path of `multipart`, a body of `multipart/form-data` is a deployment's manifest with its
   graph documents, which `EhosWeb.Plugs.DeploymentParts` reads part by part once the
@@ -27,6 +29,7 @@ defmodule EhosWeb.Plugs.RawBody do
 
   @behaviour Plug
 
+  alias EhosWeb.Plugs.BodyReader
   alias Plug.Conn.Utils
 
   @impl true
@@ -78,8 +81,9 @@ defmodule EhosWeb.Plugs.RawBody do
     end)
   end
 
+  # D-250: past 64 KiB, only for a caller whose credential verifies, in one of the node's places.
   defp read(conn, length) do
-    case Plug.Conn.read_body(conn, length: length) do
+    case BodyReader.read_body(conn, length: length) do
       {:ok, body, conn} ->
         conn
         |> Plug.Conn.put_private(:ehos_raw_body, body)
@@ -97,5 +101,7 @@ defmodule EhosWeb.Plugs.RawBody do
       {:error, reason} ->
         raise Plug.BadRequestError, message: "cannot read the body: #{inspect(reason)}"
     end
+  catch
+    {BodyReader, _refusal, _conn, _detail} = thrown -> BodyReader.refusal(thrown)
   end
 end
