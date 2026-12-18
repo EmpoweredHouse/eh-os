@@ -145,8 +145,11 @@ defmodule Ehos.Licensing.EnterpriseTest do
     end
 
     test "says a failed call, keeps the state it held, and leaves the license in force", c do
+      before = DateTime.to_unix(DateTime.utc_now())
       expect(ClientMock, :enterprise_request, fn @server, _request, _opts -> {:ok, state()} end)
       assert {:ok, @waiting} = Licensing.request_enterprise(c.admin, @ask)
+      # The state is known from when the call ended.
+      assert Store.enterprise_request().state_known_at >= before
 
       for {error, result} <- [
             {:timeout, "timeout"},
@@ -165,6 +168,13 @@ defmodule Ehos.Licensing.EnterpriseTest do
                   enterprise_request_sent: %{result: ^result}
                 }} = Licensing.show(c.admin)
       end
+
+      # A failed call moves the time the state is known from: the server may have read a report
+      # before it.
+      :ok = Store.enterprise_state_known(1)
+      expect(ClientMock, :enterprise_request, fn @server, _request, _opts -> {:error, :timeout} end)
+      assert {:error, {:license_server, :timeout}} = Licensing.request_enterprise(c.admin, @ask)
+      assert Store.enterprise_request().state_known_at >= before
     end
 
     test "is refused for a field out of its bounds before anything is signed, and recorded", c do

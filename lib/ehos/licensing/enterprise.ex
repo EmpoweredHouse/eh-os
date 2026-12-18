@@ -2,9 +2,9 @@ defmodule Ehos.Licensing.Enterprise do
   @moduledoc """
   The installation asks the license server for Enterprise (D-251): it signs the request with its
   own key, sends it, and keeps what it asked with, how the call ended, and the state of the
-  request that the answer gives. While a request is open, the server refuses another and says the
-  open one's state, which is kept too. Whatever the call ends in, the licenses the installation
-  holds stay in force.
+  request that the answer gives, unless a report's answer kept a state known from later. While a
+  request is open, the server refuses another and says the open one's state, which is kept too.
+  Whatever the call ends in, the licenses the installation holds stay in force.
   """
 
   alias Ehos.Clock
