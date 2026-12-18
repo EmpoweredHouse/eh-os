@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: 'The Jobs of the operator bind their sign-in to a database to the TLS connection (SCRAM-SHA-256-PLUS). A database outside the installation that cannot bind, such as one whose managing role has an md5 password, fails its check after the upgrade, and its deployments wait. Set the entry''s `channelBinding` to `prefer`, or to `disable` behind a proxy that ends TLS: the check names the value that works, and warns while the value is lower than `require`. `ehosctl resources add-database` takes `--channel-binding`. Each workload with a database gets `DATABASE_CHANNEL_BINDING` and restarts once.'
-time: 2026-12-16T17:48:59.922047+01:00
-custom:
-    Breaking: "Yes"
-    Issue: EmpoweredHouse/eh-os#2625
