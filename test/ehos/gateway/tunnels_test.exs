@@ -239,7 +239,7 @@ defmodule Ehos.Gateway.TunnelsTest do
 
     for tunnel <- tunnels, do: send(tunnel, :ask)
     for tunnel <- ["t-1", "t-2", "t-3"], do: assert_receive({:asked, ^tunnel})
-    assert map_size(:sys.get_state(checker).asking) == 3
+    assert await_asking(checker, 3, 100) == 3
     send(checker, :early_check)
 
     assert_receive {:answer, "t-1", {:session_ended, "ended"}}
@@ -286,7 +286,7 @@ defmodule Ehos.Gateway.TunnelsTest do
     # in a cast of its own, which may reach the checker after the test's next message.
     send(tunnel, :ask)
     assert_receive {:asked, "t-1"}
-    assert map_size(:sys.get_state(checker).asking) == 1
+    assert await_asking(checker, 1, 100) == 1
     check(checker)
 
     assert_receive {:answer, "t-1", {:session_ended, "revoked"}}
@@ -339,7 +339,7 @@ defmodule Ehos.Gateway.TunnelsTest do
     first = asking_tunnel(c.registry, checker, "t-1", "s-1", test)
     send(first, :ask)
     assert_receive {:asked, "t-1"}
-    assert map_size(:sys.get_state(checker).asking) == 1
+    assert await_asking(checker, 1, 100) == 1
     check(checker)
     assert_receive {:checked, _at}
     assert_receive {:answer, "t-1", :not_ended}
@@ -348,7 +348,7 @@ defmodule Ehos.Gateway.TunnelsTest do
     second = asking_tunnel(c.registry, checker, "t-2", "s-2", test)
     send(second, :ask)
     assert_receive {:asked, "t-2"}
-    assert map_size(:sys.get_state(checker).asking) == 1
+    assert await_asking(checker, 1, 100) == 1
     send(checker, :early_check)
     assert_receive {:checked, again}, 1_000
     assert_receive {:answer, "t-2", :not_ended}
@@ -415,6 +415,19 @@ defmodule Ehos.Gateway.TunnelsTest do
   end
 
   # The registry hears of a holder's end a moment after the holder's monitor does.
+  # A tunnel's question is a cast from its own process, so its `{:asked, _}` to the test does not
+  # order the cast before the test's next message to the checker.
+  defp await_asking(checker, count, tries) do
+    case map_size(:sys.get_state(checker).asking) do
+      held when held < count and tries > 0 ->
+        Process.sleep(10)
+        await_asking(checker, count, tries - 1)
+
+      held ->
+        held
+    end
+  end
+
   defp await_reserved(registry, tunnel, bound, tries) do
     case Tunnels.reserve(registry, tunnel, bound) do
       :full when tries > 0 ->
