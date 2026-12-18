@@ -161,7 +161,8 @@ because of what the red team found it needs.
 ## Out of scope
 
 - Buying a license through a web page with a payment: staff issue EE under an agreement.
-- The first EE feature: this plan builds the license, not what it turns on.
+- The first EE feature: this plan builds the license, not what it turns on. What every Enterprise
+  feature gets when it is off is [enterprise-features-off.md](enterprise-features-off.md).
 - Issuing a license offline, as a request and a license exchanged as files. `ehosctl license
   install` installs a license from a file, as D-212 lists, and nothing more.
 - A signing key in OpenBao or a KMS: decision 2, until the security review.
