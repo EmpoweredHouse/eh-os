@@ -126,6 +126,24 @@ defmodule Ehos.Licensing.EnterpriseTest do
       assert first != second
     end
 
+    test "leaves a state known from later than its call ended, as a report's answer kept first",
+         c do
+      later = DateTime.to_unix(DateTime.utc_now()) + 3_600
+      :ok = Store.enterprise_state_changed(%{state() | state: :accepted}, later)
+
+      expect(ClientMock, :enterprise_request, fn @server, _request, _opts -> {:ok, state()} end)
+      assert {:ok, @waiting} = Licensing.request_enterprise(c.admin, @ask)
+
+      expect(ClientMock, :enterprise_request, fn @server, _request, _opts ->
+        {:error, :timeout}
+      end)
+
+      assert {:error, {:license_server, :timeout}} = Licensing.request_enterprise(c.admin, @ask)
+
+      assert %{state: :accepted, state_known_at: ^later, result: "timeout"} =
+               Store.enterprise_request()
+    end
+
     test "says a failed call, keeps the state it held, and leaves the license in force", c do
       expect(ClientMock, :enterprise_request, fn @server, _request, _opts -> {:ok, state()} end)
       assert {:ok, @waiting} = Licensing.request_enterprise(c.admin, @ask)

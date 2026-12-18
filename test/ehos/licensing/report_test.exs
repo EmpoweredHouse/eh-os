@@ -124,16 +124,15 @@ defmodule Ehos.Licensing.ReportTest do
   test "an answer to a report sent before the last Enterprise request's call ended leaves its state" do
     _now = report("20-report-enterprise-waiting")
     sent = FakeServer.example("07-report-nothing-new")["time"]
-    ask = %{legal_name: "Kestrow Ltd", country: "GB", contact: nil}
 
     # The request went before the report, and its answer came after: the server may have read the
     # report first.
-    :ok = Store.enterprise_request_sent(ask, nil, {sent - 5, sent + 3}, "ok", nil)
+    :ok = Store.enterprise_state_known(sent + 3)
     _now = report("07-report-nothing-new")
     assert %{state: :waiting} = Store.enterprise_request()
 
     # A report sent after the request's call ended says what the server holds.
-    :ok = Store.enterprise_request_sent(ask, nil, {sent - 5, sent - 1}, "ok", nil)
+    :ok = Store.enterprise_state_known(sent - 1)
     _now = report("07-report-nothing-new")
     assert %{state: nil} = Store.enterprise_request()
   end
@@ -259,7 +258,6 @@ defmodule Ehos.Licensing.ReportTest do
   test "a report sent again is kept as sent when it was sent again, not when its answer came" do
     _now = report("20-report-enterprise-waiting")
     now = FakeServer.example("07-report-nothing-new")["time"]
-    ask = %{legal_name: "Kestrow Ltd", country: "GB", contact: nil}
     nothing = %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}
 
     mock_report(fn _server, _body, _opts -> {:error, {:refused, "replayed_report"}} end)
@@ -267,7 +265,7 @@ defmodule Ehos.Licensing.ReportTest do
     # While the second report is in flight, an Enterprise request's call ends: the server may have
     # read the report before the request, so its answer leaves the request's state.
     mock_report(fn _server, _body, _opts ->
-      :ok = Store.enterprise_request_sent(ask, nil, {now, now}, "ok", nil)
+      :ok = Store.enterprise_state_known(now)
       Process.sleep(1_100)
       {:ok, nothing}
     end)

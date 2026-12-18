@@ -237,24 +237,23 @@ defmodule Ehos.Licensing.Store do
 
   @doc """
   Records the Enterprise request EHOS sent for `ask`, as the principal `sent_by`, at `sent_at`, how
-  its call ended, `result`, at `answered_at`, from when the state is known, and the identifier of the request the server made of
-  it, `nil` unless the server took it.
+  its call ended, `result`, and the identifier of the request the server made of it, `nil` unless
+  the server took it.
   """
   @spec enterprise_request_sent(
           EnterpriseRequest.ask(),
           Ecto.UUID.t() | nil,
-          {integer(), integer()},
+          integer(),
           String.t(),
           String.t() | nil
         ) ::
           :ok
-  def enterprise_request_sent(ask, sent_by, {sent_at, answered_at}, result, request_id) do
+  def enterprise_request_sent(ask, sent_by, sent_at, result, request_id) do
     enterprise_request_changed(
       legal_name: ask.legal_name,
       country: ask.country,
       contact: ask.contact,
       sent_at: sent_at,
-      state_known_at: answered_at,
       result: result,
       sent_request_id: request_id,
       sent_by_id: sent_by
@@ -292,6 +291,13 @@ defmodule Ehos.Licensing.Store do
       reason: state.reason
     )
   end
+
+  @doc """
+  Records that the state of the Enterprise request is known from `known_at`, though it does not
+  change: the call of a request that brought no state ended then.
+  """
+  @spec enterprise_state_known(integer()) :: :ok
+  def enterprise_state_known(known_at), do: enterprise_request_changed(state_known_at: known_at)
 
   defp enterprise_request_changed(changes) do
     {1, _rows} = Repo.update_all(StoredEnterpriseRequest, set: changes)

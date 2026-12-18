@@ -52,21 +52,27 @@ defmodule Ehos.Licensing.Enterprise do
     {:error, reason}
   end
 
-  # Under the lock an answer to a report keeps its state with, so that answer reads `state_known_at`
-  # either before this request or after it.
-  defp kept(ask, sent_by, times, {result, request_id}, state) do
+  # Under the lock an answer to a report keeps its state with, so each reads the other's
+  # `state_known_at` and leaves a state known from later than its own.
+  defp kept(ask, sent_by, {sent_at, answered}, {result, request_id}, state) do
     {:ok, :ok} =
       Repo.transact(fn ->
         :ok = Store.lock()
-        :ok = Store.enterprise_request_sent(ask, sent_by, times, result, request_id)
-        {:ok, state_kept(state, elem(times, 1))}
+        :ok = Store.enterprise_request_sent(ask, sent_by, sent_at, result, request_id)
+        {:ok, state_kept(Store.enterprise_request(), state, answered)}
       end)
 
     :ok
   end
 
-  # A refusal whose open state is out of bounds leaves the state kept as it is.
-  defp state_kept({:ok, nil}, _answered), do: :ok
-  defp state_kept({:ok, state}, answered), do: Store.enterprise_state_changed(state, answered)
-  defp state_kept(:none, _answered), do: :ok
+  defp state_kept(%{state_known_at: known}, _state, answered)
+       when is_integer(known) and known > answered,
+       do: :ok
+
+  defp state_kept(_stored, {:ok, %{} = state}, answered),
+    do: Store.enterprise_state_changed(state, answered)
+
+  # A failed call, or a refusal whose open state is out of bounds, changes no state, but the
+  # server may have read a report before it.
+  defp state_kept(_stored, _no_state, answered), do: Store.enterprise_state_known(answered)
 end
