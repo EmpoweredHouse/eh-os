@@ -58,6 +58,10 @@ defmodule Ehos.Licensing.EnterpriseRequestTest do
           {%{"country" => "ß"}, :invalid_country},
           {%{"country" => "ﬀ"}, :invalid_country},
           {%{"country" => nil}, :invalid_country},
+          # A contact given as something else than text is refused, not left out.
+          {%{"contact" => 42}, :invalid_contact},
+          {%{"contact" => ["a@b.example"]}, :invalid_contact},
+          {%{"contact" => true}, :invalid_contact},
           {%{"contact" => "it"}, :invalid_contact},
           {%{"contact" => "it@@example.com"}, :invalid_contact},
           {%{"contact" => "i t@example.com"}, :invalid_contact},

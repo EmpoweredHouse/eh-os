@@ -65,8 +65,10 @@ defmodule Ehos.Licensing.EnterpriseRequest do
 
   def ask(_params), do: {:error, :invalid_legal_name}
 
+  # A value that is not text stays as it is, so its field refuses it rather than reading it as
+  # left out.
   defp text(value) when is_binary(value), do: String.trim(value)
-  defp text(_value), do: nil
+  defp text(value), do: value
 
   defp legal_name(name) when is_binary(name) and byte_size(name) in 1..@max_legal_name//1 do
     if String.valid?(name) and not Regex.match?(@control_or_format, name),
@@ -86,7 +88,7 @@ defmodule Ehos.Licensing.EnterpriseRequest do
   defp contact(nil), do: {:ok, nil}
   defp contact(""), do: {:ok, nil}
 
-  defp contact(contact) when byte_size(contact) <= @max_contact do
+  defp contact(contact) when is_binary(contact) and byte_size(contact) <= @max_contact do
     if Regex.match?(@contact, contact), do: {:ok, contact}, else: {:error, :invalid_contact}
   end
 
