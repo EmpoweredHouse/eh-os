@@ -223,6 +223,8 @@ defmodule Ehos.Operator.ProvisionJob do
       %{
         "restartPolicy" => "Never",
         "automountServiceAccountToken" => false,
+        # D-243: no variable for each Service in the namespace.
+        "enableServiceLinks" => false,
         "securityContext" => %{
           "runAsNonRoot" => true,
           "runAsUser" => 65_534,

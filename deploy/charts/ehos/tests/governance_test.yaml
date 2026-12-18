@@ -1481,7 +1481,8 @@ tests:
   # and mcp-inspector three more, and the hosts of its AI assistant clients and whether the MCP
   # server runs two more. D-143: production's quota and limits are one more for both, and D-237:
   # the prefixes an environment runs images from one more, and D-240: the channel binding one
-  # more for both.
+  # more for both. D-212, #2665: the license server's address, set by default, is one more for the
+  # server.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -1492,7 +1493,7 @@ tests:
           count: 17
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 34
+          count: 35
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none
@@ -1805,10 +1806,9 @@ tests:
                 name: ehos-github-app
                 key: clientSecret
 
-  # D-212: the server calls the license server only while the chart names its address.
-  - it: gives the server the license server's address only while it is set
-    set:
-      governance.license.serverUrl: https://get-license.empowered.house
+  # D-212, #2665: the server calls the license server only while the chart names its address, which
+  # is EmpoweredHouse's by default.
+  - it: gives the server EmpoweredHouse's license server by default
     documentSelector:
       path: kind
       value: Deployment
@@ -1825,6 +1825,8 @@ tests:
           any: true
 
   - it: gives no license server's address while it is empty
+    set:
+      governance.license.serverUrl: ""
     documentSelector:
       path: kind
       value: Deployment

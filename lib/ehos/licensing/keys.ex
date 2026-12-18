@@ -7,7 +7,7 @@ defmodule Ehos.Licensing.Keys do
   The file is a JSON object: `keys`, a list of Ed25519 public keys as JWKs, each with its `kid`,
   the key's RFC 7638 thumbprint; `edition`, `ce` or `ee`, the edition it is marked with, whose
   licenses it may sign as `Ehos.Licensing.License` says (D-236); and `role`, `signing` for the key that signs that edition's licenses and `standby` for the
-  key EmpoweredHouse keeps offline, the only one that may sign a statement that a key of its
+  key EmpoweredHouse keeps apart from it to replace it (D-248), the only one that may sign a statement that a key of its
   edition is revoked; `revoked_kids`, a list of `kid`s; `revoked_jtis`, a list of
   `{"jti", "exp"}`. It is read once, as the governance plane starts, and kept in
   `:persistent_term`; a file that does not read stops the node, since the release is broken.
@@ -96,6 +96,9 @@ defmodule Ehos.Licensing.Keys do
     }
   end
 
+  @editions %{"ce" => :ce, "ee" => :ee}
+  @roles %{"signing" => :signing, "standby" => :standby}
+
   defp public_keys(keys) do
     Enum.reduce_while(keys, {:ok, %{}}, fn key, {:ok, acc} ->
       case public_key(key) do
@@ -116,15 +119,12 @@ defmodule Ehos.Licensing.Keys do
            "role" => role
          } = key
        )
-       when is_binary(x) and is_binary(kid) and edition in ["ce", "ee"] and
-              role in ["signing", "standby"] and not is_map_key(key, "d") do
+       when is_binary(x) and is_binary(kid) and is_map_key(@editions, edition) and
+              is_map_key(@roles, role) and not is_map_key(key, "d") do
     jwk = JOSE.JWK.from_map(%{"kty" => "OKP", "crv" => "Ed25519", "x" => x})
-    # Both lists are fixed, so the atoms exist.
-    trusted = %{
-      jwk: jwk,
-      edition: String.to_existing_atom(edition),
-      role: String.to_existing_atom(role)
-    }
+    # A fixed map, not String.to_existing_atom/1: the application reads the file as it starts,
+    # before the modules that name these atoms are loaded, outside a release.
+    trusted = %{jwk: jwk, edition: Map.fetch!(@editions, edition), role: Map.fetch!(@roles, role)}
 
     if JOSE.JWK.thumbprint(jwk) == kid,
       do: {:ok, kid, trusted},

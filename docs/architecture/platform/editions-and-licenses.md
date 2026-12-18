@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/licensing.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md), [D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)
 
 <!-- /generated -->
 
@@ -28,6 +28,12 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   never ends. An Enterprise license lies over it for the period bought and names its features.
   Both are checked by the governance plane with no network call, against public keys each release
   carries, so an outage at EmpoweredHouse stops nothing.
+- **Registration and Enterprise requests.** An administrator registers from the console or
+  `ehosctl`, and finishes on a page of the license server that needs no account: the company name
+  they type becomes the Community license's `org`, unchecked, and a link to their email approves
+  it. An installation asks for Enterprise with a request it signs, and the answer to each report
+  carries the request's state. An issuer checks the company's legal name before any Enterprise
+  license ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **The report.** A registered installation reports to EmpoweredHouse as often as its license says,
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
   revocations. An administrator of the platform can cut the report to its minimum and sees the body
@@ -36,8 +42,18 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   license that allows no report, which the founders sign with the Enterprise key. EmpoweredHouse's
   license server signs the other Community licenses with a key that is a
   [secret](../operation/secrets.md) of its production environment, and the founders sign
-  Enterprise licenses offline, with a key that never enters an installation
+  Enterprise licenses with a key that never enters an installation
   ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
+  The founders keep that key and both standby keys in 1Password, the Enterprise key in one vault
+  and the standbys in another, and sign on a founder's laptop
+  ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)).
+- **A feature that is off.** One list of Enterprise features, which the release and the license
+  server share, names each one. A feature asks the license only through `Ehos.Licensing`, and the
+  governance plane answers from each node's memory. A feature that is off stays on its page with
+  its reason. EHOS's API and `ehosctl` refuse an action that widens access, with one reason. Before
+  a feature that is on stops allowing new access, a banner in the console and mail to the
+  administrators of the platform warn of it ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The edge of the license check is exact: one
+  module, one input (a signed license), and a list of every place that asks.
 
 ## What runs today
 
@@ -47,21 +63,30 @@ the platform installs a license from a file, in the console or with `ehosctl`. E
 with no network call. Each node keeps the licenses in memory and computes from its clock the
 license in force. The public keys and the revocations come in a file that each release carries.
 
-While the chart names the license server, an administrator registers the installation from the
-console or with `ehosctl`, by the device authorization grant, and the installation reports as its
-license says ([#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607)). Each node may make a
+The chart names EmpoweredHouse's license server, `get-license.empowered.house`, by default; an
+empty address turns every call to it off. While the chart names it, an administrator registers the
+installation from the console or with `ehosctl`, by the device authorization grant, and the
+installation reports as its license says ([#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607)). Each node may make a
 call when one is due, under a database lock of the licensing's own, so one node makes it. Each call
 goes through the egress proxy, bounded in time and size. The answer's revocations and licenses are
 checked as a file's are, and written with the version raised, so every node learns of them.
 
 Where it falls short of the target:
 
-- **No license server answers yet.** The chart names none by default, so an installation calls no
-  license server, stays unregistered until an administrator installs a license by hand, and learns
-  of a revocation only with a release. The license server and its address by default come in later
-  phases of the [licensing plan](../../plans/licensing.md).
-- **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
-  production key yet, so no license installs outside a test.
+- **No installation has registered yet.** The license server answers and the chart names it by
+  default. The run that registers a real installation and gives it a Community and an Enterprise
+  license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
+  installation registers, it learns of a revocation only with a release.
+- **No installation asks for Enterprise yet.** The request, and the state it brings back in the
+  answer to a report, are decided and shown by the protocol's examples, but neither the governance
+  plane nor `ehosctl` sends a request, and the license server does not answer one yet
+  ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
+- **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
+  EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
+- **Nothing yet says that a feature needs Enterprise.** The list of features, the refusal, the off
+  state in the console and the warnings before an Enterprise license ends are decided
+  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). They are not built, and neither are the one way a feature asks and the
+  generated list of places. They come with the first Enterprise feature or a step of their own.
 
 ## What it will not protect against
 
@@ -72,7 +97,7 @@ Where it falls short of the target:
   installation that does not upgrade, so a refund does not end it.
 - **A leaked signing key** can sign an Enterprise license for any period, with no report. An
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
-  the revocation. This holds for the founders' offline key and its standby, and a leaked standby
+  the revocation. This holds for the founders' Enterprise key and its standby, and a leaked standby
   is revoked only by a release. Either edition's standby can also sign the revocation of
   any key of its edition that a release marking it as standby carries, accepted by every
   installation that runs such a release, so a leaked standby served by the license server can
