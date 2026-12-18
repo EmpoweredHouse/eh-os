@@ -273,7 +273,12 @@ defmodule EhosWeb.LicenseLiveTest do
       assert has_element?(view, "#enterprise-state", "Accepted")
       assert has_element?(view, "#enterprise-open")
       # The open request is another ask's: the one refused does not name it.
-      assert has_element?(view, "#enterprise-step-asked", "This installation asked for Enterprise.")
+      assert has_element?(
+               view,
+               "#enterprise-step-asked",
+               "This installation asked for Enterprise."
+             )
+
       refute has_element?(view, "#enterprise-step-asked", "Kestrow Ltd")
     end
 

@@ -21,11 +21,11 @@ defmodule Ehos.Licensing.Enterprise do
   def ask(server, ask, sent_by, now, opts \\ []) do
     case Clock.timed(now, fn -> call(server, ask, now, opts) end) do
       {{:error, {:refused, "replayed_request"}}, received} ->
-        {result, _received} = Clock.timed(received, fn -> call(server, ask, received, opts) end)
-        recorded(result, ask, sent_by, received)
+        {result, answered} = Clock.timed(received, fn -> call(server, ask, received, opts) end)
+        recorded(result, ask, sent_by, {received, answered})
 
-      {result, _received} ->
-        recorded(result, ask, sent_by, now)
+      {result, answered} ->
+        recorded(result, ask, sent_by, {now, answered})
     end
   end
 
@@ -37,28 +37,28 @@ defmodule Ehos.Licensing.Enterprise do
   end
 
   # What was asked, how it ended and the state the answer gives commit together.
-  defp recorded({:ok, state}, ask, sent_by, sent_at) do
-    :ok = kept(ask, sent_by, sent_at, "ok", {:ok, state})
+  defp recorded({:ok, state}, ask, sent_by, times) do
+    :ok = kept(ask, sent_by, times, "ok", {:ok, state})
     {:ok, state}
   end
 
-  defp recorded({:error, {:request_open, state}}, ask, sent_by, sent_at) do
-    :ok = kept(ask, sent_by, sent_at, "request_open", {:ok, state})
+  defp recorded({:error, {:request_open, state}}, ask, sent_by, times) do
+    :ok = kept(ask, sent_by, times, "request_open", {:ok, state})
     {:error, :request_open}
   end
 
-  defp recorded({:error, reason}, ask, sent_by, sent_at) do
-    :ok = kept(ask, sent_by, sent_at, Report.result(reason), :none)
+  defp recorded({:error, reason}, ask, sent_by, times) do
+    :ok = kept(ask, sent_by, times, Report.result(reason), :none)
     {:error, reason}
   end
 
-  # Under the lock an answer to a report keeps its state with, so that answer reads `sent_at`
+  # Under the lock an answer to a report keeps its state with, so that answer reads `answered_at`
   # either before this request or after it.
-  defp kept(ask, sent_by, sent_at, result, state) do
+  defp kept(ask, sent_by, times, result, state) do
     {:ok, :ok} =
       Repo.transact(fn ->
         :ok = Store.lock()
-        :ok = Store.enterprise_request_sent(ask, sent_by, sent_at, result)
+        :ok = Store.enterprise_request_sent(ask, sent_by, times, result)
         {:ok, state_kept(state)}
       end)
 

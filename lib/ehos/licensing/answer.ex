@@ -6,8 +6,9 @@ defmodule Ehos.Licensing.Answer do
   installed from a file is, and each write raises the version, so every node learns of it. The
   answer's state of the Enterprise request is kept beside them (D-251); it turns nothing on or
   off, so it raises no version. A state out of bounds leaves the one kept as it is, and so does
-  an answer to a report sent no later than the last request: the server may have read the report
-  before the request.
+  an answer to a report sent before the last request's call ended: the server may have read the
+  report before the request. A call that failed counts too, since the server may have kept the
+  request; the next report says the state.
 
   A statement or a license that does not pass its check is left out, and the rest is kept: a
   revocation can only turn a feature off, and a license the installation refuses changes nothing.
@@ -93,7 +94,7 @@ defmodule Ehos.Licensing.Answer do
 
   defp enterprise_state(state, sent) do
     case Store.enterprise_request() do
-      %{sent_at: asked} when is_integer(asked) and asked >= sent -> :ok
+      %{answered_at: answered} when is_integer(answered) and answered >= sent -> :ok
       _older -> Store.enterprise_state_changed(state)
     end
   end

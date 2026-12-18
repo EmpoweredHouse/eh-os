@@ -18,6 +18,7 @@ defmodule Ehos.Licensing.StoredEnterpriseRequest do
     field :country, :string
     field :contact, :string
     field :sent_at, :integer
+    field :answered_at, :integer
     field :result, :string
     belongs_to :sent_by, Principal
     field :request_id, :string

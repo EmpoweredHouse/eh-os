@@ -12,6 +12,8 @@ defmodule Ehos.Repo.Migrations.CreateLicensingEnterpriseRequest do
       add :country, :text
       add :contact, :text
       add :sent_at, :bigint
+      # When its call ended: an answer to a report sent before then leaves the state.
+      add :answered_at, :bigint
       add :result, :text
       add :sent_by_id, references(:principals, type: :binary_id, on_delete: :nilify_all)
       # The state of the last request, as the license server last said it; none if it said null.
