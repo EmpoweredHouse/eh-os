@@ -167,6 +167,9 @@ EmpoweredHouse, set the chart value `governance.license.serverUrl` to an empty v
 installation makes no call to the license server, and an administrator installs each license from
 a file.
 
+If an installation holds a license from a file, and the chart gives it the address, the
+installation sends its report as that license says.
+
 ## What does the contributor license agreement (CLA) grant?
 
 Before EmpoweredHouse merges your first contribution to eh-os, you sign the

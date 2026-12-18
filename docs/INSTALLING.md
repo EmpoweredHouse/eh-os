@@ -1075,6 +1075,12 @@ If your values do not set `governance.assistants.clientHosts`, the installation 
 hosts after the upgrade. A client listed before can then work again. To keep the hosts out, set the
 value, for example to `[]`, before you upgrade.
 
+The egress proxy also admits `get-license.empowered.house`, the license server of EmpoweredHouse.
+If your values do not set `governance.license.serverUrl`, the installation admits it after the
+upgrade. EHOS calls it only after an administrator registers the installation, or while the
+installation holds a license that asks for a report. To keep the host out, set the value to `""`
+before you upgrade. The [licensing page](licensing.md) says what the report contains.
+
 ### Allow another AI assistant
 
 A client is named by a URL, at which its provider publishes a short document about the client. Get

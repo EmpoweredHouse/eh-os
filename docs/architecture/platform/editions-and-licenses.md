@@ -68,10 +68,9 @@ checked as a file's are, and written with the version raised, so every node lear
 Where it falls short of the target:
 
 - **No installation has registered yet.** The license server answers and the chart names it by
-  default, but no release carries that default, and the run that registers a real installation
-  and gives it a Community and an Enterprise license is the last phase of the
-  [licensing plan](../../plans/licensing.md). Until an installation registers, it learns of a
-  revocation only with a release.
+  default. The run that registers a real installation and gives it a Community and an Enterprise
+  license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
+  installation registers, it learns of a revocation only with a release.
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
 - **Nothing yet says that a feature needs Enterprise.** The list of features, the refusal, the off
