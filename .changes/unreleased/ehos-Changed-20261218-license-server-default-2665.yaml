@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'The chart names the license server of EmpoweredHouse, `https://get-license.empowered.house`, by default, so an administrator can register the installation and the egress proxy admits that host. An installation whose values leave `governance.license.serverUrl` out gets this address when it upgrades with `ehosctl upgrade` or with the values of this chart; `helm upgrade --reuse-values` keeps the empty address. An installation that is not registered and holds no license sends nothing. An installation that holds a license from a file starts to send its report as the license says; `ehosctl license report off` reduces the report to its minimum. To keep the installation from any call to the license server, set the value to an empty string; `ehosctl upgrade` does not keep that value yet, so upgrade such an installation with `helm upgrade` and its own values.'
+time: 2026-12-18T11:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2665
