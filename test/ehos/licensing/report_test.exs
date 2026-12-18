@@ -240,6 +240,27 @@ defmodule Ehos.Licensing.ReportTest do
     assert Store.report().body == second
   end
 
+  test "a report sent again is kept as sent when it was sent again, not when its answer came" do
+    _now = report("20-report-enterprise-waiting")
+    now = FakeServer.example("07-report-nothing-new")["time"]
+    ask = %{legal_name: "Kestrow Ltd", country: "GB", contact: nil}
+    nothing = %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}
+
+    mock_report(fn _server, _body, _opts -> {:error, {:refused, "replayed_report"}} end)
+
+    # While the second report is in flight, an Enterprise request's call ends: the server may have
+    # read the report before the request, so its answer leaves the request's state.
+    mock_report(fn _server, _body, _opts ->
+      :ok = Store.enterprise_request_sent(ask, nil, {now, now}, "ok")
+      Process.sleep(1_100)
+      {:ok, nothing}
+    end)
+
+    assert Report.run(@server, now, force: true) == {:sent, :ok}
+    assert Store.report().sent_at == now
+    assert %{state: :waiting} = Store.enterprise_request()
+  end
+
   test "a refused connection leaves the license in force and fails at once" do
     {:ok, socket} = :gen_tcp.listen(0, [:binary, active: false])
     {:ok, port} = :inet.port(socket)
