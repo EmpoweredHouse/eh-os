@@ -571,12 +571,13 @@ defmodule Ehos.LicensingProtocolExamples do
 
     example(
       "19-enterprise-request-refused-open",
-      "A second request, with no contact, while the first one waits. An installation has at most one open request, so the server refuses it and keeps nothing.",
+      "A second request, with no contact, while the first one waits. An installation has at most one open request, so the server refuses it, keeps nothing, and says the state of the open request.",
       @asked_at + 600,
       enterprise_request_request(request.token),
       response(400, %{
         "error" => "request_open",
-        "error_description" => "This installation already has an open Enterprise request."
+        "error_description" => "This installation already has an open Enterprise request.",
+        "enterprise_request" => request_state(:waiting)
       }),
       [decoded("/request/body", request)]
     )
@@ -647,20 +648,18 @@ defmodule Ehos.LicensingProtocolExamples do
   # the registration.
   defp request(keys, time, jti, opts \\ []) do
     claims =
-      %{
-        "iss" => keys["installation"].kid,
-        "aud" => @server,
-        "iat" => time,
-        "jti" => jti,
-        "legal_name" => @legal_name,
-        "country" => "PL"
-      }
-      |> then(fn claims ->
-        case Keyword.fetch(opts, :contact) do
-          {:ok, contact} -> Map.put(claims, "contact", contact)
-          :error -> claims
-        end
-      end)
+      maybe_put(
+        %{
+          "iss" => keys["installation"].kid,
+          "aud" => @server,
+          "iat" => time,
+          "jti" => jti,
+          "legal_name" => @legal_name,
+          "country" => "PL"
+        },
+        "contact",
+        opts[:contact]
+      )
 
     sign(
       keys,
@@ -669,6 +668,9 @@ defmodule Ehos.LicensingProtocolExamples do
       claims
     )
   end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   defp enterprise_request_request(token) do
     %{

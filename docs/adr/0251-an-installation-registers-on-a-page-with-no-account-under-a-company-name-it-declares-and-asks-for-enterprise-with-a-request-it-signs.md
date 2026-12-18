@@ -46,14 +46,16 @@ before the server builds it.
 - The registration that eh-os 0.42.0 and `ehosctl` 0.72.0 ship keeps working: the device
   authorization grant and its examples do not change.
 - Registration stays a few clicks, and needs no account and no password.
-- The license server never lists an email address that nobody controls.
+- The license server never registers an installation under an email address that nobody
+  controls.
 - Every EE license names a company that EmpoweredHouse checked.
 - EHOS knows that it asked for Enterprise, and shows how the request progresses, so a promise
   counts from when the request arrived, not from when someone reads a mail.
 - Each promise counts from a moment that depends on EmpoweredHouse alone, so a company that
   answers late does not make EmpoweredHouse break it, and a company that is ready is not kept
   waiting.
-- The installation sends nothing new about the company's people.
+- The installation sends as little as it can about the company's people: at most one contact
+  email, when a person asks for Enterprise.
 
 ## Considered options
 
@@ -78,23 +80,28 @@ gets an EE license.
 - On the page, a person types the company's name and an email, accepts the terms, and compares the
   installation's identifier that the page shows with the console's. The license server then sends
   a link to that email. The mail shows the installation's identifier and the company's name.
-- The link holds for 15 minutes and once, and counts only in the browser that filled the page. Its
-  click approves the registration, and the next poll of the installation receives a CE license,
-  with no step by EmpoweredHouse's staff.
-- The company's name is the license's `org`, as the person declared it. The license server's staff
+- The link holds for 15 minutes and once, never after the code expires, and counts only in the
+  browser that filled the page. Its click approves the registration, and the next poll of the
+  installation receives a CE license, with no step by EmpoweredHouse's staff.
+- The company's name is the license's `org`, as the person declared it: from 1 to 200 bytes, with
+  no control or format characters, and quoted in the mail as data. The license server's staff
   see it marked "declared, not verified". Nothing links two registrations: a company may register
   several installations, with the same email or another.
 - The page limits how many tries a code, an email and a client get, and registration mail has a
-  cap of its own, separate from the staff's mail. A stranger who sends a victim a link with the
-  stranger's code gets nothing the victim does not see: the mail names the installation and the
-  company.
+  cap of its own, separate from the staff's mail. The limit per code also counts refusals.
+- A stranger can send a victim a link that carries the stranger's code (RFC 8628, section 5.4).
+  The mail names the installation, but the victim has no console to compare it with, so the
+  registration does not prove that the person who approved it runs the installation. Before any EE
+  license, an issuer confirms the installation's identifier with the registration's email, out of
+  band.
 
 ### Asking for Enterprise
 
 - An installation asks for Enterprise with a request signed by its own key, from the console's
   License page or with `ehosctl license request-enterprise`. The request carries the company's
   legal name, its country, and a contact email, which is the registration's email when the request
-  names none.
+  names none. The license server does not check the contact; an issuer confirms it with its owner
+  before EmpoweredHouse uses it.
 - The license server answers with the state of the request, and every answer to a report carries
   it, so the License page and `ehosctl license show` show it. The EE license arrives in the answer
   to a report, as every license does.
@@ -111,12 +118,15 @@ gets an EE license.
 
 ### Personal data
 
-- The subject of the personal data is a registration of an installation, not a person or a company.
-  The license server keeps the email, the company name and the Enterprise request's contact with
-  it, and links each report to it.
+- The license server keeps personal data per registration of an installation, not per person or
+  company: the email, the company name and the Enterprise request's contact, and it links each
+  report to the registration.
 - Only an issuer erases a registration, on a request from the email on record or confirmed from
-  it. Erasure revokes the installation's licenses and deletes what the server keeps of that
-  registration. The installation can register again.
+  it. The page warns when the installation holds an EE license. Erasure revokes the installation's
+  licenses and deletes what the server keeps of that registration. The installation can register
+  again.
+- A person named as a contact may ask to have that address erased. An issuer deletes it from the
+  request, which revokes no license.
 
 ### Consequences
 
@@ -138,8 +148,12 @@ gets an EE license.
   administrator writes to EmpoweredHouse, and the issuer issues the license as D-212 allows. An
   installation that does not know the new field ignores it.
 - Bad, because the request carries a contact email, which is personal data that the installation
-  sends. Mitigation: it is optional, the license server keeps it with the registration and erases it
-  with it, and no report carries it.
+  sends, and which nobody checks when it arrives. Mitigation: it is optional, an issuer confirms it
+  with its owner before EmpoweredHouse uses it, the license server keeps it with the registration
+  and erases it with it or on its owner's request, and no report carries it.
+- Bad, because the state of a request carries a sentence that an issuer wrote, which reaches the
+  console and a terminal. Mitigation: the protocol bounds it, and the installation shows each
+  control or format character as a code.
 - Neutral: the License page gains "Ask for Enterprise", EHOS's API its route and `ehosctl` its
   command `license request-enterprise`, each with its row in [ehosctl.md](../ehosctl.md), in the
   step that builds them.
@@ -147,14 +161,17 @@ gets an EE license.
 ### Confirmation
 
 - The examples in `test/support/fixtures/licensing/protocol/` hold the Enterprise request, its
-  refusals, and answers to a report that carry each state of a request.
+  refusal while another request is open, and answers to a report that carry each state of a
+  request.
   `test/ehos/licensing/protocol_examples_test.exs` checks them, and fails if the examples of the
   device authorization grant change.
 - The license server replays the same examples against its routes, and its tests show the page,
   the link, its binding to the browser and the limits (its plan, judges 1 and 2).
 - Tests to write with the client: the installation sends a request with exactly the protocol's
   claims; it shows each state that an answer carries; it ignores an `enterprise_request` outside
-  the protocol's bounds and keeps the rest of the answer.
+  the protocol's bounds and keeps the rest of the answer; it reads an answer with no
+  `enterprise_request` as one with `null`; it never prints a control character of `reason` to a
+  terminal.
 
 ## Pros and cons of the options
 

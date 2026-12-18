@@ -17,7 +17,7 @@
       }
     }
   ],
-  "description": "A second request, with no contact, while the first one waits. An installation has at most one open request, so the server refuses it and keeps nothing.",
+  "description": "A second request, with no contact, while the first one waits. An installation has at most one open request, so the server refuses it, keeps nothing, and says the state of the open request.",
   "name": "19-enterprise-request-refused-open",
   "request": {
     "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtZW50ZXJwcmlzZS1yZXF1ZXN0K2p3dCJ9.eyJhdWQiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImNvdW50cnkiOiJQTCIsImlhdCI6MTc5NzkzNDIwMCwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjVhOWUyYzcxLThkNGItNGYzYS1iNmUxLTJjN2Q5ZjBhMWIwMiIsImxlZ2FsX25hbWUiOiJFeGFtcGxlIENvbXBhbnkgTHRkIn0.chQoUFO1-qxMawf5G5HcDBiyD4eSLO6rEnjbJx8L9Jli4ixA8eq2NeOF-zZPbi2JW3vFwmwWsNX_5WwBNTsOBw",
@@ -30,6 +30,12 @@
   },
   "response": {
     "body": {
+      "enterprise_request": {
+        "asked_at": 1797933600,
+        "decide_by": 1798106400,
+        "id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01",
+        "state": "waiting"
+      },
       "error": "request_open",
       "error_description": "This installation already has an open Enterprise request."
     },

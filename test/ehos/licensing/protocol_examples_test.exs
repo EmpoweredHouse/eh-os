@@ -24,6 +24,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @request_states ~w(waiting accepted licensed closed)
   @request_base ~w(id state asked_at decide_by)
   @day 86_400
+  @max_time 9_007_199_254_740_992
 
   # D-251 keeps the device authorization grant as eh-os 0.42.0 and ehosctl 0.72.0 ship it: these
   # files never change, so a client that already shipped keeps working against the server.
@@ -412,6 +413,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
       assert body["enterprise_request"]["license"] == ee["jti"]
       assert ee["org"] == asked["legal_name"]
+      assert ee["iat"] >= body["enterprise_request"]["asked_at"]
       assert ee["iat"] <= body["enterprise_request"]["license_by"]
     end
 
@@ -532,11 +534,15 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       assert state["asked_at"] == example["time"]
     end
 
-    test "a second request while one is open is refused, and says why", %{files: files} do
+    test "a second request while one is open is refused, says why, and carries the open one", %{
+      files: files
+    } do
       body = files["19-enterprise-request-refused-open.json"]["response"]["body"]
 
       assert body["error"] == "request_open"
       assert is_binary(body["error_description"])
+      assert request_state?(body["enterprise_request"])
+      assert body["enterprise_request"]["state"] in ~w(waiting accepted)
     end
   end
 
@@ -545,9 +551,9 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   # D-251: the state of an Enterprise request, within the protocol's bounds.
   defp request_state?(request) do
     Enum.sort(Map.keys(request)) == Enum.sort(request_fields(request)) and
-      request["state"] in @request_states and bounded?(request["id"], 128) and
+      request["state"] in @request_states and identifier?(request["id"]) and
       promises?(request) and
-      (is_nil(request["license"]) or bounded?(request["license"], 128)) and
+      (is_nil(request["license"]) or identifier?(request["license"])) and
       (is_nil(request["reason"]) or bounded?(request["reason"], 1000))
   end
 
@@ -559,12 +565,22 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
   defp request_fields(_open), do: @request_base
 
-  defp promises?(request),
-    do:
-      request["decide_by"] == request["asked_at"] + 2 * @day and
-        (is_nil(request["license_by"]) or is_integer(request["license_by"]))
+  # D-251: every time an integer a JSON number holds exactly, the license promised after the ask.
+  defp promises?(%{"asked_at" => asked_at, "decide_by" => decide_by} = request)
+       when is_integer(asked_at) and asked_at in 0..@max_time do
+    decide_by == asked_at + 2 * @day and
+      (is_nil(request["license_by"]) or
+         (is_integer(request["license_by"]) and request["license_by"] > asked_at))
+  end
 
-  defp bounded?(value, max), do: is_binary(value) and byte_size(value) in 1..max
+  defp promises?(_request), do: false
+
+  defp identifier?(value), do: is_binary(value) and value =~ ~r/\A[A-Za-z0-9._-]{1,128}\z/
+
+  defp bounded?(value, max),
+    do:
+      is_binary(value) and String.valid?(value) and byte_size(value) in 1..max and
+        not String.contains?(value, <<0>>)
 
   defp test_keys do
     Examples.dir() |> Path.join("test_keys.json") |> File.read!() |> Jason.decode!()

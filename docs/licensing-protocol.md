@@ -68,15 +68,22 @@ the license. The administrator does these steps on the page of the license serve
    console.
 5. Open the link that the license server sends to the email, in the same browser.
 
-The link holds for 15 minutes, and for one use. It counts only in the browser that filled the
-page. When the administrator opens it, the license server approves the registration, and the next
-poll receives the CE license. The mail shows the identifier of the installation and the name of the
-company. So a person who receives a link for a code that a stranger sent sees what they approve.
+The link holds for 15 minutes and for one use, and never after the code expires. It counts only
+in the browser that filled the page. When the administrator opens it, the license server approves
+the registration, and the next poll receives the CE license. If the code expired first, the page
+says so, and the administrator starts the registration again.
 
-The name of the company is the `org` of the CE license, as the administrator typed it. No account
-confirms it. A CE license turns on no feature, so the name is not checked. The license server
-limits the tries for each code, each email and each client. These steps are not part of the
-protocol: the installation sees only the answers to its polls.
+The mail shows the identifier of the installation and the name of the company, as data that the
+person typed. A person who receives a link for a code that a stranger sent sees an identifier, but
+cannot compare it without the console of that installation. So the registration does not prove
+that the person runs the installation. An issuer confirms the identifier with the email of the
+registration before any EE license.
+
+The name of the company is the `org` of the CE license, as the administrator typed it: from 1 to
+200 bytes, with no control or format characters. No account confirms it. A CE license turns on no
+feature, so the name is not checked. The license server limits the tries for each code, each email
+and each client, refusals of the registration included. These steps are not part of the protocol:
+the installation sees only the answers to its polls.
 
 ### The assertion of the installation
 
@@ -153,7 +160,7 @@ Each answer has the header `cache-control: no-store`.
 
 | Answer | What it means | What the installation does | Example |
 | --- | --- | --- | --- |
-| `400`, `authorization_pending` | The administrator did not enter the code yet. | It polls again after `interval`. | [02](../test/support/fixtures/licensing/protocol/02-token-pending.json) |
+| `400`, `authorization_pending` | The administrator did not finish the page, or did not open the link in the mail yet. | It polls again after `interval`. | [02](../test/support/fixtures/licensing/protocol/02-token-pending.json) |
 | `400`, `slow_down` | The installation polled too often. | It adds 5 seconds to `interval` for this poll and each poll after it. | [03](../test/support/fixtures/licensing/protocol/03-token-slow-down.json) |
 | `400`, `access_denied` | A person refused the registration on the page of the license server. | It stops and stays unregistered. | [04](../test/support/fixtures/licensing/protocol/04-token-denied.json) |
 | `400`, `expired_token` | The code expired. | It stops. The administrator starts the registration again. | [05](../test/support/fixtures/licensing/protocol/05-token-expired.json) |
@@ -274,7 +281,7 @@ An installation has at most one open request. A request is open while it is `wai
 `accepted`. The installation can ask again when its last request is `licensed` or `closed`.
 
 `POST /api/v1/enterprise_requests`, with the header `content-type: application/jwt`. The body is
-the request: a JWT in compact form.
+the request: a JWT in compact form, of at most 4096 bytes.
 
 | Header | Value |
 | --- | --- |
@@ -287,10 +294,13 @@ the request: a JWT in compact form.
 | `iss` | The identifier of the installation |
 | `aud` | The address of the license server |
 | `iat` | The time when the installation signed the request |
-| `jti` | A new unique value for each request |
-| `legal_name` | The legal name of the company, from 1 to 200 bytes |
+| `jti` | A new unique value for each request, at most 128 bytes |
+| `legal_name` | The legal name of the company, from 1 to 200 bytes, with no control or format characters |
 | `country` | The country where the company is registered, as an ISO 3166-1 alpha-2 code in capital letters, such as `PL` |
 | `contact` | Optional. The email of the person to contact, at most 254 bytes. If the request has no `contact`, the license server uses the email of the registration. |
+
+The license server does not check the `contact` email. An issuer confirms it with its owner before
+EmpoweredHouse uses it.
 
 A request has no other claims.
 
@@ -303,7 +313,7 @@ The license server refuses the request unless each of these is true:
 - `aud` is the address of the license server.
 - `iat` is at most 300 seconds before its clock, and at most 60 seconds ahead of it.
 - It did not receive the `jti` before. It keeps each `jti` for 300 seconds after its `iat`.
-- Each claim is in its bounds, and no string holds a NUL.
+- The body is at most 4096 bytes, each claim is in its bounds, and no string holds a NUL.
 - The installation has no open request.
 
 The answer is `200`, `application/json`, with one field, `enterprise_request`: the
@@ -323,8 +333,8 @@ license server keeps nothing from a refused request.
 | `stale_request` | The `iat` of the request is more than 300 seconds old, or more than 60 seconds ahead. | It records the refusal. An administrator checks the clock of the installation. | none |
 | `invalid_signature` | The signature does not hold with the key of the installation, or the header is not correct. | It records the refusal, and the License page shows it. | none |
 | `unknown_installation` | No installation registered with this identifier. | It records the refusal. An administrator registers the installation again. | none |
-| `invalid_request` | A claim is missing, is not in its bounds, or is not a claim of a request. | It records the refusal, and the License page shows it. | none |
-| `request_open` | The installation has an open request. | It shows the state of the open request, from the last answer to a report. | [19](../test/support/fixtures/licensing/protocol/19-enterprise-request-refused-open.json) |
+| `invalid_request` | The body is too large, or a claim is missing, is not in its bounds, or is not a claim of a request. | It records the refusal, and the License page shows it. | none |
+| `request_open` | The installation has an open request. The refusal also carries `enterprise_request`, the state of the open request. | It shows the state of the open request. | [19](../test/support/fixtures/licensing/protocol/19-enterprise-request-refused-open.json) |
 
 ### The state of an Enterprise request
 
@@ -333,19 +343,19 @@ installation as an object:
 
 | Field | Value |
 | --- | --- |
-| `id` | The identifier of the request, at most 128 bytes |
+| `id` | The identifier of the request: from 1 to 128 letters, digits, `.`, `_` or `-` |
 | `state` | `waiting`, `accepted`, `licensed` or `closed` |
-| `asked_at` | The time when the license server received the request |
+| `asked_at` | The time when the license server received the request, an integer from 0 to 2^53 |
 | `decide_by` | The time by which EmpoweredHouse promises a decision: `asked_at` and 2 days |
-| `license_by` | Only in `accepted` and `licensed`, after the company and EmpoweredHouse agree the terms. The time by which EmpoweredHouse promises the EE license: the agreement and 1 day. |
-| `license` | Only in `licensed`. The `jti` of the EE license, at most 128 bytes. |
-| `reason` | Only in `closed`. A sentence for the administrator that the issuer wrote, from 1 to 1000 bytes. |
+| `license_by` | Only in `accepted` and `licensed`, after the company and EmpoweredHouse agree the terms. The time by which EmpoweredHouse promises the EE license: the agreement and 1 day, after `asked_at`. |
+| `license` | Only in `licensed`. The `jti` of the EE license: from 1 to 128 letters, digits, `.`, `_` or `-`. |
+| `reason` | Only in `closed`. A sentence for the administrator that the issuer wrote, from 1 to 1000 bytes of UTF-8. |
 
 | `state` | What it means |
 | --- | --- |
 | `waiting` | The license server received the request. An issuer did not decide yet. |
 | `accepted` | An issuer accepted the request. Until the terms are agreed, the state has no `license_by`. If the terms are not agreed within 30 days of the decision, the issuer closes the request. |
-| `licensed` | A founder signed an EE license for the request. The license comes in `licenses`, with the legal name that the issuer checked as its `org`. |
+| `licensed` | A founder signed an EE license for the request, with the legal name that the issuer checked as its `org`. The license comes in `licenses` while it has not ended. |
 | `closed` | The issuer closed the request with no license. |
 
 A promise is a time that EmpoweredHouse keeps. The license server does not change the state when a
@@ -353,7 +363,11 @@ promise passes, and the installation does not refuse a state with a passed promi
 
 The state only informs the administrator. It does not turn a feature on or off: only a license does.
 So if the object is not in these bounds, the installation ignores it, and keeps the rest of the
-answer. An unknown value of `state` is outside the bounds.
+answer. An unknown value of `state` is outside the bounds. If the answer has no
+`enterprise_request`, the installation reads it as `null`: the answer is not malformed.
+
+The installation shows `reason` as text. It shows each control or format character as a code, and
+never sends it to a terminal as it is.
 
 ## The license
 
