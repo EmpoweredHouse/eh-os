@@ -12,6 +12,10 @@ defmodule EhosWeb.Endpoint do
   # #847: after `use Phoenix.Endpoint`, so a request over plain HTTP is only redirected, before
   # Phoenix dispatches the sockets; before Nosniff, which then wraps the redirect too.
   @before_compile EhosWeb.Endpoint.ForceSSLFirst
+  # D-250: after ForceSSLFirst, so it wraps the redirect, the sockets and the static files too: a
+  # request whose body is past 64 KiB, or chunked, closes its connection after the answer, so that
+  # what is left unread is not read to keep the connection open.
+  @before_compile EhosWeb.Plugs.CloseAfterLargeBody
   # #794: after `use Phoenix.Endpoint`, so it wraps every answer, the errors Phoenix renders included.
   @before_compile EhosWeb.Endpoint.Nosniff
 
@@ -118,10 +122,6 @@ defmodule EhosWeb.Endpoint do
                        prefix <- [["api", "v1"], ["api"]],
                        do: prefix ++ ["applications", :any, "builds"]
                      )
-
-  # D-250: a request whose body is past 64 KiB, or chunked, closes its connection after the answer,
-  # so that what a route leaves unread is not read to keep the connection open.
-  plug EhosWeb.Plugs.CloseAfterLargeBody
 
   plug EhosWeb.Plugs.RawBody,
     paths: @raw_body_paths,

@@ -118,12 +118,14 @@ defmodule EhosWeb.Plugs.BodyReader do
     end
   end
 
-  # Who the credential names, verified as `EhosWeb.Plugs.APIAuth` verifies it before it decides:
-  # a credential that verifies always names its subject.
+  # Who sent the body: the subject and the credential, verified as `EhosWeb.Plugs.APIAuth`
+  # verifies it before it decides. A credential that verifies always names its subject. A place
+  # is held by one credential at a time, so the replicas of a workload, or pipelines, each with
+  # a credential of its own, do not refuse each other.
   defp caller!(conn) do
     with {:ok, token} <- APIAuth.bearer(conn),
-         {:ok, %{"sub" => sub}} <- Credentials.verify(token, "ehos") do
-      sub
+         {:ok, %{"sub" => sub} = claims} <- Credentials.verify(token, "ehos") do
+      "#{sub} (credential #{claims["jti"]})"
     else
       {:error, reason} -> throw({__MODULE__, :unauthorized, conn, reason})
     end

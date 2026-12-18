@@ -120,9 +120,10 @@ defmodule EhosWeb.BodyLimitsTest do
     end
   end
 
-  test "one caller holds one place at a time, so it cannot hold every place", %{token: token} do
-    {:ok, %{"sub" => caller}} = Credentials.verify(token, "ehos")
-    [holder] = hold_places([caller])
+  test "one credential holds one place at a time, so it cannot hold every place",
+       %{token: token} do
+    {:ok, %{"sub" => sub, "jti" => jti}} = Credentials.verify(token, "ehos")
+    [holder] = hold_places(["#{sub} (credential #{jti})"])
 
     conn = send_json(token, %{"padding" => @past_default})
 
@@ -175,6 +176,15 @@ defmodule EhosWeb.BodyLimitsTest do
       assert json_response(conn, 401)["error"] == "missing"
       assert get_resp_header(conn, "connection") == closes
     end
+
+    # A static file is served before the endpoint's own plugs run.
+    conn =
+      build_conn()
+      |> put_req_header("content-length", "70000")
+      |> get("/robots.txt")
+
+    assert response(conn, 200)
+    assert get_resp_header(conn, "connection") == ["close"]
   end
 
   defp send_json(token, body) do

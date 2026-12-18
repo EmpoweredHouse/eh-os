@@ -79,8 +79,8 @@ costs and how many large bodies a node holds, with no route losing a body it tak
   A body that says a length past the limit is refused before it takes a place. JSON is decoded in
   Plug's default heap, 32 MB at most.
 - **The places.** Such a body first takes one of the node's 2 places for a large API body
-  (`EhosWeb.LargeBodies`, beside its one place for a large message), one for each caller, by the
-  subject its credential names. It holds the place until the request's process ends, after the
+  (`EhosWeb.LargeBodies`, beside its one place for a large message), one for each credential, so
+  that one credential cannot hold both. It holds the place until the request's process ends, after the
   route has acted on the body; the answer closes an HTTP/1 connection, so that the process and what it
   holds of the body end with it. With both places held, the request is answered 429
   `too_many_calls`, with `Retry-After: 15`, the connection closes, and a warning names the route
@@ -89,7 +89,8 @@ costs and how many large bodies a node holds, with no route losing a body it tak
   is answered as `APIAuth` would answer it in the router, 401 with its challenge, and the connection
   closes. Elsewhere a body past 64 KiB is answered 413.
 - **What no route reads.** A request whose body is past 64 KiB, or sent in chunks, closes its
-  HTTP/1 connection after the answer (`EhosWeb.Plugs.CloseAfterLargeBody`). A route can answer
+  HTTP/1 connection after the answer (`EhosWeb.Plugs.CloseAfterLargeBody`), which wraps the endpoint, so that the static
+  files, the sockets and the redirect of plain HTTP close it too. A route can answer
   without reading the body; Bandit would then read up to 8 MB of it to keep the connection open.
   The multipart parser reads 64 KiB at a time, where Plug reads 1 MB.
 - **Mail.** A workload's message to `POST /api/v1/mail` keeps D-140's path. A person's credential
@@ -112,11 +113,15 @@ costs and how many large bodies a node holds, with no route losing a body it tak
   before the endpoint's plugs run, which Phoenix offers no option to lower
   ([D-46](0046-audit-records-own-account-links-and-api-refusals.md)). This decision does not
   reach it; the threat model names it.
-- Bad, because two callers with a credential can hold both places by sending slowly, for 60
+- Bad, because two credentials can hold both places by sending slowly, for 60
   seconds and the time their calls take, and other large API bodies on that node are refused 429
   meanwhile. Each refusal is logged with the holders. Large API bodies are rare: a secret near its limit, a manifest past 64 KiB.
 - Bad, because a client must say the length of a body past 64 KiB. `ehosctl` and Req do; a client
   that sends a chunked body gets 413.
+- Bad, because a person who runs two `ehosctl` commands with large bodies at once, with one
+  credential, gets 429 for the second, which `Retry-After` says when to send again.
+- Bad, because over HTTP/2 nothing closes: each request has a process of its own, which ends with
+  its answer. The console serves HTTP/1.1 only.
 - Bad, because a connection that sends a body past 64 KiB is not kept for the next request: a
   workload that sends many messages with attachments opens a connection, and its TLS, for each.
 - Bad, because a client that sent a JSON body between 1 MiB and 8 MB is refused now. No route
