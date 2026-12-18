@@ -485,7 +485,9 @@ defmodule EhosWeb.LicenseLive do
     }
   end
 
-  defp asked_text(%{legal_name: name, country: country, contact: contact}) do
+  # The last ask names the request shown only when the server took it: a refused or failed ask
+  # leaves the state of an earlier one.
+  defp asked_text(%{result: "ok", legal_name: name, country: country, contact: contact}) do
     "This installation asked for Enterprise for #{name}, #{country}. " <>
       if(contact,
         do: "EmpoweredHouse writes to #{contact}.",
@@ -493,7 +495,7 @@ defmodule EhosWeb.LicenseLive do
       )
   end
 
-  defp asked_text(nil), do: "This installation asked for Enterprise."
+  defp asked_text(_other), do: "This installation asked for Enterprise."
 
   defp later_steps(%{state: :closed} = request) do
     [
