@@ -190,6 +190,13 @@ defmodule EhosWeb.LicenseLive do
           </p>
 
           <%= cond do %>
+            <%!-- Before an open request: no report would ever move its state. --%>
+            <% @reading.in_force && @reading.in_force.report == :none -> %>
+              <p id="enterprise-no-report">
+                The license in force allows no report, so a decision and a license cannot reach
+                this installation from the license server. Install an Enterprise license from its
+                file instead.
+              </p>
             <% not may_ask?(@reading.enterprise_request) -> %>
               <p id="enterprise-open">
                 This installation has an open request. It can ask again when the request has an
@@ -198,12 +205,6 @@ defmodule EhosWeb.LicenseLive do
             <% is_nil(@reading.in_force) -> %>
               <p id="enterprise-unregistered">
                 Register the installation before you ask for Enterprise.
-              </p>
-            <% @reading.in_force.report == :none -> %>
-              <p id="enterprise-no-report">
-                The license in force allows no report, so a decision and a license cannot reach
-                this installation from the license server. Install an Enterprise license from its
-                file instead.
               </p>
             <% true -> %>
               <.form

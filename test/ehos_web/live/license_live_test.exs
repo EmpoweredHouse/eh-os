@@ -284,7 +284,7 @@ defmodule EhosWeb.LicenseLiveTest do
 
     test "names the company only for the request its ask made", c do
       ask = %{legal_name: "Kestrow Ltd", country: "PL", contact: nil}
-      :ok = Store.enterprise_request_sent(ask, nil, {c.now, c.now}, "ok", "request-0")
+      :ok = Store.enterprise_request_sent(ask, nil, c.now, "ok", "request-0")
 
       # A report brings another request, whose ask EHOS never recorded.
       :ok = Store.enterprise_state_changed(request_state(c.now, :waiting), c.now)
@@ -391,9 +391,13 @@ defmodule EhosWeb.LicenseLiveTest do
     {:ok, _license} =
       Licensing.install(admin, sign(c.key, claims(c.sub, c.now, %{"report" => "none"})))
 
+    # Also over an open request, whose state no report would move.
+    :ok = Store.enterprise_state_changed(request_state(c.now, :waiting), c.now)
+
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
     assert has_element?(view, "#enterprise-no-report")
     refute has_element?(view, "#enterprise-form")
+    refute has_element?(view, "#enterprise-open")
 
     # The answer could never come: the decision and the license arrive with a report.
     ask = %{"legal_name" => "Kestrow Ltd", "country" => "PL"}
