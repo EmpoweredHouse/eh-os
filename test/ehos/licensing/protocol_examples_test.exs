@@ -24,7 +24,8 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @request_states ~w(waiting accepted licensed closed)
   @request_base ~w(id state asked_at decide_by)
   @day 86_400
-  @max_time 9_007_199_254_740_992
+  # D-251: the last second of the year 9999, the latest time `DateTime.from_unix!/1` takes.
+  @max_time 253_402_300_799
 
   # D-251 keeps the device authorization grant as eh-os 0.42.0 and ehosctl 0.72.0 ship it: these
   # files never change, so a client that already shipped keeps working against the server.
@@ -494,11 +495,18 @@ defmodule Ehos.LicensingProtocolExamplesTest do
                  ],
                  file
 
-          assert byte_size(claims["legal_name"]) in 1..200, file
+          assert byte_size(body) <= 4096, file
+          assert byte_size(claims["jti"]) <= 128, file
+          assert bounded?(claims["legal_name"], 200), file
+          refute claims["legal_name"] =~ ~r/[\p{Cc}\p{Cf}]/u, file
           assert claims["country"] =~ ~r/\A[A-Z]{2}\z/, file
 
           if contact = claims["contact"],
-            do: assert(contact =~ ~r/\A[^@\s]+@[^@\s]+\z/ and byte_size(contact) <= 254, file)
+            do:
+              assert(
+                contact =~ ~r/\A[\x21-\x7e]+@[\x21-\x7e]+\z/ and byte_size(contact) <= 254,
+                file
+              )
 
           claims
         end
@@ -565,12 +573,11 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
   defp request_fields(_open), do: @request_base
 
-  # D-251: every time an integer a JSON number holds exactly, the license promised after the ask.
+  # D-251: every time an integer up to the year 9999, the license promised after the ask.
   defp promises?(%{"asked_at" => asked_at, "decide_by" => decide_by} = request)
        when is_integer(asked_at) and asked_at in 0..@max_time do
-    decide_by == asked_at + 2 * @day and
-      (is_nil(request["license_by"]) or
-         (is_integer(request["license_by"]) and request["license_by"] > asked_at))
+    decide_by === asked_at + 2 * @day and decide_by <= @max_time and
+      (is_nil(request["license_by"]) or request["license_by"] in (asked_at + 1)..@max_time//1)
   end
 
   defp promises?(_request), do: false

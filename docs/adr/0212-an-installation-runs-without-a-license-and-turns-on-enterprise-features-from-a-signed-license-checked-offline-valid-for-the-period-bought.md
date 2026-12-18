@@ -333,8 +333,9 @@ from two places.
   plane polls, then receives and keeps the CE license. Nobody copies a file.
 - **The company's name is declared.** The CE license's `org` is the name the person typed, and no
   account vouches for it: a CE license turns nothing on. The license server's staff see it marked
-  "declared, not verified". Before any EE license, an issuer checks the company's legal name, and
-  confirms the installation's identifier with the registration's email.
+  "declared, not verified". Before an issuer accepts an Enterprise request, they check the
+  company's legal name, and ask the registration's email to read the installation's identifier
+  from its console.
   Nothing links two registrations, so a company may register several installations.
 - **Asking for Enterprise**: the console's License page, or `ehosctl license request-enterprise`,
   sends a request signed with the installation's key, with the company's legal name, its country
@@ -387,7 +388,8 @@ from two places.
   has, and the SHA-256 of the body of its last report (D-236). An Enterprise request's contact is
   kept with the registration, and no report carries it.
 - Only an issuer of EmpoweredHouse erases a registration, on a request from the email on record or
-  confirmed from it. Erasure revokes the installation's licenses and deletes what the server keeps
+  confirmed from it; the page warns when the installation holds an EE license. Erasure revokes the
+  installation's licenses and deletes what the server keeps
   of that registration; the installation can register again. A person named as an Enterprise
   request's contact may have that address erased, which revokes no license (D-251).
 - An unregistered installation sends nothing, since nobody has accepted the terms that registration

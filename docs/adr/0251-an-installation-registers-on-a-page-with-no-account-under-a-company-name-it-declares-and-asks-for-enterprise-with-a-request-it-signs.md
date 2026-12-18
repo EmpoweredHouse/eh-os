@@ -51,9 +51,8 @@ before the server builds it.
 - Every EE license names a company that EmpoweredHouse checked.
 - EHOS knows that it asked for Enterprise, and shows how the request progresses, so a promise
   counts from when the request arrived, not from when someone reads a mail.
-- Each promise counts from a moment that depends on EmpoweredHouse alone, so a company that
-  answers late does not make EmpoweredHouse break it, and a company that is ready is not kept
-  waiting.
+- Each promise starts once the company has done its part, so a company that answers late does
+  not make EmpoweredHouse break it, and a company that is ready is not kept waiting.
 - The installation sends as little as it can about the company's people: at most one contact
   email, when a person asks for Enterprise.
 
@@ -88,30 +87,36 @@ gets an EE license.
   see it marked "declared, not verified". Nothing links two registrations: a company may register
   several installations, with the same email or another.
 - The page limits how many tries a code, an email and a client get, and registration mail has a
-  cap of its own, separate from the staff's mail. The limit per code also counts refusals.
+  cap of its own, separate from the staff's mail. The limit per code also counts refusals. A
+  person who sees or guesses a code can still refuse that registration once; the administrator
+  then starts again. This is an accepted nuisance, since a refusal gives that person nothing.
 - A stranger can send a victim a link that carries the stranger's code (RFC 8628, section 5.4).
   The mail names the installation, but the victim has no console to compare it with, so the
-  registration does not prove that the person who approved it runs the installation. Before any EE
-  license, an issuer confirms the installation's identifier with the registration's email, out of
-  band.
+  registration does not prove that the person who approved it runs the installation. Before an
+  issuer accepts an Enterprise request, they ask the registration's email to read the
+  installation's identifier from its console, and do not accept an answer of yes or no.
 
 ### Asking for Enterprise
 
 - An installation asks for Enterprise with a request signed by its own key, from the console's
   License page or with `ehosctl license request-enterprise`. The request carries the company's
   legal name, its country, and a contact email, which is the registration's email when the request
-  names none. The license server does not check the contact; an issuer confirms it with its owner
-  before EmpoweredHouse uses it.
+  names none. The license server checks that the contact is an email address, not that its owner
+  asked; an issuer confirms it with its owner, and agrees the terms only with an address they have
+  tied to the legal name.
 - The license server answers with the state of the request, and every answer to a report carries
   it, so the License page and `ehosctl license show` show it. The EE license arrives in the answer
   to a report, as every license does.
 - EmpoweredHouse promises a decision within 2 days of the request: an issuer checks the legal
-  name and the country, and accepts the request or closes it. Once the company and EmpoweredHouse
+  name and the country, and accepts the request or closes it. The confirmations of the identifier
+  and the contact come after the decision and before the terms are agreed, so they run on the
+  company's time, not inside a promise. Once the company and EmpoweredHouse
   agree the terms, such as a signed agreement or a payment, EmpoweredHouse promises the EE license
   within 1 day. Signing it takes a founder one command; the days go to the check and the terms,
   which depend on the company too.
-- An issuer closes an accepted request whose terms are not agreed within 30 days of the decision.
-  This is not a promise to the company, so the state carries no time for it.
+- An issuer closes an accepted request whose terms are not agreed within 30 days of the decision,
+  and any request still open 30 days after its last promise passed. This is not a promise to the
+  company, so the state carries no time for it.
 - The EE license's `org` is the legal name checked.
 - An installation has at most one open request. It may ask again once its request has an EE
   license or is closed.

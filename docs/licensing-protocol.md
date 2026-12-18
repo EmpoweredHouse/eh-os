@@ -76,13 +76,14 @@ says so, and the administrator starts the registration again.
 The mail shows the identifier of the installation and the name of the company, as data that the
 person typed. A person who receives a link for a code that a stranger sent sees an identifier, but
 cannot compare it without the console of that installation. So the registration does not prove
-that the person runs the installation. An issuer confirms the identifier with the email of the
-registration before any EE license.
+that the person runs the installation. Before an issuer accepts an Enterprise request, they ask the email of the
+registration to read the identifier from the console.
 
 The name of the company is the `org` of the CE license, as the administrator typed it: from 1 to
 200 bytes, with no control or format characters. No account confirms it. A CE license turns on no
 feature, so the name is not checked. The license server limits the tries for each code, each email
-and each client, refusals of the registration included. These steps are not part of the protocol:
+and each client, refusals of the registration included. A person who sees or guesses a code can
+still refuse that registration once, and the administrator then starts again. These steps are not part of the protocol:
 the installation sees only the answers to its polls.
 
 ### The assertion of the installation
@@ -297,10 +298,10 @@ the request: a JWT in compact form, of at most 4096 bytes.
 | `jti` | A new unique value for each request, at most 128 bytes |
 | `legal_name` | The legal name of the company, from 1 to 200 bytes, with no control or format characters |
 | `country` | The country where the company is registered, as an ISO 3166-1 alpha-2 code in capital letters, such as `PL` |
-| `contact` | Optional. The email of the person to contact, at most 254 bytes. If the request has no `contact`, the license server uses the email of the registration. |
+| `contact` | Optional. The email of the person to contact: an address of RFC 5321, in ASCII with no control characters, at most 254 bytes. If the request has no `contact`, the license server uses the email of the registration. |
 
-The license server does not check the `contact` email. An issuer confirms it with its owner before
-EmpoweredHouse uses it.
+The license server does not check that the owner of `contact` asked. An issuer confirms it with its
+owner before EmpoweredHouse uses it.
 
 A request has no other claims.
 
@@ -345,11 +346,13 @@ installation as an object:
 | --- | --- |
 | `id` | The identifier of the request: from 1 to 128 letters, digits, `.`, `_` or `-` |
 | `state` | `waiting`, `accepted`, `licensed` or `closed` |
-| `asked_at` | The time when the license server received the request, an integer from 0 to 2^53 |
+| `asked_at` | The time when the license server received the request |
 | `decide_by` | The time by which EmpoweredHouse promises a decision: `asked_at` and 2 days |
 | `license_by` | Only in `accepted` and `licensed`, after the company and EmpoweredHouse agree the terms. The time by which EmpoweredHouse promises the EE license: the agreement and 1 day, after `asked_at`. |
 | `license` | Only in `licensed`. The `jti` of the EE license: from 1 to 128 letters, digits, `.`, `_` or `-`. |
 | `reason` | Only in `closed`. A sentence for the administrator that the issuer wrote, from 1 to 1000 bytes of UTF-8. |
+
+Each time is an integer from 0 to 253402300799, the last second of the year 9999.
 
 | `state` | What it means |
 | --- | --- |
