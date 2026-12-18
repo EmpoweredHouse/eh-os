@@ -1,8 +1,0 @@
-project: ehos
-kind: Security
-body: |-
-  When the check of a database outside the installation advises a lower `channelBinding`, it now says to lower it only for a server you know cannot bind, or one you know is behind a proxy that ends TLS. A person on the path with a certificate from the CA of the entry can choose what the check reads, to take the password.
-time: 2026-12-17T09:00:01.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2632
