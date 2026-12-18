@@ -37,7 +37,7 @@ their issues.
 | 3 · The off state in the console | ☐ | |
 | 4 · The warnings before an EE license ends | ☐ | |
 | 5 · `ehos_license` reads the list of features | ☐ | |
-| 6 · The record on the image's digest in the report | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
+| 6 · The record on the image's digest in the report | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2672](https://github.com/EmpoweredHouse/eh-os/pull/2672) (D-249, proposed) |
 | 7 · The digest in the report, if phase 6's record says so | ☐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
 | 8 · The judge, and the architecture | ☐ | |
 
