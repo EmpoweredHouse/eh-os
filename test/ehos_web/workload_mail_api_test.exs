@@ -176,9 +176,9 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
   # The registry drops a process's place once it learns the process ended.
   defp await_free(tries \\ 100) do
-    case LargeBodies.hold(build_conn(), "test") do
+    case LargeBodies.hold(build_conn(), :mail, "test") do
       {:ok, _conn} ->
-        LargeBodies.release()
+        LargeBodies.release(:mail)
 
       {:busy, _holders} when tries > 0 ->
         Process.sleep(10)
@@ -371,7 +371,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
     holder =
       spawn_link(fn ->
-        {:ok, _conn} = LargeBodies.hold(build_conn(), "another-workload")
+        {:ok, _conn} = LargeBodies.hold(build_conn(), :mail, "another-workload")
         send(test, :held)
         Process.sleep(:infinity)
       end)

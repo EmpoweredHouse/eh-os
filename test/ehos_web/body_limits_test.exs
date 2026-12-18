@@ -1,0 +1,262 @@
+defmodule EhosWeb.BodyLimitsTest do
+  # D-250's Confirmation, through the endpoint: every body is read up to 64 KiB; past it only an
+  # API caller whose credential verifies reads on, up to 1 MiB, in one of the node's places, so
+  # that callers without a credential hold at most 64 KiB each, and those with one at most two
+  # large bodies on a node at once. Not async: the node's places are one registry.
+  use EhosWeb.ConnCase, async: false
+
+  import ExUnit.CaptureLog
+  import Ehos.AccountsFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Credentials
+  alias EhosWeb.LargeBodies
+
+  @moduletag evidence: "D-250"
+
+  @path "/api/v1/role-bindings"
+  @past_default String.duplicate("x", 70_000)
+
+  setup do
+    person = person_fixture()
+    Ehos.Authority.bind_member(person)
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    %{token: token}
+  end
+
+  test "a caller whose credential verifies sends a JSON body up to 1 MiB, in a place it gives back",
+       %{token: token} do
+    padding = String.duplicate("x", 1_000_000)
+
+    conn = fn -> send_json(token, %{"padding" => padding}) end |> Task.async() |> Task.await()
+
+    assert conn.body_params["padding"] == padding
+    # The place ends with the request's process, so the answer closes the connection.
+    assert get_resp_header(conn, "connection") == ["close"]
+    await_free()
+  end
+
+  test "a body within 64 KiB takes no place, while every place is held", %{token: token} do
+    holders = hold_every_place()
+
+    conn = send_json(token, %{"padding" => "small"})
+
+    assert conn.body_params == %{"padding" => "small"}
+    assert get_resp_header(conn, "connection") == []
+    Enum.each(holders, &stop/1)
+  end
+
+  test "with every place held, a large body is answered 429 and the connection closes",
+       %{token: token} do
+    holders = hold_every_place()
+
+    log =
+      capture_log(fn ->
+        conn = send_json(token, %{"padding" => @past_default})
+
+        assert json_response(conn, 429) == %{
+                 "error" => "too_many_calls",
+                 "message" => "Too many calls. Try again in 15 seconds."
+               }
+
+        assert get_resp_header(conn, "retry-after") == ["15"]
+        assert get_resp_header(conn, "connection") == ["close"]
+      end)
+
+    assert log =~
+             "A large body to #{@path} was refused: the node reads those of holder-1, holder-2"
+
+    Enum.each(holders, &stop/1)
+  end
+
+  test "without a credential, or with one that does not verify, a body past 64 KiB is refused 401" do
+    # It is refused before it would take a place: with every place held, still 401, not 429.
+    holders = hold_every_place()
+
+    for authorization <- [[], [{"authorization", "Bearer not-a-credential"}]] do
+      conn =
+        build_conn()
+        |> prepend_req_headers(authorization)
+        |> post_json(%{"padding" => @past_default})
+
+      assert %{"error" => _reason} = json_response(conn, 401)
+      assert get_resp_header(conn, "connection") == ["close"]
+    end
+
+    Enum.each(holders, &stop/1)
+  end
+
+  test "past 1 MiB a body is too large, even from a caller whose credential verifies",
+       %{token: token} do
+    padding = String.duplicate("x", 1_048_576)
+
+    assert {413, _headers, _body} =
+             assert_error_sent(413, fn -> send_json(token, %{"padding" => padding}) end)
+
+    # The request ran in this process, which still holds the place it read the body in.
+    LargeBodies.release(:api)
+    await_free()
+  end
+
+  test "a body past 64 KiB that does not say its length is too large, without a place",
+       %{token: token} do
+    holders = hold_every_place()
+
+    assert_error_sent 413, fn ->
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> post(@path, Jason.encode!(%{"padding" => @past_default}))
+    end
+
+    Enum.each(holders, &stop/1)
+  end
+
+  test "outside the API, a form past 64 KiB is too large, whoever sends it" do
+    assert_error_sent 413, fn ->
+      build_conn()
+      |> put_req_header("content-type", "application/x-www-form-urlencoded")
+      |> post("/people/log-in", "padding=" <> @past_default)
+    end
+  end
+
+  test "one credential holds one place at a time, so it cannot hold every place",
+       %{token: token} do
+    {:ok, %{"sub" => sub, "jti" => jti}} = Credentials.verify(token, "ehos")
+    [holder] = hold_places(["#{sub} (credential #{jti})"])
+
+    conn = send_json(token, %{"padding" => @past_default})
+
+    assert json_response(conn, 429)["error"] == "too_many_calls"
+    stop(holder)
+  end
+
+  test "another credential of the same subject takes the other place", %{token: token} do
+    # As the replicas of a workload, or two pipelines, each with a credential of its own.
+    {:ok, %{"sub" => sub}} = Credentials.verify(token, "ehos")
+    [holder] = hold_places(["#{sub} (credential another)"])
+
+    conn =
+      fn -> send_json(token, %{"padding" => @past_default}) end |> Task.async() |> Task.await()
+
+    assert conn.body_params["padding"] == @past_default
+    stop(holder)
+    await_free()
+  end
+
+  test "a body that says a length past 1 MiB is too large before it takes a place",
+       %{token: token} do
+    holders = hold_every_place()
+    json = Jason.encode!(%{"padding" => @past_default})
+
+    assert_error_sent 413, fn ->
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("content-length", "2000000")
+      |> post(@path, json)
+    end
+
+    Enum.each(holders, &stop/1)
+  end
+
+  test "a document past 64 KiB that does not say its length is refused for that",
+       %{token: token} do
+    conn =
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> post("/api/v1/applications/manifests", Jason.encode!(%{"padding" => @past_default}))
+
+    assert json_response(conn, 413) == %{
+             "error" => "too_large",
+             "message" => "A document past 65536 bytes must say its length in Content-Length."
+           }
+  end
+
+  test "the connection closes after the answer to a body past 64 KiB that no route reads" do
+    # Bandit would otherwise read what is left of it, up to 8 MB, to keep the connection open.
+    for {headers, closes} <- [
+          {[{"content-length", "70000"}], ["close"]},
+          {[{"transfer-encoding", "chunked"}], ["close"]},
+          {[{"content-length", "100"}], []}
+        ] do
+      conn =
+        build_conn()
+        |> prepend_req_headers([{"content-type", "application/octet-stream"} | headers])
+        |> post(@path, "")
+
+      assert json_response(conn, 401)["error"] == "missing"
+      assert get_resp_header(conn, "connection") == closes
+    end
+
+    # A static file is served before the endpoint's own plugs run.
+    conn =
+      build_conn()
+      |> put_req_header("content-length", "70000")
+      |> get("/robots.txt")
+
+    assert response(conn, 200)
+    assert get_resp_header(conn, "connection") == ["close"]
+  end
+
+  defp send_json(token, body) do
+    build_conn()
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> post_json(body)
+  end
+
+  defp post_json(conn, body) do
+    json = Jason.encode!(body)
+
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> put_req_header("content-length", Integer.to_string(byte_size(json)))
+    |> post(@path, json)
+  end
+
+  # Places for a large API body, each held by a process of its own, as a body being read holds it.
+  defp hold_every_place,
+    do: hold_places(for n <- 1..LargeBodies.limit(:api), do: "holder-#{n}")
+
+  defp hold_places(names) do
+    test = self()
+
+    for name <- names do
+      pid =
+        spawn_link(fn ->
+          {:ok, _conn} = LargeBodies.hold(build_conn(), :api, name)
+          send(test, :held)
+          Process.sleep(:infinity)
+        end)
+
+      assert_receive :held
+      pid
+    end
+  end
+
+  # Every place is free: the registry drops a process's place once it learns the process ended.
+  defp await_free(tries \\ 100) do
+    held =
+      for n <- 1..LargeBodies.limit(:api), do: LargeBodies.hold(build_conn(), :api, "test-#{n}")
+
+    case Enum.find(held, &match?({:busy, _holders}, &1)) do
+      nil ->
+        LargeBodies.release(:api)
+
+      {:busy, _holders} when tries > 0 ->
+        Process.sleep(10)
+        await_free(tries - 1)
+
+      {:busy, holders} ->
+        flunk("a place for a large API body is still held, by #{inspect(holders)}")
+    end
+  end
+
+  defp stop(pid) do
+    ref = Process.monitor(pid)
+    Process.unlink(pid)
+    Process.exit(pid, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
+  end
+end

@@ -31,6 +31,7 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 403 | `presented` | A credential an application's workload exchanged for a person, on any route but those of [grants-api.md](grants-api.md), "What the credential may call" | Yes, a refused `api.call`, naming the person and the workload, at most 60 a minute of one credential and 60 of all the workload's presented ones |
 | 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)): every route but `GET /api/v1/people`, `GET /api/v1/people/:id` and `GET /api/v1`, and, through 0.5, `GET /api/people` and `GET /api/people/:id` | Yes, a refused `api.call`, at most 60 a minute of one credential and 60 of all its workload's, counted apart from those of a person's credential it presented |
 | 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows that start at its first call | No |
+| 429 | `too_many_calls` | A body past 64 KiB while a node reads two others, or another sent with the same credential, with `Retry-After: 15`; the connection closes | No |
 
 Every route of `/api/v1` answers the first five so, and `/api/v1/people`, `/api/v1/me`, the environments
 and the resources ([environments-api.md](environments-api.md)), the audit record
@@ -42,6 +43,13 @@ and `GET /api/v1` ([releases.md](releases.md)) the last as well. Every route ans
 and every route that reads a document its 413 (`too_large`) (#335): the submission at
 `/api/v1/applications/manifests` since Stage 7's step 9 (#340). Errors Phoenix renders itself, such as
 a 400 for text EHOS cannot store, still answer `{"errors": {"detail": …}}`.
+
+A body is read up to 64 KiB. Past it, a route reads on only for a credential that EHOS accepts,
+with the body's length in `Content-Length`, up to 1 MiB for JSON or the document's own limit, and
+within 60 seconds. Without such a credential the call is answered 401 as above, before the rest of
+the body is read. A JSON body past 1 MiB, or past 64 KiB without `Content-Length`, is answered 413
+by Phoenix. A call whose body is past 64 KiB, or sent in chunks, closes its connection after the
+answer.
 While the governance plane is stopped, a connection to EHOS's address fails, since it ends its
 own TLS ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)); a client reads it as Unavailable.
 

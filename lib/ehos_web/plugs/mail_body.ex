@@ -104,33 +104,11 @@ defmodule EhosWeb.Plugs.MailBody do
     |> JSON.parse("application", subtype, headers, json_state)
   end
 
-  # What is left of the body after `read`, a chunk at a time, until the route's limit or the
-  # deadline: a body that comes slowly holds the node's place no longer than that.
+  # What is left of the body after `read`, until the route's limit or the deadline.
   defp rest(conn, read, state, deadline) do
-    left = state.length - byte_size(read)
-
-    cond do
-      left <= 0 ->
-        {:more, read, conn}
-
-      System.monotonic_time(:millisecond) >= deadline ->
-        {:error, :timeout}
-
-      true ->
-        chunk = min(left, Keyword.get(state.read_opts, :read_length, 1_000_000))
-        left_ms = max(deadline - System.monotonic_time(:millisecond), 1)
-        wait = min(Keyword.get(state.read_opts, :read_timeout, 15_000), left_ms)
-        waited = %{state | read_opts: Keyword.put(state.read_opts, :read_timeout, wait)}
-        conn |> read(waited, chunk) |> more(read, state, deadline)
-    end
+    opts = Keyword.put(state.read_opts, :length, state.length)
+    LargeBodies.read_rest(conn, read, state.reader, opts, deadline)
   end
-
-  defp more({:ok, chunk, conn}, read, _state, _deadline), do: {:ok, read <> chunk, conn}
-
-  defp more({:more, chunk, conn}, read, state, deadline),
-    do: rest(conn, read <> chunk, state, deadline)
-
-  defp more(error, _read, _state, _deadline), do: error
 
   defp read(conn, %{reader: {module, function, args}} = state, length) do
     apply(module, function, [conn, Keyword.put(state.read_opts, :length, length) | args])
@@ -138,7 +116,7 @@ defmodule EhosWeb.Plugs.MailBody do
 
   # Who sent the body, as the caller puts it in `conn.private[:ehos_mail_workload]`.
   defp held(conn) do
-    case LargeBodies.hold(conn, conn.private.ehos_mail_workload) do
+    case LargeBodies.hold(conn, :mail, conn.private.ehos_mail_workload) do
       {:ok, conn} -> conn
       {:busy, holders} -> throw({__MODULE__, :busy, conn, holders})
     end
