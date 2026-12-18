@@ -31,7 +31,7 @@ their issues.
 
 | Phase | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The MCP listener's test waits for each close | ☐ | [#2669](https://github.com/EmpoweredHouse/eh-os/issues/2669) |
+| 0 · The MCP listener's test waits for each close | ◐ | [#2669](https://github.com/EmpoweredHouse/eh-os/issues/2669) |
 | 1 · The list of features and the one way to check one | ☐ | |
 | 2 · The state of a feature, `require/1` and the refusal | ☐ | |
 | 3 · The off state in the console | ☐ | |
@@ -41,7 +41,7 @@ their issues.
 | 7 · The digest in the report, if phase 6's record says so | ☐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
 | 8 · The judge, and the architecture | ☐ | |
 
-**Current:** nothing has started (18 December 2026).
+**Current:** phases 0 and 6 have started (18 December 2026).
 
 **Next:** phase 0, then phase 1. Phase 6 can start at any time.
 
