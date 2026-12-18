@@ -2,10 +2,10 @@
 status: proposed
 date: 2026-12-18
 decision-makers: []
-consulted: [D-54, D-78, D-91, D-92, D-160, D-211, D-212, D-236, D-243, D-247]
+consulted: [D-54, D-78, D-91, D-92, D-160, D-205, D-211, D-212, D-236, D-243, D-247]
 ---
 
-# D-249 · The report carries the digest of the image EHOS runs, and the license server flags a digest no release has for staff and never refuses
+# D-249 · The report carries the digest and the commit of the image EHOS runs, and the license server flags a build no release has for staff and never refuses
 
 ## In short
 
@@ -23,7 +23,9 @@ receives. An installation that sends no report is not seen.
 leaves deliberate circumvention of the license check to the license and the agreement
 ([D-211](0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)),
 and has `get-license.empowered.house` flag what does not fit: a feature in use that the license
-does not name, one identifier reporting from two places, a version that was never released.
+does not name, one identifier reporting from two places, a version that was never released. The
+server raises the first today, as `feature_not_licensed`, beside `license_unknown`; it reads no list
+of releases yet, so it flags no version.
 [D-247](0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)
 makes the edge of the license check exact, so that removing it is a visible change in the code. It
 leaves out how EmpoweredHouse would notice that change. A build with the check removed reports the
@@ -99,6 +101,9 @@ mismatch for staff"**, because the two fail in different ways and each covers th
     It names no registry or repository, since a company's own mirror can be in that name.
   - `commit`: the commit the image was built from, as `Ehos.Version.commit/0` answers, or `null`.
     `GET /api/v1` already shows it to anyone with a credential.
+- The server keeps `image` only when it is `sha256:` and 64 lowercase hex digits, and `commit` only
+  when it is 40 or 64 lowercase hex digits. Any other value counts as `null`, and the report is not
+  refused for it.
 - The minimal report becomes the installation's identifier, the license's identifier, the version
   of EHOS, the digest of its image and its commit. This amends D-212, "The report", and its promise
   that an administrator "can cut what is sent" now means: down to that minimum. The two fields say
@@ -107,11 +112,12 @@ mismatch for staff"**, because the two fail in different ways and each covers th
   call does, as for an installation with no internet access (below), but it is not free for a
   registered installation: licenses and revocations then come only from files, and the server sees
   the installation go silent.
-- The governance plane reads the digest from `EHOS_IMAGE`, which the chart sets from the same
-  `image.digest` it runs the pod with, as it does for the operator, in the settings the server and
-  its migrations share. `Ehos.Version.Settings` holds it beside `commit`, from
-  `Ehos.Version.from_env!/1`, which raises on a value that is not an image by digest, so the
-  governance plane does not start with one.
+- The governance plane reads the digest from `EHOS_IMAGE_DIGEST`, which the chart sets to the same
+  `image.digest` it runs the pod with, in the settings the server and its migrations share. It is a
+  variable of its own, not the operator's `EHOS_IMAGE`: that one is a whole reference, and CI's
+  Image job gives the operator `ehos:ci`. `Ehos.Version.Settings` holds it beside `commit`, from
+  `Ehos.Version.from_env!/1`, which reads it in every role, gives `nil` when it is unset, and raises
+  on a value that is not `sha256:` and 64 hex digits, so no process starts with one.
 - A process started without the chart (`mix phx.server`, a test) has no digest, and sends `image`
   as `null`. Both claims are always in the body, so the body stays as the License page shows it.
 - The License page and `ehosctl license show` keep showing the body sent byte for byte, so an
@@ -120,9 +126,11 @@ mismatch for staff"**, because the two fail in different ways and each covers th
 ### What the license server does
 
 - It knows, for each released version, the digest of its image index and its commit, from that
-  release's `release.json`, once GitHub's attestation of the file holds. A version keeps them:
-  releases are immutable. It accepts no other digest for a version, such as one platform's manifest
-  inside the index: D-78 has an installation pin the index.
+  release's `release.json`, read through GitHub's API. A version keeps them: releases are
+  immutable, so a file once read does not change. It does not check GitHub's attestation of the
+  file as well: that needs a Sigstore verifier the server does not have, and adds little to a file
+  read from GitHub itself over a verified connection. It accepts no other digest for a version, such
+  as one platform's manifest inside the index: D-78 has an installation pin the index.
 - For each report, it compares the claims with the release of the reported `version`:
 
   | `image` | `commit` | Flag |
@@ -133,12 +141,17 @@ mismatch for staff"**, because the two fail in different ways and each covers th
   | unknown, or `null` | another, or `null` | "a build EmpoweredHouse did not release" |
 
   A claim that is missing counts as `null` from the first version that sends both claims, and raises
-  no flag from an earlier version, whose reports are read as before. A version that was never
-  released keeps D-212's flag, whatever the claims.
+  no flag from an earlier version, whose reports are read as before. A version that no release has
+  raises D-212's flag "a version that was never released", whatever the claims, which the server
+  builds with this record from the same list of releases.
 - The comparison runs after the answer is sent, apart from the report's request, so a slow or
-  failing comparison never delays or changes the answer. When a version is newer than the newest
-  release the server read, it reads the list of releases again before it flags, at most once an
-  hour whatever the reports say.
+  failing comparison never delays or changes the answer. It writes its flags only while the
+  installation's last report is still the one it compared, matched by its `jti`, so a slow
+  comparison never marks a later report.
+- When a version is newer than the newest release the server read, it reads the list of releases
+  again, one read at a time and at most once an hour whatever the reports say: the hour is taken
+  before the read starts. Until it has read the list after such a report, it raises no flag for that
+  version, and compares the installation's last report again after the next read.
 - A flag is for staff of EmpoweredHouse only. The server never refuses the report for it, never
   changes the answer (the licenses and revocations it brings), never revokes a license for it, and
   never tells the installation. EmpoweredHouse answers a flag with a conversation, as D-212 says,
@@ -160,7 +173,7 @@ mismatch for staff"**, because the two fail in different ways and each covers th
   audit it (D-212).
 - An installation that blocks its report, or a build that also changes the report to send a
   released digest and commit, is not seen either. This record does not try to prevent it (D-212,
-  "What the code does not try", whose list of flags gains these).
+  "What the code does not try"; its list of flags gains the digest's and the commit's, above).
 
 ### Consequences
 
@@ -181,7 +194,8 @@ mismatch for staff"**, because the two fail in different ways and each covers th
   also tells that installation apart from others on the same version. Mitigation: the flag is for
   staff only, means "ask", the server keeps only the latest digest, and the record says a changed
   copy is lawful unless it touched the license check.
-- Bad, because builds of `main` report the last released version (D-91), so EmpoweredHouse's own
+- Bad, because builds of `main` report the last released version
+  ([D-205](0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md)), so EmpoweredHouse's own
   installations that run them, and a `mix phx.server` registered against the real server, raise
   flags. Mitigation: staff mark those digests as known.
 - Bad, because an installation that pins one platform's manifest instead of the index, or a mirror
@@ -193,13 +207,16 @@ mismatch for staff"**, because the two fail in different ways and each covers th
   admission policy can run another image, or another image in another role, and still report the
   released digest. Accepted: it takes a deliberate change, which D-211 and D-212 leave to the
   license and the agreement.
+- Bad, because the server trusts `release.json` as GitHub serves it, without the attestation.
+  Accepted: the release cannot change once published, the read is over a verified connection to
+  GitHub, and a forged file could only hide a flag, never refuse a report.
 - Bad, because anyone who changes the code can send a released digest and commit, and anyone who
   builds can name a released commit with one build argument. Accepted, as above: the code makes
   deliberate circumvention visible to an honest build, not impossible.
 - Bad, because the license server now reads eh-os's releases, a private repository today, so it
-  needs a read token until eh-os is public. Mitigation: a token that reads only that repository's
-  contents and releases, kept as a secret of its production environment; no read of GHCR is needed,
-  since `release.json` holds the digest.
+  needs a read token until eh-os is public. Mitigation: a fine-grained token with only Contents:
+  read on eh-os, kept as a secret of its production environment; no read of GHCR is needed, since
+  `release.json` holds the digest.
 - Neutral: releases before the one that builds this record send neither claim; the server reads
   their reports as before.
 
@@ -211,19 +228,22 @@ Tests to write with the code (phase 7 of
 - eh-os, `test/ehos/licensing/report_test.exs`: the full and the minimal report each carry `image`
   and `commit` from `Ehos.Version.SettingsMock`, and `null` when it gives none; the minimal report
   has exactly `iss`, `aud`, `iat`, `jti`, `license`, `version`, `image` and `commit`.
-- eh-os, `Ehos.Version.from_env!/1`'s doctests: `EHOS_IMAGE` gives the digest, and a value that is
-  not an image by digest raises.
+- eh-os, `Ehos.Version.from_env!/1`'s doctests: `EHOS_IMAGE_DIGEST` gives the digest, its absence
+  gives `nil`, and a value that is not `sha256:` and 64 hex digits raises.
 - eh-os, every report example of the protocol (07 to 17) carries both claims, signed again; the
   minimal set in `test/ehos/licensing/protocol_examples_test.exs` gains them; example 13 stays
   equal to 07.
-- eh-os, the chart's tests: the governance plane's server and its migrations get `EHOS_IMAGE` equal
-  to the image the pod runs, in the same render.
+- eh-os, the chart's tests: the governance plane's server and its migrations get `EHOS_IMAGE_DIGEST`
+  equal to the digest of the image the pod runs, in the same render.
 - `ehos_license`: a report with its release's digest raises no flag; another release's digest,
-  an unknown digest or `null` raises the flag the table gives for its commit; a missing claim from a
+  an unknown digest or `null` raises the flag the table gives for its commit; an `image` or a
+  `commit` out of shape counts as `null` and the report is not refused; a version no release has
+  raises "a version that was never released"; a comparison that ends after a later report raises
+  no flag on it; a missing claim from a
   version that sends both counts as `null`, and from an earlier version raises nothing; each such
   report gets `200` and the same answer as without the claims, also while GitHub does not answer;
   a digest marked as known raises no flag until another digest comes; a release published after the
-  last read raises no flag.
+  last read raises no flag, and many reports of a new version start one read of the releases.
 
 ## Pros and cons of the options
 

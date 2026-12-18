@@ -82,7 +82,7 @@ Where it falls short of the target:
 - **Whoever controls an installation** can change the code or the report. The license, not the
   code, forbids it, and the server flags what does not fit. A build with the license check removed
   reports the version it came from, so nothing flags it today. Planned, in a proposed record
-  ([D-249](../../adr/0249-the-report-carries-the-digest-of-the-image-ehos-runs-and-the-license-server-flags-a-digest-no-release-has-for-staff-and-never-refuses.md)): every report also names the image that runs and its commit, and the
+  ([D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md)): every report also names the image that runs and its commit, and the
   server flags, for its staff only, a build EmpoweredHouse did not release.
 - **An Enterprise license holds until it ends.** An installation that blocks its report keeps what
   it bought, and a license that allows no report cannot be taken back before it ends from an
