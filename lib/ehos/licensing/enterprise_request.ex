@@ -54,7 +54,7 @@ defmodule Ehos.Licensing.EnterpriseRequest do
   `"contact"`, which may be empty), within the protocol's bounds: each value trimmed, the country
   in capital letters. A refusal names the first field out of its bounds.
   """
-  @spec ask(map()) :: {:ok, ask()} | {:error, refusal()}
+  @spec ask(term()) :: {:ok, ask()} | {:error, refusal()}
   def ask(params) when is_map(params) do
     with {:ok, legal_name} <- legal_name(text(params["legal_name"])),
          {:ok, country} <- country(text(params["country"])),

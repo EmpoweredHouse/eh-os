@@ -396,7 +396,7 @@ defmodule Ehos.Licensing do
         with :ok <- may_install(scope),
              {:ok, server} <- server(),
              :ok <- registered(),
-             {:ok, ask} <- EnterpriseRequest.ask(if(is_map(params), do: params, else: %{})) do
+             {:ok, ask} <- EnterpriseRequest.ask(params) do
           # The contact is a person's address: the audit record keeps whether there was one.
           {:ok, {server, ask},
            details: %{

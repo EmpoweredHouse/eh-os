@@ -481,7 +481,7 @@ defmodule EhosWeb.LicenseLive do
       done: true,
       title: "Asked",
       text: asked_text(sent),
-      time: time(request.asked_at)
+      time: "#{time(request.asked_at)} UTC"
     }
   end
 
@@ -525,7 +525,7 @@ defmodule EhosWeb.LicenseLive do
             else:
               "EmpoweredHouse checks the legal name and the country, and accepts or closes the request."
           ),
-        time: "by #{time(request.decide_by)}"
+        time: "by #{time(request.decide_by)} UTC"
       },
       %{
         id: "agreed",
@@ -548,7 +548,7 @@ defmodule EhosWeb.LicenseLive do
               "EmpoweredHouse signed the Enterprise license #{request.license}. A report brings it.",
             else: "A founder of EmpoweredHouse signs the Enterprise license. A report brings it."
           ),
-        time: if(agreed, do: "by #{time(request.license_by)}", else: "")
+        time: if(agreed, do: "by #{time(request.license_by)} UTC", else: "")
       }
     ]
   end
