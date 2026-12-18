@@ -280,6 +280,8 @@ defmodule Ehos.Gateway.TunnelsTest do
       {:ok, %{close: [{"s-1", "revoked"}], acknowledged: []}}
     end)
 
+    pid = GenServer.whereis(checker)
+
     # The checker holds the tunnel's question before the interval's check runs: the tunnel asks
     # in a cast of its own, which may reach the checker after the test's next message.
     send(tunnel, :ask)
@@ -289,11 +291,12 @@ defmodule Ehos.Gateway.TunnelsTest do
 
     assert_receive {:answer, "t-1", {:session_ended, "revoked"}}
 
-    # The brought-forward check, when it comes, has nothing to ask: it asks the governance plane
-    # nothing (one call expected), and sets no other.
+    # The brought-forward check, when it comes, has nothing to ask and sets no other. A second
+    # call to the governance plane would end the checker, and its supervisor would start another.
     send(checker, :early_check)
     assert %{asking: asking, early: nil} = :sys.get_state(checker)
     assert asking == %{}
+    assert GenServer.whereis(checker) == pid
     Hammox.verify!()
   end
 
@@ -322,7 +325,7 @@ defmodule Ehos.Gateway.TunnelsTest do
 
   test "a check brought forward waits out the spacing after an interval's check that ran first",
        c do
-    checker = start_checker(c.registry, ask_delay: 50, spacing: 300)
+    checker = start_checker(c.registry, ask_delay: :timer.hours(1), spacing: 300)
     test = self()
 
     Hammox.expect(GovernanceMock, :check, 2, fn _settings, _open, [], %DateTime{} ->
@@ -331,10 +334,12 @@ defmodule Ehos.Gateway.TunnelsTest do
     end)
 
     # The first question sets the timer; the interval's check answers it before the timer fires,
-    # and the second question waits on the same timer.
+    # and the second question waits on the same timer. The test fires that timer itself, so a
+    # slow machine cannot let it run before the interval's check.
     first = asking_tunnel(c.registry, checker, "t-1", "s-1", test)
     send(first, :ask)
     assert_receive {:asked, "t-1"}
+    assert map_size(:sys.get_state(checker).asking) == 1
     check(checker)
     assert_receive {:checked, _at}
     assert_receive {:answer, "t-1", :not_ended}
@@ -342,6 +347,9 @@ defmodule Ehos.Gateway.TunnelsTest do
 
     second = asking_tunnel(c.registry, checker, "t-2", "s-2", test)
     send(second, :ask)
+    assert_receive {:asked, "t-2"}
+    assert map_size(:sys.get_state(checker).asking) == 1
+    send(checker, :early_check)
     assert_receive {:checked, again}, 1_000
     assert_receive {:answer, "t-2", :not_ended}
 
