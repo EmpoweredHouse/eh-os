@@ -50,6 +50,9 @@ before the server builds it.
 - Every EE license names a company that EmpoweredHouse checked.
 - EHOS knows that it asked for Enterprise, and shows how the request progresses, so a promise
   counts from when the request arrived, not from when someone reads a mail.
+- Each promise counts from a moment that depends on EmpoweredHouse alone, so a company that
+  answers late does not make EmpoweredHouse break it, and a company that is ready is not kept
+  waiting.
 - The installation sends nothing new about the company's people.
 
 ## Considered options
@@ -95,9 +98,14 @@ gets an EE license.
 - The license server answers with the state of the request, and every answer to a report carries
   it, so the License page and `ehosctl license show` show it. The EE license arrives in the answer
   to a report, as every license does.
-- EmpoweredHouse promises a decision within 3 days of the request, and an EE license or a closure
-  within 14 days. Before it issues an EE license, an issuer checks the legal name and the country.
-  The EE license's `org` is the legal name checked.
+- EmpoweredHouse promises a decision within 2 days of the request: an issuer checks the legal
+  name and the country, and accepts the request or closes it. Once the company and EmpoweredHouse
+  agree the terms, such as a signed agreement or a payment, EmpoweredHouse promises the EE license
+  within 1 day. Signing it takes a founder one command; the days go to the check and the terms,
+  which depend on the company too.
+- An issuer closes an accepted request whose terms are not agreed within 30 days of the decision.
+  This is not a promise to the company, so the state carries no time for it.
+- The EE license's `org` is the legal name checked.
 - An installation has at most one open request. It may ask again once its request has an EE
   license or is closed.
 
@@ -116,8 +124,9 @@ gets an EE license.
   release, and its examples stay as they are.
 - Good, because an administrator registers without an account or a password, and the license server
   keeps no customer sign-in to protect.
-- Good, because EHOS sees the progress of its own Enterprise request, and the promises count from
-  when it arrived.
+- Good, because EHOS sees the progress of its own Enterprise request, and each promise counts from
+  a moment that EmpoweredHouse controls: the request for the decision, the agreed terms for the
+  license.
 - Bad, because anyone can register an installation under any company's name. Accepted: a CE license
   turns nothing on, and the staff see the name as declared. Mitigation: no EE license is issued
   before an issuer checks the legal name.

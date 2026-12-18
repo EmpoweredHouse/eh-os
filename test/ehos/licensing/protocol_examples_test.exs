@@ -22,6 +22,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   # D-251: an Enterprise request, and its state in an answer.
   @request_claims ~w(iss aud iat jti legal_name country)
   @request_states ~w(waiting accepted licensed closed)
+  @request_base ~w(id state asked_at decide_by)
   @day 86_400
 
   # D-251 keeps the device authorization grant as eh-os 0.42.0 and ehosctl 0.72.0 ship it: these
@@ -411,7 +412,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
       assert body["enterprise_request"]["license"] == ee["jti"]
       assert ee["org"] == asked["legal_name"]
-      assert ee["iat"] <= body["enterprise_request"]["close_by"]
+      assert ee["iat"] <= body["enterprise_request"]["license_by"]
     end
 
     test "a new license is an EE license that holds after the CE one", %{files: files} do
@@ -519,7 +520,9 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       assert Enum.uniq(jtis) == jtis
     end
 
-    test "is answered with its state, whose promises count from when it arrived", %{files: files} do
+    test "is answered with its state, whose decision is promised from when it arrived", %{
+      files: files
+    } do
       example = files["18-enterprise-request.json"]
       state = example["response"]["body"]["enterprise_request"]
 
@@ -541,21 +544,25 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
   # D-251: the state of an Enterprise request, within the protocol's bounds.
   defp request_state?(request) do
-    Enum.sort(Map.keys(request)) == Enum.sort(request_fields(request["state"])) and
+    Enum.sort(Map.keys(request)) == Enum.sort(request_fields(request)) and
       request["state"] in @request_states and bounded?(request["id"], 128) and
       promises?(request) and
       (is_nil(request["license"]) or bounded?(request["license"], 128)) and
       (is_nil(request["reason"]) or bounded?(request["reason"], 1000))
   end
 
-  defp request_fields("licensed"), do: request_fields(:open) ++ ["license"]
-  defp request_fields("closed"), do: request_fields(:open) ++ ["reason"]
-  defp request_fields(_open), do: ~w(id state asked_at decide_by close_by)
+  defp request_fields(%{"state" => "licensed"}), do: @request_base ++ ~w(license_by license)
+  defp request_fields(%{"state" => "closed"}), do: @request_base ++ ["reason"]
+
+  defp request_fields(%{"state" => "accepted"} = request) when is_map_key(request, "license_by"),
+    do: @request_base ++ ["license_by"]
+
+  defp request_fields(_open), do: @request_base
 
   defp promises?(request),
     do:
-      request["decide_by"] == request["asked_at"] + 3 * @day and
-        request["close_by"] == request["asked_at"] + 14 * @day
+      request["decide_by"] == request["asked_at"] + 2 * @day and
+        (is_nil(request["license_by"]) or is_integer(request["license_by"]))
 
   defp bounded?(value, max), do: is_binary(value) and byte_size(value) in 1..max
 

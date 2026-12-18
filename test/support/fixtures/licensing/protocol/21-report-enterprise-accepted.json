@@ -40,7 +40,7 @@
       }
     }
   ],
-  "description": "An issuer accepted the request and agrees the terms with the contact. The answer carries the request as accepted; the EE license is not issued yet.",
+  "description": "An issuer accepted the request, and the terms are not agreed yet. The answer carries the request as accepted, with no time for the license until the terms are agreed.",
   "name": "21-report-enterprise-accepted",
   "request": {
     "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiZW52aXJvbm1lbnRzIjoyLCJmZWF0dXJlc19pbl91c2UiOltdLCJpYXQiOjE3OTg2MjQ4MDAsImlzcyI6IlUxTjV3bm5xXzY3bTlVclpLeURzY3pyTTlHeWRXbS1xb215RWFfQmg3czgiLCJqdGkiOiIyZDdhNGYxMC0wYzllLTRlNjEtOGIzYS03ZjVlMWQyYzNiMTIiLCJsaWNlbnNlIjoiNmYxZDJjNjQtMmEwZS00YzU1LTlkMGItM2I4ZjBmNmM3YTExIiwidXRpbGl0eV9zZXJ2aWNlcyI6MSwidmVyc2lvbiI6IjEuMC4wIn0.Yao8mK8mZJLUoXkTAi1L42iJFg_5IICt3S1LYKCVn-KfDpDDATbgmzBynejHGHYWqawDDH5NqQJaBj0Rl6fYAw",
@@ -55,8 +55,7 @@
     "body": {
       "enterprise_request": {
         "asked_at": 1797933600,
-        "close_by": 1799143200,
-        "decide_by": 1798192800,
+        "decide_by": 1798106400,
         "id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01",
         "state": "accepted"
       },

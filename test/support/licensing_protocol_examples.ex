@@ -33,12 +33,14 @@ defmodule Ehos.LicensingProtocolExamples do
   @ee_until 1_805_450_400
 
   # D-251: the installation asks for Enterprise 6 days after it registered, so its first report
-  # finds the request waiting. EmpoweredHouse decides within 3 days and licenses or closes within
-  # 14; the EE license it issues starts on 3 January 2027 and ends on 3 April 2027, 10:00 UTC.
+  # finds the request waiting. EmpoweredHouse decides within 2 days. The terms are agreed on
+  # 2 January 2027, 10:00 UTC, so the license is promised within 1 day; the EE license is signed
+  # 4 hours later and ends on 2 April 2027, 14:00 UTC.
   @asked_at @t0 + 6 * @day
   @third_report @t0 + 21 * @day
-  @requested_ee_from @t0 + 18 * @day
-  @requested_ee_until 1_806_746_400
+  @agreed_at @t0 + 17 * @day
+  @requested_ee_from @agreed_at + 4 * 3_600
+  @requested_ee_until 1_806_674_400
   @request_id "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01"
   @requested_ee_jti "d4b8f2c6-3e1a-4c7d-b9e5-0a2f1c3d4e33"
   @legal_name "Example Company Ltd"
@@ -600,7 +602,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
     example(
       "21-report-enterprise-accepted",
-      "An issuer accepted the request and agrees the terms with the contact. The answer carries the request as accepted; the EE license is not issued yet.",
+      "An issuer accepted the request, and the terms are not agreed yet. The answer carries the request as accepted, with no time for the license until the terms are agreed.",
       @second_report,
       report_request(report.token),
       response(200, answer([ce.token], [], [], request_state(:accepted))),
@@ -615,7 +617,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
     example(
       "22-report-enterprise-licensed",
-      "A founder signed the EE license for the request, with the legal name the issuer checked as its org. The answer brings it beside the CE license, and the request names its jti.",
+      "The terms were agreed, and a founder signed the EE license within the day promised, with the legal name the issuer checked as its org. The answer brings it beside the CE license, and the request names its jti.",
       @third_report,
       report_request(report.token),
       response(200, answer([ce.token, ee.token], [], [], request_state(:licensed))),
@@ -677,19 +679,19 @@ defmodule Ehos.LicensingProtocolExamples do
     }
   end
 
-  # The state of the request as the server tells it: its promises count from when it arrived.
+  # The state of the request as the server tells it: the decision is promised from when the request
+  # arrived, the license from when the terms were agreed.
   defp request_state(state) do
     base = %{
       "id" => @request_id,
       "state" => Atom.to_string(state),
       "asked_at" => @asked_at,
-      "decide_by" => @asked_at + 3 * @day,
-      "close_by" => @asked_at + 14 * @day
+      "decide_by" => @asked_at + 2 * @day
     }
 
     case state do
       :licensed ->
-        Map.put(base, "license", @requested_ee_jti)
+        Map.merge(base, %{"license_by" => @agreed_at + @day, "license" => @requested_ee_jti})
 
       :closed ->
         Map.put(

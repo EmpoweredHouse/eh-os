@@ -33,8 +33,7 @@
     "body": {
       "enterprise_request": {
         "asked_at": 1797933600,
-        "close_by": 1799143200,
-        "decide_by": 1798192800,
+        "decide_by": 1798106400,
         "id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01",
         "state": "waiting"
       }

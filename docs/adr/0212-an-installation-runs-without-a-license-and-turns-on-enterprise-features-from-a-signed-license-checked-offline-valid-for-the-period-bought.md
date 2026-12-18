@@ -338,8 +338,8 @@ from two places.
   sends a request signed with the installation's key, with the company's legal name, its country
   and a contact email, which is the registration's email when the request names none. Every
   answer to a report carries the request's state, which the License page and `ehosctl license
-  show` show. EmpoweredHouse promises a decision within 3 days of the request, and an EE license or
-  a closure within 14 days. An installation has at most one open request.
+  show` show. EmpoweredHouse promises a decision within 2 days of the request, and the EE license
+  within 1 day of the agreed terms. An installation has at most one open request.
 - **Moving to EE, or back**, changes nothing in the installation: EmpoweredHouse issues or changes
   the license at `get-license.empowered.house`, and the next report, or "Check now" in the
   console (`ehosctl license refresh`), brings it.

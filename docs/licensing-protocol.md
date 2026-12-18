@@ -336,15 +336,15 @@ installation as an object:
 | `id` | The identifier of the request, at most 128 bytes |
 | `state` | `waiting`, `accepted`, `licensed` or `closed` |
 | `asked_at` | The time when the license server received the request |
-| `decide_by` | The time by which EmpoweredHouse promises a decision: `asked_at` and 3 days |
-| `close_by` | The time by which EmpoweredHouse promises an EE license or a closure: `asked_at` and 14 days |
+| `decide_by` | The time by which EmpoweredHouse promises a decision: `asked_at` and 2 days |
+| `license_by` | Only in `accepted` and `licensed`, after the company and EmpoweredHouse agree the terms. The time by which EmpoweredHouse promises the EE license: the agreement and 1 day. |
 | `license` | Only in `licensed`. The `jti` of the EE license, at most 128 bytes. |
 | `reason` | Only in `closed`. A sentence for the administrator that the issuer wrote, from 1 to 1000 bytes. |
 
 | `state` | What it means |
 | --- | --- |
 | `waiting` | The license server received the request. An issuer did not decide yet. |
-| `accepted` | An issuer accepted the request, and agrees the terms with the contact. |
+| `accepted` | An issuer accepted the request. Until the terms are agreed, the state has no `license_by`. If the terms are not agreed within 30 days of the decision, the issuer closes the request. |
 | `licensed` | A founder signed an EE license for the request. The license comes in `licenses`, with the legal name that the issuer checked as its `org`. |
 | `closed` | The issuer closed the request with no license. |
 
