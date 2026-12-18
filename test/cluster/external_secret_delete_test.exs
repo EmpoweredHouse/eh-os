@@ -46,9 +46,9 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
              {:ok, {:kept, "it changed since ehosctl read it"}}
 
     assert {:ok, again} = Install.external_secret(opts, @database)
-    assert held() == %{uid: uid(first), version: version(again)}
+    assert held() == %{secret: secret(), uid: uid(first), version: version(again)}
     assert Install.delete_external_secret(opts, @database, again) == {:ok, :deleted}
-    assert held() == :absent
+    assert held() == {:absent, secret()}
   end
 
   test "the delete ehosctl prints is refused at a stale version and done at the version read", %{
@@ -63,9 +63,9 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
     assert {[error], 1} = by_hand(kubeconfig, first)
     assert error =~ "(Conflict)"
     assert {:ok, again} = Install.external_secret(opts, @database)
-    assert held() == %{uid: uid(first), version: version(again)}
+    assert held() == %{secret: secret(), uid: uid(first), version: version(again)}
     assert by_hand(kubeconfig, again) == {[], 0}
-    assert held() == :absent
+    assert held() == {:absent, secret()}
   end
 
   # The kubeconfig the tunnel writes for an installation: the test cluster's, under the context
@@ -147,12 +147,17 @@ defmodule Ehos.Cluster.ExternalSecretDeleteTest do
          ]) do
       {output, 0} ->
         [uid, version] = String.split(output)
-        %{uid: uid, version: version}
+        %{secret: secret(), uid: uid, version: version}
 
-      {output, _status} ->
-        if output =~ "NotFound", do: :absent, else: flunk(output)
+      {output, status} ->
+        if output =~ "NotFound",
+          do: {:absent, secret()},
+          else: flunk("kubectl get secret #{secret()} exited #{status}:\n#{output}")
     end
   end
+
+  defp secret,
+    do: "#{ExternalDatabases.namespace()}/#{ExternalDatabases.secret_name(@database)}"
 
   defp uid(held), do: held["metadata"]["uid"]
   defp version(held), do: held["metadata"]["resourceVersion"]
