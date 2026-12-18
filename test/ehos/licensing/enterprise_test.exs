@@ -172,7 +172,11 @@ defmodule Ehos.Licensing.EnterpriseTest do
       # A failed call moves the time the state is known from: the server may have read a report
       # before it.
       :ok = Store.enterprise_state_known(1)
-      expect(ClientMock, :enterprise_request, fn @server, _request, _opts -> {:error, :timeout} end)
+
+      expect(ClientMock, :enterprise_request, fn @server, _request, _opts ->
+        {:error, :timeout}
+      end)
+
       assert {:error, {:license_server, :timeout}} = Licensing.request_enterprise(c.admin, @ask)
       assert Store.enterprise_request().state_known_at >= before
     end
