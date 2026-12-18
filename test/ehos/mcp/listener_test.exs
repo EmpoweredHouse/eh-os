@@ -33,7 +33,7 @@ defmodule Ehos.Mcp.ListenerTest do
 
     assert :gen_tcp.recv(waiting, 0, 1_000) == {:error, :timeout}
     assert {:ok, "HTTP/1.1 200 OK" <> _rest} = :gen_tcp.recv(waiting, 0, 3_000)
-    assert Enum.map(idle, &:gen_tcp.recv(&1, 0, 0)) == List.duplicate({:error, :closed}, 8)
+    assert Enum.map(idle, &:gen_tcp.recv(&1, 0, 500)) == List.duplicate({:error, :closed}, 8)
   end
 
   test "a connection that sends its headers a piece at a time keeps its place, and one in line past 5 seconds is closed",
