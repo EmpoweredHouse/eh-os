@@ -12,7 +12,7 @@ in 1Password, the EE key in one vault and both standbys in another, not offline 
 A founder signs with the offline signer on a founder's laptop, the key read from 1Password. What
 each key signs, how a standby comes into use and how a leak is revoked stay as below.
 
-*Amended by [D-249](0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md) (proposed, 18 December 2026):* the server also keeps each
+*Amended by [D-249](0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md) (accepted, 18 December 2026, not built yet):* the server also keeps each
 installation's latest image digest and commit with its last report, and the flags they raise.
 
 ## In short

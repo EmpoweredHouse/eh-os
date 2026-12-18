@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-18
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-54, D-78, D-91, D-92, D-160, D-205, D-211, D-212, D-236, D-243, D-247]
 ---
 
@@ -299,7 +299,8 @@ Tests to write with the code (phase 7 of
 
 Decided under [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), phase 6 of
 [enterprise-features-off.md](../plans/enterprise-features-off.md). The red team's report, and how
-each finding was settled, is in the pull request that proposes this record.
+each finding was settled, is in [#2672](https://github.com/EmpoweredHouse/eh-os/pull/2672). The user
+accepted the record on 18 December 2026.
 
 An image cannot carry its own digest, since the digest is computed over its content, so a value
 baked in at build time was not an option.
