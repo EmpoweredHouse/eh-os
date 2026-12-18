@@ -296,7 +296,7 @@ Done when: `mix ehos.docs.check` passes and the user accepts or rejects the reco
 yes.
 
 - `docs/adr/NNNN-…md` (new; the next free number when the phase starts), red-teamed on its own.
-- `docs/adr/README.md`, and D-212 if the record amends it (modified).
+- `docs/adr/README.md`, and D-212 and D-236 if the record amends them (modified).
 - [ ] `mix ehos.docs.check`
 - [ ] `mix ehos.gen.diagrams --check`
 - [ ] the user's decision
@@ -307,11 +307,16 @@ Done when: the record's Confirmation tests pass in eh-os and `ehos_license`, and
 CI is green on the same commit of the examples. Stop after: yes.
 
 - `test/support/fixtures/licensing/protocol/` and `docs/licensing-protocol.md` (modified): the
-  field.
-- `lib/ehos/licensing/report.ex` (modified): the digest of the image that runs, as the record says
-  where it comes from.
-- `ehos_license` (modified): the digest kept with the report, and a flag for staff when no release
-  of that version has it.
+  fields, in every report example, signed again.
+- `lib/ehos/licensing/report.ex` (modified): the digest of the image that runs and the commit, as
+  the record says where they come from.
+- `lib/ehos/version.ex` and its settings, `config/runtime.exs`, and the chart's
+  `_governance_env.tpl` with its tests (modified): the digest, from the image the pod runs.
+- `docs/architecture/platform/editions-and-licenses.md` (modified), with the
+  `ehos-dev:architecture` skill: the report's minimum and the server's flags.
+- `ehos_license` (modified): the digest and the commit kept with the report, the flags for staff
+  after the answer, the digests marked as known, and its notice under the GDPR. It ships before the
+  eh-os release that sends the fields.
 - [ ] `mix test test/ehos/licensing`
 - [ ] `ehos_license`'s CI
 - [ ] a changelog fragment

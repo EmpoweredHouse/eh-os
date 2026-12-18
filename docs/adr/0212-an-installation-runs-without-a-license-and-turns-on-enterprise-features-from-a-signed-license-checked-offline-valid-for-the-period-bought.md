@@ -28,6 +28,11 @@ standby keys are kept in 1Password, not offline; "signs offline" below means wit
 signer, on a founder's laptop. A new standby is no longer "made and kept offline", and the
 mitigation of a leaked key no longer rests on the EE key never entering a networked service.
 
+*Amended by [D-249](0249-the-report-carries-the-digest-of-the-image-ehos-runs-and-the-license-server-flags-a-digest-no-release-has-for-staff-and-never-refuses.md) (proposed, 18 December 2026):* every report, the minimal one too,
+carries the digest of the image the governance plane runs and the commit it was built from, so the
+minimum an administrator can cut the report to has five fields; and the license server's flags gain
+a digest or a commit that does not match the release of the reported version, for staff only.
+
 ## In short
 
 EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.
