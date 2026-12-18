@@ -13,6 +13,8 @@ defmodule EhosWeb.LargeBodies do
   ends the connection too.
   """
 
+  alias EhosWeb.Plugs.OAuthRefusals
+
   @registry EhosWeb.LargeBodies.Registry
   @limits %{mail: 1, api: 2}
 
@@ -48,7 +50,7 @@ defmodule EhosWeb.LargeBodies do
       release(kind)
       {:busy, for({pid, other} <- held, pid != self(), do: other)}
     else
-      {:ok, Plug.Conn.register_before_send(conn, &EhosWeb.Plugs.OAuthRefusals.close/1)}
+      {:ok, Plug.Conn.register_before_send(conn, &OAuthRefusals.close/1)}
     end
   end
 

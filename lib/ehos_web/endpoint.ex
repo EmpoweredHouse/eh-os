@@ -7,6 +7,8 @@ defmodule EhosWeb.Endpoint do
   """
   use Phoenix.Endpoint, otp_app: :ehos
 
+  alias EhosWeb.Plugs.BodyReader
+
   # #847: after `use Phoenix.Endpoint`, so a request over plain HTTP is only redirected, before
   # Phoenix dispatches the sockets; before Nosniff, which then wraps the redirect too.
   @before_compile EhosWeb.Endpoint.ForceSSLFirst
@@ -140,15 +142,14 @@ defmodule EhosWeb.Endpoint do
     plug:
       {EhosWeb.Plugs.Parsers,
        parsers: [
-         {:urlencoded, length: EhosWeb.Plugs.BodyReader.default_bytes()},
+         {:urlencoded, length: BodyReader.default_bytes()},
          {:multipart,
-          length: EhosWeb.Plugs.BodyReader.default_bytes(),
-          read_length: EhosWeb.Plugs.BodyReader.default_bytes()},
-         {:json, length: EhosWeb.Plugs.BodyReader.api_bytes()}
+          length: BodyReader.default_bytes(), read_length: BodyReader.default_bytes()},
+         {:json, length: BodyReader.api_bytes()}
        ],
        pass: ["*/*"],
        json_decoder: Phoenix.json_library(),
-       body_reader: {EhosWeb.Plugs.BodyReader, :read_body, []}}
+       body_reader: {BodyReader, :read_body, []}}
 
   # D-49: text PostgreSQL cannot hold is refused here, for every route, before anything decides.
   plug EhosWeb.Plugs.OAuthRefusals, plug: EhosWeb.StorableText
