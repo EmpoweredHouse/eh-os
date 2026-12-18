@@ -161,6 +161,12 @@ An administrator uses the console or `ehosctl`:
 
 A registered installation also receives a new license in the answer to its next report.
 
+By default, the chart of EHOS gives the installation the address of the license server of
+EmpoweredHouse, `https://get-license.empowered.house`. If your company allows no connection to
+EmpoweredHouse, set the chart value `governance.license.serverUrl` to an empty value. Then the
+installation makes no call to the license server, and an administrator installs each license from
+a file.
+
 ## What does the contributor license agreement (CLA) grant?
 
 Before EmpoweredHouse merges your first contribution to eh-os, you sign the
