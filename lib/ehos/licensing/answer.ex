@@ -5,7 +5,9 @@ defmodule Ehos.Licensing.Answer do
   revoke a key first, then the revoked licenses, then the licenses. Each is checked as a license
   installed from a file is, and each write raises the version, so every node learns of it. The
   answer's state of the Enterprise request is kept beside them (D-251); it turns nothing on or
-  off, so it raises no version, and a state out of bounds leaves the one kept as it is.
+  off, so it raises no version. A state out of bounds leaves the one kept as it is, and so does
+  an answer to a report sent no later than the last request: the server may have read the report
+  before the request.
 
   A statement or a license that does not pass its check is left out, and the rest is kept: a
   revocation can only turn a feature off, and a license the installation refuses changes nothing.
@@ -27,16 +29,19 @@ defmodule Ehos.Licensing.Answer do
           refused: non_neg_integer()
         }
 
-  @doc "Keeps the answer to a report, `answer` (`t:Ehos.Licensing.Client.answer/0`), at `now`."
-  @spec keep(Ehos.Licensing.Client.answer(), integer()) :: summary()
-  def keep(answer, now) do
+  @doc """
+  Keeps the answer to a report sent at `sent`, `answer` (`t:Ehos.Licensing.Client.answer/0`), at
+  `now`.
+  """
+  @spec keep(Ehos.Licensing.Client.answer(), integer(), integer()) :: summary()
+  def keep(answer, sent, now) do
     {:ok, summary} =
       Repo.transact(fn ->
         :ok = Store.lock()
         {kids, refused_statements} = revoked_kids(answer.revoked_keys)
         jtis = revoked_jtis(answer.revoked_licenses)
         summary = licenses(answer.licenses, nil, now)
-        :ok = enterprise_state(answer.enterprise_request)
+        :ok = enterprise_state(answer.enterprise_request, sent)
 
         {:ok,
          %{
@@ -82,11 +87,16 @@ defmodule Ehos.Licensing.Answer do
     %{kept: kept, revoked_kids: [], revoked_jtis: [], refused: refused}
   end
 
-  defp enterprise_state(:out_of_bounds) do
+  defp enterprise_state(:out_of_bounds, _sent) do
     Logger.warning("The license server sent the state of an Enterprise request out of bounds")
   end
 
-  defp enterprise_state(state), do: Store.enterprise_state_changed(state)
+  defp enterprise_state(state, sent) do
+    case Store.enterprise_request() do
+      %{sent_at: asked} when is_integer(asked) and asked >= sent -> :ok
+      _older -> Store.enterprise_state_changed(state)
+    end
+  end
 
   defp written([], [], _kept_by), do: :ok
   defp written([], dropped, _kept_by), do: Store.drop(dropped)

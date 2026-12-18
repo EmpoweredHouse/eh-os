@@ -52,9 +52,12 @@ defmodule Ehos.Licensing.Enterprise do
     {:error, reason}
   end
 
+  # Under the lock an answer to a report keeps its state with, so that answer reads `sent_at`
+  # either before this request or after it.
   defp kept(ask, sent_by, sent_at, result, state) do
     {:ok, :ok} =
       Repo.transact(fn ->
+        :ok = Store.lock()
         :ok = Store.enterprise_request_sent(ask, sent_by, sent_at, result)
         {:ok, state_kept(state)}
       end)

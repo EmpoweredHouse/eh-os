@@ -119,6 +119,22 @@ defmodule Ehos.Licensing.ReportTest do
     assert %{request_id: nil, state: nil, reason: nil} = Store.enterprise_request()
   end
 
+  test "an answer to a report sent before the last Enterprise request leaves that request's state" do
+    _now = report("20-report-enterprise-waiting")
+    sent = FakeServer.example("07-report-nothing-new")["time"]
+    ask = %{legal_name: "Kestrow Ltd", country: "GB", contact: nil}
+
+    # The request went at the second the report did: the server may have read the report first.
+    :ok = Store.enterprise_request_sent(ask, nil, sent, "ok")
+    _now = report("07-report-nothing-new")
+    assert %{state: :waiting} = Store.enterprise_request()
+
+    # A report sent after the request says what the server holds.
+    :ok = Store.enterprise_request_sent(ask, nil, sent - 1, "ok")
+    _now = report("07-report-nothing-new")
+    assert %{state: nil} = Store.enterprise_request()
+  end
+
   test "an answer whose Enterprise request is out of bounds keeps the state held and the licenses" do
     _now = report("20-report-enterprise-waiting")
     example = FakeServer.example("22-report-enterprise-licensed")

@@ -274,7 +274,7 @@ defmodule Ehos.Licensing do
 
   defp enterprise_readings(stored) do
     %{
-      enterprise_request: stored.state && enterprise_reading(stored),
+      enterprise_request: stored.state && enterprise_reading(stored_state(stored)),
       enterprise_request_sent:
         stored.sent_at &&
           %{
@@ -287,15 +287,27 @@ defmodule Ehos.Licensing do
     }
   end
 
-  defp enterprise_reading(stored) do
+  defp stored_state(stored) do
     %{
       id: stored.request_id,
       state: stored.state,
-      asked_at: DateTime.from_unix!(stored.asked_at),
-      decide_by: DateTime.from_unix!(stored.decide_by),
-      license_by: stored.license_by && DateTime.from_unix!(stored.license_by),
+      asked_at: stored.asked_at,
+      decide_by: stored.decide_by,
+      license_by: stored.license_by,
       license: stored.license,
-      reason: stored.reason && EnterpriseRequest.shown(stored.reason)
+      reason: stored.reason
+    }
+  end
+
+  defp enterprise_reading(state) do
+    %{
+      id: state.id,
+      state: state.state,
+      asked_at: DateTime.from_unix!(state.asked_at),
+      decide_by: DateTime.from_unix!(state.decide_by),
+      license_by: state.license_by && DateTime.from_unix!(state.license_by),
+      license: state.license,
+      reason: state.reason && EnterpriseRequest.shown(state.reason)
     }
   end
 
@@ -379,8 +391,9 @@ defmodule Ehos.Licensing do
   def request_enterprise(scope, params, opts \\ []) do
     with {:ok, {server, ask}} <- asked(scope, params),
          now = Clock.unix_now(),
-         {:ok, _state} <- requested(Enterprise.ask(server, ask, scope.person.id, now, opts)) do
-      {:ok, Store.enterprise_request() |> enterprise_reading()}
+         {:ok, state} <- requested(Enterprise.ask(server, ask, scope.person.id, now, opts)) do
+      # The answer's own state: a report's answer may change the row since.
+      {:ok, enterprise_reading(state)}
     end
   end
 

@@ -154,7 +154,7 @@ defmodule Ehos.Licensing.Report do
   defp recorded({:ok, answer}, body, _state, {sent, now}) do
     {:ok, :ok} =
       Repo.transact(fn ->
-        _summary = Answer.keep(answer, now)
+        _summary = Answer.keep(answer, sent, now)
 
         next_at =
           case reporting(now) do
