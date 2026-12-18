@@ -77,6 +77,15 @@ defmodule Ehos.Licensing.ReportTest do
     assert jtis() == Enum.sort([@ce_jti, @ee_jti])
   end
 
+  # D-251: an installation that does not know the state of an Enterprise request ignores it, and
+  # keeps the licenses the same answer brings.
+  test "an answer that carries an Enterprise request's state still puts its EE license in force" do
+    now = report("22-report-enterprise-licensed")
+
+    assert {:ok, %{edition: :ee, org: "Example Company Ltd"}} = Report.reporting(now)
+    assert length(jtis()) == 2
+  end
+
   test "an answer that revokes the EE license drops it and keeps its jti until its end" do
     _now = report("09-report-new-license")
     now = report("10-report-revoked-license")

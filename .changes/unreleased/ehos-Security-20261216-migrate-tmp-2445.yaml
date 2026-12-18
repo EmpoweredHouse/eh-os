@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: 'The migrations that run before EHOS starts now have a temporary folder of their own. The migrations use the database owner''s credentials. EHOS itself cannot read the files that the migrations leave there. If the migrations crash, they write no memory dump. The log of the migrations still says why they failed.'
-time: 2026-12-16T23:20:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2445
