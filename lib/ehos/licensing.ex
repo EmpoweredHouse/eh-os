@@ -427,10 +427,12 @@ defmodule Ehos.Licensing do
 
   # An installation the license server does not know is refused there; one that holds no
   # license has not registered.
+  # The decision and the license come in the answer to a report, so a license that allows none
+  # leaves no way for them to arrive.
   defp registered do
     case Report.reporting(Clock.unix_now()) do
-      {:error, :unregistered} -> {:error, :unregistered}
-      _reporting_or_not -> :ok
+      {:ok, _license} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 

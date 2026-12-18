@@ -356,6 +356,23 @@ defmodule EhosWeb.LicenseLiveTest do
     refute has_element?(view, "#enterprise-form")
   end
 
+  @tag evidence: "D-251"
+  test "a license that allows no report offers no Enterprise request, and refuses one", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+
+    {:ok, _license} =
+      Licensing.install(admin, sign(c.key, claims(c.sub, c.now, %{"report" => "none"})))
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#enterprise-no-report")
+    refute has_element?(view, "#enterprise-form")
+
+    # The answer could never come: the decision and the license arrive with a report.
+    ask = %{"legal_name" => "Kestrow Ltd", "country" => "PL"}
+    assert Licensing.request_enterprise(admin, ask) == {:error, :no_report}
+  end
+
   defp request_state(now, state) do
     %{
       id: "request-1",

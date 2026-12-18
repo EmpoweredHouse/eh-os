@@ -199,6 +199,12 @@ defmodule EhosWeb.LicenseLive do
               <p id="enterprise-unregistered">
                 Register the installation before you ask for Enterprise.
               </p>
+            <% @reading.in_force.report == :none -> %>
+              <p id="enterprise-no-report">
+                The license in force allows no report, so a decision and a license cannot reach
+                this installation from the license server. Install an Enterprise license from its
+                file instead.
+              </p>
             <% true -> %>
               <.form
                 for={@enterprise_form}
@@ -702,8 +708,8 @@ defmodule EhosWeb.LicenseLive do
 
   def refusal(:no_report),
     do:
-      "The license in force allows no report, so EHOS sends none. Install a new license from " <>
-        "its file to change it."
+      "The license in force allows no report, so EHOS sends nothing to the license server. " <>
+        "Install a new license from its file to change it."
 
   def refusal(:upgrade),
     do: "An upgrade of EHOS is in progress. Try again when the upgrade is done."

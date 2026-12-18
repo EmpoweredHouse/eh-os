@@ -541,7 +541,8 @@ An administrator asks EmpoweredHouse for an Enterprise license with
 - `contact` is optional: the email of the person to whom EmpoweredHouse writes about the terms. If
   it is empty or absent, EmpoweredHouse writes to the email of the registration.
 
-The installation must be registered. EHOS signs the request with the key of the installation and
+The installation must be registered, and the license in force must allow reports: the decision and
+the license come in the answer to a report. EHOS signs the request with the key of the installation and
 sends it to the license server. The answer is `201` with the state of the new request:
 
 ```json
@@ -585,7 +586,7 @@ as `license.read`. A registration is recorded as `license.register`, a report no
 | 422 | `superseded` | The installation holds a later license that replaces this one, so EHOS did not keep it |
 | 409 | `off` | The chart sets no address of the license server |
 | 409 | `unregistered` | The installation holds no license, so it sends no report |
-| 409 | `no_report` | The license in force allows no report |
+| 409 | `no_report` | The license in force allows no report, so EHOS sends no report and no Enterprise request |
 | 422 | `invalid_report` | `report` is not `on` or `off` |
 | 422 | `invalid_legal_name`, `invalid_country`, `invalid_contact` | A field of the Enterprise request is not in its bounds |
 | 409 | `request_open` | The installation has an open Enterprise request |
