@@ -109,6 +109,7 @@ defmodule Ehos.Licensing.ClientImpl do
   @max_interval 60
   @max_user_code 32
   @max_device_code 2_048
+  @results ~w(ok timeout too_large unreachable malformed)
   @max_uri 2_048
   @max_licenses 32
   @max_revoked_licenses 256
@@ -204,11 +205,13 @@ defmodule Ehos.Licensing.ClientImpl do
     end
   end
 
-  # The code is kept and shown, so it is bounded as the protocol's codes are.
+  # The code is kept and shown, so it is bounded as the protocol's codes are, and is none of the
+  # words EHOS keeps for how a call ended (`Ehos.Licensing.Report.result/1`).
   defp refusal(code, body) do
-    if is_binary(code) and code =~ ~r/\A[a-z0-9_]{1,64}\z/,
-      do: {:refused, code, body},
-      else: {:error, :malformed}
+    if is_binary(code) and code =~ ~r/\A[a-z0-9_]{1,64}\z/ and code not in @results and
+         not String.starts_with?(code, "status_"),
+       do: {:refused, code, body},
+       else: {:error, :malformed}
   end
 
   defp device_code(%{"verification_uri" => uri, "expires_in" => expires_in} = body) do

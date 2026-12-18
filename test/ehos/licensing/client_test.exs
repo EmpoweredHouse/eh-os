@@ -184,7 +184,11 @@ defmodule Ehos.Licensing.ClientTest do
   end
 
   test "a refusal whose code is out of bounds is malformed, on every call" do
-    for code <- ["", "x\u0000", "Invalid", "invalid request", String.duplicate("e", 65), 7] do
+    # EHOS's own words for how a call ended are not the server's to send.
+    reserved = ~w(ok timeout too_large unreachable malformed status_500)
+
+    for code <-
+          ["", "x\u0000", "Invalid", "invalid request", String.duplicate("e", 65), 7] ++ reserved do
       refused = fn conn -> Plug.Conn.send_resp(conn, 400, Jason.encode!(%{error: code})) end
 
       assert ClientImpl.enterprise_request(@server, "request", plug: refused) ==
