@@ -171,7 +171,7 @@ defmodule Ehos.Licensing.EnterpriseRequest do
   defp identifier?(value), do: is_binary(value) and Regex.match?(@identifier, value)
   defp time?(value), do: is_integer(value) and value in 0..@max_time
 
-  # PostgreSQL's `text` refuses a NUL, which the protocol's bounds do not forbid.
+  # The protocol's bounds hold no NUL in a string, and PostgreSQL's `text` refuses one.
   defp reason?(value),
     do:
       is_binary(value) and String.valid?(value) and byte_size(value) in 1..@max_reason//1 and

@@ -249,6 +249,15 @@ defmodule EhosWeb.LicenseLiveTest do
       assert has_element?(view, "#enterprise-form input[value='Kestrow Ltd']")
     end
 
+    test "an event with no form's fields is refused under the legal name", c do
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+      render_hook(view, "enterprise_change", %{})
+      render_hook(view, "request_enterprise", %{})
+
+      assert has_element?(view, "#enterprise-form", LicenseLive.refusal(:invalid_legal_name))
+    end
+
     test "says the open request when the license server refuses another", c do
       expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
         {:error, {:request_open, request_state(c.now, :accepted)}}

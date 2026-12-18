@@ -158,14 +158,14 @@ An administrator uses the console or `ehosctl`:
 | Task | Command |
 | --- | --- |
 | Register the installation and get a Community license | `ehosctl license register` |
-| Ask EmpoweredHouse for an Enterprise license | `ehosctl license request-enterprise`, or **Ask for Enterprise** on the License page |
+| Ask EmpoweredHouse for an Enterprise license | **Ask for Enterprise** on the License page, or `POST /api/v1/license/enterprise-request` of EHOS's API. `ehosctl` has no command for it yet. |
 | Ask EmpoweredHouse for new licenses now, for example after your company bought Enterprise | `ehosctl license refresh` |
 | Install a license from a file | `ehosctl license install <file>` |
 | Show the license in force and the last report | `ehosctl license show` |
 
 A registered installation also receives a new license in the answer to its next report.
 
-After an administrator asks for Enterprise, the License page and `ehosctl license show` show the
+After an administrator asks for Enterprise, the License page and `GET /api/v1/license` show the
 state of the request. EmpoweredHouse promises a decision within 2 days. After the company and
 EmpoweredHouse agree the terms, EmpoweredHouse promises the Enterprise license within 1 day. The
 license comes in the answer to a report.
