@@ -280,15 +280,21 @@ defmodule Ehos.Gateway.TunnelsTest do
       {:ok, %{close: [{"s-1", "revoked"}], acknowledged: []}}
     end)
 
+    # The checker holds the tunnel's question before the interval's check runs: the tunnel asks
+    # in a cast of its own, which may reach the checker after the test's next message.
     send(tunnel, :ask)
-    _state = :sys.get_state(checker)
+    assert_receive {:asked, "t-1"}
+    assert map_size(:sys.get_state(checker).asking) == 1
     check(checker)
 
     assert_receive {:answer, "t-1", {:session_ended, "revoked"}}
 
-    # The brought-forward check, when it comes, has nothing to ask.
+    # The brought-forward check, when it comes, has nothing to ask: it asks the governance plane
+    # nothing (one call expected), and sets no other.
     send(checker, :early_check)
-    assert :sys.get_state(checker).early == nil
+    assert %{asking: asking, early: nil} = :sys.get_state(checker)
+    assert asking == %{}
+    Hammox.verify!()
   end
 
   test "a check brought forward runs no sooner than the spacing after the last check ended", c do
