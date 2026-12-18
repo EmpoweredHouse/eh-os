@@ -1751,7 +1751,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     # #2659: passes stopped at an advisory since 11:55, and NATS dropped it and the one after it
     # before this pass: the read position jumps past them, and the wait at the advisory read next,
     # of the same unlisted consumer, begins now, so the message is not counted as lost at once.
-    test "waits anew at what an unlisted consumer did not take after advisories it did not see",
+    test "waits anew at what an unlisted consumer did not take after advisories NATS dropped unread",
          c do
       account = stub_ahead(c, refuse: "$JS.API.CONSUMER.LIST.billing", advisory: 3)
       environment = unknown_since(environment(["billing"]), "2026-11-28T11:55:00Z")
@@ -1801,9 +1801,9 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert %{"readTo" => 0, "unknownSince" => "2026-11-28T12:00:00Z", "lost" => []} = status
     end
 
-    # #2659: passes stopped at advisory 5 since 11:55, and the stream of advisories now ends at 1,
-    # as one made again under the same creation time: the pass reads from 1, and the wait there
-    # begins now.
+    # #2659: passes stopped at advisory 5 since 11:55, under a status that recorded no creation
+    # time of the stream of advisories, which now ends at 1, as one made again: the pass reads from
+    # 1, and the wait there begins now.
     test "waits anew at what an unlisted consumer did not take when the advisories end before the position read",
          c do
       stub_ahead(c, refuse: "$JS.API.CONSUMER.LIST.billing")
