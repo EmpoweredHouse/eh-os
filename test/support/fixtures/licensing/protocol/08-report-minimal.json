@@ -49,6 +49,7 @@
   },
   "response": {
     "body": {
+      "enterprise_request": null,
       "licenses": [
         "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiMmZrQU0tLXZVRy1vbU9xUklydlc3b0RYcmR2bmljQmkwUFk2U0lqWmd4YyIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiY2UiLCJmZWF0dXJlcyI6W10sImlhdCI6MTc5NzQxNTI2MCwiaXNzIjoiaHR0cHM6Ly9nZXQtbGljZW5zZS5lbXBvd2VyZWQuaG91c2UiLCJqdGkiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJuYmYiOjE3OTc0MTUyNjAsIm9yZyI6IkV4YW1wbGUgQ29tcGFueSIsInJlcG9ydCI6Nywic3ViIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCJ9.1bO-5MMSBm4ezKh9yC7rwsH34s6BkFEcxBA1QK8M2AgUuoqxIG6bSzoNi-Q93c_g8VHJF_U-lGAgGOs8EFSXDg"
       ],

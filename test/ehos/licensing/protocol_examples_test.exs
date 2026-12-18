@@ -9,6 +9,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @statement_typ "ehos-key-revocation+jwt"
   @report_typ "ehos-report+jwt"
   @assertion_typ "ehos-registration+jwt"
+  @request_typ "ehos-enterprise-request+jwt"
 
   @report_minimum ~w(iss aud iat jti license version)
   @report_full @report_minimum ++ ~w(applications utility_services environments features_in_use)
@@ -17,6 +18,27 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @license_ee @license_ce ++ ~w(exp)
   @statement_claims ~w(iss iat jti revoked_kid)
   @assertion_claims ~w(iss sub aud iat exp jti cnf)
+
+  # D-251: an Enterprise request, and its state in an answer.
+  @request_claims ~w(iss aud iat jti legal_name country)
+  @request_states ~w(waiting accepted licensed closed)
+  @request_base ~w(id state asked_at decide_by)
+  @day 86_400
+  # D-251: the last second of the year 9999, the latest time `DateTime.from_unix!/1` takes.
+  @max_time 253_402_300_799
+
+  # D-251 keeps the device authorization grant as eh-os 0.42.0 and ehosctl 0.72.0 ship it: these
+  # files never change, so a client that already shipped keeps working against the server.
+  @shipped_registration %{
+    "01-device-authorization.json" =>
+      "eeadda76127b6d3402643343e79d6098258c5dad1394a2e63634bc6ffd734428",
+    "02-token-pending.json" => "ec987e68285cca178e4f862fad8e645591f952a77b87c25c987ecc00e7b95971",
+    "03-token-slow-down.json" =>
+      "473af6defcd849ad93614d6af38ac00e8b82db8fe7eb50cc88cf54b86c3e9fbf",
+    "04-token-denied.json" => "c0766bffacb2518489cb377c3240b692ce4e79db4f9c8b98c7c65e03b402b6f2",
+    "05-token-expired.json" => "af869c37b77d47e9d73e40e712b06df4245c25bc6433a6657750b231450b0800",
+    "06-token-success.json" => "4fa8ac212a5a39c8fd51a78c523bc168d7309dd4fde38506a3bf04f1603208bf"
+  }
 
   # D-236: the keys marked with each edition, its signing key and its standby key. A key marked
   # `ee` signs EE licenses and CE licenses with `report` `none`; one marked `ce` signs the other CE
@@ -61,7 +83,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
         assert is_integer(example["time"])
         assert example["request"]["method"] == "POST"
 
-        assert example["request"]["path"] in ~w(/oauth/device_authorization /oauth/token /api/v1/reports)
+        assert example["request"]["path"] in ~w(/oauth/device_authorization /oauth/token /api/v1/reports /api/v1/enterprise_requests)
 
         assert is_map(example["request"]["headers"])
         assert example["response"]["status"] in [200, 400]
@@ -119,6 +141,15 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       assert String.starts_with?(body["verification_uri_complete"], body["verification_uri"])
       assert body["expires_in"] > 0
       assert body["interval"] > 0
+    end
+
+    test "the examples of the device authorization grant are the ones already shipped" do
+      for {file, sha256} <- @shipped_registration do
+        bytes = File.read!(Path.join(Examples.dir(), file))
+
+        assert Base.encode16(:crypto.hash(:sha256, bytes), case: :lower) == sha256,
+               "#{file} changed; a client that already shipped replays it"
+      end
     end
 
     test "every poll uses the device code of the answer, and the errors are RFC 8628's", %{
@@ -342,15 +373,49 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       assert %{"edition" => "ee"} = license!(ee, "ee", example)
     end
 
-    test "always list licenses, revoked licenses and revoked keys", %{files: files} do
+    test "always list licenses, revoked licenses and revoked keys, and the Enterprise request",
+         %{files: files} do
       for {file,
            %{
              "request" => %{"path" => "/api/v1/reports"},
              "response" => %{"status" => 200, "body" => body}
            }} <-
             files do
-        assert Enum.sort(Map.keys(body)) == ~w(licenses revoked_keys revoked_licenses), file
+        assert Enum.sort(Map.keys(body)) ==
+                 ~w(enterprise_request licenses revoked_keys revoked_licenses),
+               file
+
+        assert is_nil(body["enterprise_request"]) or request_state?(body["enterprise_request"]),
+               file
       end
+    end
+
+    test "carry each state of an Enterprise request", %{files: files} do
+      states =
+        for {_file, %{"request" => %{"path" => "/api/v1/reports"}, "response" => response}} <-
+              files,
+            request = response["body"]["enterprise_request"],
+            do: request["state"]
+
+      assert Enum.sort(Enum.uniq(states)) == Enum.sort(@request_states)
+    end
+
+    test "a licensed request names the EE license the answer brings, with the legal name as org",
+         %{files: files} do
+      example = files["22-report-enterprise-licensed.json"]
+      body = example["response"]["body"]
+
+      ee =
+        body["licenses"]
+        |> Enum.map(&license!(&1, signer_role(&1), example))
+        |> Enum.find(&(&1["edition"] == "ee"))
+
+      asked = files["18-enterprise-request.json"]["request"]["body"] |> peek()
+
+      assert body["enterprise_request"]["license"] == ee["jti"]
+      assert ee["org"] == asked["legal_name"]
+      assert ee["iat"] >= body["enterprise_request"]["asked_at"]
+      assert ee["iat"] <= body["enterprise_request"]["license_by"]
     end
 
     test "a new license is an EE license that holds after the CE one", %{files: files} do
@@ -412,7 +477,117 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     end
   end
 
+  describe "the Enterprise request" do
+    test "is signed by the installation's key and has exactly D-251's fields", %{files: files} do
+      requests =
+        for {file, %{"request" => %{"path" => "/api/v1/enterprise_requests", "body" => body}}} <-
+              files do
+          {header, claims} = verified!(body, JOSE.JWK.from_map(Examples.public("installation")))
+
+          assert header["typ"] == @request_typ, file
+          assert header["kid"] == Examples.kid("installation"), file
+          assert claims["iss"] == Examples.kid("installation"), file
+          assert claims["aud"] == Examples.server(), file
+
+          assert Enum.sort(Map.keys(claims)) in [
+                   Enum.sort(@request_claims),
+                   Enum.sort(["contact" | @request_claims])
+                 ],
+                 file
+
+          assert byte_size(body) <= 4096, file
+          assert byte_size(claims["jti"]) <= 128, file
+          assert bounded?(claims["legal_name"], 200), file
+          refute claims["legal_name"] =~ ~r/[\p{Cc}\p{Cf}]/u, file
+          assert claims["country"] =~ ~r/\A[A-Z]{2}\z/, file
+
+          if contact = claims["contact"],
+            do:
+              assert(
+                contact =~ ~r/\A[\x21-\x7e]+@[\x21-\x7e]+\z/ and byte_size(contact) <= 254,
+                file
+              )
+
+          claims
+        end
+
+      assert Enum.any?(requests, &Map.has_key?(&1, "contact"))
+      refute Enum.all?(requests, &Map.has_key?(&1, "contact"))
+    end
+
+    test "is signed at most 300 seconds before it arrives, with a jti of its own", %{
+      files: files
+    } do
+      jtis =
+        for {file,
+             %{"request" => %{"path" => "/api/v1/enterprise_requests", "body" => body}} = example} <-
+              files do
+          age = example["time"] - peek(body)["iat"]
+          assert age >= -@skew and age <= @max_age, file
+          peek(body)["jti"]
+        end
+
+      assert Enum.uniq(jtis) == jtis
+    end
+
+    test "is answered with its state, whose decision is promised from when it arrived", %{
+      files: files
+    } do
+      example = files["18-enterprise-request.json"]
+      state = example["response"]["body"]["enterprise_request"]
+
+      assert Map.keys(example["response"]["body"]) == ["enterprise_request"]
+      assert request_state?(state)
+      assert state["state"] == "waiting"
+      assert state["asked_at"] == example["time"]
+    end
+
+    test "a second request while one is open is refused, says why, and carries the open one", %{
+      files: files
+    } do
+      body = files["19-enterprise-request-refused-open.json"]["response"]["body"]
+
+      assert body["error"] == "request_open"
+      assert is_binary(body["error_description"])
+      assert request_state?(body["enterprise_request"])
+      assert body["enterprise_request"]["state"] in ~w(waiting accepted)
+    end
+  end
+
   ## Helpers
+
+  # D-251: the state of an Enterprise request, within the protocol's bounds.
+  defp request_state?(request) do
+    Enum.sort(Map.keys(request)) == Enum.sort(request_fields(request)) and
+      request["state"] in @request_states and identifier?(request["id"]) and
+      promises?(request) and
+      (is_nil(request["license"]) or identifier?(request["license"])) and
+      (is_nil(request["reason"]) or bounded?(request["reason"], 1000))
+  end
+
+  defp request_fields(%{"state" => "licensed"}), do: @request_base ++ ~w(license_by license)
+  defp request_fields(%{"state" => "closed"}), do: @request_base ++ ["reason"]
+
+  defp request_fields(%{"state" => "accepted"} = request) when is_map_key(request, "license_by"),
+    do: @request_base ++ ["license_by"]
+
+  defp request_fields(_open), do: @request_base
+
+  # D-251: every time an integer up to the year 9999, the license promised after the ask.
+  defp promises?(%{"asked_at" => asked_at, "decide_by" => decide_by} = request)
+       when is_integer(asked_at) and asked_at in 0..@max_time do
+    decide_by === asked_at + 2 * @day and decide_by <= @max_time and
+      (is_nil(request["license_by"]) or request["license_by"] in (asked_at + 1)..@max_time//1)
+  end
+
+  defp promises?(_request), do: false
+
+  defp identifier?(value), do: is_binary(value) and value =~ ~r/\A[A-Za-z0-9._-]{1,128}\z/
+
+  defp bounded?(value, max),
+    do:
+      is_binary(value) and String.valid?(value) and byte_size(value) in 1..max and
+        not String.contains?(value, <<0>>)
 
   defp test_keys do
     Examples.dir() |> Path.join("test_keys.json") |> File.read!() |> Jason.decode!()
