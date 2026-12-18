@@ -104,6 +104,7 @@ defmodule Ehos.MixProject do
         Ehos.ClusterEvents,
         Ehos.ClusterLedgerSignIn,
         Ehos.ClusterMcp,
+        Ehos.ClusterNatsStreams,
         Ehos.ClusterPages,
         Ehos.ClusterRelease,
         Ehos.ClusterSessionRoles,

@@ -6,8 +6,12 @@ defmodule Ehos.Cluster.NatsRecoveryTest do
   # nothing and its start time is still ahead: it does not choose again from the time, which would
   # skip what was published since the remake.
   #
+  # A pod deleted stops the server as Kubernetes stops it, not as a crash: the consumer's state
+  # file is on disk, which a node that loses power within the kernel's writeback window after the
+  # remake may not have. That case is not shown here.
+  #
   # Not async: it restarts the chart's NATS server, which every other module that publishes or
-  # reads events uses. It puts the server back, ready, however it ends.
+  # reads events uses. It waits, however it ends, until each pod of the server is ready again.
   use Ehos.ClusterCase, async: false
 
   import Ehos.ClusterNatsStreams
@@ -16,9 +20,10 @@ defmodule Ehos.Cluster.NatsRecoveryTest do
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-231"
-  # Eight waits of up to 180 s each, the server's restart, and what a failed one prints, fit in
-  # it. The grant ahead is 30 minutes ahead, so the clocks never reach it while the test runs.
-  @moduletag timeout: :timer.minutes(25)
+  # Ten waits of up to 180 s each, the 3 minutes the pods' delete may take, and what a failed
+  # wait prints, fit in it. The grant ahead is 40 minutes ahead, so the clocks never reach it
+  # while the test runs.
+  @moduletag timeout: :timer.minutes(35)
 
   @system ["-n", "ehos-system"]
   @nats "statefulset/ehos-nats"
@@ -85,7 +90,7 @@ defmodule Ehos.Cluster.NatsRecoveryTest do
       {seen == "NATS_CONSUMER 3 #{first}", seen}
     end)
 
-    ahead = granted_now(1_800)
+    ahead = granted_now(2_400)
     apply_events.("clinic", clinic_granted(ahead))
 
     await_seen("clinic's consumer was not made again at once from its grant ahead", c, fn ->
@@ -106,28 +111,35 @@ defmodule Ehos.Cluster.NatsRecoveryTest do
       {seen == "NATS_CONSUMER 3 #{ahead}", seen}
     end)
 
-    restarted!(c)
+    pods = restarted!(c)
 
     # A start chosen again from the time ahead would be the stream's next message: 0 pending.
-    await_seen(
+    await_nats(
       "clinic's consumer recovered by NATS lost what was published after the remake",
       c,
+      pods,
       fn ->
         seen = consumer_seen(uid, consumer)
         {seen == "NATS_CONSUMER 3 #{ahead}", seen}
       end
     )
 
-    await_seen("clinic's consumer recovered by NATS does not start at its grant's time", c, fn ->
-      seen = consumer_start(uid, consumer)
-      {seen == "NATS_START by_start_time #{ahead}", seen}
-    end)
+    await_nats(
+      "clinic's consumer recovered by NATS does not start at its grant's time",
+      c,
+      pods,
+      fn ->
+        seen = consumer_start(uid, consumer)
+        {seen == "NATS_START by_start_time #{ahead}", seen}
+      end
+    )
 
     assert uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
 
-    await_seen(
+    await_nats(
       "clinic's consumer recovered by NATS did not take what was published after",
       c,
+      pods,
       fn ->
         seen = consumer_seen(uid, consumer)
         {seen == "NATS_CONSUMER 6 #{ahead}", seen}
@@ -135,20 +147,27 @@ defmodule Ehos.Cluster.NatsRecoveryTest do
     )
   end
 
-  # Each pod of the NATS server deleted, as a crash or a node's restart leaves it, and the server
-  # started again from its volume. Waits until each pod is a new one and ready; however the test
-  # ends, the server is ready again before the next module. The pods are named by the
-  # StatefulSet, so that no probe pod that copies their labels is taken for one.
+  # Each pod of the NATS server deleted, as a pod's restart leaves it, and the server started
+  # again from its volume. Waits until each pod is a new one and ready; however the test ends,
+  # each pod is ready again before the next module. The pods are named by the StatefulSet, so
+  # that no probe pod that copies their labels is taken for one.
   defp restarted!(c) do
-    on_exit(fn -> kubectl!(@system ++ ["rollout", "status", "--timeout=5m", @nats]) end)
-
     replicas = kubectl_stdout!(@system ++ ["get", @nats, "-o", "jsonpath={.spec.replicas}"])
     pods = Enum.map(0..(String.to_integer(replicas) - 1)//1, &"ehos-nats-#{&1}")
     before = Enum.map(pods, &(&1 |> pod() |> List.first()))
 
+    on_exit(fn ->
+      kubectl!(@system ++ ["rollout", "status", "--timeout=5m", @nats])
+
+      kubectl!(
+        @system ++
+          ["wait", "--for=condition=Ready", "--timeout=5m", "pod"] ++ pods
+      )
+    end)
+
     kubectl!(@system ++ ["delete", "pod"] ++ pods ++ ["--wait=true", "--timeout=3m"])
 
-    await_seen("the NATS server's pods did not come back ready", c, fn ->
+    await_nats("the NATS server's pods did not come back ready", c, pods, fn ->
       now = Enum.map(pods, &pod/1)
 
       ready? =
@@ -156,6 +175,23 @@ defmodule Ehos.Cluster.NatsRecoveryTest do
 
       {Enum.all?(ready?), now}
     end)
+
+    pods
+  end
+
+  # As `await_seen/3`, and a failure also prints the last 40 lines of each pod's server, which say
+  # what it recovered, with any seed or JWT cut out.
+  defp await_nats(what, c, pods, look) do
+    await_seen(what, c, look)
+  rescue
+    error in ExUnit.AssertionError ->
+      logs =
+        Enum.map_join(pods, "\n", fn pod ->
+          log = read(@system ++ ["logs", pod, "--container", "nats", "--tail=40"])
+          "#{pod}'s last 40 lines:\n#{redacted(log)}"
+        end)
+
+      reraise %{error | message: error.message <> "\n" <> logs}, __STACKTRACE__
   end
 
   # The uid of the pod `pod` and the status of its condition Ready, read as `read/1` reads: [] while
