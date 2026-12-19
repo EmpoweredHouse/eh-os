@@ -552,6 +552,28 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       assert request_state?(body["enterprise_request"])
       assert body["enterprise_request"]["state"] in ~w(waiting accepted)
     end
+
+    test "a request while an EE license is in force is taken as a new request, waiting", %{
+      files: files
+    } do
+      example = files["24-enterprise-request-while-held.json"]
+      request = example["response"]["body"]["enterprise_request"]
+
+      assert example["response"]["status"] == 200
+      assert request_state?(request)
+      assert request["state"] == "waiting"
+      assert request["asked_at"] == hd(example["decoded"])["claims"]["iat"]
+    end
+
+    test "a request refused for want of a Community license says why, and no more", %{
+      files: files
+    } do
+      body = files["25-enterprise-request-refused-no-community-license.json"]["response"]["body"]
+
+      assert Map.keys(body) |> Enum.sort() == ~w(error error_description)
+      assert body["error"] == "no_community_license"
+      assert is_binary(body["error_description"])
+    end
   end
 
   ## Helpers
