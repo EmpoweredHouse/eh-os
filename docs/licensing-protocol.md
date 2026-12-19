@@ -283,8 +283,8 @@ An installation has at most one open request. A request is open while it is `wai
 
 An installation asks only while it holds a CE license in force at the license server. A license
 is in force there while the clock of the license server is in its period, and no issuer revoked it.
-An installation that holds an EE license in force can ask too: the request asks for the next
-period ([example 24](../test/support/fixtures/licensing/protocol/24-enterprise-request-while-held.json)).
+An installation that also holds an EE license in force asks for the next period
+([example 24](../test/support/fixtures/licensing/protocol/24-enterprise-request-while-held.json)).
 An issuer then issues an EE license whose `nbf` is the `exp` of the last EE license that the
 installation holds. So the periods follow each other with no gap.
 

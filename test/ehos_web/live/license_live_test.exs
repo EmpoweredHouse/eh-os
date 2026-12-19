@@ -431,6 +431,23 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#enterprise-open")
   end
 
+  @tag evidence: "D-251"
+  test "an Enterprise license that allows no report offers no request for the next period", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+
+    {:ok, _license} =
+      Licensing.install(admin, sign(c.key, Map.put(ee_claims(c.sub, c.now), "report", "none")))
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#enterprise-no-report")
+    refute has_element?(view, "#enterprise-form")
+
+    # Refused before any call: no ClientMock expectation.
+    ask = %{"legal_name" => "Kestrow Ltd", "country" => "PL"}
+    assert Licensing.request_enterprise(admin, ask) == {:error, :no_report}
+  end
+
   test "a Community license in force asks for Enterprise, not for a next period", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
 

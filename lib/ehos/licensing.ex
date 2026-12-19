@@ -412,7 +412,10 @@ defmodule Ehos.Licensing do
 
         with :ok <- may_install(scope),
              {:ok, server} <- server(),
-             :ok <- registered(),
+             # An installation the license server does not know is refused there; one that
+             # holds no license has not registered. The decision and the license come in the
+             # answer to a report, so a license that allows none leaves no way for them to arrive.
+             :ok <- reports(),
              {:ok, ask} <- EnterpriseRequest.ask(params) do
           # The contact is a person's address: the audit record keeps whether there was one.
           {:ok, {server, ask},
@@ -427,17 +430,6 @@ defmodule Ehos.Licensing do
       bounded: true
     )
     |> told_forbidden()
-  end
-
-  # An installation the license server does not know is refused there; one that holds no
-  # license has not registered.
-  # The decision and the license come in the answer to a report, so a license that allows none
-  # leaves no way for them to arrive.
-  defp registered do
-    case Report.reporting(Clock.unix_now()) do
-      {:ok, _license} -> :ok
-      {:error, reason} -> {:error, reason}
-    end
   end
 
   defp requested({:ok, state}), do: {:ok, state}

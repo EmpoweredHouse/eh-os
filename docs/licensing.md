@@ -173,7 +173,8 @@ license comes in the answer to a report.
 To renew an Enterprise license, ask for Enterprise again while the license is in force. The request
 asks for the next period. EmpoweredHouse issues the new license to start when the Enterprise
 licenses that the installation holds end, so the installation has no gap. The new license comes in
-the answer to a report, and EHOS uses it from its start.
+the answer to a report, and EHOS uses it from its start. If the license allows no report, write
+to EmpoweredHouse for a new license file.
 
 By default, the chart of EHOS gives the installation the address of the license server of
 EmpoweredHouse, `https://get-license.empowered.house`. If your company allows no connection to
