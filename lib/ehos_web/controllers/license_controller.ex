@@ -10,8 +10,11 @@ defmodule EhosWeb.LicenseController do
   license is `jti`; `edition`, `ce` or `ee`; `org`; `features`; `report`, a number of days or
   `none`; `issued_at`, `not_before` and `expires_at`, ISO 8601, the last `null` for a license with
   no end; and `in_force`. The reading also says `server`, the license server's address or
-  `null`; `registration`, the last one started or `null`; and `report`, how the installation
-  reports and the last report it sent, its body exactly as sent.
+  `null`; `registration`, the last one started or `null`; `report`, how the installation
+  reports and the last report it sent, its body exactly as sent; `enterprise_request`, the state
+  of the last Enterprise request as the license server last said it, or `null`; and
+  `enterprise_request_sent`, the last Enterprise request EHOS sent and how the call ended, or
+  `null` (D-251).
   """
 
   use EhosWeb, :controller
@@ -67,6 +70,21 @@ defmodule EhosWeb.LicenseController do
   end
 
   @doc """
+  `POST /api/v1/license/enterprise-request`: asks the license server for Enterprise with
+  `{"legal_name", "country", "contact"}`, the contact optional; `201` with the state of the new
+  request.
+  """
+  @spec enterprise_request(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def enterprise_request(conn, params) do
+    asked = Map.take(params, ["legal_name", "country", "contact"])
+
+    case Licensing.request_enterprise(conn.assigns.current_scope, asked) do
+      {:ok, request} -> conn |> put_status(:created) |> json(request)
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc """
   `PUT /api/v1/license/report`: `{"report": "on"}` sends the full report, `"off"` only its
   minimum; `200` with how the installation reports.
   """
@@ -91,7 +109,10 @@ defmodule EhosWeb.LicenseController do
     do: refuse(conn, status(reason), reason, LicenseLive.refusal(reason))
 
   defp status(:forbidden), do: :forbidden
-  defp status(reason) when reason in [:off, :unregistered, :no_report], do: :conflict
+
+  defp status(reason) when reason in [:off, :unregistered, :no_report, :request_open],
+    do: :conflict
+
   defp status(:upgrade), do: :service_unavailable
   defp status(_reason), do: :unprocessable_entity
 end

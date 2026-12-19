@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'The governance plane now reads at most 64 KiB of a request body from a caller without a valid credential. On EHOS''s API, it answers 401 past that. The console''s LiveView long-poll fallback still reads up to 8 MB. A caller with a valid credential can send a JSON body of up to 1 MiB to EHOS''s API. Each server reads two such bodies at a time, and answers another with 429 and `Retry-After`. A client must give the length of a body past 64 KiB in `Content-Length`. The API answers 413 to a larger body sent in chunks, and to a body past 1 MiB.'
+time: 2026-12-18T17:30:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#2460

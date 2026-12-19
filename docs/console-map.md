@@ -140,6 +140,8 @@ or `JS.push`. The module is the one whose code sends the event.
 | `register` | `EhosWeb.LicenseLive` | Registers the installation with the license server, and shows the address and the code to enter there. | Installation › License, "License server". |
 | `refresh` | `EhosWeb.LicenseLive` | Sends the report to the license server now, and keeps the licenses and revocations it answers. | Installation › License, "License server". |
 | `report` | `EhosWeb.LicenseLive` | Sends the full report or only its minimum from now on. | Installation › License, "License server". |
+| `enterprise_change` | `EhosWeb.LicenseLive` | Keeps what a person typed in the form to ask for Enterprise. | Installation › License, "Enterprise". |
+| `request_enterprise` | `EhosWeb.LicenseLive` | Asks the license server for Enterprise with a request that the installation signs, and shows the state of the request. | Installation › License, "Enterprise". |
 | `draft` | `EhosWeb.BindingsLive` | Updates the roles offered while a person fills the form. | The form "Give a role" on Application › Access and on the page of a person (Access, Person). |
 | `bind` | `EhosWeb.BindingsLive` | Gives a role, or extends a role binding that ends. | "Give a role", and "Extend" on the row of a role binding (Access, Person). |
 | `unbind` | `EhosWeb.BindingsLive` | Takes a role binding away. | The row of a role binding on Application › Access and on the page of a person (Access, Person). |
@@ -336,6 +338,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `license` | `/installation/license` | Installation › License, the identifier of the installation, its state and the license in force. | unregistered, Community, Enterprise, Enterprise ended |
 | `licenses` | `/installation/license` | Installation › License, the card of the licenses that the installation holds. | licenses, no licenses |
 | `license-server` | `/installation/license` | Installation › License, "License server": its address, the registration, the extent of the report and the last report. | no license server, registration pending with its code, registration ended, full report, only its minimum, the next report, the last report with its body and result, no report sent |
+| `license-enterprise` | `/installation/license` | Installation › License, "Enterprise": the state of the Enterprise request as a timeline with the promised times, and the form to ask for Enterprise. | no request, waiting for a decision, accepted, terms agreed, licensed, closed with a reason, an open request, not registered, a license that allows no report, a failed call |
 | `install-license-form-section` | `/installation/license` | Installation › License, "Install a license" in the head of the card. | a file chosen, refused |
 | `principals` | `/bindings` | Application › Access, a table card with a column "Role" (Access, Access-0). | the role bindings of each person and agent, no one |
 | `principal-scopes` | `/bindings/:principal` | The page of a person or an agent, the card "Roles" (Person, Principal). | ends, granted by, from an environment template, the reason, role gone, beyond its owner, ended, extend, bound already, no role bindings, you cannot bind a role to them |

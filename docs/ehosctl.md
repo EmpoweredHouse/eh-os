@@ -119,6 +119,7 @@ words, starting with "None:".
 | POST | /api/v1/license/register | `ehosctl license register`, which shows the code and waits for the license (D-212) |
 | POST | /api/v1/license/refresh | `ehosctl license refresh` (D-212) |
 | PUT | /api/v1/license/report | `ehosctl license report on`, `ehosctl license report off` (D-212) |
+| POST | /api/v1/license/enterprise-request | `ehosctl license request-enterprise`, in no ehosctl release yet (D-251) |
 | GET | /api/v1/me/activity | `ehosctl activity` |
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
@@ -203,6 +204,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | license.refresh | `POST /api/v1/license/refresh` (D-212) |
 | license.register | `POST /api/v1/license/register` (D-212) |
 | license.report | `PUT /api/v1/license/report` (D-212) |
+| license.request_enterprise | `POST /api/v1/license/enterprise-request` (D-251) |
 | parked_message.deliver | `POST /api/v1/environments/:name/parked` with `action` `deliver` (D-216) |
 | parked_message.drop | `POST /api/v1/environments/:name/parked` with `action` `drop` (D-216) |
 | environment.expire | None: the governance plane's own decision when an ephemeral environment's expiry passes, which no person takes (D-100) |

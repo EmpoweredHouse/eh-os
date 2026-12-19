@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/licensing.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md), [D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md), [D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md), [D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)
 
 <!-- /generated -->
 
@@ -77,9 +77,10 @@ Where it falls short of the target:
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
   installation registers, it learns of a revocation only with a release.
-- **No installation asks for Enterprise yet.** The request, and the state it brings back in the
-  answer to a report, are decided and shown by the protocol's examples, but neither the governance
-  plane nor `ehosctl` sends a request, and the license server does not answer one yet
+- **No installation asks for Enterprise yet.** The governance plane signs and sends the request
+  from the License page and EHOS's API, and keeps the state that each answer brings, tested against
+  the protocol's examples. `ehosctl` has no command for it yet, and the license server does not
+  answer one yet
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
@@ -91,7 +92,11 @@ Where it falls short of the target:
 ## What it will not protect against
 
 - **Whoever controls an installation** can change the code or the report. The license, not the
-  code, forbids it, and the server flags what does not fit.
+  code, forbids it, and the server flags what does not fit. A build with the license check removed
+  reports the version it came from, so nothing flags it today. Decided, not built yet
+  ([D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md)): every report also names the image that runs and its commit, and the
+  server flags, for its staff only, a build EmpoweredHouse did not release. A build that also
+  changes its report is still not seen.
 - **An Enterprise license holds until it ends.** An installation that blocks its report keeps what
   it bought, and a license that allows no report cannot be taken back before it ends from an
   installation that does not upgrade, so a refund does not end it.

@@ -37,13 +37,13 @@ their issues.
 | 3 · The off state in the console | ☐ | |
 | 4 · The warnings before an EE license ends | ☐ | |
 | 5 · `ehos_license` reads the list of features | ☐ | |
-| 6 · The record on the image's digest in the report | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2672](https://github.com/EmpoweredHouse/eh-os/pull/2672) (D-249, proposed) |
+| 6 · The record on the image's digest in the report | ☑ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2672](https://github.com/EmpoweredHouse/eh-os/pull/2672) (D-249, accepted) |
 | 7 · The digest in the report, if phase 6's record says so | ☐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
 | 8 · The judge, and the architecture | ☐ | |
 
-**Current:** phase 0 is done; phase 6 has started (18 December 2026).
+**Current:** phases 0 and 6 are done; D-249 is accepted, so phase 7 builds the digest and the commit in the report (18 December 2026).
 
-**Next:** phase 1. Phase 6 runs beside it.
+**Next:** phase 1. Phase 7 runs beside it.
 
 Phase 0 blocks nothing and runs at any time. Phase 2 needs phase 1. Phases 3 and 4 need phase 2,
 touch different files and run beside each other; phase 4 owns the License page's sentence for a
@@ -62,7 +62,7 @@ that alone it gets, as D-247 decides: the off state in the console, the refusal
 `docs/licensing.md`. Each part runs and is tested before any real feature exists, with an example
 feature. A build that trusts the test keys does not build. A record decides whether an
 installation's report carries the digest of the image it runs, and, if it does,
-`get-license.empowered.house` flags a digest that no release has. The MCP listener's test no longer
+`get-license.empowered.house` flags a build that no release of that version has. The MCP listener's test no longer
 fails at random.
 
 ## Judge
@@ -296,7 +296,7 @@ Done when: `mix ehos.docs.check` passes and the user accepts or rejects the reco
 yes.
 
 - `docs/adr/NNNN-…md` (new; the next free number when the phase starts), red-teamed on its own.
-- `docs/adr/README.md`, and D-212 if the record amends it (modified).
+- `docs/adr/README.md`, and D-212 and D-236 if the record amends them (modified).
 - [ ] `mix ehos.docs.check`
 - [ ] `mix ehos.gen.diagrams --check`
 - [ ] the user's decision
@@ -307,11 +307,23 @@ Done when: the record's Confirmation tests pass in eh-os and `ehos_license`, and
 CI is green on the same commit of the examples. Stop after: yes.
 
 - `test/support/fixtures/licensing/protocol/` and `docs/licensing-protocol.md` (modified): the
-  field.
-- `lib/ehos/licensing/report.ex` (modified): the digest of the image that runs, as the record says
-  where it comes from.
-- `ehos_license` (modified): the digest kept with the report, and a flag for staff when no release
-  of that version has it.
+  fields, in every report example, signed again.
+- `lib/ehos/licensing/report.ex` (modified): the digest of the image that runs and the commit, as
+  the record says where they come from.
+- `lib/ehos/version.ex` and its settings, `config/runtime.exs`, and the chart's
+  `_governance_env.tpl` with its tests (modified): the digest, from the image the pod runs.
+- `test/ehos/licensing/report_test.exs` and `test/ehos/licensing/protocol_examples_test.exs`
+  (modified): the claims, and the minimal set of claims.
+- `docs/architecture/platform/editions-and-licenses.md`,
+  `docs/architecture/cross-cutting/threat-model.md` (the license server's row) and
+  `docs/architecture/cross-cutting/governance-plane-trust.md` (modified), with the
+  `ehos-dev:architecture` skill: the report's minimum and the server's flags.
+- `ehos_license` (modified): a reader of eh-os's releases with a read-only token, a secret of its
+  production environment; the digest and the commit kept with the report, in shape or as `null`;
+  the flags for staff after the answer, "a version that was never released" among them, and the
+  digests marked as known, both kept apart from the last report's row; bounded reads of GitHub; and
+  its notice under the GDPR. It ships before the eh-os release that
+  sends the fields.
 - [ ] `mix test test/ehos/licensing`
 - [ ] `ehos_license`'s CI
 - [ ] a changelog fragment
@@ -334,7 +346,8 @@ Done when: each item of "Expected" holds, recorded on this phase's issue. Stop a
 - `docs/licensing.md`: the generated list of places (phase 1).
 - `docs/refusals.md`: `enterprise_required` (phase 2).
 - `docs/ehosctl.md` and `docs/installation-api.md`: `features` and the headers (phases 2 and 4).
-- `docs/licensing-protocol.md`: `features.json` (phase 1) and the digest, if any (phase 7).
-- `docs/architecture/`: the threat model (phase 1) and editions and licenses (phase 8).
+- `docs/licensing-protocol.md`: `features.json` (phase 1) and the digest and the commit, if any (phase 7).
+- `docs/architecture/`: the threat model (phases 1 and 7), the governance plane's trust boundary
+  (phase 7), and editions and licenses (phase 7 for the report and its flags, phase 8 for the rest).
 - When the plan ships, what outlives it is in those pages and in D-247, and the status line here
   says `shipped`.

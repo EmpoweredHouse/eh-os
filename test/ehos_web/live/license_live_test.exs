@@ -13,12 +13,14 @@ defmodule EhosWeb.LicenseLiveTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Authority.RoleBinding
   alias Ehos.Licensing
-  alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock}
+  alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock, Store}
   alias Ehos.Repo
   alias EhosWeb.LicenseLive
 
   @moduletag :capture_log
   @moduletag evidence: "D-212"
+
+  @day 86_400
 
   setup :verify_on_exit!
 
@@ -165,20 +167,23 @@ defmodule EhosWeb.LicenseLiveTest do
     refusals =
       ~w(forbidden malformed typ alg key_in_header claims kid_unknown superseded kid_edition
          kid_revoked signature iss sub edition features report exp iat expired jti_revoked off
-         unregistered no_report upgrade invalid_report)a ++
+         unregistered no_report upgrade invalid_report invalid_legal_name invalid_country
+         invalid_contact request_open)a ++
         for error <-
               [:timeout, :too_large, :unreachable, :malformed, {:status, 500}] ++
                 for(
                   code <-
                     ~w(invalid_audience stale_report invalid_signature unknown_installation
-                       replayed_report other_code),
+                       replayed_report stale_request replayed_request invalid_request
+                       other_code),
                   do: {:refused, code}
                 ),
             do: {:license_server, error}
 
     results =
       ~w(ok timeout too_large unreachable malformed status_500 invalid_audience stale_report
-         invalid_signature unknown_installation replayed_report other_code)
+         invalid_signature unknown_installation replayed_report stale_request replayed_request
+         invalid_request other_code)
 
     sentences =
       Enum.map(refusals, &LicenseLive.refusal/1) ++ Enum.map(results, &LicenseLive.result/1)
@@ -187,6 +192,231 @@ defmodule EhosWeb.LicenseLiveTest do
     assert LicenseLive.result("status_500") == "The license server answered with HTTP status 500."
     assert LicenseLive.result("other_code") == "The license server refused the call (other_code)."
   end
+
+  # D-251: the License page asks for Enterprise, and shows the request's state as a timeline.
+  describe "Enterprise" do
+    @describetag evidence: "D-251"
+
+    setup c do
+      stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+
+      {:ok, _license} =
+        Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims(c.sub, c.now)))
+
+      :ok
+    end
+
+    test "asks for Enterprise, then shows the request waiting for a decision, and no form", c do
+      expect(ClientMock, :enterprise_request, fn _server, request, _opts ->
+        claims = request |> JOSE.JWS.peek_payload() |> Jason.decode!()
+
+        assert Map.take(claims, ~w(legal_name country contact)) == %{
+                 "legal_name" => "Kestrow Ltd",
+                 "country" => "PL"
+               }
+
+        {:ok, request_state(c.now, :waiting)}
+      end)
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      refute has_element?(view, "#enterprise-timeline")
+
+      view
+      |> form("#enterprise-form",
+        enterprise: %{legal_name: "Kestrow Ltd", country: "pl", contact: ""}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info", "EmpoweredHouse promises a decision by")
+      assert has_element?(view, "#enterprise-state", "Waiting for a decision")
+      assert has_element?(view, "#enterprise-step-asked", "Kestrow Ltd, PL")
+      assert has_element?(view, "#enterprise-step-asked", "the email of the registration")
+      assert has_element?(view, "#enterprise-step-decided", "by #{day(c.now + 2 * @day)}")
+      refute has_element?(view, "#enterprise-form")
+      assert has_element?(view, "#enterprise-open")
+    end
+
+    test "says a field out of its bounds under the field, and sends nothing", c do
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+      view
+      |> form("#enterprise-form",
+        enterprise: %{legal_name: "Kestrow Ltd", country: "PL", contact: "not an address"}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#enterprise-form", LicenseLive.refusal(:invalid_contact))
+      assert has_element?(view, "#enterprise-form input[value='Kestrow Ltd']")
+    end
+
+    test "an event with no form's fields is refused under the legal name", c do
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+      render_hook(view, "enterprise_change", %{})
+      render_hook(view, "request_enterprise", %{})
+
+      assert has_element?(view, "#enterprise-form", LicenseLive.refusal(:invalid_legal_name))
+    end
+
+    test "says the open request when the license server refuses another", c do
+      expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
+        {:error, {:request_open, request_state(c.now, :accepted)}}
+      end)
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+      view
+      |> form("#enterprise-form", enterprise: %{legal_name: "Kestrow Ltd", country: "PL"})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "has an open Enterprise request")
+      assert has_element?(view, "#enterprise-state", "Accepted")
+      assert has_element?(view, "#enterprise-open")
+      # The open request is another ask's: the one refused does not name it.
+      assert has_element?(
+               view,
+               "#enterprise-step-asked",
+               "This installation asked for Enterprise."
+             )
+
+      refute has_element?(view, "#enterprise-step-asked", "Kestrow Ltd")
+    end
+
+    test "names the company only for the request its ask made", c do
+      ask = %{legal_name: "Kestrow Ltd", country: "PL", contact: nil}
+      :ok = Store.enterprise_request_sent(ask, nil, c.now, "ok", "request-0")
+
+      # A report brings another request, whose ask EHOS never recorded.
+      :ok = Store.enterprise_state_changed(request_state(c.now, :waiting), c.now)
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+      assert has_element?(
+               view,
+               "#enterprise-step-asked",
+               "This installation asked for Enterprise."
+             )
+
+      refute has_element?(view, "#enterprise-step-asked", "Kestrow Ltd")
+    end
+
+    test "says a failed call under the timeline, and keeps the form", c do
+      expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
+        {:error, {:refused, "invalid_request"}}
+      end)
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+      view
+      |> form("#enterprise-form", enterprise: %{legal_name: "Kestrow Ltd", country: "PL"})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "a field is not in its bounds")
+      assert has_element?(view, "#enterprise-sent-result", "a field is not in its bounds")
+      assert has_element?(view, "#enterprise-form")
+    end
+
+    test "shows each state of the request with its promises", c do
+      license_by = c.now + 3 * @day
+
+      :ok =
+        Store.enterprise_state_changed(
+          %{
+            request_state(c.now, :accepted)
+            | license_by: license_by
+          },
+          c.now
+        )
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      assert has_element?(view, "#enterprise-state", "Accepted")
+      assert has_element?(view, "#enterprise-step-agreed", "agreed the terms")
+      assert has_element?(view, "#enterprise-step-licensed", "by #{day(license_by)}")
+
+      :ok =
+        Store.enterprise_state_changed(
+          %{
+            request_state(c.now, :licensed)
+            | license_by: license_by,
+              license: "ee-license-1"
+          },
+          c.now
+        )
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      assert has_element?(view, "#enterprise-state", "Licensed")
+      assert has_element?(view, "#enterprise-step-licensed", "ee-license-1")
+      assert has_element?(view, "#enterprise-form")
+    end
+
+    test "shows a closed request's reason with its control characters as codes, and the form",
+         c do
+      :ok =
+        Store.enterprise_state_changed(
+          %{
+            request_state(c.now, :closed)
+            | reason: "We could not confirm the name.\u202E\e[2J"
+          },
+          c.now
+        )
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      assert has_element?(view, "#enterprise-state", "Closed")
+
+      assert has_element?(
+               view,
+               "#enterprise-step-closed",
+               "We could not confirm the name.<U+202E><U+001B>[2J"
+             )
+
+      refute has_element?(view, "#enterprise-step-decided")
+      assert has_element?(view, "#enterprise-form")
+    end
+  end
+
+  @tag evidence: "D-251"
+  test "asks an unregistered installation to register before it asks for Enterprise", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(view, "#enterprise-unregistered")
+    refute has_element?(view, "#enterprise-form")
+  end
+
+  @tag evidence: "D-251"
+  test "a license that allows no report offers no Enterprise request, and refuses one", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+
+    {:ok, _license} =
+      Licensing.install(admin, sign(c.key, claims(c.sub, c.now, %{"report" => "none"})))
+
+    # Also over an open request, whose state no report would move.
+    :ok = Store.enterprise_state_changed(request_state(c.now, :waiting), c.now)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#enterprise-no-report")
+    refute has_element?(view, "#enterprise-form")
+    refute has_element?(view, "#enterprise-open")
+
+    # The answer could never come: the decision and the license arrive with a report.
+    ask = %{"legal_name" => "Kestrow Ltd", "country" => "PL"}
+    assert Licensing.request_enterprise(admin, ask) == {:error, :no_report}
+  end
+
+  defp request_state(now, state) do
+    %{
+      id: "request-1",
+      state: state,
+      asked_at: now,
+      decide_by: now + 2 * @day,
+      license_by: nil,
+      license: nil,
+      reason: nil
+    }
+  end
+
+  defp day(unix), do: unix |> DateTime.from_unix!() |> Calendar.strftime("%Y-%m-%d %H:%M")
 
   defp mock_device_authorization(times) do
     expect(ClientMock, :device_authorization, times, fn _server, _form, _opts ->

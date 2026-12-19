@@ -1,25 +1,21 @@
 defmodule EhosWeb.Plugs.Parsers do
   @moduledoc """
-  Parses the endpoint's request bodies with `Plug.Parsers`, with one exception (D-140): `POST
-  /api/v1/mail` with a credential
-  an application's workload holds reads a JSON body up to `Ehos.Mail.max_body_bytes/0`, which
-  holds the attachments of one message in base64, and decodes it in up to
-  `Ehos.Mail.max_parse_heap_words/0` words of heap, past 8 MB or Plug's default heap only in the
-  node's one place for a large body. Every other request, that route's without a
-  workload's credential included, is parsed under `Plug.Parsers`' own limits, 8 MB for a JSON or
-  multipart body and 1 MB for a form, or the lower one `EhosWeb.Plugs.TokenBody` sets on its paths.
+  Parses the endpoint's request bodies with `Plug.Parsers`, through `EhosWeb.Plugs.BodyReader`
+  (D-250): every body is read up to 64 KiB, and past that only an API request whose credential
+  verifies reads on, up to the parser's own limit, in one of the node's places for a large API
+  body. An API request without such a credential is answered past 64 KiB as
+  `EhosWeb.Plugs.APIAuth` answers it, 401 with its challenge, rather than 413: a workload whose
+  credential EHOS no longer accepts, as after its keys rotate, learns to take a new one (#980).
+  With every place held, the request is answered 429 `too_many_calls`, with `Retry-After`.
 
-  The credential is verified here, before the body is read, so a caller without one does not make
-  a node read the larger body; `EhosWeb.Plugs.APIAuth` verifies it again, and decides, in the
-  router. With a credential that does not verify, or none, a body past the default limit is
-  answered as `APIAuth` answers that credential, 401 with its challenge, rather than 413: a
-  workload whose credential EHOS no longer accepts, as after its keys rotate, learns to take a new
-  one, rather than that a message the larger limit takes is too large.
-
-  A workload's message costs what any JSON body does, unless it is past 8 MB or needs more than
-  Plug's default heap to decode: it then takes the node's one place for a large body
-  (`EhosWeb.Plugs.MailBody`, `EhosWeb.LargeBodies`). While another holds it, the message is
-  answered 429 `too_many_calls`, with `Retry-After`, and the rest of its body is not read.
+  One exception (D-140): `POST /api/v1/mail` with a credential an application's workload holds
+  reads a JSON body up to `Ehos.Mail.max_body_bytes/0`, which holds the attachments of one
+  message in base64, and decodes it in up to `Ehos.Mail.max_parse_heap_words/0` words of heap.
+  Its first 8 MB are read in Plug's default heap; past 8 MB or that heap, only in the node's one
+  place for a large message (`EhosWeb.Plugs.MailBody`, `EhosWeb.LargeBodies`). While another
+  holds it, the message is answered 429 `too_many_calls`, with `Retry-After`, and the rest of its
+  body is not read. The credential is verified here, before the body is read, and
+  `EhosWeb.Plugs.APIAuth` verifies it again, and decides, in the router.
   """
 
   @behaviour Plug
@@ -28,7 +24,7 @@ defmodule EhosWeb.Plugs.Parsers do
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
   alias EhosWeb.APIRefusal
-  alias EhosWeb.Plugs.{APIAuth, MailBody, OAuthRefusals}
+  alias EhosWeb.Plugs.{APIAuth, BodyReader, MailBody, OAuthRefusals}
 
   require Logger
 
@@ -41,6 +37,7 @@ defmodule EhosWeb.Plugs.Parsers do
     mail =
       opts
       |> Keyword.put(:parsers, [MailBody])
+      |> Keyword.put(:body_reader, {Plug.Conn, :read_body, []})
       |> Keyword.put(:length, Ehos.Mail.max_body_bytes())
       |> Keyword.put(:max_parse_heap_size, Ehos.Mail.max_parse_heap_words())
       |> Plug.Parsers.init()
@@ -51,29 +48,21 @@ defmodule EhosWeb.Plugs.Parsers do
   @impl true
   def call(%Plug.Conn{method: "POST", path_info: @mail} = conn, %{mail: mail, default: default}) do
     case caller(conn) do
-      {:workload, id} ->
-        parse_mail(conn, mail, id)
-
-      :other ->
-        Plug.Parsers.call(conn, default)
-
-      # #980: parsed as any other, and refused by `APIAuth` in the router; but past the default
-      # limit, 401 as `APIAuth` answers it rather than 413, since the message may well be one the
-      # route takes from a workload whose credential EHOS no longer accepts.
-      {:refused, reason} ->
-        try do
-          Plug.Parsers.call(conn, default)
-        rescue
-          # The parser read part of the body, which this connection does not know of: over HTTP/1
-          # it is closed, as OAuthRefusals closes its own, so nothing left of it is read as the
-          # next request.
-          Plug.Parsers.RequestTooLargeError ->
-            conn |> OAuthRefusals.close() |> APIAuth.unauthorized(reason)
-        end
+      {:workload, id} -> parse_mail(conn, mail, id)
+      # #980: past 64 KiB, `BodyReader` answers a credential that does not verify as `APIAuth`
+      # does, 401 rather than 413, since the message may well be one the route takes from a
+      # workload whose credential EHOS no longer accepts.
+      _other -> parse(conn, default)
     end
   end
 
-  def call(conn, %{default: default}), do: Plug.Parsers.call(conn, default)
+  def call(conn, %{default: default}), do: parse(conn, default)
+
+  defp parse(conn, default) do
+    Plug.Parsers.call(conn, default)
+  catch
+    {BodyReader, _refusal, _conn, _detail} = thrown -> BodyReader.refusal(thrown)
+  end
 
   # Throwing is the one way out of `Plug.Parsers` that is not one of its own refusals. A body the
   # parser refuses raises, and the connection, its process and its place end with the answer.
