@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: 'While an Enterprise license is in force, an administrator can ask for Enterprise for the next period. The new license starts when the current one ends. When the license server holds no Community license for the installation and refuses a request, the License page and EHOS''s API say what to do.'
-time: 2026-12-19T12:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2690
