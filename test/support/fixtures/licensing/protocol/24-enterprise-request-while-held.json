@@ -17,8 +17,8 @@
       }
     }
   ],
-  "description": "A request an hour after the report that brought the EE license. The installation holds an Enterprise license in force, so the server refuses the request and keeps nothing. An issuer renews or changes an EE license with a new license, outside this flow.",
-  "name": "24-enterprise-request-refused-held",
+  "description": "A request an hour after the report that brought the EE license. The installation holds an Enterprise license in force and asks for the next period. The server answers with the new request, waiting for a decision; an issuer issues a license that starts when the licenses held end.",
+  "name": "24-enterprise-request-while-held",
   "request": {
     "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtZW50ZXJwcmlzZS1yZXF1ZXN0K2p3dCJ9.eyJhdWQiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImNvdW50cnkiOiJQTCIsImlhdCI6MTc5OTIzMzIwMCwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjVhOWUyYzcxLThkNGItNGYzYS1iNmUxLTJjN2Q5ZjBhMWIwMyIsImxlZ2FsX25hbWUiOiJFeGFtcGxlIENvbXBhbnkgTHRkIn0.Y9CR6tUeru3YQTncEXLtKasrLKVZ0Svh0BuZ6rzZY4OW5QVjXNTq_-a0CU0kvuZJEl-O_PJmh0eQ39c2oL1iCA",
     "headers": {
@@ -30,13 +30,17 @@
   },
   "response": {
     "body": {
-      "error": "enterprise_held",
-      "error_description": "This installation holds an Enterprise license in force."
+      "enterprise_request": {
+        "asked_at": 1799233200,
+        "decide_by": 1799406000,
+        "id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a02",
+        "state": "waiting"
+      }
     },
     "headers": {
       "content-type": "application/json"
     },
-    "status": 400
+    "status": 200
   },
   "time": 1799233200
 }

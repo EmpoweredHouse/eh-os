@@ -190,11 +190,8 @@ defmodule EhosWeb.LicenseLive do
           </p>
 
           <%= cond do %>
-            <%!-- The license server refuses a request while an EE license is in force. --%>
-            <% enterprise_held?(@reading.in_force) -> %>
-              <p id="enterprise-held">{refusal(:enterprise_held)}</p>
+            <%!-- Before an open request: no report would ever move its state. --%>
             <% @reading.in_force && @reading.in_force.report == :none -> %>
-              <%!-- Before an open request: no report would ever move its state. --%>
               <p id="enterprise-no-report">
                 The license in force allows no report, so a decision and a license cannot reach
                 this installation from the license server. Install an Enterprise license from its
@@ -221,6 +218,11 @@ defmodule EhosWeb.LicenseLive do
                   Ask EmpoweredHouse for an Enterprise license. This installation signs the request
                   with its key, so EmpoweredHouse knows which installation asks. EmpoweredHouse
                   promises a decision within 2 days.
+                </p>
+                <p :if={enterprise_held?(@reading.in_force)} id="enterprise-next-period">
+                  This installation holds an Enterprise license in force, so the request asks for
+                  the next period. EmpoweredHouse issues the new license to start when the
+                  Enterprise licenses that the installation holds end.
                 </p>
                 <.input
                   field={@enterprise_form[:legal_name]}
@@ -462,8 +464,8 @@ defmodule EhosWeb.LicenseLive do
   defp may_ask?(nil), do: true
   defp may_ask?(%{state: state}), do: state in [:licensed, :closed]
 
-  # D-251, amended on 19 December 2026: EmpoweredHouse renews or changes an EE license with a new
-  # license, outside the request.
+  # D-251, amended on 19 December 2026: while an EE license is in force, a request asks for the
+  # next period.
   defp enterprise_held?(%{edition: :ee}), do: true
   defp enterprise_held?(_in_force), do: false
 
@@ -739,11 +741,6 @@ defmodule EhosWeb.LicenseLive do
       "This installation has an open Enterprise request, so the license server refused another. " <>
         "The License page shows the open request."
 
-  def refusal(:enterprise_held),
-    do:
-      "This installation holds an Enterprise license in force, so it cannot ask for another. " <>
-        "To renew or change the license, write to EmpoweredHouse."
-
   def refusal(:invalid_report),
     do: "Say \"on\" to send the full report, or \"off\" to send only its minimum."
 
@@ -797,12 +794,6 @@ defmodule EhosWeb.LicenseLive do
 
   defp call_error({:refused, "replayed_report"}),
     do: "The license server refused the report, because it received the report before."
-
-  defp call_error({:refused, "enterprise_held"}),
-    do:
-      "The license server refused the request, because it holds an Enterprise license in force " <>
-        "for this installation. To get the license, select Check now or run " <>
-        "ehosctl license refresh. To renew or change it, write to EmpoweredHouse."
 
   defp call_error({:refused, "no_community_license"}),
     do:

@@ -110,9 +110,8 @@ defmodule EhosWeb.LicenseController do
 
   defp status(:forbidden), do: :forbidden
 
-  defp status(reason)
-       when reason in [:off, :unregistered, :no_report, :request_open, :enterprise_held],
-       do: :conflict
+  defp status(reason) when reason in [:off, :unregistered, :no_report, :request_open],
+    do: :conflict
 
   defp status(:upgrade), do: :service_unavailable
   defp status(_reason), do: :unprocessable_entity

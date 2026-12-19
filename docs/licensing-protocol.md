@@ -281,10 +281,12 @@ legal name of the company. The EE license comes in the answer to a report, as ea
 An installation has at most one open request. A request is open while it is `waiting` or
 `accepted`. The installation can ask again when its last request is `licensed` or `closed`.
 
-An installation asks only while it holds a CE license and no EE license in force at the license
-server. A license is in force there while the clock of the license server is in its period, and
-no issuer revoked it. To renew or change an EE license, the company writes to EmpoweredHouse. An issuer then
-issues a new license that replaces the old one.
+An installation asks only while it holds a CE license in force at the license server. A license
+is in force there while the clock of the license server is in its period, and no issuer revoked it.
+An installation that holds an EE license in force can ask too: the request asks for the next
+period ([example 24](../test/support/fixtures/licensing/protocol/24-enterprise-request-while-held.json)).
+An issuer then issues an EE license whose `nbf` is the `exp` of the last EE license that the
+installation holds. So the periods follow each other with no gap.
 
 `POST /api/v1/enterprise_requests`, with the header `content-type: application/jwt`. The body is
 the request: a JWT in compact form, of at most 4096 bytes.
@@ -321,7 +323,6 @@ The license server refuses the request unless each of these is true:
 - It did not receive the `jti` before. It keeps each `jti` for 300 seconds after its `iat`.
 - The body is at most 4096 bytes, each claim is in its bounds, and no string holds a NUL.
 - The installation has no open request.
-- The installation holds no EE license in force.
 - The installation holds a CE license in force.
 
 The answer is `200`, `application/json`, with one field, `enterprise_request`: the
@@ -343,7 +344,6 @@ license server keeps nothing from a refused request.
 | `unknown_installation` | No installation registered with this identifier. | It records the refusal. An administrator registers the installation again. | none |
 | `invalid_request` | The body is too large, or a claim is missing, is not in its bounds, or is not a claim of a request. | It records the refusal, and the License page shows it. | none |
 | `request_open` | The installation has an open request. The refusal also carries `enterprise_request`, the state of the open request. | It shows the state of the open request. | [19](../test/support/fixtures/licensing/protocol/19-enterprise-request-refused-open.json) |
-| `enterprise_held` | The installation holds an EE license in force. | It records the refusal. An administrator writes to EmpoweredHouse to renew or change the license. | [24](../test/support/fixtures/licensing/protocol/24-enterprise-request-refused-held.json) |
 | `no_community_license` | The installation holds no CE license in force, for example after an issuer revoked it. | It records the refusal. Its next report brings the licenses that the license server holds for it. | [25](../test/support/fixtures/licensing/protocol/25-enterprise-request-refused-no-community-license.json) |
 
 ### The state of an Enterprise request

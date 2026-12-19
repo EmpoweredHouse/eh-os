@@ -122,7 +122,7 @@ defmodule Ehos.LicensingProtocolExamples do
         report_enterprise_accepted(keys),
         report_enterprise_licensed(keys),
         report_enterprise_closed(keys),
-        enterprise_request_refused_held(keys),
+        enterprise_request_while_held(keys),
         enterprise_request_refused_no_community(keys)
       ],
       fn example -> {example["name"] <> ".json", example} end
@@ -646,25 +646,31 @@ defmodule Ehos.LicensingProtocolExamples do
     )
   end
 
-  # D-251, amended on 19 December 2026: the license server's two refusals of a request that hang
-  # on the licenses the installation holds there.
-  defp enterprise_request_refused_held(keys) do
+  # D-251, amended on 19 December 2026: an installation that holds an EE license in force asks
+  # for the next period, and the license server takes the request as any other.
+  defp enterprise_request_while_held(keys) do
     time = @third_report + 3_600
     request = request(keys, time, "5a9e2c71-8d4b-4f3a-b6e1-2c7d9f0a1b03")
 
     example(
-      "24-enterprise-request-refused-held",
-      "A request an hour after the report that brought the EE license. The installation holds an Enterprise license in force, so the server refuses the request and keeps nothing. An issuer renews or changes an EE license with a new license, outside this flow.",
+      "24-enterprise-request-while-held",
+      "A request an hour after the report that brought the EE license. The installation holds an Enterprise license in force and asks for the next period. The server answers with the new request, waiting for a decision; an issuer issues a license that starts when the licenses held end.",
       time,
       enterprise_request_request(request.token),
-      response(400, %{
-        "error" => "enterprise_held",
-        "error_description" => "This installation holds an Enterprise license in force."
+      response(200, %{
+        "enterprise_request" => %{
+          "id" => "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a02",
+          "state" => "waiting",
+          "asked_at" => time,
+          "decide_by" => time + 2 * @day
+        }
       }),
       [decoded("/request/body", request)]
     )
   end
 
+  # D-251, amended on 19 December 2026: the license server refuses a request from an installation
+  # that holds no Community license in force there.
   defp enterprise_request_refused_no_community(keys) do
     time = @second_report + 3_600
     request = request(keys, time, "5a9e2c71-8d4b-4f3a-b6e1-2c7d9f0a1b04")

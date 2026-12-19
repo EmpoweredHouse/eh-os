@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'While an Enterprise license is in force, the License page offers no Enterprise request and says to write to EmpoweredHouse to renew or change the license. When the license server refuses a request for the licenses that the installation holds, the License page and EHOS''s API say what to do.'
+body: 'While an Enterprise license is in force, the License page and EHOS''s API ask for Enterprise for the next period, so a company renews its license with no gap. When the license server holds no Community license for the installation and refuses a request, the License page and EHOS''s API say what to do.'
 time: 2026-12-19T12:00:00.000000+01:00
 custom:
     Breaking: "No"
