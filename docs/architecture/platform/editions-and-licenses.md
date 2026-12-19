@@ -77,9 +77,10 @@ Where it falls short of the target:
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
   installation registers, it learns of a revocation only with a release.
-- **No installation asks for Enterprise yet.** The request, and the state it brings back in the
-  answer to a report, are decided and shown by the protocol's examples, but neither the governance
-  plane nor `ehosctl` sends a request, and the license server does not answer one yet
+- **No installation asks for Enterprise yet.** The governance plane signs and sends the request
+  from the License page and EHOS's API, and keeps the state that each answer brings, tested against
+  the protocol's examples. `ehosctl` has no command for it yet, and the license server does not
+  answer one yet
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).

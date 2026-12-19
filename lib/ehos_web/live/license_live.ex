@@ -4,10 +4,13 @@ defmodule EhosWeb.LicenseLive do
   identifier, its state, the license in force with its features and dates, every license it holds,
   and a form that installs a license from a file; and the license server: "Register", which shows
   the code to enter there, "Check now", which sends the report, whether the full report or its
-  minimum is sent, and the last report exactly as it was sent, with how it ended.
+  minimum is sent, and the last report exactly as it was sent, with how it ended; and Enterprise
+  (D-251): the state of the installation's request as a timeline, with the times EmpoweredHouse
+  promises, and a form that asks for Enterprise while no request is open.
 
   It needs `ehos.license.manage` at the platform, which only `ehos.administrator` holds. `GET` and
-  `POST /api/v1/license`, and the `register`, `refresh` and `report` routes under it, do the same,
+  `POST /api/v1/license`, and the `register`, `refresh`, `report` and `enterprise-request` routes
+  under it, do the same,
   from the same functions (`Ehos.Licensing`), which check and record each decision.
   """
 
@@ -19,6 +22,10 @@ defmodule EhosWeb.LicenseLive do
   on_mount {EhosWeb.ObjectHooks, :installation}
 
   alias Ehos.Licensing
+  alias EhosWeb.Forms
+
+  @enterprise_fields %{legal_name: :string, country: :string, contact: :string}
+  @enterprise_refusals [:invalid_legal_name, :invalid_country, :invalid_contact]
 
   @impl true
   def render(assigns) do
@@ -134,6 +141,124 @@ defmodule EhosWeb.LicenseLive do
           </div>
         </section>
 
+        <section
+          :if={@reading.server}
+          id="license-enterprise"
+          class="max-w-3xl space-y-4 text-sm"
+        >
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="text-base font-semibold">Enterprise</h2>
+            <.badge
+              :if={@reading.enterprise_request}
+              id="enterprise-state"
+              kind={badge_kind(@reading.enterprise_request.state)}
+            >
+              {request_state(@reading.enterprise_request.state)}
+            </.badge>
+          </div>
+
+          <ol
+            :if={@reading.enterprise_request}
+            id="enterprise-timeline"
+            class="space-y-3"
+          >
+            <li
+              :for={step <- timeline(@reading.enterprise_request, @reading.enterprise_request_sent)}
+              id={"enterprise-step-#{step.id}"}
+              class="grid grid-cols-[1.5rem_1fr_auto] gap-3"
+            >
+              <.icon
+                name={step_icon(step.done)}
+                class={step_class(step.done)}
+              />
+              <div>
+                <p class="font-medium">{step.title}</p>
+                <p class="text-fg-secondary">{step.text}</p>
+              </div>
+              <span class="font-mono text-xs text-fg-tertiary">{step.time}</span>
+            </li>
+          </ol>
+
+          <p
+            :if={sent_refused?(@reading.enterprise_request_sent)}
+            id="enterprise-sent-result"
+            class="text-error-ink"
+          >
+            EHOS sent the last request at {time(@reading.enterprise_request_sent.sent_at)} UTC. {result(
+              @reading.enterprise_request_sent.result
+            )}
+          </p>
+
+          <%= cond do %>
+            <%!-- Before an open request: no report would ever move its state. --%>
+            <% @reading.in_force && @reading.in_force.report == :none -> %>
+              <p id="enterprise-no-report">
+                The license in force allows no report, so a decision and a license cannot reach
+                this installation from the license server. Install an Enterprise license from its
+                file instead.
+              </p>
+            <% not may_ask?(@reading.enterprise_request) -> %>
+              <p id="enterprise-open">
+                This installation has an open request. It can ask again when the request has an
+                Enterprise license or is closed.
+              </p>
+            <% is_nil(@reading.in_force) -> %>
+              <p id="enterprise-unregistered">
+                Register the installation before you ask for Enterprise.
+              </p>
+            <% true -> %>
+              <.form
+                for={@enterprise_form}
+                id="enterprise-form"
+                phx-change="enterprise_change"
+                phx-submit="request_enterprise"
+                class="space-y-3"
+              >
+                <p>
+                  Ask EmpoweredHouse for an Enterprise license. This installation signs the request
+                  with its key, so EmpoweredHouse knows which installation asks. EmpoweredHouse
+                  promises a decision within 2 days.
+                </p>
+                <.input
+                  field={@enterprise_form[:legal_name]}
+                  type="text"
+                  label="Legal name"
+                  placeholder="Example Company Ltd"
+                  maxlength="200"
+                  autocomplete="organization"
+                />
+                <p class="text-xs text-fg-tertiary">
+                  The name of the company as the register of companies writes it. EmpoweredHouse
+                  checks it, and the Enterprise license names it.
+                </p>
+                <.input
+                  field={@enterprise_form[:country]}
+                  type="text"
+                  label="Country"
+                  placeholder="PL"
+                  maxlength="2"
+                  autocomplete="country"
+                />
+                <p class="text-xs text-fg-tertiary">
+                  The country where the company is registered, as a code of 2 letters.
+                </p>
+                <.input
+                  field={@enterprise_form[:contact]}
+                  type="email"
+                  label="Contact email"
+                  placeholder="it@example.com"
+                  maxlength="254"
+                  autocomplete="email"
+                />
+                <p class="text-xs text-fg-tertiary">
+                  The person EmpoweredHouse writes to about the terms. If empty, EmpoweredHouse
+                  writes to the email of the registration.
+                </p>
+                <.button id="request-enterprise" variant="primary">Ask for Enterprise</.button>
+              </.form>
+          <% end %>
+        </section>
+
         <.table_card id="licenses" title="Licenses" count={length(@reading.licenses)}>
           <:description>
             The licenses that this installation holds. The license in force is the newest
@@ -193,7 +318,7 @@ defmodule EhosWeb.LicenseLive do
       {:ok, reading} ->
         {:ok,
          socket
-         |> assign(reading: reading, reread: nil)
+         |> assign(reading: reading, reread: nil, enterprise_form: enterprise_form(%{}, []))
          |> rereads()
          |> allow_upload(:license,
            accept: :any,
@@ -230,6 +355,38 @@ defmodule EhosWeb.LicenseLive do
          socket
          |> assign(:reading, reading)
          |> put_flash(:info, "EHOS sent the report, and the license server answered.")}
+
+      {:error, reason} ->
+        {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
+    end
+  end
+
+  def handle_event("enterprise_change", params, socket) do
+    {:noreply, assign(socket, :enterprise_form, enterprise_form(params["enterprise"], []))}
+  end
+
+  def handle_event("request_enterprise", params, socket) do
+    asked = params["enterprise"]
+
+    case Licensing.request_enterprise(socket.assigns.current_scope, asked) do
+      {:ok, request} ->
+        {:noreply,
+         socket
+         |> reread()
+         |> assign(:enterprise_form, enterprise_form(%{}, []))
+         |> put_flash(
+           :info,
+           "EHOS sent the Enterprise request. EmpoweredHouse promises a decision by " <>
+             "#{time(request.decide_by)} UTC."
+         )}
+
+      {:error, reason} when reason in @enterprise_refusals ->
+        {:noreply,
+         assign(
+           socket,
+           :enterprise_form,
+           enterprise_form(asked, [{field(reason), refusal(reason)}])
+         )}
 
       {:error, reason} ->
         {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
@@ -290,6 +447,122 @@ defmodule EhosWeb.LicenseLive do
   end
 
   defp rereads(socket), do: socket
+
+  defp enterprise_form(params, errors),
+    do: Forms.form(@enterprise_fields, params, as: :enterprise, errors: errors)
+
+  defp field(:invalid_legal_name), do: :legal_name
+  defp field(:invalid_country), do: :country
+  defp field(:invalid_contact), do: :contact
+
+  # D-251: an installation has at most one open request.
+  defp may_ask?(nil), do: true
+  defp may_ask?(%{state: state}), do: state in [:licensed, :closed]
+
+  defp sent_refused?(%{result: result}), do: result not in ["ok", "request_open"]
+  defp sent_refused?(nil), do: false
+
+  defp request_state(:waiting), do: "Waiting for a decision"
+  defp request_state(:accepted), do: "Accepted"
+  defp request_state(:licensed), do: "Licensed"
+  defp request_state(:closed), do: "Closed"
+
+  defp badge_kind(:closed), do: :error
+  defp badge_kind(:licensed), do: :accent
+  defp badge_kind(_open), do: :neutral
+
+  defp step_icon(true), do: "hero-check-circle"
+  defp step_icon(false), do: "hero-clock"
+
+  defp step_class(true), do: "mt-0.5 size-5 text-accent-ink"
+  defp step_class(false), do: "mt-0.5 size-5 text-fg-tertiary"
+
+  # The request's way: asked, decided, terms agreed, licensed; or closed after it was asked.
+  defp timeline(request, sent) do
+    [asked_step(request, sent) | later_steps(request)]
+  end
+
+  defp asked_step(request, sent) do
+    %{
+      id: "asked",
+      done: true,
+      title: "Asked",
+      text: asked_text(request.id, sent),
+      time: "#{time(request.asked_at)} UTC"
+    }
+  end
+
+  # The last ask names the request shown only when the server made that request of it: a refused
+  # or failed ask leaves the state of an earlier one, and a report can bring a request whose ask
+  # EHOS never recorded.
+  defp asked_text(id, %{request_id: id, legal_name: name, country: country, contact: contact})
+       when is_binary(id) do
+    "This installation asked for Enterprise for #{name}, #{country}. " <>
+      if(contact,
+        do: "EmpoweredHouse writes to #{contact}.",
+        else: "EmpoweredHouse writes to the email of the registration."
+      )
+  end
+
+  defp asked_text(_id, _other), do: "This installation asked for Enterprise."
+
+  defp later_steps(%{state: :closed} = request) do
+    [
+      %{
+        id: "closed",
+        done: true,
+        title: "Closed",
+        text:
+          "EmpoweredHouse closed the request with no license: #{request.reason} " <>
+            "You can ask again.",
+        time: ""
+      }
+    ]
+  end
+
+  defp later_steps(request) do
+    decided = request.state != :waiting
+    agreed = request.license_by != nil
+    licensed = request.state == :licensed
+
+    [
+      %{
+        id: "decided",
+        done: decided,
+        title: if(decided, do: "Accepted", else: "Decision"),
+        text:
+          if(decided,
+            do: "EmpoweredHouse accepted the request, and writes to the contact about the terms.",
+            else:
+              "EmpoweredHouse checks the legal name and the country, and accepts or closes the request."
+          ),
+        time: "by #{time(request.decide_by)} UTC"
+      },
+      %{
+        id: "agreed",
+        done: agreed,
+        title: "Terms agreed",
+        text:
+          if(agreed,
+            do: "The company and EmpoweredHouse agreed the terms.",
+            else: "The company and EmpoweredHouse agree the terms, such as a signed agreement."
+          ),
+        time: ""
+      },
+      %{
+        id: "licensed",
+        done: licensed,
+        title: "Licensed",
+        text:
+          if(licensed,
+            do:
+              "EmpoweredHouse signed the Enterprise license #{request.license}. A report brings it.",
+            else: "A founder of EmpoweredHouse signs the Enterprise license. A report brings it."
+          ),
+        time: if(agreed, do: "by #{time(request.license_by)} UTC", else: "")
+      }
+    ]
+  end
 
   defp reported(true), do: "EHOS sends the full report from now on."
   defp reported(false), do: "EHOS sends only the minimum of the report from now on."
@@ -369,7 +642,8 @@ defmodule EhosWeb.LicenseLive do
   What the console says of a refused reading or installation, which EHOS's API says too
   (`EhosWeb.LicenseController`).
   """
-  @spec refusal(Licensing.refusal() | Licensing.call_refusal() | :invalid_report) :: String.t()
+  @spec refusal(Licensing.refusal() | Licensing.request_refusal() | :invalid_report) ::
+          String.t()
   def refusal(:forbidden),
     do:
       "Reading and installing a license needs ehos.license.manage. Ask an administrator of EHOS " <>
@@ -437,11 +711,25 @@ defmodule EhosWeb.LicenseLive do
 
   def refusal(:no_report),
     do:
-      "The license in force allows no report, so EHOS sends none. Install a new license from " <>
-        "its file to change it."
+      "The license in force allows no report, so EHOS sends nothing to the license server. " <>
+        "Install a new license from its file to change it."
 
   def refusal(:upgrade),
     do: "An upgrade of EHOS is in progress. Try again when the upgrade is done."
+
+  def refusal(:invalid_legal_name),
+    do: "Write the legal name of the company, from 1 to 200 bytes, with no control characters."
+
+  def refusal(:invalid_country),
+    do: "Write the country as its code of 2 letters, such as PL."
+
+  def refusal(:invalid_contact),
+    do: "Write one email address of at most 254 ASCII characters, or leave the field empty."
+
+  def refusal(:request_open),
+    do:
+      "This installation has an open Enterprise request, so the license server refused another. " <>
+        "The License page shows the open request."
 
   def refusal(:invalid_report),
     do: "Say \"on\" to send the full report, or \"off\" to send only its minimum."
@@ -472,7 +760,18 @@ defmodule EhosWeb.LicenseLive do
     do: "The license server answered with HTTP status #{status}."
 
   defp call_error({:refused, "invalid_audience"}),
-    do: "The license server refused the report, because it is addressed to another server."
+    do: "The license server refused the call, because it is addressed to another server."
+
+  defp call_error({:refused, "stale_request"}),
+    do: "The license server refused the request, because the clock of the installation is wrong."
+
+  defp call_error({:refused, "replayed_request"}),
+    do: "The license server refused the request, because it received the request before."
+
+  defp call_error({:refused, "invalid_request"}),
+    do:
+      "The license server refused the request, because a field is not in its bounds. " <>
+        "Correct the field, then ask again."
 
   defp call_error({:refused, "stale_report"}),
     do: "The license server refused the report, because the clock of the installation is wrong."

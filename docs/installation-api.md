@@ -433,6 +433,7 @@ installation, with no connection to EmpoweredHouse.
 | `POST /api/v1/license/register` | 201, the code to enter on the license server |
 | `POST /api/v1/license/refresh` | 200, the reading after the report |
 | `PUT /api/v1/license/report` | 200, how the installation reports |
+| `POST /api/v1/license/enterprise-request` | 201, the state of the new Enterprise request |
 
 The body of `POST` holds the license as its file holds it:
 
@@ -456,7 +457,14 @@ The reading:
   "registration": null,
   "report": {"full": true, "next_at": "2026-12-23T10:00:00Z",
              "last": {"body": "eyJhbGciOiJFZDI1NTE5Ii...", "sent_at": "2026-12-16T10:00:00Z",
-                      "result": "ok"}}
+                      "result": "ok"}},
+  "enterprise_request": {"id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01", "state": "accepted",
+                         "asked_at": "2026-12-16T10:00:00Z", "decide_by": "2026-12-18T10:00:00Z",
+                         "license_by": null, "license": null, "reason": null},
+  "enterprise_request_sent": {"legal_name": "Kestrow Ltd", "country": "PL",
+                              "contact": "it@example.com", "sent_at": "2026-12-16T10:00:00Z",
+                              "result": "ok",
+                              "request_id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01"}
 }
 ```
 
@@ -480,6 +488,12 @@ The reading:
 - `last.body` is the report exactly as EHOS sent it: a JWT that the installation signed.
 - `last.result` is `ok` when the license server answered. Otherwise it is the reason, such as
   `timeout`, `unreachable` or a code of the license server, such as `stale_report`.
+- `enterprise_request` is the state of the last Enterprise request, as the license server said it
+  in its last answer, or `null` if the installation did not ask. The next section describes it.
+- `enterprise_request_sent` is the last Enterprise request that EHOS sent, or `null`. `result` is
+  `ok`, `request_open`, or the reason of a failed call, as in `last.result`. `request_id` is the
+  `id` of the request that the license server made of it, or `null` if the server did not take it.
+  It names the request whose company and contact these are.
 
 ### Register the installation
 
@@ -513,9 +527,50 @@ that the installation holds stay in force.
 `{"report": "off"}`, EHOS sends only the minimum: the identifier of the installation, the license
 and the version of EHOS. The answer to the minimum report still brings licenses and revocations.
 
+### Ask for Enterprise
+
+An administrator asks EmpoweredHouse for an Enterprise license with
+`POST /api/v1/license/enterprise-request`:
+
+```json
+{"legal_name": "Kestrow Ltd", "country": "PL", "contact": "it@example.com"}
+```
+
+- `legal_name` is the name of the company as the register of companies writes it: from 1 to 200
+  bytes, with no control or format characters. EmpoweredHouse checks it, and the Enterprise license
+  names it.
+- `country` is the country where the company is registered, as an ISO 3166-1 code of 2 letters.
+  EHOS changes it to capital letters.
+- `contact` is optional: the email of the person to whom EmpoweredHouse writes about the terms. If
+  it is empty or absent, EmpoweredHouse writes to the email of the registration.
+
+The installation must be registered, and the license in force must allow reports: the decision and
+the license come in the answer to a report. EHOS signs the request with the key of the installation and
+sends it to the license server. The answer is `201` with the state of the new request:
+
+```json
+{"id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01", "state": "waiting",
+ "asked_at": "2026-12-16T10:00:00Z", "decide_by": "2026-12-18T10:00:00Z",
+ "license_by": null, "license": null, "reason": null}
+```
+
+- `state` is `waiting` for a decision, `accepted`, `licensed` or `closed`.
+- `decide_by` is the time by which EmpoweredHouse promises a decision.
+- `license_by` is the time by which EmpoweredHouse promises the Enterprise license. It is `null`
+  until the company and EmpoweredHouse agree the terms.
+- `license` is the `jti` of the Enterprise license when the state is `licensed`, or `null`.
+- `reason` is the sentence of EmpoweredHouse when the state is `closed`, or `null`. EHOS shows each
+  control or format character in it as its code, such as `<U+202E>`. Show it as text.
+
+Each answer to a report brings the state again, and `GET /api/v1/license` shows it. The Enterprise
+license comes in the answer to a report. An installation has one open request at most: while the
+state is `waiting` or `accepted`, the license server refuses another request, and EHOS answers
+`409`.
+
 Each installation is recorded as `license.install`, allowed or refused. A refused read is recorded
 as `license.read`. A registration is recorded as `license.register`, a report now as
-`license.refresh`, and a change of the report as `license.report`.
+`license.refresh`, a change of the report as `license.report`, and a request for Enterprise as
+`license.request_enterprise`.
 
 | Status | `error` | When |
 | --- | --- | --- |
@@ -534,7 +589,9 @@ as `license.read`. A registration is recorded as `license.register`, a report no
 | 422 | `superseded` | The installation holds a later license that replaces this one, so EHOS did not keep it |
 | 409 | `off` | The chart sets no address of the license server |
 | 409 | `unregistered` | The installation holds no license, so it sends no report |
-| 409 | `no_report` | The license in force allows no report |
+| 409 | `no_report` | The license in force allows no report, so EHOS sends no report and no Enterprise request |
 | 422 | `invalid_report` | `report` is not `on` or `off` |
+| 422 | `invalid_legal_name`, `invalid_country`, `invalid_contact` | A field of the Enterprise request is not in its bounds |
+| 409 | `request_open` | The installation has an open Enterprise request |
 | 502 | `license_server` | The license server did not answer, or did not answer as the protocol says. The licenses stay in force |
 | 503 | `upgrade` | An upgrade of EHOS is in progress |
