@@ -552,6 +552,21 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       assert request_state?(body["enterprise_request"])
       assert body["enterprise_request"]["state"] in ~w(waiting accepted)
     end
+
+    test "a request refused for the licenses the installation holds says why, and no more", %{
+      files: files
+    } do
+      for {file, code} <- [
+            {"24-enterprise-request-refused-held.json", "enterprise_held"},
+            {"25-enterprise-request-refused-no-community-license.json", "no_community_license"}
+          ] do
+        body = files[file]["response"]["body"]
+
+        assert Map.keys(body) |> Enum.sort() == ~w(error error_description), file
+        assert body["error"] == code
+        assert is_binary(body["error_description"])
+      end
+    end
   end
 
   ## Helpers

@@ -121,7 +121,9 @@ defmodule Ehos.LicensingProtocolExamples do
         report_enterprise_waiting(keys),
         report_enterprise_accepted(keys),
         report_enterprise_licensed(keys),
-        report_enterprise_closed(keys)
+        report_enterprise_closed(keys),
+        enterprise_request_refused_held(keys),
+        enterprise_request_refused_no_community(keys)
       ],
       fn example -> {example["name"] <> ".json", example} end
     )
@@ -641,6 +643,42 @@ defmodule Ehos.LicensingProtocolExamples do
       report_request(report.token),
       response(200, answer([ce.token], [], [], request_state(:closed))),
       [decoded("/request/body", report), decoded("/response/body/licenses/0", ce)]
+    )
+  end
+
+  # D-251, amended on 19 December 2026: the license server's two refusals of a request that hang
+  # on the licenses the installation holds there.
+  defp enterprise_request_refused_held(keys) do
+    time = @third_report + 3_600
+    request = request(keys, time, "5a9e2c71-8d4b-4f3a-b6e1-2c7d9f0a1b03")
+
+    example(
+      "24-enterprise-request-refused-held",
+      "A request an hour after the report that brought the EE license. The installation holds an Enterprise license in force, so the server refuses the request and keeps nothing. An issuer renews or changes an EE license with a new license, outside this flow.",
+      time,
+      enterprise_request_request(request.token),
+      response(400, %{
+        "error" => "enterprise_held",
+        "error_description" => "This installation holds an Enterprise license in force."
+      }),
+      [decoded("/request/body", request)]
+    )
+  end
+
+  defp enterprise_request_refused_no_community(keys) do
+    time = @second_report + 3_600
+    request = request(keys, time, "5a9e2c71-8d4b-4f3a-b6e1-2c7d9f0a1b04")
+
+    example(
+      "25-enterprise-request-refused-no-community-license",
+      "A request an hour after the issuer closed the first one. Since that report, an issuer revoked the CE license of the installation, which learns of it only from its next report. The installation holds no Community license in force at the server, so the server refuses the request and keeps nothing.",
+      time,
+      enterprise_request_request(request.token),
+      response(400, %{
+        "error" => "no_community_license",
+        "error_description" => "This installation holds no Community license in force."
+      }),
+      [decoded("/request/body", request)]
     )
   end
 

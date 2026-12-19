@@ -172,6 +172,19 @@ defmodule Ehos.Licensing.ClientTest do
              {:error, {:request_open, nil}}
   end
 
+  test "an Enterprise request refused for the licenses the installation holds says the code" do
+    for {name, code} <- [
+          {"24-enterprise-request-refused-held", "enterprise_held"},
+          {"25-enterprise-request-refused-no-community-license", "no_community_license"}
+        ] do
+      example = FakeServer.example(name)
+
+      assert ClientImpl.enterprise_request(@server, example["request"]["body"],
+               plug: plug(example)
+             ) == {:error, {:refused, code}}
+    end
+  end
+
   test "an Enterprise request refused for another reason says the server's code" do
     for code <- ~w(invalid_request invalid_signature unknown_installation replayed_request) do
       refused = fn conn ->
