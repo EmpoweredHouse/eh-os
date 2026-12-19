@@ -242,6 +242,27 @@ defmodule Ehos.Dev.ChartTest do
                   "Ehos.Dev.Chart.Usage says are not measured, so that its request is held to its peak"}
     end
 
+    test "finds a pod the operator makes by the names it has in each environment", %{
+      chart: chart
+    } do
+      mock_rendered(rendered())
+
+      proxy = %{
+        grants_job()
+        | name: "a bus proxy",
+          sized: {:unmeasured, "no application uses events"}
+      }
+
+      assert {:ok, "usage", _message} = usage(check(chart, operator: {:ok, [proxy]}))
+
+      measured = Map.put(proxy, :matches, ~r{^ehos-env-production/led})
+
+      assert usage(check(chart, operator: {:ok, [measured]})) ==
+               {:error, "usage",
+                "a bus proxy is measured now: take it out of the pods " <>
+                  "Ehos.Dev.Chart.Usage says are not measured, so that its request is held to its peak"}
+    end
+
     test "refuses a pod with no entry in the file", %{chart: chart} do
       mock_rendered(
         rendered() <> "\n---\n" <> deployment("ehos-new", resources("50m", "96Mi", "224Mi"))
@@ -252,6 +273,15 @@ defmodule Ehos.Dev.ChartTest do
                 "ehos-system/ehos-new has no entry in tools/ehos_dev/priv/reference_usage.json. " <>
                   "Measure it with `mix ehos.reference_usage`, or say in Ehos.Dev.Chart.Usage why " <>
                   "it is sized otherwise"}
+    end
+
+    test "holds a memory limit of zero to the rule", %{chart: chart} do
+      mock_rendered(rendered(%{"ehos-operator" => resources("50m", "96Mi", "0Mi")}))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator: its container main has a memory limit of 0Mi, below " <>
+                  "twice its request and 128Mi above it, 224Mi (D-241)"}
     end
 
     test "refuses a CPU limit, and a container with no memory limit", %{chart: chart} do
@@ -359,6 +389,19 @@ defmodule Ehos.Dev.ChartTest do
                   "threshold (D-241)"}
     end
 
+    test "counts a pod beside the chart at its request though the runs did not see it",
+         %{chart: chart} do
+      mock_rendered(rendered())
+
+      others = %{"kube-system/coredns" => %{"requests" => %{"memory" => "3400Mi"}}}
+
+      assert usage(check(chart, others: others)) ==
+               {:error, "usage",
+                "the requests take 4072 MiB of memory, more than the 3828 MiB that the minimum " <>
+                  "server's 4952 MiB leaves after k3s's reserve and the kubelet's eviction " <>
+                  "threshold (D-241)"}
+    end
+
     test "refuses requests above the minimum server's CPU", %{chart: chart} do
       mock_rendered(rendered(%{"ehos-operator" => resources("1900m", "96Mi", "224Mi")}))
 
@@ -439,6 +482,25 @@ defmodule Ehos.Dev.ChartTest do
 
       assert Usage.derive(%{"runs" => [], "derived_from_runs" => [1, 2]}) ==
                {:error, "the reference usage file holds no run [1, 2]"}
+    end
+
+    test "refuses a file whose check run is missing, or whose runs were refused" do
+      run = fn number, refused -> %{"number" => number, "refused" => refused, "pods" => []} end
+
+      assert Usage.derive(%{
+               "runs" => [run.(1, []), run.(2, [])],
+               "derived_from_runs" => [1, 2],
+               "check_run" => 3
+             }) == {:error, "the reference usage file holds no run [3]"}
+
+      assert Usage.derive(%{
+               "runs" => [run.(1, []), run.(2, ["the node had 1 CPU"]), run.(3, [])],
+               "derived_from_runs" => [1, 2],
+               "check_run" => 3
+             }) ==
+               {:error,
+                "run 2 of the reference usage file was refused by `mix ehos.reference_usage`: " <>
+                  "the node had 1 CPU"}
     end
   end
 

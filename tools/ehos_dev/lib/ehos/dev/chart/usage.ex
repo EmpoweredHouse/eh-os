@@ -69,12 +69,13 @@ defmodule Ehos.Dev.Chart.Usage do
   its memory is sized.
   """
   @type pod :: %{
-          name: String.t(),
-          replicas: non_neg_integer(),
-          containers: [map()],
-          init: [map()],
-          beam: boolean(),
-          sized: sized()
+          required(:name) => String.t(),
+          required(:replicas) => non_neg_integer(),
+          required(:containers) => [map()],
+          required(:init) => [map()],
+          required(:beam) => boolean(),
+          required(:sized) => sized(),
+          optional(:matches) => Regex.t()
         }
 
   @typedoc "A pod's values in the file, derived from the runs that set them."
@@ -172,12 +173,23 @@ defmodule Ehos.Dev.Chart.Usage do
   @spec derive(map()) :: {:ok, %{String.t() => measured()}} | {:error, String.t()}
   def derive(%{"runs" => runs, "derived_from_runs" => [_ | _] = from} = file)
       when is_list(runs) do
-    derived = Enum.filter(runs, &(&1["number"] in from))
-    check = Enum.filter(runs, &(&1["number"] == file["check_run"]))
+    named = Enum.reject(from ++ [file["check_run"]], &is_nil/1)
+    selected = Enum.filter(runs, &(&1["number"] in named))
+    derived = Enum.filter(selected, &(&1["number"] in from))
+    check = Enum.filter(selected, &(&1["number"] == file["check_run"]))
 
-    if length(derived) == length(from),
-      do: {:ok, measured(by_pod(derived), by_pod(check))},
-      else: {:error, "the reference usage file holds no run #{inspect(from -- numbers(runs))}"}
+    cond do
+      length(selected) != length(named) ->
+        {:error, "the reference usage file holds no run #{inspect(named -- numbers(runs))}"}
+
+      refused = Enum.find(selected, &(&1["refused"] not in [nil, []])) ->
+        {:error,
+         "run #{refused["number"]} of the reference usage file was refused by " <>
+           "`mix ehos.reference_usage`: #{Enum.join(refused["refused"], "; ")}"}
+
+      true ->
+        {:ok, measured(by_pod(derived), by_pod(check))}
+    end
   end
 
   def derive(_file),
@@ -266,8 +278,22 @@ defmodule Ehos.Dev.Chart.Usage do
   defp refusals(pod, measured) do
     limits(pod) ++
       limit_rule(pod) ++
-      memory(pod, Map.get(measured, pod.name)) ++ cpu(pod, Map.get(measured, pod.name))
+      memory(pod, entry(measured, pod)) ++ cpu(pod, entry(measured, pod))
   end
+
+  # A pod of the chart is measured under its own name. A pod the operator makes has a name of its
+  # own in each environment, so its `matches` finds its entries; the largest peak stands for all.
+  defp entry(measured, %{matches: matches}) do
+    measured
+    |> Enum.filter(fn {name, _values} -> Regex.match?(matches, name) end)
+    |> Enum.map(fn {_name, values} -> values end)
+    |> Enum.max_by(& &1.peak_mib, fn -> nil end)
+  end
+
+  defp entry(measured, pod), do: Map.get(measured, pod.name)
+
+  defp measured_as?(name, %{matches: matches}), do: Regex.match?(matches, name)
+  defp measured_as?(name, pod), do: name == pod.name
 
   defp limits(pod) do
     Enum.flat_map(pod.containers ++ pod.init, fn container ->
@@ -290,8 +316,10 @@ defmodule Ehos.Dev.Chart.Usage do
   defp limit_rule(pod) do
     for container <- pod.containers,
         request = request_of(container, "memory"),
-        limit = quantity("memory", get_in(container, ["resources", "limits", "memory"])),
-        limit > 0 and limit < max(2 * request, request + 128 * @mib),
+        limits = get_in(container, ["resources", "limits"]) || %{},
+        Map.has_key?(limits, "memory"),
+        limit = quantity("memory", limits["memory"]),
+        limit < max(2 * request, request + 128 * @mib),
         do:
           "#{pod.name}: its container #{container["name"]} has a memory limit of #{mib(limit)}Mi, " <>
             "below twice its request and 128Mi above it, #{mib(max(2 * request, request + 128 * @mib))}Mi (D-241)"
@@ -401,10 +429,19 @@ defmodule Ehos.Dev.Chart.Usage do
         {memory + pod.replicas * request(pod, "memory"), cpu + pod.replicas * request(pod, "cpu")}
       end)
 
-    names = MapSet.new(pods, & &1.name)
+    beside =
+      measured
+      |> Enum.reject(fn {name, values} ->
+        values.one_sample or Enum.any?(pods, &measured_as?(name, &1))
+      end)
 
-    measured
-    |> Enum.reject(fn {name, values} -> values.one_sample or MapSet.member?(names, name) end)
+    # A pod beside the chart that the runs did not see, or saw only once, still holds its request.
+    unseen =
+      for {name, _resources} <- others,
+          not Enum.any?(beside, fn {seen, _values} -> seen == name end),
+          do: {name, %{peak_mib: 0, mean_millicores: 0, replicas: 1}}
+
+    (beside ++ unseen)
     |> Enum.reduce(own, fn {name, values}, {memory, cpu} ->
       resources = %{"resources" => Map.get(others, name, %{})}
       rule_memory = ceil_step(values.peak_mib * @mib)
