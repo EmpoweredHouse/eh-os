@@ -137,10 +137,13 @@ governance:
       # -- Requests and limits of each PostgreSQL instance. Its memory grows with its data, so the
       # request is PostgreSQL's 128MB of shared buffers and 64Mi for its processes, above the 189
       # MiB it used at its peak on the reference installation. The limit is kept from before the
-      # measurement until its connections' memory is worked out (D-241, #952).
+      # measurement until its connections' memory is worked out (D-241, #952). The CPU request is
+      # above its mean of 7m: every request of the governance plane waits on this instance, and at
+      # 7m a busy node left the governance plane's connections waiting more than 4.8 seconds in
+      # the core cluster tier (#952).
       resources:
         requests:
-          cpu: 7m
+          cpu: 100m
           memory: 192Mi
         limits:
           memory: 512Mi
