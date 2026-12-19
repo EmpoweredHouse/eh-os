@@ -175,7 +175,7 @@ defmodule EhosWeb.LicenseLiveTest do
                   code <-
                     ~w(invalid_audience stale_report invalid_signature unknown_installation
                        replayed_report stale_request replayed_request invalid_request
-                       other_code),
+                       enterprise_held no_community_license other_code),
                   do: {:refused, code}
                 ),
             do: {:license_server, error}
@@ -183,7 +183,7 @@ defmodule EhosWeb.LicenseLiveTest do
     results =
       ~w(ok timeout too_large unreachable malformed status_500 invalid_audience stale_report
          invalid_signature unknown_installation replayed_report stale_request replayed_request
-         invalid_request other_code)
+         invalid_request enterprise_held no_community_license other_code)
 
     sentences =
       Enum.map(refusals, &LicenseLive.refusal/1) ++ Enum.map(results, &LicenseLive.result/1)
@@ -402,6 +402,49 @@ defmodule EhosWeb.LicenseLiveTest do
     # The answer could never come: the decision and the license arrive with a report.
     ask = %{"legal_name" => "Kestrow Ltd", "country" => "PL"}
     assert Licensing.request_enterprise(admin, ask) == {:error, :no_report}
+  end
+
+  # D-251, amended on 19 December 2026: the license server refuses a request while an EE license
+  # is in force, and EmpoweredHouse renews or changes it with a new license.
+  @tag evidence: "D-251"
+  test "an Enterprise license in force offers no Enterprise request, and says whom to write to",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+
+    {:ok, _license} = Licensing.install(admin, sign(c.key, ee_claims(c.sub, c.now)))
+
+    :ok =
+      Store.enterprise_state_changed(%{request_state(c.now, :licensed) | license: "ee-1"}, c.now)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#enterprise-held", "write to EmpoweredHouse")
+    refute has_element?(view, "#enterprise-form")
+  end
+
+  @tag evidence: "D-251"
+  test "says what to do when the license server refuses a request for the licenses held", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+    {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
+
+    for {code, sentence} <- [
+          {"enterprise_held", "write to EmpoweredHouse"},
+          {"no_community_license", "select Check now"}
+        ] do
+      expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
+        {:error, {:refused, code}}
+      end)
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+      view
+      |> form("#enterprise-form", enterprise: %{legal_name: "Kestrow Ltd", country: "PL"})
+      |> render_submit()
+
+      assert has_element?(view, "#enterprise-sent-result", sentence)
+      refute has_element?(view, "#enterprise-sent-result", code)
+    end
   end
 
   defp request_state(now, state) do

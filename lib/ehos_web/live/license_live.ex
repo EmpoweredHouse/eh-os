@@ -190,7 +190,13 @@ defmodule EhosWeb.LicenseLive do
           </p>
 
           <%= cond do %>
-            <%!-- Before an open request: no report would ever move its state. --%>
+            <%!-- The license server refuses a request while an EE license is in force. --%>
+            <% enterprise_held?(@reading.in_force) -> %>
+              <p id="enterprise-held">
+                This installation holds an Enterprise license in force, so it cannot ask for
+                another. To renew or change the license, write to EmpoweredHouse.
+              </p>
+              <%!-- Before an open request: no report would ever move its state. --%>
             <% @reading.in_force && @reading.in_force.report == :none -> %>
               <p id="enterprise-no-report">
                 The license in force allows no report, so a decision and a license cannot reach
@@ -458,6 +464,11 @@ defmodule EhosWeb.LicenseLive do
   # D-251: an installation has at most one open request.
   defp may_ask?(nil), do: true
   defp may_ask?(%{state: state}), do: state in [:licensed, :closed]
+
+  # D-251, amended on 19 December 2026: EmpoweredHouse renews or changes an EE license with a new
+  # license, outside the request.
+  defp enterprise_held?(%{edition: :ee}), do: true
+  defp enterprise_held?(_in_force), do: false
 
   defp sent_refused?(%{result: result}), do: result not in ["ok", "request_open"]
   defp sent_refused?(nil), do: false
@@ -784,6 +795,17 @@ defmodule EhosWeb.LicenseLive do
 
   defp call_error({:refused, "replayed_report"}),
     do: "The license server refused the report, because it received the report before."
+
+  defp call_error({:refused, "enterprise_held"}),
+    do:
+      "The license server refused the request, because this installation holds an Enterprise " <>
+        "license in force. To renew or change the license, write to EmpoweredHouse."
+
+  defp call_error({:refused, "no_community_license"}),
+    do:
+      "The license server refused the request, because it holds no Community license in force " <>
+        "for this installation. To get the licenses that it holds, select Check now or run " <>
+        "ehosctl license refresh."
 
   defp call_error({:refused, code}), do: "The license server refused the call (#{code})."
 

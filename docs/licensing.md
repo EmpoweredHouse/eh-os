@@ -170,6 +170,10 @@ state of the request. EmpoweredHouse promises a decision within 2 days. After th
 EmpoweredHouse agree the terms, EmpoweredHouse promises the Enterprise license within 1 day. The
 license comes in the answer to a report.
 
+While an Enterprise license is in force, the installation cannot ask for another. To renew or
+change the Enterprise license, write to EmpoweredHouse. EmpoweredHouse then issues a new license
+that replaces the old one, and the license comes in the answer to a report.
+
 By default, the chart of EHOS gives the installation the address of the license server of
 EmpoweredHouse, `https://get-license.empowered.house`. If your company allows no connection to
 EmpoweredHouse, set the chart value `governance.license.serverUrl` to an empty value. Then the

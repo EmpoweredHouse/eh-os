@@ -120,6 +120,12 @@ gets an EE license.
 - The EE license's `org` is the legal name checked.
 - An installation has at most one open request. It may ask again once its request has an EE
   license or is closed.
+  *Amended on 19 December 2026 ([#2690](https://github.com/EmpoweredHouse/eh-os/issues/2690)):*
+  the license server also refuses a request from an installation that holds an EE license in
+  force (`enterprise_held`), or no CE license in force (`no_community_license`), and the protocol
+  names both codes. A company renews or changes an EE license outside the request: an issuer
+  issues a new license that replaces the old one. While an EE license is in force, the License page
+  offers no request and tells the administrator to write to EmpoweredHouse.
 
 ### Personal data
 
@@ -166,7 +172,8 @@ gets an EE license.
 ### Confirmation
 
 - The examples in `test/support/fixtures/licensing/protocol/` hold the Enterprise request, its
-  refusal while another request is open, and answers to a report that carry each state of a
+  refusal while another request is open or while the installation holds an EE license or no CE
+  license in force, and answers to a report that carry each state of a
   request.
   `test/ehos/licensing/protocol_examples_test.exs` checks them, and fails if the examples of the
   device authorization grant change.
