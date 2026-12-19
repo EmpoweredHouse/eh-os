@@ -282,7 +282,8 @@ An installation has at most one open request. A request is open while it is `wai
 `accepted`. The installation can ask again when its last request is `licensed` or `closed`.
 
 An installation asks only while it holds a CE license and no EE license in force at the license
-server. To renew or change an EE license, the company writes to EmpoweredHouse. An issuer then
+server. A license is in force there while the clock of the license server is in its period, and
+no issuer revoked it. To renew or change an EE license, the company writes to EmpoweredHouse. An issuer then
 issues a new license that replaces the old one.
 
 `POST /api/v1/enterprise_requests`, with the header `content-type: application/jwt`. The body is

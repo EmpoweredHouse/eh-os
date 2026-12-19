@@ -248,6 +248,36 @@ defmodule EhosWeb.LicenseControllerTest do
     end
   end
 
+  # D-251, amended on 19 December 2026: no call while an EE license is in force.
+  @tag evidence: "D-251"
+  test "refuses an Enterprise request with 409 while an Enterprise license is in force, not a report",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+
+    {:ok, _license} =
+      Licensing.install(Scope.for_person(c.administrator), sign(c.key, ee_claims(c.sub, c.now)))
+
+    assert c.conn
+           |> as(c.administrator)
+           |> post(~p"/api/v1/license/enterprise-request", %{
+             "legal_name" => "Kestrow Ltd",
+             "country" => "PL"
+           })
+           |> json_response(409) == %{
+             "error" => "enterprise_held",
+             "message" => EhosWeb.LicenseLive.refusal(:enterprise_held)
+           }
+
+    # A report now still goes: it brings the license that renews or replaces this one.
+    mock_report({:error, :timeout})
+
+    assert c.conn
+           |> as(c.administrator)
+           |> post(~p"/api/v1/license/refresh")
+           |> json_response(502)
+           |> Map.fetch!("error") == "license_server"
+  end
+
   defp waiting(now) do
     %{
       id: "request-1",

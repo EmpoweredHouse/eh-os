@@ -168,7 +168,7 @@ defmodule EhosWeb.LicenseLiveTest do
       ~w(forbidden malformed typ alg key_in_header claims kid_unknown superseded kid_edition
          kid_revoked signature iss sub edition features report exp iat expired jti_revoked off
          unregistered no_report upgrade invalid_report invalid_legal_name invalid_country
-         invalid_contact request_open)a ++
+         invalid_contact request_open enterprise_held)a ++
         for error <-
               [:timeout, :too_large, :unreachable, :malformed, {:status, 500}] ++
                 for(
@@ -420,6 +420,24 @@ defmodule EhosWeb.LicenseLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
     assert has_element?(view, "#enterprise-held", "write to EmpoweredHouse")
     refute has_element?(view, "#enterprise-form")
+
+    # Refused before any call: the license server would refuse it.
+    ask = %{"legal_name" => "Kestrow Ltd", "country" => "PL"}
+    assert Licensing.request_enterprise(admin, ask) == {:error, :enterprise_held}
+  end
+
+  @tag evidence: "D-251"
+  test "an Enterprise license that allows no report says it is held, not that none reports", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+
+    {:ok, _license} =
+      Licensing.install(admin, sign(c.key, Map.put(ee_claims(c.sub, c.now), "report", "none")))
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#enterprise-held")
+    refute has_element?(view, "#enterprise-no-report")
+    refute has_element?(view, "#enterprise-form")
   end
 
   @tag evidence: "D-251"
@@ -429,7 +447,7 @@ defmodule EhosWeb.LicenseLiveTest do
     {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
 
     for {code, sentence} <- [
-          {"enterprise_held", "write to EmpoweredHouse"},
+          {"enterprise_held", "run ehosctl license refresh"},
           {"no_community_license", "select Check now"}
         ] do
       expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->

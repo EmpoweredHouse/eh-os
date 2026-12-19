@@ -567,9 +567,10 @@ license comes in the answer to a report. An installation has one open request at
 state is `waiting` or `accepted`, the license server refuses another request, and EHOS answers
 `409`.
 
-The license server also refuses a request while the installation holds an Enterprise license in
-force, or no Community license in force. EHOS then answers `502`, and its message says what to do.
-To renew or change an Enterprise license, write to EmpoweredHouse.
+While the installation holds an Enterprise license in force, EHOS refuses the request with `409`
+and sends nothing. To renew or change an Enterprise license, write to EmpoweredHouse. The license
+server also refuses a request when it knows of a license that EHOS does not know yet. EHOS then
+answers `502`, and its message says what to do.
 
 Each installation is recorded as `license.install`, allowed or refused. A refused read is recorded
 as `license.read`. A registration is recorded as `license.register`, a report now as
@@ -597,5 +598,6 @@ as `license.read`. A registration is recorded as `license.register`, a report no
 | 422 | `invalid_report` | `report` is not `on` or `off` |
 | 422 | `invalid_legal_name`, `invalid_country`, `invalid_contact` | A field of the Enterprise request is not in its bounds |
 | 409 | `request_open` | The installation has an open Enterprise request |
+| 409 | `enterprise_held` | The installation holds an Enterprise license in force, so it cannot ask for another |
 | 502 | `license_server` | The license server did not answer, or did not answer as the protocol says. The licenses stay in force |
 | 503 | `upgrade` | An upgrade of EHOS is in progress |

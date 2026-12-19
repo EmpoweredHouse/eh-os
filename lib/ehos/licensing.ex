@@ -180,9 +180,11 @@ defmodule Ehos.Licensing do
   @typedoc """
   Why asking for Enterprise was refused: a `t:call_refusal/0`; a field out of the protocol's bounds
   (`t:Ehos.Licensing.EnterpriseRequest.refusal/0`); or `:request_open`, the installation has an
-  open request, whose state the reading shows.
+  open request, whose state the reading shows; or `:enterprise_held`, the installation holds an EE
+  license in force.
   """
-  @type request_refusal :: call_refusal() | EnterpriseRequest.refusal() | :request_open
+  @type request_refusal ::
+          call_refusal() | EnterpriseRequest.refusal() | :request_open | :enterprise_held
 
   @doc "Whether the Enterprise feature `feature` is on, from this node's memory and the clock."
   @spec enabled?(String.t()) :: boolean()
@@ -385,8 +387,9 @@ defmodule Ehos.Licensing do
   @doc """
   Asks the license server for Enterprise, as a decision of `scope`, with `params` as the License
   page's form or EHOS's API give them: `"legal_name"`, `"country"` and an optional `"contact"`.
-  The installation must be registered, and signs the request with its key. Answers the state of
-  the new request; while one is open, the server refuses, and the reading shows the open one.
+  The installation must be registered and hold no EE license in force, and it signs the request
+  with its key. Answers the state of the new request; while one is open, the server refuses, and
+  the reading shows the open one.
   `opts` go to `Ehos.Licensing.Client`.
   """
   @spec request_enterprise(Scope.t() | nil, term(), keyword()) ::
@@ -432,8 +435,11 @@ defmodule Ehos.Licensing do
   # license has not registered.
   # The decision and the license come in the answer to a report, so a license that allows none
   # leaves no way for them to arrive.
+  # D-251, amended on 19 December 2026: the license server refuses a request while an EE license is
+  # in force, and EmpoweredHouse renews or changes it with a new license.
   defp registered do
     case Report.reporting(Clock.unix_now()) do
+      {:ok, %{edition: :ee}} -> {:error, :enterprise_held}
       {:ok, _license} -> :ok
       {:error, reason} -> {:error, reason}
     end
