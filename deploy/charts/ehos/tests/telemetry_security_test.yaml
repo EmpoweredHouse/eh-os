@@ -136,6 +136,17 @@ tests:
             - -internalinsert.disable
             - -internalselect.disable
             - -storage.minFreeDiskSpaceBytes=4294967296
+      # D-241: a request as the other stores', and no CPU limit.
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 3m
+              memory: 64Mi
+              ephemeral-storage: 16Mi
+            limits:
+              memory: 512Mi
+              ephemeral-storage: 128Mi
       - equal:
           path: spec.template.spec.volumes
           value:

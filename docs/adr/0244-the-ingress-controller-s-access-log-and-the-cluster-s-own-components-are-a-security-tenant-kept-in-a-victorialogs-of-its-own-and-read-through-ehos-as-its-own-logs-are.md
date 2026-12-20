@@ -141,7 +141,11 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
 - Bad, because the access line is personal data: a client's address, kept 7 days. Mitigation: the
   company decides the retention (`telemetry.store.security.retention`) and who holds the right.
 - Bad, because one more pod runs, with up to 512 MiB of memory, and a volume that asks for 3Gi of
-  the node's disk, which k3s does not enforce, beside the other two stores.
+  the node's disk, which k3s does not enforce, beside the other two stores. Its 64Mi request fits
+  the minimum server of D-241 because the shared PostgreSQL instance requests 64Mi less, with 64MB
+  of shared buffers as the trial instance has: decided by the user after the merge with D-246,
+  over a larger minimum server, since a request does not keep the store from eviction during a
+  flood anyway. A large application's database reads then reach the disk sooner.
 - Bad, because the access log needs a newer `ehos_platform`: an installation gets it with the
   `ehosctl` that ships it, and has an empty security tenant, but for the cluster's own components,
   until then.

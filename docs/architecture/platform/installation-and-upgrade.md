@@ -175,9 +175,9 @@ What runs today departs from this in places:
   `mix ehos.chart.check` holds them to it. Where a pod's worst case is not worked out yet, its memory
   limit is the one it had before the measurement. The rest of the measurement is not built yet: k3s
   keeps no memory of its own, ehos_platform's controllers have no memory limit, and `ehosctl` warns
-  only below 2 CPUs and does not check the memory. The log store and the log collector of EHOS's own
-  lines and the operator's bus and egress proxies were not measured, and are sized from what they
-  replace, from their own earlier measurements or, for the collector, from an estimate that keeps
+  only below 2 CPUs and does not check the memory. EHOS's own log store, the security store, the log
+  collector of EHOS's own lines, which also reads the ingress controller's access log, and the
+  operator's bus and egress proxies were not measured, and are sized from what they replace, from their own earlier measurements or, for the collector, from an estimate that keeps
   EHOS's requests within the smallest server
   ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952),
   [#1972](https://github.com/EmpoweredHouse/eh-os/issues/1972),

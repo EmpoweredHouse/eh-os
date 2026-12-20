@@ -508,18 +508,22 @@ dataResources:
       instances: 1
       storageSize: 1Gi
       storageClass: ""
-      # Its memory grows with its data: PostgreSQL's 128MB of shared buffers and 64Mi for its
-      # processes, above the 112 MiB it used at its peak on the reference installation. The limit is
-      # kept from before the measurement until its connections' memory is worked out (D-241, #952).
+      # Its memory grows with its data: 64MB of shared buffers, as trial's, and 64Mi for its
+      # processes, above the 112 MiB it used at its peak on the reference installation with 128MB.
+      # The smaller cache lets EHOS's requests, with the security store's, fit the minimum server
+      # (D-241, #2313); a large application's reads then go to the disk sooner. The limit is kept
+      # from before the measurement until its connections' memory is worked out (D-241, #952).
       # The CPU request is above its mean of 14m: each application's database work and
       # CloudNativePG's changes to it wait on this instance, and at 14m a busy node held a
       # workload's schema back past its rollout in the core cluster tier (#952).
       resources:
         requests:
           cpu: 100m
-          memory: 192Mi
+          memory: 128Mi
         limits:
           memory: 512Mi
+      parameters:
+        shared_buffers: 64MB
     # D-108: the instance candidates' databases live on, classified by the installer to serve
     # non-production environments (D-57), so the first promotion is possible (D-105). An
     # installation that needs none removes it.
@@ -990,15 +994,16 @@ telemetry:
       # default. The volume is kept when the release is uninstalled.
       storageSize: 3Gi
       storageClass: ""
-      # -- Requests and limits of the security store's container. Its data is on its volume;
-      # `ephemeral-storage` bounds what else it writes to the node's disk, its own logs.
+      # -- Requests and limits of the security store's container, as the applications' store's,
+      # which held every line when the reference installation was measured. No CPU limit (D-241).
+      # Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's
+      # disk, its own logs.
       resources:
         requests:
-          cpu: 20m
+          cpu: 3m
           memory: 64Mi
           ephemeral-storage: 16Mi
         limits:
-          cpu: "1"
           memory: 512Mi
           ephemeral-storage: 128Mi
     proxy:
