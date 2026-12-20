@@ -29,6 +29,8 @@ Each part shows how real it is. A component in another repository keeps its own 
 4. Use EHOS in our own products, and change it from what their users say.
 5. Keep the purpose, the decisions and the evidence in the repository. Each person and each agent
    session then continues from the same context.
+6. End each stage with working software and with evidence from the build that was tested. Keep each
+   failed, blocked or skipped check visible. Do not lower a threshold so that a build passes.
 
 ## Principles for work with AI agents
 
