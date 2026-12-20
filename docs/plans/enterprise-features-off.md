@@ -32,7 +32,7 @@ their issues.
 | Phase | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The MCP listener's test waits for each close | ☑ | [#2669](https://github.com/EmpoweredHouse/eh-os/issues/2669), [#2671](https://github.com/EmpoweredHouse/eh-os/pull/2671) |
-| 1 · The list of features and the one way to check one | ◐ | [#2700](https://github.com/EmpoweredHouse/eh-os/issues/2700) |
+| 1 · The list of features and the one way to check one | ☑ | [#2700](https://github.com/EmpoweredHouse/eh-os/issues/2700), [#2704](https://github.com/EmpoweredHouse/eh-os/pull/2704) |
 | 2 · The state of a feature, `require/1` and the refusal | ☐ | |
 | 3 · The off state in the console | ☐ | |
 | 4 · The warnings before an EE license ends | ☐ | |
@@ -41,9 +41,9 @@ their issues.
 | 7 · The digest in the report, if phase 6's record says so | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
 | 8 · The judge, and the architecture | ☐ | |
 
-**Current:** phases 0 and 6 are done; phases 1 and 7 have started: phase 1 builds the list of features and the one way to check one, and phase 7 sends the digest and the commit in the report (20 December 2026).
+**Current:** phases 0, 1 and 6 are done: the release holds an empty list of Enterprise features, the one way to check one, and the generated list of places that check one. Phase 7 has started: it sends the digest and the commit in the report (20 December 2026).
 
-**Next:** phase 1. Phase 7 runs beside it.
+**Next:** phase 2. [#2702](https://github.com/EmpoweredHouse/eh-os/issues/2702), the forms the Credo rule does not read yet, is best closed before its first feature. Phase 7 runs beside it.
 
 Phase 0 blocks nothing and runs at any time. Phase 2 needs phase 1. Phases 3 and 4 need phase 2,
 touch different files and run beside each other; phase 4 owns the License page's sentence for a
