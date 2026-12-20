@@ -128,7 +128,7 @@ EmpoweredHouse signs licenses with different keys:
 
 - The license server signs a Community license when an administrator registers an installation.
 - The license server signs an Enterprise license when an issuer of EmpoweredHouse issues it. Such
-  a license holds for 15 months at most, and requires reports. The installation takes it only
+  a license has a limited period, and requires reports. The installation takes it only
   from the answer to a report, and refuses it as a file.
 - The founders of EmpoweredHouse sign a license that allows no report. They read its key from a
   password vault on a laptop, and the key never goes to the license server.
@@ -206,8 +206,7 @@ license comes in the answer to a report.
 
 To renew an Enterprise license, ask for Enterprise again while the license is in force. The request
 asks for the next period. EmpoweredHouse issues the new license to start when the Enterprise
-licenses that the installation holds end, so the installation has no gap. EmpoweredHouse issues
-it at most 92 days before the license in force ends. The new license comes in
+licenses that the installation holds end, so the installation has no gap. The new license comes in
 the answer to a report, and EHOS uses it from its start. If the license allows no report, write
 to EmpoweredHouse for a new license file.
 

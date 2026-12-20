@@ -583,7 +583,7 @@ page as `license.open_enterprise_page`.
 | 422 | `expired` | The Enterprise license has ended |
 | 422 | `jti_revoked` | EmpoweredHouse revoked the license |
 | 422 | `online_report_none` | The key that signed the license is marked online, and may not sign a license with no reports |
-| 422 | `online_lifetime` | The key that signed the license is marked online, and may not sign a license of more than 15 months |
+| 422 | `online_lifetime` | The key that signed the license is marked online, and may not sign a license that holds this long |
 | 422 | `online_not_from_report` | The key that signed the Enterprise license is marked online, so EHOS takes the license only from the answer to a report |
 | 422 | `superseded` | The installation holds a later license that replaces this one, so EHOS did not keep it |
 | 409 | `off` | The chart sets no address of the license server |
