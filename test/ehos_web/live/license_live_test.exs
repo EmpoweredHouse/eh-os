@@ -118,6 +118,26 @@ defmodule EhosWeb.LicenseLiveTest do
     assert :sys.get_state(view.pid).socket.assigns.reread == reread
   end
 
+  test "with a license in force, says the installation is registered and offers Register under Advanced",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+    {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
+    mock_device_authorization(1)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(view, "#license-registered", "holds a license in force")
+    refute has_element?(view, "#register-license")
+    assert has_element?(view, "#license-advanced #check-license")
+    assert has_element?(view, "#license-advanced #toggle-report")
+    assert has_element?(view, "#enterprise-next-step", "Next step")
+
+    view |> element("#license-advanced #register-again") |> render_click()
+
+    assert has_element?(view, "#license-user-code", "KQTR-WMZB")
+  end
+
   test "a person who loses ehos.license.manage while a code waits leaves the page", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     mock_device_authorization(1)

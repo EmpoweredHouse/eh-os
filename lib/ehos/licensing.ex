@@ -517,6 +517,20 @@ defmodule Ehos.Licensing do
     }
   end
 
+  @doc """
+  Whether the installation waits for its registration: the chart sets the address of the license
+  server, and no license is in force. The console then leads whoever may open the License page to
+  it; the caller checks that. An installation with no license server holds its licenses from files
+  by choice, so it waits for nothing.
+  """
+  @spec registration_due?() :: boolean()
+  def registration_due? do
+    now = Clock.unix_now()
+
+    Server.current().address() != nil and
+      Queue.in_force(verified(identifier(), now), now) == nil
+  end
+
   @doc "Whether `scope` holds `ehos.license.manage` at the platform, for a page's link."
   @spec manages?(Scope.t() | nil) :: boolean()
   def manages?(scope), do: allowed?(scope)

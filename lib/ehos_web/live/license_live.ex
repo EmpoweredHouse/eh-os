@@ -1,12 +1,14 @@
 defmodule EhosWeb.LicenseLive do
   @moduledoc """
   The installation's tab License, at `/installation/license` (D-212): the installation's
-  identifier, its state, the license in force with its features and dates, every license it holds,
-  and a form that installs a license from a file; and the license server: "Register", which shows
-  the code to enter there, "Check now", which sends the report, whether the full report or its
-  minimum is sent, and the last report exactly as it was sent, with how it ended; and Enterprise
-  (D-251): the state of the installation's request as a timeline, with the times EmpoweredHouse
-  promises, and a form that asks for Enterprise while no request is open.
+  identifier, its state, the license in force with its features and dates, then every license it
+  holds, with a form that installs a license from a file; the license server: "Register", which
+  shows the code to enter there, while no license is in force, and that the installation is
+  registered once one is; Enterprise (D-251), set apart as the next step under a Community license:
+  the state of the installation's request as a timeline, with the times EmpoweredHouse promises,
+  and a form that asks for Enterprise while no request is open. Last, closed under "Advanced", what
+  a person seldom needs: "Check now", which sends the report, "Register again", whether the full
+  report or its minimum is sent, and the last report exactly as it was sent, with how it ended.
 
   It needs `ehos.license.manage` at the platform, which only `ehos.administrator` holds. `GET` and
   `POST /api/v1/license`, and the `register`, `refresh`, `report` and `enterprise-request` routes
@@ -57,6 +59,55 @@ defmodule EhosWeb.LicenseLive do
           <% end %>
         </dl>
 
+        <.table_card id="licenses" title="Licenses" count={length(@reading.licenses)}>
+          <:description>
+            The licenses that this installation holds. The license in force is the newest
+            Enterprise license whose period includes today, or else the newest Community license.
+          </:description>
+          <:actions>
+            <.button
+              id="install-license"
+              phx-click={JS.toggle_class("hidden", to: "#install-license-form-section")}
+              aria-controls="install-license-form-section"
+            >
+              Install a license
+            </.button>
+          </:actions>
+          <:form>
+            <section id="install-license-form-section" class="hidden space-y-2">
+              <p class="text-sm">
+                Choose the license file that EmpoweredHouse gave you. EHOS checks it before it
+                keeps it. A newer license takes over from an older one when its period starts.
+              </p>
+              <.form for={%{}} id="install-license-form" phx-change="validate" phx-submit="install">
+                <label for={@uploads.license.ref} class="label">License file</label>
+                <.live_file_input upload={@uploads.license} class="file-input" />
+                <%= for entry <- @uploads.license.entries, error <- upload_errors(@uploads.license, entry) do %>
+                  <p id="license-upload-error" class="text-[13px] text-error-ink">
+                    {upload_error(error)}
+                  </p>
+                <% end %>
+                <.button id="install-license-submit" variant="primary">Install license</.button>
+              </.form>
+            </section>
+          </:form>
+          <:empty>
+            <span id="no-licenses">
+              No licenses. A license shows here when an administrator installs one.
+            </span>
+          </:empty>
+          <.table id="license-list" rows={@reading.licenses} row_id={&"license-#{&1.jti}"}>
+            <:col :let={license} label="Edition">
+              {edition(license.edition)}
+              <span :if={license.in_force} class="block text-xs text-fg-tertiary">In force</span>
+            </:col>
+            <:col :let={license} label="Features">{features(license.features)}</:col>
+            <:col :let={license} label="From, UTC">{time(license.not_before)}</:col>
+            <:col :let={license} label="Until, UTC">{time(license.expires_at)}</:col>
+            <:col :let={license} label="Issued, UTC">{time(license.issued_at)}</:col>
+          </.table>
+        </.table_card>
+
         <section id="license-server" class="max-w-3xl space-y-3 text-sm">
           <h2 class="text-base font-semibold">License server</h2>
           <%= if @reading.server do %>
@@ -65,14 +116,18 @@ defmodule EhosWeb.LicenseLive do
               and sends its report there. If the license server does not answer, the licenses
               that the installation holds stay in force.
             </p>
-            <div class="flex flex-wrap gap-2">
-              <.button id="register-license" phx-click="register">
-                Register the installation
-              </.button>
-              <.button :if={@reading.in_force} id="check-license" phx-click="refresh">
-                Check now
-              </.button>
-            </div>
+            <p :if={@reading.in_force} id="license-registered" class="flex items-center gap-2">
+              <.icon name="hero-check-circle" class="size-5 text-accent-ink" />
+              {registered(@reading.registration)}
+            </p>
+            <.button
+              :if={!@reading.in_force}
+              id="register-license"
+              variant="primary"
+              phx-click="register"
+            >
+              Register the installation
+            </.button>
           <% else %>
             <p id="license-server-off">
               This installation makes no call to a license server. Install each license from its
@@ -80,7 +135,7 @@ defmodule EhosWeb.LicenseLive do
             </p>
           <% end %>
 
-          <div :if={@reading.registration} id="license-registration">
+          <div :if={registration_shown?(@reading)} id="license-registration">
             <%= case @reading.registration.state do %>
               <% :pending -> %>
                 <p>
@@ -106,48 +161,19 @@ defmodule EhosWeb.LicenseLive do
                 <p id="license-registration-ended">{registration(state)}</p>
             <% end %>
           </div>
-
-          <div id="license-report-state" class="space-y-2">
-            <p id="license-report-extent">{extent(@reading.report.full)}</p>
-            <.button
-              id="toggle-report"
-              phx-click="report"
-              phx-value-full={to_string(not @reading.report.full)}
-            >
-              {if(@reading.report.full, do: "Send only the minimum", else: "Send the full report")}
-            </.button>
-            <p :if={@reading.report.next_at} id="license-report-next">
-              The next report is due at {time(@reading.report.next_at)} UTC.
-            </p>
-            <%= if @reading.report.last do %>
-              <p id="license-report-last">
-                EHOS sent the last report at {time(@reading.report.last.sent_at)} UTC. {result(
-                  @reading.report.last.result
-                )}
-              </p>
-              <p>The last report, exactly as EHOS sent it:</p>
-              <pre
-                id="license-report-body"
-                class="whitespace-pre-wrap break-all rounded bg-bg-secondary p-2 font-mono text-xs"
-              >{@reading.report.last.body}</pre>
-              <p>Its content:</p>
-              <pre
-                id="license-report-claims"
-                class="whitespace-pre-wrap break-all rounded bg-bg-secondary p-2 font-mono text-xs"
-              >{claims(@reading.report.last.body)}</pre>
-            <% else %>
-              <p id="license-report-none">EHOS has sent no report.</p>
-            <% end %>
-          </div>
         </section>
 
         <section
           :if={@reading.server}
           id="license-enterprise"
-          class="max-w-3xl space-y-4 text-sm"
+          class="max-w-3xl space-y-4 rounded-lg border border-accent-border bg-surface-1 p-4 text-sm"
         >
           <div class="flex flex-wrap items-center gap-3">
+            <.icon name="hero-sparkles" class="size-5 text-accent-ink" />
             <h2 class="text-base font-semibold">Enterprise</h2>
+            <.badge :if={next_step?(@reading)} id="enterprise-next-step" kind={:accent}>
+              Next step
+            </.badge>
             <.badge
               :if={@reading.enterprise_request}
               id="enterprise-state"
@@ -264,54 +290,51 @@ defmodule EhosWeb.LicenseLive do
           <% end %>
         </section>
 
-        <.table_card id="licenses" title="Licenses" count={length(@reading.licenses)}>
-          <:description>
-            The licenses that this installation holds. The license in force is the newest
-            Enterprise license whose period includes today, or else the newest Community license.
-          </:description>
-          <:actions>
-            <.button
-              id="install-license"
-              phx-click={JS.toggle_class("hidden", to: "#install-license-form-section")}
-              aria-controls="install-license-form-section"
-            >
-              Install a license
-            </.button>
-          </:actions>
-          <:form>
-            <section id="install-license-form-section" class="hidden space-y-2">
-              <p class="text-sm">
-                Choose the license file that EmpoweredHouse gave you. EHOS checks it before it
-                keeps it. A newer license takes over from an older one when its period starts.
+        <.disclosure id="license-advanced" title="Advanced: the report and the registration">
+          <div id="license-report-state" class="space-y-3 text-sm">
+            <div :if={@reading.server && @reading.in_force} class="space-y-2">
+              <p>
+                EHOS sends the report on its own. Check now sends it at once, and keeps the
+                licenses that the answer brings. Register again only if the license server no
+                longer knows this installation.
               </p>
-              <.form for={%{}} id="install-license-form" phx-change="validate" phx-submit="install">
-                <label for={@uploads.license.ref} class="label">License file</label>
-                <.live_file_input upload={@uploads.license} class="file-input" />
-                <%= for entry <- @uploads.license.entries, error <- upload_errors(@uploads.license, entry) do %>
-                  <p id="license-upload-error" class="text-[13px] text-error-ink">
-                    {upload_error(error)}
-                  </p>
-                <% end %>
-                <.button id="install-license-submit" variant="primary">Install license</.button>
-              </.form>
-            </section>
-          </:form>
-          <:empty>
-            <span id="no-licenses">
-              No licenses. A license shows here when an administrator installs one.
-            </span>
-          </:empty>
-          <.table id="license-list" rows={@reading.licenses} row_id={&"license-#{&1.jti}"}>
-            <:col :let={license} label="Edition">
-              {edition(license.edition)}
-              <span :if={license.in_force} class="block text-xs text-fg-tertiary">In force</span>
-            </:col>
-            <:col :let={license} label="Features">{features(license.features)}</:col>
-            <:col :let={license} label="From, UTC">{time(license.not_before)}</:col>
-            <:col :let={license} label="Until, UTC">{time(license.expires_at)}</:col>
-            <:col :let={license} label="Issued, UTC">{time(license.issued_at)}</:col>
-          </.table>
-        </.table_card>
+              <div class="flex flex-wrap gap-2">
+                <.button id="check-license" phx-click="refresh">Check now</.button>
+                <.button id="register-again" phx-click="register">Register again</.button>
+              </div>
+            </div>
+            <p id="license-report-extent">{extent(@reading.report.full)}</p>
+            <.button
+              id="toggle-report"
+              phx-click="report"
+              phx-value-full={to_string(not @reading.report.full)}
+            >
+              {if(@reading.report.full, do: "Send only the minimum", else: "Send the full report")}
+            </.button>
+            <p :if={@reading.report.next_at} id="license-report-next">
+              The next report is due at {time(@reading.report.next_at)} UTC.
+            </p>
+            <%= if @reading.report.last do %>
+              <p id="license-report-last">
+                EHOS sent the last report at {time(@reading.report.last.sent_at)} UTC. {result(
+                  @reading.report.last.result
+                )}
+              </p>
+              <p>The last report, exactly as EHOS sent it:</p>
+              <pre
+                id="license-report-body"
+                class="whitespace-pre-wrap break-all rounded bg-bg-secondary p-2 font-mono text-xs"
+              >{@reading.report.last.body}</pre>
+              <p>Its content:</p>
+              <pre
+                id="license-report-claims"
+                class="whitespace-pre-wrap break-all rounded bg-bg-secondary p-2 font-mono text-xs"
+              >{claims(@reading.report.last.body)}</pre>
+            <% else %>
+              <p id="license-report-none">EHOS has sent no report.</p>
+            <% end %>
+          </div>
+        </.disclosure>
       </section>
     </Layouts.app>
     """
@@ -459,6 +482,24 @@ defmodule EhosWeb.LicenseLive do
   defp field(:invalid_legal_name), do: :legal_name
   defp field(:invalid_country), do: :country
   defp field(:invalid_contact), do: :contact
+
+  # With a license in force, a registration shows only while its code waits: Register again, under
+  # Advanced, starts one; an older one that ended says nothing that a person must act on.
+  defp registration_shown?(%{registration: nil}), do: false
+  defp registration_shown?(%{in_force: nil}), do: true
+  defp registration_shown?(%{registration: %{state: state}}), do: state == :pending
+
+  defp registered(%{state: :registered}),
+    do: "The installation is registered. Each report brings the licenses that it holds."
+
+  defp registered(_registration),
+    do: "The installation holds a license in force, so it does not need to register."
+
+  # Enterprise is the next step under a Community license, until a request is open.
+  defp next_step?(%{in_force: %{edition: :ce, report: report}, enterprise_request: request}),
+    do: report != :none and may_ask?(request)
+
+  defp next_step?(_reading), do: false
 
   # D-251: an installation has at most one open request.
   defp may_ask?(nil), do: true
@@ -798,8 +839,8 @@ defmodule EhosWeb.LicenseLive do
   defp call_error({:refused, "no_community_license"}),
     do:
       "The license server refused the request, because it holds no Community license in force " <>
-        "for this installation. To get the licenses that it holds, select Check now or run " <>
-        "ehosctl license refresh."
+        "for this installation. To get the licenses that it holds, select Check now under " <>
+        "Advanced, or run ehosctl license refresh."
 
   defp call_error({:refused, code}), do: "The license server refused the call (#{code})."
 
