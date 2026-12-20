@@ -9,7 +9,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @statement_typ "ehos-key-revocation+jwt"
   @report_typ "ehos-report+jwt"
   @assertion_typ "ehos-registration+jwt"
-  @request_typ "ehos-enterprise-request+jwt"
+  @page_typ "ehos-enterprise-page+jwt"
 
   @report_minimum ~w(iss aud iat jti license version)
   @report_full @report_minimum ++ ~w(applications utility_services environments features_in_use)
@@ -19,8 +19,10 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @statement_claims ~w(iss iat jti revoked_kid)
   @assertion_claims ~w(iss sub aud iat exp jti cnf)
 
-  # D-251: an Enterprise request, and its state in an answer.
-  @request_claims ~w(iss aud iat jti legal_name country)
+  # D-251: the token that opens the page to ask for Enterprise, and the state of a request in an
+  # answer.
+  @page_claims ~w(iss aud iat exp jti)
+  @page_lifetime 600
   @request_states ~w(waiting accepted licensed closed)
   @request_base ~w(id state asked_at decide_by)
   @day 86_400
@@ -82,13 +84,8 @@ defmodule Ehos.LicensingProtocolExamplesTest do
         assert is_binary(example["description"]) and example["description"] != ""
         assert is_integer(example["time"])
         assert example["request"]["method"] == "POST"
-
-        assert example["request"]["path"] in ~w(/oauth/device_authorization /oauth/token /api/v1/reports /api/v1/enterprise_requests)
-
         assert is_map(example["request"]["headers"])
-        assert example["response"]["status"] in [200, 400]
-        assert example["response"]["headers"]["content-type"] == "application/json"
-        assert is_map(example["response"]["body"])
+        assert_exchange(example["request"]["path"], example["response"], file)
       end
     end
 
@@ -173,7 +170,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     test "every assertion is signed by the key it carries, whose thumbprint is the client", %{
       files: files
     } do
-      for {file, %{"request" => %{"form" => form}} = example} <- files do
+      for {file, %{"request" => %{"path" => "/oauth/" <> _, "form" => form}} = example} <- files do
         assertion = form["client_assertion"]
 
         assert form["client_assertion_type"] ==
@@ -196,7 +193,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
     test "every assertion has a jti of its own", %{files: files} do
       jtis =
-        for {_file, %{"request" => %{"form" => form}}} <- files,
+        for {_file, %{"request" => %{"path" => "/oauth/" <> _, "form" => form}}} <- files,
             do:
               JOSE.JWS.peek_payload(form["client_assertion"]) |> Jason.decode!() |> Map.get("jti")
 
@@ -410,10 +407,9 @@ defmodule Ehos.LicensingProtocolExamplesTest do
         |> Enum.map(&license!(&1, signer_role(&1), example))
         |> Enum.find(&(&1["edition"] == "ee"))
 
-      asked = files["18-enterprise-request.json"]["request"]["body"] |> peek()
-
       assert body["enterprise_request"]["license"] == ee["jti"]
-      assert ee["org"] == asked["legal_name"]
+      # The legal name the issuer checked, not the name the registration declared.
+      assert ee["org"] != peek(hd(body["licenses"]))["org"]
       assert ee["iat"] >= body["enterprise_request"]["asked_at"]
       assert ee["iat"] <= body["enterprise_request"]["license_by"]
     end
@@ -477,106 +473,74 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     end
   end
 
-  describe "the Enterprise request" do
-    test "is signed by the installation's key and has exactly D-251's fields", %{files: files} do
-      requests =
-        for {file, %{"request" => %{"path" => "/api/v1/enterprise_requests", "body" => body}}} <-
-              files do
-          {header, claims} = verified!(body, JOSE.JWK.from_map(Examples.public("installation")))
+  describe "the token of the page to ask for Enterprise" do
+    test "is signed by the installation's key and has exactly the protocol's fields", %{
+      files: files
+    } do
+      tokens =
+        for {file, %{"request" => %{"path" => "/enterprise/open", "form" => form}}} <- files do
+          token = form["token"]
+          {header, claims} = verified!(token, JOSE.JWK.from_map(Examples.public("installation")))
 
-          assert header["typ"] == @request_typ, file
+          assert header["typ"] == @page_typ, file
           assert header["kid"] == Examples.kid("installation"), file
+          assert Enum.sort(Map.keys(claims)) == Enum.sort(@page_claims), file
           assert claims["iss"] == Examples.kid("installation"), file
-          assert claims["aud"] == Examples.server(), file
-
-          assert Enum.sort(Map.keys(claims)) in [
-                   Enum.sort(@request_claims),
-                   Enum.sort(["contact" | @request_claims])
-                 ],
-                 file
-
-          assert byte_size(body) <= 4096, file
-          assert byte_size(claims["jti"]) <= 128, file
-          assert bounded?(claims["legal_name"], 200), file
-          refute claims["legal_name"] =~ ~r/[\p{Cc}\p{Cf}]/u, file
-          assert claims["country"] =~ ~r/\A[A-Z]{2}\z/, file
-
-          if contact = claims["contact"],
-            do:
-              assert(
-                contact =~ ~r/\A[\x21-\x7e]+@[\x21-\x7e]+\z/ and byte_size(contact) <= 254,
-                file
-              )
-
-          claims
+          assert claims["aud"] == Examples.server() <> "/enterprise", file
+          assert claims["exp"] > claims["iat"], file
+          assert claims["exp"] - claims["iat"] <= @page_lifetime, file
+          assert byte_size(claims["jti"]) in 1..128, file
+          assert Map.keys(form) == ["token"], file
+          token
         end
 
-      assert Enum.any?(requests, &Map.has_key?(&1, "contact"))
-      refute Enum.all?(requests, &Map.has_key?(&1, "contact"))
+      assert length(tokens) == 3
     end
 
-    test "is signed at most 300 seconds before it arrives, with a jti of its own", %{
+    test "opens the page while its exp has not passed, the first time the server sees it", %{
       files: files
     } do
-      jtis =
-        for {file,
-             %{"request" => %{"path" => "/api/v1/enterprise_requests", "body" => body}} = example} <-
-              files do
-          age = example["time"] - peek(body)["iat"]
-          assert age >= -@skew and age <= @max_age, file
-          peek(body)["jti"]
-        end
+      example = files["26-enterprise-page-opened.json"]
+      claims = peek(example["request"]["form"]["token"])
 
-      assert Enum.uniq(jtis) == jtis
+      assert example["time"] >= claims["iat"] - @skew and example["time"] < claims["exp"]
+      assert example["response"]["status"] == 302
+      assert example["response"]["headers"] == %{"location" => "/enterprise"}
     end
 
-    test "is answered with its state, whose decision is promised from when it arrived", %{
-      files: files
-    } do
-      example = files["18-enterprise-request.json"]
-      state = example["response"]["body"]["enterprise_request"]
+    test "is refused after its exp", %{files: files} do
+      example = files["27-enterprise-page-refused-expired.json"]
 
-      assert Map.keys(example["response"]["body"]) == ["enterprise_request"]
-      assert request_state?(state)
-      assert state["state"] == "waiting"
-      assert state["asked_at"] == example["time"]
+      assert example["time"] >= peek(example["request"]["form"]["token"])["exp"]
+      assert example["response"]["status"] == 403
     end
 
-    test "a second request while one is open is refused, says why, and carries the open one", %{
-      files: files
-    } do
-      body = files["19-enterprise-request-refused-open.json"]["response"]["body"]
+    test "is refused the second time, though its exp has not passed", %{files: files} do
+      opened = files["26-enterprise-page-opened.json"]
+      used = files["28-enterprise-page-refused-used.json"]
+      token = used["request"]["form"]["token"]
 
-      assert body["error"] == "request_open"
-      assert is_binary(body["error_description"])
-      assert request_state?(body["enterprise_request"])
-      assert body["enterprise_request"]["state"] in ~w(waiting accepted)
-    end
-
-    test "a request while an EE license is in force is taken as a new request, waiting", %{
-      files: files
-    } do
-      example = files["24-enterprise-request-while-held.json"]
-      request = example["response"]["body"]["enterprise_request"]
-
-      assert example["response"]["status"] == 200
-      assert request_state?(request)
-      assert request["state"] == "waiting"
-      assert request["asked_at"] == hd(example["decoded"])["claims"]["iat"]
-    end
-
-    test "a request refused for want of a Community license says why, and no more", %{
-      files: files
-    } do
-      body = files["25-enterprise-request-refused-no-community-license.json"]["response"]["body"]
-
-      assert Map.keys(body) |> Enum.sort() == ~w(error error_description)
-      assert body["error"] == "no_community_license"
-      assert is_binary(body["error_description"])
+      assert token == opened["request"]["form"]["token"]
+      assert used["time"] > opened["time"] and used["time"] < peek(token)["exp"]
+      assert used["response"]["status"] == 403
     end
   end
 
   ## Helpers
+
+  # An exchange of the installation is JSON both ways; the page answers a browser, with a redirect
+  # or a page of its own whose HTML the examples do not hold.
+  defp assert_exchange("/enterprise/open", response, file) do
+    assert response["status"] in [302, 403], file
+    assert is_nil(response["body"]), file
+  end
+
+  defp assert_exchange(path, response, file) do
+    assert path in ~w(/oauth/device_authorization /oauth/token /api/v1/reports), file
+    assert response["status"] in [200, 400], file
+    assert response["headers"]["content-type"] == "application/json", file
+    assert is_map(response["body"]), file
+  end
 
   # D-251: the state of an Enterprise request, within the protocol's bounds.
   defp request_state?(request) do

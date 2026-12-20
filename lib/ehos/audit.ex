@@ -195,7 +195,9 @@ defmodule Ehos.Audit do
     "license.refresh" => "Send the installation's report to the license server now (D-212)",
     "license.report" => "Send the license server the full report, or only its minimum (D-212)",
     "license.request_enterprise" =>
-      "Ask the license server for Enterprise, with a request the installation signs (D-251)",
+      "Ask the license server for Enterprise, with a request the installation signs, as EHOS did before D-251 was amended (D-251)",
+    "license.open_enterprise_page" =>
+      "Open the license server's page to ask for Enterprise, with a token the installation signs (D-251)",
     "assistant_client.add" => "List the URL of an AI assistant's client (D-214)",
     "assistant_client.remove" =>
       "Remove the URL of an AI assistant's client, and end its sign-ins (D-214)",
