@@ -12,9 +12,7 @@ defmodule EhosWeb.LicenseController do
   no end; and `in_force`. The reading also says `server`, the license server's address or
   `null`; `registration`, the last one started or `null`; `report`, how the installation
   reports and the last report it sent, its body exactly as sent; `enterprise_request`, the state
-  of the last Enterprise request as the license server last said it, or `null`; and
-  `enterprise_request_sent`, the last Enterprise request EHOS sent and how the call ended, or
-  `null` (D-251).
+  of the last Enterprise request as the license server last said it, or `null` (D-251).
   """
 
   use EhosWeb, :controller
@@ -70,16 +68,14 @@ defmodule EhosWeb.LicenseController do
   end
 
   @doc """
-  `POST /api/v1/license/enterprise-request`: asks the license server for Enterprise with
-  `{"legal_name", "country", "contact"}`, the contact optional; `201` with the state of the new
-  request.
+  `POST /api/v1/license/enterprise-page`: the address of the license server's page to ask for
+  Enterprise, with the token that opens it once in its fragment, and when the token ends
+  (D-251); `200` with `{"url", "expires_at"}`. Nothing is sent to the license server.
   """
-  @spec enterprise_request(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def enterprise_request(conn, params) do
-    asked = Map.take(params, ["legal_name", "country", "contact"])
-
-    case Licensing.request_enterprise(conn.assigns.current_scope, asked) do
-      {:ok, request} -> conn |> put_status(:created) |> json(request)
+  @spec enterprise_page(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def enterprise_page(conn, _params) do
+    case Licensing.enterprise_page(conn.assigns.current_scope) do
+      {:ok, page} -> json(conn, page)
       {:error, reason} -> refused(conn, reason)
     end
   end
@@ -110,7 +106,7 @@ defmodule EhosWeb.LicenseController do
 
   defp status(:forbidden), do: :forbidden
 
-  defp status(reason) when reason in [:off, :unregistered, :no_report, :request_open],
+  defp status(reason) when reason in [:off, :unregistered, :no_report],
     do: :conflict
 
   defp status(:upgrade), do: :service_unavailable

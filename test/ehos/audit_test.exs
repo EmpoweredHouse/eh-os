@@ -699,7 +699,14 @@ defmodule Ehos.AuditTest do
     # D-222: no code writes these any more, and the rows written before keep their actions: D-110's
     # claims and confirmations, and the withdrawals of the claims that waited, which the migration
     # to D-222 wrote.
-    @recorded_before ["github_account.claim", "github_account.confirm", "github_account.withdraw"]
+    # D-251, amended on 20 December 2026: EHOS no longer sends the Enterprise request, and the
+    # record keeps the requests it sent.
+    @recorded_before [
+      "github_account.claim",
+      "github_account.confirm",
+      "github_account.withdraw",
+      "license.request_enterprise"
+    ]
 
     test "names every action recorded, and every action is recorded somewhere in the code" do
       # Audit records one action itself, a refused read of the record; its catalogue and its

@@ -1,0 +1,40 @@
+{
+  "decoded": [
+    {
+      "at": "/request/form/token",
+      "claims": {
+        "aud": "https://get-license.empowered.house/enterprise",
+        "exp": 1797934080,
+        "iat": 1797933480,
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "8e4c1b7a-2f6d-4a93-b0e5-7c1d3f9a2b01"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-enterprise-page+jwt"
+      }
+    }
+  ],
+  "description": "An administrator selected Ask for Enterprise. The browser opened the page with the token the installation signed, and posted the token from the address's fragment. The server opens the page for this installation in the browser's session and sends the browser to the page.",
+  "name": "26-enterprise-page-opened",
+  "request": {
+    "form": {
+      "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtZW50ZXJwcmlzZS1wYWdlK2p3dCJ9.eyJhdWQiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZS9lbnRlcnByaXNlIiwiZXhwIjoxNzk3OTM0MDgwLCJpYXQiOjE3OTc5MzM0ODAsImlzcyI6IlUxTjV3bm5xXzY3bTlVclpLeURzY3pyTTlHeWRXbS1xb215RWFfQmg3czgiLCJqdGkiOiI4ZTRjMWI3YS0yZjZkLTRhOTMtYjBlNS03YzFkM2Y5YTJiMDEifQ.EBC0afr-iCWU6WV4YFG2BFYexnDZjYf1bNZc29CH2NgEo6yPjtir7n3FGLF1dps_t0LxNru9_7AYda9t40HUDA"
+    },
+    "headers": {
+      "accept": "text/html",
+      "content-type": "application/x-www-form-urlencoded"
+    },
+    "method": "POST",
+    "path": "/enterprise/open"
+  },
+  "response": {
+    "body": null,
+    "headers": {
+      "location": "/enterprise"
+    },
+    "status": 302
+  },
+  "time": 1797933485
+}

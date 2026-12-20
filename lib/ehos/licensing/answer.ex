@@ -6,10 +6,8 @@ defmodule Ehos.Licensing.Answer do
   installed from a file is, and each write raises the version, so every node learns of it. The
   answer's state of the Enterprise request is kept beside them (D-251); it turns nothing on or
   off, so it raises no version. A state out of bounds leaves the one kept as it is. So does an
-  answer to a report sent no later than the state is known from: before the last request's call
-  ended, since the server may have read the report before the request, or before the report whose
-  answer set it, since two reports can overlap. A request whose call failed counts too, since the
-  server may have kept it; the next report says the state.
+  answer to a report sent no later than the report whose answer set it, since two reports can
+  overlap.
 
   A statement or a license that does not pass its check is left out, and the rest is kept: a
   revocation can only turn a feature off, and a license the installation refuses changes nothing.
