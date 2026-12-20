@@ -47,7 +47,7 @@ that the batch limit is not the first one a record meets:
   expressions count characters, not bytes.
 
 So the question is what the collector does with a record the store would drop whole, and how it
-keeps the work on one record linear in its size.
+keeps the memory one record takes linear in its size.
 
 ## Decision drivers
 
@@ -55,7 +55,8 @@ keeps the work on one record linear in its size.
   collector must handle where it shows.
 - **A stored line is evidence**: where it differs from what was written, it says so; a reader must
   never take a cut line for the whole one.
-- **One record cannot take the collector's memory**: the work on a record grows linearly with it.
+- **One record cannot take the collector's memory**: the memory a record takes grows linearly with
+  it.
 - **Nothing new to run**: the pinned image and the chart's one configuration file (D-246).
 - **Credentials are dropped first**: bounding changes nothing about what the redaction removes.
 
@@ -79,17 +80,20 @@ What the collector does, in both collectors, in `deploy/charts/ehos/files/teleme
   and then every key the store would refuse. Each level then copies a key at most once per child,
   so memory grows linearly with the record. The same 200 KB line now leaves the collector at
   85 MiB; five lines of 1 MiB, each a key of 120 characters above 100 000 leaves, take about
-  4 seconds at half a core, the collector's start included.
+  4 seconds at half a core, the collector's start included. Time is not linear: see the
+  consequences.
 - **A key is too long** past 128 characters, past 42 with a character outside ASCII (3 bytes each
   at most), or past 32 with one outside the Basic Multilingual Plane (4 bytes). So every key kept is
-  128 bytes or less. The pattern runs after the limit on fields, so it sees at most 500 keys.
+  128 bytes or less. The pattern runs after the limit on fields, so it sees at most 500 keys, and
+  no alternative of it reads a key past its 129th character, so a key of 3 MB costs 0.01 seconds.
 - **A record keeps at most 500 fields**; `message`, `msg`, `log.level`, `level`, `log.iostream` and
   `log.file.path` are kept first, the rest at random (`limit`).
 - **Its body is cut to 1 MiB**, and emptied when it is not text (bytes or a list over OTLP).
-  `file_log` flushes a line past 1 MiB in pieces; the first, 1 MiB or more, is marked.
+  `file_log` flushes a line past 1 MiB in pieces; each piece of 1 MiB or more is marked.
 - **Each value is cut to 32 KiB**, ending in `[cut]`. Past 512 KiB of fields in all, measured as
-  JSON, each value is cut to 1 KiB, and past that again only the level, the stream and the file
-  are kept.
+  JSON once after that cut, each value is cut to 1 KiB, and past that again only the level, the
+  stream and the file are kept. A record the measure fails on, for a double that is NaN or
+  infinite, is cut to 1 KiB a value and marked.
 - **The resource keeps 64 fields and the scope 32**, each value cut to 1 KiB, and 128 KiB and
   64 KiB in all; the resource keeps the collector's own names first.
 - **A cut record carries `ehos.truncated: true`**, and a cut resource or scope
@@ -106,7 +110,8 @@ collector and the store add, under 1000.
 
 - Good, because the store no longer drops an ordinary line for a long field name, too many fields
   or its size; the line is kept, and `ehos.truncated:true` finds every one that was cut.
-- Good, because one record no longer takes the collector's memory: the work is linear in it.
+- Good, because one record no longer takes the collector's memory: the memory it takes is linear in
+  it.
 - Good, because the risk D-238 accepted until #2605 is gone: a record no longer grows past the
   batch limit inside the collector.
 - Bad, because a stored line is not what its workload wrote, and the mark says only that something
@@ -119,14 +124,21 @@ collector and the store add, under 1000.
   under 128 bytes: a regular expression cannot count bytes. A flattened path in Polish of more than
   42 characters is dropped and the line marked.
 - Bad, because the configuration grows to about 165 KB, with 50 levels of flattening, each matching
-  a pattern of about 2 KB against at most 500 keys.
+  a pattern of about 2 KB against at most 500 keys. An ordinary line of 12 fields costs about
+  0.13 ms of CPU against 0.05 ms before, about 4 % of a core for each 1000 lines a second; the
+  collector's memory at rest rises from about 46 MiB to about 110 MiB, near its request. Both are
+  measured locally; #952 weighs them against the collector's resources.
+- Bad, because the time one record takes is still quadratic in the width of one level: a list or
+  an object with very many entries is spread one key at a time, with a lookup per key. This
+  decision halves that time, and a line of 1 MiB built for it still holds the applications'
+  collector for minutes, while the other workloads' lines on the node wait: #2717.
 - Bad, because a workload can still lose its own line whole, unmarked, on purpose: nesting past
-  twenty levels is not flattened by the collector but is by the store, whose names then pass its
-  limits; and a double that is NaN or infinite makes the JSON measure fail, so the bounds on the
-  total do not apply. Only the workload's own line is lost. #2657 has the operator read the store's
-  count of what it refuses. A credential nested past twenty levels is not redacted, as before.
-- Bad, because a line past 1 MiB is still stored in pieces, of which the first is marked and the
-  others are not, each unparsed with its raw text and so its credentials: #2655.
+  twenty levels in a record, or ten in a resource or a scope, is not flattened by the collector but
+  is by the store, whose names then pass its limits; a resource lost this way takes each of its
+  records. Only the workload's own lines are lost. #2657 has the operator read the store's count of
+  what it refuses. A credential nested that deep is not redacted, as before.
+- Bad, because a line past 1 MiB is still stored in pieces, of which the last is not marked, each
+  unparsed with its raw text and so its credentials: #2655.
 - Bad, because a stored line of more than 1 MiB, which these bounds allow, ends a person's follow of
   the logs: #2656.
 
@@ -142,7 +154,7 @@ collector and the store add, under 1000.
   40 000 bytes is cut to 32 KiB. Before this record the store ignored the first two lines whole.
 - The same file's redaction test still passes, and its line, within the limits, carries no mark.
 - What only a local run shows, recorded on #2605: OTLP bodies, resource and scope, the second cut,
-  keys outside ASCII, and memory and time on the largest lines.
+  a double that is NaN, keys outside ASCII and of 3 MB, and memory and time on the largest lines.
 
 ## Pros and cons of the options
 

@@ -30,9 +30,9 @@ A store refuses a whole line whose field name is longer than 128 bytes, that has
 fields, or that is larger than 2 MiB. So each collector cuts a line before it sends it: it drops the
 keys too long for the store, keeps at most 500 fields, and shortens the body and each value. A cut
 line carries `ehos.truncated: true`, which no workload can set; nobody is told of a cut beyond it. A
-workload can still lose its own line whole on purpose, and a line longer than 1 MiB is still stored
-in pieces, the later ones as raw text
-([D-252](../../adr/0252-the-log-collector-cuts-a-record-to-what-the-store-takes-whole-and-marks-it-rather-than-letting-the-store-drop-it.md), #2655, #2657).
+workload can still lose its own line whole on purpose, a line longer than 1 MiB is still stored
+in pieces, each as raw text, and a very wide line still holds a collector's CPU for long
+([D-252](../../adr/0252-the-log-collector-cuts-a-record-to-what-the-store-takes-whole-and-marks-it-rather-than-letting-the-store-drop-it.md), #2655, #2657, #2717).
 
 Nothing a workload does waits for a collector. Each collector keeps the lines it has not sent in
 a queue on the node's disk, one for each destination, bounded in size. It tries again for as long

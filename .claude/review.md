@@ -559,3 +559,8 @@ Look for these on purpose; each one has already happened here.
   down, work out the pod's worst case from its configured bounds (tunnels times frame size,
   batches, connections times work memory, line size times query concurrency) and write it beside
   the value.
+- **A bound on a record's size measured for memory and not for time.** A collector's statements
+  for #2605 made the memory one log line takes linear, and the record said its work was linear too.
+  The security review timed a wide list and a long key: time was still quadratic in a level's
+  width, and a pattern read every key to its end. Time a change to per-record work on the widest
+  and the longest input the bounds allow, at the pod's CPU, beside its memory.

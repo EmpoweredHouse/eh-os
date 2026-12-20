@@ -1062,7 +1062,8 @@ defmodule Ehos.Cluster.TelemetryTest do
   end
 
   # The one line holding `marker` in the applications' tenant, or a failure with the stores' and
-  # the collectors' state, whose logs say what the store refused.
+  # the collectors' state. The store's own log, which says what it refused, is not printed: it can
+  # carry the store's key (Ehos.ClusterTelemetryStores).
   defp await_cut_line(marker) do
     Enum.find_value(1..90, fn attempt ->
       if attempt > 1, do: Process.sleep(1_000)
