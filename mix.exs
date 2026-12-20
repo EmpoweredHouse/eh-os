@@ -40,7 +40,13 @@ defmodule Ehos.MixProject do
 
   def cli do
     [
-      preferred_envs: [check: :test, precommit: :test, "ehos.conformance": :conformance]
+      preferred_envs: [
+        check: :test,
+        precommit: :test,
+        "ehos.conformance": :conformance,
+        # Compiled as `mix check` compiles, in the build the tests use.
+        "ehos.gen.licensing_places": :test
+      ]
     ]
   end
 
@@ -291,6 +297,9 @@ defmodule Ehos.MixProject do
         "ehos.gen.crds --check",
         "ehos.gen.ehos_yaml_doc --check",
         "ehos.gen.diagrams --check",
+        # D-247: each place that checks an Enterprise feature, from a forced compilation traced in a
+        # VM of its own, where no module is loaded yet to be compiled again.
+        "cmd mix ehos.gen.licensing_places --check",
         "ehos.chart.check",
         "ehos.tofu.check",
         "ehos.docs.check",
