@@ -568,7 +568,7 @@ section goes.
 
 ### The five keys
 
-The license server signs with five keys. Each key has one role, and the role sets the edition of
+A release carries five keys. Each key has one role, and the role sets the edition of
 the licenses that the key may sign. The `online` mark says whether the license server may hold
 the key.
 
@@ -587,7 +587,7 @@ the license server only after the key that it replaces leaks.
 The present EE key becomes the closed-network key, with its `kid`. The present CE key and CE
 standby become the Community key and the Community recovery key, with their `kid`s. The Enterprise key and the
 Enterprise recovery key are new keys. The present EE standby does not become a recovery key: the
-release that brings the five roles lists its `kid` as revoked.
+release that brings the five roles lists its `kid` in `revoked_kids`, and not in `keys`.
 
 Each key in the file of keys has the fields `kty` (`OKP`), `crv` (`Ed25519`), `x`, `kid`, `role`
 and `online` (`true` or `false`), and no `edition`. The governance plane does not start, and so
@@ -618,10 +618,13 @@ the closed-network key. No statement revokes a recovery key.
 The Enterprise recovery key is marked `online`, so it cannot sign a license whose `report` is
 `none`. It can revoke the closed-network key, but it cannot replace it. Only a release replaces
 the closed-network key. So the answer that revokes the closed-network key carries no licenses of
-that key signed again.
+that key signed again. An earlier release needs a second statement, signed by the present EE
+standby. Each release refuses the statement that it cannot read, and keeps the rest of the
+answer.
 
-The license server sends a statement in an answer only when no license in that answer is signed by
-the key that the statement revokes.
+While the secret of the license server changes to a recovery key, the license server sends the
+statement in an answer only when no license in that answer is signed by the key that the
+statement revokes.
 
 ### The state of an Enterprise request
 
