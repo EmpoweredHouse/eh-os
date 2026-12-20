@@ -6,13 +6,14 @@ defmodule EhosWeb.LicenseLive do
   shows the code to enter there, while no license is in force, and that the installation is
   registered once one is; Enterprise (D-251), set apart as the next step under a Community license:
   the state of the installation's request as a timeline, with the times EmpoweredHouse promises,
-  and a form that asks for Enterprise while no request is open. Last, closed under "Advanced", what
+  and, while no request is open, "Ask for Enterprise", which opens the license server's page in a
+  new tab with a token the installation signs. Last, closed under "Advanced", what
   a person seldom needs: "Check now", which sends the report, "Register again", whether the full
   report or its minimum is sent, which only `ehosctl license report` changes, and the last report
   exactly as it was sent, with how it ended.
 
   It needs `ehos.license.manage` at the platform, which only `ehos.administrator` holds. `GET` and
-  `POST /api/v1/license`, and the `register`, `refresh` and `enterprise-request` routes under it, do
+  `POST /api/v1/license`, and the `register`, `refresh` and `enterprise-page` routes under it, do
   the same, from the same functions (`Ehos.Licensing`), which check and record each decision. The
   `report` route under it, as `ehosctl license report`, changes what the page only shows.
   """
@@ -25,10 +26,6 @@ defmodule EhosWeb.LicenseLive do
   on_mount {EhosWeb.ObjectHooks, :installation}
 
   alias Ehos.Licensing
-  alias EhosWeb.Forms
-
-  @enterprise_fields %{legal_name: :string, country: :string, contact: :string}
-  @enterprise_refusals [:invalid_legal_name, :invalid_country, :invalid_contact]
 
   @impl true
   def render(assigns) do
@@ -190,7 +187,7 @@ defmodule EhosWeb.LicenseLive do
             class="space-y-3"
           >
             <li
-              :for={step <- timeline(@reading.enterprise_request, @reading.enterprise_request_sent)}
+              :for={step <- timeline(@reading.enterprise_request)}
               id={"enterprise-step-#{step.id}"}
               class="grid grid-cols-[1.5rem_1fr_auto] gap-3"
             >
@@ -205,16 +202,6 @@ defmodule EhosWeb.LicenseLive do
               <span class="font-mono text-xs text-fg-tertiary">{step.time}</span>
             </li>
           </ol>
-
-          <p
-            :if={sent_refused?(@reading.enterprise_request_sent)}
-            id="enterprise-sent-result"
-            class="text-error-ink"
-          >
-            EHOS sent the last request at {time(@reading.enterprise_request_sent.sent_at)} UTC. {result(
-              @reading.enterprise_request_sent.result
-            )}
-          </p>
 
           <%= cond do %>
             <%!-- Before an open request: no report would ever move its state. --%>
@@ -234,60 +221,62 @@ defmodule EhosWeb.LicenseLive do
                 Register the installation before you ask for Enterprise.
               </p>
             <% true -> %>
-              <.form
-                for={@enterprise_form}
-                id="enterprise-form"
-                phx-change="enterprise_change"
-                phx-submit="request_enterprise"
-                class="space-y-3"
-              >
+              <div id="enterprise-ask" class="space-y-3">
                 <p>
-                  Ask EmpoweredHouse for an Enterprise license. This installation signs the request
-                  with its key, so EmpoweredHouse knows which installation asks. EmpoweredHouse
-                  promises a decision within 2 days.
+                  Ask EmpoweredHouse for an Enterprise license. The button opens a page of the
+                  license server in a new tab. On that page, check the name of the company, and
+                  give the country, the address and the tax number for the invoice.
+                  EmpoweredHouse promises a decision within 2 days.
                 </p>
                 <p :if={enterprise_held?(@reading.in_force)} id="enterprise-next-period">
                   This installation holds an Enterprise license in force, so the request asks for
                   the next period. EmpoweredHouse issues the new license to start when the
                   Enterprise licenses that the installation holds end.
                 </p>
-                <.input
-                  field={@enterprise_form[:legal_name]}
-                  type="text"
-                  label="Legal name"
-                  placeholder="Example Company Ltd"
-                  maxlength="200"
-                  autocomplete="organization"
-                />
                 <p class="text-xs text-fg-tertiary">
-                  The name of the company as the register of companies writes it. EmpoweredHouse
-                  checks it, and the Enterprise license names it.
+                  This installation signs the address of the page with its key, so the license
+                  server knows which installation asks. The address works once, within 10
+                  minutes. After you send the request, select Check now under Advanced to see
+                  its state here. If the page opens nothing for a new address, the license server
+                  may not know this installation: register it again under Advanced.
                 </p>
-                <.input
-                  field={@enterprise_form[:country]}
-                  type="text"
-                  label="Country"
-                  placeholder="PL"
-                  maxlength="2"
-                  autocomplete="country"
-                />
-                <p class="text-xs text-fg-tertiary">
-                  The country where the company is registered, as a code of 2 letters.
-                </p>
-                <.input
-                  field={@enterprise_form[:contact]}
-                  type="email"
-                  label="Contact email"
-                  placeholder="it@example.com"
-                  maxlength="254"
-                  autocomplete="email"
-                />
-                <p class="text-xs text-fg-tertiary">
-                  The person EmpoweredHouse writes to about the terms. If empty, EmpoweredHouse
-                  writes to the email of the registration.
-                </p>
-                <.button id="request-enterprise" variant="primary">Ask for Enterprise</.button>
-              </.form>
+                <.button
+                  id="request-enterprise"
+                  type="button"
+                  variant="primary"
+                  phx-hook=".EnterprisePage"
+                >
+                  Ask for Enterprise
+                </.button>
+                <script :type={Phoenix.LiveView.ColocatedHook} name=".EnterprisePage">
+                  // D-251, amended on 20 December 2026 (#2710): the click opens an empty tab at
+                  // once, while the browser still counts it as the person's own act, so no
+                  // pop-up blocker stops it. EHOS then signs the page's address, and the tab goes
+                  // there with no way back to the console. If EHOS refuses, the tab closes and the
+                  // console says why. If the browser blocks the tab, EHOS signs nothing and the
+                  // console says what to do; the console itself stays. A form cannot do it: the
+                  // console's `form-action 'self'` refuses a redirect to the license server.
+                  export default {
+                    mounted() {
+                      this.el.addEventListener("click", () => {
+                        const tab = window.open("", "_blank")
+                        if (!tab) {
+                          this.pushEvent("enterprise_tab_blocked", {})
+                          return
+                        }
+                        this.pushEvent("open_enterprise_page", {}, (reply) => {
+                          if (reply.url) {
+                            tab.opener = null
+                            tab.location.replace(reply.url)
+                          } else {
+                            tab.close()
+                          }
+                        })
+                      })
+                    }
+                  }
+                </script>
+              </div>
           <% end %>
         </section>
 
@@ -347,8 +336,7 @@ defmodule EhosWeb.LicenseLive do
          |> assign(
            reading: reading,
            reread: nil,
-           registered_again: false,
-           enterprise_form: enterprise_form(%{}, [])
+           registered_again: false
          )
          |> rereads()
          |> allow_upload(:license,
@@ -393,36 +381,33 @@ defmodule EhosWeb.LicenseLive do
     end
   end
 
-  def handle_event("enterprise_change", params, socket) do
-    {:noreply, assign(socket, :enterprise_form, enterprise_form(params["enterprise"], []))}
-  end
-
-  def handle_event("request_enterprise", params, socket) do
-    asked = params["enterprise"]
-
-    case Licensing.request_enterprise(socket.assigns.current_scope, asked) do
-      {:ok, request} ->
-        {:noreply,
-         socket
-         |> reread()
-         |> assign(:enterprise_form, enterprise_form(%{}, []))
-         |> put_flash(
-           :info,
-           "EHOS sent the Enterprise request. EmpoweredHouse promises a decision by " <>
-             "#{time(request.decide_by)} UTC."
-         )}
-
-      {:error, reason} when reason in @enterprise_refusals ->
-        {:noreply,
-         assign(
+  # D-251: the address of the license server's page, for the tab the button opened. A refusal
+  # answers no address, so the tab closes, and the page says why.
+  def handle_event("open_enterprise_page", _params, socket) do
+    case Licensing.enterprise_page(socket.assigns.current_scope) do
+      {:ok, page} ->
+        {:reply, %{url: page.url},
+         put_flash(
            socket,
-           :enterprise_form,
-           enterprise_form(asked, [{field(reason), refusal(reason)}])
+           :info,
+           "EHOS opened the page of the license server. After you send the request there, " <>
+             "select Check now under Advanced to see its state."
          )}
 
       {:error, reason} ->
-        {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
+        {:reply, %{}, socket |> reread() |> put_flash(:error, refusal(reason))}
     end
+  end
+
+  # The browser blocked the tab the button opens, so EHOS signed nothing.
+  def handle_event("enterprise_tab_blocked", _params, socket) do
+    {:noreply,
+     put_flash(
+       socket,
+       :error,
+       "Your browser blocked the new tab, so EHOS did not open the page of the license server. " <>
+         "Allow pop-ups for this console, then select Ask for Enterprise again."
+     )}
   end
 
   # `path` is the temporary file LiveView wrote the upload to, never a path from the client.
@@ -470,13 +455,6 @@ defmodule EhosWeb.LicenseLive do
 
   defp rereads(socket), do: socket
 
-  defp enterprise_form(params, errors),
-    do: Forms.form(@enterprise_fields, params, as: :enterprise, errors: errors)
-
-  defp field(:invalid_legal_name), do: :legal_name
-  defp field(:invalid_country), do: :country
-  defp field(:invalid_contact), do: :contact
-
   # With a license in force, a registration shows while its code waits, and how it ended only
   # after Register again on this page: one that ended before the license came needs nothing more.
   defp registration_shown?(%{registration: nil}, _registered_again), do: false
@@ -505,9 +483,6 @@ defmodule EhosWeb.LicenseLive do
   defp enterprise_held?(%{edition: :ee}), do: true
   defp enterprise_held?(_in_force), do: false
 
-  defp sent_refused?(%{result: result}), do: result not in ["ok", "request_open"]
-  defp sent_refused?(nil), do: false
-
   defp request_state(:waiting), do: "Waiting for a decision"
   defp request_state(:accepted), do: "Accepted"
   defp request_state(:licensed), do: "Licensed"
@@ -524,33 +499,19 @@ defmodule EhosWeb.LicenseLive do
   defp step_class(false), do: "mt-0.5 size-5 text-fg-tertiary"
 
   # The request's way: asked, decided, terms agreed, licensed; or closed after it was asked.
-  defp timeline(request, sent) do
-    [asked_step(request, sent) | later_steps(request)]
+  defp timeline(request) do
+    [asked_step(request) | later_steps(request)]
   end
 
-  defp asked_step(request, sent) do
+  defp asked_step(request) do
     %{
       id: "asked",
       done: true,
       title: "Asked",
-      text: asked_text(request.id, sent),
+      text: "This installation asked for Enterprise.",
       time: "#{time(request.asked_at)} UTC"
     }
   end
-
-  # The last ask names the request shown only when the server made that request of it: a refused
-  # or failed ask leaves the state of an earlier one, and a report can bring a request whose ask
-  # EHOS never recorded.
-  defp asked_text(id, %{request_id: id, legal_name: name, country: country, contact: contact})
-       when is_binary(id) do
-    "This installation asked for Enterprise for #{name}, #{country}. " <>
-      if(contact,
-        do: "EmpoweredHouse writes to #{contact}.",
-        else: "EmpoweredHouse writes to the email of the registration."
-      )
-  end
-
-  defp asked_text(_id, _other), do: "This installation asked for Enterprise."
 
   defp later_steps(%{state: :closed} = request) do
     [
@@ -685,7 +646,7 @@ defmodule EhosWeb.LicenseLive do
   What the console says of a refused reading or installation, which EHOS's API says too
   (`EhosWeb.LicenseController`).
   """
-  @spec refusal(Licensing.refusal() | Licensing.request_refusal() | :invalid_report) ::
+  @spec refusal(Licensing.refusal() | Licensing.call_refusal() | :invalid_report) ::
           String.t()
   def refusal(:forbidden),
     do:
@@ -760,20 +721,6 @@ defmodule EhosWeb.LicenseLive do
   def refusal(:upgrade),
     do: "An upgrade of EHOS is in progress. Try again when the upgrade is done."
 
-  def refusal(:invalid_legal_name),
-    do: "Write the legal name of the company, from 1 to 200 bytes, with no control characters."
-
-  def refusal(:invalid_country),
-    do: "Write the country as its code of 2 letters, such as PL."
-
-  def refusal(:invalid_contact),
-    do: "Write one email address of at most 254 ASCII characters, or leave the field empty."
-
-  def refusal(:request_open),
-    do:
-      "This installation has an open Enterprise request, so the license server refused another. " <>
-        "The License page shows the open request."
-
   def refusal(:invalid_report),
     do: "Say \"on\" to send the full report, or \"off\" to send only its minimum."
 
@@ -805,17 +752,6 @@ defmodule EhosWeb.LicenseLive do
   defp call_error({:refused, "invalid_audience"}),
     do: "The license server refused the call, because it is addressed to another server."
 
-  defp call_error({:refused, "stale_request"}),
-    do: "The license server refused the request, because the clock of the installation is wrong."
-
-  defp call_error({:refused, "replayed_request"}),
-    do: "The license server refused the request, because it received the request before."
-
-  defp call_error({:refused, "invalid_request"}),
-    do:
-      "The license server refused the request, because a field is not in its bounds. " <>
-        "Correct the field, then ask again."
-
   defp call_error({:refused, "stale_report"}),
     do: "The license server refused the report, because the clock of the installation is wrong."
 
@@ -827,12 +763,6 @@ defmodule EhosWeb.LicenseLive do
 
   defp call_error({:refused, "replayed_report"}),
     do: "The license server refused the report, because it received the report before."
-
-  defp call_error({:refused, "no_community_license"}),
-    do:
-      "The license server refused the request, because it holds no Community license in force " <>
-        "for this installation. To get the licenses that it holds, select Check now under " <>
-        "Advanced, or run ehosctl license refresh."
 
   defp call_error({:refused, code}), do: "The license server refused the call (#{code})."
 

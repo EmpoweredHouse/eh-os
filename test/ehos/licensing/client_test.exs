@@ -153,43 +153,6 @@ defmodule Ehos.Licensing.ClientTest do
     end
   end
 
-  test "an Enterprise request answers the state of the new request" do
-    example = FakeServer.example("18-enterprise-request")
-
-    assert ClientImpl.enterprise_request(@server, example["request"]["body"], plug: plug(example)) ==
-             {:ok, %{@waiting | state: :waiting}}
-  end
-
-  test "an Enterprise request while one is open is refused with the open one's state" do
-    example = FakeServer.example("19-enterprise-request-refused-open")
-
-    assert ClientImpl.enterprise_request(@server, example["request"]["body"], plug: plug(example)) ==
-             {:error, {:request_open, %{@waiting | state: :waiting}}}
-
-    answer = put_in(example["response"]["body"]["enterprise_request"]["state"], "unknown")
-
-    assert ClientImpl.enterprise_request(@server, "request", plug: plug(answer)) ==
-             {:error, {:request_open, nil}}
-  end
-
-  test "an Enterprise request refused for want of a Community license says the code" do
-    example = FakeServer.example("25-enterprise-request-refused-no-community-license")
-
-    assert ClientImpl.enterprise_request(@server, example["request"]["body"], plug: plug(example)) ==
-             {:error, {:refused, "no_community_license"}}
-  end
-
-  test "an Enterprise request refused for another reason says the server's code" do
-    for code <- ~w(invalid_request invalid_signature unknown_installation replayed_request) do
-      refused = fn conn ->
-        Plug.Conn.send_resp(conn, 400, Jason.encode!(%{error: code, error_description: "No."}))
-      end
-
-      assert ClientImpl.enterprise_request(@server, "request", plug: refused) ==
-               {:error, {:refused, code}}
-    end
-  end
-
   test "a refusal whose code is out of bounds is malformed, on every call" do
     # EHOS's own words for how a call ended are not the server's to send.
     reserved = ~w(ok timeout too_large unreachable malformed status_500)
@@ -198,19 +161,7 @@ defmodule Ehos.Licensing.ClientTest do
           ["", "x\u0000", "Invalid", "invalid request", String.duplicate("e", 65), 7] ++ reserved do
       refused = fn conn -> Plug.Conn.send_resp(conn, 400, Jason.encode!(%{error: code})) end
 
-      assert ClientImpl.enterprise_request(@server, "request", plug: refused) ==
-               {:error, :malformed}
-
       assert ClientImpl.report(@server, "report", plug: refused) == {:error, :malformed}
-    end
-  end
-
-  test "an Enterprise request answered with no state, or one out of bounds, brings nothing" do
-    for body <- [%{}, %{"enterprise_request" => nil}, %{"enterprise_request" => %{"id" => "x"}}] do
-      json = fn conn -> Plug.Conn.send_resp(conn, 200, Jason.encode!(body)) end
-
-      assert ClientImpl.enterprise_request(@server, "request", plug: json) ==
-               {:error, :malformed}
     end
   end
 

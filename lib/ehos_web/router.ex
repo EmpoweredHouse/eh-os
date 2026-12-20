@@ -373,8 +373,8 @@ defmodule EhosWeb.Router do
       post "/license/refresh", LicenseController, :refresh
       put "/license/report", LicenseController, :report
 
-      # D-251: the installation asks the license server for Enterprise.
-      post "/license/enterprise-request", LicenseController, :enterprise_request
+      # D-251: the address of the license server's page to ask for Enterprise.
+      post "/license/enterprise-page", LicenseController, :enterprise_page
 
       # #503 (D-99, D-103): an application's secrets in an environment, and its templates'
       # defaults; never a value back.

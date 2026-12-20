@@ -51,8 +51,7 @@ defmodule Ehos.LicensingTest do
              server: nil,
              registration: nil,
              report: %{full: true, next_at: nil, last: nil},
-             enterprise_request: nil,
-             enterprise_request_sent: nil
+             enterprise_request: nil
            }
 
     refute Licensing.enabled?(ExampleFeature.feature("sso"))

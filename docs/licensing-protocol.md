@@ -14,7 +14,8 @@ An installation uses the protocol for four things:
 - It registers one time, and receives a CE license.
 - It sends a report at an interval that its license sets, and receives its licenses and revocations
   in the answer.
-- It asks for Enterprise, and learns the state of its request in the answers to its reports.
+- It opens the page where a person asks for Enterprise, and learns the state of the request in
+  the answers to its reports.
 - It learns that a signing key of the license server is revoked. It receives the licenses of that
   key signed again by the standby key of the same edition.
 
@@ -40,7 +41,8 @@ does not answer, the licenses that the installation holds stay in force.
 The address of the license server is the same string in three places:
 
 - the `iss` of each license;
-- the `aud` of each request;
+- the `aud` of each request, and the start of the `aud` of the token that opens the Enterprise
+  page;
 - the `iss` of each statement that revokes a key.
 
 The release of EHOS carries each public key one time, under its `kid`. Each key has one edition,
@@ -273,83 +275,95 @@ license server keeps nothing from a refused report.
 
 ## Ask for Enterprise
 
-An administrator of the installation asks for an EE license from the License page of the console,
-or with `ehosctl license request-enterprise`. The installation sends a request that it signs with
-its private key. The license server keeps the request, and an issuer of EmpoweredHouse checks the
-legal name of the company. The EE license comes in the answer to a report, as each license does.
+An administrator of the installation asks for an EE license on a page of the license server. The
+administrator opens the page from the License page of the console, or with
+`ehosctl license request-enterprise`. The page shows the company name of the registration, and
+asks for the data of the invoice. An issuer of EmpoweredHouse checks the legal name of the
+company. The EE license comes in the answer to a report, as each license does.
+
+The installation does not send the request. It signs a token that opens the page for it, and
+the administrator's browser opens this address:
+
+```text
+https://get-license.empowered.house/enterprise#<token>
+```
+
+The token is in the fragment of the address. A browser does not send the fragment, so no log
+and no `Referer` header carries the token.
+
+1. The page reads the token from the fragment, and posts it to the license server.
+2. The license server checks the token, and opens the page for the installation for 30 minutes
+   in the session of the browser.
+3. The page shows the identifier of the installation. The administrator compares it with the
+   identifier in the console.
+4. The administrator checks the legal name, and types the country, the address, an optional tax
+   number and an optional contact.
+5. The administrator sends the request. The page shows the time by which EmpoweredHouse promises
+   a decision.
+
+These steps are not part of the protocol. The installation sees only the state of the request in
+the answers to its reports. The page refuses a request while the installation has an open
+request, or while it holds no CE license in force at the license server, and says why.
 
 An installation has at most one open request. A request is open while it is `waiting` or
-`accepted`. The installation can ask again when its last request is `licensed` or `closed`.
+`accepted`. The administrator can ask again when the last request is `licensed` or `closed`.
 
 An installation asks only while it holds a CE license in force at the license server. A license
 is in force there while the clock of the license server is in its period, and no issuer revoked it.
-An installation that also holds an EE license in force asks for the next period
-([example 24](../test/support/fixtures/licensing/protocol/24-enterprise-request-while-held.json)).
-An issuer then issues an EE license whose `nbf` is the `exp` of the last EE license that the
-installation holds. So the periods follow each other with no gap.
+An installation that also holds an EE license in force asks for the next period. An issuer then
+issues an EE license whose `nbf` is the `exp` of the last EE license that the installation holds.
+So the periods follow each other with no gap.
 
-`POST /api/v1/enterprise_requests`, with the header `content-type: application/jwt`. The body is
-the request: a JWT in compact form, of at most 4096 bytes.
+### The token that opens the page
 
 | Header | Value |
 | --- | --- |
 | `alg` | `Ed25519` |
-| `typ` | `ehos-enterprise-request+jwt` |
+| `typ` | `ehos-enterprise-page+jwt` |
 | `kid` | The identifier of the installation |
 
 | Claim | Value |
 | --- | --- |
 | `iss` | The identifier of the installation |
-| `aud` | The address of the license server |
-| `iat` | The time when the installation signed the request |
-| `jti` | A new unique value for each request, at most 128 bytes |
-| `legal_name` | The legal name of the company, from 1 to 200 bytes, with no control or format characters |
-| `country` | The country where the company is registered, as an ISO 3166-1 alpha-2 code in capital letters, such as `PL` |
-| `contact` | Optional. The email of the person to contact: an address of RFC 5321, in ASCII with no control characters, at most 254 bytes. If the request has no `contact`, the license server uses the email of the registration. |
+| `aud` | The address of the license server, followed by `/enterprise` |
+| `iat` | The time when the installation signed the token |
+| `exp` | At most 600 seconds after `iat`. EHOS uses 600 seconds. |
+| `jti` | A new unique value for each token, from 1 to 128 bytes |
 
-The license server does not check that the owner of `contact` asked. An issuer confirms it with its
-owner before EmpoweredHouse uses it.
+A token has no other claims. EHOS signs a token only for a person who may manage the license of
+the installation.
 
-A request has no other claims.
+`POST /enterprise/open`, as `application/x-www-form-urlencoded`, from the page in the browser:
 
-The license server refuses the request unless each of these is true:
+| Field | Value |
+| --- | --- |
+| `token` | The token from the fragment of the address |
 
-- The header has `typ` `ehos-enterprise-request+jwt` and `alg` `Ed25519`, and carries no key.
+The form also carries the CSRF token of the session of the page. The license server opens the
+page only if each of these is true. If one is false, it answers `403` and shows no installation:
+
+- The header has `typ` `ehos-enterprise-page+jwt` and `alg` `Ed25519`, and carries no key.
 - `iss` is an installation that registered, and the `kid` of the header is `iss`.
 - The signature holds with the key that the license server learned at registration, under
   `Ed25519` only.
-- `aud` is the address of the license server.
-- `iat` is at most 300 seconds before its clock, and at most 60 seconds ahead of it.
-- It did not receive the `jti` before. It keeps each `jti` for 300 seconds after its `iat`.
-- The body is at most 4096 bytes, each claim is in its bounds, and no string holds a NUL.
-- The installation has no open request.
-- The installation holds a CE license in force.
+- `aud` is the address of the license server followed by `/enterprise`.
+- `iat` is at most 60 seconds ahead of its clock, `exp` is not passed, and `exp` is after `iat`
+  and at most 600 seconds after it.
+- It did not receive the `jti` before. It keeps each `jti` until its `exp`, so a token opens the
+  page once.
 
-The answer is `200`, `application/json`, with one field, `enterprise_request`: the
-[state](#the-state-of-an-enterprise-request) of the new request.
+The page says the same for each refusal, so a person cannot learn which tokens are real. If the
+token passes, the license server answers `302` to `/enterprise`.
 
-Example: [18-enterprise-request.json](../test/support/fixtures/licensing/protocol/18-enterprise-request.json).
-
-### Refusals of a request
-
-A refusal is `400`, `application/json`, with the fields `error` and `error_description`. The
-license server keeps nothing from a refused request.
-
-| `error` | What occurred | What the installation does | Example |
-| --- | --- | --- | --- |
-| `invalid_audience` | The `aud` of the request is not the address of this license server. | It records the refusal. An administrator checks the address in the setting of the chart. | none |
-| `replayed_request` | The license server received a request with this `jti` before. | It sends a new request with a new `jti`. | none |
-| `stale_request` | The `iat` of the request is more than 300 seconds old, or more than 60 seconds ahead. | It records the refusal. An administrator checks the clock of the installation. | none |
-| `invalid_signature` | The signature does not hold with the key of the installation, or the header is not correct. | It records the refusal, and the License page shows it. | none |
-| `unknown_installation` | No installation registered with this identifier. | It records the refusal. An administrator registers the installation again. | none |
-| `invalid_request` | The body is too large, or a claim is missing, is not in its bounds, or is not a claim of a request. | It records the refusal, and the License page shows it. | none |
-| `request_open` | The installation has an open request. The refusal also carries `enterprise_request`, the state of the open request. | It shows the state of the open request. | [19](../test/support/fixtures/licensing/protocol/19-enterprise-request-refused-open.json) |
-| `no_community_license` | The installation holds no CE license in force, for example after an issuer revoked it. | It records the refusal. Its next report brings the licenses that the license server holds for it. | [25](../test/support/fixtures/licensing/protocol/25-enterprise-request-refused-no-community-license.json) |
+| Case | Answer | Example |
+| --- | --- | --- |
+| The token passes the checks | `302` to `/enterprise` | [26](../test/support/fixtures/licensing/protocol/26-enterprise-page-opened.json) |
+| `exp` has passed | `403` | [27](../test/support/fixtures/licensing/protocol/27-enterprise-page-refused-expired.json) |
+| The license server received the `jti` before | `403` | [28](../test/support/fixtures/licensing/protocol/28-enterprise-page-refused-used.json) |
 
 ### The state of an Enterprise request
 
-The answer to a request, and each answer to a report, carry the state of the last request of the
-installation as an object:
+Each answer to a report carries the state of the last request of the installation as an object:
 
 | Field | Value |
 | --- | --- |
@@ -503,15 +517,16 @@ file holds one exchange:
 | `name` | The name of the file, without `.json` |
 | `description` | What the exchange shows |
 | `time` | The clock of the installation and of the license server at the exchange |
-| `request` | `method`, `path`, `headers`, and `form` for a form or `body` for a report or an Enterprise request |
-| `response` | `status`, `headers` and `body` |
+| `request` | `method`, `path`, `headers`, and `form` for a form or `body` for a report |
+| `response` | `status`, `headers` and `body`. The Enterprise page answers a browser, so its `body` is `null`. |
 | `decoded` | Each signed token in the file: `at`, its JSON Pointer (RFC 6901), with its `header` and `claims` |
 
 The file `test_keys.json` holds the five test keys, each with its `kid`:
 
 - `ce` and `ee`, which sign the licenses of their edition;
 - `ce_standby` and `ee_standby`, the standby keys;
-- `installation`, which signs what the installation sends.
+- `installation`, which signs what the installation sends, and the token that opens the
+  Enterprise page.
 
 The keys are for tests only, and no release of EHOS trusts them. The clock of the examples starts on 16 December 2026 at 10:00 UTC. A test that replays an
 example sets its clock to the `time` of the example.

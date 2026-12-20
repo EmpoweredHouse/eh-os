@@ -31,8 +31,9 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
 - **Registration and Enterprise requests.** An administrator registers from the console or
   `ehosctl`, and finishes on a page of the license server that needs no account: the company name
   they type becomes the Community license's `org`, unchecked, and a link to their email approves
-  it. An installation asks for Enterprise with a request it signs, and the answer to each report
-  carries the request's state. An issuer checks the company's legal name before any Enterprise
+  it. To ask for Enterprise, an administrator opens a page of the license server with a short token
+  the installation signs, so the page knows which installation asks; the person gives the invoice's
+  data there, and the answer to each report carries the request's state. An issuer checks the company's legal name before any Enterprise
   license ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **The report.** A registered installation reports to EmpoweredHouse as often as its license says,
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
@@ -77,12 +78,12 @@ Where it falls short of the target:
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
   installation registers, it learns of a revocation only with a release.
-- **No installation asks for Enterprise yet.** The governance plane signs and sends the request
-  from the License page and EHOS's API, and keeps the state that each answer brings, tested against
-  the protocol's examples. `ehosctl` also asks for it through EHOS's API, as
-  [the licensing guide](../../licensing.md#how-does-my-installation-get-a-new-license) says.
-  The license server at `get-license.empowered.house` answers the request. No installation has
-  sent one to it yet
+- **No installation asks for Enterprise yet.** The governance plane signs the token of the
+  license server's page for the License page and EHOS's API, and keeps the state that each answer
+  to a report brings, tested against the protocol's examples. The license server's page that takes
+  the request is merged and not yet deployed, and `ehosctl` still calls the route EHOS had before
+  ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)). A release of EHOS
+  from before the page cannot ask
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
