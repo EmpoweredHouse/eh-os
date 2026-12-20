@@ -26,12 +26,12 @@ key a workload sets that would claim otherwise is dropped, and only the operator
 controllers may set those labels ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). Keys shaped like credentials are dropped on the way;
 what an application writes beyond known shapes is the application's to keep out.
 
-A store refuses a whole line whose field name is longer than 128 bytes, that has more than 1000
-fields, or that is larger than 2 MiB. So each collector cuts a line before it sends it: it drops the
-keys too long for the store, keeps at most 500 fields, and shortens the body and each value. A cut
-line carries `ehos.truncated: true`, which no workload can set; nobody is told of a cut beyond it. A
-workload can still lose its own line whole on purpose, a line longer than 1 MiB is still stored
-in pieces, each as raw text, and a very wide line still holds a collector's CPU for long
+A store refuses a whole line whose field name is too long, that has too many fields, or that is too
+large. So each collector cuts a line before it sends it: it drops the keys too long for the store,
+keeps a limited number of fields, and shortens the body and each value. A cut line carries a mark
+that no workload can set; nobody is told of a cut beyond it, and EHOS offers no search by the mark
+(#2719). A workload can still lose its own line whole on purpose, a long line is still stored in
+pieces, each as raw text, and a very wide line still holds a collector's CPU for long
 ([D-252](../../adr/0252-the-log-collector-cuts-a-record-to-what-the-store-takes-whole-and-marks-it-rather-than-letting-the-store-drop-it.md), #2655, #2657, #2717).
 
 Nothing a workload does waits for a collector. Each collector keeps the lines it has not sent in

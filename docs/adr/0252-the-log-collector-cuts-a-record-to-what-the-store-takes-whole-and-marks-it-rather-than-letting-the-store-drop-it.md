@@ -110,7 +110,8 @@ collector and the store add, under 1000.
 ### Consequences
 
 - Good, because the store no longer drops an ordinary line for a long field name, too many fields
-  or its size; the line is kept, and `ehos.truncated:true` finds every one that was cut.
+  or its size; the line is kept, and a query of the store for `ehos.truncated:true` or
+  `ehos.truncated_resource:true` finds every one that was cut.
 - Good, because one record no longer takes the collector's memory: the memory it takes is linear in
   it.
 - Good, because the risk D-238 accepted until #2605 is gone: a record no longer grows past the
@@ -119,7 +120,8 @@ collector and the store add, under 1000.
   was cut, not what. A record past 500 fields keeps a random 500, which differ if the line is read
   again; a line past 512 KiB of fields after the second cut keeps its body, level and stream
   alone. Mitigation: the limits are far above what EHOS and the application template write.
-- Bad, because nobody is told that a line was cut: the mark is found by a query, and the operator
+- Bad, because nobody is told that a line was cut: a person sees the mark on each line EHOS shows,
+  but EHOS offers no search by it, only the store does (#2719), and the operator
   counts no cut. That is the option the user chose over a count.
 - Bad, because a key with a character outside ASCII is dropped past 42 characters, though it may be
   under 128 bytes: a regular expression cannot count bytes. A flattened path in Polish of more than
