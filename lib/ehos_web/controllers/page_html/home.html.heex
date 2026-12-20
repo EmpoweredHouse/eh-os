@@ -7,6 +7,29 @@
       What waits for your decision, and the applications in which you hold a role.
     </p>
 
+    <%!-- While the installation waits for its registration, Home starts with it, for whoever the
+    License page lets in (Ehos.Licensing.registration_due?/2). --%>
+    <section
+      :if={@registration_due?}
+      id="registration-due"
+      aria-labelledby="registration-due-title"
+      class="space-y-3 rounded-lg border border-accent-border bg-surface-1 p-4 text-sm"
+    >
+      <h2
+        id="registration-due-title"
+        class="flex items-center gap-2 text-base font-medium text-fg"
+      >
+        <.icon name="hero-key" class="size-5 text-accent-ink" /> Register the installation
+      </h2>
+      <p class="max-w-3xl text-fg-secondary">
+        No license is in force. Register the installation to get its Community license. The License
+        page shows how, and what EHOS sends to the license server.
+      </p>
+      <.button id="registration-due-open" variant="primary" navigate={~p"/installation/license"}>
+        Open the License page
+      </.button>
+    </section>
+
     <.table_card
       id="for-you"
       title="For you"

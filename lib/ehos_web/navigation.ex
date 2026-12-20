@@ -15,32 +15,26 @@ defmodule EhosWeb.Navigation do
 
   The link of the page being viewed is marked `active?`, on every navigation within the session:
   each link names the addresses that belong to it (D-42).
-
-  One link is a notice, which the layout shows as a banner above each page but its own: while the
-  installation waits for its registration (`Ehos.Licensing.registration_due?/2`), it leads whoever
-  may open the License page there.
   """
 
   use EhosWeb, :verified_routes
 
   alias Ehos.Authority
-  alias Ehos.Licensing
   alias EhosWeb.Authorize
   alias EhosWeb.Objects
 
   @typedoc """
   One link: its DOM id, its label, where it goes, its icon, its group, the addresses it owns, each
   `:exact` or `:nested` (its pages under it too), and whether it leads to the page being viewed.
-  The groups are `:main` for the 4 links, `:more` for the pages that wait for their place,
-  `:account` for the tabs of the account, which the account box opens, and `:notice` for a banner
-  that leads to a page where the person has something to do.
+  The groups are `:main` for the 4 links, `:more` for the pages that wait for their place, and
+  `:account` for the tabs of the account, which the account box opens.
   """
   @type link :: %{
           id: String.t(),
           label: String.t(),
           to: String.t(),
           icon: String.t() | nil,
-          group: :main | :more | :account | :notice,
+          group: :main | :more | :account,
           owns: [{String.t(), :exact | :nested}],
           active?: boolean()
         }
@@ -80,27 +74,8 @@ defmodule EhosWeb.Navigation do
 
   def links(person, held) do
     if Authorize.console?(held),
-      do: console_links(person, held) ++ account_links(person, held) ++ notices(held),
+      do: console_links(person, held) ++ account_links(person, held),
       else: account_links(person, held)
-  end
-
-  # The banner is shown to whoever the License page would let in, so it never leads to a refusal.
-  defp notices(held) do
-    if Authorize.permits?(held, EhosWeb.LicenseLive.__authorize__()) and
-         Licensing.registration_due?(held),
-       do: [
-         %{
-           id: "registration-notice",
-           label:
-             "No license is in force. Register the installation to get its Community license.",
-           to: ~p"/installation/license",
-           icon: "hero-key",
-           group: :notice,
-           owns: [{"/installation/license", :exact}],
-           active?: false
-         }
-       ],
-       else: []
   end
 
   # The tabs of the account; each of its pages is a part of one of them.
