@@ -522,7 +522,8 @@ defmodule Ehos.Licensing do
   (`Ehos.Authority.held/1`): they hold `ehos.license.manage` at the platform, the chart sets the
   address of the license server, and no license is in force, as the process `node` holds the
   licenses (`Ehos.Licensing.Node.in_force?/1`). It reads no database while a license is in force,
-  so a page can ask it on each mount. An installation with no license server holds its licenses
+  so a page can ask it on each mount; a license revoked meanwhile counts until the node's hourly
+  check, as for `enabled?/1`. An installation with no license server holds its licenses
   from files by choice, so it waits for nothing.
   """
   @spec registration_due?(Authority.held(), atom()) :: boolean()

@@ -141,11 +141,20 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-user-code", "KQTR-WMZB")
   end
 
-  test "with a license in force, says the registration is done, and how a later one ended", c do
+  test "with a license in force, says the registration is done, and how Register again ended",
+       c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     admin = Scope.for_person(c.administrator)
+    mock_device_authorization(3)
+
+    # A code that ended before the license came asks nothing more once a license is in force.
+    {:ok, _registration} = Licensing.register(admin)
+    :ok = Store.registration_changed("device-code", state: :expired)
     {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
-    mock_device_authorization(2)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#license-registered", "The installation holds a license in force.")
+    refute has_element?(view, "#license-registration")
 
     {:ok, _registration} = Licensing.register(admin)
     :ok = Store.registration_changed("device-code", state: :registered)
@@ -154,11 +163,10 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-registered", "The installation is registered.")
     refute has_element?(view, "#license-registration")
 
-    {:ok, _registration} = Licensing.register(admin)
+    view |> element("#register-again") |> render_click()
     :ok = Store.registration_changed("device-code", state: :expired)
+    send(view.pid, :reread)
 
-    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
-    assert has_element?(view, "#license-registered", "The installation holds a license in force.")
     assert has_element?(view, "#license-registration-ended", "The code ended")
   end
 

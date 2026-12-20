@@ -135,7 +135,7 @@ defmodule EhosWeb.LicenseLive do
             </p>
           <% end %>
 
-          <div :if={registration_shown?(@reading)} id="license-registration">
+          <div :if={registration_shown?(@reading, @registered_again)} id="license-registration">
             <%= case @reading.registration.state do %>
               <% :pending -> %>
                 <p>
@@ -346,7 +346,12 @@ defmodule EhosWeb.LicenseLive do
       {:ok, reading} ->
         {:ok,
          socket
-         |> assign(reading: reading, reread: nil, enterprise_form: enterprise_form(%{}, []))
+         |> assign(
+           reading: reading,
+           reread: nil,
+           registered_again: false,
+           enterprise_form: enterprise_form(%{}, [])
+         )
          |> rereads()
          |> allow_upload(:license,
            accept: :any,
@@ -367,6 +372,7 @@ defmodule EhosWeb.LicenseLive do
       {:ok, _registration} ->
         {:noreply,
          socket
+         |> assign(:registered_again, socket.assigns.reading.in_force != nil)
          |> reread()
          |> rereads()
          |> put_flash(:info, "Open the address of the license server and enter the code.")}
@@ -483,11 +489,13 @@ defmodule EhosWeb.LicenseLive do
   defp field(:invalid_country), do: :country
   defp field(:invalid_contact), do: :contact
 
-  # With a license in force, a registration shows while its code waits and once it ended with no
-  # license, after Register again; that it is registered says the sentence above it.
-  defp registration_shown?(%{registration: nil}), do: false
-  defp registration_shown?(%{in_force: nil}), do: true
-  defp registration_shown?(%{registration: %{state: state}}), do: state != :registered
+  # With a license in force, a registration shows while its code waits, and how it ended only
+  # after Register again on this page: one that ended before the license came needs nothing more.
+  defp registration_shown?(%{registration: nil}, _registered_again), do: false
+  defp registration_shown?(%{in_force: nil}, _registered_again), do: true
+  defp registration_shown?(%{registration: %{state: :pending}}, _registered_again), do: true
+  defp registration_shown?(%{registration: %{state: :registered}}, _registered_again), do: false
+  defp registration_shown?(_reading, registered_again), do: registered_again
 
   defp registered(%{state: :registered}),
     do: "The installation is registered. Each report brings the licenses that it holds."

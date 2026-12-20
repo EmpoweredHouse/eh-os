@@ -196,6 +196,8 @@ defmodule Ehos.Licensing.NodeTest do
     advance(c.clock, 0, 5_000)
     refute Licensing.registration_due?(held, :licensing_a)
 
+    # A read is due again, so only memory saying a license is in force keeps it from the database.
+    advance(c.clock, 0, 5_000)
     ref = make_ref()
     test = self()
 
