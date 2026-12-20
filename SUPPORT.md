@@ -11,13 +11,19 @@ build EHOS read each of these places.
 | Report a bug | [A new issue](https://github.com/EmpoweredHouse/eh-os/issues/new/choose), with the form "Bug report" |
 | Propose a function | [A new issue](https://github.com/EmpoweredHouse/eh-os/issues/new/choose), with the form "Feature request" |
 | Report a vulnerability | Privately, as [SECURITY.md](SECURITY.md) says. Do not open a public issue |
-| Ask about a license or an agreement | [Licensing EHOS](docs/licensing.md) |
+| Read what the licenses allow | [Licensing EHOS](docs/licensing.md) |
 
 Before you ask, search the discussions and the issues. Someone can have the same question.
 
 ## What to include
 
-- The versions in use. `ehosctl versions` shows the version of each EHOS component.
+Each issue and each discussion is public. Remove tokens, passwords, sign-in and invitation links,
+e-mail addresses, and the names of your company, your applications and your hosts. An edit does not
+remove the text: GitHub keeps the earlier version. If you published a secret, change the secret
+now.
+
+- The versions in use. `ehosctl versions` shows the version of each EHOS component. Remove the
+  line `Installation:`, because it names your installation and its address.
 - The cloud provider, if the question is about an installation on a server.
 - The exact message that you see, and the command or the page that shows it.
 

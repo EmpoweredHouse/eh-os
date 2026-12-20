@@ -6,11 +6,13 @@ body:
     attributes:
       value: |
         Search the [issues](https://github.com/EmpoweredHouse/eh-os/issues) first. If the bug is a vulnerability, do not open an issue: follow [SECURITY.md](https://github.com/EmpoweredHouse/eh-os/blob/main/SECURITY.md).
+
+        This issue is public. Remove tokens, passwords, sign-in and invitation links, e-mail addresses, and the names of your company, your applications and your hosts. An edit does not remove the text: GitHub keeps the earlier version. If you published a secret, change the secret now.
   - type: textarea
     id: what-happened
     attributes:
       label: What happened
-      description: What you did, and what EHOS did. Give the exact message that you saw.
+      description: What you did, and what EHOS did. Give the exact message that you saw. Remove secrets and names first.
     validations:
       required: true
   - type: textarea
@@ -33,7 +35,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Paste the output of `ehosctl versions`.
+      description: Paste the output of `ehosctl versions`. Remove the line `Installation:`, because it names your installation and its address.
       render: text
     validations:
       required: true
@@ -54,5 +56,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Remove secrets and personal data before you paste.
+      description: Remove tokens, passwords, sign-in links, e-mail addresses and the names of your company and hosts before you paste.
       render: text

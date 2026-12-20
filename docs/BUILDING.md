@@ -13,7 +13,7 @@ engineering. A change in behaviour updates the document that describes it in the
 | --- | --- |
 | [VISION.md](VISION.md) | What EHOS is, and for whom |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | What EHOS must do, and the evidence that shows it |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | The parts of EHOS and how complete each part is |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The parts of EHOS and how real each part is |
 | [TESTING.md](TESTING.md) | What counts as proof |
 | [ROADMAP.md](ROADMAP.md) | The stages, their order, and the current stage |
 | [The decision records](adr/README.md) | Why each costly or disputable choice was made |
