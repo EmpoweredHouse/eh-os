@@ -386,8 +386,8 @@ defmodule EhosWeb.LicenseLive do
          put_flash(
            socket,
            :info,
-           "The page of the license server opened in a new tab. After you send the request " <>
-             "there, select Check now under Advanced to see its state."
+           "EHOS opened the page of the license server. After you send the request there, " <>
+             "select Check now under Advanced to see its state."
          )}
 
       {:error, reason} ->
