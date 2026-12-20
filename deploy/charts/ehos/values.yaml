@@ -892,7 +892,7 @@ telemetry:
       # its new lines are dropped, and the operator's log says how many. Each queue gets an even
       # share, halved for the storage's own room, with one share left for each collector's
       # compaction: one queue for each of the store's three tenants, and, for the destination, one
-      # for each collector's logs and one for the traces.
+      # for each collector's logs, one for the security logs and one for the traces.
       # A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside
       # this bound, until a person removes it. A lower value bounds new lines only: a queue that holds
       # more keeps its lines until they are sent, or until a person removes its directory, which

@@ -125,6 +125,15 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   others; [D-229](0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md)
   bounds the ingress controller's connections; phase 3 of the plan sends every access line off the
   server as it is written.
+- Bad, because EHOS's own collector reads the security tenant's files beside EHOS's own
+  ([D-246](0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md)),
+  so a flood of requests shares its memory and CPU with EHOS's lines, OpenBao's audit among them:
+  past its memory limiter's bound, both wait, and a line of EHOS's whose file the kubelet rotates
+  away meanwhile is lost. A third collector would need memory the minimum server does not have.
+  Mitigation: D-229 bounds the ingress controller's connections; the collector retries what its
+  memory limiter refuses, with no time limit; the security tenant has a queue of its own, for its
+  store and for the destination, so a full one drops none of EHOS's lines. Decided by the user after
+  the merge with D-246.
 - Bad, because a flood of requests also fills the node's file of the ingress controller's
   container log, about 1 KB a line, which the kubelet rotates at a fixed size. If the collector
   falls behind, the flood can rotate the lines of a break-in away before they are read. Mitigation:

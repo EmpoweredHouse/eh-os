@@ -599,7 +599,7 @@ tests:
           pattern: "logs/files:\\s+receivers: \\[file_log\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/platform, otlp_http/destination\\]\\n"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 134217728"
+          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 119304647"
 
   - it: also sends logs and traces to a bound destination, with its header from a Secret
     template: templates/telemetry-collector.yaml
@@ -609,7 +609,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 134217728\\s+num_consumers: 2\\s+batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+Authorization: \\$\\{file:/etc/otelcol/destination/authorization\\}"
+          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 119304647\\s+num_consumers: 2\\s+batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+Authorization: \\$\\{file:/etc/otelcol/destination/authorization\\}"
         documentSelector:
           path: kind
           value: ConfigMap
@@ -659,12 +659,12 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "traces/destination:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/redact, batch/handoff\\]"
-      # Each of the six queues (three tenants, the destination's logs from each collector and its
-      # traces) gets a share of 2Gi with room for the storage's pages and each collector's
-      # compaction: 2Gi / (2 × 8).
+      # Each of the seven queues (three tenants, the destination's logs from each collector, the
+      # security tenant's and the traces) gets a share of 2Gi with room for the storage's pages and
+      # each collector's compaction: 2Gi / (2 × 9).
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "queue_size: 134217728\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:[\\s\\S]*queue_size: 134217728\\s+num_consumers: 2\\s+batch:"
+          pattern: "queue_size: 119304647\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:[\\s\\S]*queue_size: 119304647\\s+num_consumers: 2\\s+batch:"
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "queue_size: 20\\b"
@@ -682,7 +682,7 @@ tests:
           path: data["config.yaml"]
           pattern: "sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 53687091\\s"
 
-  - it: gives the destination's three queues the share the store's would have when the store is off
+  - it: gives the destination's four queues the share the store's would have when the store is off
     template: templates/telemetry-collector.yaml
     documentSelector:
       path: kind
@@ -693,7 +693,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/destination:\\s+endpoint: [^\\n]+\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s"
+          pattern: "otlp_http/destination:\\s+endpoint: [^\\n]+\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 178956970\\s"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "extensions: \\[health_check, file_storage, file_storage/queue\\]"

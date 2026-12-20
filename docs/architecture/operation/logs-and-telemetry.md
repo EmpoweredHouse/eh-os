@@ -100,6 +100,11 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   OpenBao's audit. A stranger's malformed or refused requests to the console each still write a
   line there ([#2560](https://github.com/EmpoweredHouse/eh-os/issues/2560),
   [D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md)).
+- **A stranger slows EHOS's collector.** EHOS's collector reads the access log beside EHOS's own
+  files, so a flood of requests shares its memory and CPU with EHOS's lines: they wait while it
+  catches up, and a line whose file rotates away meanwhile is lost. The security lines have queues
+  of their own, so they push none of EHOS's lines out of a queue
+  ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
 - **A stranger fills the security store.** Anyone who reaches the installation writes an access
   line with each request, so a flood of requests pushes the oldest access lines and the cluster's
   lines out of that store, and rotates the node's files of the ingress controller's output faster

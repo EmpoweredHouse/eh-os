@@ -382,6 +382,29 @@ exporters:
     headers:
       Authorization: ${file:/etc/otelcol/destination/authorization}
     {{- end }}
+  {{- if eq .role "platform" }}
+  # D-244, D-246: the security tenant's lines have a queue of their own for the destination, so a
+  # flood of requests, whose amount a stranger decides, pushes none of EHOS's lines out of theirs.
+  otlp_http/destination_security:
+    endpoint: {{ .destination | quote }}
+    sending_queue:
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: {{ .queueBytes }}
+      num_consumers: 2
+      batch:
+        flush_timeout: 200ms
+        sizer: bytes
+        min_size: 524288
+        max_size: 4194304
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
+    {{- if .destinationSecret }}
+    headers:
+      Authorization: ${file:/etc/otelcol/destination/authorization}
+    {{- end }}
+  {{- end }}
   {{- end }}
 
 service:
@@ -415,7 +438,7 @@ service:
     logs/security:
       receivers: [file_log/security]
       processors: [memory_limiter, k8s_attributes, transform/attribute, transform/parse, transform/body, transform/redact, transform/security, batch/handoff]
-      exporters: [{{ if .store }}otlp_http/security{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination{{ end }}]
+      exporters: [{{ if .store }}otlp_http/security{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination_security{{ end }}]
     {{- end }}
     {{- if eq .role "applications" }}
     logs/otlp:

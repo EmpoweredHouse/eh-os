@@ -17,8 +17,8 @@ D-238: the most of each node's disk the queues take together. Each queue gets an
 for the room its storage's pages take beyond the bytes it counts, with one share more for each
 collector's compaction, which copies one queue while it runs (D-246): a queue for each tenant of
 the store, the applications' in its collector, EHOS's and the security tenant's (D-244) in EHOS's,
-and, for the destination, one for each collector's logs and one
-for the applications' traces.
+and, for the destination, one for each collector's logs, one for the security tenant's (D-244),
+and one for the applications' traces.
 */ -}}
 {{- $diskSize := toString $telemetry.collector.queue.diskSize -}}
 {{- if not (regexMatch "^[1-9][0-9]*(Mi|Gi)$" $diskSize) -}}
@@ -28,7 +28,7 @@ for the applications' traces.
 {{- if lt $diskBytes 268435456 -}}
 {{- fail (printf "telemetry.collector.queue.diskSize must be at least 256Mi, not %s: each queue would hold too little to ride out an outage" $diskSize) -}}
 {{- end -}}
-{{- $queues := add (ternary 3 0 $telemetry.store.enabled) (ternary 3 0 (not (empty $telemetry.destination.endpoint))) -}}
+{{- $queues := add (ternary 3 0 $telemetry.store.enabled) (ternary 4 0 (not (empty $telemetry.destination.endpoint))) -}}
 {{- $queueBytes := div $diskBytes (mul 2 (add $queues 2)) -}}
 {{- $collector := ternary $platformName $name (eq $role "platform") }}
 {{- $component := ternary "telemetry-platform-collector" "telemetry-collector" (eq $role "platform") }}

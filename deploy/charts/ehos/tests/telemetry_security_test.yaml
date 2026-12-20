@@ -101,7 +101,15 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination\\]"
+          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination_security\\]"
+      # A queue of its own for the destination, so a flood of requests pushes none of EHOS's lines
+      # out of theirs (D-246).
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/destination_security:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 119304647\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/files:\\s+receivers: \\[file_log\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/platform, otlp_http/destination\\]\\n"
 
   - it: sends the security tenant only to the destination when the installation keeps no logs itself
     template: templates/telemetry-platform-collector.yaml
@@ -114,7 +122,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/destination\\]"
+          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/destination_security\\]"
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "otlp_http/security"
