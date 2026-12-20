@@ -1,0 +1,7 @@
+project: ehos
+kind: Removed
+body: The License page no longer changes how much the report to the license server sends; it only shows it. To send only the minimum, or the full report again, run `ehosctl license report off` or `ehosctl license report on`.
+time: 2026-12-20T13:50:14.618543+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#2705
