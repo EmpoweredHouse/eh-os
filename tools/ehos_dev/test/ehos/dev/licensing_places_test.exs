@@ -69,6 +69,26 @@ defmodule Ehos.Dev.LicensingPlacesTest do
       assert LicensingPlaces.run(c.opts) == {:error, "no place in lib/ checks sso"}
     end
 
+    test "fails before it compiles when a template's <.enterprise_off> is not a direct call", c do
+      root = Path.dirname(c.page)
+      File.mkdir_p!(Path.join(root, "lib/ehos_web"))
+
+      File.write!(
+        Path.join(root, "lib/ehos_web/a.html.heex"),
+        "<p>\n<.enterprise_off feature={@f} />\n"
+      )
+
+      File.write!(
+        Path.join(root, "lib/ehos_web/b.html.heex"),
+        "<.enterprise_off feature={Features.sso()} />\n"
+      )
+
+      assert LicensingPlaces.run(Keyword.put(c.opts, :root, root)) ==
+               {:error,
+                "<.enterprise_off> whose feature is not a direct call of Ehos.Licensing.Features: " <>
+                  "lib/ehos_web/a.html.heex:2"}
+    end
+
     test "fails before it compiles when the page has no place for the list", c do
       File.write!(c.page, "# Licensing\n")
 

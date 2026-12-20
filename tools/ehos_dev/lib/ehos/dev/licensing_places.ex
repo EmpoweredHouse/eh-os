@@ -17,6 +17,7 @@ defmodule Ehos.Dev.LicensingPlaces do
   `Ehos.Dev.LicensingPlaces.Compiler`, which a test replaces (D-160).
   """
 
+  alias Ehos.Dev.EnterpriseOff
   alias Ehos.Dev.LicensingPlaces.CompilerImpl
 
   @page "docs/licensing.md"
@@ -48,14 +49,36 @@ defmodule Ehos.Dev.LicensingPlaces do
     page = Keyword.get(opts, :page, page())
     current = File.read!(page)
 
-    # The page is checked first, so a page with no place for the list fails before the compilation.
+    root = Keyword.get(opts, :root, Ehos.Dev.root())
+
+    # The page and the templates are checked first, so they fail before the compilation.
     with {:ok, _empty} <- render(current, []),
+         :ok <- templates_direct(root),
          features = features(Keyword.get(opts, :features, Ehos.Dev.path(@features))),
          compiler = Keyword.get(opts, :compiler, CompilerImpl),
-         places = places(compiler.traced(), features, Keyword.get(opts, :root, Ehos.Dev.root())),
+         places = places(compiler.traced(), features, root),
          :ok <- all_checked(places, features),
          {:ok, rendered} <- render(current, places) do
       written(page, current, rendered, Keyword.get(opts, :check, false))
+    end
+  end
+
+  # Credo reads no `.heex` file, so the templates' `<.enterprise_off>` are read here.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp templates_direct(root) do
+    refused =
+      for path <- root |> Path.join("lib/**/*.heex") |> Path.wildcard() |> Enum.sort(),
+          line <- path |> File.read!() |> EnterpriseOff.refused_lines(),
+          do: "#{Path.relative_to(path, root)}:#{line}"
+
+    case refused do
+      [] ->
+        :ok
+
+      places ->
+        {:error,
+         "<.enterprise_off> whose feature is not a direct call of Ehos.Licensing.Features: " <>
+           Enum.join(places, ", ")}
     end
   end
 
