@@ -95,10 +95,14 @@ Where it falls short of the target:
 
 - **Whoever controls an installation** can change the code or the report. The license, not the
   code, forbids it, and the server flags what does not fit. A build with the license check removed
-  reports the version it came from, so nothing flags it today. Decided, not built yet
-  ([D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md)): every report also names the image that runs and its commit, and the
-  server flags, for its staff only, a build EmpoweredHouse did not release. A build that also
-  changes its report is still not seen.
+  reports the version it came from. So every report, the minimal one too, also names the digest
+  of the image the chart runs the governance plane with and the commit it was built from
+  ([D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md), `test/ehos/licensing/report_test.exs`,
+  `deploy/charts/ehos/tests/governance_test.yaml`). The license server is to flag, for its staff
+  only and never by a refusal, a build EmpoweredHouse did not release; it keeps and compares
+  neither value yet ([ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55)),
+  so nothing flags such a build today. A build that also changes its report, or a cluster that
+  runs another image than the chart names, is not seen.
 - **An Enterprise license holds until it ends.** An installation that blocks its report keeps what
   it bought, and a license that allows no report cannot be taken back before it ends from an
   installation that does not upgrade, so a refund does not end it.
