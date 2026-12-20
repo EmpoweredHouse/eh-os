@@ -9,7 +9,7 @@ consulted: [D-212, D-236, "the red team of this record"]
 
 *To be superseded in part by
 [D-254](0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
-(proposed, 20 December 2026):* the four keys below are deleted. The EE key's vault holds the new
+(proposed, 20 December 2026):* the three keys below are deleted. The EE key's vault holds the new
 closed-network key, the standbys' vault holds the two new recovery keys, and the new Enterprise key
 that signs other EE licenses is a secret of the license server.
 

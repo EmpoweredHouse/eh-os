@@ -10,12 +10,12 @@ consulted: [D-212, D-236, D-248, D-249, D-251, "the red team of the plan Enterpr
 ## In short
 
 Today a founder signs every paid license by hand, with a key from a password vault. A company
-that has paid waits for this step. Under this decision, the license server holds a
-second key, for paid licenses, and signs them when an issuer clicks a button. The license
-reaches the installation with its next report. A copy of this key could turn on paid features, so
-two rules limit it. A license that it signs must report, and it holds for 15 months at most. A
-license for a company that allows no reports is still signed by hand, with a key that stays
-offline. The keys that cancel a stolen key stay off the server until needed.
+that has paid waits for this step. Under this decision, the license server holds a second key for
+paid licenses, and signs them when an issuer clicks a button. A copy of this key could turn on
+paid features, so rules limit it. A license that it signs must report, holds for 15 months at
+most, and reaches an installation only with the answer to its report. A license for a company
+that allows no reports is still signed by hand, with a key that stays offline. The keys that
+cancel a stolen key stay off the server until needed.
 
 ## Context and problem statement
 
@@ -26,7 +26,8 @@ and the part of
 that keeps the EE key in its own vault and signs every EE license with it. Amends
 [D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md):
 the keys a release carries, which key may sign which license, the check, how a license reaches an
-installation, how a key is replaced after a leak, when an EE license bought ahead is issued, and
+installation, its rule that a new signing key is used only once no supported release lacks it
+(the five new keys are used at once, and 0.44.0 and 0.45.0 leave support), how a key is replaced after a leak, when an EE license bought ahead is issued, and
 the mitigation of its consequence on a leaked key, "the key that signs EE licenses is kept offline
 by the founders". Amends
 [D-251](0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md):
@@ -121,7 +122,7 @@ copy of it, and in texts for people. A role fixes the edition whose licenses the
 | --- | --- | --- | --- | --- | --- |
 | `community` | Community key | `ce` | `true` | A secret of the license server's production environment | CE licenses that report |
 | `enterprise` | Enterprise key | `ee` | `true` | A secret of the license server's production environment | EE licenses that report, for 15 months at most |
-| `closed_network` | Closed-network key | `ee` | `false` | 1Password, a vault of its own (D-248's vault of the EE key) | EE licenses with `report` `none`, and the CE license with `none` that comes with each |
+| `closed_network` | Closed-network key | `ee` | `false` | 1Password, a vault of its own (D-248's vault of the EE key) | Any EE license, and CE licenses with `report` `none`; in use, only closed-network licenses and the CE license with `none` that comes with each |
 | `community_recovery` | Community recovery key | `ce` | `true` | 1Password, the vault of the recovery keys (D-248) | Nothing until the Community key leaks; then CE licenses, and the statement that revokes the Community key |
 | `enterprise_recovery` | Enterprise recovery key | `ee` | `true` | 1Password, the vault of the recovery keys (D-248) | Nothing until the Enterprise key leaks; then EE licenses that report, and the statement that revokes the Enterprise key or the closed-network key |
 
@@ -134,10 +135,18 @@ copy of it, and in texts for people. A role fixes the edition whose licenses the
 - **All five keys are new.** A founder makes the five keys and gives only their public keys,
   which the next release carries. The release lists the four `kid`s of D-236's keys in
   `revoked_kids`, with no entry in `keys`, so it trusts none of them. Once the founders have that
-  release, they delete D-236's four keys from 1Password, as D-248 deletes a replaced key, and the
-  license server drops the CE key's secret. A key that no longer exists signs nothing, so the
-  releases 0.44.0 and 0.45.0, which still trust those keys, are safe from them after the
-  deletion; the user's test installation upgrades.
+  release, they delete the three of D-236's keys that are in 1Password, as D-248 deletes a
+  replaced key, and the license server drops the CE key's secret. A key that no longer exists
+  signs nothing, so the releases 0.44.0 and 0.45.0, which still trust those keys, are safe from
+  them after the deletion.
+- **The cutover.** The new keys are used at once, not once no supported release lacks them, as
+  D-212 asks: 0.44.0 and 0.45.0 leave support, and a registration on them fails from then on. An
+  installation that upgrades drops every license an old key signed, holds no license, and so
+  sends no report: it registers again from its License page. The only such installation is the
+  user's test installation.
+- **A recovery key once used.** When a recovery key has replaced the key of its role, the next
+  release carries it in that role, `community` or `enterprise`, with a new recovery key, and lists
+  the leaked key as revoked. The licenses it signed stay valid.
 - **What `online` means.** A key marked online is one that the license server may hold. The mark,
   not the role, decides the rules below, so a recovery key that goes into the server after a leak
   is held to them.
@@ -150,7 +159,8 @@ The governance plane refuses a license that a key marked online signed, if:
 - it has an `exp` more than 458 days after its `iat`; or
 - it is an EE license, and it did not come in the answer to a report from the address that its
   `iss` names. An administrator who installs it as a file on the License page, or through EHOS's
-  API, is refused.
+  API, is refused. The governance plane checks this when it takes the license, and the store
+  keeps where each license came from, so a node that loads the license again checks it too.
 
 458 days is 15 months: the longest EE license that D-212 sells, 12 months of 366 days, and up to
 92 days in which an issuer issues the next license before the current one ends. The bound counts
@@ -187,9 +197,9 @@ founders use it, not a check.
   server checks the rules and signs; the license is in the next answer. Each Issue, and each
   change to the claims of a license, sends an email to the founders; a failed email is flagged in
   the back office, an issuer cannot clear the flag, and the email does not stop the license.
-- **Licenses signed before.** Before the release that carries the five keys, the license server
-  issues again under the new keys every license that D-236's keys signed and that has not ended.
-  The release refuses the old ones.
+- **Licenses signed before.** The license server issues again under the new keys every license
+  that D-236's keys signed and that has not ended, with the time it issues them as `iat`. An
+  installation takes them when it registers again after the upgrade.
 - **Closed networks.** A license with `report` `none` is still prepared on the license server and
   signed offline by a founder with the closed-network key, on a founder's laptop, the key read
   from 1Password (D-248). The CE license with `none` that comes with it is signed by the
@@ -260,7 +270,8 @@ says.
   - nothing longer than 15 months in one license, and nothing that tells the installation to make
     no call.
 
-  So the holder of the key also needs the license server, or a patched build, which needs no key.
+  So the holder of the key also needs the license server or its TLS name, or a patched build,
+  which needs no key.
   How it is seen: the report names the `jti` of the license in force, and the server flags a `jti`
   it never issued. Who can copy the key: the readers of the CE key in D-236, since it is kept the
   same way. Chosen by the user on 20 December 2026 (the plan's decisions 1 and 9); revisit at the
@@ -290,6 +301,9 @@ says.
   current one ends. The back office reminds the issuer. An installation that cannot reach the
   license server in those 92 days does not receive the next period in time, and its features lapse
   until it reaches it.
+- Bad, because the user's test installation, the only one on 0.44.0 or 0.45.0, loses its
+  licenses when it upgrades and registers again. Accepted with the user's decision of 20 December
+  2026 to replace all the keys.
 - Bad, because until D-236's keys are deleted, a release 0.44.0 or 0.45.0 trusts the EE standby,
   which can sign a license with `report` `none` and no bound. The only installation that runs
   them is the user's test installation. Accepted by the user on 20 December 2026.
@@ -312,7 +326,8 @@ Tests to write with the code (plan phases 2 and 3):
 - In eh-os, a test of the answer and of the License page: an EE license from a key marked online is
   taken from the answer to a report when the chart's address is `iss`, refused from an answer when
   it is not, and refused as a file; an EE license from the closed-network key is still taken as a
-  file.
+  file; a node that loads a stored online EE license again keeps it only if it came from an
+  answer.
 - In eh-os, `test/ehos/licensing/key_revocation_test.exs`: the Enterprise recovery key revokes the
   Enterprise key and the closed-network key; the Community recovery key revokes only the
   Community key.
@@ -325,8 +340,8 @@ Tests to write with the code (plan phases 2 and 3):
   in the answer; an answer carries no statement together with a license signed by the key it
   revokes; the server checks at start that the Enterprise key's seed is the key the keys file
   names.
-- On EmpoweredHouse's 1Password, recorded on the plan's phase 6: D-236's four keys are deleted and
-  no item's history keeps them.
+- On EmpoweredHouse's 1Password, recorded on the plan's phase 6: D-236's three keys there are
+  deleted and no item's history keeps them, and the license server no longer holds the CE key.
 
 ## Pros and cons of the options
 
