@@ -18,6 +18,11 @@ defmodule Ehos.ImageEnvironmentTest do
   # The operator's modules that build a pod or a Job of EHOS's image.
   @builders ~w(binding bus_proxy egress_proxy provision_job resource_check_job)
 
+  # The operator's modules whose code names an image but builds no pod of EHOS's: the settings,
+  # which hold EHOS's image for the builders; a rollout, which reads the image of a Deployment it
+  # watches; and a workload, which runs the application's image.
+  @not_builders ~w(environment rollout workload)
+
   # The words in capitals those modules hold that are not variables.
   @not_variables ~w(ALL TCP UDP)
 
@@ -178,11 +183,18 @@ defmodule Ehos.ImageEnvironmentTest do
                Enum.map(~w(~s[ ~S{ ~W<), &"b.ex writes a sigil the scan does not read: #{&1}")
     end
 
-    test "counts a module as a builder of the image however it reads the image" do
-      for code <- ["settings.image", "%{image: image} = settings", "settings[:image]"],
-          do: assert(builder?(code), code)
+    test "finds a module that reads an image however it reads it" do
+      for code <- [
+            "settings.image",
+            "%{image: image} = settings",
+            "settings[:image]",
+            "Map.fetch!(settings, :image)",
+            "def job(%Environment{image: image} = settings), do: image",
+            "get_in(settings, [Access.key(:image)])"
+          ],
+          do: assert(reads_image?(code), code)
 
-      refute builder?(~s("image" => workload.image))
+      refute reads_image?(~s(%{"image" => "ehos", "name" => image_name}))
     end
   end
 
@@ -216,13 +228,14 @@ defmodule Ehos.ImageEnvironmentTest do
              )
   end
 
-  test "each module of the operator that builds a pod of the image is read" do
-    builders =
-      for file <- Path.wildcard(Path.join(@operator, "*.ex")),
-          builder?(File.read!(file)),
-          do: Path.basename(file, ".ex")
+  test "each module of the operator that reads an image is a builder of the image, or says why not" do
+    readers =
+      for file <- Path.wildcard(Path.join(@operator, "**/*.ex")),
+          reads_image?(File.read!(file)),
+          do: file |> Path.relative_to(@operator) |> Path.rootname()
 
-    assert Enum.sort(builders) == Enum.sort(@builders)
+    assert Enum.sort(readers -- @not_builders) == Enum.sort(@builders)
+    assert @not_builders -- readers == []
   end
 
   test "the chart's tests match a rendered name against the pattern the file gives" do
@@ -353,9 +366,18 @@ defmodule Ehos.ImageEnvironmentTest do
 
   defp unread_sigils(path), do: unread_sigils({path, File.read!(path)})
 
-  # A builder reads the image from the operator's settings, in one of these spellings.
-  defp builder?(code),
-    do: code =~ ~r/settings\.image|%\{[^}]*\bimage: \w+[^}]*\} = settings|settings\[:image\]/
+  # A builder reads EHOS's image from the operator's settings, and every way Elixir has to read
+  # it (`settings.image`, `%{image: image}` in a match or a function's head, `settings[:image]`,
+  # `Map.fetch!(settings, :image)`) leaves the atom `:image` in the module's code. So the code is
+  # parsed, not matched as text, and a module whose code holds that atom reads an image.
+  defp reads_image?(code) do
+    {_ast, found?} =
+      code
+      |> Code.string_to_quoted!()
+      |> Macro.prewalk(false, fn node, found? -> {node, found? or node == :image} end)
+
+    found?
+  end
 
   # Each template that runs the image, and the two that hold its variables for the others:
   # `_helpers.tpl` sets only the image's (the database's and the secrets' blocks).
