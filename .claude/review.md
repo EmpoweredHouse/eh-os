@@ -552,3 +552,9 @@ Look for these on purpose; each one has already happened here.
   have told an administrator behind a proxy to correct the password. When code matches a
   `%Postgrex.Error{postgres: …}`, check the SQLSTATE and the routine in PostgreSQL's source, and
   build the test's error from them.
+- A static check of a call's shape passes the forms it does not read. The first Credo rule for an
+  Enterprise feature (#2700) refused `enabled?(name)` but let `import Ehos.Licensing`, `apply/3`,
+  a `Map.put` on a feature, a `.heex` template and a tag with nested braces through, and a test
+  matched `release.ex`'s text, which a comment satisfied. When a check holds a rule by reading
+  code, list the other ways to write the same call (an alias, an import, `apply`, a pipe, a
+  capture, a template), and make each one refused or named in the check's doc as not read.
