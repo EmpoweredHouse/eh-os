@@ -73,17 +73,26 @@ The exception stays bounded by what D-170 built:
 - the chart takes IPv4 ranges with a prefix of `/20` or longer, and refuses link-local and
   loopback;
 - admission admits an `ipBlock` in an environment only for a range the chart listed, on that
-  resource's port;
-- every role has a password, and every connection verifies the server's name and CA;
-- the guide says to give the database a subnet of its own.
+  resource's port, with no selector and no `except`;
+- the operator's check fails a resource whose range covers a node, a pod or a service of the
+  cluster, and a deployment bound to it waits for a check that passes
+  (`Ehos.Operator.ResourceController`). Admission does not hold this, and the chart's rules for
+  the check and provisioning Jobs in `ehos-data` reach the range before the first check runs.
+
+Against what a workload reaches in a range, the roles' passwords stand, against a workload and not
+against the operator; the verification of the server's name and CA protects the workload's own
+connection only.
 
 ### Consequences
 
 - Good, because nothing changes for a running installation, an application or `ehos_app`.
 - Good, because every query keeps reaching its server with no component in between.
 - Bad, because D-136 keeps its exception, and a bound workload keeps reaching whatever else
-  answers in a listed range on that port. A company that puts other servers in the database's
-  subnet widens what a workload can reach.
+  answers in a listed range on that port. On GCP with private services access, which the
+  installation guide describes, every instance with an address in the allocated range is
+  reachable on that port by every bound workload, the databases of other classes included. The
+  guide does not yet tell the installer to give each database, or each class, a range of its
+  own ([#2721](https://github.com/EmpoweredHouse/eh-os/issues/2721)).
 - Bad, because a compromised operator can still open a listed range in any environment, as D-170
   says.
 - Bad, because the work below is not started, so the next revisit begins from this record, not
@@ -108,23 +117,25 @@ of the `ipBlock` it admits (`deploy/charts/ehos/tests/operator_admission_test.ya
 - Bad, because Postgrex has no way to ask a proxy for a tunnel (`:gen_tcp.connect` in
   `connect/5`), so nothing is built until its maintainers accept and release an option.
 - Bad, because the application's proxy cannot carry it as it is. Its rule reaches public
-  addresses only (D-125, `@private` in `lib/ehos/operator/egress_proxy.ex`). Squid admits a
+  addresses only ([D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), `@private` in `lib/ehos/operator/egress_proxy.ex`). Squid admits a
   `CONNECT` by name and port and splices it by the name in the client hello, and its network rule
   works per pod. Once it may reach a listed private range, any other name in the application's
-  `needs.egress` that resolves into that range is reached on that port, which reopens
+  `needs.egress` declared on that port that resolves into that range is reached, which reopens
   [#894](https://github.com/EmpoweredHouse/eh-os/issues/894). Each binding needs a proxy of its own
   whose one host is the resource's, and admission must hold the ranges to that proxy alone. Today
   it matches ranges by address and port only (`operator-admission.yaml`), not by resource.
-- Bad, because a proxy is one replica of 200m of CPU and 128Mi, and becomes a new pod on every
+- Bad, because a proxy is one replica that requests 10m of CPU and 32Mi, with a memory limit of
+  160Mi (`resources/0`), and becomes a new pod on every
   change of its hosts and every release of EHOS's image, with a shutdown of 1 second
   (`egress_proxy.ex`). Each would cut every open connection to the database. A proxy for a
   database needs replicas, a disruption budget, a longer shutdown, a size taken from the pool and
   its tunnels' timeouts set, since a LISTEN connection (`Postgrex.Notifications`, no
   `auto_reconnect` by default) does not come back by itself.
 - Bad, because EHOS's own Jobs that reach the database from an environment, grants and reclaim
-  (`binding.ex`, `grants.ex`), connect with libpq's variables under the environment's rule and lack
+  (`binding.ex`, `grants.ex`), connect with libpq's variables under the application's rule and lack
   the label the proxy admits; they would need the proxy and the option too.
-- Bad, because a workload would need a variable of D-56 that says its database goes through a
+- Bad, because a workload would need a variable of
+  [D-56](0056-what-a-workload-is-given-at-start.md) that says its database goes through a
   proxy with direct TLS, and an application on an older `ehos_app` would break when its resource
   switched. The chart would refuse the switch while the resource has bindings.
 - Bad, because the hourly check (`resource_check.ex`) connects with the request in plain text, so
