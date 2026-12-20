@@ -21,4 +21,11 @@ defmodule Ehos.Licensing.ReleaseBuildTest do
     assert ReleaseBuild.check!(:test, Ehos.Licensing.ReleaseMock) == :ok
     assert ReleaseBuild.check!(:dev, Ehos.Licensing.ReleaseMock) == :ok
   end
+
+  # The check is made in Ehos.Licensing.Release's body, where a production build compiles it; a
+  # test runs in no production build, so it holds the call itself.
+  test "Ehos.Licensing.Release makes the check with the build's environment when it compiles" do
+    assert File.read!("lib/ehos/licensing/release.ex") =~
+             ":ok = ReleaseBuild.check!(Mix.env(), @impl_module)"
+  end
 end
