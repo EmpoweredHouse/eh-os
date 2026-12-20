@@ -81,9 +81,8 @@ Where it falls short of the target:
   from the License page and EHOS's API, and keeps the state that each answer brings, tested against
   the protocol's examples. `ehosctl` also asks for it through EHOS's API, as
   [the licensing guide](../../licensing.md#how-does-my-installation-get-a-new-license) says.
-  The license server answers the request from the build of `ehos_license` that carries
-  [ehos_license#41](https://github.com/EmpoweredHouse/ehos_license/pull/41). That build does not
-  run at `get-license.empowered.house` yet
+  The license server at `get-license.empowered.house` answers the request. No installation has
+  sent one to it yet
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
