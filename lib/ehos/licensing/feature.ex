@@ -57,31 +57,30 @@ defmodule Ehos.Licensing.Feature do
   def name(%__MODULE__{name: name}), do: name
 
   defp entry!(%{"name" => name} = entry) when is_binary(name) do
-    cond do
-      entry |> Map.keys() |> Enum.sort() != @fields ->
-        refuse("#{name} does not hold exactly name, label, record and retired")
-
-      not Regex.match?(@name, name) ->
-        refuse("#{name} is not a name in lower snake case")
-
-      name in @reserved ->
-        refuse("#{name} is a function of Ehos.Licensing.Features")
-
-      not (is_binary(entry["label"]) and entry["label"] != "") ->
-        refuse("#{name} has no label")
-
-      not (is_binary(entry["record"]) and Regex.match?(@record, entry["record"])) ->
-        refuse("#{name} does not name a decision record (D-n)")
-
-      not is_boolean(entry["retired"]) ->
-        refuse("#{name} says neither true nor false for retired")
-
-      true ->
+    case Enum.find(rules(), fn {holds?, _message} -> not holds?.(entry) end) do
+      nil ->
         %{name: name, label: entry["label"], record: entry["record"], retired: entry["retired"]}
+
+      {_holds?, message} ->
+        refuse("#{name} #{message}")
     end
   end
 
   defp entry!(_entry), do: refuse("the list of features is not a JSON list of objects")
+
+  # Each rule of an entry, in the order it is checked, with what the refusal says.
+  defp rules do
+    [
+      {&(&1 |> Map.keys() |> Enum.sort() == @fields),
+       "does not hold exactly name, label, record and retired"},
+      {&Regex.match?(@name, &1["name"]), "is not a name in lower snake case"},
+      {&(&1["name"] not in @reserved), "is a function of Ehos.Licensing.Features"},
+      {&(is_binary(&1["label"]) and &1["label"] != ""), "has no label"},
+      {&(is_binary(&1["record"]) and Regex.match?(@record, &1["record"])),
+       "does not name a decision record (D-n)"},
+      {&is_boolean(&1["retired"]), "says neither true nor false for retired"}
+    ]
+  end
 
   defp unique!(entries) do
     case entries |> Enum.frequencies_by(& &1.name) |> Enum.find(fn {_name, n} -> n > 1 end) do

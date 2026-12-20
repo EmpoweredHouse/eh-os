@@ -11,8 +11,8 @@ defmodule EhosWeb.LicenseLiveTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
-  alias Ehos.ExampleFeature
   alias Ehos.Authority.RoleBinding
+  alias Ehos.ExampleFeature
   alias Ehos.Licensing
   alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock, Store}
   alias Ehos.Repo

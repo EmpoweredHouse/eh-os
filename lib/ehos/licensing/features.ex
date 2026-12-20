@@ -24,6 +24,8 @@ defmodule Ehos.Licensing.Features do
 
     @doc "#{feature.label}, an Enterprise feature (#{feature.record})."
     @spec unquote(String.to_atom(name))() :: Feature.t()
+    # Credo cannot read the @spec above, which names the function as it is generated.
+    # credo:disable-for-next-line Credo.Check.Readability.Specs
     def unquote(String.to_atom(name))(), do: unquote(Macro.escape(feature))
   end
 

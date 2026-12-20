@@ -21,11 +21,13 @@ defmodule Ehos.Licensing.Release do
   """
   @callback features() :: [Ehos.Licensing.Feature.t()]
 
+  alias Ehos.Licensing.ReleaseBuild
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   # D-247: a release trusts only its own keys and features, so a production build that names
   # another implementation, such as the tests' mock and its keys, does not build.
-  :ok = Ehos.Licensing.ReleaseBuild.check!(Mix.env(), @impl_module)
+  :ok = ReleaseBuild.check!(Mix.env(), @impl_module)
 
   @doc "The implementation this build was compiled with."
   @spec current() :: module()

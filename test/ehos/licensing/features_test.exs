@@ -115,15 +115,13 @@ defmodule Ehos.Licensing.FeaturesTest do
   defp changed(previous, current) do
     now = Map.new(current, &{&1.name, &1})
 
-    Enum.flat_map(previous, fn entry ->
-      case Map.fetch(now, entry.name) do
-        :error -> [{:removed, entry.name}]
-        {:ok, later} -> if kept?(entry, later), do: [], else: [{:changed, entry.name}]
-      end
-    end)
+    Enum.flat_map(previous, &change(&1, Map.get(now, &1.name)))
   end
 
-  defp kept?(entry, later), do: later in [entry, %{entry | retired: true}]
+  defp change(entry, nil = _later), do: [{:removed, entry.name}]
+
+  defp change(entry, later),
+    do: if(later in [entry, %{entry | retired: true}], do: [], else: [{:changed, entry.name}])
 
   defp named(names, paths) do
     for path <- paths,

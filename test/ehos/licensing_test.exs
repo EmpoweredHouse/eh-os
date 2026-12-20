@@ -9,8 +9,8 @@ defmodule Ehos.LicensingTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
-  alias Ehos.ExampleFeature
   alias Ehos.Audit.Event
+  alias Ehos.ExampleFeature
   alias Ehos.Licensing
   alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock, Store, StoredLicense}
 
