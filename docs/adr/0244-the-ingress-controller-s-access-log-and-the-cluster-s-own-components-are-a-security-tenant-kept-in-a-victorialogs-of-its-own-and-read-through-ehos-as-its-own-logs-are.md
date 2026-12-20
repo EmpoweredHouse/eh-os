@@ -133,8 +133,8 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   away meanwhile is lost. A third collector would need memory the minimum server does not have.
   Mitigation: D-229 bounds the ingress controller's connections; the collector retries what its
   memory limiter refuses, with no time limit; the security tenant has a queue of its own, for its
-  store and for the destination, so a full one drops none of EHOS's lines. Decided by the user after
-  the merge with D-246.
+  store and for the destination, so a full one drops none of EHOS's lines. Chosen after the merge
+  with D-246, as the recommended option the user let go ahead; the user confirms it by merging.
 - Bad, because a flood of requests also fills the node's file of the ingress controller's
   container log, about 1 KB a line, which the kubelet rotates at a fixed size. If the collector
   falls behind, the flood can rotate the lines of a break-in away before they are read. Mitigation:
