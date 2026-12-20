@@ -38,10 +38,10 @@ their issues.
 | 4 · The warnings before an EE license ends | ☐ | |
 | 5 · `ehos_license` reads the list of features | ☐ | |
 | 6 · The record on the image's digest in the report | ☑ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2672](https://github.com/EmpoweredHouse/eh-os/pull/2672) (D-249, accepted) |
-| 7 · The digest in the report, if phase 6's record says so | ☐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
+| 7 · The digest in the report, if phase 6's record says so | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
 | 8 · The judge, and the architecture | ☐ | |
 
-**Current:** phases 0 and 6 are done; D-249 is accepted, so phase 7 builds the digest and the commit in the report (18 December 2026).
+**Current:** phases 0 and 6 are done; phase 7 has started: eh-os sends the digest and the commit in the report (20 December 2026).
 
 **Next:** phase 1. Phase 7 runs beside it.
 
