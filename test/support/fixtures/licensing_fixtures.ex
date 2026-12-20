@@ -87,7 +87,7 @@ defmodule Ehos.LicensingFixtures do
   end
 
   @doc """
-  `claims` signed as a license with the key among `keys` that D-236 lets sign them, or with the one key
+  `claims` signed as a license with the key among `keys` that D-254 lets sign them, or with the one key
   given, with the header D-212 names; `header` replaces or adds fields, and a field set to `:drop`
   is left out.
   """
@@ -109,7 +109,7 @@ defmodule Ehos.LicensingFixtures do
     token
   end
 
-  # D-236: a key marked `ee` signs every EE license, and a CE license with `report` `none`.
+  # D-254: the closed-network key signs every EE license, and a CE license with `report` `none`.
   defp signed_by_ee?(%{"edition" => "ee"}), do: true
   defp signed_by_ee?(%{"report" => "none"}), do: true
   defp signed_by_ee?(_claims), do: false

@@ -61,9 +61,9 @@ defmodule Ehos.Licensing.License do
     * `:kid_unknown` — no key the release carries has the header's `kid`;
     * `:kid_revoked` — the key that signed it is revoked;
     * `:signature` — the signature does not hold;
-    * `:kid_edition` — the key that signed it may not sign it: a key marked `ce` signs only a CE
-      license that reports, and a key marked `ee` signs an EE license or a CE license with
-      `report` `none` (D-236);
+    * `:kid_edition` — the key that signed it may not sign it: a key whose role is of edition
+      `ce` signs only a CE license that reports, and one of edition `ee` signs an EE license or a
+      CE license with `report` `none` (D-254);
     * `:iss` — not issued by `https://get-license.empowered.house`;
     * `:sub` — issued to another installation;
     * `:claims` — a claim missing, or not of its type (`org`, `jti`, `iat`, `nbf`);
@@ -215,8 +215,8 @@ defmodule Ehos.Licensing.License do
     end
   end
 
-  # D-236: a key marked `ce` signs only a CE license that reports; `report` `none` stops the
-  # call that brings revocations, so only a key marked `ee` signs a license that has it.
+  # D-254: a key of edition `ce` signs only a CE license that reports; `report` `none` stops the
+  # call that brings revocations, so only a key of edition `ee` signs a license that has it.
   defp edition_signed(%__MODULE__{edition: :ce, report: :none}, %{edition: :ee}), do: :ok
   defp edition_signed(%__MODULE__{edition: :ce, report: :none}, _key), do: {:error, :kid_edition}
   defp edition_signed(%__MODULE__{edition: edition}, %{edition: edition}), do: :ok

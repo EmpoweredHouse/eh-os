@@ -671,12 +671,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
              "a #{role} key signed an #{claims["edition"]} license with report #{claims["report"]}"
     end
 
-    if Keyword.get(opts, :online_check, true) and role not in @offline do
-      assert claims["report"] != "none", "the #{role} key, marked online, signed report none"
-
-      assert is_nil(claims["exp"]) or claims["exp"] - claims["iat"] <= @online_lifetime,
-             "the #{role} key, marked online, signed a license past 458 days from its iat"
-    end
+    if Keyword.get(opts, :online_check, true), do: assert_online_rules(role, claims)
 
     assert header["typ"] == @license_typ
     assert header["kid"] == Examples.kid(role)
@@ -699,6 +694,16 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     end
 
     claims
+  end
+
+  # D-254: a key marked online signs no license with report none, and none past 458 days.
+  defp assert_online_rules(role, _claims) when role in @offline, do: :ok
+
+  defp assert_online_rules(role, claims) do
+    assert claims["report"] != "none", "the #{role} key, marked online, signed report none"
+
+    assert is_nil(claims["exp"]) or claims["exp"] - claims["iat"] <= @online_lifetime,
+           "the #{role} key, marked online, signed a license past 458 days from its iat"
   end
 
   # Every compact JWS in an example, by its JSON pointer.
