@@ -16,10 +16,10 @@ each key signs, how a standby comes into use and how a leak is revoked stay as b
 installation's latest image digest and commit with its last report, and the flags they raise.
 
 *To be superseded by
-[D-254](0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-13-months-and-a-closed-network-key-stays-offline.md)
-(proposed, 20 December 2026):* EE licenses that report are signed online, by a new Enterprise key
-held as a secret of the license server, under two rules; the EE key below becomes the closed-network
-key, offline.
+[D-254](0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
+(proposed, 20 December 2026):* five new keys replace the four below, which are revoked and deleted.
+EE licenses that report are signed online, by a new Enterprise key held as a secret of the license
+server, under three rules; a new closed-network key, offline, signs licenses with `report` `none`.
 
 ## In short
 

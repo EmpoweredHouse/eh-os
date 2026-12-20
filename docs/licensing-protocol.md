@@ -575,7 +575,7 @@ the key.
 | `role` | Name | Edition | `online` | What the key signs |
 | --- | --- | --- | --- | --- |
 | `community` | Community key | `ce` | `true` | CE licenses whose `report` is from 1 to 30 |
-| `enterprise` | Enterprise key | `ee` | `true` | EE licenses whose `report` is from 1 to 30, for 13 months at most |
+| `enterprise` | Enterprise key | `ee` | `true` | EE licenses whose `report` is from 1 to 30, for 15 months at most |
 | `closed_network` | Closed-network key | `ee` | `false` | EE licenses, and CE licenses whose `report` is `none` |
 | `community_recovery` | Community recovery key | `ce` | `true` | The statement that revokes the Community key, and then the licenses of the Community key |
 | `enterprise_recovery` | Enterprise recovery key | `ee` | `true` | The statement that revokes the Enterprise key or the closed-network key, and then the licenses of the Enterprise key |
@@ -584,10 +584,8 @@ The license server holds the Community key and the Enterprise key. The founders 
 closed-network key and the two recovery keys outside the license server. A recovery key goes into
 the license server only after the key that it replaces leaks.
 
-The present EE key becomes the closed-network key, with its `kid`. The present CE key and CE
-standby become the Community key and the Community recovery key, with their `kid`s. The Enterprise key and the
-Enterprise recovery key are new keys. The present EE standby does not become a recovery key: the
-release that brings the five roles lists its `kid` in `revoked_kids`, and not in `keys`.
+The five keys are new. The release that brings them lists the `kid`s of the four present keys in
+`revoked_kids`, and not in `keys`, so it trusts none of them.
 
 Each key in the file of keys has the fields `kty` (`OKP`), `crv` (`Ed25519`), `x`, `kid`, `role`
 and `online` (`true` or `false`), and no `edition`. The governance plane does not start, and so
@@ -598,16 +596,19 @@ trusts no key of the file, if one of these is true:
 - A key has no `online` mark, or a mark that is not `true` or `false`.
 - The file does not have exactly one recovery key of each edition that is not revoked.
 
-### The two rules for a key marked online
+### The three rules for a key marked online
 
 The installation refuses a license that a key marked `online` signed, if one of these is true:
 
 - `report` is `none`.
-- The license has an `exp` more than 34300800 seconds after its `iat`.
+- The license has an `exp` more than 39571200 seconds after its `iat`.
+- The license is an EE license, and it did not come in the answer to a report from the address
+  that its `iss` names. So the License page and EHOS's API refuse it as a file.
 
-34300800 seconds is 397 days: 12 months of 366 days, and up to 31 days to issue the next license.
-A CE license has no `exp`, so only the first rule applies to it. The license server
-refuses to issue a license that these rules refuse.
+39571200 seconds is 458 days: 12 months of 366 days, and up to 92 days to issue the next license.
+A CE license has no `exp`, so the second rule does not apply to it. The license server refuses to
+issue a license that these rules refuse. An EE license from the closed-network key is still
+installed as a file.
 
 ### The statement that a key is revoked
 
@@ -618,13 +619,10 @@ the closed-network key. No statement revokes a recovery key.
 The Enterprise recovery key is marked `online`, so it cannot sign a license whose `report` is
 `none`. It can revoke the closed-network key, but it cannot replace it. Only a release replaces
 the closed-network key. So the answer that revokes the closed-network key carries no licenses of
-that key signed again. An earlier release needs a second statement, signed by the present EE
-standby. Each release refuses the statement that it cannot read, and keeps the rest of the
-answer.
+that key signed again.
 
-While the secret of the license server changes to a recovery key, the license server sends the
-statement in an answer only when no license in that answer is signed by the key that the
-statement revokes.
+The license server can change its secret to a recovery key. While it does, it sends the
+statement only in an answer with no license of the key that the statement revokes.
 
 ### The state of an Enterprise request
 
@@ -657,7 +655,7 @@ The states of an Enterprise request in the examples then carry `terms_agreed`.
 
 - [The decision on licenses, registration and the report](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
 - [The decision on the signing keys: one for each edition](adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
-- [The proposed decision on five signing keys and Enterprise licenses signed online](adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-13-months-and-a-closed-network-key-stays-offline.md)
+- [The proposed decision on five signing keys and Enterprise licenses signed online](adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
 - [The decision on registration with no account, and on the Enterprise request](adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)
 - [The licensing plan](plans/licensing.md), decision 5: why the two sides share examples
 - [The decisions on the wire format](https://github.com/EmpoweredHouse/eh-os/issues/2588#issuecomment-7753666257)

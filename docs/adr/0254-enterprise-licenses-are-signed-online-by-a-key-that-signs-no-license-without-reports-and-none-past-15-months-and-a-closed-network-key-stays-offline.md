@@ -5,7 +5,7 @@ decision-makers: []
 consulted: [D-212, D-236, D-248, D-249, D-251, "the red team of the plan Enterprise licenses signed online"]
 ---
 
-# D-254 · Enterprise licenses are signed online by a key that signs no license without reports and none past 13 months, and a closed-network key stays offline
+# D-254 · Enterprise licenses are signed online by a key that signs no license without reports and none past 15 months, and a closed-network key stays offline
 
 ## In short
 
@@ -13,7 +13,7 @@ Today a founder signs every paid license by hand, with a key from a password vau
 that has paid waits for this step. Under this decision, the license server holds a
 second key, for paid licenses, and signs them when an issuer clicks a button. The license
 reaches the installation with its next report. A copy of this key could turn on paid features, so
-two rules limit it. A license that it signs must report, and it holds for 13 months at most. A
+two rules limit it. A license that it signs must report, and it holds for 15 months at most. A
 license for a company that allows no reports is still signed by hand, with a key that stays
 offline. The keys that cancel a stolen key stay off the server until needed.
 
@@ -25,9 +25,10 @@ and the part of
 [D-248](0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)
 that keeps the EE key in its own vault and signs every EE license with it. Amends
 [D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md):
-the keys a release carries, which key may sign which license, the check, how a key is replaced
-after a leak, when an EE license bought ahead is issued, and the mitigation of its consequence on
-a leaked key, "the key that signs EE licenses is kept offline by the founders". Amends
+the keys a release carries, which key may sign which license, the check, how a license reaches an
+installation, how a key is replaced after a leak, when an EE license bought ahead is issued, and
+the mitigation of its consequence on a leaked key, "the key that signs EE licenses is kept offline
+by the founders". Amends
 [D-251](0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md):
 its promises of a decision in 2 days and of a license in 1 day become internal targets, and the
 state of an Enterprise request gains `terms_agreed`.
@@ -54,43 +55,61 @@ after a leak needs a founder's laptop on the day of the incident. Decisions 9 an
 come from these findings. It also found that released EHOS needs the deadlines of an Enterprise
 request, which the user decided on 18 December 2026 no longer to promise.
 
+The review of this record found three more things, which the user settled the same day:
+
+- Every released EHOS checks only the edition of a key, not its role, and puts no bound on `exp`
+  ([`license.ex`](../../lib/ehos/licensing/license.ex), `edition_signed/2` and `exp/2`). The
+  releases 0.44.0 and 0.45.0 carry D-236's four keys, so they accept from the EE standby an EE
+  license with `report` `none` for any period, and no statement revokes a standby key. The plan's
+  decision 10 would have put that key into the license server after a leak. The only installation
+  that runs those releases is the user's own test installation, with one user.
+- A bound on `exp` does not stop a batch: a copy of the key can sign, on one day, licenses whose
+  `iat`s follow each other in the future, and an installation takes each once its `iat` has
+  passed. Given to an installation that blocks its call, the batch gives Enterprise features for
+  as long as it covers.
+- The license server's address is a setting of the chart, while `iss` is fixed in the code, so an
+  administrator can point the call at a server of their own, with a valid certificate for their
+  own domain.
+
 ## Decision drivers
 
 - An ordinary EE license needs no founder's step: an issuer issues it, and the installation
   receives it in the next answer to a report.
-- A copy of a key that the license server holds gives as little more than a patched build gives
-  as the design allows, and the license server sees it when an installation that reports uses it.
+- A copy of a key that the license server holds gives as little more than a patched build as the
+  design allows, and the license server sees it when an installation uses it.
 - A key that the license server holds never signs a license that tells the installation to make
-  no call, since only the call brings a revocation. An installation that blocks the call is not
-  reached either way.
+  no call, since only the call brings a revocation.
 - After a leak of the online key, EE issuing does not stop and no founder signs each license again.
 - The protocol does not change when the online key later moves into a key management service.
 - A release of EHOS that is supported keeps reading the answers to its reports.
 
 ## Considered options
 
-1. A new online EE key with its own `kid`, held as a secret of the license server's production
-   environment, with two rules: a key marked online signs no license with `report` `none`, and no
-   license whose `exp` is more than 13 months after its `iat`; the existing EE key stays offline
-   as the closed-network key; EE licenses are signed at each answer, and the Enterprise recovery
-   key is marked online
-2. The existing EE key moves online, as the server's secret, with no other change
-3. A new online EE key with no rule on what it signs
-4. A new online EE key in a cloud provider's key management service, with Ed25519
-5. A new online EE key in OpenBao's transit engine in EHOS
-6. D-236 as it is: every EE license signed offline by a founder
-7. A new online EE key with the two rules, EE licenses kept as the tokens signed at Issue, and the
+1. Five new keys, the two online ones held as secrets of the license server, with three rules for
+   a key marked online: it signs no license with `report` `none`, none whose `exp` is more than 15
+   months after its `iat`, and its EE license is taken only from the answer of the license server
+   that `iss` names; the closed-network key offline; EE licenses signed at each answer; the
+   recovery keys marked online
+2. The same, keeping D-236's keys under the new roles, the EE standby as the Enterprise recovery
+   key (the plan's decision 10 as written)
+3. The existing EE key moves online, as the server's secret, with no other change
+4. A new online EE key with no rule on what it signs
+5. A new online EE key with the bound alone, its licenses also taken as a file
+6. A new online EE key in a cloud provider's key management service, with Ed25519
+7. A new online EE key in OpenBao's transit engine in EHOS
+8. D-236 as it is: every EE license signed offline by a founder
+9. A new online EE key with the rules, EE licenses kept as the tokens signed at Issue, and the
    Enterprise recovery key offline
-8. The new roles only in texts for people, the keys file keeping `edition` and `signing` or
-   `standby`
+10. The new roles only in texts for people, the keys file keeping `edition` and `signing` or
+    `standby`
 
 ## Decision outcome
 
-Chosen option: **"A new online EE key with its own `kid`, held as a secret of the license server,
-with two rules, and the existing EE key offline as the closed-network key"**, because it removes
-the founder's step from every ordinary EE license with what EHOS already gives an application,
-and the two rules limit what a copy of the key gives to licenses that report and end within 13
-months.
+Chosen option: **"Five new keys, the two online ones held as secrets of the license server, with
+three rules for a key marked online"**, because it removes the founder's step from every ordinary
+EE license with what EHOS already gives an application, and the rules limit what a copy of the
+key gives to licenses that report, end within 15 months and reach an installation only from
+EmpoweredHouse's license server.
 
 ### The five keys
 
@@ -100,9 +119,9 @@ copy of it, and in texts for people. A role fixes the edition whose licenses the
 
 | Role in the keys file | Name for people | Edition | `online` | Where it is kept | What it signs |
 | --- | --- | --- | --- | --- | --- |
-| `community` | Community key | `ce` | `true` | A secret of the license server's production environment (D-236 as it was) | CE licenses that report |
-| `enterprise` | Enterprise key | `ee` | `true` | A secret of the license server's production environment, new | EE licenses that report, for 13 months at most |
-| `closed_network` | Closed-network key | `ee` | `false` | 1Password, the vault of the former EE key (D-248) | EE licenses with `report` `none`, and the CE license with `none` that comes with each |
+| `community` | Community key | `ce` | `true` | A secret of the license server's production environment | CE licenses that report |
+| `enterprise` | Enterprise key | `ee` | `true` | A secret of the license server's production environment | EE licenses that report, for 15 months at most |
+| `closed_network` | Closed-network key | `ee` | `false` | 1Password, a vault of its own (D-248's vault of the EE key) | EE licenses with `report` `none`, and the CE license with `none` that comes with each |
 | `community_recovery` | Community recovery key | `ce` | `true` | 1Password, the vault of the recovery keys (D-248) | Nothing until the Community key leaks; then CE licenses, and the statement that revokes the Community key |
 | `enterprise_recovery` | Enterprise recovery key | `ee` | `true` | 1Password, the vault of the recovery keys (D-248) | Nothing until the Enterprise key leaks; then EE licenses that report, and the statement that revokes the Enterprise key or the closed-network key |
 
@@ -112,66 +131,65 @@ copy of it, and in texts for people. A role fixes the edition whose licenses the
   boolean, or if the file lacks exactly one recovery key of each edition that is not revoked.
   `keys.json` ships inside each release and the license server keeps its own copy, so no earlier
   release reads a file in the new form, and none needs to.
-- **The existing keys.** The EE key of D-236 becomes the closed-network key, with the same `kid`:
-  every EE license it signed stays valid. The CE key becomes the Community key and the CE standby
-  the Community recovery key, with their `kid`s: an earlier release already limits both to CE
-  licenses that report. The Enterprise key and the Enterprise recovery key are new: a founder makes
-  them and gives only their public keys, which the next release carries.
-- **The EE standby is not reused.** Every earlier release trusts the EE standby of D-236 with no
-  limit: it checks only the edition of a key, not its role, and puts no bound on `exp`, so it
-  accepts from that key an EE license with `report` `none` for any period. No statement revokes a
-  standby key, and an earlier release never reads a new keys file. So the EE standby never enters
-  the license server. It stays offline in its vault (D-248), as the key that revokes the
-  closed-network key for earlier releases, and the release that brings the five roles lists its
-  `kid` in `revoked_kids` only, with no entry in `keys`. An earlier release trusts neither new
-  key, so a leak of either of them reaches only the releases that carry the two rules.
+- **All five keys are new.** A founder makes the five keys and gives only their public keys,
+  which the next release carries. The release lists the four `kid`s of D-236's keys in
+  `revoked_kids`, with no entry in `keys`, so it trusts none of them. Once the founders have that
+  release, they delete D-236's four keys from 1Password, as D-248 deletes a replaced key, and the
+  license server drops the CE key's secret. A key that no longer exists signs nothing, so the
+  releases 0.44.0 and 0.45.0, which still trust those keys, are safe from them after the
+  deletion; the user's test installation upgrades.
 - **What `online` means.** A key marked online is one that the license server may hold. The mark,
-  not the role, decides the two rules below, so a recovery key that goes into the server after a
-  leak is held to them from the day the release carries it.
+  not the role, decides the rules below, so a recovery key that goes into the server after a leak
+  is held to them.
 
-### The two rules
+### The three rules
 
 The governance plane refuses a license that a key marked online signed, if:
 
-- its `report` is `none`, for an EE license and for a CE license; or
-- it has an `exp` more than 397 days after its `iat`.
+- its `report` is `none`, for an EE license and for a CE license;
+- it has an `exp` more than 458 days after its `iat`; or
+- it is an EE license, and it did not come in the answer to a report from the address that its
+  `iss` names. An administrator who installs it as a file on the License page, or through EHOS's
+  API, is refused.
 
-397 days is 13 months: the longest EE license that D-212 sells, 12 months of 366 days, and up to
-31 days in which an issuer issues the next license before the current one ends. The bound counts
-from `iat`, not from `nbf`. A bound from `nbf` would let a copy of the key sign, on one day, a
-chain of licenses whose periods follow each other, each within the bound. The governance plane
-already refuses an `iat` that is more than 60 seconds ahead of its clock. A CE license has no
-`exp`, so only the first rule applies to it: a CE license turns nothing on.
+458 days is 15 months: the longest EE license that D-212 sells, 12 months of 366 days, and up to
+92 days in which an issuer issues the next license before the current one ends. The bound counts
+from `iat`, not from `nbf`, so a copy of the key cannot sign, in one license, a period that starts
+far ahead. The governance plane already refuses an `iat` that is more than 60 seconds ahead of its
+clock. A CE license has no `exp`, so the second rule does not apply to it, and the third applies
+only to EE licenses: a CE license turns nothing on.
 
-The bound stops a single license that is given away: it ends. It does not stop a batch. A copy of
-the key can sign, on one day, licenses whose `iat`s are 397 days apart in the future; the
-governance plane takes each once its `iat` has passed, since it checks `iat` against its clock at
-that moment. An installation that blocks its call and receives such a batch keeps Enterprise
-features for as long as the batch covers, which can be decades, with no further help from the
-holder of the key.
+The third rule closes what the bound leaves open. A copy of the key can still sign, on one day, a
+batch of licenses whose `iat`s follow each other in the future. Such a batch reaches an
+installation only through the answer of EmpoweredHouse's license server: the address of the chart
+is a setting, but an installation whose setting is not `iss` takes no EE license from an online
+key at all. To take one from another server, an administrator must change the code or make the
+governance plane trust a certificate for EmpoweredHouse's address, which is the deliberate
+circumvention D-212 already accepts and the Elastic License 2.0 forbids.
 
 The license server refuses to issue what the governance plane would refuse. Its back office
 reminds the issuer to issue the next license before the current one ends. So an EE license bought
-ahead (D-212) is issued at most 31 days before the current one ends, and a change made while the
+ahead (D-212) is issued at most 92 days before the current one ends, and a change made while the
 installation holds a license bought ahead is issued again for that later period only within the
-same 31 days; until then, the back office keeps the later period as a period to issue.
+same 92 days; until then, the back office keeps the later period as a period to issue.
 
 The rules apply to the key, not to the license: the closed-network key, marked offline, may sign
-any license that D-212 allows, such as an EE license with `report` `none` for ten years. That it
-signs only closed-network licenses is how the founders use it, not a check.
+any license that D-212 allows, such as an EE license with `report` `none` for ten years, and such
+a license is still installed as a file. That it signs only closed-network licenses is how the
+founders use it, not a check.
 
 ### Signing
 
 - **At each answer.** The license server keeps an EE license that reports as its claims, as it
-  keeps a CE license, and signs it with the Enterprise key at each answer to a report. A license signed
-  again keeps its claims, `jti` and `iat` included, so the license in force stays the same.
+  keeps a CE license, and signs it with the Enterprise key at each answer to a report. A license
+  signed again keeps its claims, `jti` and `iat` included, so the license in force stays the same.
 - **Issue.** An issuer accepts the request, marks the terms agreed, and clicks **Issue**. The
-  server checks the two rules and signs; the license is in the next answer. Each Issue, and each
+  server checks the rules and signs; the license is in the next answer. Each Issue, and each
   change to the claims of a license, sends an email to the founders; a failed email is flagged in
   the back office, an issuer cannot clear the flag, and the email does not stop the license.
-- **Licenses signed before.** An EE license that reports and was signed offline by the key that
-  becomes the closed-network key keeps its stored token until it ends. Its next period is issued
-  under the Enterprise key.
+- **Licenses signed before.** Before the release that carries the five keys, the license server
+  issues again under the new keys every license that D-236's keys signed and that has not ended.
+  The release refuses the old ones.
 - **Closed networks.** A license with `report` `none` is still prepared on the license server and
   signed offline by a founder with the closed-network key, on a founder's laptop, the key read
   from 1Password (D-248). The CE license with `none` that comes with it is signed by the
@@ -189,16 +207,12 @@ signs only closed-network licenses is how the founders use it, not a check.
   comes second. While the secret changes, the server sends the statement in an answer only when no
   license in that answer is signed by the Enterprise key, so a server instance that still runs the
   old secret does not send the revocation with licenses the installation would then drop. The same
-  holds for the Community key. Until a
-  release brings a new Enterprise key and a new Enterprise recovery key, the server runs on the
-  Enterprise recovery key, and a second leak is revoked only by that release.
-- **The closed-network key.** The Enterprise recovery key can revoke it in the releases that carry
-  the five roles, and the EE standby in earlier ones, but neither replaces it, since a key marked
-  online signs no license with `report` `none`. Only a release replaces the closed-network key,
-  and only a release revokes it for the installations that make no call. A revocation of it also
-  drops, at the installations that report, the EE licenses signed before this record that still
-  have a token it signed; the server issues their remaining period again under the Enterprise key,
-  in licenses of 397 days at most.
+  holds for the Community key. Until a release brings a new Enterprise key and a new Enterprise
+  recovery key, the server runs on the Enterprise recovery key, and a second leak is revoked only
+  by that release.
+- **The closed-network key.** The Enterprise recovery key can revoke it, but cannot replace it,
+  since a key marked online signs no license with `report` `none`. Only a release replaces the
+  closed-network key, and only a release revokes it for the installations that make no call.
 - **A revoked key leaves out only its own licenses.** When the Enterprise key is revoked, the
   answers carry the CE licenses as before, and an EE license whose key is revoked and not yet
   replaced is left out, not the whole answer.
@@ -206,11 +220,8 @@ signs only closed-network licenses is how the founders use it, not a check.
   license is signed again, and the statement revokes the Community key.
 - **Who revokes what.** A statement that revokes a key is signed by the recovery key of the
   edition of that key: the Community recovery key revokes the Community key, and the Enterprise
-  recovery key revokes the Enterprise key or the closed-network key. A revocation of the
-  closed-network key takes two statements, one by the Enterprise recovery key for the releases
-  that carry the five roles and one by the EE standby for earlier ones; a founder signs both, and
-  each release refuses the statement it cannot read and keeps the rest of the answer. No statement
-  revokes a recovery key: only a release does.
+  recovery key revokes the Enterprise key or the closed-network key. No statement revokes a
+  recovery key: only a release does.
 
 ### The Enterprise request
 
@@ -238,59 +249,50 @@ says.
   license again: the server signs every license with the recovery key at the next answer.
 - Good, because the closed-network customers are not touched by a leak of the Enterprise key: their
   licenses are signed by a key that never leaves 1Password and a founder's laptop.
+- Good, because no key that a released EHOS trusts with no limit is left: D-236's keys are
+  deleted, and every new key that may be online is held to the rules.
 - Good, because the protocol names roles, not places, so the Enterprise key can move into a key
   management service with no change to the protocol.
 - Bad, because a copy of the Enterprise key turns on Enterprise features. What it gives beyond a
   patched build of EHOS:
-  - an EE license that an unchanged release accepts, so the report carries the digest of a real
-    release, and the license server raises no flag for a build that no release has (D-249);
-  - licenses for any installation's identifier, which a person can give away, where a patch must
-    be built and run by each pirate;
-  - nothing longer than 13 months in one license: each license it signs ends 397 days after its
-    `iat` at most, so a single license given away stops; a batch with later `iat`s, signed on
-    one day, does not stop for an installation that blocks its call (see "The two rules");
-  - nothing that stops the call: each license reports, so an installation that lets the call
-    through learns of the revocation, and names in its report a license the server never issued.
+  - licenses for any installation's identifier, signed so that an unchanged release accepts them,
+    but only when EmpoweredHouse's license server sends them;
+  - nothing longer than 15 months in one license, and nothing that tells the installation to make
+    no call.
 
+  So the holder of the key also needs the license server, or a patched build, which needs no key.
   How it is seen: the report names the `jti` of the license in force, and the server flags a `jti`
-  it never issued. An installation that blocks its call is not seen, and keeps the license until
-  its `exp`, or, with a batch, for as long as the batch covers. Who can copy the key: the readers of the CE key in
-  D-236, since it is kept the same
-  way. Chosen by the user on 20 December 2026 (the plan's decisions 1 and 9); revisit at the first EE sale outside
-  EmpoweredHouse.
-- Bad, because a takeover of an issuer's account issues a real license. Mitigation: the email to
-  the founders on each Issue and each change to a license.
+  it never issued. Who can copy the key: the readers of the CE key in D-236, since it is kept the
+  same way. Chosen by the user on 20 December 2026 (the plan's decisions 1 and 9); revisit at the
+  first EE sale outside EmpoweredHouse.
 - Bad, because whoever controls the license server, through its code, its secret or its database,
   can put an EE license into the answer of every installation that reports, and the flags and the
   founders' email run on that same server, so they can hide it. Before this record, the server
   could only send tokens that a founder signed. No mitigation outside the server exists yet; a key
   management service keeps the key out of the server's memory, not out of its use. Revisit with
   the key management service.
-- Bad, because the Enterprise recovery key, marked online, can sign EE licenses that report as soon
-  as a release carries it, and its vault holds the Community recovery key too (D-248). Whoever
-  reads that vault can sign EE licenses under the two rules, sign CE licenses, and revoke the
-  Enterprise key, the closed-network key and the Community key at the installations that report
-  and run a release that carries them. That vault also holds the EE standby, so its reader can
-  also sign, for every earlier release, an EE license with `report` `none` and no bound; and a
-  founder opens that vault after a leak, to put the recovery key into the server. A vault of its
-  own for the Enterprise recovery key would remove this; left to the user's acceptance.
-- Bad, because the EE standby of D-236 stays a key that every earlier release trusts with no
-  limit, until no installation runs such a release. It is kept offline and never enters the
-  license server; its leak is D-248's consequence, unchanged.
+- Bad, because a takeover of an issuer's account issues a real license. Mitigation: the email to
+  the founders on each Issue and each change to a license.
+- Bad, because an EE license from the Enterprise key cannot be installed by hand. An installation
+  that cannot reach the license server gets none, and is offered a closed-network license, which a
+  founder signs offline.
+- Bad, because the vault of the recovery keys holds both of them, so whoever reads it can sign EE
+  and CE licenses under the rules and revoke the Enterprise key, the closed-network key and the
+  Community key at the installations that report. Such licenses still reach an installation only
+  through the license server. Accepted by the user on 20 December 2026, who keeps one vault.
 - Bad, because after a leak of the Enterprise key, no offline key of that edition is left for
   licenses that report until a release: a second leak is revoked only by a release and an upgrade.
 - Bad, because a leaked closed-network key is replaced only by a release, and the installations
   that make no call learn of it only when they upgrade. This is D-212's consequence, unchanged, for
   fewer licenses.
 - Bad, because an agreement for several years with reports is now issued again each year, as a
-  license of 13 months at most, and a license bought ahead is issued at most 31 days before the
+  license of 15 months at most, and a license bought ahead is issued at most 92 days before the
   current one ends. The back office reminds the issuer. An installation that cannot reach the
-  license server in those 31 days does not receive the next period in time, and its features lapse
-  until it reaches it; under D-212 a license bought ahead was often held months before.
-- Bad, because a batch of licenses with later `iat`s gives Enterprise features, for as long as the
-  batch covers, to an installation that blocks its call. Closing it needs a rule this record does not make, such as
-  an installation that takes a license from a key marked online only in the answer to a report,
-  never as a file. Left to the user's acceptance of this record.
+  license server in those 92 days does not receive the next period in time, and its features lapse
+  until it reaches it.
+- Bad, because until D-236's keys are deleted, a release 0.44.0 or 0.45.0 trusts the EE standby,
+  which can sign a license with `report` `none` and no bound. The only installation that runs
+  them is the user's test installation. Accepted by the user on 20 December 2026.
 - Bad, because the server sends deadlines that no new release shows, until a later record removes
   them, and an installation on an earlier release keeps showing them as dates on its License page
   until it upgrades.
@@ -302,10 +304,15 @@ says.
 Tests to write with the code (plan phases 2 and 3):
 
 - In eh-os, `test/ehos/licensing/keys_test.exs`: the five roles parse; `online` is required; the
-  old role names are refused; exactly one recovery key of each edition that is not revoked.
+  old role names are refused; exactly one recovery key of each edition that is not revoked; the
+  release's keys file lists D-236's four `kid`s in `revoked_kids` and none of them in `keys`.
 - In eh-os, `test/ehos/licensing/license_test.exs`: a key marked online cannot sign an EE or a CE
-  license with `report` `none`, nor a license whose `exp` is more than 397 days after its `iat`;
+  license with `report` `none`, nor a license whose `exp` is more than 458 days after its `iat`;
   the closed-network key still signs `report` `none`.
+- In eh-os, a test of the answer and of the License page: an EE license from a key marked online is
+  taken from the answer to a report when the chart's address is `iss`, refused from an answer when
+  it is not, and refused as a file; an EE license from the closed-network key is still taken as a
+  file.
 - In eh-os, `test/ehos/licensing/key_revocation_test.exs`: the Enterprise recovery key revokes the
   Enterprise key and the closed-network key; the Community recovery key revokes only the
   Community key.
@@ -314,22 +321,29 @@ Tests to write with the code (plan phases 2 and 3):
 - In eh-os, `test/ehos/licensing/protocol_examples_test.exs`: the examples carry the new roles,
   the test keys of the five roles, and `terms_agreed`.
 - In `ehos_license`: the command that issues an EE license refuses without agreed terms, with
-  `report` `none`, and past 397 days from `iat`; a revoked Enterprise key leaves the CE licenses
+  `report` `none`, and past 458 days from `iat`; a revoked Enterprise key leaves the CE licenses
   in the answer; an answer carries no statement together with a license signed by the key it
   revokes; the server checks at start that the Enterprise key's seed is the key the keys file
   names.
-- In eh-os, `test/ehos/licensing/keys_test.exs` again: the release's keys file lists the EE
-  standby's `kid` in `revoked_kids` and not in `keys`, and its Enterprise recovery key has another
-  `kid`.
+- On EmpoweredHouse's 1Password, recorded on the plan's phase 6: D-236's four keys are deleted and
+  no item's history keeps them.
 
 ## Pros and cons of the options
 
-### A new online key with two rules, the old key offline for closed networks (chosen)
+### Five new keys with three rules (chosen)
 
 - Good, because ordinary EE licenses need no founder, and a copy of the online key gives only
-  licenses that report and end.
+  licenses that report, end, and come from the license server.
 - Good, because the closed-network customers keep a key that never enters the server.
-- Bad, because the server now holds a key that turns on paid features.
+- Good, because no key that an earlier release trusts with no limit can enter the server.
+- Bad, because the server now holds a key that turns on paid features, and an EE license that it
+  signs cannot be installed by hand.
+
+### D-236's keys under the new roles (the plan's decision 10 as written)
+
+- Good, because only one new key, the Enterprise key, is made.
+- Bad, because the EE standby, which every earlier release trusts with no limit and no statement
+  revokes, would enter the license server after a leak.
 
 ### The existing EE key moves online
 
@@ -341,6 +355,12 @@ Tests to write with the code (plan phases 2 and 3):
 
 - Good, because nothing changes in the check.
 - Bad, because a copy of the key could sign licenses that never report and never end.
+
+### The bound alone, licenses also taken as a file
+
+- Good, because an administrator can install any license by hand, as today.
+- Bad, because a batch of licenses signed on one day gives Enterprise features, for as long as it
+  covers, to an installation that blocks its call.
 
 ### A cloud key management service with Ed25519
 
@@ -377,11 +397,13 @@ Decided by the user on 20 December 2026 in the plan
 [Enterprise licenses signed online](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-20-enterprise-licenses-signed-online.md)
 of `ehos_license`, decisions 1, 2, 3, 7, 9 and 10. Its red team, two rounds on 20 December 2026,
 is reported in the plan's "Red team" table; findings R1, R3, R4, R5, R6 and R10 shaped this
-record. The review of this record before its pull request found that the EE standby of D-236,
-which every earlier release trusts with no limit, cannot be the online Enterprise recovery key,
-and that the bound does not stop a batch of licenses with later `iat`s; the record departs from
-the plan's decision 10 on the first, and leaves the second to the user. The plan's phase 2 builds this record in eh-os, phases 3 and 4 in `ehos_license`, and
-phase 5 in `ehosctl`.
+record. The two reviews of this record before its pull request found the EE standby that earlier
+releases trust, the batch of licenses, the address of the chart, the licenses bought ahead and a
+compromised license server. The user then decided, the same day: five new keys and D-236's keys
+deleted, in place of the plan's decision 10 on which keys; EE licenses from an online key taken
+only from the license server's answer; one vault for both recovery keys; and a bound of 15 months
+in place of the plan's 13. The plan's phase 2 builds this record in eh-os, phases 3 and 4 in
+`ehos_license`, and phase 5 in `ehosctl`; phase 6 makes five keys, not one.
 
 The [licensing protocol](../licensing-protocol.md) holds the wire format of the keys, the rules and
 `terms_agreed`.

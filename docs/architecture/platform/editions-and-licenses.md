@@ -48,10 +48,11 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   The founders keep that key and both standby keys in 1Password, the Enterprise key in one vault
   and the standbys in another, and sign on a founder's laptop
   ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)).
-  Planned, under [D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-13-months-and-a-closed-network-key-stays-offline.md) (proposed): the license
-  server signs Enterprise licenses that report too, with an online Enterprise key, and a release
-  refuses a license from a key marked online that allows no report or ends more than 13 months
-  after it was signed; the founders' key stays offline for closed networks only.
+  Planned, under [D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md) (proposed): five new keys
+  replace these. The license server signs Enterprise licenses that report too, with an online
+  Enterprise key. A release refuses a license from a key marked online that allows no report or
+  ends more than 15 months after it was signed, and takes such an Enterprise license only from the
+  license server's answer, never as a file. A closed-network key stays offline.
 - **A feature that is off.** One list of Enterprise features, which the release and the license
   server share, names each one. A feature asks the license only through `Ehos.Licensing`, and the
   governance plane answers from each node's memory. A feature that is off stays on its page with
@@ -125,10 +126,9 @@ Where it falls short of the target:
   key, a much wider set than the people who run the license server: among them whoever's code
   reaches a promoted build, whoever sets the application's secrets, the cluster's controllers and
   administrators, whoever holds a backup, and whoever breaks into the license server.
-  Under [D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-13-months-and-a-closed-network-key-stays-offline.md) (proposed), a leak of the online
-  Enterprise key would turn on Enterprise features for those readers, in licenses that report and
-  end within 13 months each; an installation that blocks its report keeps such a license until it
-  ends, and keeps Enterprise for as long as a batch of licenses that start one after another
-  covers. Whoever controls the license server could also put such a license into every answer.
+  Under [D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md) (proposed), a leak of the online
+  Enterprise key would let its readers sign Enterprise licenses that report and end within 15
+  months each, which an installation takes only from the license server's answer. Whoever controls
+  the license server could put such a license into every answer.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.
