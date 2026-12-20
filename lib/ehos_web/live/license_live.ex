@@ -5,8 +5,9 @@ defmodule EhosWeb.LicenseLive do
   holds, with a form that installs a license from a file; the license server: "Register", which
   shows the code to enter there, while no license is in force, and that the installation is
   registered once one is; Enterprise (D-251), set apart as the next step under a Community license:
-  the state of the installation's request as a timeline, with no deadlines (D-254), and, while no request is open, "Ask for Enterprise", which opens the license server's page in a
-  new tab with a token the installation signs. Last, closed under "Advanced", what
+  the state of the installation's request as a timeline, with no deadlines (D-254), and, while
+  no request is open, "Ask for Enterprise", which opens the license server's page in a new tab
+  with a token the installation signs. Last, closed under "Advanced", what
   a person seldom needs: "Check now", which sends the report, "Register again", whether the full
   report or its minimum is sent, which only `ehosctl license report` changes, and the last report
   exactly as it was sent, with how it ended.
