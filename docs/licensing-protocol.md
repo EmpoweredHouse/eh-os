@@ -633,9 +633,10 @@ The state gains one field:
 | `terms_agreed` | `true` after the company and EmpoweredHouse agree the terms, else `false` |
 
 `decide_by` and `license_by` become targets of EmpoweredHouse, not promises to the company. The
-installation, `ehosctl` and the page of the license server do not show them. An earlier release of
-EHOS does not show a request whose `decide_by`, or whose `license_by` in `licensed`, is missing or
-empty. So the license server sends both, with real times, while a supported release needs them.
+installation, `ehosctl` and the page of the license server do not show them, from the release that
+builds this change on. An earlier release shows them as promises on its License page until it
+upgrades. An earlier release of EHOS also does not show a request whose `decide_by`, or whose
+`license_by` in `licensed`, is missing or empty. So the license server sends both, with real times, while a supported release needs them.
 The installation accepts a state without them.
 
 If a state has no `terms_agreed`, the installation reads `terms_agreed` as `true` when the state

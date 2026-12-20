@@ -49,8 +49,8 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   allow no report. A recovery key goes into the license server only after the key it replaces
   leaks.
 - **What a release refuses from a key the license server may hold.** A release refuses such a
-  license if it allows no report. It refuses it if its `exp` is more than 15 months after its
-  `iat`. It takes such an Enterprise license only from the answer of the license server that its
+  license if it allows no report. It refuses it if its `exp` is further after its `iat` than the
+  bound D-254 sets. It takes such an Enterprise license only from the answer of the license server that its
   `iss` names, never as a file. The rules bind the release, not the key: a copy of the key can
   sign anything, and the signer chooses the `iat`.
 - **A feature that is off.** One list of Enterprise features, which the release and the license
@@ -122,8 +122,8 @@ Where it falls short of the target:
   it bought, and a license that allows no report cannot be taken back before it ends from an
   installation that does not upgrade, so a refund does not end it.
 - **A leaked signing key**, in the target ([D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)):
-  - A copy of the Enterprise key signs Enterprise licenses that report and end 15 months after
-    their `iat`. A batch with later `iat`s covers longer. An installation takes them only from the
+  - A copy of the Enterprise key signs Enterprise licenses that report and end within that bound
+    of their `iat`. A batch with later `iat`s covers longer. An installation takes them only from the
     license server's answer.
   - Whoever controls the license server or its TLS name can put such a license into every answer.
     The flags that would show it run on the same server.
