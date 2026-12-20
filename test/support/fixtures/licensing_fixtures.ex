@@ -13,9 +13,18 @@ defmodule Ehos.LicensingFixtures do
   alias Ehos.Licensing.Keys
 
   @day 86_400
+  @roles %{ce: :community, ee: :closed_network, enterprise: :enterprise}
 
-  @typedoc "A new Ed25519 key for each edition, as the license server signs with one per edition."
-  @type signing_keys :: %{ce: JOSE.JWK.t(), ee: JOSE.JWK.t()}
+  @typedoc """
+  A new Ed25519 key for each edition: `ce` trusted as the Community key and `ee` as the
+  closed-network key, which is marked offline (D-254); with `enterprise`, a key trusted as the
+  Enterprise key, marked online.
+  """
+  @type signing_keys :: %{
+          required(:ce) => JOSE.JWK.t(),
+          required(:ee) => JOSE.JWK.t(),
+          optional(:enterprise) => JOSE.JWK.t()
+        }
 
   @doc "A new Ed25519 key for each edition that signs its licenses."
   @spec signing_key() :: signing_keys()
@@ -35,9 +44,14 @@ defmodule Ehos.LicensingFixtures do
     kid
   end
 
-  @doc "A release's keys that trust each of `keys` for its edition, and revoke nothing."
+  @doc "A release's keys that trust each of `keys` under its role, and revoke nothing."
   @spec trusted([signing_keys()]) :: Keys.t()
-  def trusted(keys), do: keys |> Enum.flat_map(&Map.to_list/1) |> Keys.new()
+  def trusted(keys) do
+    keys
+    |> Enum.flat_map(&Map.to_list/1)
+    |> Enum.map(fn {name, jwk} -> {Map.fetch!(@roles, name), jwk} end)
+    |> Keys.new()
+  end
 
   @doc """
   The claims of a license for the installation `sub` at `now`: CE by default, with no `exp` and
@@ -73,7 +87,7 @@ defmodule Ehos.LicensingFixtures do
   end
 
   @doc """
-  `claims` signed as a license with the key among `keys` that D-236 lets sign them, or with the one key
+  `claims` signed as a license with the key among `keys` that D-254 lets sign them, or with the one key
   given, with the header D-212 names; `header` replaces or adds fields, and a field set to `:drop`
   is left out.
   """
@@ -95,7 +109,7 @@ defmodule Ehos.LicensingFixtures do
     token
   end
 
-  # D-236: a key marked `ee` signs every EE license, and a CE license with `report` `none`.
+  # D-254: the closed-network key signs every EE license, and a CE license with `report` `none`.
   defp signed_by_ee?(%{"edition" => "ee"}), do: true
   defp signed_by_ee?(%{"report" => "none"}), do: true
   defp signed_by_ee?(_claims), do: false

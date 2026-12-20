@@ -5,32 +5,32 @@
       "crv": "Ed25519",
       "x": "tKbW6VtqZRswNGOyVB-aJy-KT2V5EpL6fGr5TwwgqA8",
       "kid": "OirH9frg3uXHmpZl6grrZhZiUPz95IVjhJ5kXKX7SFA",
-      "edition": "ce",
-      "role": "signing"
+      "role": "community",
+      "online": true
     },
     {
       "kty": "OKP",
       "crv": "Ed25519",
       "x": "GFjOmhqPrmVkVo9ZTK7m0HxS_RMx14yBB0s9Bu31vJ4",
       "kid": "o0U7hMLr9VfLxkY-pdzRT8FUYbILA1CvdvE1ydxzxww",
-      "edition": "ce",
-      "role": "standby"
+      "role": "community_recovery",
+      "online": true
     },
     {
       "kty": "OKP",
       "crv": "Ed25519",
       "x": "FfsXhijXQ4shIoDN-oF_uumwWQIRl-L5P5OCdiIQfO4",
       "kid": "pVjiaKDrAUbg1R57UL6VFRDiLdzjME_f5Tquo3roaTs",
-      "edition": "ee",
-      "role": "signing"
+      "role": "closed_network",
+      "online": false
     },
     {
       "kty": "OKP",
       "crv": "Ed25519",
       "x": "SagqqkitDBoMDJA0D6Xt2hl30ArSmM0lVGeVL6rdyXI",
       "kid": "2ddusoVp5NdltebmBz2uXU-bOXafctd-6pmAYCNXvPs",
-      "edition": "ee",
-      "role": "standby"
+      "role": "enterprise_recovery",
+      "online": true
     }
   ],
   "revoked_kids": [],

@@ -118,7 +118,7 @@ defmodule Ehos.Licensing.CallerTest do
     {:ok, _summary} =
       Repo.transact(fn ->
         :ok = Store.lock()
-        {:ok, Answer.licenses([token], nil, now)}
+        {:ok, Answer.licenses([token], nil, now, true)}
       end)
   end
 

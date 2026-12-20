@@ -13,6 +13,7 @@ defmodule Ehos.Licensing.StoredEnterpriseRequest do
     field :request_id, :string
     field :state, Ecto.Enum, values: [:waiting, :accepted, :licensed, :closed]
     field :asked_at, :integer
+    field :terms_agreed, :boolean
     field :decide_by, :integer
     field :license_by, :integer
     field :license, :string

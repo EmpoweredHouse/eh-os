@@ -2,7 +2,8 @@ defmodule Ehos.Licensing.StoredLicense do
   @moduledoc """
   A license the installation holds (D-212): the token as it was signed, which a node checks again
   each time it loads it, and the claims the queue orders by, so a row can be dropped without
-  checking it again.
+  checking it again; and whether it came in the answer to a report from the license server its
+  `iss` names, which D-254's rules for a key marked online read each time it is checked.
   """
 
   use Ecto.Schema
@@ -19,6 +20,7 @@ defmodule Ehos.Licensing.StoredLicense do
     field :iat, :integer
     field :nbf, :integer
     field :exp, :integer
+    field :from_report, :boolean, default: false
     belongs_to :installed_by, Principal
     field :inserted_at, :utc_datetime_usec, read_after_writes: true
   end

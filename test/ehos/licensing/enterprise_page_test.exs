@@ -88,7 +88,7 @@ defmodule Ehos.Licensing.EnterprisePageTest do
     {:ok, _summary} =
       Repo.transact(fn ->
         :ok = Store.lock()
-        {:ok, Answer.licenses(tokens, nil, now)}
+        {:ok, Answer.licenses(tokens, nil, now, true)}
       end)
   end
 

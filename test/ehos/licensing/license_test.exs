@@ -1,10 +1,10 @@
 defmodule Ehos.Licensing.LicenseTest do
-  # D-212 (#2589): the check of a license with no network call, rule by rule.
+  # D-212 (#2589), D-254: the check of a license with no network call, rule by rule.
   use ExUnit.Case, async: true
 
   import Ehos.LicensingFixtures
 
-  alias Ehos.Licensing.License
+  alias Ehos.Licensing.{Keys, License}
 
   @moduletag evidence: "D-212"
 
@@ -45,27 +45,94 @@ defmodule Ehos.Licensing.LicenseTest do
              License.verify(token, %{c.context | now: @now + 100 * 365 * @day})
   end
 
-  test "an EE license with report none and an exp ten years after iat is accepted", c do
+  test "the closed-network key signs an EE license with report none for ten years, as a file",
+       c do
     claims = Map.put(ee_claims(@sub, @now, exp: @now + 3653 * @day), "report", "none")
 
     assert {:ok, %License{report: :none}} = License.verify(sign(c.key, claims), c.context)
   end
 
-  test "a CE license with report none holds when the EE key signed it", c do
+  test "a CE license with report none holds when the closed-network key signed it", c do
     assert {:ok, %License{edition: :ce, report: :none}} =
              License.verify(sign(c.key.ee, claims(@sub, @now, %{"report" => "none"})), c.context)
   end
 
-  test "the EE standby key signs an EE license and a CE license with report none", c do
-    standby = new_key()
-    trusted = %{jwk: JOSE.JWK.to_public(standby), edition: :ee, role: :standby}
-    context = %{c.context | keys: Map.put(c.context.keys, JOSE.JWK.thumbprint(standby), trusted)}
+  describe "a key marked online (D-254)" do
+    setup c do
+      online = %{enterprise: new_key(), recovery: new_key()}
 
-    assert {:ok, %License{edition: :ce, report: :none}} =
-             License.verify(sign(standby, claims(@sub, @now, %{"report" => "none"})), context)
+      keys =
+        Keys.new([
+          {:community, c.key.ce},
+          {:closed_network, c.key.ee},
+          {:enterprise, online.enterprise},
+          {:enterprise_recovery, online.recovery}
+        ])
 
-    assert {:ok, %License{edition: :ee}} =
-             License.verify(sign(standby, ee_claims(@sub, @now)), context)
+      %{online: online, online_context: %{c.context | keys: keys.keys, from_report: true}}
+    end
+
+    test "signs an EE license that reports for up to 458 days from iat, from a report's answer",
+         c do
+      longest = ee_claims(@sub, @now, iat: @now - @day, exp: @now - @day + 458 * @day)
+
+      for key <- [c.online.enterprise, c.online.recovery] do
+        assert {:ok, %License{edition: :ee, exp: exp}} =
+                 License.verify(sign(key, longest), c.online_context)
+
+        assert exp == @now - @day + License.online_lifetime()
+      end
+    end
+
+    test "signs no license with report none, an EE one or a CE one", c do
+      ee = Map.put(ee_claims(@sub, @now), "report", "none")
+      ce = claims(@sub, @now, %{"report" => "none"})
+
+      for key <- [c.online.enterprise, c.online.recovery], claims <- [ee, ce] do
+        assert License.verify(sign(key, claims), c.online_context) ==
+                 {:error, :online_report_none}
+      end
+    end
+
+    test "signs no license whose exp is more than 458 days after its iat", c do
+      too_long = ee_claims(@sub, @now, exp: @now + 458 * @day + 1)
+      # A period that starts far ahead counts from iat too, not from nbf.
+      ahead = ee_claims(@sub, @now, nbf: @now + 400 * @day, exp: @now + 500 * @day)
+
+      for claims <- [too_long, ahead] do
+        assert License.verify(sign(c.online.enterprise, claims), c.online_context) ==
+                 {:error, :online_lifetime}
+      end
+    end
+
+    test "has its EE license refused when it came from no report's answer, as a file does", c do
+      token = sign(c.online.enterprise, ee_claims(@sub, @now))
+      context = %{c.online_context | from_report: false}
+
+      assert License.verify(token, context) == {:error, :online_not_from_report}
+    end
+
+    # A refusal that holds for good comes first, so a node drops the row and the console says
+    # what a report cannot fix.
+    test "has an ended or revoked license refused as such, before its own rules", c do
+      ended = ee_claims(@sub, @now - 30 * @day, exp: @now - @day)
+      revoked = ee_claims(@sub, @now)
+      context = %{c.online_context | from_report: false}
+
+      assert License.verify(sign(c.online.enterprise, ended), context) == {:error, :expired}
+
+      assert License.verify(sign(c.online.enterprise, revoked), %{
+               context
+               | revoked_jtis: MapSet.new([revoked["jti"]])
+             }) == {:error, :jti_revoked}
+    end
+
+    test "has its CE license taken from a file too", c do
+      context = %{c.online_context | from_report: false}
+
+      assert {:ok, %License{edition: :ce}} =
+               License.verify(sign(c.key, claims(@sub, @now)), context)
+    end
   end
 
   describe "is no license" do
@@ -119,7 +186,7 @@ defmodule Ehos.Licensing.LicenseTest do
 
     test "with a kid it does not sign for", c do
       other = new_key()
-      trusted = %{jwk: JOSE.JWK.to_public(other), edition: :ce, role: :signing}
+      trusted = %{jwk: JOSE.JWK.to_public(other), role: :community, edition: :ce, online: true}
       context = %{c.context | keys: Map.put(c.context.keys, JOSE.JWK.thumbprint(other), trusted)}
 
       token = sign(c.key, claims(@sub, @now), %{"kid" => JOSE.JWK.thumbprint(other)})
@@ -127,7 +194,7 @@ defmodule Ehos.Licensing.LicenseTest do
       assert License.verify(token, context) == {:error, :signature}
     end
 
-    test "signed with the key of the other edition", c do
+    test "signed with a key of the other edition", c do
       assert License.verify(sign(c.key.ce, ee_claims(@sub, @now)), c.context) ==
                {:error, :kid_edition}
 
@@ -214,7 +281,8 @@ defmodule Ehos.Licensing.LicenseTest do
       revoked_jtis: MapSet.new(),
       sub: @sub,
       now: @now,
-      margin: 0
+      margin: 0,
+      from_report: false
     }
   end
 end

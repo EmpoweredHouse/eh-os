@@ -105,15 +105,18 @@ defmodule Ehos.Licensing do
   @typedoc """
   The state of the installation's last Enterprise request, as the license server last said it
   (D-251): its identifier; `waiting` for a decision, `accepted`, `licensed` or `closed`; when it
-  arrived; when a decision is promised by; when the EE license is promised by, `nil` until the
-  terms are agreed; the EE license's `jti` once licensed; and the issuer's reason once closed,
-  each control or format character shown as its code point. The times are UTC.
+  arrived; whether the company and EmpoweredHouse agreed the terms; EmpoweredHouse's internal
+  targets for a decision and for the EE license, as the server sent them for earlier releases and
+  shown nowhere (D-254), `nil` when it sent none; the EE license's `jti` once licensed; and the
+  issuer's reason once closed, each control or format character shown as its code point. The
+  times are UTC.
   """
   @type enterprise_reading :: %{
           id: String.t(),
           state: :waiting | :accepted | :licensed | :closed,
           asked_at: DateTime.t(),
-          decide_by: DateTime.t(),
+          terms_agreed: boolean(),
+          decide_by: DateTime.t() | nil,
           license_by: DateTime.t() | nil,
           license: String.t() | nil,
           reason: String.t() | nil
@@ -240,7 +243,7 @@ defmodule Ehos.Licensing do
              :ok <- kept(license, held) do
           # The license installed keeps its jti, even where its row held a token now refused.
           dropped = (jtis(stored) -- jtis(held)) ++ (refused -- [license.jti])
-          :ok = Store.put(license, dropped, scope.person.id)
+          :ok = Store.put(license, dropped, scope.person.id, false)
 
           {:ok, license_reading(license, Queue.in_force(held, now)),
            details: %{"jti" => license.jti, "edition" => Atom.to_string(license.edition)}}
@@ -290,6 +293,7 @@ defmodule Ehos.Licensing do
       id: stored.request_id,
       state: stored.state,
       asked_at: stored.asked_at,
+      terms_agreed: stored.terms_agreed,
       decide_by: stored.decide_by,
       license_by: stored.license_by,
       license: stored.license,
@@ -302,7 +306,8 @@ defmodule Ehos.Licensing do
       id: state.id,
       state: state.state,
       asked_at: DateTime.from_unix!(state.asked_at),
-      decide_by: DateTime.from_unix!(state.decide_by),
+      terms_agreed: state.terms_agreed,
+      decide_by: state.decide_by && DateTime.from_unix!(state.decide_by),
       license_by: state.license_by && DateTime.from_unix!(state.license_by),
       license: state.license,
       reason: state.reason && EnterpriseRequest.shown(state.reason)

@@ -5,9 +5,9 @@ defmodule EhosWeb.LicenseLive do
   holds, with a form that installs a license from a file; the license server: "Register", which
   shows the code to enter there, while no license is in force, and that the installation is
   registered once one is; Enterprise (D-251), set apart as the next step under a Community license:
-  the state of the installation's request as a timeline, with the times EmpoweredHouse promises,
-  and, while no request is open, "Ask for Enterprise", which opens the license server's page in a
-  new tab with a token the installation signs. Last, closed under "Advanced", what
+  the state of the installation's request as a timeline, with no deadlines (D-254), and, while
+  no request is open, "Ask for Enterprise", which opens the license server's page in a new tab
+  with a token the installation signs. Last, closed under "Advanced", what
   a person seldom needs: "Check now", which sends the report, "Register again", whether the full
   report or its minimum is sent, which only `ehosctl license report` changes, and the last report
   exactly as it was sent, with how it ended.
@@ -226,7 +226,6 @@ defmodule EhosWeb.LicenseLive do
                   Ask EmpoweredHouse for an Enterprise license. The button opens a page of the
                   license server in a new tab. On that page, check the name of the company, and
                   give the country, the address and the tax number for the invoice.
-                  EmpoweredHouse promises a decision within 2 days.
                 </p>
                 <p :if={enterprise_held?(@reading.in_force)} id="enterprise-next-period">
                   This installation holds an Enterprise license in force, so the request asks for
@@ -529,7 +528,7 @@ defmodule EhosWeb.LicenseLive do
 
   defp later_steps(request) do
     decided = request.state != :waiting
-    agreed = request.license_by != nil
+    agreed = request.terms_agreed
     licensed = request.state == :licensed
 
     [
@@ -543,7 +542,7 @@ defmodule EhosWeb.LicenseLive do
             else:
               "EmpoweredHouse checks the legal name and the country, and accepts or closes the request."
           ),
-        time: "by #{time(request.decide_by)} UTC"
+        time: ""
       },
       %{
         id: "agreed",
@@ -563,10 +562,10 @@ defmodule EhosWeb.LicenseLive do
         text:
           if(licensed,
             do:
-              "EmpoweredHouse signed the Enterprise license #{request.license}. A report brings it.",
-            else: "A founder of EmpoweredHouse signs the Enterprise license. A report brings it."
+              "EmpoweredHouse issued the Enterprise license #{request.license}. A report brings it.",
+            else: "EmpoweredHouse issues the Enterprise license. A report brings it."
           ),
-        time: if(agreed, do: "by #{time(request.license_by)} UTC", else: "")
+        time: ""
       }
     ]
   end
@@ -706,6 +705,21 @@ defmodule EhosWeb.LicenseLive do
 
   def refusal(:jti_revoked),
     do: "EmpoweredHouse revoked this license. Ask EmpoweredHouse for a new license."
+
+  def refusal(:online_report_none),
+    do:
+      "The key that signed the license may not sign a license with no reports. Ask " <>
+        "EmpoweredHouse for a closed-network license."
+
+  def refusal(:online_lifetime),
+    do:
+      "The license holds for more than 15 months, which its key may not sign. Ask " <>
+        "EmpoweredHouse for a license of 15 months or less."
+
+  def refusal(:online_not_from_report),
+    do:
+      "EHOS takes this Enterprise license only from the license server, with the answer to a " <>
+        "report. Select Check now to send a report."
 
   def refusal(:off),
     do:

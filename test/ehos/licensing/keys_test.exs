@@ -1,8 +1,8 @@
 defmodule Ehos.Licensing.KeysTest do
-  # D-212, D-236 (#2589): the keys and revocations the release carries in priv/licensing/keys.json.
-  # Each kid is its key's thumbprint, each edition has a signing key and one standby key, and
-  # against main's copy no kid disappears and no revoked jti disappears before a day after its
-  # license's exp.
+  # D-212, D-254: the keys and revocations the release carries in priv/licensing/keys.json.
+  # Each kid is its key's thumbprint, each key has one of the five roles and an online mark, each
+  # edition has exactly one recovery key, and against main's copy no kid disappears and no revoked
+  # jti disappears before a day after its license's exp.
   use ExUnit.Case, async: true
 
   import Ehos.LicensingFixtures
@@ -19,10 +19,17 @@ defmodule Ehos.Licensing.KeysTest do
     assert Enum.all?(keys.keys, fn {kid, %{jwk: jwk}} -> JOSE.JWK.thumbprint(jwk) == kid end)
   end
 
-  test "the release's file holds a signing key and one standby key of each edition" do
+  test "the release's file holds a key that signs each edition's licenses" do
     {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
 
-    assert incomplete(keys) == []
+    signs =
+      for {kid, key} <- keys.keys,
+          not MapSet.member?(keys.revoked_kids, kid),
+          not Keys.recovery?(key.role),
+          uniq: true,
+          do: key.edition
+
+    assert Enum.sort(signs) == [:ce, :ee]
   end
 
   # D-236: the license server's staging and ephemeral environments sign with throwaway Community
@@ -39,28 +46,32 @@ defmodule Ehos.Licensing.KeysTest do
     assert @throwaway_kids |> Enum.filter(&Map.has_key?(keys.keys, &1)) == []
   end
 
-  test "the count names an edition without a signing key or without exactly one standby key" do
-    {_modules, %{} = jwk} = new_key() |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
-    key = fn edition, role -> %{jwk: JOSE.JWK.from_map(jwk), edition: edition, role: role} end
+  test "the five roles parse, each with its edition and its online mark" do
+    roles = ~w(community enterprise closed_network community_recovery enterprise_recovery)
+    entries = Enum.map(roles, &entry(new_key(), &1, &1 != "closed_network"))
 
-    complete = %{
-      trusted([])
-      | keys: %{
-          "ce" => key.(:ce, :signing),
-          "ce-standby" => key.(:ce, :standby),
-          "ee" => key.(:ee, :signing),
-          "ee-standby" => key.(:ee, :standby),
-          "ee-old" => key.(:ee, :standby)
-        },
-        revoked_kids: MapSet.new(["ee-old"])
-    }
+    assert {:ok, %Keys{keys: keys}} = Keys.parse(file(entries, [], []))
 
-    assert incomplete(complete) == []
+    assert keys |> Map.values() |> Enum.map(&{&1.role, &1.edition, &1.online}) |> Enum.sort() ==
+             Enum.sort([
+               {:community, :ce, true},
+               {:enterprise, :ee, true},
+               {:closed_network, :ee, false},
+               {:community_recovery, :ce, true},
+               {:enterprise_recovery, :ee, true}
+             ])
+  end
 
-    assert incomplete(%{complete | keys: Map.drop(complete.keys, ["ce", "ee-standby"])}) ==
-             [{:ce, :signing}, {:ee, :standby}]
+  test "a file without exactly one recovery key of each edition in force is refused" do
+    ce = entry(new_key(), "community_recovery", true)
+    ee = entry(new_key(), "enterprise_recovery", true)
+    old = entry(new_key(), "enterprise_recovery", true)
+    refused = {:error, "the file does not hold exactly one recovery key of each edition"}
 
-    assert incomplete(%{complete | revoked_kids: MapSet.new()}) == [{:ee, :standby}]
+    assert {:ok, %Keys{}} = Keys.parse(file([ce, ee, old], [old["kid"]], []))
+    assert Keys.parse(file([ce, ee, old], [], [])) == refused
+    assert Keys.parse(file([ce], [], [])) == refused
+    assert Keys.parse(file([ce, ee], [ee["kid"]], [])) == refused
   end
 
   test "against main's file, no kid disappears and no revoked jti before a day after its exp" do
@@ -97,58 +108,55 @@ defmodule Ehos.Licensing.KeysTest do
 
   test "a key that is not its thumbprint, a private key, or a list of another shape is refused" do
     key = new_key()
-    {_modules, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
     {_modules, private} = JOSE.JWK.to_map(key)
     kid = JOSE.JWK.thumbprint(key)
+    entry = entry(key, "closed_network", false)
 
-    file = fn keys, kids, jtis ->
-      Jason.encode!(%{"keys" => keys, "revoked_kids" => kids, "revoked_jtis" => jtis})
-    end
+    recovery = [
+      entry(new_key(), "community_recovery", true),
+      entry(new_key(), "enterprise_recovery", true)
+    ]
 
-    entry = Map.merge(public, %{"kid" => kid, "edition" => "ee", "role" => "standby"})
+    parse = fn keys, kids, jtis -> Keys.parse(file(keys ++ recovery, kids, jtis)) end
 
-    assert {:ok, %Keys{keys: %{^kid => %{edition: :ee, role: :standby}}}} =
-             Keys.parse(file.([entry], [], []))
+    assert {:ok, %Keys{keys: %{^kid => %{role: :closed_network, edition: :ee, online: false}}}} =
+             parse.([entry], [], [])
 
-    assert {:ok, %Keys{keys: %{^kid => %{edition: :ce, role: :signing}}}} =
-             Keys.parse(file.([%{entry | "role" => "signing", "edition" => "ce"}], [], []))
-
-    assert Keys.parse(file.([%{entry | "kid" => "another"}], [], [])) ==
+    assert parse.([%{entry | "kid" => "another"}], [], []) ==
              {:error, "the kid another is not its key's thumbprint"}
 
     refused =
       {:error,
-       "a key is not an Ed25519 public key with its kid, its edition, ce or ee, and its role, signing or standby"}
+       "a key is not an Ed25519 public key with its kid, its role (community, enterprise, " <>
+         "closed_network, community_recovery or enterprise_recovery) and its online mark"}
 
-    assert Keys.parse(file.([Map.merge(private, Map.delete(entry, "x"))], [], [])) == refused
-    assert Keys.parse(file.([Map.delete(entry, "role")], [], [])) == refused
-    assert Keys.parse(file.([%{entry | "role" => "primary"}], [], [])) == refused
-    assert Keys.parse(file.([Map.delete(entry, "edition")], [], [])) == refused
-    assert Keys.parse(file.([%{entry | "edition" => "both"}], [], [])) == refused
+    assert parse.([Map.merge(private, Map.delete(entry, "x"))], [], []) == refused
+    assert parse.([Map.delete(entry, "role")], [], []) == refused
+    assert parse.([Map.delete(entry, "online")], [], []) == refused
+    assert parse.([%{entry | "online" => "false"}], [], []) == refused
 
-    assert Keys.parse(file.([entry, entry], [], [])) == {:error, "the key #{kid} is listed twice"}
+    # D-236's roles, with the edition they named, are not read.
+    for role <- ~w(signing standby) do
+      assert parse.([Map.put(%{entry | "role" => role}, "edition", "ee")], [], []) == refused
+    end
 
-    assert Keys.parse(file.([], [1], [])) ==
-             {:error, "revoked_kids holds something other than a kid"}
+    assert parse.([entry, entry], [], []) == {:error, "the key #{kid} is listed twice"}
 
-    assert Keys.parse(file.([], [], [%{"jti" => "a"}])) ==
+    assert parse.([], [1], []) == {:error, "revoked_kids holds something other than a kid"}
+
+    assert parse.([], [], [%{"jti" => "a"}]) ==
              {:error, "revoked_jtis holds something other than a jti with its exp"}
 
     assert Keys.parse("[]") == {:error, "not an object of keys, revoked_kids and revoked_jtis"}
   end
 
-  # D-236: besides revoked keys, each edition has a signing key and exactly one standby key.
-  defp incomplete(keys) do
-    roles =
-      for {kid, key} <- keys.keys,
-          not MapSet.member?(keys.revoked_kids, kid),
-          do: {key.edition, key.role}
-
-    for edition <- [:ce, :ee],
-        {role, holds?} <- [signing: &(&1 >= 1), standby: &(&1 == 1)],
-        not holds?.(Enum.count(roles, &(&1 == {edition, role}))),
-        do: {edition, role}
+  defp entry(key, role, online) do
+    {_modules, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+    Map.merge(public, %{"kid" => JOSE.JWK.thumbprint(key), "role" => role, "online" => online})
   end
+
+  defp file(keys, kids, jtis),
+    do: Jason.encode!(%{"keys" => keys, "revoked_kids" => kids, "revoked_jtis" => jtis})
 
   # What `current` lost of `previous` that D-212 keeps: every kid, trusted or revoked, and every
   # revoked jti until a day after its exp.
@@ -182,8 +190,7 @@ defmodule Ehos.Licensing.KeysTest do
     cond do
       git(["cat-file", "-e", "#{base}:#{@file_path}"]) == 0 ->
         {content, 0} = System.cmd("git", ["show", "#{base}:#{@file_path}"])
-        {:ok, keys} = Keys.parse(content)
-        keys
+        listed(content)
 
       git(["rev-parse", "--verify", "--quiet", "#{base}^{commit}"]) == 0 ->
         nil
@@ -191,6 +198,18 @@ defmodule Ehos.Licensing.KeysTest do
       true ->
         flunk("neither origin/main nor HEAD^1 is in this checkout: run git fetch origin main")
     end
+  end
+
+  # What the comparison reads of a file, whichever form it has: main's copy may be in the form an
+  # earlier release reads, such as D-236's roles, which Keys.parse/1 refuses.
+  defp listed(content) do
+    %{"keys" => keys, "revoked_kids" => kids, "revoked_jtis" => jtis} = Jason.decode!(content)
+
+    %{
+      keys: Map.new(keys, &{Map.fetch!(&1, "kid"), &1}),
+      revoked_kids: MapSet.new(kids),
+      revoked_jtis: Map.new(jtis, &{Map.fetch!(&1, "jti"), Map.fetch!(&1, "exp")})
+    }
   end
 
   defp git(args) do

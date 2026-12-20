@@ -252,7 +252,8 @@ defmodule EhosWeb.LicenseLiveTest do
     refusals =
       ~w(forbidden malformed typ alg key_in_header claims kid_unknown superseded kid_edition
          kid_revoked signature iss sub edition features report exp iat expired jti_revoked off
-         unregistered no_report upgrade invalid_report)a ++
+         unregistered no_report upgrade invalid_report online_report_none online_lifetime
+         online_not_from_report)a ++
         for error <-
               [:timeout, :too_large, :unreachable, :malformed, {:status, 500}] ++
                 for(
@@ -340,28 +341,30 @@ defmodule EhosWeb.LicenseLiveTest do
                "This installation asked for Enterprise."
              )
 
-      assert has_element?(view, "#enterprise-step-decided", "by #{day(c.now + 2 * @day)}")
+      # D-254: the deadlines are EmpoweredHouse's internal targets, which the page does not show.
+      refute has_element?(view, "#enterprise-timeline", day(c.now + 2 * @day))
+      refute has_element?(view, "#enterprise-step-agreed", "agreed the terms.")
       refute has_element?(view, "#enterprise-ask")
       assert has_element?(view, "#enterprise-open")
       refute has_element?(view, "#enterprise-next-step")
     end
 
-    test "shows each state of the request with its promises", c do
+    test "shows each state of the request with whether the terms are agreed, and no deadline",
+         c do
       license_by = c.now + 3 * @day
+      accepted = %{request_state(c.now, :accepted) | license_by: license_by}
 
-      :ok =
-        Store.enterprise_state_changed(
-          %{
-            request_state(c.now, :accepted)
-            | license_by: license_by
-          },
-          c.now
-        )
+      :ok = Store.enterprise_state_changed(accepted, c.now)
 
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       assert has_element?(view, "#enterprise-state", "Accepted")
-      assert has_element?(view, "#enterprise-step-agreed", "agreed the terms")
-      assert has_element?(view, "#enterprise-step-licensed", "by #{day(license_by)}")
+      assert has_element?(view, "#enterprise-step-agreed", "agree the terms, such as")
+
+      :ok = Store.enterprise_state_changed(%{accepted | terms_agreed: true}, c.now)
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      assert has_element?(view, "#enterprise-step-agreed", "agreed the terms.")
+      refute has_element?(view, "#enterprise-timeline", day(license_by))
 
       :ok =
         Store.enterprise_state_changed(
@@ -482,6 +485,7 @@ defmodule EhosWeb.LicenseLiveTest do
       id: "request-1",
       state: state,
       asked_at: now,
+      terms_agreed: state == :licensed,
       decide_by: now + 2 * @day,
       license_by: nil,
       license: nil,

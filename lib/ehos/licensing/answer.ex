@@ -30,17 +30,18 @@ defmodule Ehos.Licensing.Answer do
         }
 
   @doc """
-  Keeps the answer to a report sent at `sent`, `answer` (`t:Ehos.Licensing.Client.answer/0`), at
-  `now`.
+  Keeps the answer to a report sent at `sent` to the license server at `server`, `answer`
+  (`t:Ehos.Licensing.Client.answer/0`), at `now`. Its licenses count as from a report's answer
+  (D-254) only when `server` is the address every license's `iss` names.
   """
-  @spec keep(Ehos.Licensing.Client.answer(), integer(), integer()) :: summary()
-  def keep(answer, sent, now) do
+  @spec keep(Ehos.Licensing.Client.answer(), String.t(), integer(), integer()) :: summary()
+  def keep(answer, server, sent, now) do
     {:ok, summary} =
       Repo.transact(fn ->
         :ok = Store.lock()
         {kids, refused_statements} = revoked_kids(answer.revoked_keys)
         jtis = revoked_jtis(answer.revoked_licenses)
-        summary = licenses(answer.licenses, nil, now)
+        summary = licenses(answer.licenses, nil, now, server == License.issuer())
         :ok = enterprise_state(answer.enterprise_request, sent)
 
         {:ok,
@@ -58,24 +59,32 @@ defmodule Ehos.Licensing.Answer do
   @doc """
   Keeps the licenses `tokens` at `now`, each checked as one installed from a file is, as the
   principal `kept_by` keeps them (`nil` for the license server's answer), and drops the stored
-  ones they make unneeded. Run in a transaction, after `Ehos.Licensing.Store.lock/0`.
+  ones they make unneeded. `from_report` is `true` when they came in the answer to a report from
+  the address their `iss` names (D-254). Run in a transaction, after
+  `Ehos.Licensing.Store.lock/0`.
   """
-  @spec licenses([String.t()], Ecto.UUID.t() | nil, integer()) :: summary()
-  def licenses(tokens, kept_by, now) do
+  @spec licenses([String.t()], Ecto.UUID.t() | nil, integer(), boolean()) :: summary()
+  def licenses(tokens, kept_by, now, from_report) do
     keys = Release.current().keys()
     sub = Store.identity().kid
-    context = keys |> Node.context(sub, Store.revocations(), now) |> Map.put(:margin, 0)
+
+    context =
+      keys
+      |> Node.context(sub, Store.revocations(), now)
+      |> Map.merge(%{margin: 0, from_report: from_report})
+
     {verified, refused} = verified(tokens, context)
     {stored, refused_stored} = Node.checked(Node.context(keys, sub, Store.revocations(), now))
     held = Queue.held(verified ++ stored, now)
     held_jtis = Enum.map(held, & &1.jti)
-    stored_tokens = MapSet.new(Store.licenses(), & &1.token)
+    stored_tokens = Map.new(Store.licenses(), &{&1.token, &1.from_report})
 
     # A license held already, token for token, is not written again: an answer that brings nothing
-    # new raises no version.
+    # new raises no version. One stored as from no report's answer is written again when a report's
+    # answer brings it, so D-254's rules hold it; the reverse never downgrades a row.
     kept =
       verified
-      |> Enum.filter(&(&1.jti in held_jtis and not MapSet.member?(stored_tokens, &1.token)))
+      |> Enum.filter(&(&1.jti in held_jtis and new?(stored_tokens, &1.token, from_report)))
       |> Enum.uniq_by(& &1.jti)
 
     # A license kept keeps its jti, even where its row held a token now refused, as one signed
@@ -83,8 +92,15 @@ defmodule Ehos.Licensing.Answer do
     dropped =
       ((Enum.map(stored, & &1.jti) -- held_jtis) ++ refused_stored) -- Enum.map(kept, & &1.jti)
 
-    :ok = written(kept, Enum.uniq(dropped), kept_by)
+    :ok = written(kept, Enum.uniq(dropped), kept_by, from_report)
     %{kept: kept, revoked_kids: [], revoked_jtis: [], refused: refused}
+  end
+
+  defp new?(stored_tokens, token, from_report) do
+    case Map.fetch(stored_tokens, token) do
+      {:ok, stored_from_report} -> from_report and not stored_from_report
+      :error -> true
+    end
   end
 
   defp enterprise_state(:out_of_bounds, _sent) do
@@ -98,11 +114,11 @@ defmodule Ehos.Licensing.Answer do
     end
   end
 
-  defp written([], [], _kept_by), do: :ok
-  defp written([], dropped, _kept_by), do: Store.drop(dropped)
+  defp written([], [], _kept_by, _from_report), do: :ok
+  defp written([], dropped, _kept_by, _from_report), do: Store.drop(dropped)
 
-  defp written(kept, dropped, kept_by),
-    do: Enum.each(kept, &(:ok = Store.put(&1, dropped, kept_by)))
+  defp written(kept, dropped, kept_by, from_report),
+    do: Enum.each(kept, &(:ok = Store.put(&1, dropped, kept_by, from_report)))
 
   defp verified(tokens, context) do
     Enum.reduce(tokens, {[], 0}, fn token, {verified, refused} ->

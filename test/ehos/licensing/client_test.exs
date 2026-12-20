@@ -11,11 +11,12 @@ defmodule Ehos.Licensing.ClientTest do
 
   @server "https://get-license.empowered.house"
 
-  # The request of examples 18 to 23, as it waits for a decision.
+  # The request of examples 20 to 24, as it waits for a decision.
   @waiting %{
     id: "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01",
     state: :waiting,
     asked_at: 1_797_933_600,
+    terms_agreed: false,
     decide_by: 1_798_106_400,
     license_by: nil,
     license: nil,
@@ -84,10 +85,13 @@ defmodule Ehos.Licensing.ClientTest do
     expected = [
       {"20-report-enterprise-waiting", %{@waiting | state: :waiting}},
       {"21-report-enterprise-accepted", %{@waiting | state: :accepted}},
+      {"24-report-enterprise-terms-agreed",
+       %{@waiting | state: :accepted, terms_agreed: true, license_by: 1_798_970_400}},
       {"22-report-enterprise-licensed",
        %{
          @waiting
          | state: :licensed,
+           terms_agreed: true,
            license_by: 1_798_970_400,
            license: "d4b8f2c6-3e1a-4c7d-b9e5-0a2f1c3d4e33"
        }},
@@ -132,7 +136,8 @@ defmodule Ehos.Licensing.ClientTest do
           %{"asked_at" => 253_402_300_800},
           %{"decide_by" => "1798106400"},
           %{"license" => nil},
-          %{"license_by" => nil},
+          %{"license_by" => "1798970400"},
+          %{"terms_agreed" => "true"},
           %{"reason" => "A reason only a closed request has."},
           %{"state" => "closed", "reason" => String.duplicate("a", 1001)},
           %{"state" => "closed", "reason" => ""},
