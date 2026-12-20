@@ -1,16 +1,13 @@
 defmodule Ehos.Licensing.EnterpriseRequest do
   @moduledoc """
-  An Enterprise request (D-251, `docs/licensing-protocol.md`, "Ask for Enterprise"): what an
-  administrator asks with, checked against the protocol's bounds before the installation signs it,
-  and the state of the request as the license server says it, read within the protocol's bounds.
+  An Enterprise request (D-251, `docs/licensing-protocol.md`, "Ask for Enterprise"): the state of
+  the request as the license server says it in the answer to a report, read within the protocol's
+  bounds. A person asks on the license server's page, so EHOS never sends the request itself.
 
   The state only informs the administrator; it turns no feature on or off. So a state outside the
   bounds is not an error of the answer that carries it: `state/1` says so, and the caller keeps
   the rest of the answer.
   """
-
-  @typedoc "What an administrator asks with: the legal name, the country, and an optional contact."
-  @type ask :: %{legal_name: String.t(), country: String.t(), contact: String.t() | nil}
 
   @typedoc """
   The state of a request: its identifier, where it is, when it arrived, when a decision is
@@ -27,9 +24,6 @@ defmodule Ehos.Licensing.EnterpriseRequest do
           reason: String.t() | nil
         }
 
-  @typedoc "Why an ask was refused before it was signed: the field that is not in its bounds."
-  @type refusal :: :invalid_legal_name | :invalid_country | :invalid_contact
-
   @states %{
     "waiting" => :waiting,
     "accepted" => :accepted,
@@ -38,74 +32,11 @@ defmodule Ehos.Licensing.EnterpriseRequest do
   }
 
   # The protocol's bounds.
-  @max_legal_name 200
-  @max_contact 254
   @max_reason 1_000
   # The last second of the year 9999.
   @max_time 253_402_300_799
   @identifier ~r/\A[A-Za-z0-9._-]{1,128}\z/
   @control_or_format ~r/[\p{Cc}\p{Cf}]/u
-  @country ~r/\A[A-Z]{2}\z/
-  # An address of RFC 5321 in ASCII, with no space and no control character.
-  @contact ~r/\A[\x21-\x3f\x41-\x7e]+@[\x21-\x3f\x41-\x7e]+\z/
-
-  @doc """
-  The ask in `params`, as a form or EHOS's API gives it (`"legal_name"`, `"country"`, and
-  `"contact"`, which may be empty), within the protocol's bounds: each value trimmed, the country
-  in capital letters. A refusal names the first field out of its bounds.
-  """
-  @spec ask(term()) :: {:ok, ask()} | {:error, refusal()}
-  def ask(params) when is_map(params) do
-    with {:ok, legal_name} <- legal_name(text(params["legal_name"])),
-         {:ok, country} <- country(text(params["country"])),
-         {:ok, contact} <- contact(text(params["contact"])) do
-      {:ok, %{legal_name: legal_name, country: country, contact: contact}}
-    end
-  end
-
-  def ask(_params), do: {:error, :invalid_legal_name}
-
-  # A value that is not text stays as it is, so its field refuses it rather than reading it as
-  # left out.
-  defp text(value) when is_binary(value), do: String.trim(value)
-  defp text(value), do: value
-
-  defp legal_name(name) when is_binary(name) and byte_size(name) in 1..@max_legal_name//1 do
-    if String.valid?(name) and not Regex.match?(@control_or_format, name),
-      do: {:ok, name},
-      else: {:error, :invalid_legal_name}
-  end
-
-  defp legal_name(_name), do: {:error, :invalid_legal_name}
-
-  defp country(country) when is_binary(country) do
-    country = String.upcase(country, :ascii)
-    if Regex.match?(@country, country), do: {:ok, country}, else: {:error, :invalid_country}
-  end
-
-  defp country(_country), do: {:error, :invalid_country}
-
-  defp contact(nil), do: {:ok, nil}
-  defp contact(""), do: {:ok, nil}
-
-  defp contact(contact) when is_binary(contact) and byte_size(contact) <= @max_contact do
-    if Regex.match?(@contact, contact), do: {:ok, contact}, else: {:error, :invalid_contact}
-  end
-
-  defp contact(_contact), do: {:error, :invalid_contact}
-
-  @doc """
-  The claims of the request for `ask`, beyond those that say who sends it to whom: a request with
-  no contact has no `contact` claim.
-  """
-  @spec claims(ask()) :: %{String.t() => String.t()}
-  def claims(ask) do
-    %{"legal_name" => ask.legal_name, "country" => ask.country}
-    |> maybe_put("contact", ask.contact)
-  end
-
-  defp maybe_put(map, _key, nil), do: map
-  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   @doc """
   The state `object` as an answer carries it: `{:ok, nil}` when the installation did not ask, as

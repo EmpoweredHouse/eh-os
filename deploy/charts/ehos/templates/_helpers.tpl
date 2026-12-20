@@ -42,11 +42,17 @@ D-143 (#1039): the name of the PriorityClass `for` names, platform, production o
 
 {{/* The image, by digest only (docs/architecture/platform/releases-and-compatibility.md). */}}
 {{- define "ehos.image" -}}
+{{- printf "%s@%s" .Values.image.repository (include "ehos.imageDigest" .) -}}
+{{- end -}}
+
+{{/* The digest of the image, `sha256:` and 64 hex digits: what `ehos.image` runs, and what the
+governance plane's report names (D-249). */}}
+{{- define "ehos.imageDigest" -}}
 {{- $digest := required "image.digest is required: EHOS runs an image by digest, never by tag" .Values.image.digest -}}
 {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $digest) -}}
 {{- fail (printf "image.digest must be sha256:<64 hex digits>, not %q" $digest) -}}
 {{- end -}}
-{{- printf "%s@%s" .Values.image.repository $digest -}}
+{{- $digest -}}
 {{- end -}}
 
 {{/*

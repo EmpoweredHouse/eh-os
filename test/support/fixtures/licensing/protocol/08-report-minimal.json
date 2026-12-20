@@ -4,7 +4,9 @@
       "at": "/request/body",
       "claims": {
         "aud": "https://get-license.empowered.house",
+        "commit": "9b1f3c7d2e4a6b8c0d1e2f3a4b5c6d7e8f9a0b1c",
         "iat": 1798020000,
+        "image": "sha256:4e7a1c9d0b3f5e8a2c6d1f0b9e8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
         "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
         "jti": "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b02",
         "license": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
@@ -36,10 +38,10 @@
       }
     }
   ],
-  "description": "An administrator turned the report off: the call carries only the installation, the license and the version. The answer is the same as for the full report.",
+  "description": "An administrator turned the report off: the call carries only the installation, the license, the version, and the digest and commit of the image. The answer is the same as for the full report.",
   "name": "08-report-minimal",
   "request": {
-    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhdWQiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImlhdCI6MTc5ODAyMDAwMCwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IwMiIsImxpY2Vuc2UiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJ2ZXJzaW9uIjoiMS4wLjAifQ.klrccZ_kJkPSQD4aDW6xhH62M7P6dw8AZDACHTmad2nPqmzz0QaIkZfSfoEpz29J3xeCRyeveKia9ikFORMIDQ",
+    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhdWQiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImNvbW1pdCI6IjliMWYzYzdkMmU0YTZiOGMwZDFlMmYzYTRiNWM2ZDdlOGY5YTBiMWMiLCJpYXQiOjE3OTgwMjAwMDAsImltYWdlIjoic2hhMjU2OjRlN2ExYzlkMGIzZjVlOGEyYzZkMWYwYjllOGE3YzZkNWU0ZjNhMmIxYzBkOWU4ZjdhNmI1YzRkM2UyZjFhMGIiLCJpc3MiOiJVMU41d25ucV82N205VXJaS3lEc2N6ck05R3lkV20tcW9teUVhX0JoN3M4IiwianRpIjoiMmQ3YTRmMTAtMGM5ZS00ZTYxLThiM2EtN2Y1ZTFkMmMzYjAyIiwibGljZW5zZSI6IjZmMWQyYzY0LTJhMGUtNGM1NS05ZDBiLTNiOGYwZjZjN2ExMSIsInZlcnNpb24iOiIxLjAuMCJ9.bAA09N78LkWmShmtF5xjXe_wuOMBXsZFsWHYmxyHAcOKhILpF_enssJTH1R-dsONycQ1_53l4L0NU3OugDA0Aw",
     "headers": {
       "accept": "application/json",
       "content-type": "application/jwt"

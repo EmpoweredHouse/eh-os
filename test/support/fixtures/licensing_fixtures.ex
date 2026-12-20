@@ -8,6 +8,8 @@ defmodule Ehos.LicensingFixtures do
   `Ehos.Licensing.Store.identity/0`, runs in `group: :licensing`.
   """
 
+  use Boundary, top_level?: true, check: [out: false]
+
   alias Ehos.Licensing.Keys
 
   @day 86_400

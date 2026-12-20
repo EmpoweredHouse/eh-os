@@ -4,6 +4,12 @@ defmodule Ehos.Licensing do
   and whether an Enterprise feature is on. Every Enterprise feature asks `enabled?/1` before it
   widens access or adds something, and nothing else decides it.
 
+  - A feature is a function of `Ehos.Licensing.Features`, one for each entry of
+    `priv/licensing/features.json`, and is asked for only as a direct call of it (D-247). This
+    module exports no other part of the license check, so code outside it can neither build a
+    feature nor reach the keys, the node's memory or the store; `Ehos.Application` starts its
+    processes from `keys_child/0` and `node_children/1`, which take no options.
+
   - `show/1` and `install/2` are what the console's License page and EHOS's API do, each needing
     `ehos.license.manage`, which only `ehos.administrator` holds, at the platform. Installing is a
     decision in the audit record, allowed or refused; reading is recorded only when refused.
@@ -11,9 +17,10 @@ defmodule Ehos.Licensing do
     revocations the release carries (`Ehos.Licensing.Release`) and those the installation keeps.
   - `enabled?/1` asks the node's process (`Ehos.Licensing.Node`), which holds the licenses in
     memory: no database read and no signature check while memory says on.
-  - `register/1`, `refresh/1`, `request_enterprise/2` and `set_report/2` reach the license
-    server, or say how the installation reports to it, under the same capability; each is a
-    decision in the audit record.
+  - `register/1`, `refresh/1` and `set_report/2` reach the license server, or say how the
+    installation reports to it, and `enterprise_page/1` signs the token that opens the license
+    server's page to ask for Enterprise, under the same capability; each is a decision in the
+    audit record.
     The calls themselves are made outside the decision's transaction, bounded, and whatever they
     end in, the licenses the installation holds stay in force.
   """
@@ -30,18 +37,14 @@ defmodule Ehos.Licensing do
       Ehos.Repo,
       Ehos.Version
     ],
+    # D-247: never Feature, Keys, Node, Caller, Queue, Store or Release.
     exports: [
-      Caller,
       Client,
-      Keys,
+      Features,
       License,
-      Node,
-      Queue,
       Registration,
-      Release,
       Report,
-      Server,
-      Store
+      Server
     ]
 
   alias Ehos.Accounts.Scope
@@ -52,9 +55,11 @@ defmodule Ehos.Licensing do
   alias Ehos.Licensing.{
     Caller,
     Client,
-    Enterprise,
     EnterpriseRequest,
+    Feature,
+    Keys,
     License,
+    Messages,
     Node,
     PendingRegistration,
     Queue,
@@ -94,8 +99,7 @@ defmodule Ehos.Licensing do
           server: String.t() | nil,
           registration: registration_reading() | nil,
           report: report_reading(),
-          enterprise_request: enterprise_reading() | nil,
-          enterprise_request_sent: enterprise_sent_reading() | nil
+          enterprise_request: enterprise_reading() | nil
         }
 
   @typedoc """
@@ -116,18 +120,10 @@ defmodule Ehos.Licensing do
         }
 
   @typedoc """
-  The last Enterprise request EHOS sent: what it asked with, when, how the call ended, as a
-  report's result says it, `request_open` when the server refused it for an open request, and the
-  identifier of the request the server made of it, `nil` unless the server took it.
+  The address of the license server's page to ask for Enterprise (D-251), with the token that
+  opens it in its fragment, and when the token ends, in UTC. The token works once.
   """
-  @type enterprise_sent_reading :: %{
-          legal_name: String.t(),
-          country: String.t(),
-          contact: String.t() | nil,
-          sent_at: DateTime.t(),
-          result: String.t(),
-          request_id: String.t() | nil
-        }
+  @type enterprise_page :: %{url: String.t(), expires_at: DateTime.t()}
 
   @typedoc """
   The registration an administrator started last: the code to enter at the address, until when it
@@ -177,16 +173,28 @@ defmodule Ehos.Licensing do
           | :upgrade
           | {:license_server, Client.error()}
 
-  @typedoc """
-  Why asking for Enterprise was refused: a `t:call_refusal/0`; a field out of the protocol's bounds
-  (`t:Ehos.Licensing.EnterpriseRequest.refusal/0`); or `:request_open`, the installation has an
-  open request, whose state the reading shows.
+  @doc """
+  Whether the Enterprise feature `feature` is on, from this node's memory and the clock. Called
+  only as `enabled?(Features.<name>())` (D-247).
   """
-  @type request_refusal :: call_refusal() | EnterpriseRequest.refusal() | :request_open
+  @spec enabled?(Feature.t()) :: boolean()
+  def enabled?(%Feature{} = feature), do: feature |> Feature.name() |> Node.enabled?()
 
-  @doc "Whether the Enterprise feature `feature` is on, from this node's memory and the clock."
-  @spec enabled?(String.t()) :: boolean()
-  def enabled?(feature), do: Node.enabled?(feature)
+  @doc """
+  The process that loads the keys and revocations the release carries, read once when the node
+  starts, before anything checks a license.
+  """
+  @spec keys_child() :: Supervisor.child_spec()
+  def keys_child, do: Keys.child_spec([])
+
+  @doc """
+  The node's processes: the licenses it holds in memory, and the calls to the license server, when
+  `start?` is true, as a release starts them; none when it is false, as in the tests, which start
+  their own.
+  """
+  @spec node_children(boolean()) :: [Supervisor.child_spec()]
+  def node_children(true = _start?), do: [Node.child_spec([]), Caller.child_spec([])]
+  def node_children(false = _start?), do: []
 
   @doc "The longest license the installation keeps, in bytes."
   @spec max_license_bytes() :: pos_integer()
@@ -266,29 +274,16 @@ defmodule Ehos.Licensing do
         licenses
         |> Enum.sort_by(&{&1.iat, &1.jti}, :desc)
         |> Enum.map(&license_reading(&1, in_force)),
-      known_features: Release.current().features(),
+      known_features: Enum.map(Release.current().features(), &Feature.name/1),
       server: Server.current().address(),
       registration: registration_reading(Store.registration(), now),
       report: report_reading(Store.report())
     }
-    |> Map.merge(enterprise_readings(Store.enterprise_request()))
+    |> Map.put(:enterprise_request, enterprise_request(Store.enterprise_request()))
   end
 
-  defp enterprise_readings(stored) do
-    %{
-      enterprise_request: stored.state && enterprise_reading(stored_state(stored)),
-      enterprise_request_sent:
-        stored.sent_at &&
-          %{
-            legal_name: stored.legal_name,
-            country: stored.country,
-            contact: stored.contact,
-            sent_at: DateTime.from_unix!(stored.sent_at),
-            result: stored.result,
-            request_id: stored.sent_request_id
-          }
-    }
-  end
+  defp enterprise_request(stored),
+    do: stored.state && enterprise_reading(stored_state(stored))
 
   defp stored_state(stored) do
     %{
@@ -383,28 +378,18 @@ defmodule Ehos.Licensing do
   end
 
   @doc """
-  Asks the license server for Enterprise, as a decision of `scope`, with `params` as the License
-  page's form or EHOS's API give them: `"legal_name"`, `"country"` and an optional `"contact"`.
-  The installation must be registered, and signs the request with its key; while it holds an EE
-  license in force, the request asks for the next period. Answers the state of the new request;
-  while one is open, the server refuses, and the reading shows the open one.
-  `opts` go to `Ehos.Licensing.Client`.
+  The address of the license server's page to ask for Enterprise, as a decision of `scope`
+  (D-251, amended on 20 December 2026): the page's address with a token in its fragment that the
+  installation signs, which a person opens once within 10 minutes. The page asks for the
+  company's data; the request's state comes in the answers to the reports, as before. The
+  installation must report to the license server, or that state could not arrive. While it holds
+  an EE license in force, the page asks for the next period.
   """
-  @spec request_enterprise(Scope.t() | nil, term(), keyword()) ::
-          {:ok, enterprise_reading()} | {:error, request_refusal()}
-  def request_enterprise(scope, params, opts \\ []) do
-    with {:ok, {server, ask}} <- asked(scope, params),
-         now = Clock.unix_now(),
-         {:ok, state} <- requested(Enterprise.ask(server, ask, scope.person.id, now, opts)) do
-      # The answer's own state: a report's answer may change the row since.
-      {:ok, enterprise_reading(state)}
-    end
-  end
-
-  defp asked(scope, params) do
+  @spec enterprise_page(Scope.t() | nil) :: {:ok, enterprise_page()} | {:error, call_refusal()}
+  def enterprise_page(scope) do
     Audit.decide(
       scope,
-      "license.request_enterprise",
+      "license.open_enterprise_page",
       [capability: @manage, scope: :platform],
       fn ->
         # D-47: first, before the capability is checked.
@@ -412,29 +397,26 @@ defmodule Ehos.Licensing do
 
         with :ok <- may_install(scope),
              {:ok, server} <- server(),
-             # An installation the license server does not know is refused there; one that
-             # holds no license has not registered. The decision and the license come in the
-             # answer to a report, so a license that allows none leaves no way for them to arrive.
-             :ok <- reports(),
-             {:ok, ask} <- EnterpriseRequest.ask(params) do
-          # The contact is a person's address: the audit record keeps whether there was one.
-          {:ok, {server, ask},
-           details: %{
-             "legal_name" => Audit.given(ask.legal_name),
-             "country" => ask.country,
-             "contact" => not is_nil(ask.contact)
-           }}
+             :ok <- reports() do
+          page = Messages.enterprise_page(Store.identity(), server, Clock.unix_now())
+
+          # The `jti` ties the decision to the token the license server receives; the token
+          # itself opens the page, so the record never holds it.
+          {:ok, page, details: %{"jti" => page.jti, "exp" => page.exp}}
         end
       end,
-      # A field refused for its bounds can be sent again at will (D-169).
       bounded: true
     )
     |> told_forbidden()
+    |> page_opened()
   end
 
-  defp requested({:ok, state}), do: {:ok, state}
-  defp requested({:error, :request_open}), do: {:error, :request_open}
-  defp requested({:error, error}), do: {:error, {:license_server, error}}
+  # The token goes in the fragment, which a browser never sends, so no log and no `Referer`
+  # carries it.
+  defp page_opened({:ok, page}),
+    do: {:ok, %{url: page.url, expires_at: DateTime.from_unix!(page.exp)}}
+
+  defp page_opened(refused), do: refused
 
   defp refreshed({:sent, :ok}), do: :ok
   defp refreshed({:sent, error}), do: {:error, {:license_server, error}}

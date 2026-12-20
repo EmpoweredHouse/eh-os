@@ -10,6 +10,7 @@ defmodule Ehos.LicensingTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
+  alias Ehos.ExampleFeature
   alias Ehos.Licensing
   alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock, Store, StoredLicense}
 
@@ -22,7 +23,7 @@ defmodule Ehos.LicensingTest do
   setup do
     key = signing_key()
     stub(ReleaseMock, :keys, fn -> trusted([key]) end)
-    stub(ReleaseMock, :features, fn -> ["sso"] end)
+    stub(ReleaseMock, :features, fn -> [ExampleFeature.feature("sso")] end)
 
     admin = person_fixture()
     bind_role(admin, "ehos.administrator")
@@ -50,11 +51,10 @@ defmodule Ehos.LicensingTest do
              server: nil,
              registration: nil,
              report: %{full: true, next_at: nil, last: nil},
-             enterprise_request: nil,
-             enterprise_request_sent: nil
+             enterprise_request: nil
            }
 
-    refute Licensing.enabled?("sso")
+    refute Licensing.enabled?(ExampleFeature.feature("sso"))
   end
 
   test "an administrator installs a CE license, then an EE license, each recorded", c do

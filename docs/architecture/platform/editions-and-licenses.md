@@ -31,8 +31,9 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
 - **Registration and Enterprise requests.** An administrator registers from the console or
   `ehosctl`, and finishes on a page of the license server that needs no account: the company name
   they type becomes the Community license's `org`, unchecked, and a link to their email approves
-  it. An installation asks for Enterprise with a request it signs, and the answer to each report
-  carries the request's state. An issuer checks the company's legal name before any Enterprise
+  it. To ask for Enterprise, an administrator opens a page of the license server with a short token
+  the installation signs, so the page knows which installation asks; the person gives the invoice's
+  data there, and the answer to each report carries the request's state. An issuer checks the company's legal name before any Enterprise
   license ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **The report.** A registered installation reports to EmpoweredHouse as often as its license says,
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
@@ -77,28 +78,33 @@ Where it falls short of the target:
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
   installation registers, it learns of a revocation only with a release.
-- **No installation asks for Enterprise yet.** The governance plane signs and sends the request
-  from the License page and EHOS's API, and keeps the state that each answer brings, tested against
-  the protocol's examples. `ehosctl` also asks for it through EHOS's API, as
-  [the licensing guide](../../licensing.md#how-does-my-installation-get-a-new-license) says.
-  The license server at `get-license.empowered.house` answers the request. No installation has
-  sent one to it yet
+- **No installation asks for Enterprise yet.** The governance plane signs the token of the
+  license server's page for the License page and EHOS's API, and keeps the state that each answer
+  to a report brings, tested against the protocol's examples. The license server's page that takes
+  the request is merged and not yet deployed, and `ehosctl` still calls the route EHOS had before
+  ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)). A release of EHOS
+  from before the page cannot ask
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
-- **Nothing yet says that a feature needs Enterprise.** The list of features, the refusal, the off
-  state in the console and the warnings before an Enterprise license ends are decided
-  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). They are not built, and neither are the one way a feature asks and the
-  generated list of places. They come with the first Enterprise feature or a step of their own.
+- **Nothing yet says that a feature needs Enterprise.** The list of features, the one way a
+  feature asks and the generated list of places are built, and the list is empty
+  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The refusal, the off state in the console and the warnings before an
+  Enterprise license ends are decided, not built, in the
+  [plan for Enterprise features that are off](../../plans/enterprise-features-off.md).
 
 ## What it will not protect against
 
 - **Whoever controls an installation** can change the code or the report. The license, not the
   code, forbids it, and the server flags what does not fit. A build with the license check removed
-  reports the version it came from, so nothing flags it today. Decided, not built yet
-  ([D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md)): every report also names the image that runs and its commit, and the
-  server flags, for its staff only, a build EmpoweredHouse did not release. A build that also
-  changes its report is still not seen.
+  reports the version it came from. So every report, the minimal one too, also names the digest
+  of the image the chart runs the governance plane with and the commit it was built from
+  ([D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md), `test/ehos/licensing/report_test.exs`,
+  `deploy/charts/ehos/tests/governance_test.yaml`). The license server is to flag, for its staff
+  only and never by a refusal, a build EmpoweredHouse did not release; it keeps and compares
+  neither value yet ([ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55)),
+  so nothing flags such a build today. A build that also changes its report, or a cluster that
+  runs another image than the chart names, is not seen.
 - **An Enterprise license holds until it ends.** An installation that blocks its report keeps what
   it bought, and a license that allows no report cannot be taken back before it ends from an
   installation that does not upgrade, so a refund does not end it.

@@ -13,6 +13,7 @@ defmodule Ehos.Licensing.NodeTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.ExampleFeature
   alias Ehos.Licensing
   alias Ehos.Licensing.{Node, ReleaseMock, ServerMock, Store}
 
@@ -27,7 +28,7 @@ defmodule Ehos.Licensing.NodeTest do
     Hammox.set_mox_global()
     key = signing_key()
     stub(ReleaseMock, :keys, fn -> trusted([key]) end)
-    stub(ReleaseMock, :features, fn -> ["sso"] end)
+    stub(ReleaseMock, :features, fn -> [ExampleFeature.feature("sso")] end)
 
     clock = start_supervised!({Agent, fn -> %{unix: @start, monotonic: 0} end})
     stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(Agent.get(clock, & &1.unix)) end)
@@ -39,7 +40,7 @@ defmodule Ehos.Licensing.NodeTest do
     for name <- [:licensing_a, :licensing_b] do
       _pid =
         start_supervised!(
-          {Node, name: name, keys: trusted([key]), features: ["sso"]},
+          {Node, name: name, keys: trusted([key]), features: [ExampleFeature.feature("sso")]},
           id: name
         )
 
@@ -70,7 +71,8 @@ defmodule Ehos.Licensing.NodeTest do
 
     _pid =
       start_supervised!(
-        {Node, name: :licensing_c, keys: trusted([c.key]), features: ["sso"]},
+        {Node,
+         name: :licensing_c, keys: trusted([c.key]), features: [ExampleFeature.feature("sso")]},
         id: :licensing_c
       )
 

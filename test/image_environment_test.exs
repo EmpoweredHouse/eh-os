@@ -18,6 +18,14 @@ defmodule Ehos.ImageEnvironmentTest do
   # The operator's modules that build a pod or a Job of EHOS's image.
   @builders ~w(binding bus_proxy egress_proxy provision_job resource_check_job)
 
+  # The operator's modules whose code names an image but builds no pod of EHOS's: the settings,
+  # which hold EHOS's image for the builders; a rollout, which reads the image of a Deployment it
+  # watches; and a workload, which runs the application's image. Each with the number of reads it
+  # holds today, so a read added to one, such as `settings.image` in a workload's pod, is looked
+  # at: it moves the module to the builders, or its number here, with why. A change that removes
+  # one read and adds another keeps the number, and is left to the review.
+  @not_builders %{"environment" => 3, "rollout" => 5, "workload" => 6}
+
   # The words in capitals those modules hold that are not variables.
   @not_variables ~w(ALL TCP UDP)
 
@@ -178,11 +186,23 @@ defmodule Ehos.ImageEnvironmentTest do
                Enum.map(~w(~s[ ~S{ ~W<), &"b.ex writes a sigil the scan does not read: #{&1}")
     end
 
-    test "counts a module as a builder of the image however it reads the image" do
-      for code <- ["settings.image", "%{image: image} = settings", "settings[:image]"],
-          do: assert(builder?(code), code)
+    test "finds a module that reads an image however it reads it" do
+      for code <- [
+            "settings.image",
+            "%{image: image} = settings",
+            "settings[:image]",
+            "Map.fetch!(settings, :image)",
+            "def job(%Environment{image: image} = settings), do: image",
+            "get_in(settings, [Access.key(:image)])",
+            "Map.take(settings, ~w(image pull_credential)a)",
+            ~S"Map.take(settings, ~w(image #{key})a)"
+          ],
+          do: assert(reads_image?(code), code)
 
-      refute builder?(~s("image" => workload.image))
+      refute reads_image?(~s(%{"image" => "ehos", "name" => image_name}))
+      refute reads_image?("image = image(spec)\n%{\"image\" => image}")
+      refute reads_image?("~w(image pull_credential)")
+      refute reads_image?("~w(name pull_credential)a")
     end
   end
 
@@ -216,13 +236,16 @@ defmodule Ehos.ImageEnvironmentTest do
              )
   end
 
-  test "each module of the operator that builds a pod of the image is read" do
-    builders =
-      for file <- Path.wildcard(Path.join(@operator, "*.ex")),
-          builder?(File.read!(file)),
-          do: Path.basename(file, ".ex")
+  test "each module of the operator that reads an image is a builder of the image, or says why not" do
+    reads =
+      for file <- Path.wildcard(Path.join(@operator, "**/*.ex")),
+          count = image_reads(File.read!(file)),
+          count > 0,
+          into: %{},
+          do: {file |> Path.relative_to(@operator) |> Path.rootname(), count}
 
-    assert Enum.sort(builders) == Enum.sort(@builders)
+    assert Enum.sort(Map.keys(reads) -- Map.keys(@not_builders)) == Enum.sort(@builders)
+    assert Map.take(reads, Map.keys(@not_builders)) == @not_builders
   end
 
   test "the chart's tests match a rendered name against the pattern the file gives" do
@@ -353,9 +376,33 @@ defmodule Ehos.ImageEnvironmentTest do
 
   defp unread_sigils(path), do: unread_sigils({path, File.read!(path)})
 
-  # A builder reads the image from the operator's settings, in one of these spellings.
-  defp builder?(code),
-    do: code =~ ~r/settings\.image|%\{[^}]*\bimage: \w+[^}]*\} = settings|settings\[:image\]/
+  # A builder reads EHOS's image from the operator's settings, and a read of the field by its
+  # name (`settings.image`, `%{image: image}` in a match or a function's head, `settings[:image]`,
+  # `Map.fetch!(settings, :image)`, `~w(image …)a`) leaves the atom `:image`, or the word in an
+  # atom sigil, in the module's code. So the code is parsed, not matched as text. A read that does
+  # not name the field (an atom built from a string, `Map.values/1`, the image passed in as an
+  # argument) is not seen: the review is the guard for those, as for a variable's name built from
+  # parts.
+  defp reads_image?(code), do: image_reads(code) > 0
+
+  defp image_reads(code) do
+    {_ast, count} =
+      code
+      |> Code.string_to_quoted!()
+      |> Macro.prewalk(0, fn node, count -> {node, count + image_read(node)} end)
+
+    count
+  end
+
+  defp image_read(:image), do: 1
+
+  defp image_read({sigil, _, [{:<<>>, _, parts}, modifiers]})
+       when sigil in [:sigil_w, :sigil_W] do
+    words = for part <- parts, is_binary(part), word <- String.split(part), do: word
+    if ?a in modifiers and "image" in words, do: 1, else: 0
+  end
+
+  defp image_read(_node), do: 0
 
   # Each template that runs the image, and the two that hold its variables for the others:
   # `_helpers.tpl` sets only the image's (the database's and the secrets' blocks).

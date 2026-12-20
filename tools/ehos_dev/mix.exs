@@ -74,6 +74,10 @@ defmodule EhosDev.MixProject do
         Ehos.Dev.ClockMock,
         Ehos.Dev.CommandRunnerMock,
         Ehos.Dev.EnvironmentMock,
+        Ehos.Dev.LicensingPlaces.CompilerMock,
+        # D-247: compiles eh-os with the tracer, which only eh-os's own `mix check` runs; a test of
+        # the tools would compile the tools again inside their own run.
+        Ehos.Dev.LicensingPlaces.CompilerImpl,
         # The clients of `mix ehos.reference_usage`, which run only against the reference
         # installation, as eh-os leaves out the support of its cluster tests (#952).
         Ehos.Dev.ReferenceUsage.Browser,
@@ -153,10 +157,10 @@ defmodule EhosDev.MixProject do
       # D-72: what ehos_diagrams skins a diagram with. eh-os's mix.exs pins it for the console at
       # the same ref (tools/ehos_dev/test/ehos/dev/pins_test.exs), and Renovate moves the two
       # together.
-      {:ehos_design, "~> 0.9.0",
+      {:ehos_design, "~> 0.9.1",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
-       ref: "d9a3b590f80090c4708576fd03afb062019c60ef"},
+       ref: "3a2d61d6454eb1319ff395ac4f08ebf3ac710790"},
       {:boundary, "~> 0.11", runtime: false},
       {:jason, "~> 1.2"},
       {:req, "~> 0.5"},

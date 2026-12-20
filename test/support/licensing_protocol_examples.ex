@@ -32,8 +32,8 @@ defmodule Ehos.LicensingProtocolExamples do
   # 19 March 2027, 10:00 UTC: three months after the EE license starts.
   @ee_until 1_805_450_400
 
-  # D-251: the installation asks for Enterprise 6 days after it registered, so its first report
-  # finds the request waiting. EmpoweredHouse decides within 2 days. The terms are agreed on
+  # D-251: a person asks for Enterprise on the page 6 days after the registration, so the first
+  # report finds the request waiting. EmpoweredHouse decides within 2 days. The terms are agreed on
   # 2 January 2027, 10:00 UTC, so the license is promised within 1 day; the EE license is signed
   # 4 hours later and ends on 2 April 2027, 14:00 UTC.
   @asked_at @t0 + 6 * @day
@@ -44,6 +44,10 @@ defmodule Ehos.LicensingProtocolExamples do
   @request_id "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01"
   @requested_ee_jti "d4b8f2c6-3e1a-4c7d-b9e5-0a2f1c3d4e33"
   @legal_name "Example Company Ltd"
+
+  # D-249: the image index and the commit of release 1.0.0, which every report names.
+  @release_image "sha256:4e7a1c9d0b3f5e8a2c6d1f0b9e8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b"
+  @release_commit "9b1f3c7d2e4a6b8c0d1e2f3a4b5c6d7e8f9a0b1c"
 
   @ce_jti "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11"
   @ee_jti "b3e2a8d4-61f7-4f0a-8a8e-5c2d9e4f1b22"
@@ -116,14 +120,13 @@ defmodule Ehos.LicensingProtocolExamples do
         report_refused_signature(keys),
         report_wrong_edition_key(keys),
         report_wrong_edition_revocation(keys),
-        enterprise_request(keys),
-        enterprise_request_refused_open(keys),
         report_enterprise_waiting(keys),
         report_enterprise_accepted(keys),
         report_enterprise_licensed(keys),
         report_enterprise_closed(keys),
-        enterprise_request_while_held(keys),
-        enterprise_request_refused_no_community(keys)
+        enterprise_page_opened(keys),
+        enterprise_page_refused_expired(keys),
+        enterprise_page_refused_used(keys)
       ],
       fn example -> {example["name"] <> ".json", example} end
     )
@@ -298,7 +301,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
     example(
       "08-report-minimal",
-      "An administrator turned the report off: the call carries only the installation, the license and the version. The answer is the same as for the full report.",
+      "An administrator turned the report off: the call carries only the installation, the license, the version, and the digest and commit of the image. The answer is the same as for the full report.",
       @first_report,
       report_request(report.token),
       response(200, answer([ce.token], [], [])),
@@ -500,8 +503,9 @@ defmodule Ehos.LicensingProtocolExamples do
     )
   end
 
-  # D-212, "The report": the installation, the license in force and the version; the counts and
-  # the features in use unless an administrator turned the report off.
+  # D-212, "The report": the installation, the license in force and the version, and D-249's
+  # digest of the image index and commit of release 1.0.0; the counts and the features in use
+  # unless an administrator turned the report off.
   defp report(keys, time, jti, license, kind, opts \\ []) do
     minimum = %{
       "iss" => keys["installation"].kid,
@@ -509,7 +513,9 @@ defmodule Ehos.LicensingProtocolExamples do
       "iat" => time,
       "jti" => jti,
       "license" => license,
-      "version" => "1.0.0"
+      "version" => "1.0.0",
+      "image" => @release_image,
+      "commit" => @release_commit
     }
 
     claims =
@@ -553,37 +559,6 @@ defmodule Ehos.LicensingProtocolExamples do
   end
 
   ## Asking for Enterprise (D-251)
-
-  defp enterprise_request(keys) do
-    request =
-      request(keys, @asked_at, "5a9e2c71-8d4b-4f3a-b6e1-2c7d9f0a1b01", contact: "it@example.com")
-
-    example(
-      "18-enterprise-request",
-      "An administrator asks for Enterprise from the License page, with a contact other than the email of the registration. The server answers with the request, waiting for a decision.",
-      @asked_at,
-      enterprise_request_request(request.token),
-      response(200, %{"enterprise_request" => request_state(:waiting)}),
-      [decoded("/request/body", request)]
-    )
-  end
-
-  defp enterprise_request_refused_open(keys) do
-    request = request(keys, @asked_at + 600, "5a9e2c71-8d4b-4f3a-b6e1-2c7d9f0a1b02")
-
-    example(
-      "19-enterprise-request-refused-open",
-      "A second request, with no contact, while the first one waits. An installation has at most one open request, so the server refuses it, keeps nothing, and says the state of the open request.",
-      @asked_at + 600,
-      enterprise_request_request(request.token),
-      response(400, %{
-        "error" => "request_open",
-        "error_description" => "This installation already has an open Enterprise request.",
-        "enterprise_request" => request_state(:waiting)
-      }),
-      [decoded("/request/body", request)]
-    )
-  end
 
   defp report_enterprise_waiting(keys) do
     report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b11", @ce_jti, :full)
@@ -646,83 +621,84 @@ defmodule Ehos.LicensingProtocolExamples do
     )
   end
 
-  # D-251, amended on 19 December 2026: an installation that holds an EE license in force asks
-  # for the next period, and the license server takes the request as any other.
-  defp enterprise_request_while_held(keys) do
-    time = @third_report + 3_600
-    request = request(keys, time, "5a9e2c71-8d4b-4f3a-b6e1-2c7d9f0a1b03")
+  ## The page to ask for Enterprise (D-251, amended on 20 December 2026)
+
+  # An administrator selects "Ask for Enterprise" 6 days after the registration. EHOS signs the
+  # token, and the browser opens `<server>/enterprise#<token>`: the fragment never leaves the
+  # browser, and the page's script posts the token to `/enterprise/open` with the CSRF token of the
+  # page's session, which the examples leave out.
+  @page_signed_at @asked_at - 120
+  @page_jti "8e4c1b7a-2f6d-4a93-b0e5-7c1d3f9a2b01"
+
+  defp enterprise_page_opened(keys) do
+    token = page_token(keys, @page_signed_at, @page_jti)
 
     example(
-      "24-enterprise-request-while-held",
-      "A request an hour after the report that brought the EE license. The installation holds an Enterprise license in force and asks for the next period. The server answers with the new request, waiting for a decision; an issuer issues a license that starts when the licenses held end.",
-      time,
-      enterprise_request_request(request.token),
-      response(200, %{
-        "enterprise_request" => %{
-          "id" => "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a02",
-          "state" => "waiting",
-          "asked_at" => time,
-          "decide_by" => time + 2 * @day
-        }
-      }),
-      [decoded("/request/body", request)]
+      "26-enterprise-page-opened",
+      "An administrator selected Ask for Enterprise. The browser opened the page with the token the installation signed, and posted the token from the address's fragment. The server opens the page for this installation in the browser's session and sends the browser to the page.",
+      @page_signed_at + 5,
+      page_open_request(token.token),
+      page_response(302, %{"location" => "/enterprise"}),
+      [decoded("/request/form/token", token)]
     )
   end
 
-  # D-251, amended on 19 December 2026: the license server refuses a request from an installation
-  # that holds no Community license in force there.
-  defp enterprise_request_refused_no_community(keys) do
-    time = @second_report + 3_600
-    request = request(keys, time, "5a9e2c71-8d4b-4f3a-b6e1-2c7d9f0a1b04")
+  defp enterprise_page_refused_expired(keys) do
+    token = page_token(keys, @page_signed_at, "8e4c1b7a-2f6d-4a93-b0e5-7c1d3f9a2b02")
 
     example(
-      "25-enterprise-request-refused-no-community-license",
-      "A request an hour after the issuer closed the first one. Since that report, an issuer revoked the CE license of the installation, which learns of it only from its next report. The installation holds no Community license in force at the server, so the server refuses the request and keeps nothing.",
-      time,
-      enterprise_request_request(request.token),
-      response(400, %{
-        "error" => "no_community_license",
-        "error_description" => "This installation holds no Community license in force."
-      }),
-      [decoded("/request/body", request)]
+      "27-enterprise-page-refused-expired",
+      "The administrator opened the address 11 minutes after EHOS signed it, after its exp. The server refuses it and shows no installation: the page tells the person to open it again from the License page of the console.",
+      @page_signed_at + 660,
+      page_open_request(token.token),
+      page_response(403, %{"content-type" => "text/html; charset=utf-8"}),
+      [decoded("/request/form/token", token)]
     )
   end
 
-  # D-251: the company's legal name, its country, and a contact only when it is not the email of
-  # the registration.
-  defp request(keys, time, jti, opts \\ []) do
-    claims =
-      maybe_put(
-        %{
-          "iss" => keys["installation"].kid,
-          "aud" => @server,
-          "iat" => time,
-          "jti" => jti,
-          "legal_name" => @legal_name,
-          "country" => "PL"
-        },
-        "contact",
-        opts[:contact]
-      )
+  defp enterprise_page_refused_used(keys) do
+    token = page_token(keys, @page_signed_at, @page_jti)
 
+    example(
+      "28-enterprise-page-refused-used",
+      "The same token posted again a minute later, within its exp, as from a copied address. The server keeps each jti until its exp, so it refuses the token and shows no installation, as for any token it does not take.",
+      @page_signed_at + 65,
+      page_open_request(token.token),
+      page_response(403, %{"content-type" => "text/html; charset=utf-8"}),
+      [decoded("/request/form/token", token)]
+    )
+  end
+
+  # D-251: the installation's identifier, the page's address as audience, and an end at most
+  # 600 seconds after it was signed, the most the protocol allows.
+  defp page_token(keys, time, jti) do
     sign(
       keys,
       "installation",
-      %{"typ" => "ehos-enterprise-request+jwt", "kid" => keys["installation"].kid},
-      claims
+      %{"typ" => "ehos-enterprise-page+jwt", "kid" => keys["installation"].kid},
+      %{
+        "iss" => keys["installation"].kid,
+        "aud" => @server <> "/enterprise",
+        "iat" => time,
+        "exp" => time + 600,
+        "jti" => jti
+      }
     )
   end
 
-  defp maybe_put(map, _key, nil), do: map
-  defp maybe_put(map, key, value), do: Map.put(map, key, value)
-
-  defp enterprise_request_request(token) do
+  defp page_open_request(token) do
     %{
       "method" => "POST",
-      "path" => "/api/v1/enterprise_requests",
-      "headers" => %{"content-type" => "application/jwt", "accept" => "application/json"},
-      "body" => token
+      "path" => "/enterprise/open",
+      "headers" => %{"content-type" => @form, "accept" => "text/html"},
+      "form" => %{"token" => token}
     }
+  end
+
+  # The page answers a browser: a redirect, or the page that opens nothing. Its HTML is the
+  # server's own, so the examples hold no body.
+  defp page_response(status, headers) do
+    %{"status" => status, "headers" => headers, "body" => nil}
   end
 
   # The state of the request as the server tells it: the decision is promised from when the request

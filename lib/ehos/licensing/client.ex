@@ -1,8 +1,7 @@
 defmodule Ehos.Licensing.Client do
   @moduledoc """
   The calls an installation makes to the license server (D-212, `docs/licensing-protocol.md`):
-  asking for a code, polling for the license, sending a report, and asking for Enterprise
-  (D-251). Each goes through the egress
+  asking for a code, polling for the license, and sending a report. Each goes through the egress
   proxy, as `Ehos.EgressProxy.request/3` sends it: the public CAs, no redirect, ten seconds and
   1 MiB at most. Whatever a call ends in, the licenses the installation holds stay in force.
 
@@ -50,13 +49,6 @@ defmodule Ehos.Licensing.Client do
           enterprise_request: EnterpriseRequest.state() | nil | :out_of_bounds
         }
 
-  @typedoc """
-  Why an Enterprise request brought no new request: a call's `t:error/0`, or `{:request_open,
-  state}`, the server's refusal while the installation has an open request, with that request's
-  state, `nil` if the state is outside the protocol's bounds.
-  """
-  @type request_error :: error() | {:request_open, EnterpriseRequest.state() | nil}
-
   @doc """
   `POST /oauth/device_authorization` at `server` with `form`, the fields of a request for a code.
   `opts` take `proxy:` (`Ehos.EgressProxy.configured/0` by default) and Req.Test's `plug:`.
@@ -74,13 +66,6 @@ defmodule Ehos.Licensing.Client do
   @doc "`POST /api/v1/reports` at `server` with `report`, the signed report, as its body."
   @callback report(server :: String.t(), report :: String.t(), opts :: keyword()) ::
               {:ok, answer()} | {:error, error()}
-
-  @doc """
-  `POST /api/v1/enterprise_requests` at `server` with `request`, the signed Enterprise request, as
-  its body: the state of the new request.
-  """
-  @callback enterprise_request(server :: String.t(), request :: String.t(), opts :: keyword()) ::
-              {:ok, EnterpriseRequest.state()} | {:error, request_error()}
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
@@ -141,34 +126,6 @@ defmodule Ehos.Licensing.ClientImpl do
       answer(body)
     end
   end
-
-  @impl true
-  def enterprise_request(server, request, opts) do
-    body = [body: request, headers: [{"content-type", "application/jwt"}]]
-
-    server
-    |> call("/api/v1/enterprise_requests", body, opts)
-    |> requested()
-  end
-
-  defp requested({:ok, %{"enterprise_request" => object}}) do
-    case EnterpriseRequest.state(object) do
-      {:ok, %{} = state} -> {:ok, state}
-      _none_or_out_of_bounds -> {:error, :malformed}
-    end
-  end
-
-  defp requested({:ok, _body}), do: {:error, :malformed}
-
-  # D-251: the refusal while a request is open says that request's state.
-  defp requested({:refused, "request_open", body}) do
-    case EnterpriseRequest.state(body["enterprise_request"]) do
-      {:ok, state} -> {:error, {:request_open, state}}
-      :out_of_bounds -> {:error, {:request_open, nil}}
-    end
-  end
-
-  defp requested(result), do: refused(result)
 
   defp refused({:refused, code, _body}), do: {:error, {:refused, code}}
   defp refused(result), do: result
