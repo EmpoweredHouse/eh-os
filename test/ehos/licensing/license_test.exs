@@ -112,6 +112,21 @@ defmodule Ehos.Licensing.LicenseTest do
       assert License.verify(token, context) == {:error, :online_not_from_report}
     end
 
+    # A refusal that holds for good comes first, so a node drops the row and the console says
+    # what a report cannot fix.
+    test "has an ended or revoked license refused as such, before its own rules", c do
+      ended = ee_claims(@sub, @now - 30 * @day, exp: @now - @day)
+      revoked = ee_claims(@sub, @now)
+      context = %{c.online_context | from_report: false}
+
+      assert License.verify(sign(c.online.enterprise, ended), context) == {:error, :expired}
+
+      assert License.verify(sign(c.online.enterprise, revoked), %{
+               context
+               | revoked_jtis: MapSet.new([revoked["jti"]])
+             }) == {:error, :jti_revoked}
+    end
+
     test "has its CE license taken from a file too", c do
       context = %{c.online_context | from_report: false}
 

@@ -140,9 +140,11 @@ defmodule Ehos.Licensing.License do
          {:ok, license} <- license(claims, kid, token),
          :ok <- edition_signed(license, key),
          :ok <- issued(claims, context),
-         :ok <- online_signed(license, key, context),
-         :ok <- in_time(license, context) do
-      not_revoked(license, context)
+         :ok <- in_time(license, context),
+         {:ok, license} <- not_revoked(license, context),
+         # D-254's rules last: a license that ended or is revoked is refused as such, for good.
+         :ok <- online_signed(license, key, context) do
+      {:ok, license}
     end
   end
 
