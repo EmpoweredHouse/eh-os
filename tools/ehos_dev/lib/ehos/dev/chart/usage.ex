@@ -53,7 +53,8 @@ defmodule Ehos.Dev.Chart.Usage do
         "ehos-telemetry-store held its lines too, and it is sized as that store",
     "ehos-system/ehos-telemetry-platform-collector" =>
       "EHOS's own log collector came after the measurement (D-246); when it was measured, " <>
-        "ehos-telemetry-collector carried its lines too, and it is sized as that collector"
+        "ehos-telemetry-collector carried its lines too, and its request is an estimate of " <>
+        "their part, so that EHOS's requests fit the minimum server"
   }
 
   @typedoc """

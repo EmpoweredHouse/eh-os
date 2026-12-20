@@ -845,17 +845,32 @@ telemetry:
     # -- Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works
     # before the container is killed. It applies to each of the two collectors.
     goMemLimit: 200MiB
-    # -- Requests and limits of each collector's container. Each node runs two: one for the
-    # applications' lines and one for EHOS's own, which share no process, memory limit or queue
-    # (D-246). The requests are the collector's peak and mean on the reference installation, no CPU
-    # limit (D-241), and the memory limit is kept from before the measurement, above Go's soft
-    # limit, until its worst case is worked out (#952). A collector's memory limiter refuses new
-    # data at 80% of the memory limit, so a burst loses logs, never the node's memory.
-    # `ephemeral-storage` bounds its own logs (#586); its queues are bounded by `queue.diskSize`.
+    # -- Requests and limits of the container of the collector of the applications' lines. Each
+    # node runs two collectors: this one and one for EHOS's own lines, which share no process,
+    # memory limit or queue (D-246). The requests are the collector's peak and mean on the
+    # reference installation, where it carried EHOS's lines too, no CPU limit (D-241), and the
+    # memory limit is kept from before the measurement, above Go's soft limit, until its worst case
+    # is worked out (#952). A collector's memory limiter refuses new data at 80% of the memory
+    # limit, so a burst loses logs, never the node's memory. `ephemeral-storage` bounds its own logs
+    # (#586); its queues are bounded by `queue.diskSize`.
     resources:
       requests:
         cpu: 23m
         memory: 112Mi
+        ephemeral-storage: 16Mi
+      limits:
+        memory: 256Mi
+        ephemeral-storage: 128Mi
+    # -- Requests and limits of the container of the collector of EHOS's own lines (D-246). It
+    # came after the measurement, so its requests are an estimate: it carries EHOS's lines alone,
+    # a small part of what the applications' collector carried on the reference installation,
+    # and EHOS's requests must fit the minimum server (D-241). Measure it and set its requests from
+    # the measurement (#952). Its memory limit is the applications' collector's, above Go's soft
+    # limit, so its memory limiter works the same way. No CPU limit (D-241).
+    platformResources:
+      requests:
+        cpu: 10m
+        memory: 48Mi
         ephemeral-storage: 16Mi
       limits:
         memory: 256Mi
