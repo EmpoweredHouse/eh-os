@@ -8,27 +8,35 @@
     </p>
 
     <%!-- While the installation waits for a license (Ehos.Licensing.waits_for_license?/1), Home
-    starts with it for everyone; whoever the License page lets in gets the way there. --%>
-    <.section :if={@waits_for_license?} id="no-license" title="No license is in force">
-      <:description>
-        <%= if @may_register? do %>
-          <span id="no-license-how">
-            Register the installation to get its Community license. The License page shows how, and
-            what EHOS sends to the license server.
-          </span>
-        <% else %>
-          <span id="no-license-ask">
-            EHOS runs without a license. An administrator of the installation registers the
-            installation to get its Community license.
-          </span>
-        <% end %>
-      </:description>
-      <:actions :if={@may_register?}>
-        <.button id="no-license-register" variant="primary" navigate={~p"/installation/license"}>
-          Open the License page
-        </.button>
-      </:actions>
-    </.section>
+    starts with it for everyone; whoever the License page lets in gets the way there. It is set
+    apart with the accent border, as the Enterprise panel of the License page is: no component
+    draws a section in the accent, and the user chose this look on 20 December 2026. --%>
+    <section
+      :if={@waits_for_license?}
+      id="no-license"
+      aria-labelledby="no-license-title"
+      class="space-y-3 rounded-lg border border-accent-border bg-surface-1 p-4 text-sm"
+    >
+      <h2 id="no-license-title" class="flex items-center gap-2 text-base font-medium text-fg">
+        <.icon name="hero-key" class="size-5 text-accent-ink" /> No license is in force
+      </h2>
+      <p :if={@may_register?} id="no-license-how" class="max-w-3xl text-fg-secondary">
+        Register the installation to get its Community license. The License page shows how, and
+        what EHOS sends to the license server.
+      </p>
+      <p :if={!@may_register?} id="no-license-ask" class="max-w-3xl text-fg-secondary">
+        EHOS runs without a license. An administrator of the installation registers the installation
+        to get its Community license.
+      </p>
+      <.button
+        :if={@may_register?}
+        id="no-license-register"
+        variant="primary"
+        navigate={~p"/installation/license"}
+      >
+        Open the License page
+      </.button>
+    </section>
 
     <.table_card
       id="for-you"
