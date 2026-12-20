@@ -82,7 +82,10 @@ defmodule Ehos.Version do
           image_digest: String.t() | nil
         ]
   def from_env!(env) do
-    [commit: built_from(env["EHOS_COMMIT"]), image_digest: image_digest!(env["EHOS_IMAGE_DIGEST"])]
+    [
+      commit: built_from(env["EHOS_COMMIT"]),
+      image_digest: image_digest!(env["EHOS_IMAGE_DIGEST"])
+    ]
   end
 
   defp built_from(commit) when commit in [nil, ""], do: nil

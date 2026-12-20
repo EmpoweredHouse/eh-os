@@ -76,6 +76,7 @@ defmodule Ehos.Licensing.ReportTest do
     [{"/api/v1/reports", body}] = FakeServer.requests(server)
     claims = claims(body)
     assert claims |> Map.keys() |> Enum.sort() == ~w(aud commit iat image iss jti license version)
+
     assert Map.take(claims, ~w(license version image commit)) ==
              %{
                "license" => @ce_jti,
