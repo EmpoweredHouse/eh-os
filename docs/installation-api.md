@@ -459,8 +459,9 @@ The reading:
              "last": {"body": "eyJhbGciOiJFZDI1NTE5Ii...", "sent_at": "2026-12-16T10:00:00Z",
                       "result": "ok"}},
   "enterprise_request": {"id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01", "state": "accepted",
-                         "asked_at": "2026-12-16T10:00:00Z", "decide_by": "2026-12-18T10:00:00Z",
-                         "license_by": null, "license": null, "reason": null}
+                         "asked_at": "2026-12-16T10:00:00Z", "terms_agreed": false,
+                         "decide_by": "2026-12-18T10:00:00Z", "license_by": null,
+                         "license": null, "reason": null}
 }
 ```
 
@@ -546,14 +547,14 @@ After the person sends the request on the page, each answer to a report brings i
 
 ```json
 {"id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01", "state": "waiting",
- "asked_at": "2026-12-16T10:00:00Z", "decide_by": "2026-12-18T10:00:00Z",
- "license_by": null, "license": null, "reason": null}
+ "asked_at": "2026-12-16T10:00:00Z", "terms_agreed": false,
+ "decide_by": "2026-12-18T10:00:00Z", "license_by": null, "license": null, "reason": null}
 ```
 
 - `state` is `waiting` for a decision, `accepted`, `licensed` or `closed`.
-- `decide_by` is the time by which EmpoweredHouse promises a decision.
-- `license_by` is the time by which EmpoweredHouse promises the Enterprise license. It is `null`
-  until the company and EmpoweredHouse agree the terms.
+- `terms_agreed` is `true` after the company and EmpoweredHouse agree the terms, else `false`.
+- `decide_by` and `license_by` are targets of EmpoweredHouse, not promises. They are in the
+  answer for earlier versions of `ehosctl`. Do not show them. Each can be `null`.
 - `license` is the `jti` of the Enterprise license when the state is `licensed`, or `null`.
 - `reason` is the sentence of EmpoweredHouse when the state is `closed`, or `null`. EHOS shows each
   control or format character in it as its code, such as `<U+202E>`. Show it as text.
@@ -581,6 +582,9 @@ page as `license.open_enterprise_page`.
 | 422 | `iat` | The license was issued after the time of the installation, by more than 60 seconds |
 | 422 | `expired` | The Enterprise license has ended |
 | 422 | `jti_revoked` | EmpoweredHouse revoked the license |
+| 422 | `online_report_none` | The key that signed the license is marked online, and may not sign a license with no reports |
+| 422 | `online_lifetime` | The key that signed the license is marked online, and may not sign a license of more than 15 months |
+| 422 | `online_not_from_report` | The key that signed the Enterprise license is marked online, so EHOS takes the license only from the answer to a report |
 | 422 | `superseded` | The installation holds a later license that replaces this one, so EHOS did not keep it |
 | 409 | `off` | The chart sets no address of the license server |
 | 409 | `unregistered` | The installation holds no license, so it sends no report |

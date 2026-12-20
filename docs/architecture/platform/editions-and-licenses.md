@@ -79,14 +79,18 @@ checked as a file's are, and written with the version raised, so every node lear
 
 Where it falls short of the target:
 
-- **The keys are still D-236's.** Until the plan [Enterprise licenses signed online](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-20-enterprise-licenses-signed-online.md)
-  is built, four keys sign licenses, each with an edition and a role of signing or standby
-  ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)). The license server holds the Community key. A founder signs every
-  Enterprise license, and every Community license that allows no report, with the Enterprise key
-  on a laptop, read from 1Password. The releases before the five keys, today 0.44.0 and 0.45.0,
-  trust the Enterprise key and its standby with no limit. They accept from either an Enterprise
-  license with no report, for any period. A leaked standby is revoked only by a release. This risk ends
-  when the founders delete D-236's keys.
+- **The keys are still D-236's.** The release checks D-254's rules
+  ([`License`](../../../lib/ehos/licensing/license.ex), `test/ehos/licensing/license_test.exs`),
+  and its keys file has the five roles, but it still holds D-236's four keys under them until the
+  plan [Enterprise licenses signed online](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-20-enterprise-licenses-signed-online.md)
+  brings the five new keys
+  ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
+  It has no Enterprise key, so the license server signs no Enterprise license, and a founder signs
+  every Enterprise license, and every Community license that allows no report, with D-236's
+  Enterprise key, now in the closed-network role, on a laptop, read from 1Password. The releases
+  before this one, today 0.44.0 and 0.45.0, trust that key and its standby with no limit. They
+  accept from either an Enterprise license with no report, for any period. A leaked standby is
+  revoked only by a release. This risk ends when the founders delete D-236's keys.
 - **No installation has registered yet.** The license server answers and the chart names it by
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
