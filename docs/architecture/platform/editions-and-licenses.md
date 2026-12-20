@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/licensing.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md), [D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md), [D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md), [D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md), [D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md), [D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
 
 <!-- /generated -->
 
@@ -39,15 +39,20 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
   revocations. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
-- **The signing keys.** Each license is signed by a key of its edition, except a Community
-  license that allows no report, which the founders sign with the Enterprise key. EmpoweredHouse's
-  license server signs the other Community licenses with a key that is a
-  [secret](../operation/secrets.md) of its production environment, and the founders sign
-  Enterprise licenses with a key that never enters an installation
-  ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
-  The founders keep that key and both standby keys in 1Password, the Enterprise key in one vault
-  and the standbys in another, and sign on a founder's laptop
-  ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)).
+- **The signing keys.** Five keys sign licenses ([D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)).
+  Each key has a role, and a mark that says if the license server may hold it. The license server
+  holds the Community key and the Enterprise key, each as a
+  [secret](../operation/secrets.md) of its production environment. It signs Community and
+  Enterprise licenses that report at each answer to a report. The founders keep the closed-network
+  key and a recovery key for each edition in 1Password
+  ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)). The closed-network key signs the licenses that
+  allow no report. A recovery key goes into the license server only after the key it replaces
+  leaks.
+- **What a release refuses from a key the license server may hold.** A release refuses such a
+  license if it allows no report. It refuses it if its `exp` is further after its `iat` than the
+  bound D-254 sets. It takes such an Enterprise license only from the answer of the license server that its
+  `iss` names, never as a file. The rules bind the release, not the key: a copy of the key can
+  sign anything, and the signer chooses the `iat`.
 - **A feature that is off.** One list of Enterprise features, which the release and the license
   server share, names each one. A feature asks the license only through `Ehos.Licensing`, and the
   governance plane answers from each node's memory. A feature that is off stays on its page with
@@ -74,6 +79,14 @@ checked as a file's are, and written with the version raised, so every node lear
 
 Where it falls short of the target:
 
+- **The keys are still D-236's.** Until the plan [Enterprise licenses signed online](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-20-enterprise-licenses-signed-online.md)
+  is built, four keys sign licenses, each with an edition and a role of signing or standby
+  ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)). The license server holds the Community key. A founder signs every
+  Enterprise license, and every Community license that allows no report, with the Enterprise key
+  on a laptop, read from 1Password. The releases before the five keys, today 0.44.0 and 0.45.0,
+  trust the Enterprise key and its standby with no limit. They accept from either an Enterprise
+  license with no report, for any period. A leaked standby is revoked only by a release. This risk ends
+  when the founders delete D-236's keys.
 - **No installation has registered yet.** The license server answers and the chart names it by
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
@@ -108,18 +121,26 @@ Where it falls short of the target:
 - **An Enterprise license holds until it ends.** An installation that blocks its report keeps what
   it bought, and a license that allows no report cannot be taken back before it ends from an
   installation that does not upgrade, so a refund does not end it.
-- **A leaked signing key** can sign an Enterprise license for any period, with no report. An
-  installation that installs one, or stops reporting, trusts it until it runs a release that carries
-  the revocation. This holds for the founders' Enterprise key and its standby, and a leaked standby
-  is revoked only by a release. Either edition's standby can also sign the revocation of
-  any key of its edition that a release marking it as standby carries, accepted by every
-  installation that runs such a release, so a leaked standby served by the license server can
-  revoke those keys whether or not it is in use. The key the license server holds can sign only Community
-  licenses that report, so a leak of it can make installations report less often, or register an
-  installation EmpoweredHouse never saw; once the Community standby is that key, its readers can
-  revoke the Community keys of older releases too. D-236 lists who can read the license server's
-  key, a much wider set than the people who run the license server: among them whoever's code
-  reaches a promoted build, whoever sets the application's secrets, the cluster's controllers and
-  administrators, whoever holds a backup, and whoever breaks into the license server.
+- **A leaked signing key**, in the target ([D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)):
+  - A copy of the Enterprise key signs Enterprise licenses that report and end within that bound
+    of their `iat`. A batch with later `iat`s covers longer. An installation takes them only from the
+    license server's answer.
+  - Whoever controls the license server or its TLS name can put such a license into every answer.
+    The flags that would show it run on the same server.
+  - A copy of the Community key can make installations report less often, or register an
+    installation that EmpoweredHouse never saw.
+  - The recovery key replaces a leaked key on the license server, and a statement revokes the
+    leaked key at each installation that reports. An installation that stops reporting trusts a
+    leaked key until it runs a release that carries the revocation. After a recovery key is in use,
+    only a release revokes a second leak.
+  - Both recovery keys share one vault. Whoever reads it can sign licenses under the rules, and
+    revoke the Enterprise, closed-network and Community keys at each installation that reports.
+  - A leaked closed-network key signs licenses that allow no report, for any period. Only a
+    release replaces it, and an installation that makes no call learns of it only when it
+    upgrades.
+  - D-236 lists who can read a key that the license server holds. The set is much wider than the
+    people who run the license server: among them whoever's code reaches a promoted build, whoever
+    sets the application's secrets, the cluster's controllers and administrators, whoever holds a
+    backup, and whoever breaks into the license server.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.

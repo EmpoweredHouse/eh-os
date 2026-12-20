@@ -7,6 +7,14 @@ consulted: [D-212, D-236, D-247, "RFC 8628", "the license server's staff-first p
 
 # D-251 · An installation registers on a page with no account, under a company name it declares, and asks for Enterprise with a request it signs
 
+*Amended by
+[D-254](0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
+(accepted, 20 December 2026, not built yet):* the promises of a decision in 2 days and of a license
+in 1 day become internal targets. A release from the one that builds D-254 on does not show them; an
+earlier release keeps showing them on its License page as times EmpoweredHouse promises, until it
+upgrades; the state of a request gains `terms_agreed`, and keeps `decide_by` and `license_by` while
+a supported release needs them.
+
 ## In short
 
 Today a person must make an account on EmpoweredHouse's web site before an installation of EHOS

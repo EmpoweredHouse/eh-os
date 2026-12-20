@@ -22,6 +22,10 @@ An installation uses the protocol for four things:
 The installation checks each license without a call to the license server. If the license server
 does not answer, the licenses that the installation holds stay in force.
 
+This page describes the protocol that EHOS and the license server use now. A planned change to
+the signing keys and to the Enterprise request is in
+[Planned: five signing keys and Enterprise licenses signed online](#planned-five-signing-keys-and-enterprise-licenses-signed-online).
+
 ## The parts of the protocol
 
 | Part | Value |
@@ -556,10 +560,103 @@ The test `test/ehos/licensing/protocol_examples_test.exs` fails while a file and
 different. It also checks each signed token with the test keys. The license server keeps a copy of
 the files. A change to the files goes to the license server in a pull request.
 
+## Planned: five signing keys and Enterprise licenses signed online
+
+This section describes a change that a decision record makes. EHOS and the license server do
+not do it yet. When the code does it, the sections above change, and this
+section goes.
+
+### The five keys
+
+A release carries five keys. Each key has one role, and the role sets the edition of
+the licenses that the key may sign. The `online` mark says whether the license server may hold
+the key.
+
+| `role` | Name | Edition | `online` | What the key signs |
+| --- | --- | --- | --- | --- |
+| `community` | Community key | `ce` | `true` | CE licenses whose `report` is from 1 to 30 |
+| `enterprise` | Enterprise key | `ee` | `true` | EE licenses whose `report` is from 1 to 30, for 15 months at most |
+| `closed_network` | Closed-network key | `ee` | `false` | EE licenses, and CE licenses whose `report` is `none` |
+| `community_recovery` | Community recovery key | `ce` | `true` | The statement that revokes the Community key, and then the licenses of the Community key |
+| `enterprise_recovery` | Enterprise recovery key | `ee` | `true` | The statement that revokes the Enterprise key or the closed-network key, and then the licenses of the Enterprise key |
+
+The license server holds the Community key and the Enterprise key. The founders keep the
+closed-network key and the two recovery keys outside the license server. A recovery key goes into
+the license server only after the key that it replaces leaks.
+
+The five keys are new. The release that brings them lists the `kid`s of the four present keys in
+`revoked_kids`, and not in `keys`, so it trusts none of them.
+
+Each key in the file of keys has the fields `kty` (`OKP`), `crv` (`Ed25519`), `x`, `kid`, `role`
+and `online` (`true` or `false`), and no `edition`. The governance plane does not start, and so
+trusts no key of the file, if one of these is true:
+
+- The file lists a `kid` two times.
+- A key has an unknown `role`, such as `signing` or `standby`.
+- A key has no `online` mark, or a mark that is not `true` or `false`.
+- The file does not have exactly one recovery key of each edition that is not revoked.
+
+### The three rules for a key marked online
+
+The installation refuses a license that a key marked `online` signed, if one of these is true:
+
+- `report` is `none`.
+- The license has an `exp` more than 39571200 seconds after its `iat`.
+- The license is an EE license, and it did not come in the answer to a report from the address
+  that its `iss` names. So the License page and EHOS's API refuse it as a file.
+
+39571200 seconds is 458 days: 12 months of 366 days, and up to 92 days to issue the next license.
+A CE license has no `exp`, so the second rule does not apply to it. The license server refuses to
+issue a license that these rules refuse. An EE license from the closed-network key is still
+installed as a file.
+
+### The statement that a key is revoked
+
+The recovery key of the edition of a key signs the statement that revokes it. The Community
+recovery key revokes the Community key. The Enterprise recovery key revokes the Enterprise key or
+the closed-network key. No statement revokes a recovery key.
+
+The Enterprise recovery key is marked `online`, so it cannot sign a license whose `report` is
+`none`. It can revoke the closed-network key, but it cannot replace it. Only a release replaces
+the closed-network key. So the answer that revokes the closed-network key carries no licenses of
+that key signed again.
+
+The license server can change its secret to a recovery key. While it does, it sends the
+statement only in an answer with no license of the key that the statement revokes.
+
+### The state of an Enterprise request
+
+The state gains one field:
+
+| Field | Value |
+| --- | --- |
+| `terms_agreed` | `true` after the company and EmpoweredHouse agree the terms, else `false` |
+
+`decide_by` and `license_by` become targets of EmpoweredHouse, not promises to the company. The
+installation, `ehosctl` and the page of the license server do not show them, from the release that
+builds this change on. An earlier release shows them as promises on its License page until it
+upgrades. An earlier release of EHOS also does not show a request whose `decide_by`, or whose
+`license_by` in `licensed`, is missing or empty. So the license server sends both, with real times, while a supported release needs them.
+The installation accepts a state without them.
+
+If a state has no `terms_agreed`, the installation reads `terms_agreed` as `true` when the state
+has `license_by`, and as `false` when it does not.
+
+### The example files
+
+The examples change with the code. Then `test_keys.json` holds a test key for each of these:
+
+- `community`, `enterprise` and `closed_network`;
+- `community_recovery` and `enterprise_recovery`;
+- `installation`.
+
+The states of an Enterprise request in the examples then carry `terms_agreed`.
+
 ## Background
 
 - [The decision on licenses, registration and the report](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
-- [The decision on the signing keys: one for each edition](adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
+- [The decision on the signing keys that run now: one for each edition](adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
+- [The decision on five signing keys and Enterprise licenses signed online](adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
 - [The decision on registration with no account, and on the Enterprise request](adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)
 - [The licensing plan](plans/licensing.md), decision 5: why the two sides share examples
 - [The decisions on the wire format](https://github.com/EmpoweredHouse/eh-os/issues/2588#issuecomment-7753666257)

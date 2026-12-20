@@ -7,6 +7,12 @@ consulted: [D-212, D-236, "the red team of this record"]
 
 # D-248 · The Enterprise key and both standby keys are kept in 1Password, the Enterprise key in one vault and the standbys in another
 
+*Superseded in part by
+[D-254](0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
+(accepted, 20 December 2026, not built yet):* the three keys below are deleted. The EE key's vault
+holds the new closed-network key, the standbys' vault holds the two new recovery keys, and the new
+Enterprise key that signs other EE licenses is a secret of the license server.
+
 ## In short
 
 EmpoweredHouse signs each paid EHOS license by hand, with a key that only the founders keep. An
