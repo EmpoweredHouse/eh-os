@@ -112,8 +112,10 @@ carries its own runtime.
 
    `init` takes about 2 minutes. It ends with the next steps of the new project.
 
-3. Follow [the golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md)
-   from this project to the application deployed on EHOS and in use.
+3. Continue with
+   [step 3 of the golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md#3--the-database-and-the-gates).
+   It takes this project to an application deployed on EHOS and in use. Its step 0 says what you
+   need first: an installation of EHOS and an account on it.
 
 To install EHOS on a server of your own, follow
 [Installing EHOS on a server](docs/INSTALLING.md). From an empty account on Oracle Cloud or GCP to
