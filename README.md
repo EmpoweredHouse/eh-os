@@ -33,6 +33,20 @@ company builds only the part of the software that is specific to its business.
 
 The [glossary](docs/architecture/glossary.md) defines the words of this page.
 
+## Which repositories make EHOS?
+
+EHOS is made of three repositories. Each one has its own release and its own license.
+
+| Repository | What it gives | License |
+| --- | --- | --- |
+| eh-os, this repository | The platform: the console, the API and the Kubernetes operator. It deploys, secures, records and connects the applications of a company. | Elastic License 2.0 |
+| [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) | The tools to build on EHOS: [`ehosctl`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl), the command line; [`ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_app), the application template; [`ehos_design`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_design), the design system. | Apache License 2.0 |
+| [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) | The contract language and its engine. A team describes one part of its business as commands, events and queries, and the application runs that contract. | Apache License 2.0 |
+
+A developer generates an application with `ehosctl`, from the application template. The
+application describes its business in a contract of `ehos_contract`. EHOS deploys the application
+and applies what its contract declares.
+
 ## What does EHOS do now?
 
 These functions are built and released:
