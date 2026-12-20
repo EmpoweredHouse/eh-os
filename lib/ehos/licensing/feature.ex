@@ -15,8 +15,11 @@ defmodule Ehos.Licensing.Feature do
   @enforce_keys [:name, :label, :record]
   defstruct [:name, :label, :record]
 
-  @typedoc "An Enterprise feature this release knows."
-  @opaque t :: %__MODULE__{name: String.t(), label: String.t(), record: String.t()}
+  @typedoc """
+  An Enterprise feature this release knows. Opaque to code outside `Ehos.Licensing`, which
+  Boundary and eh-os's Credo check hold; not `@opaque`, since `Ehos.Licensing` matches on it.
+  """
+  @type t :: %__MODULE__{name: String.t(), label: String.t(), record: String.t()}
 
   @typedoc "An entry of `priv/licensing/features.json`."
   @type entry :: %{name: String.t(), label: String.t(), record: String.t(), retired: boolean()}
@@ -47,8 +50,13 @@ defmodule Ehos.Licensing.Feature do
     parsed
   end
 
-  @doc "The feature of `entry`, for `Ehos.Licensing.Features`."
-  @spec new(entry()) :: t()
+  @doc "The feature of `entry`, for `Ehos.Licensing.Features`; `retired` is not kept."
+  @spec new(%{
+          required(:name) => String.t(),
+          required(:label) => String.t(),
+          required(:record) => String.t(),
+          optional(:retired) => boolean()
+        }) :: t()
   def new(%{name: name, label: label, record: record}),
     do: %__MODULE__{name: name, label: label, record: record}
 
@@ -99,5 +107,6 @@ defmodule Ehos.Licensing.Feature do
     end
   end
 
+  @spec refuse(String.t()) :: no_return()
   defp refuse(message), do: raise(ArgumentError, "#{@file_path}: #{message}")
 end
