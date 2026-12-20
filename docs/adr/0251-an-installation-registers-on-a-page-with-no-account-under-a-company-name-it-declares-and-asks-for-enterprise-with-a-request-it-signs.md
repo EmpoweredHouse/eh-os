@@ -105,7 +105,7 @@ gets an EE license.
   asked; an issuer confirms it with its owner, and agrees the terms only with an address they have
   tied to the legal name.
   *Amended on 20 December 2026 ([#2710](https://github.com/EmpoweredHouse/eh-os/issues/2710)),
-  proposed:* the installation no longer sends the request. "Ask for Enterprise", on the License
+  accepted by Emil:* the installation no longer sends the request. "Ask for Enterprise", on the License
   page or with `ehosctl license request-enterprise`, opens a page of the license server,
   `<license server>/enterprise#<token>`. The token is a JWT that the installation's key signs
   (`typ` `ehos-enterprise-page+jwt`, `aud` the license server's address followed by
@@ -142,7 +142,7 @@ gets an EE license.
   from an installation that holds no CE license in force (`no_community_license`), and the
   protocol names the code.
   *Amended on 20 December 2026 ([#2710](https://github.com/EmpoweredHouse/eh-os/issues/2710)),
-  proposed:* the page, not a refusal of the protocol, says that a request is open or that no CE
+  accepted by Emil:* the page, not a refusal of the protocol, says that a request is open or that no CE
   license is in force; the protocol no longer names `no_community_license` or `request_open`.
 
 ### Personal data
@@ -183,7 +183,7 @@ gets an EE license.
 - Bad, because the state of a request carries a sentence that an issuer wrote, which reaches the
   console and a terminal. Mitigation: the protocol bounds it, and the installation shows each
   control or format character as a code.
-- *Amended on 20 December 2026, proposed:* Bad, because a release of EHOS from before the
+- *Amended on 20 December 2026, accepted by Emil:* Bad, because a release of EHOS from before the
   amendment cannot ask for Enterprise: the license server no longer takes the signed request.
   Accepted by the process owner: no installation has asked yet. Mitigation: the administrator
   writes to EmpoweredHouse, as before a release had the request. Bad, because whoever holds the
@@ -205,7 +205,7 @@ gets an EE license.
 - The license server replays the same examples against its routes, and its tests show the page,
   the link, its binding to the browser and the limits (its plan, judges 1 and 2).
 - *Amended on 20 December 2026 ([#2710](https://github.com/EmpoweredHouse/eh-os/issues/2710)),
-  proposed:* the examples hold the page's token, one the license server accepts and ones it
+  accepted by Emil:* the examples hold the page's token, one the license server accepts and ones it
   refuses, instead of the request and its refusals. A test of the License page and of
   `POST /api/v1/license/enterprise-page` checks that EHOS gives the page's address, with a token of
   exactly the protocol's header and claims, only to a person who holds `ehos.license.manage`.
