@@ -373,7 +373,7 @@ source does not say.
 - The [licence](https://github.com/strapi/strapi/blob/develop/LICENSE) is MIT outside `ee/`. Code in
   `ee/` is under the [Enterprise terms](https://strapi.io/enterprise-terms).
 - The free edition has unlimited admins and RBAC. Audit logs, review workflows and SSO are in
-  Enterprise, and SSO is a paid add-on in Growth ([pricing](https://strapi.io/pricing-self-hosted)).
+  Enterprise, and SSO is a paid add-on in Growth ([pricing, archived 10 December 2025](https://web.archive.org/web/20251210130349/https://strapi.io/pricing-self-hosted)).
 - The licence is checked online. The terms forbid turning off licence telemetry unless the customer
   pays for an offline licence.
 - A [feedback request](https://feedback.strapi.io/feature-requests/p/current-sso-implementation-too-restrictive)
