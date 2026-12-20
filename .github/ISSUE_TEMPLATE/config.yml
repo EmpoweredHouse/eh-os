@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/EmpoweredHouse/eh-os/discussions
+    about: Ask how to do something, or share an idea, in GitHub Discussions.
+  - name: Report a vulnerability
+    url: https://github.com/EmpoweredHouse/eh-os/security/advisories/new
+    about: Report it privately, as SECURITY.md says. Do not open a public issue.

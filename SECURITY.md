@@ -14,4 +14,7 @@ released as soon as they are ready, and reporters are credited unless they ask n
 
 ## Supported versions
 
-EHOS has not had a release yet. Until it does, only the `main` branch is supported.
+Only the latest release of EHOS gets fixes. A fix, a security fix too, comes in the next patch
+release. [The releases](https://github.com/EmpoweredHouse/eh-os/releases) list each version and
+its notes. To get a fix, upgrade the installation to that release with `ehosctl`, as
+[Installing EHOS on a server](docs/INSTALLING.md#looking-after-it) says.
