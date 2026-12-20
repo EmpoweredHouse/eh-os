@@ -32,6 +32,7 @@ exclude = [
   "^https://www\\.businesswire\\.com/",
   # opensource.org answers automated clients with 403 since 20 December 2026, GitHub's runners and
   # curl alike, while its pages open in a browser; the research on open-core editions cites one.
+  # Once it answers again, this line leaves.
   "^https://opensource\\.org/",
   # Mattermost's pricing page and its plans page redirect to each other without end, from any client,
   # since 16 December 2026; the research on open-core editions cites it. Once it answers again,
