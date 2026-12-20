@@ -22,7 +22,8 @@ defmodule Ehos.ImageEnvironmentTest do
   # which hold EHOS's image for the builders; a rollout, which reads the image of a Deployment it
   # watches; and a workload, which runs the application's image. Each with the number of reads it
   # holds today, so a read added to one, such as `settings.image` in a workload's pod, is looked
-  # at: it moves the module to the builders, or its number here, with why.
+  # at: it moves the module to the builders, or its number here, with why. A change that removes
+  # one read and adds another keeps the number, and is left to the review.
   @not_builders %{"environment" => 3, "rollout" => 5, "workload" => 6}
 
   # The words in capitals those modules hold that are not variables.
@@ -193,13 +194,15 @@ defmodule Ehos.ImageEnvironmentTest do
             "Map.fetch!(settings, :image)",
             "def job(%Environment{image: image} = settings), do: image",
             "get_in(settings, [Access.key(:image)])",
-            "Map.take(settings, ~w(image pull_credential)a)"
+            "Map.take(settings, ~w(image pull_credential)a)",
+            ~S"Map.take(settings, ~w(image #{key})a)"
           ],
           do: assert(reads_image?(code), code)
 
       refute reads_image?(~s(%{"image" => "ehos", "name" => image_name}))
       refute reads_image?("image = image(spec)\n%{\"image\" => image}")
       refute reads_image?("~w(image pull_credential)")
+      refute reads_image?("~w(name pull_credential)a")
     end
   end
 
@@ -393,9 +396,10 @@ defmodule Ehos.ImageEnvironmentTest do
 
   defp image_read(:image), do: 1
 
-  defp image_read({sigil, _, [{:<<>>, _, [words]}, modifiers]})
+  defp image_read({sigil, _, [{:<<>>, _, parts}, modifiers]})
        when sigil in [:sigil_w, :sigil_W] do
-    if ?a in modifiers and "image" in String.split(words), do: 1, else: 0
+    words = for part <- parts, is_binary(part), word <- String.split(part), do: word
+    if ?a in modifiers and "image" in words, do: 1, else: 0
   end
 
   defp image_read(_node), do: 0
