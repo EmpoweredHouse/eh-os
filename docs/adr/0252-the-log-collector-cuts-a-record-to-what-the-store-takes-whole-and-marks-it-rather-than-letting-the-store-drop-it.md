@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-17
 decision-makers: [Emil]
 consulted: [D-93, D-238, D-246, the comments on #2605, the red team of this record]
 ---
 
-# D-247 · The log collector cuts a record to what the store takes whole, and marks it, rather than letting the store drop it
+# D-252 · The log collector cuts a record to what the store takes whole, and marks it, rather than letting the store drop it
 
 Amends [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md):
 a stored line can differ from what its workload wrote, and then says so. Closes the risk

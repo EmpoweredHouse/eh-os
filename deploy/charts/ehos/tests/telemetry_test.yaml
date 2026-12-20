@@ -477,7 +477,7 @@ tests:
 
   # D-246: the applications' collector reads the environments' files alone, and takes OTLP in gzip
   # or with no compression.
-  # D-247: no record reaches the store past what it refuses whole, and a cut record says so.
+  # D-252: no record reaches the store past what it refuses whole, and a cut record says so.
   - it: bounds every record below the store's limits, and marks what it cut
     template: templates/telemetry-collector.yaml
     documentSelector:

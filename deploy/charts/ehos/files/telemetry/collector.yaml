@@ -87,7 +87,7 @@ receivers:
   {{- end }}
 
 {{- /*
-  D-247: what the store refuses whole, and only logs, a record must not reach. VictoriaLogs ignores
+  D-252: what the store refuses whole, and only logs, a record must not reach. VictoriaLogs ignores
   an entry with a field name over 128 bytes or an estimated JSON length over 2 MiB, and drops one
   with more than 1000 fields. A key is too long past 128 characters, or past 42 with a character
   outside ASCII (3 bytes each at most) or 32 with one outside the Basic Multilingual Plane (4
@@ -220,7 +220,7 @@ processors:
           - set(body, "") where IsMap(body) or IsList(body)
           - delete_key(attributes, "msg") where attributes["msg"] == attributes["message"]
           - delete_key(attributes, "message")
-          # D-247: a body past 1 MiB is cut to it, and one the store cannot show as text, such as
+          # D-252: a body past 1 MiB is cut to it, and one the store cannot show as text, such as
           # bytes or a list sent over OTLP, is emptied. file_log flushes a line past 1 MiB in pieces,
           # unparsed; the first is 1 MiB or more, and is marked.
           - set(cache["cut"], true) where IsString(body) and Len(body) >= 1048576
@@ -235,7 +235,7 @@ processors:
     log_statements:
       - context: log
         statements:
-          # D-247: what transform/body cut, kept past the collector's own names, which go here.
+          # D-252: what transform/body cut, kept past the collector's own names, which go here.
           - set(cache["cut"], attributes["ehos.truncated"])
           {{- range $flatten }}
           - {{ . | replace "FIELDS" "500" | replace "PRIORITY" `["message", "msg", "log.level", "level", "log.iostream", "log.file.path"]` }}
@@ -247,7 +247,7 @@ processors:
           # no option to leave it out, and older conventions in the target or the whole URL; matched
           # as the credentials are, nested in a line or in a list (eh-os#485).
           - &query delete_matching_keys(attributes, "(?i)(^|\\.)(url\\.query|url\\.full|http\\.target|http\\.url)(\\.[0-9]+)*$")
-          # D-247: each value cut to 32 KiB, and the fields to 512 KiB in all, measured as JSON: past
+          # D-252: each value cut to 32 KiB, and the fields to 512 KiB in all, measured as JSON: past
           # that, each value is cut to 1 KiB, and past it again only the line's level and stream are
           # kept. JSON fails on a double that is NaN or infinite, and these bounds then do not apply. With the body's 1 MiB and the resource's and scope's
           # bounds below, a record stays well under the store's 2 MiB and the batch's 4 MiB.
@@ -259,7 +259,7 @@ processors:
           - keep_keys(attributes, ["log.level", "level", "log.iostream", "log.file.path"]) where Len(String(attributes)) > 524288
           - set(attributes["ehos.truncated"], true) where cache["cut"] == true
       # The collector's own names are on the resource, where a claim was deleted before the pod was
-      # looked up; only credentials are dropped here. D-247: the resource's and its scope's fields
+      # looked up; only credentials are dropped here. D-252: the resource's and its scope's fields
       # count towards the store's limits too, so each is bounded as a record is, to 64 and 32 fields
       # of at most 1 KiB, and 128 KiB and 64 KiB in all, which only nesting past ten levels passes; a
       # cut is marked on the resource, so on each of its records.
@@ -328,7 +328,7 @@ exporters:
     # leaves it once the batch that holds it was sent.
     # Batches are measured in bytes, at most 4 MiB, and at most two are sent at once, so a replay
     # holds about 10 MiB for each queue, within the collector's memory (D-238). No record reaches it
-    # larger than a batch (D-247).
+    # larger than a batch (D-252).
     sending_queue:
       storage: file_storage/queue
       sizer: bytes

@@ -141,12 +141,12 @@ defmodule Ehos.Cluster.TelemetryTest do
     refute encoded =~ "target-test-code"
     # The net drops a request's query string, not the rest of its URL.
     assert line["url.path"] == "/callback"
-    # D-247: a line within the store's limits is not marked as cut.
+    # D-252: a line within the store's limits is not marked as cut.
     refute Map.has_key?(line, "ehos.truncated")
     assert lines(@platform, marker) == []
   end
 
-  # D-247: the store ignores a whole entry with a field name over 128 bytes or over 2 MiB, and drops
+  # D-252: the store ignores a whole entry with a field name over 128 bytes or over 2 MiB, and drops
   # one with more than 1000 fields, and only logs it. The collector cuts such a line and marks it.
   @tag :tmp_dir
   test "a line past what the store takes is cut, kept, and says it was cut", %{
