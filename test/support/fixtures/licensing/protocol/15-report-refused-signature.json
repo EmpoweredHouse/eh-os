@@ -5,9 +5,11 @@
       "claims": {
         "applications": 3,
         "aud": "https://get-license.empowered.house",
+        "commit": "9b1f3c7d2e4a6b8c0d1e2f3a4b5c6d7e8f9a0b1c",
         "environments": 2,
         "features_in_use": [],
         "iat": 1798020000,
+        "image": "sha256:4e7a1c9d0b3f5e8a2c6d1f0b9e8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
         "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
         "jti": "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b08",
         "license": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
@@ -24,7 +26,7 @@
   "description": "A report that names the installation but is signed with another key. The server verifies it with the key it learned at registration, and refuses it.",
   "name": "15-report-refused-signature",
   "request": {
-    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiZW52aXJvbm1lbnRzIjoyLCJmZWF0dXJlc19pbl91c2UiOltdLCJpYXQiOjE3OTgwMjAwMDAsImlzcyI6IlUxTjV3bm5xXzY3bTlVclpLeURzY3pyTTlHeWRXbS1xb215RWFfQmg3czgiLCJqdGkiOiIyZDdhNGYxMC0wYzllLTRlNjEtOGIzYS03ZjVlMWQyYzNiMDgiLCJsaWNlbnNlIjoiNmYxZDJjNjQtMmEwZS00YzU1LTlkMGItM2I4ZjBmNmM3YTExIiwidXRpbGl0eV9zZXJ2aWNlcyI6MSwidmVyc2lvbiI6IjEuMC4wIn0.7Y-c3qr6HYxROWYPODkB7GWu6A3CrRQfQY-bcq_UgghN7d5iEl_hwb7KgGYAPrDQaN_C0citrfEn_lziSDWeAA",
+    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiY29tbWl0IjoiOWIxZjNjN2QyZTRhNmI4YzBkMWUyZjNhNGI1YzZkN2U4ZjlhMGIxYyIsImVudmlyb25tZW50cyI6MiwiZmVhdHVyZXNfaW5fdXNlIjpbXSwiaWF0IjoxNzk4MDIwMDAwLCJpbWFnZSI6InNoYTI1Njo0ZTdhMWM5ZDBiM2Y1ZThhMmM2ZDFmMGI5ZThhN2M2ZDVlNGYzYTJiMWMwZDllOGY3YTZiNWM0ZDNlMmYxYTBiIiwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IwOCIsImxpY2Vuc2UiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJ1dGlsaXR5X3NlcnZpY2VzIjoxLCJ2ZXJzaW9uIjoiMS4wLjAifQ.4pUV2k-6LTlo9Gm0YMUjVy5mZDpd4o6cBwyvrRHBFd7bOlRzTANFC2cScOXxQQsQWZCg6XMio9R7Hrf5k9xnAA",
     "headers": {
       "accept": "application/json",
       "content-type": "application/jwt"

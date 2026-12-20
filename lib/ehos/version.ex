@@ -46,21 +46,55 @@ defmodule Ehos.Version do
   def commit, do: Settings.current().commit()
 
   @doc """
+  The digest of the image the governance plane runs, as the chart's `EHOS_IMAGE_DIGEST` says (D-249):
+  `sha256:` and 64 lowercase hex digits. `nil` for a process started without the chart.
+  """
+  @spec image_digest() :: String.t() | nil
+  def image_digest, do: Settings.current().image_digest()
+
+  @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
-  (`System.get_env/0`'s map): `commit:` from `EHOS_COMMIT`, `nil` when it is unset or empty.
+  (`System.get_env/0`'s map): `commit:` from `EHOS_COMMIT` and `image_digest:` from
+  `EHOS_IMAGE_DIGEST` (D-249), each `nil` when it is unset or empty. It raises on a digest that is
+  not `sha256:` and 64 lowercase hex digits, so no process starts with one.
 
       iex> Ehos.Version.from_env!(%{"EHOS_COMMIT" => "3f9c2a1"})
-      [commit: "3f9c2a1"]
-      iex> Ehos.Version.from_env!(%{"EHOS_COMMIT" => ""})
-      [commit: nil]
+      [commit: "3f9c2a1", image_digest: nil]
+      iex> Ehos.Version.from_env!(%{"EHOS_COMMIT" => "", "EHOS_IMAGE_DIGEST" => ""})
+      [commit: nil, image_digest: nil]
       iex> Ehos.Version.from_env!(%{})
-      [commit: nil]
+      [commit: nil, image_digest: nil]
+
+  A digest, and two values that are not one:
+
+      iex> digest = "sha256:" <> String.duplicate("a1", 32)
+      iex> Ehos.Version.from_env!(%{"EHOS_IMAGE_DIGEST" => digest})[:image_digest] == digest
+      true
+
+      iex> Ehos.Version.from_env!(%{"EHOS_IMAGE_DIGEST" => "sha256:" <> String.duplicate("A1", 32)})
+      ** (ArgumentError) EHOS_IMAGE_DIGEST: not sha256: and 64 lowercase hex digits
+
+      iex> Ehos.Version.from_env!(%{"EHOS_IMAGE_DIGEST" => "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("a1", 32)})
+      ** (ArgumentError) EHOS_IMAGE_DIGEST: not sha256: and 64 lowercase hex digits
   """
-  @spec from_env!(%{optional(String.t()) => String.t()}) :: [commit: String.t() | nil]
-  def from_env!(env), do: [commit: built_from(env["EHOS_COMMIT"])]
+  @spec from_env!(%{optional(String.t()) => String.t()}) :: [
+          commit: String.t() | nil,
+          image_digest: String.t() | nil
+        ]
+  def from_env!(env) do
+    [commit: built_from(env["EHOS_COMMIT"]), image_digest: image_digest!(env["EHOS_IMAGE_DIGEST"])]
+  end
 
   defp built_from(commit) when commit in [nil, ""], do: nil
   defp built_from(commit), do: commit
+
+  defp image_digest!(digest) when digest in [nil, ""], do: nil
+
+  defp image_digest!(digest) do
+    if digest =~ ~r/\Asha256:[0-9a-f]{64}\z/,
+      do: digest,
+      else: raise(ArgumentError, "EHOS_IMAGE_DIGEST: not sha256: and 64 lowercase hex digits")
+  end
 
   @doc "The interfaces EHOS produces, each as `<name>/v<N>`."
   @spec produces() :: [String.t()]

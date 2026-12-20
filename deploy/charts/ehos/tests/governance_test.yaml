@@ -122,6 +122,32 @@ tests:
       - failedTemplate:
           errorPattern: "installation.region must be one line of text of at most 100 characters"
 
+  # D-249: the digest of the image the pod runs, which the report names; the server and its
+  # migrations, in the same render as the image they run.
+  - it: gives the server and its migrations the digest of the image they run
+    set:
+      image.digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/empoweredhouse/ehos@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGE_DIGEST
+            value: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: ghcr.io/empoweredhouse/ehos@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_IMAGE_DIGEST
+            value: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
   # D-237: the prefixes the image policy allows, from the helper that makes its pattern, so the
   # governance plane refuses what the policy would.
   - it: gives the governance plane the prefixes an environment runs images from
@@ -1444,6 +1470,8 @@ tests:
               value: "4001"
             - name: POOL_SIZE
               value: "10"
+            - name: EHOS_IMAGE_DIGEST
+              value: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
             - name: EHOS_INSTALLATION
               value: "{}"
             - name: EHOS_IMAGES_ALLOWED
@@ -1490,10 +1518,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 17
+          count: 18
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 35
+          count: 36
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none

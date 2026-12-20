@@ -21,6 +21,8 @@ defmodule Ehos.Licensing.ReportTest do
   @day 86_400
   @ce_jti "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11"
   @ee_jti "b3e2a8d4-61f7-4f0a-8a8e-5c2d9e4f1b22"
+  @digest "sha256:" <> String.duplicate("4e", 32)
+  @commit "9b1f3c7d2e4a6b8c0d1e2f3a4b5c6d7e8f9a0b1c"
 
   setup :verify_on_exit!
 
@@ -38,6 +40,7 @@ defmodule Ehos.Licensing.ReportTest do
   end
 
   test "the full report says what the protocol lists, and an answer with nothing new changes nothing" do
+    built_as(@digest, @commit)
     example = FakeServer.example("07-report-nothing-new")
     server = FakeServer.start(["07-report-nothing-new"])
     now = example["time"]
@@ -49,6 +52,8 @@ defmodule Ehos.Licensing.ReportTest do
     claims = claims(body)
     assert claims["license"] == @ce_jti
     assert claims["version"] == Ehos.Version.version()
+    # D-249: which build runs, by its image's digest and its commit.
+    assert {claims["image"], claims["commit"]} == {@digest, @commit}
     assert %{"applications" => _, "utility_services" => _, "environments" => _} = claims
     assert claims["features_in_use"] == []
 
@@ -59,7 +64,9 @@ defmodule Ehos.Licensing.ReportTest do
     assert Store.version() == version
   end
 
-  test "with the report off, the body has only the license and EHOS's version" do
+  # D-249: the minimum still says which build runs.
+  test "with the report off, the body has only the license, EHOS's version, its image and its commit" do
+    built_as(@digest, @commit)
     :ok = Store.report_changed(full: false)
     server = FakeServer.start(["08-report-minimal"])
     now = FakeServer.example("08-report-minimal")["time"]
@@ -67,7 +74,32 @@ defmodule Ehos.Licensing.ReportTest do
     assert Report.run(@server, now, force: true, plug: FakeServer.plug(server)) == {:sent, :ok}
 
     [{"/api/v1/reports", body}] = FakeServer.requests(server)
-    assert claims(body) |> Map.keys() |> Enum.sort() == ~w(aud iat iss jti license version)
+    claims = claims(body)
+    assert claims |> Map.keys() |> Enum.sort() == ~w(aud commit iat image iss jti license version)
+    assert Map.take(claims, ~w(license version image commit)) ==
+             %{
+               "license" => @ce_jti,
+               "version" => Ehos.Version.version(),
+               "image" => @digest,
+               "commit" => @commit
+             }
+  end
+
+  # D-249: a process started without the chart, or an image built without its commit, still sends
+  # both claims, so the body stays as the License page shows it.
+  test "a build that names no digest and no commit sends both as null, full or minimal" do
+    built_as(nil, nil)
+
+    for {full, name} <- [{true, "07-report-nothing-new"}, {false, "08-report-minimal"}] do
+      :ok = Store.report_changed(full: full)
+      server = FakeServer.start([name])
+      now = FakeServer.example(name)["time"]
+
+      assert Report.run(@server, now, force: true, plug: FakeServer.plug(server)) == {:sent, :ok}
+
+      [{"/api/v1/reports", body}] = FakeServer.requests(server)
+      assert Map.take(claims(body), ~w(image commit)) == %{"image" => nil, "commit" => nil}, name
+    end
   end
 
   test "an answer with a new EE license puts it in force" do
@@ -357,6 +389,11 @@ defmodule Ehos.Licensing.ReportTest do
   defp mock_report(report), do: expect(ClientMock, :report, report)
 
   defp jtis, do: Store.licenses() |> Enum.map(& &1.jti) |> Enum.sort()
+
+  defp built_as(digest, commit) do
+    stub(Ehos.Version.SettingsMock, :image_digest, fn -> digest end)
+    stub(Ehos.Version.SettingsMock, :commit, fn -> commit end)
+  end
 
   defp claims(token), do: token |> JOSE.JWS.peek_payload() |> Jason.decode!()
 

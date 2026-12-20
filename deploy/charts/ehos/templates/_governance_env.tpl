@@ -89,6 +89,9 @@ pool, as after `helm upgrade --reuse-values` from a release before it. */}}
 {{- end }}
 - name: POOL_SIZE
   value: {{ .Values.governance.database.poolSize | quote }}
+{{- /* D-249: the digest of the image the pod runs, which the report to the license server names. */}}
+- name: EHOS_IMAGE_DIGEST
+  value: {{ include "ehos.imageDigest" . | quote }}
 {{- /* D-90: what the installation is, for its page. */}}
 - name: EHOS_INSTALLATION
   value: {{ include "ehos.installationSettings" . | quote }}
