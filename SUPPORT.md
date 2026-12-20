@@ -22,8 +22,8 @@ e-mail addresses, and the names of your company, your applications and your host
 remove the text: GitHub keeps the earlier version. If you published a secret, change the secret
 now.
 
-- The versions in use. `ehosctl versions` shows the version of each EHOS component. Remove the
-  line `Installation:`, because it names your installation and its address.
+- The versions in use. `ehosctl versions` shows the version of each EHOS component. Run it
+  without `--json`, and remove the line `Installation:`, because it names your installation and its address.
 - The cloud provider, if the question is about an installation on a server.
 - The exact message that you see, and the command or the page that shows it.
 

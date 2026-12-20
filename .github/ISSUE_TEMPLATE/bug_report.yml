@@ -35,7 +35,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Paste the output of `ehosctl versions`. Remove the line `Installation:`, because it names your installation and its address.
+      description: Paste the output of `ehosctl versions`, without `--json`. Remove the line `Installation:`, because it names your installation and its address.
       render: text
     validations:
       required: true
@@ -56,5 +56,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Remove tokens, passwords, sign-in links, e-mail addresses and the names of your company and hosts before you paste.
+      description: Remove secrets and names first, as the text at the top says.
       render: text
