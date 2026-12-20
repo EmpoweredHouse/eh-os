@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-20
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-56, D-125, D-135, D-136, D-170, D-201, D-240, "#894", "#2651", "Postgrex 0.23.1 (`ssl_negotiation: :direct`)", "PostgreSQL 17 release notes, direct TLS connections"]
 ---
 

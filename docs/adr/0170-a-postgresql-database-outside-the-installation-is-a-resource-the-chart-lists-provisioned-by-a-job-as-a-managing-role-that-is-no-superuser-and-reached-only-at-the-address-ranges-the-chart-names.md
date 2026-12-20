@@ -23,6 +23,12 @@ sentence under "The application's proxy" that says it does not is out of date, a
 trigger under "Revisit when" has fired. #2651 holds the revisit; until it is decided, the decision
 holds.
 
+*Note, 20 December 2026 ([#2651](https://github.com/EmpoweredHouse/eh-os/issues/2651)):* the
+revisit is [D-253](0253-a-database-outside-the-installation-stays-reached-at-the-chart-s-address-ranges-after-postgrex-s-direct-tls-since-the-application-s-proxy-would-carry-it-only-at-a-cost-it-does-not-yet-repay.md) (accepted), which keeps
+this record's address ranges: the application's proxy could carry a database only with a proxy of
+each binding's own, sized for every query and kept across releases, and changes in every
+application and in EHOS's own Jobs.
+
 Amends: [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md), whose
 resources have a second provider; [D-55](0055-operator-realises-environments-and-deployments.md),
 whose operator writes one more kind of Job and realises one more object;
