@@ -2,7 +2,7 @@
 # node runs two collectors from it. `.role` is `platform` for the one that reads EHOS's own files
 # and sends them to EHOS's tenant, and `applications` for the one that reads the environments'
 # files, takes their workloads' OTLP and sends to the applications' tenant. Each has its own memory,
-# CPU and queues, so a flood from an application cannot hold back or stop EHOS's lines.
+# CPU and queues: an application shares no process, memory limit or queue with EHOS's lines.
 extensions:
   health_check:
     endpoint: ${env:POD_IP}:13133
@@ -86,6 +86,36 @@ receivers:
         compression_algorithms: ["", gzip]
   {{- end }}
 
+{{- /*
+  D-252: what the store refuses whole, and only logs, a record must not reach. VictoriaLogs ignores
+  an entry with a field name over 128 bytes or an estimated JSON length over 2 MiB, and drops one
+  with more than 1000 fields. A key is too long past 128 characters, or past 42 with a character
+  outside ASCII (3 bytes each at most) or 32 with one outside the Basic Multilingual Plane (4
+  bytes), so no key the collector keeps passes 128 bytes. A regular expression counts characters,
+  not bytes, hence the three bounds. The pattern stops by a key's 129th character, since `^.{129}`
+  matches every longer key and the first match ends the search, so a key costs the same however
+  long it is.
+*/}}
+{{- $long := list `^.{129}` }}
+{{- range $i := until 43 }}{{ $long = append $long (printf `^.{%d}[^[:ascii:]].{%d}` $i (sub 42 $i)) }}{{ end }}
+{{- $long = append $long `^.{43,}[^[:ascii:]]` }}
+{{- range $i := until 33 }}{{ $long = append $long (printf `^.{%d}[\\x{10000}-\\x{10FFFF}].{%d}` $i (sub 32 $i)) }}{{ end }}
+{{- $long = append $long `^.{33,}[\\x{10000}-\\x{10FFFF}]` }}
+{{- $long = printf `(?s)%s` (join "|" $long) }}
+{{- /*
+  Ten steps of one level each, in place of `flatten(attributes, depth=10)`, which writes each
+  parent's key once per leaf below it, in one statement, so a long key above many leaves takes the
+  collector's memory before memory_limiter can act (#2605). Before each step, and after the last,
+  every empty key (#454), the fields past FIELDS, but those in PRIORITY, and then the keys too long
+  for the store are dropped: the long pattern costs CPU per key, so it sees at most FIELDS keys,
+  so each step copies a key at most once per child: memory linear in the record. `cache["cut"]`
+  says that something was dropped.
+*/}}
+{{- $flatten := list }}
+{{- range $level := until 11 }}
+{{- $flatten = concat $flatten (list `delete_matching_keys(attributes, "^$")` `set(cache["fields"], Len(attributes))` `limit(attributes, FIELDS, PRIORITY)` (printf `delete_matching_keys(attributes, "%s")` $long) `set(cache["cut"], true) where Len(attributes) < cache["fields"]`) }}
+{{- if lt $level 10 }}{{ $flatten = append $flatten `flatten(attributes, depth=1)` }}{{ end }}
+{{- end }}
 processors:
   memory_limiter:
     check_interval: 1s
@@ -169,9 +199,9 @@ processors:
           - delete_key(attributes, "ehos.json")
           - merge_maps(attributes, cache["json"], "insert") where IsMap(cache["json"])
           - merge_maps(attributes, body, "insert") where IsMap(body)
-          - delete_matching_keys(attributes, "^$")
-          - flatten(attributes, depth=10)
-          - delete_matching_keys(attributes, "^$")
+          {{- range $flatten }}
+          - {{ . | replace "FIELDS" "500" | replace "PRIORITY" `["message", "msg", "log.level", "level", "log.iostream", "log.file.path"]` }}
+          {{- end }}
           - &reserved delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
           # A line's own level, which a file gives the collector none of: ECS's `log.level`, as
           # EHOS and the template write it, else the `level` most libraries do. A record sent with a
@@ -188,50 +218,97 @@ processors:
           - set(attributes["message"], attributes["msg"]) where attributes["message"] == nil and attributes["msg"] != nil
           - set(body, attributes["message"]) where attributes["message"] != nil
           - set(body, "") where attributes["message"] == nil and IsMap(cache["json"])
+          - set(cache["cut"], true) where IsList(body)
           - set(body, "") where IsMap(body) or IsList(body)
           - delete_key(attributes, "msg") where attributes["msg"] == attributes["message"]
           - delete_key(attributes, "message")
+          # D-252: a body past 1 MiB is cut to it, and one the store cannot show as text, such as
+          # bytes or a list sent over OTLP, is emptied. file_log flushes a line past 1 MiB in pieces,
+          # unparsed; the first is 1 MiB or more, and is marked.
+          - set(cache["cut"], true) where IsString(body) and Len(body) >= 1048576
+          - set(body, Substring(body, 0, 1048576, true)) where IsString(body) and Len(body) > 1048576
+          - set(cache["cut"], true) where body != nil and not (IsString(body) or IsInt(body) or IsDouble(body) or IsBool(body))
+          - set(body, "") where body != nil and not (IsString(body) or IsInt(body) or IsDouble(body) or IsBool(body))
+          - set(attributes["ehos.truncated"], true) where cache["cut"] == true
   # What usually carries a credential, whatever its case, nesting or place in a list (D-93's net,
   # which catches known shapes, not every leak): a key whose last part names one.
   transform/redact:
     error_mode: ignore
     log_statements:
       - context: log
-        statements: &record
-          - delete_matching_keys(attributes, "^$")
-          - flatten(attributes, depth=10)
-          - delete_matching_keys(attributes, "^$")
+        statements:
+          # D-252: what transform/body cut, kept past the collector's own names, which go here.
+          - set(cache["cut"], attributes["ehos.truncated"])
+          {{- range $flatten }}
+          - {{ . | replace "FIELDS" "500" | replace "PRIORITY" `["message", "msg", "log.level", "level", "log.iostream", "log.file.path"]` }}
+          {{- end }}
           - *reserved
           - &credentials delete_matching_keys(attributes, "(?i)(^|\\.)[^.]*(authorization|cookie|passw(or)?d|secret|token|api[_-]?key|bearer|jwt|credential|private[_-]?key|session[_-]?id)[^.]*(\\.[0-9]+)*$")
           # A request's query string, whose values no key names: a sign-in callback's `code` and
           # `state`, a CSRF token, a link's token. `opentelemetry_bandit` puts it on every span, with
           # no option to leave it out, and older conventions in the target or the whole URL; matched
           # as the credentials are, nested in a line or in a list (eh-os#485).
-          - delete_matching_keys(attributes, "(?i)(^|\\.)(url\\.query|url\\.full|http\\.target|http\\.url)(\\.[0-9]+)*$")
+          - &query delete_matching_keys(attributes, "(?i)(^|\\.)(url\\.query|url\\.full|http\\.target|http\\.url)(\\.[0-9]+)*$")
+          # D-252: each value cut to 32 KiB, and the fields to 512 KiB in all, measured as JSON: past
+          # that, each value is cut to 1 KiB, and past it again only the line's level, stream and file
+          # are kept. JSON fails on a double that is NaN or infinite; a record it cannot measure is cut
+          # to 1 KiB a value and marked. With the body's 1 MiB and the resource's and scope's bounds
+          # below, a record stays well under the store's 2 MiB and the batch's 4 MiB.
+          - set(cache["size"], Len(String(attributes)))
+          - truncate_all(attributes, 32768, true, "[cut]")
+          - set(cache["after"], Len(String(attributes)))
+          - set(cache["cut"], true) where cache["after"] == nil or cache["after"] < cache["size"] or cache["after"] > 524288
+          - truncate_all(attributes, 1024, true, "[cut]") where cache["after"] == nil or cache["after"] > 524288
+          - keep_keys(attributes, ["log.level", "level", "log.iostream", "log.file.path"]) where cache["after"] != nil and cache["after"] > 524288 and Len(String(attributes)) > 524288
+          - set(attributes["ehos.truncated"], true) where cache["cut"] == true
       # The collector's own names are on the resource, where a claim was deleted before the pod was
-      # looked up; only credentials are dropped here.
+      # looked up; only credentials are dropped here. D-252: the resource's and its scope's fields
+      # count towards the store's limits too, so each is bounded as a record is, to 64 and 32 fields
+      # of at most 1 KiB, and 128 KiB and 64 KiB in all, which only nesting past ten levels passes; a
+      # cut is marked on the resource, so on each of its records.
       - context: resource
         statements: &redact
-          - delete_matching_keys(attributes, "^$")
-          - flatten(attributes, depth=10)
-          - delete_matching_keys(attributes, "^$")
+          {{- range $flatten }}
+          - {{ . | replace "FIELDS" "64" | replace "PRIORITY" `["ehos.application", "ehos.environment", "ehos.image", "service.name", "service.version", "deployment.environment.name", "k8s.namespace.name", "k8s.pod.name", "k8s.pod.uid"]` }}
+          {{- end }}
           - *credentials
+          - set(cache["size"], Len(String(attributes)))
+          - truncate_all(attributes, 1024, true, "[cut]")
+          - set(cache["after"], Len(String(attributes)))
+          - set(cache["cut"], true) where cache["after"] == nil or cache["after"] < cache["size"] or cache["after"] > 131072
+          - keep_matching_keys(attributes, "^(ehos|service|deployment|k8s)\\.") where cache["after"] != nil and cache["after"] > 131072
+          - set(attributes["ehos.truncated_resource"], true) where cache["cut"] == true
       # An instrumentation scope's attributes, which a workload sets as it likes: the collector's own
       # names and credentials, as on a record (#463).
       - context: scope
         statements: &scope
-          - delete_matching_keys(attributes, "^$")
-          - flatten(attributes, depth=10)
-          - delete_matching_keys(attributes, "^$")
+          {{- range $flatten }}
+          - {{ . | replace "FIELDS" "32" | replace "PRIORITY" `[]` }}
+          {{- end }}
           - *reserved
           - *credentials
+          - set(cache["size"], Len(String(attributes)))
+          - truncate_all(attributes, 1024, true, "[cut]")
+          - set(cache["after"], Len(String(attributes)))
+          - set(cache["cut"], true) where cache["after"] == nil or cache["after"] < cache["size"] or cache["after"] > 65536
+          - delete_matching_keys(attributes, ".*") where cache["after"] != nil and cache["after"] > 65536
+          - set(resource.attributes["ehos.truncated_resource"], true) where cache["cut"] == true
     # A span's events are redacted as the span is. Its links are not: OTTL has no context for them
     # (#433), and EHOS sends none of its own.
     trace_statements:
       - context: spanevent
-        statements: *record
+        statements: &span
+          {{- range $flatten }}
+          - {{ . | replace "FIELDS" "500" | replace "PRIORITY" `[]` }}
+          {{- end }}
+          - *reserved
+          - *credentials
+          - *query
+          - truncate_all(attributes, 32768, true, "[cut]")
+          - set(cache["after"], Len(String(attributes)))
+          - truncate_all(attributes, 1024, true, "[cut]") where cache["after"] == nil or cache["after"] > 524288
       - context: span
-        statements: *record
+        statements: *span
       - context: resource
         statements: *redact
       - context: scope
@@ -254,8 +331,8 @@ exporters:
     # D-238: on the node's disk, bounded in bytes by telemetry.collector.queue.diskSize. A request
     # leaves it once the batch that holds it was sent.
     # Batches are measured in bytes, at most 4 MiB, and at most two are sent at once, so a replay
-    # holds about 10 MiB for each queue, within the collector's memory (D-238). A record larger than
-    # a batch is dropped by the queue, and not counted.
+    # holds about 10 MiB for each queue, within the collector's memory (D-238). D-252 keeps a record
+    # under a batch, except a line its workload builds to pass the bounds.
     sending_queue:
       storage: file_storage/queue
       sizer: bytes
