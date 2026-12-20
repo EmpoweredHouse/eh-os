@@ -2,8 +2,8 @@ defmodule EhosWeb.PageController do
   @moduledoc """
   Serves the home page: the console's Home, with what waits for the person and the applications
   they hold a role in (D-223), led by the news that no license is in force while the installation
-  waits for one, or, for someone who may not open the console, the
-  applications they may open (D-131).
+  waits for one, or, for someone who may not open the console, the applications they may open
+  (D-131).
   """
   use EhosWeb, :controller
 

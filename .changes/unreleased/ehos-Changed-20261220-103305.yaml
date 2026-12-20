@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: Home starts with "No license is in force" for everyone, with a way to register for administrators, while the chart sets the address of the license server and no license is in force. The License page lists the licenses right after the license in force, hides "Register the installation" once a license is in force, sets Enterprise apart as the next step, and moves "Check now" and the report into a closed "Advanced" section at the end.
+body: Home starts with "No license is in force" for everyone who opens the console, with a way to register for administrators, while the chart sets the address of the license server and no license is in force. The License page lists the licenses right after the license in force, hides "Register the installation" once a license is in force, sets Enterprise apart as the next step, and moves "Check now" and the report into a closed "Advanced" section at the end.
 time: 2026-12-20T10:33:05.800959+01:00
 custom:
     Breaking: "No"

@@ -1,7 +1,7 @@
 defmodule EhosWeb.HomeRegistrationTest do
   # While the installation waits for a license, Home starts with it for everyone, and leads
-  # whoever may open the License page there. The tests start no Ehos.Licensing.Node, so no license is
-  # in force here; Ehos.Licensing.NodeTest shows that one in force ends the wait.
+  # whoever may open the License page there. The tests start no Ehos.Licensing.Node, so no
+  # license is in force here; Ehos.Licensing.NodeTest shows that one in force ends the wait.
   use EhosWeb.ConnCase, async: true, group: :licensing
 
   import Ehos.AccountsFixtures
@@ -31,6 +31,9 @@ defmodule EhosWeb.HomeRegistrationTest do
     assert home
            |> LazyHTML.query(~s(#no-license a#no-license-register[href="/installation/license"]))
            |> Enum.count() == 1
+
+    assert home |> LazyHTML.query("#no-license #no-license-how") |> Enum.count() == 1
+    assert home |> LazyHTML.query("#no-license-ask") |> Enum.empty?()
   end
 
   test "Home tells someone who may not register that no license is in force, with no way there",

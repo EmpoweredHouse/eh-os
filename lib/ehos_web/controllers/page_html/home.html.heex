@@ -12,11 +12,15 @@
     <.section :if={@waits_for_license?} id="no-license" title="No license is in force">
       <:description>
         <%= if @may_register? do %>
-          Register the installation to get its Community license. The License page shows how, and
-          what EHOS sends to the license server.
+          <span id="no-license-how">
+            Register the installation to get its Community license. The License page shows how, and
+            what EHOS sends to the license server.
+          </span>
         <% else %>
-          EHOS runs without one. An administrator of the installation registers the installation
-          to get its Community license.
+          <span id="no-license-ask">
+            EHOS runs without a license. An administrator of the installation registers the
+            installation to get its Community license.
+          </span>
         <% end %>
       </:description>
       <:actions :if={@may_register?}>
