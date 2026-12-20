@@ -135,15 +135,14 @@ The report contains no names of applications, no data of applications and no inf
 the people of your company. When a person registers the installation, the license server keeps
 the email address of that person and the name of their company. The license server links each
 report to that person and that company. Of the reports, it keeps the latest list of Enterprise
-features in use, the latest digest and commit, and a SHA-256 hash of the last report. It keeps the
-identifier of each report for 5 minutes, to refuse a copy of the report. It also sees the IP
-address that the report comes from.
+features in use and a SHA-256 hash of the last report. It keeps the identifier of each report for
+5 minutes, to refuse a copy of the report. It also sees the IP address that the report comes from.
 
-The license server compares the digest and the commit with the release of the version that the
-report names. If they do not agree, the staff of EmpoweredHouse see a flag. Examples are a
-changed copy of EHOS or a rebuilt image. The flag does not change the licenses that the
-installation gets, and the installation does not see it. EmpoweredHouse answers a flag with a
-conversation.
+The digest and the commit tell EmpoweredHouse which build of EHOS runs, such as a release, a
+changed copy or a rebuilt image. The license server does not keep or compare them yet. When it
+does, a build that differs from the release of its version shows a flag to the staff of
+EmpoweredHouse only. The flag does not change the licenses that the installation gets, and the
+installation does not see it.
 
 An administrator can reduce the report to its minimum with `ehosctl license report off`. The
 minimum report contains only the identifier of the installation, the identifier of its license,

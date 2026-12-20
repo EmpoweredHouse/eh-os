@@ -1,6 +1,7 @@
 project: ehos
 kind: Changed
-body: The report to the license server, also the minimal one, names the digest of the image that runs and the commit that it was built from, so that EmpoweredHouse can tell a release from a changed copy. The License page shows both in the body sent.
+body: |-
+    The report to the license server, also the minimal one, names the digest of the image that runs and the commit that it was built from. The License page shows both in the body sent.
 time: 2026-12-20T09:05:05.256618+01:00
 custom:
     Breaking: "No"

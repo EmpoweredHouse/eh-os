@@ -36,7 +36,7 @@ the request's state. The places below that changed with it: the states of an ins
 EE license is got, what the installation signs, getting and changing a license, and what the
 server keeps of a person.
 
-*Amended by [D-249](0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md) (accepted, 18 December 2026, not built yet):* every report, the minimal one too,
+*Amended by [D-249](0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md) (accepted, 18 December 2026; the report built in eh-os, the license server's flags not yet):* every report, the minimal one too,
 carries the digest of the image the governance plane runs and the commit it was built from, so the
 minimum an administrator can cut the report to has five fields; and the license server's flags gain
 a digest or a commit that does not match the release of the reported version, for staff only.

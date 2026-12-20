@@ -14,7 +14,7 @@ defmodule Ehos.Version.Settings do
 
   @doc """
   The digest of the image the governance plane runs, `EHOS_IMAGE_DIGEST`, or `nil` for a process
-  started without the chart.
+  the chart does not give it to: the operator, or one started without the chart.
   """
   @callback image_digest() :: String.t() | nil
 
