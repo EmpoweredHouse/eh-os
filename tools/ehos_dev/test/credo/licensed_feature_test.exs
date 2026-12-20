@@ -127,4 +127,59 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     |> run_check(LicensedFeature)
     |> refute_issues()
   end
+
+  test "fails an import of Ehos.Licensing, apply/3, a module written as an atom, and Features.all/0" do
+    """
+    defmodule EhosWeb.Hidden do
+      import Ehos.Licensing, only: [enabled?: 1]
+      alias Ehos.Licensing.Features
+
+      def on, do: Enum.filter(Features.all(), &enabled?/1)
+      def applied(f), do: apply(Ehos.Licensing, :enabled?, [f])
+      def kernel(f), do: Kernel.apply(:"Elixir.Ehos.Licensing", :require, [f])
+      def atom(f), do: :"Elixir.Ehos.Licensing".enabled?(f)
+      def captured, do: &Ehos.Licensing.Features.all/0
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
+               {2, "import"},
+               {5, "all"},
+               {6, "apply"},
+               {7, "apply"},
+               {8, "enabled?"},
+               {9, "all"}
+             ]
+    end)
+  end
+
+  test "fails a feature made outside Ehos.Licensing by updating one of Features" do
+    """
+    defmodule EhosWeb.Forged do
+      alias Ehos.Licensing.Features
+
+      def updated, do: %{Features.sso() | name: "other"}
+      def put, do: Map.put(Features.sso(), :name, "other")
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(& &1.line_no) |> Enum.sort() == [4, 5]
+    end)
+  end
+
+  test "passes Features.all/0, and an import of Features, inside Ehos.Licensing" do
+    """
+    defmodule Ehos.Licensing.ReleaseImpl do
+      import Ehos.Licensing.Features
+      def features, do: Ehos.Licensing.Features.all()
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> refute_issues()
+  end
 end

@@ -6,12 +6,16 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   `Ehos.Licensing.Feature`.
 
   A variable, a pipe or a capture hides which feature a place checks, and `mix
-  ehos.gen.licensing_places` lists each place by the call it finds. Boundary refuses a struct of
-  `Ehos.Licensing.Feature` written outside `Ehos.Licensing`, since the module is not exported, but
-  not one built with `struct/2`, `struct!/2` or a map's `__struct__`: this check refuses those too.
+  ehos.gen.licensing_places` lists each place by the call it finds. So the check also refuses an
+  `import` of `Ehos.Licensing`, its `apply/3`, and `Ehos.Licensing.Features.all/0` outside
+  `Ehos.Licensing`. Boundary refuses a struct of `Ehos.Licensing.Feature` written outside
+  `Ehos.Licensing`, since the module is not exported, but not one built with `struct/2`,
+  `struct!/2`, a map's `__struct__`, or an update of a feature: this check refuses those too.
 
   The check follows each module's `alias` lines to read a name, and reads `<.enterprise_off>`
-  inside `~H`. `.credo.exs` leaves the tests out: their example feature is not a function of
+  inside `~H` (`Ehos.Dev.EnterpriseOff`); `mix ehos.gen.licensing_places --check` reads the
+  `.heex` files, which Credo does not. A call on a module held in a variable is not read: review
+  sees it. `.credo.exs` leaves the tests out: their example feature is not a function of
   `Ehos.Licensing.Features`.
   """
 
@@ -36,9 +40,10 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   @features [:Ehos, :Licensing, :Features]
   @feature [:Ehos, :Licensing, :Feature]
   @checks [:require, :enabled?]
-  @tag ~r/<\.enterprise_off(?![\w-])[^>]*>/s
-  @attribute ~r/\bfeature=\{\s*([^{}]*?)\s*\}/
-  @direct ~r/\A(Ehos\.)?(Licensing\.)?Features\.[a-z][a-z0-9_]*\(\)\z/
+  @by_name "call Licensing.require/1 or Licensing.enabled?/1 by name."
+  @name_one "call the function of the feature itself, as Features.idp_sign_in()."
+
+  alias Ehos.Dev.EnterpriseOff
 
   @doc false
   @impl Credo.Check
@@ -60,21 +65,50 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   defp enter({:alias, _meta, [_ | _] = args} = ast, acc),
     do: {ast, update_in(acc.stack, fn [top | rest] -> [aliased(top, args) | rest] end)}
 
-  defp enter({{:., _, [{:__aliases__, _, names}, fun]}, meta, args} = ast, acc)
-       when fun in @checks do
+  defp enter({{:., _, [module, fun]}, meta, args} = ast, acc) when fun in @checks do
     [top | _] = acc.stack
 
-    if expand(names, top) == @licensing and not direct?(args, top),
+    if licensing?(module, top) and not direct?(args, top),
       do: {ast, issue(acc, meta, Atom.to_string(fun), "#{fun}/1")},
       else: {ast, acc}
   end
+
+  # Features.all/0 hands out every feature with no call that names one.
+  defp enter({{:., _, [{:__aliases__, _, names}, :all]}, meta, _args} = ast, acc) do
+    [top | _] = acc.stack
+
+    if expand(names, top) == @features and not inside_licensing?(top),
+      do: {ast, add(acc, meta, "all", "Features.all/0 outside Ehos.Licensing: #{@name_one}")},
+      else: {ast, acc}
+  end
+
+  # A local call after `import Ehos.Licensing` is not seen as a check.
+  defp enter({:import, meta, [module | _]} = ast, acc) do
+    [top | _] = acc.stack
+
+    if licensing?(module, top),
+      do: {ast, add(acc, meta, "import", "an import of Ehos.Licensing: #{@by_name}")},
+      else: {ast, acc}
+  end
+
+  defp enter({:apply, meta, [module | _]} = ast, acc), do: {ast, applied(acc, meta, module)}
+
+  defp enter({{:., _, [{:__aliases__, _, [:Kernel]}, :apply]}, meta, [module | _]} = ast, acc),
+    do: {ast, applied(acc, meta, module)}
 
   defp enter({:sigil_H, meta, [{:<<>>, _, parts}, _modifiers]} = ast, acc) do
     first = if meta[:delimiter] == ~s("""), do: meta[:line] + 1, else: meta[:line]
     content = parts |> Enum.filter(&is_binary/1) |> Enum.join()
 
-    {ast, Enum.reduce(stopped_tags(content, first), acc, &tag_issue/2)}
+    {ast, Enum.reduce(EnterpriseOff.refused_lines(content, first), acc, &tag_issue/2)}
   end
+
+  # A struct update of a feature, or a Map function on one, makes another.
+  defp enter({:%{}, meta, [{:|, _, [base, _fields]}]} = ast, acc),
+    do: {ast, updated(acc, meta, base)}
+
+  defp enter({{:., _, [{:__aliases__, _, [:Map]}, _fun]}, meta, [base | _]} = ast, acc),
+    do: {ast, updated(acc, meta, base)}
 
   defp enter({:%, meta, [{:__aliases__, _, names}, _fields]} = ast, acc),
     do: {ast, built(acc, meta, names)}
@@ -138,33 +172,42 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   defp expand(names, _top), do: names
 
-  defp direct?([{{:., _, [{:__aliases__, _, names}, name]}, _, []}], top) when is_atom(name),
-    do: expand(names, top) == @features
-
+  defp direct?([argument], top), do: feature_call?(argument, top)
   defp direct?(_args, _top), do: false
 
-  defp built(acc, meta, names) do
+  defp feature_call?({{:., _, [{:__aliases__, _, names}, name]}, _, []}, top) when is_atom(name),
+    do: expand(names, top) == @features
+
+  defp feature_call?(_ast, _top), do: false
+
+  # `Ehos.Licensing` through an alias, or written as an atom.
+  defp licensing?({:__aliases__, _, names}, top), do: expand(names, top) == @licensing
+  defp licensing?(module, _top), do: module == Ehos.Licensing
+
+  defp inside_licensing?(top), do: Enum.take(top.module, 2) == @licensing
+
+  defp applied(acc, meta, module) do
     [top | _] = acc.stack
 
-    if expand(names, top) == @feature and Enum.take(top.module, 2) != @licensing,
+    if licensing?(module, top),
+      do: add(acc, meta, "apply", "apply/3 of Ehos.Licensing: #{@by_name}"),
+      else: acc
+  end
+
+  defp updated(acc, meta, base) do
+    [top | _] = acc.stack
+
+    if feature_call?(base, top) and not inside_licensing?(top),
       do: issue(acc, meta, "Ehos.Licensing.Feature", :struct),
       else: acc
   end
 
-  # Each `<.enterprise_off>` whose `feature` is not a direct call, with its line.
-  defp stopped_tags(content, first) do
-    for [{start, length}] <- Regex.scan(@tag, content, return: :index),
-        tag = binary_part(content, start, length),
-        not direct_attribute?(tag) do
-      first + (content |> binary_part(0, start) |> String.split("\n") |> length()) - 1
-    end
-  end
+  defp built(acc, meta, names) do
+    [top | _] = acc.stack
 
-  defp direct_attribute?(tag) do
-    case Regex.run(@attribute, tag, capture: :all_but_first) do
-      [expression] -> Regex.match?(@direct, expression)
-      nil -> false
-    end
+    if expand(names, top) == @feature and not inside_licensing?(top),
+      do: issue(acc, meta, "Ehos.Licensing.Feature", :struct),
+      else: acc
   end
 
   defp tag_issue(line, acc), do: issue(acc, [line: line], "<.enterprise_off", "feature")
