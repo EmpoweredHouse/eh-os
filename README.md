@@ -114,7 +114,7 @@ mix phx.server
 
 **Install it on a server:** follow [Installing EHOS on a server](docs/INSTALLING.md), from an empty cloud account to an application serving.
 
-**Begin implementation:** read [Building EHOS](docs/BUILDING.md) and the [roadmap](docs/ROADMAP.md). The rules for code, tests and decision records are in [CONTRIBUTING.md](CONTRIBUTING.md); decisions from `D-24` on are in [docs/adr/](docs/adr/README.md).
+**Begin implementation:** read [How EHOS is built](docs/BUILDING.md) and the [roadmap](docs/ROADMAP.md). The rules for code, tests and decision records are in [CONTRIBUTING.md](CONTRIBUTING.md); decisions from `D-24` on are in [docs/adr/](docs/adr/README.md).
 
 ## Building with evidence
 

@@ -1,0 +1,26 @@
+name: Feature request
+description: Propose a function that EHOS does not have.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the [issues](https://github.com/EmpoweredHouse/eh-os/issues) and the [roadmap](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/ROADMAP.md) first. To discuss an idea before you propose it, use [Discussions](https://github.com/EmpoweredHouse/eh-os/discussions).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: Who has the problem, and what they cannot do today. Give one example.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: What EHOS would do, and what the person would see.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now instead

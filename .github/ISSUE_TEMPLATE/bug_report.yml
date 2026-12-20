@@ -1,0 +1,60 @@
+name: Bug report
+description: EHOS, the console or the API does something that it should not do.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the [issues](https://github.com/EmpoweredHouse/eh-os/issues) first. If the bug is a vulnerability, do not open an issue: follow [SECURITY.md](https://github.com/EmpoweredHouse/eh-os/blob/main/SECURITY.md).
+
+        This issue is public. Remove tokens, passwords, sign-in and invitation links, e-mail addresses, and the names of your company, your applications and your hosts. An edit does not remove the text: GitHub keeps the earlier version. If you published a secret, change the secret now.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, and what EHOS did. Give the exact message that you saw. Remove secrets and names first.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands or the pages, in order.
+      placeholder: |
+        1. ehosctl deploy shop --env shop-try ...
+        2. Open the environment in the console.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Paste the output of `ehosctl versions`, without `--json`. Remove the line `Installation:`, because it names your installation and its address.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where EHOS runs
+      options:
+        - A local cluster
+        - Oracle Cloud
+        - AWS
+        - GCP
+        - OVHcloud
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Remove secrets and names first, as the text at the top says.
+      render: text
