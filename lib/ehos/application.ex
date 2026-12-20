@@ -203,7 +203,7 @@ defmodule Ehos.Application do
   The operator, the keeper, the data gateway, the data relay, the bus proxy and the MCP server each start only their
   own tree, so a node in any of those roles has no connection to EHOS's database.
   """
-  @spec children(settings()) :: [Supervisor.module_spec()]
+  @spec children(settings()) :: [Supervisor.module_spec() | Supervisor.child_spec()]
   def children(%{role: :governance} = settings) do
     # D-149: the data gateway's calls, on a listener, a pool and a certificate of their own.
     # D-212: the licenses this node holds in memory, checked.
@@ -214,7 +214,7 @@ defmodule Ehos.Application do
       # D-33: read once at start; EHOS does not serve without a key to sign credentials with.
       Ehos.Credentials.Keys,
       # D-212: the keys that may sign a license, and what the release revokes, read once at start.
-      Ehos.Licensing.Keys,
+      Ehos.Licensing.keys_child(),
       {Phoenix.PubSub, name: Ehos.PubSub},
       # D-80: the API's limits per principal, counted on this node.
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
@@ -250,8 +250,7 @@ defmodule Ehos.Application do
       {Ehos.Audit.Unrecorded, flush: settings.starts.unrecorded_flush}
     ] ++
       started_if(settings.starts.trusted, Ehos.DeploymentIdentities.Trusted) ++
-      started_if(settings.starts.licensing, Ehos.Licensing.Node) ++
-      started_if(settings.starts.licensing, Ehos.Licensing.Caller) ++
+      Ehos.Licensing.node_children(settings.starts.licensing) ++
       tls(settings) ++
       [EhosWeb.Endpoint] ++
       health_server(settings) ++

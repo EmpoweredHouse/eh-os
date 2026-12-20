@@ -174,7 +174,9 @@
           ## eh-os's own checks, in tools/ehos_dev/credo/ (#1363)
           #
           {Ehos.Dev.Credo.NestedCaseOrWith, []},
-          {Ehos.Dev.Credo.PassThroughElse, []}
+          {Ehos.Dev.Credo.PassThroughElse, []},
+          # D-247: the tests check with an example feature that is not in Ehos.Licensing.Features.
+          {Ehos.Dev.Credo.LicensedFeature, files: %{excluded: ["test/"]}}
         ],
         disabled: [
           #

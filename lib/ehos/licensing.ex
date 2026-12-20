@@ -4,6 +4,12 @@ defmodule Ehos.Licensing do
   and whether an Enterprise feature is on. Every Enterprise feature asks `enabled?/1` before it
   widens access or adds something, and nothing else decides it.
 
+  - A feature is a function of `Ehos.Licensing.Features`, one for each entry of
+    `priv/licensing/features.json`, and is asked for only as a direct call of it (D-247). This
+    module exports no other part of the license check, so code outside it can neither build a
+    feature nor reach the keys, the node's memory or the store; `Ehos.Application` starts its
+    processes from `keys_child/0` and `node_children/1`, which take no options.
+
   - `show/1` and `install/2` are what the console's License page and EHOS's API do, each needing
     `ehos.license.manage`, which only `ehos.administrator` holds, at the platform. Installing is a
     decision in the audit record, allowed or refused; reading is recorded only when refused.
@@ -31,18 +37,14 @@ defmodule Ehos.Licensing do
       Ehos.Repo,
       Ehos.Version
     ],
+    # D-247: never Feature, Keys, Node, Caller, Queue, Store or Release.
     exports: [
-      Caller,
       Client,
-      Keys,
+      Features,
       License,
-      Node,
-      Queue,
       Registration,
-      Release,
       Report,
-      Server,
-      Store
+      Server
     ]
 
   alias Ehos.Accounts.Scope
@@ -54,6 +56,8 @@ defmodule Ehos.Licensing do
     Caller,
     Client,
     EnterpriseRequest,
+    Feature,
+    Keys,
     License,
     Messages,
     Node,
@@ -169,9 +173,28 @@ defmodule Ehos.Licensing do
           | :upgrade
           | {:license_server, Client.error()}
 
-  @doc "Whether the Enterprise feature `feature` is on, from this node's memory and the clock."
-  @spec enabled?(String.t()) :: boolean()
-  def enabled?(feature), do: Node.enabled?(feature)
+  @doc """
+  Whether the Enterprise feature `feature` is on, from this node's memory and the clock. Called
+  only as `enabled?(Features.<name>())` (D-247).
+  """
+  @spec enabled?(Feature.t()) :: boolean()
+  def enabled?(%Feature{} = feature), do: feature |> Feature.name() |> Node.enabled?()
+
+  @doc """
+  The process that loads the keys and revocations the release carries, read once when the node
+  starts, before anything checks a license.
+  """
+  @spec keys_child() :: Supervisor.child_spec()
+  def keys_child, do: Keys.child_spec([])
+
+  @doc """
+  The node's processes: the licenses it holds in memory, and the calls to the license server, when
+  `start?` is true, as a release starts them; none when it is false, as in the tests, which start
+  their own.
+  """
+  @spec node_children(boolean()) :: [Supervisor.child_spec()]
+  def node_children(true = _start?), do: [Node.child_spec([]), Caller.child_spec([])]
+  def node_children(false = _start?), do: []
 
   @doc "The longest license the installation keeps, in bytes."
   @spec max_license_bytes() :: pos_integer()
@@ -251,7 +274,7 @@ defmodule Ehos.Licensing do
         licenses
         |> Enum.sort_by(&{&1.iat, &1.jti}, :desc)
         |> Enum.map(&license_reading(&1, in_force)),
-      known_features: Release.current().features(),
+      known_features: Enum.map(Release.current().features(), &Feature.name/1),
       server: Server.current().address(),
       registration: registration_reading(Store.registration(), now),
       report: report_reading(Store.report())

@@ -74,6 +74,10 @@ defmodule EhosDev.MixProject do
         Ehos.Dev.ClockMock,
         Ehos.Dev.CommandRunnerMock,
         Ehos.Dev.EnvironmentMock,
+        Ehos.Dev.LicensingPlaces.CompilerMock,
+        # D-247: compiles eh-os with the tracer, which only eh-os's own `mix check` runs; a test of
+        # the tools would compile the tools again inside their own run.
+        Ehos.Dev.LicensingPlaces.CompilerImpl,
         # The clients of `mix ehos.reference_usage`, which run only against the reference
         # installation, as eh-os leaves out the support of its cluster tests (#952).
         Ehos.Dev.ReferenceUsage.Browser,
