@@ -211,10 +211,11 @@ these bytes, and the license server keeps their SHA-256.
 A report has no other claims.
 
 The `image` claim has `sha256:` and 64 lowercase hex digits, and names no registry. The chart
-gives the governance plane this digest. The `commit` claim has 40 or 64 lowercase hex digits. A
-process that does not know a value sends `null`, such as a process that runs without the chart.
-The license server reads a value with another form as `null`, and does not refuse the report for
-it.
+gives the governance plane this digest. The `commit` claim is the commit that the build of the
+image gives, usually 40 lowercase hex digits. A process that does not know a value sends `null`,
+such as a process that runs without the chart. The license server keeps `image` only in the form
+above and `commit` only as 40 or 64 lowercase hex digits. It reads a value with another form as
+`null`, and does not refuse the report for it.
 
 The license server compares `image` and `commit` with the release of `version`, after it answers.
 If they do not agree, it shows a flag to the staff of EmpoweredHouse. The flag does not change
