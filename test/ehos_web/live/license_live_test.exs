@@ -170,6 +170,22 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-registration-ended", "The code ended")
   end
 
+  test "shows how a registration ended when a license came in while the page was open", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    mock_device_authorization(1)
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    # A license installed elsewhere, as by ehosctl, while the page still offers Register.
+    admin = Scope.for_person(c.administrator)
+    {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
+
+    view |> element("#register-license") |> render_click()
+    :ok = Store.registration_changed("device-code", state: :denied)
+    send(view.pid, :reread)
+
+    assert has_element?(view, "#license-registration-ended", "A person refused the registration")
+  end
+
   test "a person who loses ehos.license.manage while a code waits leaves the page", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     mock_device_authorization(1)

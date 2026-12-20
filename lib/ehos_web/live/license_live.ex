@@ -12,9 +12,9 @@ defmodule EhosWeb.LicenseLive do
   exactly as it was sent, with how it ended.
 
   It needs `ehos.license.manage` at the platform, which only `ehos.administrator` holds. `GET` and
-  `POST /api/v1/license`, and the `register`, `refresh`, `report` and `enterprise-request` routes
-  under it, do the same,
-  from the same functions (`Ehos.Licensing`), which check and record each decision.
+  `POST /api/v1/license`, and the `register`, `refresh` and `enterprise-request` routes under it, do
+  the same, from the same functions (`Ehos.Licensing`), which check and record each decision. The
+  `report` route under it, as `ehosctl license report`, changes what the page only shows.
   """
 
   use EhosWeb, :live_view
@@ -370,8 +370,8 @@ defmodule EhosWeb.LicenseLive do
       {:ok, _registration} ->
         {:noreply,
          socket
-         |> assign(:registered_again, socket.assigns.reading.in_force != nil)
          |> reread()
+         |> then(&assign(&1, :registered_again, &1.assigns.reading.in_force != nil))
          |> rereads()
          |> put_flash(:info, "Open the address of the license server and enter the code.")}
 
