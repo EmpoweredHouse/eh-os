@@ -22,7 +22,7 @@ An installation uses the protocol for four things:
 The installation checks each license without a call to the license server. If the license server
 does not answer, the licenses that the installation holds stay in force.
 
-This page describes the protocol that EHOS and the license server use now. A proposed change to
+This page describes the protocol that EHOS and the license server use now. A planned change to
 the signing keys and to the Enterprise request is in
 [Planned: five signing keys and Enterprise licenses signed online](#planned-five-signing-keys-and-enterprise-licenses-signed-online).
 
@@ -562,8 +562,8 @@ the files. A change to the files goes to the license server in a pull request.
 
 ## Planned: five signing keys and Enterprise licenses signed online
 
-This section describes a change that a decision record proposes. It is not accepted, and EHOS and
-the license server do not do it yet. When the code does it, the sections above change, and this
+This section describes a change that a decision record makes. EHOS and the license server do
+not do it yet. When the code does it, the sections above change, and this
 section goes.
 
 ### The five keys
@@ -655,7 +655,7 @@ The states of an Enterprise request in the examples then carry `terms_agreed`.
 
 - [The decision on licenses, registration and the report](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
 - [The decision on the signing keys: one for each edition](adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
-- [The proposed decision on five signing keys and Enterprise licenses signed online](adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
+- [The decision on five signing keys and Enterprise licenses signed online](adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
 - [The decision on registration with no account, and on the Enterprise request](adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)
 - [The licensing plan](plans/licensing.md), decision 5: why the two sides share examples
 - [The decisions on the wire format](https://github.com/EmpoweredHouse/eh-os/issues/2588#issuecomment-7753666257)

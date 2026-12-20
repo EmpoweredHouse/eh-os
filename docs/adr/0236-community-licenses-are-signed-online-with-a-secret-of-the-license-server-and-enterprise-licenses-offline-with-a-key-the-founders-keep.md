@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by D-254
 date: 2026-12-16
 decision-makers: [Emil]
 consulted: [D-212, D-213, D-57, D-99, D-103, D-104, D-105, D-110, D-115, D-128, D-136, D-156, D-164, D-203, "the red team of this record"]
@@ -15,11 +15,12 @@ each key signs, how a standby comes into use and how a leak is revoked stay as b
 *Amended by [D-249](0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md) (accepted, 18 December 2026, not built yet):* the server also keeps each
 installation's latest image digest and commit with its last report, and the flags they raise.
 
-*To be superseded by
+*Superseded by
 [D-254](0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
-(proposed, 20 December 2026):* five new keys replace the four below, which are revoked and deleted.
-EE licenses that report are signed online, by a new Enterprise key held as a secret of the license
-server, under three rules; a new closed-network key, offline, signs licenses with `report` `none`.
+(accepted, 20 December 2026, not built yet):* five new keys replace the four below, which are
+revoked and deleted. EE licenses that report are signed online, by a new Enterprise key held as a
+secret of the license server, under three rules; a new closed-network key, offline, signs licenses
+with `report` `none`.
 
 ## In short
 

@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-20
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-212, D-236, D-248, D-249, D-251, "the red team of the plan Enterprise licenses signed online"]
 ---
 
@@ -426,3 +426,5 @@ The [licensing protocol](../licensing-protocol.md) holds the wire format of the 
 Revisit at the first EE sale outside EmpoweredHouse (a key management service for the Enterprise
 key), at the security review of EmpoweredHouse's installation that D-236 names, or when no
 supported release needs `decide_by` and `license_by`.
+
+Accepted by the user on 20 December 2026.

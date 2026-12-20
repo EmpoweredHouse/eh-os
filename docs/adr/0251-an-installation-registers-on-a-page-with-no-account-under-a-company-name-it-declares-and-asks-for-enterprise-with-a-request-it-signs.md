@@ -7,11 +7,11 @@ consulted: [D-212, D-236, D-247, "RFC 8628", "the license server's staff-first p
 
 # D-251 · An installation registers on a page with no account, under a company name it declares, and asks for Enterprise with a request it signs
 
-*To be amended by
+*Amended by
 [D-254](0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
-(proposed, 20 December 2026):* the promises of a decision in 2 days and of a license in 1 day become
-internal targets that new releases do not show; the state of a request gains `terms_agreed`, and
-keeps `decide_by` and `license_by` while a supported release needs them.
+(accepted, 20 December 2026, not built yet):* the promises of a decision in 2 days and of a license
+in 1 day become internal targets that new releases do not show; the state of a request gains
+`terms_agreed`, and keeps `decide_by` and `license_by` while a supported release needs them.
 
 ## In short
 
