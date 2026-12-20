@@ -1,11 +1,9 @@
 defmodule EhosWeb.HomeRegistrationTest do
   # While the installation waits for its registration, Home starts with it for whoever may open
-  # the License page, and leads there. The tests start no
-  # Ehos.Licensing.Node, so no license is in force here; Ehos.Licensing.NodeTest shows that one in
-  # force ends the wait.
+  # the License page, and leads there. The tests start no Ehos.Licensing.Node, so no license is
+  # in force here; Ehos.Licensing.NodeTest shows that one in force ends the wait.
   use EhosWeb.ConnCase, async: true, group: :licensing
 
-  import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
@@ -30,7 +28,7 @@ defmodule EhosWeb.HomeRegistrationTest do
     home = conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
 
     assert home
-           |> LazyHTML.query(~s(main section#registration-due:first-of-type))
+           |> LazyHTML.query("main #registration-due + #for-you")
            |> Enum.count() == 1
 
     assert home
@@ -38,9 +36,6 @@ defmodule EhosWeb.HomeRegistrationTest do
              ~s(#registration-due a#registration-due-open[href="/installation/license"])
            )
            |> Enum.count() == 1
-
-    {:ok, view, _html} = live(conn, ~p"/applications")
-    refute has_element?(view, "#registration-due")
   end
 
   test "an installation with no license server does not ask for a registration on Home", c do

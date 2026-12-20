@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: Home starts with "Register the installation" for administrators until a license is in force. The License page lists the licenses right after the license in force, hides "Register the installation" once a license is in force, sets Enterprise apart as the next step, and moves "Check now" and the report into a closed "Advanced" section at the end. The console no longer changes how much the report sends; `ehosctl license report on` and `off` do.
+body: Home starts with "Register the installation" for administrators while the chart sets the address of the license server and no license is in force. The License page lists the licenses right after the license in force, hides "Register the installation" once a license is in force, sets Enterprise apart as the next step, and moves "Check now" and the report into a closed "Advanced" section at the end. The console no longer changes how much the report sends; `ehosctl license report on` and `off` do.
 time: 2026-12-20T10:33:05.800959+01:00
 custom:
     Breaking: "No"

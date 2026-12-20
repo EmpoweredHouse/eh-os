@@ -36,7 +36,7 @@ earlier address sends the browser to the new one (D-230).
 
 | Route | LiveView | Place |
 | --- | --- | --- |
-| `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main). A person without the console gets the page "Your applications" alone (No-console). |
+| `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main), led by "Register the installation" while the installation waits for its registration. A person without the console gets the page "Your applications" alone (No-console). |
 | `/account/profile` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). |
 | `/account/sign-ins` | `EhosWeb.MySignInsLive` | Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
 | `/account/profile/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile. The link in the confirmation email opens it. |
