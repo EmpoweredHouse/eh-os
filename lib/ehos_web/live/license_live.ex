@@ -631,7 +631,7 @@ defmodule EhosWeb.LicenseLive do
   What the console says of a refused reading or installation, which EHOS's API says too
   (`EhosWeb.LicenseController`).
   """
-  @spec refusal(Licensing.refusal() | Licensing.request_refusal() | :invalid_report) ::
+  @spec refusal(Licensing.refusal() | Licensing.call_refusal() | :invalid_report) ::
           String.t()
   def refusal(:forbidden),
     do:
