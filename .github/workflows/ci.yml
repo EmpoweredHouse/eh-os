@@ -628,6 +628,12 @@ jobs:
             exit 1
           }
 
+      # D-247: the image carries the release's list of Enterprise features beside its keys.
+      - name: The image holds the release's licensing files
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp -e EHOS_ROLE=operator ehos:ci \
+            /app/bin/ehos eval 'for f <- ~w(keys.json features.json), not File.regular?(Application.app_dir(:ehos, "priv/licensing/#{f}")), do: (IO.puts("missing #{f}"); System.halt(1))'
+
       - name: Show the logs of every container started
         if: always()
         run: |
