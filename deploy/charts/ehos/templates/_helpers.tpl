@@ -1488,7 +1488,7 @@ namespace's is refused rather than let match every pod.
 {{- $kept := list -}}
 {{- range ($names | uniq) -}}
 {{- if and . (not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" .)) -}}
-{{- fail (printf "the namespace %q, whose pods' lines are the security logs, is not a namespace's name" .) -}}
+{{- fail (printf "the namespace %q, whose pods' lines are the security logs, is not a namespace's name: correct environments.ingressController.namespace, cloudnativepgOperator.namespace or dataResources.ca.namespace" .) -}}
 {{- end -}}
 {{- if and . (ne . (include "ehos.namespace" $)) (ne . (include "ehos.dataNamespace" $)) (not (hasPrefix "ehos-env-" .)) -}}
 {{- $kept = append $kept . -}}

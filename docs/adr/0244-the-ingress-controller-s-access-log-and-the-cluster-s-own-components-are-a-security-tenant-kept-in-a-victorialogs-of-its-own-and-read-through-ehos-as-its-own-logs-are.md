@@ -92,7 +92,8 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
 - **The collector's queues on the node's disk** count a third: the security tenant's exporter has
   its own queue, so a full queue of the applications' tenant drops none of its lines (D-238). The
   queues share the same bound: with D-246's two collectors, each is a fifth smaller than without
-  the security queue, an eighth with a destination, and EHOS's own lines ride out a shorter outage
+  the security queues, two ninths with a destination, whose security lines have a queue of their
+  own there too, and EHOS's own lines ride out a shorter outage
   of their store.
 - **The security store stops before the disk is full.** VictoriaLogs keeps its last two days
   whatever its limit, so within them a flood is bounded by nothing but the disk. The store takes
