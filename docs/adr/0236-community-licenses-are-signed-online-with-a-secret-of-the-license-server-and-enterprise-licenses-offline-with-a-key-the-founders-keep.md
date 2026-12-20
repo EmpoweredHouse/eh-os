@@ -15,6 +15,12 @@ each key signs, how a standby comes into use and how a leak is revoked stay as b
 *Amended by [D-249](0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md) (accepted, 18 December 2026, not built yet):* the server also keeps each
 installation's latest image digest and commit with its last report, and the flags they raise.
 
+*To be superseded by
+[D-254](0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-13-months-and-a-closed-network-key-stays-offline.md)
+(proposed, 20 December 2026):* EE licenses that report are signed online, by a new Enterprise key
+held as a secret of the license server, under two rules; the EE key below becomes the closed-network
+key, offline.
+
 ## In short
 
 Every EHOS license is signed by EmpoweredHouse. An earlier decision kept the one signing key in

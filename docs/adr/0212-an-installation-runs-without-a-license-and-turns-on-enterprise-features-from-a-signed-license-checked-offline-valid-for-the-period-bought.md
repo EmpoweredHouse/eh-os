@@ -41,6 +41,14 @@ carries the digest of the image the governance plane runs and the commit it was 
 minimum an administrator can cut the report to has five fields; and the license server's flags gain
 a digest or a commit that does not match the release of the reported version, for staff only.
 
+*To be amended by
+[D-254](0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-13-months-and-a-closed-network-key-stays-offline.md)
+(proposed, 20 December 2026):* a release carries five keys, each with a role and an `online` mark; a
+key marked online signs no license with `report` `none` and no license whose `exp` is more than 397
+days after its `iat`. EE licenses that report are signed online by the license server; the
+mitigation "the key that signs EE licenses is kept offline" becomes these two rules and a
+closed-network key kept offline.
+
 ## In short
 
 EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.
