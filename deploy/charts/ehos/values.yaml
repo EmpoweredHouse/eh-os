@@ -511,9 +511,12 @@ dataResources:
       # Its memory grows with its data: PostgreSQL's 128MB of shared buffers and 64Mi for its
       # processes, above the 112 MiB it used at its peak on the reference installation. The limit is
       # kept from before the measurement until its connections' memory is worked out (D-241, #952).
+      # The CPU request is above its mean of 14m: each application's database work and
+      # CloudNativePG's changes to it wait on this instance, and at 14m a busy node held a
+      # workload's schema back past its rollout in the core cluster tier (#952).
       resources:
         requests:
-          cpu: 14m
+          cpu: 100m
           memory: 192Mi
         limits:
           memory: 512Mi
@@ -527,10 +530,12 @@ dataResources:
       storageSize: 1Gi
       storageClass: ""
       # Its 64MB of shared buffers and 64Mi for its processes, above the 120 MiB it used at its
-      # peak on the reference installation, and a limit of twice that (D-241).
+      # peak on the reference installation, and a limit of twice that (D-241). The CPU request is
+      # above its mean of 8m, as the shared instance's is above its mean, for the same reason
+      # (#952).
       resources:
         requests:
-          cpu: 8m
+          cpu: 50m
           memory: 128Mi
         limits:
           memory: 256Mi
