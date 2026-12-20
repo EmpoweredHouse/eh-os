@@ -27,4 +27,15 @@ defmodule Ehos.Dev.EnterpriseOffTest do
 
     assert EnterpriseOff.refused_lines(content, 10) == [10, 11, 12, 13]
   end
+
+  test "refuses a tag it cannot read, a feature inside another attribute's text, and dynamic attributes" do
+    content = """
+    <.enterprise_off feature={elem({Features.sso(), 1}, 0)} />
+    <.enterprise_off title="feature={Features.sso()}" feature={@feature} />
+    <.enterprise_off feature={Features.sso()} {@rest} />
+    <.enterprise_off feature={Features.sso()} id={"a"} />
+    """
+
+    assert EnterpriseOff.refused_lines(content) == [1, 2, 3]
+  end
 end
