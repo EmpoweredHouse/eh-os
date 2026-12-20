@@ -42,6 +42,9 @@ defmodule Ehos.Licensing.FeaturesTest do
 
     assert %Feature{name: "idp_sign_in", label: "Sign-in through the company's identity provider"} =
              Feature.new(hd(Feature.parse!(json)))
+
+    assert json |> Feature.parse!() |> hd() |> Feature.new() |> Feature.function() ==
+             :idp_sign_in
   end
 
   test "a list with a name used twice, a name not in lower snake case or a missing field is refused" do

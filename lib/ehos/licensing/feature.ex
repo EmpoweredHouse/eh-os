@@ -56,6 +56,16 @@ defmodule Ehos.Licensing.Feature do
   @spec name(t()) :: String.t()
   def name(%__MODULE__{name: name}), do: name
 
+  @doc """
+  The name of the function of `Ehos.Licensing.Features` that answers `feature`. Called only while
+  that module compiles, from the release's own file.
+  """
+  @spec function(t()) :: atom()
+  # sobelow_skip ["DOS.StringToAtom"]
+  # The names come from priv/licensing/features.json when Ehos.Licensing.Features compiles, each
+  # checked by parse!/1: no input of a running node reaches it.
+  def function(%__MODULE__{name: name}), do: String.to_atom(name)
+
   defp entry!(%{"name" => name} = entry) when is_binary(name) do
     case Enum.find(rules(), fn {holds?, _message} -> not holds?.(entry) end) do
       nil ->

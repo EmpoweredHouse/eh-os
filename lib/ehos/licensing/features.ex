@@ -20,13 +20,13 @@ defmodule Ehos.Licensing.Features do
                 do: Feature.new(entry)
 
   for feature <- @features do
-    name = Feature.name(feature)
+    function = Feature.function(feature)
 
     @doc "#{feature.label}, an Enterprise feature (#{feature.record})."
-    @spec unquote(String.to_atom(name))() :: Feature.t()
+    @spec unquote(function)() :: Feature.t()
     # Credo cannot read the @spec above, which names the function as it is generated.
     # credo:disable-for-next-line Credo.Check.Readability.Specs
-    def unquote(String.to_atom(name))(), do: unquote(Macro.escape(feature))
+    def unquote(function)(), do: unquote(Macro.escape(feature))
   end
 
   @doc "Every feature this release carries, in the file's order."
