@@ -62,7 +62,7 @@
       }
     }
   ],
-  "description": "An answer that brings an EE license signed with the CE key. The installation keeps the CE license and refuses the EE one, because the CE key may sign only CE licenses.",
+  "description": "An answer that brings an EE license signed with the Community key. The installation keeps the CE license and refuses the EE one, because the Community key may sign only CE licenses.",
   "name": "16-report-wrong-edition-key",
   "request": {
     "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiY29tbWl0IjoiOWIxZjNjN2QyZTRhNmI4YzBkMWUyZjNhNGI1YzZkN2U4ZjlhMGIxYyIsImVudmlyb25tZW50cyI6MiwiZmVhdHVyZXNfaW5fdXNlIjpbXSwiaWF0IjoxNzk4MDIwMDAwLCJpbWFnZSI6InNoYTI1Njo0ZTdhMWM5ZDBiM2Y1ZThhMmM2ZDFmMGI5ZThhN2M2ZDVlNGYzYTJiMWMwZDllOGY3YTZiNWM0ZDNlMmYxYTBiIiwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IwOSIsImxpY2Vuc2UiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJ1dGlsaXR5X3NlcnZpY2VzIjoxLCJ2ZXJzaW9uIjoiMS4wLjAifQ.hUZSyt0R3C9OMSRHvM51Eg5M85XGClyRdy-NYER3NnMO_t5dAfP3Mm4S7c9TVl6WGECvCJ0RfA2wwdIhm6vwAQ",

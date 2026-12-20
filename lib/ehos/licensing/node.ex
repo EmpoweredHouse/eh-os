@@ -203,7 +203,8 @@ defmodule Ehos.Licensing.Node do
   def checked(context) do
     {licenses, refused} =
       Enum.reduce(Store.licenses(), {[], []}, fn stored, {licenses, refused} ->
-        case License.verify(stored.token, context) do
+        # D-254: each stored license is checked as it came, from a report's answer or not.
+        case License.verify(stored.token, %{context | from_report: stored.from_report}) do
           {:ok, license} -> {[license | licenses], refused}
           {:error, reason} when reason in @for_good -> {licenses, [stored.jti | refused]}
           {:error, _reason} -> {licenses, refused}
@@ -216,7 +217,8 @@ defmodule Ehos.Licensing.Node do
   @doc """
   What a license is checked against (`t:Ehos.Licensing.License.context/0`) when it is loaded again:
   the release's `keys`, the installation's identifier `sub`, the `revocations` of its answers
-  beside the release's, the time `now`, and a day's margin past an EE license's `exp`.
+  beside the release's, the time `now`, and a day's margin past an EE license's `exp`; as from no
+  report's answer, which `checked/1` sets for each stored license from its row.
   """
   @spec context(Keys.t(), String.t(), map(), integer()) :: License.context()
   def context(%Keys{} = keys, sub, revocations, now) do
@@ -226,7 +228,8 @@ defmodule Ehos.Licensing.Node do
       revoked_jtis: MapSet.union(MapSet.new(Map.keys(keys.revoked_jtis)), revocations.jtis),
       sub: sub,
       now: now,
-      margin: Queue.margin()
+      margin: Queue.margin(),
+      from_report: false
     }
   end
 end

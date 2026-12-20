@@ -119,10 +119,10 @@ defmodule Ehos.Licensing.Report do
         {result, answered} =
           Clock.timed(received, fn -> Client.current().report(server, body, opts) end)
 
-        recorded(result, body, state, {received, answered})
+        recorded(result, body, server, {received, answered})
 
       {result, received} ->
-        recorded(result, body, state, {now, received})
+        recorded(result, body, server, {now, received})
     end
   end
 
@@ -158,10 +158,10 @@ defmodule Ehos.Licensing.Report do
   # The licenses the answer brings and the report's record commit together.
   # `sent` is when the report was sent, `now` when its answer came, which the licenses it brings
   # are checked against.
-  defp recorded({:ok, answer}, body, _state, {sent, now}) do
+  defp recorded({:ok, answer}, body, server, {sent, now}) do
     {:ok, :ok} =
       Repo.transact(fn ->
-        _summary = Answer.keep(answer, sent, now)
+        _summary = Answer.keep(answer, server, sent, now)
 
         next_at =
           case reporting(now) do
@@ -183,7 +183,7 @@ defmodule Ehos.Licensing.Report do
   end
 
   # The claim counted the failure already.
-  defp recorded({:error, reason}, body, _state, {sent, _now}) do
+  defp recorded({:error, reason}, body, _server, {sent, _now}) do
     :ok = Store.report_changed(body: body, sent_at: sent, result: result(reason))
     {:sent, reason}
   end

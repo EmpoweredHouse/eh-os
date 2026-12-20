@@ -132,6 +132,24 @@ defmodule Ehos.LicensingTest do
            |> Enum.sort() == ["kid_unknown", "malformed", "sub"]
   end
 
+  # D-254: an EE license of a key marked online comes only with a report's answer; the
+  # closed-network key's still installs from a file.
+  test "an EE license of the Enterprise key is refused as a file, and the closed-network key's installs",
+       c do
+    enterprise = new_key()
+    stub(ReleaseMock, :keys, fn -> trusted([Map.put(c.key, :enterprise, enterprise)]) end)
+
+    assert Licensing.install(c.admin, sign(enterprise, ee_claims(c.sub, c.now))) ==
+             {:error, :online_not_from_report}
+
+    closed_network = Map.put(ee_claims(c.sub, c.now), "report", "none")
+
+    assert {:ok, %{edition: :ee, report: :none}} =
+             Licensing.install(c.admin, sign(c.key, closed_network))
+
+    assert [%StoredLicense{from_report: false}] = Store.licenses()
+  end
+
   test "a revoked jti stays refused, and its license is dropped", c do
     claims = ee_claims(c.sub, c.now)
     token = sign(c.key, claims)

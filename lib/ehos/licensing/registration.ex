@@ -120,7 +120,9 @@ defmodule Ehos.Licensing.Registration do
     {:ok, state} =
       Repo.transact(fn ->
         :ok = Store.lock()
-        summary = Answer.licenses([token], registration.started_by_id, now)
+
+        # D-254: a registration's answer is no report's, so it brings no EE license of an online key.
+        summary = Answer.licenses([token], registration.started_by_id, now, false)
         state = if summary.refused == 0, do: :registered, else: :failed
         :ok = Store.registration_changed(registration.device_code, state: state)
         {:ok, state}

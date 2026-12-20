@@ -13,9 +13,18 @@ defmodule Ehos.LicensingFixtures do
   alias Ehos.Licensing.Keys
 
   @day 86_400
+  @roles %{ce: :community, ee: :closed_network, enterprise: :enterprise}
 
-  @typedoc "A new Ed25519 key for each edition, as the license server signs with one per edition."
-  @type signing_keys :: %{ce: JOSE.JWK.t(), ee: JOSE.JWK.t()}
+  @typedoc """
+  A new Ed25519 key for each edition: `ce` trusted as the Community key and `ee` as the
+  closed-network key, which is marked offline (D-254); with `enterprise`, a key trusted as the
+  Enterprise key, marked online.
+  """
+  @type signing_keys :: %{
+          required(:ce) => JOSE.JWK.t(),
+          required(:ee) => JOSE.JWK.t(),
+          optional(:enterprise) => JOSE.JWK.t()
+        }
 
   @doc "A new Ed25519 key for each edition that signs its licenses."
   @spec signing_key() :: signing_keys()
@@ -35,9 +44,14 @@ defmodule Ehos.LicensingFixtures do
     kid
   end
 
-  @doc "A release's keys that trust each of `keys` for its edition, and revoke nothing."
+  @doc "A release's keys that trust each of `keys` under its role, and revoke nothing."
   @spec trusted([signing_keys()]) :: Keys.t()
-  def trusted(keys), do: keys |> Enum.flat_map(&Map.to_list/1) |> Keys.new()
+  def trusted(keys) do
+    keys
+    |> Enum.flat_map(&Map.to_list/1)
+    |> Enum.map(fn {name, jwk} -> {Map.fetch!(@roles, name), jwk} end)
+    |> Keys.new()
+  end
 
   @doc """
   The claims of a license for the installation `sub` at `now`: CE by default, with no `exp` and

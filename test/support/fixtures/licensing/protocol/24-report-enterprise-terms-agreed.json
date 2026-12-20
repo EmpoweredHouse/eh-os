@@ -1,0 +1,78 @@
+{
+  "decoded": [
+    {
+      "at": "/request/body",
+      "claims": {
+        "applications": 3,
+        "aud": "https://get-license.empowered.house",
+        "commit": "9b1f3c7d2e4a6b8c0d1e2f3a4b5c6d7e8f9a0b1c",
+        "environments": 2,
+        "features_in_use": [],
+        "iat": 1798887600,
+        "image": "sha256:4e7a1c9d0b3f5e8a2c6d1f0b9e8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b16",
+        "license": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
+        "utility_services": 1,
+        "version": "1.0.0"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-report+jwt"
+      }
+    },
+    {
+      "at": "/response/body/licenses/0",
+      "claims": {
+        "edition": "ce",
+        "features": [],
+        "iat": 1797415260,
+        "iss": "https://get-license.empowered.house",
+        "jti": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
+        "nbf": 1797415260,
+        "org": "Example Company",
+        "report": 7,
+        "sub": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "2fkAM--vUG-omOqRIrvW7oDXrdvnicBi0PY6SIjZgxc",
+        "typ": "ehos-license+jwt"
+      }
+    }
+  ],
+  "description": "The company and EmpoweredHouse agreed the terms, and an issuer marked them agreed. The answer carries the request as accepted, with terms_agreed true; the license comes with a later answer.",
+  "name": "24-report-enterprise-terms-agreed",
+  "request": {
+    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiY29tbWl0IjoiOWIxZjNjN2QyZTRhNmI4YzBkMWUyZjNhNGI1YzZkN2U4ZjlhMGIxYyIsImVudmlyb25tZW50cyI6MiwiZmVhdHVyZXNfaW5fdXNlIjpbXSwiaWF0IjoxNzk4ODg3NjAwLCJpbWFnZSI6InNoYTI1Njo0ZTdhMWM5ZDBiM2Y1ZThhMmM2ZDFmMGI5ZThhN2M2ZDVlNGYzYTJiMWMwZDllOGY3YTZiNWM0ZDNlMmYxYTBiIiwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IxNiIsImxpY2Vuc2UiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJ1dGlsaXR5X3NlcnZpY2VzIjoxLCJ2ZXJzaW9uIjoiMS4wLjAifQ.u_6JM96l_xzyiZw6gp99RyavOQ8nUe5oXF_yP4PKnJ5IoVG4bgUyTyWQKHGElG3XIt1uzl52qDoSYDZgJVkXBQ",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/jwt"
+    },
+    "method": "POST",
+    "path": "/api/v1/reports"
+  },
+  "response": {
+    "body": {
+      "enterprise_request": {
+        "asked_at": 1797933600,
+        "decide_by": 1798106400,
+        "id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01",
+        "license_by": 1798970400,
+        "state": "accepted",
+        "terms_agreed": true
+      },
+      "licenses": [
+        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiMmZrQU0tLXZVRy1vbU9xUklydlc3b0RYcmR2bmljQmkwUFk2U0lqWmd4YyIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiY2UiLCJmZWF0dXJlcyI6W10sImlhdCI6MTc5NzQxNTI2MCwiaXNzIjoiaHR0cHM6Ly9nZXQtbGljZW5zZS5lbXBvd2VyZWQuaG91c2UiLCJqdGkiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJuYmYiOjE3OTc0MTUyNjAsIm9yZyI6IkV4YW1wbGUgQ29tcGFueSIsInJlcG9ydCI6Nywic3ViIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCJ9.1bO-5MMSBm4ezKh9yC7rwsH34s6BkFEcxBA1QK8M2AgUuoqxIG6bSzoNi-Q93c_g8VHJF_U-lGAgGOs8EFSXDg"
+      ],
+      "revoked_keys": [],
+      "revoked_licenses": []
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "time": 1798887600
+}

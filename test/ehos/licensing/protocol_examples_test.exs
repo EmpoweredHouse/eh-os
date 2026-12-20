@@ -1,5 +1,5 @@
 defmodule Ehos.LicensingProtocolExamplesTest do
-  # D-212 and the licensing plan's decision 5: the examples that eh-os and the license
+  # D-212, D-254 and the licensing plan's decision 5: the examples that eh-os and the license
   # server both test against are well formed, and every signed token in them holds.
   use ExUnit.Case, async: true
 
@@ -25,7 +25,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @page_claims ~w(iss aud iat exp jti)
   @page_lifetime 600
   @request_states ~w(waiting accepted licensed closed)
-  @request_base ~w(id state asked_at decide_by)
+  @request_base ~w(id state asked_at terms_agreed decide_by)
   @day 86_400
   # D-251: the last second of the year 9999, the latest time `DateTime.from_unix!/1` takes.
   @max_time 253_402_300_799
@@ -43,11 +43,21 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     "06-token-success.json" => "4fa8ac212a5a39c8fd51a78c523bc168d7309dd4fde38506a3bf04f1603208bf"
   }
 
-  # D-236: the keys marked with each edition, its signing key and its standby key. A key marked
-  # `ee` signs EE licenses and CE licenses with `report` `none`; one marked `ce` signs the other CE
-  # licenses.
-  @keys_of_edition %{"ce" => ~w(ce ce_standby), "ee" => ~w(ee ee_standby)}
-  @standby_of %{"ce" => "ce_standby", "ee" => "ee_standby"}
+  # D-254: the five roles. A key of edition `ee` signs EE licenses and CE licenses with `report`
+  # `none`; one of edition `ce` signs the other CE licenses. Only the closed-network key is not
+  # marked online, and a key marked online signs no license with `report` `none` and none past 458
+  # days from its `iat`. A recovery key revokes the other keys of its edition.
+  @keys_of_edition %{
+    "ce" => ~w(community community_recovery),
+    "ee" => ~w(enterprise closed_network enterprise_recovery)
+  }
+  @offline ~w(closed_network)
+  @online_lifetime 458 * @day
+  @recovery_of %{
+    "community" => "community_recovery",
+    "enterprise" => "enterprise_recovery",
+    "closed_network" => "enterprise_recovery"
+  }
 
   # D-212's "small skew": how far ahead of the receiver's clock an `iat` may be.
   @skew 60
@@ -207,7 +217,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       assert body["token_type"] == "N_A"
 
       assert %{"edition" => "ce"} =
-               license!(body["access_token"], "ce", files["06-token-success.json"])
+               license!(body["access_token"], "community", files["06-token-success.json"])
     end
   end
 
@@ -287,7 +297,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       jwk = JOSE.JWK.from_map(Examples.public("installation"))
 
       assert {false, _payload, _jws} = JOSE.JWS.verify_strict(jwk, ["Ed25519"], body)
-      verified!(body, JOSE.JWK.from_map(Examples.public("ee")))
+      verified!(body, JOSE.JWK.from_map(Examples.public("closed_network")))
       assert peek(body)["iss"] == Examples.kid("installation")
 
       assert files["15-report-refused-signature.json"]["response"]["body"]["error"] ==
@@ -342,43 +352,59 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       for {file,
            %{"response" => %{"status" => 200, "body" => %{"licenses" => licenses}}} = example} <-
             files,
-          file != "16-report-wrong-edition-key.json",
+          file not in ~w(16-report-wrong-edition-key.json 18-report-online-key-no-report.json),
           token <- licenses do
         claims = license!(token, signer_role(token), example)
         assert claims["sub"] == Examples.kid("installation"), file
       end
     end
 
-    test "an EE license signed with the CE key is refused, and the CE license beside it is kept",
+    test "an EE license signed with the Community key is refused, and the CE license beside it is kept",
          %{files: files} do
       example = files["16-report-wrong-edition-key.json"]
       [ce, forged] = example["response"]["body"]["licenses"]
 
-      assert %{"edition" => "ce"} = license!(ce, "ce", example)
+      assert %{"edition" => "ce"} = license!(ce, "community", example)
 
       # Every other check holds, so only the rule that a key signs its own edition refuses it.
-      assert %{"edition" => "ee"} = license!(forged, "ce", example, edition_check: false)
+      assert %{"edition" => "ee"} = license!(forged, "community", example, edition_check: false)
       refute signer_role(forged) in @keys_of_edition["ee"]
     end
 
-    test "a statement in which the CE standby key revokes the EE key is refused, and the EE license is kept",
+    test "an EE license with report none signed with the Enterprise key is refused, and the CE license beside it is kept",
+         %{files: files} do
+      example = files["18-report-online-key-no-report.json"]
+      [ce, forged] = example["response"]["body"]["licenses"]
+
+      assert %{"edition" => "ce"} = license!(ce, "community", example)
+
+      # Every other check holds, so only the rule on a key marked online refuses it.
+      assert %{"edition" => "ee", "report" => "none"} =
+               license!(forged, "enterprise", example, online_check: false)
+
+      refute signer_role(forged) in @offline
+    end
+
+    test "a statement in which the Community recovery key revokes the Enterprise key is refused, and the EE license is kept",
          %{files: files} do
       example = files["17-report-wrong-edition-revocation.json"]
       [statement] = example["response"]["body"]["revoked_keys"]
       [ce, ee] = example["response"]["body"]["licenses"]
 
-      # The signature holds, so only the rule on the edition of the standby key refuses it.
-      {header, claims} = verified!(statement, JOSE.JWK.from_map(Examples.public("ce_standby")))
+      # The signature holds, so only the rule on the edition of the recovery key refuses it.
+      {header, claims} =
+        verified!(statement, JOSE.JWK.from_map(Examples.public("community_recovery")))
+
       assert header["typ"] == @statement_typ
-      assert header["kid"] == Examples.kid("ce_standby")
+      assert header["kid"] == Examples.kid("community_recovery")
       assert claims["iss"] == Examples.server()
       assert is_integer(claims["iat"])
       assert Enum.sort(Map.keys(claims)) == Enum.sort(@statement_claims)
-      assert claims["revoked_kid"] == Examples.kid("ee")
-      refute header["kid"] == Examples.kid(@standby_of["ee"])
+      assert claims["revoked_kid"] == Examples.kid("enterprise")
+      refute header["kid"] == Examples.kid(@recovery_of["enterprise"])
 
-      assert %{"edition" => "ce"} = license!(ce, "ce", example)
-      assert %{"edition" => "ee"} = license!(ee, "ee", example)
+      assert %{"edition" => "ce"} = license!(ce, "community", example)
+      assert %{"edition" => "ee"} = license!(ee, "enterprise", example)
     end
 
     test "always list licenses, revoked licenses and revoked keys, and the Enterprise request",
@@ -396,6 +422,19 @@ defmodule Ehos.LicensingProtocolExamplesTest do
         assert is_nil(body["enterprise_request"]) or request_state?(body["enterprise_request"]),
                file
       end
+    end
+
+    test "say whether the terms are agreed, which an accepted request carries both ways", %{
+      files: files
+    } do
+      agreed =
+        for {_file, %{"request" => %{"path" => "/api/v1/reports"}, "response" => response}} <-
+              files,
+            %{"state" => "accepted"} = request <- [response["body"]["enterprise_request"]],
+            uniq: true,
+            do: request["terms_agreed"]
+
+      assert Enum.sort(agreed) == [false, true]
     end
 
     test "carry each state of an Enterprise request", %{files: files} do
@@ -419,6 +458,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
         |> Enum.find(&(&1["edition"] == "ee"))
 
       assert body["enterprise_request"]["license"] == ee["jti"]
+      assert body["enterprise_request"]["terms_agreed"] == true
       # The legal name the issuer checked, not the name the registration declared.
       assert ee["org"] != peek(hd(body["licenses"]))["org"]
       assert ee["iat"] >= body["enterprise_request"]["asked_at"]
@@ -431,7 +471,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       [ce, ee] =
         Enum.map(example["response"]["body"]["licenses"], &license!(&1, signer_role(&1), example))
 
-      assert signer_role(example["response"]["body"]["licenses"] |> List.last()) == "ee"
+      assert signer_role(example["response"]["body"]["licenses"] |> List.last()) == "enterprise"
 
       assert ce["edition"] == "ce"
       assert ee["edition"] == "ee"
@@ -453,21 +493,22 @@ defmodule Ehos.LicensingProtocolExamplesTest do
              )
     end
 
-    test "a revoked CE key comes as a statement the CE standby key signed, with the CE license signed again",
+    test "a revoked Community key comes as a statement the Community recovery key signed, with the CE license signed again",
          %{files: files} do
       example = files["11-report-revoked-key.json"]
       [statement] = example["response"]["body"]["revoked_keys"]
 
-      {header, claims} = verified!(statement, JOSE.JWK.from_map(Examples.public("ce_standby")))
+      {header, claims} =
+        verified!(statement, JOSE.JWK.from_map(Examples.public("community_recovery")))
 
       assert header["typ"] == @statement_typ
-      assert header["kid"] == Examples.kid("ce_standby")
-      assert claims["revoked_kid"] == Examples.kid("ce")
+      assert header["kid"] == Examples.kid("community_recovery")
+      assert claims["revoked_kid"] == Examples.kid("community")
 
-      # Only a signing key is revoked by a statement, and only by the standby key of its edition.
-      revoked = Enum.find(Map.keys(@standby_of), &(Examples.kid(&1) == claims["revoked_kid"]))
-      assert revoked, "a statement revokes only a signing key"
-      assert header["kid"] == Examples.kid(@standby_of[revoked])
+      # No statement revokes a recovery key, and only the recovery key of its edition revokes a key.
+      revoked = Enum.find(Map.keys(@recovery_of), &(Examples.kid(&1) == claims["revoked_kid"]))
+      assert revoked, "a statement revokes no recovery key"
+      assert header["kid"] == Examples.kid(@recovery_of[revoked])
       assert claims["revoked_kid"] != header["kid"]
       assert claims["iss"] == Examples.server()
       assert claims["iat"] <= example["time"]
@@ -478,7 +519,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
         files["09-report-new-license.json"]["response"]["body"]["licenses"] |> Enum.map(&peek/1)
 
       [ce, ee] = example["response"]["body"]["licenses"]
-      again = [license!(ce, "ce_standby", example), license!(ee, "ee", example)]
+      again = [license!(ce, "community_recovery", example), license!(ee, "enterprise", example)]
 
       assert again == before
     end
@@ -557,6 +598,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   defp request_state?(request) do
     Enum.sort(Map.keys(request)) == Enum.sort(request_fields(request)) and
       request["state"] in @request_states and identifier?(request["id"]) and
+      is_boolean(request["terms_agreed"]) and
       promises?(request) and
       (is_nil(request["license"]) or identifier?(request["license"])) and
       (is_nil(request["reason"]) or bounded?(request["reason"], 1000))
@@ -570,7 +612,8 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
   defp request_fields(_open), do: @request_base
 
-  # D-251: every time an integer up to the year 9999, the license promised after the ask.
+  # D-251: every time an integer up to the year 9999, the license's target after the ask. D-254
+  # keeps both targets in the answer for earlier releases.
   defp promises?(%{"asked_at" => asked_at, "decide_by" => decide_by} = request)
        when is_integer(asked_at) and asked_at in 0..@max_time do
     decide_by === asked_at + 2 * @day and decide_by <= @max_time and
@@ -590,7 +633,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     Examples.dir() |> Path.join("test_keys.json") |> File.read!() |> Jason.decode!()
   end
 
-  # D-236: the edition of the key that may sign a license.
+  # D-254: the edition of the key that may sign a license.
   defp signing_edition(%{"edition" => "ee"}), do: "ee"
   defp signing_edition(%{"edition" => "ce", "report" => "none"}), do: "ee"
   defp signing_edition(%{"edition" => "ce"}), do: "ce"
@@ -626,6 +669,13 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     if Keyword.get(opts, :edition_check, true) do
       assert role in Map.fetch!(@keys_of_edition, signing_edition(claims)),
              "a #{role} key signed an #{claims["edition"]} license with report #{claims["report"]}"
+    end
+
+    if Keyword.get(opts, :online_check, true) and role not in @offline do
+      assert claims["report"] != "none", "the #{role} key, marked online, signed report none"
+
+      assert is_nil(claims["exp"]) or claims["exp"] - claims["iat"] <= @online_lifetime,
+             "the #{role} key, marked online, signed a license past 458 days from its iat"
     end
 
     assert header["typ"] == @license_typ

@@ -57,7 +57,7 @@
       },
       "header": {
         "alg": "Ed25519",
-        "kid": "5CkuPQu0zqWPfEoSakYdz9vqr8tZEFJLpwWcYehBCrY",
+        "kid": "UXVJcOHOQ8pkl39EkclaI4mxHB9SSjF0vE5w4FhMuz8",
         "typ": "ehos-license+jwt"
       }
     },
@@ -67,7 +67,7 @@
         "iat": 1798538400,
         "iss": "https://get-license.empowered.house",
         "jti": "e4a1c9b2-7d3f-4a6e-9c8b-1f2e3d4c5b02",
-        "revoked_kid": "5CkuPQu0zqWPfEoSakYdz9vqr8tZEFJLpwWcYehBCrY"
+        "revoked_kid": "UXVJcOHOQ8pkl39EkclaI4mxHB9SSjF0vE5w4FhMuz8"
       },
       "header": {
         "alg": "Ed25519",
@@ -76,7 +76,7 @@
       }
     }
   ],
-  "description": "An answer with a statement in which the CE standby key revokes the EE key. Only the EE standby key may revoke the EE key, so the installation refuses the statement and keeps the EE license.",
+  "description": "An answer with a statement in which the Community recovery key revokes the Enterprise key. Only the Enterprise recovery key may revoke the Enterprise key, so the installation refuses the statement and keeps the EE license.",
   "name": "17-report-wrong-edition-revocation",
   "request": {
     "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiY29tbWl0IjoiOWIxZjNjN2QyZTRhNmI4YzBkMWUyZjNhNGI1YzZkN2U4ZjlhMGIxYyIsImVudmlyb25tZW50cyI6MiwiZmVhdHVyZXNfaW5fdXNlIjpbXSwiaWF0IjoxNzk4NjI0ODAwLCJpbWFnZSI6InNoYTI1Njo0ZTdhMWM5ZDBiM2Y1ZThhMmM2ZDFmMGI5ZThhN2M2ZDVlNGYzYTJiMWMwZDllOGY3YTZiNWM0ZDNlMmYxYTBiIiwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IxMCIsImxpY2Vuc2UiOiJiM2UyYThkNC02MWY3LTRmMGEtOGE4ZS01YzJkOWU0ZjFiMjIiLCJ1dGlsaXR5X3NlcnZpY2VzIjoxLCJ2ZXJzaW9uIjoiMS4wLjAifQ.CxAjrZtb3krP_niRYothXjkS_nxZQyRI3V8NGcOIQPz0Rs1V1SGTRV3bObPu_GHAHdij3q21sgbAuQt2rhXCAw",
@@ -92,10 +92,10 @@
       "enterprise_request": null,
       "licenses": [
         "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiMmZrQU0tLXZVRy1vbU9xUklydlc3b0RYcmR2bmljQmkwUFk2U0lqWmd4YyIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiY2UiLCJmZWF0dXJlcyI6W10sImlhdCI6MTc5NzQxNTI2MCwiaXNzIjoiaHR0cHM6Ly9nZXQtbGljZW5zZS5lbXBvd2VyZWQuaG91c2UiLCJqdGkiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJuYmYiOjE3OTc0MTUyNjAsIm9yZyI6IkV4YW1wbGUgQ29tcGFueSIsInJlcG9ydCI6Nywic3ViIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCJ9.1bO-5MMSBm4ezKh9yC7rwsH34s6BkFEcxBA1QK8M2AgUuoqxIG6bSzoNi-Q93c_g8VHJF_U-lGAgGOs8EFSXDg",
-        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiNUNrdVBRdTB6cVdQZkVvU2FrWWR6OXZxcjh0WkVGSkxwd1djWWVoQkNyWSIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiZWUiLCJleHAiOjE4MDU0NTA0MDAsImZlYXR1cmVzIjpbXSwiaWF0IjoxNzk3Njc0NDAwLCJpc3MiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImp0aSI6ImIzZTJhOGQ0LTYxZjctNGYwYS04YThlLTVjMmQ5ZTRmMWIyMiIsIm5iZiI6MTc5NzY3NDQwMCwib3JnIjoiRXhhbXBsZSBDb21wYW55IiwicmVwb3J0Ijo3LCJzdWIiOiJVMU41d25ucV82N205VXJaS3lEc2N6ck05R3lkV20tcW9teUVhX0JoN3M4In0.TUNe03KS3XFuivYomrT2qyW1CWgmDBr-Gmrhw-JC9nZwnJpestgmC_Koer3-Dfb0AYgjI1yD5G18CSq2XgUWDg"
+        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVVhWSmNPSE9ROHBrbDM5RWtjbGFJNG14SEI5U1NqRjB2RTV3NEZoTXV6OCIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiZWUiLCJleHAiOjE4MDU0NTA0MDAsImZlYXR1cmVzIjpbXSwiaWF0IjoxNzk3Njc0NDAwLCJpc3MiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImp0aSI6ImIzZTJhOGQ0LTYxZjctNGYwYS04YThlLTVjMmQ5ZTRmMWIyMiIsIm5iZiI6MTc5NzY3NDQwMCwib3JnIjoiRXhhbXBsZSBDb21wYW55IiwicmVwb3J0Ijo3LCJzdWIiOiJVMU41d25ucV82N205VXJaS3lEc2N6ck05R3lkV20tcW9teUVhX0JoN3M4In0.lHg-eAoxObBp_OiZjFOKkZIGhy2KZJBXCwJgH_S4-I1kl46YxfeSEng-FRr3eb-dU3V5llS8tTKgUqiD0fQoAQ"
       ],
       "revoked_keys": [
-        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVzJvTHhYZllZRXVPRy1FejlFUURxVmNsVWJpaUxYa081NUR3bHpGb184SSIsInR5cCI6ImVob3Mta2V5LXJldm9jYXRpb24rand0In0.eyJpYXQiOjE3OTg1Mzg0MDAsImlzcyI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwianRpIjoiZTRhMWM5YjItN2QzZi00YTZlLTljOGItMWYyZTNkNGM1YjAyIiwicmV2b2tlZF9raWQiOiI1Q2t1UFF1MHpxV1BmRW9TYWtZZHo5dnFyOHRaRUZKTHB3V2NZZWhCQ3JZIn0.jAhprIgoRNcvGBYjQKQ7M9R2ViU5w7KnoHYXNHenzrp7_NzUwRAlwfODll0dGeOnOfkvZKwMTrdGimEdyKlKDA"
+        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVzJvTHhYZllZRXVPRy1FejlFUURxVmNsVWJpaUxYa081NUR3bHpGb184SSIsInR5cCI6ImVob3Mta2V5LXJldm9jYXRpb24rand0In0.eyJpYXQiOjE3OTg1Mzg0MDAsImlzcyI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwianRpIjoiZTRhMWM5YjItN2QzZi00YTZlLTljOGItMWYyZTNkNGM1YjAyIiwicmV2b2tlZF9raWQiOiJVWFZKY09IT1E4cGtsMzlFa2NsYUk0bXhIQjlTU2pGMHZFNXc0RmhNdXo4In0.-W0Gmk57TCbaERhwwaZkBw-ZKVczuXPEYfd2etkhPh2b1fKsn7Zc6pJxUzlVkTw5sm8Uix04Glmd5ia8dfAPDQ"
       ],
       "revoked_licenses": []
     },

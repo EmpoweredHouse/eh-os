@@ -8,7 +8,7 @@ defmodule Ehos.LicensingFakeServer do
   for byte as its file holds it, and kept, so a test reads what the client sent.
 
   The installation's test key is the installation's own (`install_identity!/0`), and the release
-  trusts the four test signing keys with their editions and roles (`keys/0`).
+  trusts the five test keys under their roles (`keys/0`).
   """
 
   # Test support may reach into anything it sets up for a test.
@@ -40,23 +40,14 @@ defmodule Ehos.LicensingFakeServer do
     :ok
   end
 
-  @doc "A release's keys that trust the test keys, each with its edition and role, and revoke none."
+  @doc """
+  A release's keys that trust the five test keys, each under its role and marked online as D-254
+  marks it, and revoke none.
+  """
   @spec keys() :: Keys.t()
   def keys do
-    roles = %{
-      "ce" => {:ce, :signing},
-      "ee" => {:ee, :signing},
-      "ce_standby" => {:ce, :standby},
-      "ee_standby" => {:ee, :standby}
-    }
-
-    trusted =
-      Map.new(roles, fn {role, {edition, kind}} ->
-        key = Examples.keys()[role]
-        {key.kid, %{jwk: JOSE.JWK.to_public(key.jwk), edition: edition, role: kind}}
-      end)
-
-    %Keys{keys: trusted, revoked_kids: MapSet.new(), revoked_jtis: %{}}
+    roles = ~w(community enterprise closed_network community_recovery enterprise_recovery)a
+    Keys.new(Enum.map(roles, &{&1, Examples.keys()[Atom.to_string(&1)].jwk}))
   end
 
   @doc """
