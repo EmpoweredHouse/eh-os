@@ -1,6 +1,7 @@
 suite: the security tenant, its store and its route (D-244)
 templates:
   - templates/telemetry-collector.yaml
+  - templates/telemetry-platform-collector.yaml
   - templates/telemetry-security-store.yaml
   - templates/telemetry-store-proxy.yaml
 release:
@@ -10,38 +11,44 @@ set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.example.com
 tests:
-  # D-244: the cluster's own components and the ingress controller are kept, in a tenant of their
-  # own; EHOS's and the environments' pods are kept as before, and every other pod is dropped.
-  - it: keeps the lines of the cluster's own components and the ingress controller, and routes them to the security tenant
-    template: templates/telemetry-collector.yaml
+  # D-244, D-246: EHOS's own collector reads the cluster's own components' and the ingress
+  # controller's files into a pipeline of their own, which no filter of EHOS's pods drops, and sends
+  # them to the security tenant.
+  - it: reads the cluster's own components and the ingress controller in EHOS's collector, into the security tenant
+    template: templates/telemetry-platform-collector.yaml
     documentSelector:
       path: kind
       value: ConfigMap
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "filter/ehos:\\s+error_mode: ignore\\s+logs:\\s+log_record:\\s+- 'resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] != \"ehos-system\" and not \\(resource\\.attributes\\[\"ehos\\.pod_managed_by\"\\] == \"ehos-operator\"[^']*\\) and not IsMatch\\(resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\], \"\\^\\(kube-system\\|ehos-ingress\\|cnpg-system\\|cert-manager\\)\\$\"\\)'"
-      # Traces stay EHOS's and the environments': the cluster's components send none.
+          pattern: "file_log/security:\\s+include:\\s+- /var/log/pods/kube-system_\\*/\\*/\\*\\.log\\s+- /var/log/pods/kube-system_\\*/\\*/\\*\\.log\\.\\*\\s+- /var/log/pods/ehos-ingress_\\*/\\*/\\*\\.log\\s+- /var/log/pods/ehos-ingress_\\*/\\*/\\*\\.log\\.\\*\\s+- /var/log/pods/cnpg-system_\\*/\\*/\\*\\.log\\s+- /var/log/pods/cnpg-system_\\*/\\*/\\*\\.log\\.\\*\\s+- /var/log/pods/cert-manager_\\*/\\*/\\*\\.log\\s+- /var/log/pods/cert-manager_\\*/\\*/\\*\\.log\\.\\*\\s+exclude: \\[/var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]\\s+storage: file_storage\\s+start_at: beginning\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+include_file_path: true\\s+operators:\\s+- type: container\\s+max_log_size: 1MiB"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "traces:\\s+span:\\s+- 'resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] != \"ehos-system\" and not \\(resource\\.attributes\\[\"ehos\\.pod_managed_by\"\\] == \"ehos-operator\"[^']*\\)'\\n"
+          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[memory_limiter, k8s_attributes, transform/attribute, transform/parse, transform/body, transform/redact, transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "routing/logs:\\s+error_mode: ignore\\s+default_pipelines: \\[logs/applications\\]\\s+table:\\s+- condition: resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-system\"\\s+pipelines: \\[logs/platform\\]\\s+- condition: IsMatch\\(resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\], \"\\^\\(kube-system\\|ehos-ingress\\|cnpg-system\\|cert-manager\\)\\$\"\\)\\s+pipelines: \\[logs/security\\]"
-      - matchRegex:
-          path: data["config.yaml"]
-          pattern: "logs/security:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
-      - matchRegex:
-          path: data["config.yaml"]
-          pattern: "otlp_http/security:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: \\*queue\\s+retry_on_failure: \\*retry\\s+headers:\\s+AccountID: \"3\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.source,k8s\\.namespace\\.name,k8s\\.pod\\.name"
+          pattern: "otlp_http/security:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s+num_consumers: 2\\s+batch:[\\s\\S]*?headers:\\s+AccountID: \"3\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.source,k8s\\.namespace\\.name,k8s\\.pod\\.name"
       # A line of the cluster's own names no application or environment of EHOS's.
       - matchRegex:
           path: data["config.yaml"]
           pattern: "set\\(attributes\\[\"service\\.name\"\\], attributes\\[\"ehos\\.application\"\\]\\) where attributes\\[\"ehos\\.application\"\\] != nil"
 
+  # The applications' collector, which workloads reach, reads none of it and sends to no security
+  # tenant.
+  - it: keeps the security tenant out of the applications' collector
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "file_log/security|transform/security|otlp_http/security|logs/security|AccountID: \"3\""
+
   # D-244: Traefik drops the query string itself; the collector drops what a later one keeps.
   - it: drops the query string of an access line's path before it leaves
-    template: templates/telemetry-collector.yaml
+    template: templates/telemetry-platform-collector.yaml
     documentSelector:
       path: kind
       value: ConfigMap
@@ -53,7 +60,7 @@ tests:
   # An access line is a JSON object with no message of its own: the collector writes one from its
   # client, method, path and status, so the console shows it and a search finds it.
   - it: gives an access line a message of its client, method, path and status
-    template: templates/telemetry-collector.yaml
+    template: templates/telemetry-platform-collector.yaml
     documentSelector:
       path: kind
       value: ConfigMap
@@ -62,8 +69,8 @@ tests:
           path: data["config.yaml"]
           pattern: "where IsString\\(attributes\\[\"RequestPath\"\\]\\)\\s+(#[^\\n]*\\s+)*- set\\(body, Concat\\(\\[attributes\\[\"ClientHost\"\\], attributes\\[\"RequestMethod\"\\], attributes\\[\"RequestPath\"\\], attributes\\[\"DownstreamStatus\"\\]\\], \" \"\\)\\) where body == \"\" and IsString\\(attributes\\[\"RequestPath\"\\]\\)"
 
-  - it: keeps the lines of the namespace an older server's ingress controller runs in
-    template: templates/telemetry-collector.yaml
+  - it: reads the namespace an older server's ingress controller runs in
+    template: templates/telemetry-platform-collector.yaml
     documentSelector:
       path: kind
       value: ConfigMap
@@ -74,10 +81,10 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- condition: IsMatch\\(resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\], \"\\^\\(kube-system\\|ehos-ingress\\|traefik-old\\|cnpg\\|certificates\\)\\$\"\\)"
+          pattern: "file_log/security:\\s+include:\\s+- /var/log/pods/kube-system_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/ehos-ingress_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/traefik-old_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/cnpg_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/certificates_[^\\n]+\\s+- [^\\n]+\\s+exclude:"
 
   - it: sends the security tenant to a destination too
-    template: templates/telemetry-collector.yaml
+    template: templates/telemetry-platform-collector.yaml
     documentSelector:
       path: kind
       value: ConfigMap
@@ -86,10 +93,10 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/security:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination\\]"
+          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination\\]"
 
   - it: sends the security tenant only to the destination when the installation keeps no logs itself
-    template: templates/telemetry-collector.yaml
+    template: templates/telemetry-platform-collector.yaml
     documentSelector:
       path: kind
       value: ConfigMap
@@ -99,7 +106,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/security:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/destination\\]"
+          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/destination\\]"
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "otlp_http/security"

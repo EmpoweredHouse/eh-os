@@ -16,6 +16,31 @@ it: the key that signs a license, the keys a release carries, how a standby key 
 which key signs the revocation of a `kid`, the check, when a bought EE license arrives, what the
 server keeps of a report, and how the risk of a leaked key is reduced.
 
+*Amended by [D-247](0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md) (accepted, 17 December 2026, not built yet):* a lapse is a feature's,
+not only the installation's. A feature lapses at the `exp` of the last EE license that named it,
+or when the installation learns that license was revoked, also while another EE license is in
+force. A gap before a license bought ahead is not a lapse. From 30 days before a feature turns
+off, a banner in the console and mail to the administrators of the platform warn of it, and the
+banner says the lapse for 30 days after it.
+
+*Amended by [D-248](0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md) (accepted, 17 December 2026):* the key that signs EE licenses and the
+standby keys are kept in 1Password, not offline; "signs offline" below means with the offline
+signer, on a founder's laptop. A new standby is no longer "made and kept offline", and the
+mitigation of a leaked key no longer rests on the EE key never entering a networked service.
+
+*Amended by [D-251](0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md) (accepted, 18 December 2026, not built yet):* a person
+registers on a page with no account, under a company name they declare, and proves their email
+with a link; nothing vouches for `org`, and an issuer checks the legal name before an EE license.
+An installation asks for Enterprise with a request it signs, and the answer to each report carries
+the request's state. The places below that changed with it: the states of an installation, how an
+EE license is got, what the installation signs, getting and changing a license, and what the
+server keeps of a person.
+
+*Amended by [D-249](0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md) (accepted, 18 December 2026, not built yet):* every report, the minimal one too,
+carries the digest of the image the governance plane runs and the commit it was built from, so the
+minimum an administrator can cut the report to has five fields; and the license server's flags gain
+a digest or a commit that does not match the release of the reported version, for staff only.
+
 ## In short
 
 EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.
@@ -166,7 +191,7 @@ and says why.
 | --- | --- | --- | --- |
 | Unregistered | a new installation, or one whose CE license EmpoweredHouse revoked | everything CE has; the console and `ehosctl` ask to register | none |
 | CE | registration at `get-license.empowered.house` | everything CE has | as the CE license says |
-| EE | a purchase at `get-license.empowered.house`, or an agreement with EmpoweredHouse | everything CE has, and the features the EE license names | as the EE license says |
+| EE | an Enterprise request from the installation, or an agreement with EmpoweredHouse (D-251) | everything CE has, and the features the EE license names | as the EE license says |
 | EE lapsed | the `exp` of the last EE license passed | everything CE has; each feature keeps what narrows and protects, and stops what widens, as the paragraph below says | as the CE license says |
 
 Registration takes nothing away: CE and unregistered allow the same, and registration only removes
@@ -222,9 +247,11 @@ provider never signed in before may sign in after a lapse.
   another installation, whose identifier differs. Every EE license, bought or agreed, also gives a
   CE license to an installation that has none, so an installation that leaves EE keeps CE with no
   step.
-- A person who buys EE on `get-license.empowered.house` chooses 1, 3, 6 or 12 months, and gets
-  `report` 7. A founder signs the EE license offline (D-236), so it reaches the installation once
-  signed. The EE license holds over the CE license until its `exp`.
+- An EE license follows an Enterprise request that the installation signs, or an agreement, once
+  an issuer has checked the company's legal name (D-251). It holds for 1, 3, 6 or 12 months, with
+  `report` 7, and its `org` is the legal name checked. A founder signs the EE license offline
+  (D-236), so it reaches the installation once signed. The EE license holds over the CE license
+  until its `exp`.
 - A person of EmpoweredHouse can issue any license on `get-license.empowered.house`: they choose
   its edition, its features, its `nbf` and `exp` from a date picker, and its `report` from 1 to 30
   days or `none`, and write the reason, such as an agreement or a non-profit's terms, which the
@@ -291,8 +318,8 @@ provider never signed in before may sign in after a lapse.
 At its first start the governance plane makes an Ed25519 key pair for the installation and keeps
 it in its database. The identifier of the installation is the thumbprint of the public key
 ([RFC 7638](https://www.rfc-editor.org/rfc/rfc7638), SHA-256, base64url). The private key signs
-what the installation sends `get-license.empowered.house`: its report, and its request for a
-license. Each carries `iat`, `aud` and a `jti`, and the server refuses one that is old or seen
+what the installation sends `get-license.empowered.house`: its report, its request for a license,
+and its Enterprise request (D-251). Each carries `iat`, `aud` and a `jti`, and the server refuses one that is old or seen
 before. Whoever holds a copy of the private key, or of the governance database, can report and
 get the licenses of that one installation from elsewhere; the server flags one identifier reporting
 from two places.
@@ -302,11 +329,27 @@ from two places.
 - **Online**, with the OAuth 2.0 device authorization grant
   ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)), as `gh auth login` works: the console's
   License page, or `ehosctl license register`, shows a short code and the address
-  `get-license.empowered.house`. The person signs up or signs in there, enters the code, compares
-  the installation's identifier the page shows with the console's, and chooses CE. The governance
-  plane polls, then receives and keeps the license. Nobody copies a file.
-- **Moving to EE, or back**, changes nothing in the installation: EmpoweredHouse changes the
-  license at `get-license.empowered.house`, and the next report, or "Check now" in the
+  `get-license.empowered.house/register`. The page there needs no account (D-251). The person
+  enters the code, types the company's name and an email, accepts the terms, and compares the
+  installation's identifier the page shows with the console's. The license server sends a link to
+  that email, which holds for 15 minutes and once, and counts only in the browser that filled the
+  page, and never after the code expires. The click approves the registration with no step by
+  EmpoweredHouse's staff. The governance
+  plane polls, then receives and keeps the CE license. Nobody copies a file.
+- **The company's name is declared.** The CE license's `org` is the name the person typed, and no
+  account vouches for it: a CE license turns nothing on. The license server's staff see it marked
+  "declared, not verified". Before an issuer accepts an Enterprise request, they check the
+  company's legal name, and ask the registration's email to read the installation's identifier
+  from its console.
+  Nothing links two registrations, so a company may register several installations.
+- **Asking for Enterprise**: the console's License page, or `ehosctl license request-enterprise`,
+  sends a request signed with the installation's key, with the company's legal name, its country
+  and a contact email, which is the registration's email when the request names none. Every
+  answer to a report carries the request's state, which the License page and `ehosctl license
+  show` show. EmpoweredHouse promises a decision within 2 days of the request, and the EE license
+  within 1 day of the agreed terms. An installation has at most one open request.
+- **Moving to EE, or back**, changes nothing in the installation: EmpoweredHouse issues or changes
+  the license at `get-license.empowered.house`, and the next report, or "Check now" in the
   console (`ehosctl license refresh`), brings it.
 - **Offline**, for an installation with no internet access: the console gives a request signed with
   the installation's key, the person uploads it at `get-license.empowered.house` and downloads the
@@ -315,7 +358,7 @@ from two places.
   install a license, or turn the report off or on, and each is an audit action. Only the same person
   may read the License page and `ehosctl license show`, since the report lists which Enterprise
   features a company uses. Every action of the License page has its route in EHOS's API and its
-  command in `ehosctl` (`show`, `register`, `refresh`, `install`, `report`), with its row in
+  command in `ehosctl` (`show`, `register`, `refresh`, `install`, `report`, `request-enterprise`), with its row in
   [ehosctl.md](../ehosctl.md), in the same change that adds it.
 
 ### The report
@@ -335,17 +378,28 @@ from two places.
   cut what is sent, never send more often.
 - The report is on by default. A person bound to `ehos.administrator` for the whole platform can
   turn it off, and on again, on the console's License page or with `ehosctl license report off`
-  (`on`), and each change is an audit action. With the report off, the call carries only its
+  (`on`), and each change is an audit action. *Amended on 20 December 2026
+  ([#2705](https://github.com/EmpoweredHouse/eh-os/issues/2705)):* only `ehosctl license report
+  off` (`on`), through the API, changes it; the License page shows whether the report is on and
+  names the 2 commands. With the report off, the call carries only its
   minimum: the installation's identifier, the license's identifier and the version of EHOS. It
   still brings licenses and revocations, so turning the report off takes nothing away.
 - The License page says that the installation reports to `get-license.empowered.house`, whether
   the full report or only its minimum is sent, when the last call was made and how it ended,
   and shows the body of the last call exactly as it was sent. `ehosctl license show` shows the same.
-- `get-license.empowered.house` links each report to the person who registered and their company,
-  and sees the address it came from, so it processes personal data under the GDPR. It publishes
-  what it keeps, why and for how long before anyone registers, and keeps only an installation's
-  latest list of features in use, since that list says which controls a company has, and the
-  SHA-256 of the body of its last report (D-236).
+- `get-license.empowered.house` links each report to the registration of the installation, which
+  holds the email of the person who registered and the company's name they declared, and sees the
+  address it came from, so it processes personal data under the GDPR. It keeps that data per
+  registration, not per person or company (D-251). The server publishes what it keeps,
+  why and for how long on the registration page, before anyone registers. It keeps only an
+  installation's latest list of features in use, since that list says which controls a company
+  has, and the SHA-256 of the body of its last report (D-236). An Enterprise request's contact is
+  kept with the registration, and no report carries it.
+- Only an issuer of EmpoweredHouse erases a registration, on a request from the email on record or
+  confirmed from it; the page warns when the installation holds an EE license. Erasure revokes the
+  installation's licenses and deletes what the server keeps
+  of that registration; the installation can register again. A person named as an Enterprise
+  request's contact may have that address erased, which revokes no license (D-251).
 - An unregistered installation sends nothing, since nobody has accepted the terms that registration
   shows.
 - The call goes through the governance plane's egress proxy: `get-license.empowered.house` joins
@@ -433,8 +487,8 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   `none` only when an agreement asks for it and keeps the reason with it, the agreement and ELv2
   (D-211), not the code, bind the company, and the next release the installation runs refuses a
   revoked license.
-- Bad, because registration collects a person's email and a company's name, and every report is
-  linked to them, including which Enterprise features, such as sign-in through an identity
+- Bad, because registration collects a person's email and a company's name, which the person
+  declares (D-251), and every report is linked to them, including which Enterprise features, such as sign-in through an identity
   provider, a company uses. Mitigation: the GDPR notice above, and only the latest list and the
   hash of the last report kept (D-236).
 - Neutral: the console gains a License page and a banner, the API its routes and `ehosctl` its

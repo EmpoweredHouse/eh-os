@@ -558,14 +558,63 @@ jobs:
 
           # D-224: the code server looks for a module in the working directory first, and the Jobs
           # that run `/app/bin/ehos eval …` run in the image's. It is /app: root owns all of it, only
-          # root may write it, whatever group a pod adds, and its user can write none of it nor /.
-          # The image sets no variable that adds to the code path, that the release's script boots
-          # from, that names where `.erlang` is read, or that makes the loader load a native library
-          # (LD_*); and the release's code path, expanded, is under /app alone.
+          # root may write it, whatever group a pod adds, and its user can write none of it nor /;
+          # and the release's code path, expanded, is under /app alone.
+          # D-243: a variable can add to the code path or load a library too, so the image sets the
+          # variables image-environment.json lists under `image`, with their values, and no other;
+          # and the release, under `eval` here and `start` below, has only those, the ones its
+          # scripts set, each with a value its pattern under `release` matches, and the ones CI
+          # passes. The refusals name a variable, never its value. Entries are read split on NUL, as
+          # the kernel keeps them, so a value that holds a line break stays one value, and an entry
+          # with no `=` is refused, not skipped.
           # test/dockerfile_test.exs holds the same in the Dockerfile's and rel/'s text.
           test "$(docker image inspect -f '{{.Config.WorkingDir}}' ehos:ci)" = /app
-          env=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ehos:ci)
-          if grep -E '^(ERL_[^=]*|ELIXIR_ERL_OPTIONS|RELEASE_[^=]*|LD_[^=]*|HOME|XDG_CONFIG_HOME)=' <<<"$env"; then exit 1; fi
+          list=deploy/charts/ehos/image-environment.json
+          # Each entry as its name, before the first `=`, and its value, the rest; null without one.
+          # A name that is not one is shown as such, never as its text, which may hold a value.
+          # The `$` are jq's.
+          # shellcheck disable=SC2016
+          entry='(capture("\\A(?<name>[^=]+)=(?<value>[\\s\\S]*)\\z") // null)
+            | if . != null and (.name | test("\\A[A-Za-z_][A-Za-z0-9_]*\\z") | not)
+              then {name: "a variable whose name is not a name", value: ""} else . end'
+          image_refusals() {
+            jq -R -r -s --slurpfile list "$list" "def entry: $entry;"'
+              ($list[0].image) as $image
+              | [split("\u0000")[] | select(. != "") | entry // {name: "an entry with no name and =", value: ""}] as $set
+              | ($set[] | . as $v
+                  | select(($image | has($v.name) | not) or ($image[$v.name] != null and $image[$v.name] != $v.value))
+                  | "the image sets \($v.name), which image-environment.json does not list with that value"),
+                ($image | keys[] | . as $name | select($set | map(.name) | index([$name]) | not)
+                  | "the image does not set \($name), which image-environment.json lists")'
+          }
+          # $1: the names CI passes to the container.
+          environment_refusals() {
+            jq -R -r -s --slurpfile list "$list" --arg passed "$1" "def entry: $entry;"'
+              ($list[0]) as $list | ($passed | split(" ")) as $passed
+              | split("\u0000")[] | select(. != "") | (entry // {name: null}) as $v
+              | if $v.name == null then "an entry with no name and =, which image-environment.json cannot read"
+                elif $list.release | has($v.name) then
+                  # Anchored to the whole value: jq reads ^ and $ at each line of it.
+                  select($v.value | test("\\A(?:" + $list.release[$v.name] + ")\\z") | not)
+                  | "\($v.name) has a value its pattern in image-environment.json does not match"
+                elif $list.image | has($v.name) then
+                  select($list.image[$v.name] != null and $list.image[$v.name] != $v.value)
+                  | "\($v.name) has a value image-environment.json does not give it"
+                elif $passed | index([$v.name]) then empty
+                else "\($v.name) is not on image-environment.json" end'
+          }
+          docker image inspect -f '{{json .Config.Env}}' ehos:ci | jq -j '.[] + "\u0000"' | image_refusals >environment.log
+          docker run --rm "${run[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/ehos eval \
+            'Enum.each(System.get_env(), fn {name, value} -> IO.write([name, "=", value, 0]) end)' |
+            environment_refusals EHOS_ROLE >>environment.log
+          # The names CI passes the governance container, read from the arguments it passes.
+          passed=$(printf '%s\n' "${db[@]}" "${keys[@]}" | sed -n 's/^\([A-Z_][A-Z0-9_]*\)=.*/\1/p' | tr '\n' ' ')
+          docker exec governance cat /proc/1/environ |
+            environment_refusals "$passed EHOS_ROLE" >>environment.log
+          test ! -s environment.log || {
+            cat environment.log
+            exit 1
+          }
           docker run --rm --entrypoint find ehos:ci / -maxdepth 0 -writable -print >code-path.log
           docker run --rm --entrypoint find ehos:ci /app '(' '!' -user 0 -o -perm /022 -o -writable ')' -print >>code-path.log
           path=$(docker run --rm "${run[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/ehos eval 'Enum.each(:code.get_path(), &IO.puts(Path.expand(&1)))')

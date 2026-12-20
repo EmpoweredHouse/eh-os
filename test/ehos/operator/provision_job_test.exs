@@ -21,11 +21,6 @@ defmodule Ehos.Operator.ProvisionJobTest do
     channel_binding: :require
   }
 
-  # D-224: what adds a directory before the release's lib/ in the code server's path, names where
-  # the boot reads `.erlang`, or loads a native library. The chart's `image_code_path_test.yaml`
-  # lists every other place that holds the same names: change them together.
-  @code_path_variables ~r/\A(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*|LD_.*|HOME|XDG_CONFIG_HOME)\z/
-
   @binding %Binding{
     application: "ledger",
     environment: "production",
@@ -210,9 +205,10 @@ defmodule Ehos.Operator.ProvisionJobTest do
              ProvisionJob.name(@binding, @entry, settings(), @copies, @checked)
   end
 
-  # D-224: the code server looks for a module in the working directory and in $ERL_LIBS before the
-  # release's lib/. Both Jobs run in the image's /app, its WORKDIR, which root owns, read-only.
-  test "provisions and removes in the release's own directory, on a read-only root filesystem, with no code path of its own" do
+  # D-224, D-243: the code server looks for a module in the working directory first, and a
+  # variable off the image's list can add a directory or a library. Both Jobs run in the image's
+  # /app, its WORKDIR, which root owns, read-only, with only the variables the list allows.
+  test "provisions and removes in the release's own directory, on a read-only root filesystem, with only the variables the image allows" do
     for job <- [
           ProvisionJob.job(@binding, @entry, settings(), @copies, @checked),
           ProvisionJob.removal_job(@binding, @entry, settings(), :before_reclaim, "uid-1")
@@ -220,9 +216,10 @@ defmodule Ehos.Operator.ProvisionJobTest do
       [container] = job["spec"]["template"]["spec"]["containers"]
 
       refute Map.has_key?(job["spec"]["template"]["spec"], "initContainers")
+      assert job["spec"]["template"]["spec"]["enableServiceLinks"] == false
       assert container["securityContext"]["readOnlyRootFilesystem"] == true
       assert Map.take(container, ["workingDir", "envFrom"]) == %{}
-      refute Enum.any?(container["env"], &(&1["name"] =~ @code_path_variables))
+      assert Enum.reject(container["env"], &Ehos.ImageEnvironment.pod?(&1["name"])) == []
       refute Enum.any?(container["volumeMounts"], &(&1["mountPath"] =~ ~r{\A/app(/|\z)}))
     end
   end

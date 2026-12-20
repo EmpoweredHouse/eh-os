@@ -86,9 +86,10 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by a commit on ehos-tools' `main` after its tag `ehos_platform-v0.27.0`, whose Traefik writes
-  # its access log as JSON with no header or query string (D-244, ehos-tools#1680), whose Traefik
-  # bounds the connections of one client address and of all together (D-229, #2470), whose `up` keeps the named SSH entries of
+  # by the commit of its tag, `ehos_platform-v0.28.0`, whose `Install.delete_external_secret/3`
+  # deletes a database's Secret only at the version read, which the Secret delete test shows
+  # (#2658), whose Traefik bounds the connections of one
+  # client address and of all together (D-229, #2470), whose `up` keeps the named SSH entries of
   # `ssh_from.json`, replaces those without a name with `:ssh_from` when given, and refuses a new
   # public address without `move_address: true` (ehos-tools#1413, ehos-tools#1378): eh-os calls
   # none of these itself, since the Server check's `up` is the pinned ehosctl's
@@ -124,10 +125,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.27.0",
+        {:ehos_platform, "~> 0.28.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "34b083178c30638b18c47115d6b0e40e97f90fe8"}
+         ref: "23780d579f05883a55817724afce47fa9d016a99"}
     end
   end
 
@@ -154,7 +155,7 @@ defmodule EhosDev.MixProject do
       {:ehos_design, "~> 0.9.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
-       ref: "b88e14ba463704bcce4331a630c01228e76475cb"},
+       ref: "d9a3b590f80090c4708576fd03afb062019c60ef"},
       {:boundary, "~> 0.11", runtime: false},
       {:jason, "~> 1.2"},
       {:req, "~> 0.5"},

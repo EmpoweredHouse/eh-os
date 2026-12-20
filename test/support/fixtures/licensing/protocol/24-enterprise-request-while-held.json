@@ -1,0 +1,46 @@
+{
+  "decoded": [
+    {
+      "at": "/request/body",
+      "claims": {
+        "aud": "https://get-license.empowered.house",
+        "country": "PL",
+        "iat": 1799233200,
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "5a9e2c71-8d4b-4f3a-b6e1-2c7d9f0a1b03",
+        "legal_name": "Example Company Ltd"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-enterprise-request+jwt"
+      }
+    }
+  ],
+  "description": "A request an hour after the report that brought the EE license. The installation holds an Enterprise license in force and asks for the next period. The server answers with the new request, waiting for a decision; an issuer issues a license that starts when the licenses held end.",
+  "name": "24-enterprise-request-while-held",
+  "request": {
+    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtZW50ZXJwcmlzZS1yZXF1ZXN0K2p3dCJ9.eyJhdWQiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImNvdW50cnkiOiJQTCIsImlhdCI6MTc5OTIzMzIwMCwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjVhOWUyYzcxLThkNGItNGYzYS1iNmUxLTJjN2Q5ZjBhMWIwMyIsImxlZ2FsX25hbWUiOiJFeGFtcGxlIENvbXBhbnkgTHRkIn0.Y9CR6tUeru3YQTncEXLtKasrLKVZ0Svh0BuZ6rzZY4OW5QVjXNTq_-a0CU0kvuZJEl-O_PJmh0eQ39c2oL1iCA",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/jwt"
+    },
+    "method": "POST",
+    "path": "/api/v1/enterprise_requests"
+  },
+  "response": {
+    "body": {
+      "enterprise_request": {
+        "asked_at": 1799233200,
+        "decide_by": 1799406000,
+        "id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a02",
+        "state": "waiting"
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "time": 1799233200
+}

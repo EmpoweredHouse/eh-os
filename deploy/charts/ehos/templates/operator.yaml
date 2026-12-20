@@ -204,6 +204,8 @@ spec:
         app.kubernetes.io/component: operator
     spec:
       serviceAccountName: {{ $name }}
+      # D-243: no variable for each Service in the namespace, which the list of variables does not allow.
+      enableServiceLinks: false
       priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:

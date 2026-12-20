@@ -36,7 +36,7 @@ earlier address sends the browser to the new one (D-230).
 
 | Route | LiveView | Place |
 | --- | --- | --- |
-| `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main). A person without the console gets the page "Your applications" alone (No-console). |
+| `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main), led by "No license is in force" while the installation waits for a license. A person without the console gets the page "Your applications" alone (No-console). |
 | `/account/profile` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). |
 | `/account/sign-ins` | `EhosWeb.MySignInsLive` | Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
 | `/account/profile/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile. The link in the confirmation email opens it. |
@@ -138,9 +138,10 @@ or `JS.push`. The module is the one whose code sends the event.
 | `remove` | `EhosWeb.AssistantClientsLive` | Removes a listed client. | Installation › AI assistant clients, the row of the client (Inst-Assistants). |
 | `validate` | `EhosWeb.LicenseLive` | Shows the license file a person chose. | Installation › License, "Install a license". |
 | `install` | `EhosWeb.LicenseLive` | Checks the license file and installs the license. | Installation › License, "Install a license". |
-| `register` | `EhosWeb.LicenseLive` | Registers the installation with the license server, and shows the address and the code to enter there. | Installation › License, "License server". |
-| `refresh` | `EhosWeb.LicenseLive` | Sends the report to the license server now, and keeps the licenses and revocations it answers. | Installation › License, "License server". |
-| `report` | `EhosWeb.LicenseLive` | Sends the full report or only its minimum from now on. | Installation › License, "License server". |
+| `register` | `EhosWeb.LicenseLive` | Registers the installation with the license server, and shows the address and the code to enter there. | Installation › License, "License server" while no license is in force, and "Register again" under "Advanced". |
+| `refresh` | `EhosWeb.LicenseLive` | Sends the report to the license server now, and keeps the licenses and revocations it answers. | Installation › License, "Check now" under "Advanced". |
+| `enterprise_change` | `EhosWeb.LicenseLive` | Keeps what a person typed in the form to ask for Enterprise. | Installation › License, "Enterprise". |
+| `request_enterprise` | `EhosWeb.LicenseLive` | Asks the license server for Enterprise with a request that the installation signs, and shows the state of the request. | Installation › License, "Enterprise". |
 | `draft` | `EhosWeb.BindingsLive` | Updates the roles offered while a person fills the form. | The form "Give a role" on Application › Access and on the page of a person (Access, Person). |
 | `bind` | `EhosWeb.BindingsLive` | Gives a role, or extends a role binding that ends. | "Give a role", and "Extend" on the row of a role binding (Access, Person). |
 | `unbind` | `EhosWeb.BindingsLive` | Takes a role binding away. | The row of a role binding on Application › Access and on the page of a person (Access, Person). |
@@ -245,6 +246,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, Account, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
+| `no-license` | `/` | Home, the first section, "No license is in force", with a button to Installation › License for whoever may open it (Main). | for everyone who opens the console while the chart sets the address of the license server and no license is in force, the button for whoever may open Installation › License, a note for everyone else that an administrator registers the installation |
 | `for-you` | `/` | Home, the card "For you": the first 5 decisions, then the 5 newest failed deployments and the 5 ephemeral environments that end soonest, each with how many more there are, and "Show all decisions" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, a deployment that failed in one of your applications until a later one succeeds there or for 7 days, an ephemeral environment of your applications in the last quarter of its life with the time left and Extend, nothing waits |
 | `your-applications` | `/` | Home, the card "Your applications" (Main, Main-1, Main-0). | your roles in each application and where, what runs in production, the open previews and the last deployment, nothing deployed, never deployed, a link to the page of the application when you may open it, no roles, all applications |
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
@@ -336,8 +338,10 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `add-assistant-client` | `/installation/assistant-clients` | Installation › AI assistant clients, "List another client" in the head of the card (Inst-Assistants). | the allowed hosts, the warning about a program on the computer |
 | `assistant-clients` | `/installation/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the clients listed by address (Inst-Assistants). | listed, no AI assistant clients |
 | `license` | `/installation/license` | Installation › License, the identifier of the installation, its state and the license in force. | unregistered, Community, Enterprise, Enterprise ended |
-| `licenses` | `/installation/license` | Installation › License, the card of the licenses that the installation holds. | licenses, no licenses |
-| `license-server` | `/installation/license` | Installation › License, "License server": its address, the registration, the extent of the report and the last report. | no license server, registration pending with its code, registration ended, full report, only its minimum, the next report, the last report with its body and result, no report sent |
+| `licenses` | `/installation/license` | Installation › License, the card of the licenses that the installation holds, right after the license in force. | licenses, no licenses |
+| `license-server` | `/installation/license` | Installation › License, "License server", under the card of the licenses: its address and the registration. | no license server, Register the installation while no license is in force, registered, a license in force with no registration, registration pending with its code, registration ended |
+| `license-advanced` | `/installation/license` | Installation › License, "Advanced", closed, at the end of the page: Check now, Register again, the extent of the report and the last report. | Check now and Register again while a license is in force, full report, only its minimum with the ehosctl commands that change it, the next report, the last report with its body and result, no report sent |
+| `license-enterprise` | `/installation/license` | Installation › License, "Enterprise", a panel after "License server": the state of the Enterprise request as a timeline with the promised times, and the form to ask for Enterprise. | no request, the next step under a Community license, waiting for a decision, accepted, terms agreed, licensed, closed with a reason, an open request, the next period while an Enterprise license is in force, not registered, a license that allows no report, a failed call |
 | `install-license-form-section` | `/installation/license` | Installation › License, "Install a license" in the head of the card. | a file chosen, refused |
 | `principals` | `/bindings` | Application › Access, a table card with a column "Role" (Access, Access-0). | the role bindings of each person and agent, no one |
 | `principal-scopes` | `/bindings/:principal` | The page of a person or an agent, the card "Roles" (Person, Principal). | ends, granted by, from an environment template, the reason, role gone, beyond its owner, ended, extend, bound already, no role bindings, you cannot bind a role to them |

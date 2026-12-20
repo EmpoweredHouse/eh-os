@@ -2,7 +2,8 @@ defmodule Ehos.Licensing.Messages do
   @moduledoc """
   What the installation signs for the license server with its own key (D-212,
   `docs/licensing-protocol.md`): the assertion each request of the registration carries
-  (RFC 7523, with the public key in `cnf.jwk`, RFC 7800), and the report. Each carries `iat`,
+  (RFC 7523, with the public key in `cnf.jwk`, RFC 7800), the report, and the Enterprise request
+  (D-251). Each carries `iat`,
   `aud`, the server's address, and a new `jti`, so the server refuses one that is old, sent
   elsewhere or seen before.
   """
@@ -63,6 +64,26 @@ defmodule Ehos.Licensing.Messages do
       })
 
     sign(identity, "ehos-report+jwt", claims)
+  end
+
+  @doc """
+  The Enterprise request of the installation `identity` to `server`, signed at `now` with a new
+  `jti`: exactly the claims `claims` give (`Ehos.Licensing.EnterpriseRequest.claims/1`) and those
+  that say who sends it to whom.
+  """
+  @spec enterprise_request(identity(), String.t(), integer(), %{String.t() => String.t()}) ::
+          String.t()
+  def enterprise_request(identity, server, now, claims) do
+    sign(
+      identity,
+      "ehos-enterprise-request+jwt",
+      Map.merge(claims, %{
+        "iss" => identity.kid,
+        "aud" => server,
+        "iat" => now,
+        "jti" => Ecto.UUID.generate()
+      })
+    )
   end
 
   defp sign(identity, typ, claims) do

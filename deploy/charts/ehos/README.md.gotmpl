@@ -344,6 +344,13 @@ sends each line with its tenant, and the proxy in front of the stores sends it t
 that tenant (D-233). So an application that writes a lot cannot push EHOS's lines out of their
 store.
 
+Each node runs two collectors (D-246). One reads only the files of EHOS's namespace. The other
+reads only the files of the environments, and takes what their workloads send. Each collector has
+its own process, memory limit and queues. So an application that writes or sends a lot shares none
+of them with EHOS's lines. It can still slow their collector through the node's CPU and disk, which
+both collectors share, or by making EHOS's own pods log a lot. The applications share their collector and its queue: one that
+writes a lot can delay the lines of the others, and can fill the queue while the store is down.
+
 Each store drops its oldest days when its own data passes its limit, and always keeps its last
 two days:
 
@@ -470,18 +477,18 @@ holds after that, as in an outage of the store.
 
 1. Change the key in the Secret.
 2. Restart the pods that read it. The stores read a changed `admin-key` within seconds, and the
-   governance plane reads its password on each query. The proxy and the
-   collector read the passwords when they start:
+   governance plane reads its password on each query. The proxy and the two collectors, the
+   applications' and EHOS's own, read the passwords when they start:
 
    ```bash
    kubectl -n ehos-system rollout restart deployment/<release>-telemetry-store-proxy
-   kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector
+   kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector daemonset/<release>-telemetry-platform-collector
    ```
 
    Run the two commands one after the other. Until both have finished, the proxy refuses the
    writes of a collector that holds the other password. The collector drops for good the lines it
    sends then, from its queue on the disk too. The operator logs how many when it reads the
-   collector's metrics, and says nothing of a drop it does not read
+   collectors' metrics, and says nothing of a drop it does not read
    ([#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581)).
 
 The kubelet brings a changed Secret into the governance plane's pods within 1 or 2 minutes. Until
@@ -565,7 +572,7 @@ three `PriorityClass`es, `<release>-platform`, `-production` and `-ephemeral`, w
 databases and every environment's workloads name, and which Kubernetes would refuse to make again
 without them (D-143). Everything
 else goes: the governance plane, the operator, OpenBao's and the log store's servers, the log
-store's proxy, the collector,
+store's proxy, the two collectors,
 the issuers that sign the instances' certificates, the trust-manager `Bundle`s that copy the CAs
 into every environment, the console's routes and Certificate, the admission policies and the
 roles. An application's pod keeps running but cannot start again until a reinstall, since the CA

@@ -74,10 +74,10 @@ capabilities:
 #586: the scratch volume of one of EHOS's own pods, whose root filesystem is read-only: on the
 node's disk, at most its container's `ephemeral-storage` limit from `.resources`, so a pod that
 writes more is evicted rather than fill the disk. `.default` when the limit is unset, as under
-`helm upgrade --reuse-values` from before it existed.
+`helm upgrade --reuse-values` from before it existed. `.name` is the volume's, `tmp` when unset.
 */ -}}
 {{- define "ehos.tmpVolume" -}}
-- name: tmp
+- name: {{ .name | default "tmp" }}
   emptyDir:
     sizeLimit: {{ index ((.resources | default dict).limits | default dict) "ephemeral-storage" | default .default | quote }}
 {{- end -}}
@@ -667,6 +667,7 @@ collected.
 {{- toJson (dict
       "namespace" $namespace
       "podLabels" (include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | fromYaml)
+      "collectorPodLabels" (include "ehos.logCollectorLabels" . | fromYaml)
       "ports" (list (dict "port" 4318 "protocol" "TCP"))
       "traces" (not (empty .Values.telemetry.destination.endpoint))
       "endpoint" (printf "http://%s.%s.svc.cluster.local:4318" (include "ehos.telemetryCollector" .) $namespace)) -}}
@@ -1425,6 +1426,21 @@ true
 {{- include "ehos.name" (dict "context" . "component" "telemetry-collector") -}}
 {{- end -}}
 
+{{- /* D-246: the collector of EHOS's own lines, beside the applications' on each node. */ -}}
+{{- define "ehos.telemetryPlatformCollector" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-platform-collector") -}}
+{{- end -}}
+
+{{- /*
+D-246: the labels both log collectors' pods carry, by which the operator reads their counts and
+the store's proxy lets them in.
+*/ -}}
+{{- define "ehos.logCollectorLabels" -}}
+app.kubernetes.io/name: ehos
+app.kubernetes.io/instance: {{ .Release.Name }}
+ehos.empowered.house/log-collector: "true"
+{{- end -}}
+
 {{- define "ehos.telemetryStore" -}}
 {{- include "ehos.name" (dict "context" . "component" "telemetry-store") -}}
 {{- end -}}
@@ -1459,21 +1475,21 @@ true
 {{- end -}}
 
 {{/*
-D-244: the namespaces whose pods' lines are the security tenant's, as a regular expression that
-matches one name whole: k3s's own (`kube-system`), the ingress controller's, EHOS's in
-`ehos-ingress` and the one `environments.ingressController` names where it differs, CloudNativePG's
-operator's and cert-manager's. EHOS's own namespace is never one of them.
+D-244: the namespaces whose pods' lines are the security tenant's, as a JSON list: k3s's own
+(`kube-system`), the ingress controller's, EHOS's in `ehos-ingress` and the one
+`environments.ingressController` names where it differs, CloudNativePG's operator's and
+cert-manager's. EHOS's own namespace is never one of them, nor an environment's.
 */}}
 {{- define "ehos.telemetrySecurityNamespaces" -}}
 {{- $ingressController := (include "ehos.environmentSettings" . | fromJson).ingressController -}}
 {{- $names := list "kube-system" (include "ehos.ingressNamespace" .) $ingressController.namespace .Values.cloudnativepgOperator.namespace (include "ehos.dataCa" . | fromJson).namespace -}}
-{{- $quoted := list -}}
+{{- $kept := list -}}
 {{- range ($names | uniq) -}}
-{{- if and . (ne . (include "ehos.namespace" $)) -}}
-{{- $quoted = append $quoted (regexQuoteMeta .) -}}
+{{- if and . (ne . (include "ehos.namespace" $)) (not (hasPrefix "ehos-env-" .)) -}}
+{{- $kept = append $kept . -}}
 {{- end -}}
 {{- end -}}
-{{- printf "^(%s)$" (join "|" $quoted) -}}
+{{- toJson $kept -}}
 {{- end -}}
 
 {{/* The store's address for the collector and the governance plane: the proxy's (D-232). */}}
@@ -1935,11 +1951,11 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
   "maxTunnels" 500
   "connectionsPerClient" 20
   "resources" (dict
-    "requests" (dict "cpu" "100m" "memory" "96Mi" "ephemeral-storage" "32Mi")
-    "limits" (dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "64Mi"))
+    "requests" (dict "cpu" "100m" "memory" "80Mi" "ephemeral-storage" "32Mi")
+    "limits" (dict "memory" "512Mi" "ephemeral-storage" "64Mi"))
   "relayResources" (dict
-    "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")
-    "limits" (dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "64Mi"))
+    "requests" (dict "cpu" "50m" "memory" "80Mi" "ephemeral-storage" "32Mi")
+    "limits" (dict "memory" "512Mi" "ephemeral-storage" "64Mi"))
 -}}
 {{- range $key := list "replicas" "maxTunnels" "connectionsPerClient" "resources" "relayResources" -}}
 {{- if hasKey $given $key -}}

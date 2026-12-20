@@ -92,8 +92,9 @@ defmodule Ehos.Operator.Environment do
     * `pull_credential` — the path of the mounted file holding the pull credential for the
       installation's private registry, in `.dockerconfigjson`'s form, or nil when there is none;
     * `telemetry` — where the log collector runs, as `ingress_controller`, with the `"endpoint"`
-      a workload sends OpenTelemetry to and whether it takes `"traces"` (only when the
-      installation sends them on), or nil when the installation collects no logs (D-93);
+      a workload sends OpenTelemetry to, whether it takes `"traces"` (only when the
+      installation sends them on), and the `"collectorPodLabels"` that every log collector's pod
+      carries, EHOS's own one's too (D-246), or nil when the installation collects no logs (D-93);
     * `events` — where the server for events runs, as `ingress_controller`, which a bus proxy's
       rule admits it out to, or nil when the installation runs no events (D-206);
     * `sign_in_limits` — how long a sign-in to an application lasts, `%{absolute: …, idle: …}`
@@ -572,6 +573,7 @@ defmodule Ehos.Operator.Environment do
     with {:ok, peer} <- peer(map, "telemetry"),
          :ok <- field(peer, "telemetry", "endpoint", &issuer?/1, "an http or https URL"),
          :ok <- field(peer, "telemetry", "traces", &is_boolean/1, "true or false"),
+         :ok <- field(peer, "telemetry", "collectorPodLabels", &is_map/1, "an object"),
          do: {:ok, peer}
   end
 

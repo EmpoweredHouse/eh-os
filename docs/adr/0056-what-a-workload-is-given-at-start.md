@@ -7,7 +7,7 @@ consulted: [test/apps/ledger/deploy/ledger.yaml; ehos-tools docs/spike.md]
 
 # D-56 · A workload is given, at start, its environment variables, a mounted CA and the database role for its purpose, and nothing that needs the governance plane afterwards
 
-*Amended by [D-240](0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md) (accepted, 16 December 2026, not built yet):* a workload with a database is also given `DATABASE_CHANNEL_BINDING`, `require` for a data instance and the entry's value for a database outside the installation.
+*Amended by [D-240](0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md) (accepted, 16 December 2026):* a workload with a database is also given `DATABASE_CHANNEL_BINDING`, `require` for a data instance and the entry's value for a database outside the installation.
 
 *Amended by [D-206](0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md) (accepted, 27 November 2026, not built yet):* a workload of an application that
 publishes or subscribes is given its bus proxy's address, as `EHOS_BUS_URL`.

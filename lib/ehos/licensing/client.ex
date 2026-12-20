@@ -1,7 +1,8 @@
 defmodule Ehos.Licensing.Client do
   @moduledoc """
   The calls an installation makes to the license server (D-212, `docs/licensing-protocol.md`):
-  asking for a code, polling for the license, and sending a report. Each goes through the egress
+  asking for a code, polling for the license, sending a report, and asking for Enterprise
+  (D-251). Each goes through the egress
   proxy, as `Ehos.EgressProxy.request/3` sends it: the public CAs, no redirect, ten seconds and
   1 MiB at most. Whatever a call ends in, the licenses the installation holds stay in force.
 
@@ -9,6 +10,8 @@ defmodule Ehos.Licensing.Client do
   `Ehos.Licensing.ClientImpl` and passes Req.Test's `plug:` in `opts`. The implementation is
   chosen at compile time with `config :ehos, Ehos.Licensing.Client, impl: …`.
   """
+
+  alias Ehos.Licensing.EnterpriseRequest
 
   @typedoc """
   Why a call brought nothing: `:timeout`, no whole answer within ten seconds; `:too_large`, an
@@ -35,14 +38,24 @@ defmodule Ehos.Licensing.Client do
         }
 
   @typedoc """
-  The answer to a report: the licenses and the statements that revoke a key, as tokens, and the
-  revoked licenses, each with its `exp`, `nil` for a CE license.
+  The answer to a report: the licenses and the statements that revoke a key, as tokens, the
+  revoked licenses, each with its `exp`, `nil` for a CE license, and the state of the last
+  Enterprise request: `nil` if the installation did not ask, `:out_of_bounds` for a state outside
+  the protocol's bounds, which the installation ignores.
   """
   @type answer :: %{
           licenses: [String.t()],
           revoked_licenses: [%{jti: String.t(), exp: integer() | nil}],
-          revoked_keys: [String.t()]
+          revoked_keys: [String.t()],
+          enterprise_request: EnterpriseRequest.state() | nil | :out_of_bounds
         }
+
+  @typedoc """
+  Why an Enterprise request brought no new request: a call's `t:error/0`, or `{:request_open,
+  state}`, the server's refusal while the installation has an open request, with that request's
+  state, `nil` if the state is outside the protocol's bounds.
+  """
+  @type request_error :: error() | {:request_open, EnterpriseRequest.state() | nil}
 
   @doc """
   `POST /oauth/device_authorization` at `server` with `form`, the fields of a request for a code.
@@ -62,6 +75,13 @@ defmodule Ehos.Licensing.Client do
   @callback report(server :: String.t(), report :: String.t(), opts :: keyword()) ::
               {:ok, answer()} | {:error, error()}
 
+  @doc """
+  `POST /api/v1/enterprise_requests` at `server` with `request`, the signed Enterprise request, as
+  its body: the state of the new request.
+  """
+  @callback enterprise_request(server :: String.t(), request :: String.t(), opts :: keyword()) ::
+              {:ok, EnterpriseRequest.state()} | {:error, request_error()}
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -78,6 +98,7 @@ defmodule Ehos.Licensing.ClientImpl do
   @behaviour Ehos.Licensing.Client
 
   alias Ehos.EgressProxy
+  alias Ehos.Licensing.EnterpriseRequest
 
   # D-212: the most of an answer the installation reads.
   @max_body_bytes 1_048_576
@@ -88,6 +109,7 @@ defmodule Ehos.Licensing.ClientImpl do
   @max_interval 60
   @max_user_code 32
   @max_device_code 2_048
+  @results ~w(ok timeout too_large unreachable malformed)
   @max_uri 2_048
   @max_licenses 32
   @max_revoked_licenses 256
@@ -98,14 +120,15 @@ defmodule Ehos.Licensing.ClientImpl do
 
   @impl true
   def device_authorization(server, form, opts) do
-    with {:ok, body} <- call(server, "/oauth/device_authorization", [form: form], opts) do
+    with {:ok, body} <-
+           refused(call(server, "/oauth/device_authorization", [form: form], opts)) do
       device_code(body)
     end
   end
 
   @impl true
   def token(server, form, opts) do
-    with {:ok, body} <- call(server, "/oauth/token", [form: form], opts) do
+    with {:ok, body} <- refused(call(server, "/oauth/token", [form: form], opts)) do
       license(body)
     end
   end
@@ -114,10 +137,41 @@ defmodule Ehos.Licensing.ClientImpl do
   def report(server, report, opts) do
     request = [body: report, headers: [{"content-type", "application/jwt"}]]
 
-    with {:ok, body} <- call(server, "/api/v1/reports", request, opts) do
+    with {:ok, body} <- refused(call(server, "/api/v1/reports", request, opts)) do
       answer(body)
     end
   end
+
+  @impl true
+  def enterprise_request(server, request, opts) do
+    body = [body: request, headers: [{"content-type", "application/jwt"}]]
+
+    server
+    |> call("/api/v1/enterprise_requests", body, opts)
+    |> requested()
+  end
+
+  defp requested({:ok, %{"enterprise_request" => object}}) do
+    case EnterpriseRequest.state(object) do
+      {:ok, %{} = state} -> {:ok, state}
+      _none_or_out_of_bounds -> {:error, :malformed}
+    end
+  end
+
+  defp requested({:ok, _body}), do: {:error, :malformed}
+
+  # D-251: the refusal while a request is open says that request's state.
+  defp requested({:refused, "request_open", body}) do
+    case EnterpriseRequest.state(body["enterprise_request"]) do
+      {:ok, state} -> {:error, {:request_open, state}}
+      :out_of_bounds -> {:error, {:request_open, nil}}
+    end
+  end
+
+  defp requested(result), do: refused(result)
+
+  defp refused({:refused, code, _body}), do: {:error, {:refused, code}}
+  defp refused(result), do: result
 
   defp call(server, path, request, opts) do
     opts = Keyword.validate!(opts, [:plug, proxy: EgressProxy.configured()])
@@ -146,9 +200,18 @@ defmodule Ehos.Licensing.ClientImpl do
   defp decoded(status, body) do
     case {status, Jason.decode(body)} do
       {200, {:ok, %{} = body}} -> {:ok, body}
-      {400, {:ok, %{"error" => code}}} when is_binary(code) -> {:error, {:refused, code}}
+      {400, {:ok, %{"error" => code} = body}} -> refusal(code, body)
       _other -> {:error, :malformed}
     end
+  end
+
+  # The code is kept and shown, so it is bounded as the protocol's codes are, and is none of the
+  # words EHOS keeps for how a call ended (`Ehos.Licensing.Report.result/1`).
+  defp refusal(code, body) do
+    if is_binary(code) and code =~ ~r/\A[a-z0-9_]{1,64}\z/ and code not in @results and
+         not String.starts_with?(code, "status_"),
+       do: {:refused, code, body},
+       else: {:error, :malformed}
   end
 
   defp device_code(%{"verification_uri" => uri, "expires_in" => expires_in} = body) do
@@ -179,7 +242,9 @@ defmodule Ehos.Licensing.ClientImpl do
   defp license(%{"access_token" => token}) when is_binary(token), do: {:ok, token}
   defp license(_body), do: {:error, :malformed}
 
-  defp answer(%{"licenses" => licenses, "revoked_licenses" => revoked, "revoked_keys" => keys})
+  defp answer(
+         %{"licenses" => licenses, "revoked_licenses" => revoked, "revoked_keys" => keys} = body
+       )
        when is_list(licenses) and length(licenses) <= @max_licenses and is_list(revoked) and
               length(revoked) <= @max_revoked_licenses and is_list(keys) and
               length(keys) <= @max_revoked_keys do
@@ -188,7 +253,8 @@ defmodule Ehos.Licensing.ClientImpl do
        %{
          licenses: licenses,
          revoked_licenses: Enum.map(revoked, &%{jti: &1["jti"], exp: &1["exp"]}),
-         revoked_keys: keys
+         revoked_keys: keys,
+         enterprise_request: enterprise_request(Map.get(body, "enterprise_request"))
        }}
     else
       {:error, :malformed}
@@ -196,6 +262,14 @@ defmodule Ehos.Licensing.ClientImpl do
   end
 
   defp answer(_body), do: {:error, :malformed}
+
+  # D-251: a missing field is `null`, and a state out of bounds is ignored, not a malformed answer.
+  defp enterprise_request(object) do
+    case EnterpriseRequest.state(object) do
+      {:ok, state} -> state
+      :out_of_bounds -> :out_of_bounds
+    end
+  end
 
   defp revoked?(%{"jti" => jti} = revoked),
     do:

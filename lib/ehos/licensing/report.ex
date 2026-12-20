@@ -115,10 +115,10 @@ defmodule Ehos.Licensing.Report do
       {{:error, {:refused, "replayed_report"}}, received} ->
         body = body(license, state.full, server, received)
 
-        {result, received} =
+        {result, answered} =
           Clock.timed(received, fn -> Client.current().report(server, body, opts) end)
 
-        recorded(result, body, state, {received, received})
+        recorded(result, body, state, {received, answered})
 
       {result, received} ->
         recorded(result, body, state, {now, received})
@@ -154,7 +154,7 @@ defmodule Ehos.Licensing.Report do
   defp recorded({:ok, answer}, body, _state, {sent, now}) do
     {:ok, :ok} =
       Repo.transact(fn ->
-        _summary = Answer.keep(answer, now)
+        _summary = Answer.keep(answer, sent, now)
 
         next_at =
           case reporting(now) do

@@ -1,6 +1,7 @@
 suite: logs, the collector and the stores (D-93, D-94, D-232, D-233)
 templates:
   - templates/telemetry-collector.yaml
+  - templates/telemetry-platform-collector.yaml
   - templates/telemetry-store.yaml
   - templates/telemetry-platform-store.yaml
   - templates/telemetry-store-proxy.yaml
@@ -368,23 +369,18 @@ tests:
       path: kind
       value: ConfigMap
     asserts:
-      # #432: each line is enriched, filtered and redacted once, then routed to its tenant.
+      # #432, D-246: each line is enriched, filtered and redacted once, then sent to the
+      # applications' tenant; EHOS's lines are the other collector's.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/files:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/parse, transform/body, transform/redact\\]\\s+exporters: \\[routing/logs\\]"
+          pattern: "logs/files:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/parse, transform/body, transform/redact, batch/handoff\\]\\s+exporters: \\[otlp_http/applications\\]"
       # Over OTLP, what the workload claims, its pod's uid included, is deleted before the lookup.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/parse, transform/body, transform/redact\\]\\s+exporters: \\[routing/logs\\]"
-      - matchRegex:
+          pattern: "logs/otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/parse, transform/body, transform/redact, batch/handoff\\]\\s+exporters: \\[otlp_http/applications\\]"
+      - notMatchRegex:
           path: data["config.yaml"]
-          pattern: "routing/logs:\\s+error_mode: ignore\\s+default_pipelines: \\[logs/applications\\]\\s+table:\\s+- condition: resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-system\"\\s+pipelines: \\[logs/platform\\]"
-      - matchRegex:
-          path: data["config.yaml"]
-          pattern: "logs/applications:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[batch/handoff\\]\\s+exporters: \\[otlp_http/applications\\]"
-      - matchRegex:
-          path: data["config.yaml"]
-          pattern: "logs/platform:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[batch/handoff\\]\\s+exporters: \\[otlp_http/platform\\]"
+          pattern: "routing/|otlp_http/platform|ehos-system_\\*"
       # #430: read offsets kept on the node, and a refused batch read again.
       - matchRegex:
           path: data["config.yaml"]
@@ -395,9 +391,6 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "recreate: true"
-      - matchRegex:
-          path: data["config.yaml"]
-          pattern: "include: \\[/var/log/pods/\\*/\\*/\\*\\.log, /var/log/pods/\\*/\\*/\\*\\.log\\.\\*\\]"
       # A line that only looks like JSON fails ParseJSON silently, alone in its processor.
       - matchRegex:
           path: data["config.yaml"]
@@ -465,7 +458,7 @@ tests:
           pattern: "&credentials delete_matching_keys[^\\n]*\\n(\\s*#[^\\n]*\\n)*\\s*- delete_matching_keys\\(attributes, \"\\(\\?i\\)\\(\\^\\|\\\\\\\\\\.\\)\\(url\\\\\\\\\\.query\\|url\\\\\\\\\\.full\\|http\\\\\\\\\\.target\\|http\\\\\\\\\\.url\\)\\(\\\\\\\\\\.\\[0-9\\]\\+\\)\\*\\$\"\\)"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*, /var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
+          pattern: "file_log:\\s+(#[^\\n]*\\s+)*include: \\[/var/log/pods/ehos-env-\\*_\\*/\\*/\\*\\.log, /var/log/pods/ehos-env-\\*_\\*/\\*/\\*\\.log\\.\\*\\]\\s+(#[^\\n]*\\s+)*exclude: \\[/var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "set\\(body, attributes\\[\"message\"\\]\\)"
@@ -477,13 +470,136 @@ tests:
           pattern: "include_file_path: true\\s+operators:\\s+(#[^\\n]*\\s+)*- type: container\\s+max_log_size: 1MiB"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+(#[^\\n]*\\s+)*sending_queue: &queue\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 268435456\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+(#[^\\n]*\\s+)*retry_on_failure: &retry\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
-      - matchRegex:
-          path: data["config.yaml"]
-          pattern: "otlp_http/platform:\\s+logs_endpoint: [^\\n]+\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: \\*queue\\s+retry_on_failure: \\*retry\\s+headers:\\s+AccountID: \"2\""
+          pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+(#[^\\n]*\\s+)*sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+(#[^\\n]*\\s+)*retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "destination"
+
+  # D-246: the applications' collector reads the environments' files alone, and takes OTLP in gzip
+  # or with no compression.
+  - it: reads only the environments' files and takes OTLP in gzip alone in the applications' collector
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "max_request_body_size: 4194304\\s+(#[^\\n]*\\s+)*compression_algorithms: \\[\"\", gzip\\]\\n"
+
+  # D-246: EHOS's own lines have a collector of their own, with its own memory, CPU and queues.
+  - it: reads EHOS's own files in a collector of their own and sends them to EHOS's tenant alone
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "file_log:\\s+(#[^\\n]*\\s+)*include: \\[/var/log/pods/ehos-system_\\*/\\*/\\*\\.log, /var/log/pods/ehos-system_\\*/\\*/\\*\\.log\\.\\*\\]\\s+exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*, /var/log/pods/ehos-system_ehos-telemetry-platform-collector-\\*/\\*/\\*, /var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "pipelines:\\s+logs/files:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/parse, transform/body, transform/redact, batch/handoff\\]\\s+exporters: \\[otlp_http/platform\\]\\n"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/platform:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s+num_consumers: 2\\s+batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+AccountID: \"2\"\\s+ProjectID: \"0\""
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp:|4318|otlp_http/applications|ehos-env-|routing/"
+
+  # D-241, #952: EHOS's collector came after the measurement; its smaller request is an estimate
+  # that lets EHOS's requests fit the minimum server, until it is measured.
+  - it: gives EHOS's collector its own requests
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 10m, memory: 48Mi, ephemeral-storage: 16Mi}
+            limits: {memory: 256Mi, ephemeral-storage: 128Mi}
+
+  - it: keeps the applications' collector at its measured requests
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 23m, memory: 112Mi, ephemeral-storage: 16Mi}
+            limits: {memory: 256Mi, ephemeral-storage: 128Mi}
+
+  - it: runs EHOS's collector on every node with its own state, metrics and no OTLP port
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: telemetry-platform-collector
+      - equal:
+          path: spec.template.metadata.labels["ehos.empowered.house/log-collector"]
+          value: "true"
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: ehos-telemetry-collector
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: state
+            hostPath:
+              path: /var/lib/ehos/ehos-telemetry-platform-collector
+              type: DirectoryOrCreate
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - name: metrics
+              containerPort: 8888
+      - equal:
+          path: spec.template.spec.tolerations
+          value:
+            - operator: Exists
+
+  - it: lets only the operator reach EHOS's collector, and gives it no Service
+    template: templates/telemetry-platform-collector.yaml
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: operator
+              ports:
+                - port: 8888
+                  protocol: TCP
+        documentSelector:
+          path: kind
+          value: NetworkPolicy
+
+  - it: gives EHOS's collector its own queue for the destination
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/files:\\s+receivers: \\[file_log\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/platform, otlp_http/destination\\]\\n"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 134217728"
 
   - it: also sends logs and traces to a bound destination, with its header from a Secret
     template: templates/telemetry-collector.yaml
@@ -493,7 +609,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 178956970\\s+num_consumers: 2\\s+batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+Authorization: \\$\\{file:/etc/otelcol/destination/authorization\\}"
+          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 134217728\\s+num_consumers: 2\\s+batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+Authorization: \\$\\{file:/etc/otelcol/destination/authorization\\}"
         documentSelector:
           path: kind
           value: ConfigMap
@@ -543,16 +659,17 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "traces/destination:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/redact, batch/handoff\\]"
-      # Each of the five queues (three tenants, the destination's logs and its traces) gets a share
-      # of 2Gi with room for the storage's pages and one compaction: 2Gi / (2 × 6).
+      # Each of the six queues (three tenants, the destination's logs from each collector and its
+      # traces) gets a share of 2Gi with room for the storage's pages and each collector's
+      # compaction: 2Gi / (2 × 8).
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "queue_size: 178956970\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:[\\s\\S]*queue_size: 178956970\\s+num_consumers: 2\\s+batch:"
+          pattern: "queue_size: 134217728\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:[\\s\\S]*queue_size: 134217728\\s+num_consumers: 2\\s+batch:"
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "queue_size: 20\\b"
 
-  - it: gives the store's three queues each a share of the queues' disk when nothing else is sent
+  - it: gives the store's three queues, the applications' in its collector and EHOS's two in theirs, a share of the queues' disk when nothing else is sent
     template: templates/telemetry-collector.yaml
     documentSelector:
       path: kind
@@ -560,12 +677,12 @@ tests:
     set:
       telemetry.collector.queue.diskSize: 512Mi
     asserts:
-      # 512Mi / (2 × 4)
+      # 512Mi / (2 × (3 + 2)): three queues, and room for each collector's compaction (D-244).
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "sending_queue: &queue\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 67108864\\s"
+          pattern: "sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 53687091\\s"
 
-  - it: gives the destination's two queues the share the store's would have when the store is off
+  - it: gives the destination's three queues the share the store's would have when the store is off
     template: templates/telemetry-collector.yaml
     documentSelector:
       path: kind
@@ -576,13 +693,13 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/destination:\\s+endpoint: [^\\n]+\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 357913941\\s"
+          pattern: "otlp_http/destination:\\s+endpoint: [^\\n]+\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "extensions: \\[health_check, file_storage, file_storage/queue\\]"
 
   - it: refuses a size for the queues that is not in Mi or Gi
-    template: templates/telemetry-collector.yaml
+    template: templates/telemetry-platform-collector.yaml
     set:
       telemetry.collector.queue.diskSize: 2G
     asserts:
@@ -590,7 +707,7 @@ tests:
           errorPattern: "telemetry.collector.queue.diskSize must be a whole number of Mi or Gi, such as 2Gi, not \"2G\""
 
   - it: refuses a size for the queues under 256Mi
-    template: templates/telemetry-collector.yaml
+    template: templates/telemetry-platform-collector.yaml
     set:
       telemetry.collector.queue.diskSize: 128Mi
     asserts:
@@ -1150,7 +1267,7 @@ tests:
 
   # D-232: the collector and the governance plane's server reach the proxy's port and not its
   # own paths; the proxy reaches DNS and the store, nothing else.
-  - it: admits only the collector and the governance plane to the proxy, and lets it reach only the three stores
+  - it: admits only the collectors and the governance plane to the proxy, and lets it reach only the two stores
     template: templates/telemetry-store-proxy.yaml
     documentSelector:
       path: kind
@@ -1160,11 +1277,12 @@ tests:
           path: spec.ingress
           value:
             - from:
+                # D-246: both collectors, the applications' and EHOS's.
                 - podSelector:
                     matchLabels:
                       app.kubernetes.io/name: ehos
                       app.kubernetes.io/instance: ehos
-                      app.kubernetes.io/component: telemetry-collector
+                      ehos.empowered.house/log-collector: "true"
                 - podSelector:
                     matchLabels:
                       app.kubernetes.io/name: ehos

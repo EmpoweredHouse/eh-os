@@ -185,7 +185,7 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 14 }}
+              {{- include "ehos.logCollectorLabels" . | nindent 14 }}
         - podSelector:
             matchLabels:
               {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 14 }}

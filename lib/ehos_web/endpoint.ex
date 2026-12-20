@@ -7,9 +7,15 @@ defmodule EhosWeb.Endpoint do
   """
   use Phoenix.Endpoint, otp_app: :ehos
 
+  alias EhosWeb.Plugs.BodyReader
+
   # #847: after `use Phoenix.Endpoint`, so a request over plain HTTP is only redirected, before
   # Phoenix dispatches the sockets; before Nosniff, which then wraps the redirect too.
   @before_compile EhosWeb.Endpoint.ForceSSLFirst
+  # D-250: after ForceSSLFirst, so it wraps the redirect, the sockets and the static files too: a
+  # request whose body is past 64 KiB, or chunked, closes its connection after the answer, so that
+  # what is left unread is not read to keep the connection open.
+  @before_compile EhosWeb.Plugs.CloseAfterLargeBody
   # #794: after `use Phoenix.Endpoint`, so it wraps every answer, the errors Phoenix renders included.
   @before_compile EhosWeb.Endpoint.Nosniff
 
@@ -126,15 +132,24 @@ defmodule EhosWeb.Endpoint do
   # kept as it was sent, so a repeated parameter, which the parser would read as its last value,
   # is refused. #168: what the parsers refuse there, and EhosWeb.StorableText, is answered in
   # OAuth's JSON.
-  # D-140: EhosWeb.Plugs.Parsers reads a message's attachments, at POST /api/v1/mail alone, past
-  # the 8 MB the parsers allow a JSON body.
+  # D-250: every body is read up to 64 KiB; an API request whose credential verifies reads a JSON
+  # body up to 1 MiB, past 64 KiB in one of the node's places (EhosWeb.Plugs.BodyReader). The
+  # multipart parser reads its parts itself, so its own limit is 64 KiB, and so is each of its
+  # reads, which Plug makes 1 MB by default: the routes that take parts read them in their own
+  # plugs. D-140: EhosWeb.Plugs.Parsers reads a message's
+  # attachments, at POST /api/v1/mail alone, past those limits.
   plug EhosWeb.Plugs.OAuthRefusals,
     plug:
       {EhosWeb.Plugs.Parsers,
-       parsers: [:urlencoded, :multipart, :json],
+       parsers: [
+         {:urlencoded, length: BodyReader.default_bytes()},
+         {:multipart,
+          length: BodyReader.default_bytes(), read_length: BodyReader.default_bytes()},
+         {:json, length: BodyReader.api_bytes()}
+       ],
        pass: ["*/*"],
        json_decoder: Phoenix.json_library(),
-       body_reader: {EhosWeb.Plugs.TokenBody, :read_body, []}}
+       body_reader: {BodyReader, :read_body, []}}
 
   # D-49: text PostgreSQL cannot hold is refused here, for every route, before anything decides.
   plug EhosWeb.Plugs.OAuthRefusals, plug: EhosWeb.StorableText
