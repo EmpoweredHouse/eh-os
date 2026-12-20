@@ -119,6 +119,17 @@ This amends D-228's consequences. Its decision outcome holds as written.
   future would then skip what was published since the remake. The source of nats-server's consumer
   recovery for the version the chart pins, or a cluster test that restarts NATS between the remake
   and a publish, would settle it ([#2530](https://github.com/EmpoweredHouse/eh-os/issues/2530)).
+
+  *Note, 18 December 2026 ([#2530](https://github.com/EmpoweredHouse/eh-os/issues/2530)):* NATS
+  keeps the start. nats-server 2.15.3, which the chart pins, writes the starting sequence into
+  the state file of a consumer of one replica when it makes the consumer (`selectStartingSeqNo`,
+  `SetStarting`), and reads that file when it recovers the consumer instead of choosing again
+  (`HasState`, `readStoredState`). `test/cluster/nats_recovery_test.exs` restarts the server after
+  a remake for a grant 40 minutes ahead, and the consumer keeps what was published after the
+  remake. The file is written without fsync: a node that loses power before it reaches the disk
+  loses it, and NATS then chooses the start again from the time ahead. The consumer's
+  configuration is written the same way, so on a single server the consumer itself can be lost,
+  and a grant ahead makes it again only once the operator's clock is within 1 minute of it.
 - Neutral: the start is decided on the NATS server's clock, and "ahead" on the operator's. If only
   the operator's clock is behind, the grant's time is in NATS's past, and the consumer starts at
   the real grant and loses nothing. If the NATS server's clock is ahead of the governance plane's,

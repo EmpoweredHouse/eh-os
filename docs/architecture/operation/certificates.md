@@ -73,23 +73,29 @@ gives the data's namespace and each environment apart from the data authority. A
 bound to one, and its grants Job, verify it against the same, mounted in their pods where the
 data authority is ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 
-The target is a login bound to the TLS channel: EHOS's own connections and its applications'
-require channel binding, so that whoever holds the data authority's key and sits on the network
-path can neither take the password in clear nor relay the login. A database outside the
-installation, and EHOS's own database when the installer names it, can lower it, and the check of the
-first or the console for the second says so ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)). What runs requires it
-only on the governance plane's login to its own database, unless the installer lowered it, and
-shows a lowered value at start, on the console's installation page and in the API
-([#2621](https://github.com/EmpoweredHouse/eh-os/issues/2621)). The operator's Jobs require it on a data
-instance, and sign in to a database outside the installation at the value its entry sets, which
-the check tries at `require` first and warns of when lower
-([#2625](https://github.com/EmpoweredHouse/eh-os/issues/2625)). EHOS gives each workload the value for its
-database, but applications do not apply it yet
-([plan](../../plans/channel-binding.md), [#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)):
-their driver binds a login when the database offers binding, and an impostor that does not offer
-it can still ask for the password. An application on a driver older than Postgrex 0.23 never
-binds. D-240 names this departure.
-Whoever holds a database's own server key can relay a login even then.
+A password login to a database is bound to the TLS channel: EHOS's own and its applications'
+require channel binding. So whoever holds the data authority's key and sits on the network path
+can neither take the password in clear nor relay the login. A database outside the installation,
+and EHOS's own database when the installer names it, can lower it. The check of the first says
+so, and the console for the second ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)).
+The governance plane requires it on its login to its own database unless the installer lowered
+it. It shows a lowered value at start, on the console's installation page, in the API and in
+`ehosctl status` ([#2621](https://github.com/EmpoweredHouse/eh-os/issues/2621)). The operator's
+Jobs require it on a data instance. On a database outside the installation they sign in at the
+value its entry sets, which the check tries at `require` first and warns of when lower
+([#2625](https://github.com/EmpoweredHouse/eh-os/issues/2625)). The operator gives each workload
+the value for its database. An application that `ehos_app` 0.50.0 or later configured applies it
+to the connection that the installer wrote, at `require` when the value is not set
+([#2645](https://github.com/EmpoweredHouse/eh-os/issues/2645)).
+
+What runs falls short of that for an application that an earlier `ehos_app` configured, and for a
+second connection of an application that does not pass the value. Both keep Postgrex's default,
+which binds only when the database offers it. An impostor that does not offer it can then ask for
+the password. On a Postgrex older than 0.23 they never bind. The installer may not read and raise an
+application's Postgrex requirement. Such an application holds `require` only on 0.23.1 or later.
+On 0.23.0 it binds when the database offers it. D-240 names the first
+departure, and [#2645](https://github.com/EmpoweredHouse/eh-os/issues/2645) the others.
+Whoever holds a database's own server key can relay a login even at `require`.
 
 ## Who holds the keys
 
@@ -186,11 +192,14 @@ machine; on several it would cross the network
   included, is published in the Certificate Transparency logs ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),
   [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). An installation on that derived name keeps its own
   authority until the installer moves it: it is a trial.
-- **Channel binding is not required yet** on the logins of the applications: their driver binds
-  only when the database offers it, and an application on a Postgrex older than 0.23 never binds.
-  The governance plane's login to its own database, and the operator's Jobs, require it unless the
-  installer lowered it ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md),
-  [#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)).
+- **An application that an earlier `ehos_app` configured does not require channel binding.** Its
+  driver binds only when the database offers it, and on a Postgrex older than 0.23 never. The
+  installer of `ehos_app` 0.50.0 or later must run on it again, and it must be deployed. Then the
+  connection that the installer writes requires it, on Postgrex 0.23.1 or later. A second
+  connection requires it only if it passes the value. Nothing shows which deployed
+  applications still sign in so: PostgreSQL does not record whether a login was bound
+  ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md),
+  [#2645](https://github.com/EmpoweredHouse/eh-os/issues/2645)).
 
 Which workloads are reachable from outside is decided by their public entries, one address each
 ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)); a person's credential is checked by the application it is sent to; how one

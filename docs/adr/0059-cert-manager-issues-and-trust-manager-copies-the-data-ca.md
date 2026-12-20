@@ -12,9 +12,11 @@ consulted: [cert-manager trust-manager v0.25.0, CloudNativePG 1.30 certificates,
 Amended by [D-61](0061-no-channel-binding-until-postgrex-has-it.md): workloads connect without
 channel binding, which Postgrex does not offer, and the relay below is an accepted risk.
 
-Amended by [D-240](0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md) (accepted, 16 December 2026, not built yet), which supersedes D-61:
+Amended by [D-240](0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md) (accepted, 16 December 2026), which supersedes D-61:
 Postgrex 0.23.1 offers channel binding, and a workload on a data instance requires it, through
-`DATABASE_CHANNEL_BINDING`, not `DATABASE_URL`.
+`DATABASE_CHANNEL_BINDING`, not `DATABASE_URL`. An application applies it to the connection that the
+installer of `ehos_app` 0.50.0 or later wrote
+([certificates](../architecture/operation/certificates.md#connections-to-a-database)).
 
 Settles what [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md) leaves to Stage 5's
 step 5, and gives [D-56](0056-what-a-workload-is-given-at-start.md)'s `DATABASE_CA_CERT_FILE` and

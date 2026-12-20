@@ -799,6 +799,20 @@ The limits hold between reloads of the ingress controller's configuration. The i
 reloads when a route or its pods change, for example when an application deploys. After a reload
 it counts again from zero, while the connections that were open stay open (#2533).
 
+### How long an upload to the server can take
+
+`ehosctl deploy` can send up to 32 MiB of graph documents. It waits as long as the upload takes at
+1 Mbit/s: about 4.5 minutes for 32 MiB. The server accepts an upload that is this slow:
+
+- The ingress controller passes the console's HTTPS connections to the governance plane unopened.
+  It gives a client 60 seconds to send the start of a connection, and sets no limit after that.
+- The governance plane closes a request when the client sends no data for 15 seconds. It sets no
+  limit on the time of the whole upload of a deployment or a build.
+
+If a proxy in front of the server ends TLS, the ingress controller reads each request itself, and
+gives the whole request 60 seconds. A deployment of 32 MiB then needs an upload of about 4.5 Mbit/s
+or more. The proxy in front can have limits of its own: read its documentation.
+
 To check the limits on your server, keep 70 connections open to port 443 from this computer for
 1 minute, with the server's address in place of `<address>`:
 
@@ -1110,6 +1124,21 @@ checks.
 If you remove a client, people can no longer sign in from it, and EHOS ends each sign-in from it
 within 10 minutes. A person who changes their password also ends their sign-ins from AI assistants.
 
+## Keep an installation off the license server
+
+By default, the egress proxy admits `get-license.empowered.house`, the license server of
+EmpoweredHouse. An installation that does not set `governance.license.serverUrl` gets this address
+when you upgrade it. EHOS calls the license server only in these cases:
+
+- an administrator starts to register the installation;
+- the installation holds a license that asks for a report.
+
+The [licensing page](licensing.md) says what the report contains.
+
+If your company allows no connection to EmpoweredHouse, set `governance.license.serverUrl` to `""`
+in the values of the installation. `ehosctl upgrade` does not keep this value yet. Upgrade such an
+installation with `helm upgrade` and your own values, and keep the value in them.
+
 ## Use a database outside the installation
 
 An application can keep its data in a PostgreSQL database that your company runs outside the
@@ -1398,8 +1427,7 @@ The Jobs of EHOS sign in to the database with a password, over TLS. By default, 
 sign-in to its TLS connection (SCRAM-SHA-256-PLUS). A person on the path may hold a certificate from
 the CA of the entry, but not the key of the server. That person then cannot take the password. That
 person also cannot pass the sign-in on. PostgreSQL binds the sign-in of a role whose password it
-keeps as SCRAM-SHA-256. EHOS gives each application bound to the database the same value, but
-applications do not apply it yet. If the server cannot bind, EHOS does not sign in, and the check fails at
+keeps as SCRAM-SHA-256. If the server cannot bind, EHOS does not sign in, and the check fails at
 its `channelBinding` line. The line says why, and which value of `channelBinding` works:
 
 - `prefer` for a role whose password the server keeps as md5. Before you lower the value, try to
@@ -1411,11 +1439,21 @@ its `channelBinding` line. The line says why, and which value of `channelBinding
 - `disable` behind a proxy that ends TLS and passes the sign-in on, such as a load balancer that
   ends TLS.
 
+Lower the value only for a server that you know cannot bind, such as one whose provider says so,
+or for one that you know is behind a proxy that ends TLS.
+The check reads what the server answers. A person on the path with a certificate from the CA of
+the entry can choose that answer, and so make the check advise a lower value.
+
 With `prefer` or `disable`, a person on the path with a certificate from the CA of the entry can
 take the password. That person can sometimes also pass the sign-in on. The
 `channelBinding` line of the check then passes with this warning. If the path may have been held,
 rotate the password of the managing role. To set the value on a database that is listed already,
 add `channelBinding: prefer` or `channelBinding: disable` to its entry in your values, and upgrade.
+
+EHOS gives each application bound to the database the same value. An application applies it to
+the connection that the installer of `ehos_app` 0.50.0 or later wrote, on Postgrex 0.23.1 or
+later. That connection then refuses a server that cannot bind, until you lower the value of the
+entry. A second connection of the application binds only if it passes the value.
 
 ### Remove the data of a deployment
 
@@ -1594,7 +1632,8 @@ right to end connections.
   this version. Its check then fails, and its deployments wait. The check's `channelBinding` line
   names the value that works ([Bind the sign-in to TLS](#bind-the-sign-in-to-tls)).
   Each application with a database restarts once in the upgrade, as EHOS gives it the value in a
-  new variable. Applications do not apply the value yet.
+  new variable. An application applies the value to the connection that the installer of
+  `ehos_app` 0.50.0 or later wrote, on Postgrex 0.23.1 or later.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.
@@ -2482,6 +2521,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `✗ channelBinding: The server does not offer a bound sign-in` | A proxy signs EHOS in itself, or a proxy ends TLS | Set `channelBinding: prefer` in the entry, or `disable` behind a proxy that ends TLS |
 | `✗ channelBinding: The server refuses the binding of the sign-in` | A proxy in front of the server ends TLS | Set `channelBinding: disable` in the entry |
 | `✓ channelBinding: … the entry sets channelBinding to prefer` or `disable` | The entry lowers the binding. A person who holds a certificate from its CA on the path can take the password | Set `require` when the server can bind. If the path may have been held, rotate the password of the managing role |
+| `✗ signIn: The server closed the connection during the sign-in` | The server, or a proxy in front of it, ended the connection after TLS was set up | Read the log of the server, or of the proxy, for why it ended the sign-in. If the log has no such sign-in and the entry sets `channelBinding` to `prefer` or `disable`, a person on the path may have the password: rotate the password of the managing role |
 | `✗ signIn: The server refuses the managing role` | The password in the Secret `ehos-data/ehos-external-<database>` is not the password of the managing role, or the role may not sign in | Set the password again with `\password` as your own role, from the password file. Then replace the Secret: `kubectl -n ehos-data create secret generic ehos-external-billing --type=kubernetes.io/basic-auth --from-literal=username=ehos_manager --from-file=password=ehos-manager.password --dry-run=client -o yaml \| kubectl apply -f -`. EHOS checks again within 5 minutes during the first hour that the check fails, and within the hour after that |
 | `✗ tlsRequired: The server asks for a password without TLS` | The database accepts a connection without TLS | Make the database refuse it: on Cloud SQL, `gcloud sql instances patch INSTANCE --ssl-mode=ENCRYPTED_ONLY`; on RDS, set `rds.force_ssl` to 1 |
 | `✗ version: The server runs PostgreSQL 15; EHOS needs 16 or later` | The database is too old | Upgrade the database to PostgreSQL 16 or later with the tools of the provider |

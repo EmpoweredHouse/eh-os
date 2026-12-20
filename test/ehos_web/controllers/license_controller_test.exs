@@ -15,6 +15,7 @@ defmodule EhosWeb.LicenseControllerTest do
   @moduletag evidence: "D-212"
 
   @day 86_400
+  @asked_claims %{"legal_name" => "Kestrow Ltd", "country" => "PL", "contact" => "it@example.com"}
 
   setup :verify_on_exit!
 
@@ -67,7 +68,9 @@ defmodule EhosWeb.LicenseControllerTest do
              "known_features" => ["sso"],
              "server" => nil,
              "registration" => nil,
-             "report" => %{"full" => true, "next_at" => nil, "last" => nil}
+             "report" => %{"full" => true, "next_at" => nil, "last" => nil},
+             "enterprise_request" => nil,
+             "enterprise_request_sent" => nil
            }
   end
 
@@ -167,6 +170,128 @@ defmodule EhosWeb.LicenseControllerTest do
              |> json_response(422)
              |> Map.fetch!("error") == "invalid_report"
     end
+  end
+
+  # D-251: what ehosctl's `license request-enterprise` and `license show` read.
+  describe "an Enterprise request" do
+    setup c do
+      stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+
+      {:ok, _license} =
+        Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims(c.sub, c.now)))
+
+      :ok
+    end
+
+    @tag evidence: "D-251"
+    test "asks with the legal name, the country and a contact, and the reading shows it", c do
+      expect(ClientMock, :enterprise_request, fn _server, request, _opts ->
+        claims = request |> JOSE.JWS.peek_payload() |> Jason.decode!()
+        assert Map.take(claims, ~w(legal_name country contact)) == @asked_claims
+        {:ok, waiting(c.now)}
+      end)
+
+      conn = as(c.conn, c.administrator)
+
+      assert conn
+             |> post(~p"/api/v1/license/enterprise-request", %{
+               "legal_name" => "Kestrow Ltd",
+               "country" => "pl",
+               "contact" => "it@example.com",
+               "other" => "ignored"
+             })
+             |> json_response(201) == waiting_json(c.now)
+
+      reading = conn |> get(~p"/api/v1/license") |> json_response(200)
+      assert reading["enterprise_request"] == waiting_json(c.now)
+
+      assert %{
+               "legal_name" => "Kestrow Ltd",
+               "country" => "PL",
+               "contact" => "it@example.com",
+               "result" => "ok",
+               "sent_at" => _sent_at
+             } = reading["enterprise_request_sent"]
+    end
+
+    @tag evidence: "D-251"
+    test "refuses a field out of bounds with 422, and an open request with 409", c do
+      conn = as(c.conn, c.administrator)
+
+      assert conn
+             |> post(~p"/api/v1/license/enterprise-request", %{
+               "legal_name" => "Kestrow Ltd",
+               "country" => "Poland"
+             })
+             |> json_response(422) == %{
+               "error" => "invalid_country",
+               "message" => EhosWeb.LicenseLive.refusal(:invalid_country)
+             }
+
+      expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
+        {:error, {:request_open, waiting(c.now)}}
+      end)
+
+      assert conn
+             |> post(~p"/api/v1/license/enterprise-request", %{
+               "legal_name" => "Kestrow Ltd",
+               "country" => "PL"
+             })
+             |> json_response(409)
+             |> Map.fetch!("error") == "request_open"
+
+      assert conn
+             |> get(~p"/api/v1/license")
+             |> json_response(200)
+             |> Map.fetch!("enterprise_request") ==
+               waiting_json(c.now)
+    end
+  end
+
+  # D-251, amended on 19 December 2026: while an EE license is in force, a request asks for the
+  # next period, and EHOS sends it as any other.
+  @tag evidence: "D-251"
+  test "sends an Enterprise request while an Enterprise license is in force", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+
+    {:ok, _license} =
+      Licensing.install(Scope.for_person(c.administrator), sign(c.key, ee_claims(c.sub, c.now)))
+
+    expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
+      {:ok, waiting(c.now)}
+    end)
+
+    assert c.conn
+           |> as(c.administrator)
+           |> post(~p"/api/v1/license/enterprise-request", %{
+             "legal_name" => "Kestrow Ltd",
+             "country" => "PL"
+           })
+           |> json_response(201) == waiting_json(c.now)
+  end
+
+  defp waiting(now) do
+    %{
+      id: "request-1",
+      state: :waiting,
+      asked_at: now,
+      decide_by: now + 2 * @day,
+      license_by: nil,
+      license: nil,
+      reason: nil
+    }
+  end
+
+  defp waiting_json(now) do
+    %{
+      "id" => "request-1",
+      "state" => "waiting",
+      "asked_at" => iso(now),
+      "decide_by" => iso(now + 2 * @day),
+      "license_by" => nil,
+      "license" => nil,
+      "reason" => nil
+    }
   end
 
   defp iso(unix), do: unix |> DateTime.from_unix!() |> DateTime.to_iso8601()

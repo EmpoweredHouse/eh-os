@@ -18,17 +18,16 @@ set:
   environments.ingress.tls: true
 tests:
   # D-224: the release loads a module at its first call, and the code server looks for it in the
-  # working directory and in $ERL_LIBS before the release's lib/; ERL_AFLAGS, ERL_FLAGS,
-  # ERL_ZFLAGS and ELIXIR_ERL_OPTIONS can add a directory with -pa, and the release's script takes
-  # its version's directory, arguments and boot script from RELEASE_VSN, RELEASE_VM_ARGS and
-  # RELEASE_BOOT_SCRIPT. The boot evaluates `.erlang` from $HOME and $XDG_CONFIG_HOME, and
-  # LD_PRELOAD or LD_LIBRARY_PATH loads a native library into the VM. The roles run in /app/bin,
-  # which root owns, on a read-only root filesystem: a `workingDir` the role can write, such as
-  # /tmp, one of those variables, or a volume mounted over /app would let a file the role can write
-  # load in place of EHOS's code. The same names are held in `upgrade_check_test.yaml`, in the
-  # operator's tests (`binding_test.exs`, `provision_job_test.exs`), in `test/dockerfile_test.exs`
-  # and in CI's Image job: change them together. The egress proxy runs the image as Squid
-  # (D-135), which loads no Erlang module, and is not listed here.
+  # working directory before the release's lib/; the roles run in /app/bin, which root owns, on a
+  # read-only root filesystem, so a `workingDir` the role can write, such as /tmp, or a volume
+  # mounted over /app would let a file the role can write load in place of EHOS's code.
+  # D-243: a variable can do the same (ERL_LIBS, ERL_AFLAGS, RELEASE_VSN, HOME's `.erlang`,
+  # LD_PRELOAD and others the VM, the shell or a library reads), so a container of the image
+  # declares only the names `image-environment.json` allows. The pattern below is that list,
+  # which `test/image_environment_test.exs` holds equal to the file; `upgrade_check_test.yaml`
+  # holds it too. With service links off, Kubernetes adds no variable of its own for each
+  # Service in the namespace. The egress proxy runs the image as Squid (D-135) and declares no
+  # variable at all (`egress_test.yaml`).
   - it: runs each role of EHOS's image in the release's own directory, read-only, with no code path of its own
     documentSelector:
       path: kind
@@ -38,15 +37,18 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].image
           pattern: '^ghcr\.io/empoweredhouse/ehos@sha256:'
+      - equal:
+          path: spec.template.spec.enableServiceLinks
+          value: false
       - notExists:
           path: spec.template.spec.containers[*].workingDir
       - notExists:
           path: spec.template.spec.initContainers[*].workingDir
       - notExists:
-          path: spec.template.spec.containers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*|LD_.*|HOME|XDG_CONFIG_HOME)$/)]
+          path: spec.template.spec.containers[*].env[?(!(@.name =~ /^(EHOS_.*|BONNY_POD_NAME|BONNY_POD_NAMESPACE|DATABASE_CA_CERT_FILE|DATABASE_CHANNEL_BINDING|DATABASE_PASSWORD|DATABASE_TLS|DATABASE_URL|GITHUB_APP_CLIENT_ID|GITHUB_APP_CLIENT_SECRET|HEALTH_PORT|MAIL_FROM|PGCHANNELBINDING|PGDATABASE|PGHOST|PGPASSWORD|PGPORT|PGSSLROOTCERT|PGUSER|PHX_HOST|PHX_URL_PORT|PHX_URL_SCHEME|POD_NAME|POOL_SIZE|PORT|SECRET_KEY_BASE|SIGNING_KEYS_DIR|SMTP_HOST|SMTP_PASSWORD|SMTP_PORT|SMTP_TLS|SMTP_USERNAME)$/))]
       - notExists:
-          path: spec.template.spec.initContainers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*|LD_.*|HOME|XDG_CONFIG_HOME)$/)]
-      # A ConfigMap or a Secret could carry one of those variables where no test reads it.
+          path: spec.template.spec.initContainers[*].env[?(!(@.name =~ /^(EHOS_.*|BONNY_POD_NAME|BONNY_POD_NAMESPACE|DATABASE_CA_CERT_FILE|DATABASE_CHANNEL_BINDING|DATABASE_PASSWORD|DATABASE_TLS|DATABASE_URL|GITHUB_APP_CLIENT_ID|GITHUB_APP_CLIENT_SECRET|HEALTH_PORT|MAIL_FROM|PGCHANNELBINDING|PGDATABASE|PGHOST|PGPASSWORD|PGPORT|PGSSLROOTCERT|PGUSER|PHX_HOST|PHX_URL_PORT|PHX_URL_SCHEME|POD_NAME|POOL_SIZE|PORT|SECRET_KEY_BASE|SIGNING_KEYS_DIR|SMTP_HOST|SMTP_PASSWORD|SMTP_PORT|SMTP_TLS|SMTP_USERNAME)$/))]
+      # A ConfigMap or a Secret could carry a variable this test does not read.
       - notExists:
           path: spec.template.spec.containers[*].envFrom
       - notExists:

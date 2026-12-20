@@ -1,0 +1,226 @@
+---
+status: accepted
+date: 2026-12-18
+decision-makers: [Emil]
+consulted: [D-212, D-236, D-247, "RFC 8628", "the license server's staff-first plan and its red team"]
+---
+
+# D-251 · An installation registers on a page with no account, under a company name it declares, and asks for Enterprise with a request it signs
+
+## In short
+
+Today a person must make an account on EmpoweredHouse's web site before an installation of EHOS
+gets its free license. Most administrators use the command line, and do not need the site. Under
+this decision, the administrator starts registration in EHOS as before. On one short page, they
+type the company name and an email, and accept the terms. Then they click a link that
+EmpoweredHouse sends. The installation then gets its free license. To ask for a paid license, the
+administrator sends a request from EHOS. EHOS shows the progress of the request. The company name
+is what the person typed, so EmpoweredHouse checks the legal name before it issues a paid license.
+
+## Context and problem statement
+
+Amends
+[D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
+in two places: how a person gets and changes a license, and what the license server keeps of a
+person.
+
+D-212 has the person sign up or sign in at `get-license.empowered.house`, enter the code, and
+choose CE. The [licensing protocol](../licensing-protocol.md) takes the company's name, a
+license's `org`, from that account, "so a code that a stranger sends does not give a license in
+the name of another company". A person who buys EE does so on the same site. The license server,
+`EmpoweredHouse/ehos_license`, was built that way: customers' accounts, their sign-in, their pages,
+and staff pages under `/staff` on the same public host.
+
+The server's production is deployed and empty. Its staff-first plan (in `ehos_license`,
+`docs/plans/2026-12-18-staff-first.md`, not yet merged) makes it EmpoweredHouse's back office
+first, behind EHOS's sign-in, with no customer accounts. Two facts make the accounts cost more than
+they give. A CE license turns nothing on (D-212), so an account that vouches for `org` protects
+nothing that a CE license holds. And an EE license needs a check of the company anyway, which an
+account does not make. The red team of that plan found that D-212 and the protocol describe the
+account (its finding R2), and that the first design changed a protocol that eh-os 0.42.0 and
+`ehosctl` 0.72.0 already ship (R1). This record keeps that protocol and describes the new flow
+before the server builds it.
+
+## Decision drivers
+
+- The registration that eh-os 0.42.0 and `ehosctl` 0.72.0 ship keeps working: the device
+  authorization grant and its examples do not change.
+- Registration stays a few clicks, and needs no account and no password.
+- The license server never registers an installation under an email address that nobody
+  controls.
+- Every EE license names a company that EmpoweredHouse checked.
+- EHOS knows that it asked for Enterprise, and shows how the request progresses, so a promise
+  counts from when the request arrived, not from when someone reads a mail.
+- Each promise starts once the company has done its part, so a company that answers late does
+  not make EmpoweredHouse break it, and a company that is ready is not kept waiting.
+- The installation sends as little as it can about the company's people: at most one contact
+  email, when a person asks for Enterprise.
+
+## Considered options
+
+1. An anonymous page at the address of the device authorization grant, with the email proved by a
+   link; Enterprise asked by a request the installation signs
+2. Customers' accounts, as D-212 says
+3. The company name, the email and the terms sent by the installation in the device authorization
+   request
+4. Enterprise asked on a public form on the license server, confirmed by a link
+
+## Decision outcome
+
+Chosen option: **"An anonymous page at the address of the device authorization grant, with the
+email proved by a link; Enterprise asked by a request the installation signs"**, because it keeps
+the protocol that is already shipped, needs no account, and still checks every company before it
+gets an EE license.
+
+### Registration
+
+- The installation asks for a code with the device authorization grant of RFC 8628, exactly as
+  D-212 and the protocol say. The page at `verification_uri` (`/register`) needs no account.
+- On the page, a person types the company's name and an email, accepts the terms, and compares the
+  installation's identifier that the page shows with the console's. The license server then sends
+  a link to that email. The mail shows the installation's identifier and the company's name.
+- The link holds for 15 minutes and once, never after the code expires, and counts only in the
+  browser that filled the page. Its click approves the registration, and the next poll of the
+  installation receives a CE license, with no step by EmpoweredHouse's staff.
+- The company's name is the license's `org`, as the person declared it: from 1 to 200 bytes, with
+  no control or format characters, and quoted in the mail as data. The license server's staff
+  see it marked "declared, not verified". Nothing links two registrations: a company may register
+  several installations, with the same email or another.
+- The page limits how many tries a code, an email and a client get, and registration mail has a
+  cap of its own, separate from the staff's mail. The limit per code also counts refusals. A
+  person who sees or guesses a code can still refuse that registration once; the administrator
+  then starts again. This is an accepted nuisance, since a refusal gives that person nothing.
+- A stranger can send a victim a link that carries the stranger's code (RFC 8628, section 5.4).
+  The mail names the installation, but the victim has no console to compare it with, so the
+  registration does not prove that the person who approved it runs the installation. Before an
+  issuer accepts an Enterprise request, they ask the registration's email to read the
+  installation's identifier from its console, and do not accept an answer of yes or no.
+
+### Asking for Enterprise
+
+- An installation asks for Enterprise with a request signed by its own key, from the console's
+  License page or with `ehosctl license request-enterprise`. The request carries the company's
+  legal name, its country, and a contact email, which is the registration's email when the request
+  names none. The license server checks that the contact is an email address, not that its owner
+  asked; an issuer confirms it with its owner, and agrees the terms only with an address they have
+  tied to the legal name.
+- The license server answers with the state of the request, and every answer to a report carries
+  it, so the License page and `ehosctl license show` show it. The EE license arrives in the answer
+  to a report, as every license does.
+- EmpoweredHouse promises a decision within 2 days of the request: an issuer checks the legal
+  name and the country, and accepts the request or closes it. The confirmations of the identifier
+  and the contact come after the decision and before the terms are agreed, so they run on the
+  company's time, not inside a promise. Once the company and EmpoweredHouse
+  agree the terms, such as a signed agreement or a payment, EmpoweredHouse promises the EE license
+  within 1 day. Signing it takes a founder one command; the days go to the check and the terms,
+  which depend on the company too.
+- An issuer closes an accepted request whose terms are not agreed within 30 days of the decision,
+  and any request still open 30 days after its last promise passed. This is not a promise to the
+  company, so the state carries no time for it.
+- The EE license's `org` is the legal name checked.
+- An installation has at most one open request. It may ask again once its request has an EE
+  license or is closed.
+  *Amended on 19 December 2026 ([#2690](https://github.com/EmpoweredHouse/eh-os/issues/2690)):*
+  an installation that holds an EE license in force may ask too, and its request asks for the
+  next period: an issuer issues an EE license whose `nbf` is the `exp` of the last EE license the
+  installation holds, so the periods follow each other with no gap. The License page offers the
+  request as before and says it asks for the next period. The license server refuses a request
+  from an installation that holds no CE license in force (`no_community_license`), and the
+  protocol names the code.
+
+### Personal data
+
+- The license server keeps personal data per registration of an installation, not per person or
+  company: the email, the company name and the Enterprise request's contact, and it links each
+  report to the registration.
+- Only an issuer erases a registration, on a request from the email on record or confirmed from
+  it. The page warns when the installation holds an EE license. Erasure revokes the installation's
+  licenses and deletes what the server keeps of that registration. The installation can register
+  again.
+- A person named as a contact may ask to have that address erased. An issuer deletes it from the
+  request, which revokes no license.
+
+### Consequences
+
+- Good, because the registration that eh-os 0.42.0 and `ehosctl` 0.72.0 ship works with no new
+  release, and its examples stay as they are.
+- Good, because an administrator registers without an account or a password, and the license server
+  keeps no customer sign-in to protect.
+- Good, because EHOS sees the progress of its own Enterprise request, and each promise counts from
+  a moment that EmpoweredHouse controls: the request for the decision, the agreed terms for the
+  license.
+- Bad, because anyone can register an installation under any company's name. Accepted: a CE license
+  turns nothing on, and the staff see the name as declared. Mitigation: no EE license is issued
+  before an issuer checks the legal name.
+- Bad, because an anonymous page can be used to guess codes or send mail. Mitigation: the limits per
+  code, email and client, a mail cap of its own that alerts the staff when reached, and a code that
+  ends in 900 seconds.
+- Bad, because the protocol gains a message and a field that the installation must implement before
+  an administrator can ask for Enterprise from EHOS. Accepted: until a release has it, the
+  administrator writes to EmpoweredHouse, and the issuer issues the license as D-212 allows. An
+  installation that does not know the new field ignores it.
+- Bad, because the request carries a contact email, which is personal data that the installation
+  sends, and which nobody checks when it arrives. Mitigation: it is optional, an issuer confirms it
+  with its owner before EmpoweredHouse uses it, the license server keeps it with the registration
+  and erases it with it or on its owner's request, and no report carries it.
+- Bad, because the state of a request carries a sentence that an issuer wrote, which reaches the
+  console and a terminal. Mitigation: the protocol bounds it, and the installation shows each
+  control or format character as a code.
+- Neutral: the License page gains "Ask for Enterprise", EHOS's API its route and `ehosctl` its
+  command `license request-enterprise`, each with its row in [ehosctl.md](../ehosctl.md), in the
+  step that builds them.
+
+### Confirmation
+
+- The examples in `test/support/fixtures/licensing/protocol/` hold the Enterprise request, its
+  refusal while another request is open or while the installation holds no CE license in force,
+  a request taken while an EE license is in force, and answers to a report that carry each state of a
+  request.
+  `test/ehos/licensing/protocol_examples_test.exs` checks them, and fails if the examples of the
+  device authorization grant change.
+- The license server replays the same examples against its routes, and its tests show the page,
+  the link, its binding to the browser and the limits (its plan, judges 1 and 2).
+- Tests to write with the client: the installation sends a request with exactly the protocol's
+  claims; it shows each state that an answer carries; it ignores an `enterprise_request` outside
+  the protocol's bounds and keeps the rest of the answer; it reads an answer with no
+  `enterprise_request` as one with `null`; it never prints a control character of `reason` to a
+  terminal.
+
+## Pros and cons of the options
+
+### An anonymous page at the address of the device authorization grant, with a request for Enterprise
+
+- Good, because the shipped protocol does not change.
+- Good, because EHOS knows of the request and shows its state.
+- Bad, because the page is open to anyone, so it needs limits that an account would make simpler.
+
+### Customers' accounts
+
+- Good, because an account could vouch for the company's name and collect its people.
+- Bad, because the account vouches for a name that a CE license does not need, and an EE license
+  needs a check that the account does not make.
+- Bad, because the license server keeps a customer sign-in, its sessions and its pages, beside the
+  staff's.
+
+### The company name, the email and the terms in the device authorization request
+
+- Good, because no page is needed: everything is typed in EHOS.
+- Bad, because it departs from RFC 8628, where a person enters the code on the server's page, and
+  changes a protocol that eh-os 0.42.0 and `ehosctl` 0.72.0 already ship.
+
+### A public form for Enterprise, confirmed by a link
+
+- Good, because no change to the protocol or the installation is needed.
+- Bad, because EHOS does not know of the request and cannot show its progress, and the form does
+  not prove which installation asks.
+
+## More information
+
+No issue in eh-os. Decided by the process owner on 18 December 2026 in the staff-first plan of the
+license server (`EmpoweredHouse/ehos_license`, `docs/plans/2026-12-18-staff-first.md`, decisions
+S1, S2, S4, S5, S6, S8 and S10), after two rounds of red team, whose report is in that plan's
+section "Red team".
+
+Revisit if registrations under another company's name become common, if the license server needs
+to know which installations belong to one company, or if an installation with no internet access
+needs to ask for Enterprise.

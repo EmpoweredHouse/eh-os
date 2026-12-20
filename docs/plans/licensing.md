@@ -38,14 +38,13 @@ wrote the plan briefs it and checks its result.
 | 1 · The license server's key is a secret: the record that replaces D-213 | ☑ | [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587), [#2594](https://github.com/EmpoweredHouse/eh-os/pull/2594) |
 | 2 · The core in eh-os, with no network | ☑ | [#2589](https://github.com/EmpoweredHouse/eh-os/issues/2589), [#2595](https://github.com/EmpoweredHouse/eh-os/pull/2595), [ehos-tools#1667](https://github.com/EmpoweredHouse/ehos-tools/pull/1667) |
 | 3 · The protocol's examples | ☑ | [#2588](https://github.com/EmpoweredHouse/eh-os/issues/2588), [#2592](https://github.com/EmpoweredHouse/eh-os/pull/2592) |
-| 4 · The license server in `ehos_license` | ◐ | [#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616) |
+| 4 · The license server in `ehos_license` | ◐ | [#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616), [#2685](https://github.com/EmpoweredHouse/eh-os/pull/2685), [#2687](https://github.com/EmpoweredHouse/eh-os/pull/2687), [#2691](https://github.com/EmpoweredHouse/eh-os/pull/2691), [#2693](https://github.com/EmpoweredHouse/eh-os/pull/2693); in `ehos_license` the staff-first plan's pull requests (the phase's section lists them); [ehos-tools#1708](https://github.com/EmpoweredHouse/ehos-tools/pull/1708) |
 | 5 · eh-os online: registration and the report | ☑ | [#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607), [#2613](https://github.com/EmpoweredHouse/eh-os/pull/2613), [ehos-tools#1668](https://github.com/EmpoweredHouse/ehos-tools/pull/1668) |
-| 6 · Live, and the run on Kestrow | ☐ | — |
+| 6 · Live, and the run on Kestrow | ◐ | [#2665](https://github.com/EmpoweredHouse/eh-os/issues/2665), [#2675](https://github.com/EmpoweredHouse/eh-os/pull/2675) (the chart names the license server by default) |
 
-**Current:** phases 1, 2, 3 and 5 are done (16 December 2026): an installation checks and installs a license offline, registers with the license server by a code a person enters there, and sends its report, whose answer brings its licenses and revocations. The License page, the API and `ehosctl license` do each of these. No license server answers yet: phase 4, under way, builds it. The user accepted D-236, under which the license server signs CE licenses with a secret and the founders sign EE licenses offline, each edition with a key and an offline standby; the EE key also signs CE licenses whose `report` is `none`. The protocol's examples and its reference page, `docs/licensing-protocol.md`, follow D-236.
+**Current:** phases 1, 2, 3 and 5 are done (16 December 2026): an installation checks and installs a license offline, registers with the license server by a code a person enters there, and sends its report, whose answer brings its licenses and revocations. The License page, the API and `ehosctl license` do each of these. The license server answers at `get-license.empowered.house` (18 December 2026), and the chart names it by default (#2665). The user accepted D-236, under which the license server signs CE licenses with a secret and the founders sign EE licenses offline, each edition with a key and an offline standby; the EE key also signs CE licenses whose `report` is `none`. The protocol's examples and its reference page, `docs/licensing-protocol.md`, follow D-236. Phase 6 has begun (17 December 2026): the release's `priv/licensing/keys.json` holds EmpoweredHouse's four keys. In `ehos_license`, the staff-first plan (`docs/plans/2026-12-18-staff-first.md` there) is done (19 December 2026): an installation registers with no account, staff work in a back office, and an installation asks for EE, also for the next period, in a request it signs. Its judge ran end to end against a local server. EHOS 0.45.0 and `ehosctl` 0.74.0 (`ehosctl license request-enterprise`) send that request. Production runs that build since 20 December 2026.
 
-**Next:** phase 4 goes on: the license server in `ehos_license`, from the
-examples in `test/support/fixtures/licensing/protocol/`. Phase 6 follows it. Phase 0's files are merged while eh-os is private, and the lawyer has them. eh-os stays private until #2622 is closed: the text agrees with the lawyer's answer, and the CLA check runs.
+**Next:** phase 4 waits on the user, for two things. First, the user records on #2616 the checks that D-236 asks of EmpoweredHouse's installation: who holds the roles it names, review by a second person on `main`, and the EE key and the standby keys kept offline. Second, the user moves EmpoweredHouse's installation to 0.45.0, registers it, and gets a CE license and then an EE license from `get-license.empowered.house`. Phase 4 is ☑ only when both are recorded. Phase 6's run on Kestrow follows. Phase 0's files are merged while eh-os is private, and the lawyer has them. eh-os stays private until #2622 is closed: the text agrees with the lawyer's answer, and the CLA check runs.
 
 Phase 0 runs at any time and blocks nothing. Phases 1, 2 and 3 touch different files and run
 beside each other. Phase 4 needs phase 1's record accepted and phase 3's examples. Phase 5 needs
@@ -94,7 +93,7 @@ server.
 | 1 | Order of work | The core in eh-os first, on a test key, with `ehosctl license install` as the first path a test can take; then the license server; then registration, the report and the run on Kestrow | Strictly in sequence: the longest time to a first result. Thin slices across three repositories at once: more switching and pull requests that depend on each other |
 | 2 | The license server's signing key | Changed on 16 December 2026 by the red team of phase 1's record: two keys, one per edition. The license server signs CE licenses, which turn nothing on, with a secret of its production environment; the founders sign EE licenses offline, with a key that never enters an installation; each key has an offline standby (D-236, [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587)). Before that: an ordinary secret of `ehos_license`'s production environment (`needs.secrets`, D-99 as it is). A new record replaces D-213 and amends D-212 where it names OpenBao. The standby key stays offline and becomes the secret's new value when needed. **Risk accepted:** a copy of the CE key signs only CE licenses, which turn nothing on; a copy of the EE key or the EE standby signs an EE license for any period until its `kid` is revoked. Four eyes on promotions stays off. Only the founders hold the roles that approve a promotion or set secrets of `ehos_license`'s production, `ehos_license`'s `main` needs a second person's review, and non-production environments hold throwaway keys. Cluster administrators and backups stay an accepted risk for the CE key until the security review. Revisit after it | A key in OpenBao's transit engine (D-213): a new `ehos.yaml` field, operator, admission and network changes, an OpenBao upgrade step and two threat-model rows, all for one application. The same mechanism granted by an administrator: most of that work stays. A cloud provider's KMS: a dependency outside EHOS |
 | 3 | How a governance node learns of a new license (nodes are not clustered: `rel/env.sh.eex` sets `RELEASE_DISTRIBUTION=none`) | Each node holds every license in memory and computes the license in force from the clock. When a paid feature is asked and memory says off, the node first reads the database, at most once every few seconds. Every hour, as D-212 says, it checks for a revocation or a narrower license. A version number that every write raises tells it cheaply whether anything changed. The License page reads the database | A read every minute: the user's design reaches the same at the moment it matters. A read at every check: D-212 asks for none. Postgres `LISTEN`/`NOTIFY`: a second mechanism that still needs a periodic read |
-| 4 | Sign-in to `get-license` | EmpoweredHouse's staff through EHOS, as every `ehos_app` application. Customers' administrators with accounts of the application, by a link sent by email through EHOS's mail at the `external` level (D-140) | Customers as people in EmpoweredHouse's EHOS: the company's directory fills with outsiders, and no one registers alone. GitHub or Google sign-in: identity providers outside EHOS |
+| 4 | Sign-in to `get-license` | Changed on 18 December 2026 by D-251: no customer accounts. A person registers on a page with no account and proves their email with a link sent through EHOS's mail at the `external` level (D-140); an installation asks for Enterprise with a request it signs. Before that: customers' administrators with accounts of the application, by a link sent by email. EmpoweredHouse's staff sign in through EHOS, as every `ehos_app` application | Customers as people in EmpoweredHouse's EHOS: the company's directory fills with outsiders, and no one registers alone. GitHub or Google sign-in: identity providers outside EHOS |
 | 5 | What shows that eh-os and the license server understand each other | Examples of the protocol, as files in eh-os, that eh-os's tests replay and `ehos_license`'s CI checks its server against, copied there by pull request when the protocol changes; then the run on Kestrow | A test in CI's Cluster job with the real server: it needs a DNS override, a network rule for the proxy, files swapped in a running release and a tier of its own, and it is slow and breaks often. Fast tests with no shared examples: a fake server can drift from the real one |
 | 6 | How a release carries the public keys and the revocations | A data file in `priv/`, changed by pull request, read at start. Revoked `kid`s stay for good; a revoked EE `jti` carries its `exp` and may go a day after it; no CE `jti`. A test compares the file with `main`'s. Installations that report get revocations earlier, in the answers to their reports (D-212) | The release workflow fetching a signed list from `get-license`: a release would depend on the server, and the list would skip review |
 | 7 | The device authorization grant | Written by hand on both sides, from RFC 8628 | A library: none on hex.pm covers the server and the client for Phoenix, and the flow is a few requests |
@@ -161,7 +160,8 @@ because of what the red team found it needs.
 ## Out of scope
 
 - Buying a license through a web page with a payment: staff issue EE under an agreement.
-- The first EE feature: this plan builds the license, not what it turns on.
+- The first EE feature: this plan builds the license, not what it turns on. What every Enterprise
+  feature gets when it is off is [enterprise-features-off.md](enterprise-features-off.md).
 - Issuing a license offline, as a request and a license exchanged as files. `ehosctl license
   install` installs a license from a file, as D-212 lists, and nothing more.
 - A signing key in OpenBao or a KMS: decision 2, until the security review.
@@ -304,11 +304,38 @@ Done when: `ehos_license`'s CI is green on the examples and on its own end-to-en
   `kid` never enters eh-os's file.
 - A test that replays the examples from phase 3, copied into the repository, against the server.
 - On EmpoweredHouse's installation: the production and staging environments; the CE key made, and
-  the EE key and both standby keys made and kept offline; only the founders hold the roles D-236
+  the EE key and both standby keys made and kept in 1Password (D-248); only the founders hold the roles D-236
   names; review by a second person on `main`, enforced for administrators; the D-140 `external` mail agreement for
   production and the SMTP relay.
-- [ ] `ehos_license`'s CI
-- [ ] `curl https://get-license.empowered.house/` answers
+
+What shipped (19 December 2026). On 18 December 2026, the staff-first plan in `ehos_license`
+(`docs/plans/2026-12-18-staff-first.md` there) replaced the customers' accounts and their sign-in
+by email above: an installation registers with no account, by a code and a link sent by email, and
+staff work in a back office at `/`. The rest of this list holds.
+
+- In `ehos_license`: the contract [#32](https://github.com/EmpoweredHouse/ehos_license/pull/32); registration with no account [#33](https://github.com/EmpoweredHouse/ehos_license/pull/33); the back office
+  and erasure [#35](https://github.com/EmpoweredHouse/ehos_license/pull/35), [#43](https://github.com/EmpoweredHouse/ehos_license/pull/43), [#47](https://github.com/EmpoweredHouse/ehos_license/pull/47), [#50](https://github.com/EmpoweredHouse/ehos_license/pull/50); a key's revocation refused while a license it
+  signed is held [#44](https://github.com/EmpoweredHouse/ehos_license/pull/44); the Enterprise request [#41](https://github.com/EmpoweredHouse/ehos_license/pull/41), renewal for the next period [#51](https://github.com/EmpoweredHouse/ehos_license/pull/51), and
+  their review [#52](https://github.com/EmpoweredHouse/ehos_license/pull/52); the judge's local run, end to end, and the docs [#54](https://github.com/EmpoweredHouse/ehos_license/pull/54). The server replays
+  the protocol's examples 01 to 25.
+- In eh-os: the protocol and D-212 amended
+  ([#2685](https://github.com/EmpoweredHouse/eh-os/pull/2685)); the request from the License page
+  and EHOS's API ([#2687](https://github.com/EmpoweredHouse/eh-os/pull/2687),
+  [#2691](https://github.com/EmpoweredHouse/eh-os/pull/2691)); the docs for `ehosctl` 0.74.0
+  ([#2693](https://github.com/EmpoweredHouse/eh-os/pull/2693)); release 0.45.0
+  ([#2692](https://github.com/EmpoweredHouse/eh-os/pull/2692)).
+- In ehos-tools: `ehosctl license request-enterprise`
+  ([ehos-tools#1708](https://github.com/EmpoweredHouse/ehos-tools/pull/1708)), released in
+  `ehosctl` 0.74.0.
+
+- [x] `ehos_license`'s CI
+- [x] `curl https://get-license.empowered.house/` answers
+- [x] production runs the build with the Enterprise request (20 December 2026)
+- [ ] the user records on #2616 the checks that D-236 asks of EmpoweredHouse's installation: who
+  holds the roles it names, review by a second person on `main` enforced for administrators, and
+  the EE key and the standby keys kept offline
+- [ ] EmpoweredHouse's installation, on 0.45.0, registers and gets a CE license, then an EE license,
+  from `get-license.empowered.house`
 
 ## Phase 5: eh-os online — registration and the report
 

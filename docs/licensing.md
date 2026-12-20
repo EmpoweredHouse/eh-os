@@ -120,7 +120,7 @@ An administrator sees the license in force on the **License** page of the consol
 
 ## Does EHOS send data to EmpoweredHouse?
 
-An installation that is not registered sends nothing.
+An installation that is not registered and holds no license sends nothing.
 
 A registered installation sends a report to EmpoweredHouse. The report goes at the interval that the
 license of the installation sets, 7 days by default. The report contains these items:
@@ -139,10 +139,14 @@ of each report for 5 minutes, to refuse a copy of the report. It also sees the I
 the report comes from.
 
 An administrator can reduce the report to its minimum with `ehosctl license report off`. The
-minimum report contains only the identifier of the installation, the identifier of its license and
-the version of EHOS. It also carries the time when the installation sent it. The administrator can see the last
-report exactly as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to
-work.
+console shows how much the report sends, under **Advanced** on the License page, but does not
+change it. The minimum report contains only the identifier of the installation, the identifier of
+its license and the version of EHOS. It also carries the time when the installation sent it.
+The administrator can see the last report exactly as EHOS sent it. If the installation cannot
+reach EmpoweredHouse, it continues to work.
+
+When an administrator asks for an Enterprise license, the installation sends the legal name of the
+company and its country. It also sends the email of a contact, if the administrator gives one.
 
 A license can also allow no report. EmpoweredHouse gives such a license to a company that allows
 no connection to EmpoweredHouse. The founders sign such a license offline, as they sign an
@@ -155,11 +159,38 @@ An administrator uses the console or `ehosctl`:
 | Task | Command |
 | --- | --- |
 | Register the installation and get a Community license | `ehosctl license register` |
+| Ask EmpoweredHouse for an Enterprise license | **Ask for Enterprise** on the License page, `ehosctl license request-enterprise` from `ehosctl` 0.74.0 on, or `POST /api/v1/license/enterprise-request` of EHOS's API |
 | Ask EmpoweredHouse for new licenses now, for example after your company bought Enterprise | `ehosctl license refresh` |
 | Install a license from a file | `ehosctl license install <file>` |
 | Show the license in force and the last report | `ehosctl license show` |
 
 A registered installation also receives a new license in the answer to its next report.
+
+If the chart sets the address of the license server and no license is in force, Home starts with
+"No license is in force" for each person who opens the console. An administrator also gets a
+button that opens the License page, where the administrator registers the installation.
+
+After an administrator asks for Enterprise, the License page and `GET /api/v1/license` show the
+state of the request. EmpoweredHouse promises a decision within 2 days. After the company and
+EmpoweredHouse agree the terms, EmpoweredHouse promises the Enterprise license within 1 day. The
+license comes in the answer to a report.
+
+To renew an Enterprise license, ask for Enterprise again while the license is in force. The request
+asks for the next period. EmpoweredHouse issues the new license to start when the Enterprise
+licenses that the installation holds end, so the installation has no gap. The new license comes in
+the answer to a report, and EHOS uses it from its start. If the license allows no report, write
+to EmpoweredHouse for a new license file.
+
+By default, the chart of EHOS gives the installation the address of the license server of
+EmpoweredHouse, `https://get-license.empowered.house`. If your company allows no connection to
+EmpoweredHouse, set the chart value `governance.license.serverUrl` to an empty value. Then the
+installation makes no call to the license server, and an administrator installs each license from
+a file.
+
+If an installation holds a license from a file, and the chart gives it the address, the
+installation sends its report as that license says. To keep the address out of an installation that
+you upgrade with `ehosctl upgrade`, read
+[Keep an installation off the license server](INSTALLING.md#keep-an-installation-off-the-license-server).
 
 ## What does the contributor license agreement (CLA) grant?
 

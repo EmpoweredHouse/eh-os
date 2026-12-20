@@ -341,6 +341,8 @@ defmodule Ehos.Operator.BusProxyTest do
       [container] = spec["containers"]
 
       assert spec["automountServiceAccountToken"] == false
+      # D-243: no variable for each Service in the namespace; the env below is the whole of it.
+      assert spec["enableServiceLinks"] == false
       assert container["image"] == settings().image
       assert container["securityContext"]["readOnlyRootFilesystem"] == true
       # D-224: in the image's /app/bin, where the code server looks for a module first.
@@ -363,9 +365,14 @@ defmodule Ehos.Operator.BusProxyTest do
                "failureThreshold" => 90
              }
 
-      # Measured on a server with two applications (#2072): about 240 MiB at rest.
-      assert container["resources"]["requests"]["memory"] == "256Mi"
-      assert container["resources"]["limits"]["memory"] == "1Gi"
+      # Measured on a server with two applications (#2072): about 240 MiB at rest. No CPU limit,
+      # and the 50m of a pod of EHOS's release (D-241).
+      assert container["resources"] == %{
+               "requests" => %{"cpu" => "50m", "memory" => "256Mi", "ephemeral-storage" => "16Mi"},
+               "limits" => %{"memory" => "1Gi", "ephemeral-storage" => "64Mi"}
+             }
+
+      assert container["resources"] == BusProxy.resources()
 
       assert Enum.find(spec["volumes"], &(&1["name"] == "configuration")) == %{
                "name" => "configuration",

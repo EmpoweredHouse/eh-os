@@ -3,17 +3,19 @@ defmodule Ehos.Licensing.Store do
   What the installation keeps of its licenses in its database (D-212): its key pair, the licenses
   it holds, what its answers revoked, and the version every write raises in the same transaction,
   which a node reads to learn cheaply whether anything changed; and its calls to the license
-  server: the registration it started and its report.
+  server: the registration it started, its report, and its Enterprise request (D-251).
   """
 
   import Ecto.Query, only: [from: 2]
 
   alias Ehos.Licensing.{
+    EnterpriseRequest,
     InstallationKey,
     License,
     PendingRegistration,
     ReportState,
     Revocation,
+    StoredEnterpriseRequest,
     StoredLicense
   }
 
@@ -226,6 +228,79 @@ defmodule Ehos.Licensing.Store do
   @spec report_changed(keyword()) :: :ok
   def report_changed(changes) do
     {1, _rows} = Repo.update_all(ReportState, set: changes)
+    :ok
+  end
+
+  @doc "The Enterprise request's row: the last one EHOS sent, and the last state the server said."
+  @spec enterprise_request() :: StoredEnterpriseRequest.t()
+  def enterprise_request, do: Repo.get!(StoredEnterpriseRequest, true)
+
+  @doc """
+  Records the Enterprise request EHOS sent for `ask`, as the principal `sent_by`, at `sent_at`, how
+  its call ended, `result`, and the identifier of the request the server made of it, `nil` unless
+  the server took it.
+  """
+  @spec enterprise_request_sent(
+          EnterpriseRequest.ask(),
+          Ecto.UUID.t() | nil,
+          integer(),
+          String.t(),
+          String.t() | nil
+        ) ::
+          :ok
+  def enterprise_request_sent(ask, sent_by, sent_at, result, request_id) do
+    enterprise_request_changed(
+      legal_name: ask.legal_name,
+      country: ask.country,
+      contact: ask.contact,
+      sent_at: sent_at,
+      result: result,
+      sent_request_id: request_id,
+      sent_by_id: sent_by
+    )
+  end
+
+  @doc """
+  Keeps `state`, the state of the last Enterprise request as the license server said it, in place
+  of the one before, as known from `known_at`; `nil` when the server says the installation did
+  not ask.
+  """
+  @spec enterprise_state_changed(EnterpriseRequest.state() | nil, integer()) :: :ok
+  def enterprise_state_changed(nil, known_at) do
+    enterprise_request_changed(
+      state_known_at: known_at,
+      request_id: nil,
+      state: nil,
+      asked_at: nil,
+      decide_by: nil,
+      license_by: nil,
+      license: nil,
+      reason: nil
+    )
+  end
+
+  def enterprise_state_changed(state, known_at) do
+    enterprise_request_changed(
+      state_known_at: known_at,
+      request_id: state.id,
+      state: state.state,
+      asked_at: state.asked_at,
+      decide_by: state.decide_by,
+      license_by: state.license_by,
+      license: state.license,
+      reason: state.reason
+    )
+  end
+
+  @doc """
+  Records that the state of the Enterprise request is known from `known_at`, though it does not
+  change: the call of a request that brought no state ended then.
+  """
+  @spec enterprise_state_known(integer()) :: :ok
+  def enterprise_state_known(known_at), do: enterprise_request_changed(state_known_at: known_at)
+
+  defp enterprise_request_changed(changes) do
+    {1, _rows} = Repo.update_all(StoredEnterpriseRequest, set: changes)
     :ok
   end
 end

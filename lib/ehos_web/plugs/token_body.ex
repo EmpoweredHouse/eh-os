@@ -18,7 +18,7 @@ defmodule EhosWeb.Plugs.TokenBody do
   multipart parser reads its parts itself, under its own limit, and the token endpoint refuses
   what it parses, as userinfo reads no token from it.
 
-      plug Plug.Parsers, ..., body_reader: {EhosWeb.Plugs.TokenBody, :read_body, []}
+      plug Plug.Parsers, ..., body_reader: {EhosWeb.Plugs.BodyReader, :read_body, []}
   """
 
   @paths [["oauth", "token"], ["oauth", "revoke"], ["oauth", "userinfo"]]

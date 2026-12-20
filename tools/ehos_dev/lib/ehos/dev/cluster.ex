@@ -60,7 +60,7 @@ defmodule Ehos.Dev.Cluster do
   @shared_memory "1536Mi"
   # #1609: CI's one node has no CPU to spare (#919); since the keeper's 20m joined it, a grants
   # Job late in the suite found none. The local cluster alone asks for the keeper's CPU a token
-  # amount; its limit, and an installation's request, stay the chart's.
+  # amount; an installation's request stays the chart's.
   @keeper_cpu "1m"
   # #1984: the chart asks 100m for each of the 2 gateway pods, so a gateway boots on a busy node.
   # CI's one node has no CPU to spare for it; the local cluster alone keeps the gateway's 10m.
@@ -1053,8 +1053,12 @@ defmodule Ehos.Dev.Cluster do
       # operator's, which together passed the chart's 256 MiB and had the container killed (#1951).
       "operator" => %{"resources" => %{"limits" => %{"memory" => "512Mi"}}},
       # D-214: a developer tests what an application opens to assistants with the MCP Inspector,
-      # whose built-in client the chart leaves off.
-      "governance" => %{"assistants" => %{"mcpInspector" => true}},
+      # whose built-in client the chart leaves off. #2665: no license server, so a developer never
+      # registers a local cluster with EmpoweredHouse's, which the chart names by default.
+      "governance" => %{
+        "assistants" => %{"mcpInspector" => true},
+        "license" => %{"serverUrl" => ""}
+      },
       # D-206: the cluster tests run the NATS server, on by default, on a volume smaller than the
       # chart's, with streams of 8 MiB, so the many ephemeral environments the tests make at once
       # fit it.

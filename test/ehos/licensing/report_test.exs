@@ -77,6 +77,96 @@ defmodule Ehos.Licensing.ReportTest do
     assert jtis() == Enum.sort([@ce_jti, @ee_jti])
   end
 
+  # D-251: an installation that does not know the state of an Enterprise request ignores it, and
+  # keeps the licenses the same answer brings.
+  test "an answer that carries an Enterprise request's state still puts its EE license in force" do
+    now = report("22-report-enterprise-licensed")
+
+    assert {:ok, %{edition: :ee, org: "Example Company Ltd"}} = Report.reporting(now)
+    assert length(jtis()) == 2
+  end
+
+  # D-251: the License page and `ehosctl license show` show the state each answer carries.
+  test "each answer keeps the state of the Enterprise request it carries, and null clears it" do
+    for {name, state, license_by, license} <- [
+          {"20-report-enterprise-waiting", :waiting, nil, nil},
+          {"21-report-enterprise-accepted", :accepted, nil, nil},
+          {"22-report-enterprise-licensed", :licensed, 1_798_970_400,
+           "d4b8f2c6-3e1a-4c7d-b9e5-0a2f1c3d4e33"}
+        ] do
+      _now = report(name)
+
+      assert %{
+               request_id: "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01",
+               state: ^state,
+               asked_at: 1_797_933_600,
+               decide_by: 1_798_106_400,
+               license_by: ^license_by,
+               license: ^license,
+               reason: nil
+             } = Store.enterprise_request(),
+             name
+    end
+
+    # Each later answer to a later report: an answer to a report sent no later is left out.
+    licensed = FakeServer.example("22-report-enterprise-licensed")["time"]
+    _now = report("23-report-enterprise-closed", licensed + 1)
+
+    assert %{state: :closed, license_by: nil, license: nil, reason: reason} =
+             Store.enterprise_request()
+
+    assert reason =~ "We could not confirm the legal name."
+
+    _now = report("07-report-nothing-new", licensed + 2)
+    assert %{request_id: nil, state: nil, reason: nil} = Store.enterprise_request()
+  end
+
+  test "an answer to a report sent before the last Enterprise request's call ended leaves its state" do
+    _now = report("20-report-enterprise-waiting")
+    sent = FakeServer.example("07-report-nothing-new")["time"]
+
+    # The request went before the report, and its answer came after: the server may have read the
+    # report first.
+    :ok = Store.enterprise_state_known(sent + 3)
+    _now = report("07-report-nothing-new")
+    assert %{state: :waiting} = Store.enterprise_request()
+
+    # A report sent after the request's call ended says what the server holds.
+    :ok = Store.enterprise_state_known(sent - 1)
+    _now = report("07-report-nothing-new")
+    assert %{state: nil} = Store.enterprise_request()
+  end
+
+  test "an answer to a report sent before the one that set the Enterprise state leaves it" do
+    sent = report("20-report-enterprise-waiting")
+    nothing = %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}
+
+    # Two reports overlap, as a scheduled one and "Check now" can: the older answer comes last.
+    mock_report(fn _server, _body, _opts -> {:ok, nothing} end)
+    assert Report.run(@server, sent - 10, force: true) == {:sent, :ok}
+    assert %{state: :waiting} = Store.enterprise_request()
+
+    mock_report(fn _server, _body, _opts -> {:ok, nothing} end)
+    assert Report.run(@server, sent + 10, force: true) == {:sent, :ok}
+    assert %{state: nil} = Store.enterprise_request()
+  end
+
+  test "an answer whose Enterprise request is out of bounds keeps the state held and the licenses" do
+    _now = report("20-report-enterprise-waiting")
+    example = FakeServer.example("22-report-enterprise-licensed")
+    body = put_in(example["response"]["body"]["enterprise_request"]["state"], "paid")
+
+    answer = fn conn ->
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.send_resp(200, Jason.encode!(body["response"]["body"]))
+    end
+
+    assert Report.run(@server, example["time"], force: true, plug: answer) == {:sent, :ok}
+    assert %{state: :waiting} = Store.enterprise_request()
+    assert {:ok, %{edition: :ee}} = Report.reporting(example["time"])
+  end
+
   test "an answer that revokes the EE license drops it and keeps its jti until its end" do
     _now = report("09-report-new-license")
     now = report("10-report-revoked-license")
@@ -165,6 +255,26 @@ defmodule Ehos.Licensing.ReportTest do
     assert Store.report().body == second
   end
 
+  test "a report sent again is kept as sent when it was sent again, not when its answer came" do
+    _now = report("20-report-enterprise-waiting")
+    now = FakeServer.example("07-report-nothing-new")["time"]
+    nothing = %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}
+
+    mock_report(fn _server, _body, _opts -> {:error, {:refused, "replayed_report"}} end)
+
+    # While the second report is in flight, an Enterprise request's call ends: the server may have
+    # read the report before the request, so its answer leaves the request's state.
+    mock_report(fn _server, _body, _opts ->
+      :ok = Store.enterprise_state_known(now)
+      Process.sleep(1_100)
+      {:ok, nothing}
+    end)
+
+    assert Report.run(@server, now, force: true) == {:sent, :ok}
+    assert Store.report().sent_at == now
+    assert %{state: :waiting} = Store.enterprise_request()
+  end
+
   test "a refused connection leaves the license in force and fails at once" do
     {:ok, socket} = :gen_tcp.listen(0, [:binary, active: false])
     {:ok, port} = :inet.port(socket)
@@ -229,9 +339,9 @@ defmodule Ehos.Licensing.ReportTest do
   end
 
   # Sends the report of the example `name`, at its time, and answers that time.
-  defp report(name) do
+  defp report(name, now \\ nil) do
     server = FakeServer.start([name])
-    now = FakeServer.example(name)["time"]
+    now = now || FakeServer.example(name)["time"]
     assert Report.run(@server, now, force: true, plug: FakeServer.plug(server)) == {:sent, :ok}
     now
   end

@@ -3,7 +3,13 @@ defmodule Ehos.Licensing.Answer do
   Keeps what the license server sends (D-212, `docs/licensing-protocol.md`): the license a
   registration brings, and the answer to a report, in the protocol's order: the statements that
   revoke a key first, then the revoked licenses, then the licenses. Each is checked as a license
-  installed from a file is, and each write raises the version, so every node learns of it.
+  installed from a file is, and each write raises the version, so every node learns of it. The
+  answer's state of the Enterprise request is kept beside them (D-251); it turns nothing on or
+  off, so it raises no version. A state out of bounds leaves the one kept as it is. So does an
+  answer to a report sent no later than the state is known from: before the last request's call
+  ended, since the server may have read the report before the request, or before the report whose
+  answer set it, since two reports can overlap. A request whose call failed counts too, since the
+  server may have kept it; the next report says the state.
 
   A statement or a license that does not pass its check is left out, and the rest is kept: a
   revocation can only turn a feature off, and a license the installation refuses changes nothing.
@@ -25,15 +31,19 @@ defmodule Ehos.Licensing.Answer do
           refused: non_neg_integer()
         }
 
-  @doc "Keeps the answer to a report, `answer` (`t:Ehos.Licensing.Client.answer/0`), at `now`."
-  @spec keep(Ehos.Licensing.Client.answer(), integer()) :: summary()
-  def keep(answer, now) do
+  @doc """
+  Keeps the answer to a report sent at `sent`, `answer` (`t:Ehos.Licensing.Client.answer/0`), at
+  `now`.
+  """
+  @spec keep(Ehos.Licensing.Client.answer(), integer(), integer()) :: summary()
+  def keep(answer, sent, now) do
     {:ok, summary} =
       Repo.transact(fn ->
         :ok = Store.lock()
         {kids, refused_statements} = revoked_kids(answer.revoked_keys)
         jtis = revoked_jtis(answer.revoked_licenses)
         summary = licenses(answer.licenses, nil, now)
+        :ok = enterprise_state(answer.enterprise_request, sent)
 
         {:ok,
          %{
@@ -77,6 +87,17 @@ defmodule Ehos.Licensing.Answer do
 
     :ok = written(kept, Enum.uniq(dropped), kept_by)
     %{kept: kept, revoked_kids: [], revoked_jtis: [], refused: refused}
+  end
+
+  defp enterprise_state(:out_of_bounds, _sent) do
+    Logger.warning("The license server sent the state of an Enterprise request out of bounds")
+  end
+
+  defp enterprise_state(state, sent) do
+    case Store.enterprise_request() do
+      %{state_known_at: known} when is_integer(known) and known >= sent -> :ok
+      _older -> Store.enterprise_state_changed(state, sent)
+    end
   end
 
   defp written([], [], _kept_by), do: :ok

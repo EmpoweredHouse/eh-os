@@ -8,8 +8,8 @@ defmodule Ehos.Operator.EgressProxyTest do
   @chart Path.expand("../../../deploy/charts/ehos", __DIR__)
 
   # The chart's own rendering of the governance plane's proxy, for `hosts`: what the chart writes
-  # into the ConfigMap the proxy reads. No AI assistant's host, which the chart admits by default
-  # (D-219), is added to them.
+  # into the ConfigMap the proxy reads. No AI assistant's host (D-219) and no license server's host
+  # (D-212, #2665), which the chart admits by default, is added to them.
   defp chart(hosts) do
     {output, 0} =
       System.cmd(
@@ -19,6 +19,7 @@ defmodule Ehos.Operator.EgressProxyTest do
           ["--set", "governance.host=ehos.localhost"] ++
           ["--set-json", "governance.egress.proxy.allowedHosts=" <> Jason.encode!(hosts)] ++
           ["--set-json", "governance.assistants.clientHosts=[]"] ++
+          ["--set", "governance.license.serverUrl="] ++
           ["--show-only", "templates/governance-egress.yaml"],
         stderr_to_stdout: true
       )
@@ -126,7 +127,7 @@ defmodule Ehos.Operator.EgressProxyTest do
       assert class.(workload()) == nil
     end
 
-    test "runs EHOS's own image, its pods labelled as its selector alone, with no token" do
+    test "runs EHOS's own image, its pods labelled as its selector alone, with no token and no variable" do
       deployment =
         Enum.find(EgressProxy.objects(workload(), settings()), &(&1["kind"] == "Deployment"))
 
@@ -136,11 +137,28 @@ defmodule Ehos.Operator.EgressProxyTest do
       assert spec["template"]["metadata"]["labels"] == spec["selector"]["matchLabels"]
       assert Enum.map(pod["containers"], & &1["image"]) == [settings().image]
       assert pod["automountServiceAccountToken"] == false
+      # D-243: Squid and the shell read the image's own variables alone.
+      assert pod["enableServiceLinks"] == false
+      assert Enum.map(pod["containers"], &Map.take(&1, ["env", "envFrom"])) == [%{}]
 
       assert Enum.all?(
                pod["volumes"],
                &(Map.has_key?(&1, "configMap") or Map.has_key?(&1, "emptyDir"))
              )
+    end
+
+    test "requests memory with a limit, and asks for no CPU limit" do
+      deployment =
+        Enum.find(EgressProxy.objects(workload(), settings()), &(&1["kind"] == "Deployment"))
+
+      [container] = deployment["spec"]["template"]["spec"]["containers"]
+
+      assert container["resources"] == %{
+               "requests" => %{"cpu" => "10m", "memory" => "32Mi", "ephemeral-storage" => "16Mi"},
+               "limits" => %{"memory" => "160Mi", "ephemeral-storage" => "64Mi"}
+             }
+
+      assert container["resources"] == EgressProxy.resources()
     end
 
     test "admits in its workload alone, and out DNS and the declared ports of public addresses" do
