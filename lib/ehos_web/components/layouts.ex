@@ -2,7 +2,9 @@ defmodule EhosWeb.Layouts do
   @moduledoc """
   Renders the console's shell (D-42, D-223): a menu with the links the signed-in person may follow,
   which a phone opens under one button, and at its foot the account box, whose menu opens the
-  account and holds Sign out. Every page shows the flash notices. Someone signed out sees only
+  account and holds Sign out. Above each page, a banner leads to a page where the person has
+  something to do, such as the License page while the installation waits for its registration;
+  that page does not show it. Every page shows the flash notices. Someone signed out sees only
   the name, the theme and a way to log in, in a top bar.
   """
   use EhosWeb, :html
@@ -53,7 +55,13 @@ defmodule EhosWeb.Layouts do
 
   @spec app(map()) :: Phoenix.LiveView.Rendered.t()
   def app(assigns) do
-    assigns = assign(assigns, :person, assigns.current_scope && assigns.current_scope.person)
+    assigns =
+      assigns
+      |> assign(:person, assigns.current_scope && assigns.current_scope.person)
+      |> assign(
+        :notices,
+        Enum.filter(assigns.navigation, &(&1.group == :notice and not &1.active?))
+      )
 
     ~H"""
     <div class="flex min-h-screen flex-col md:flex-row">
@@ -125,17 +133,14 @@ defmodule EhosWeb.Layouts do
 
         <main id="main" class="flex-1 px-5 pb-10 sm:px-7">
           <div class={["max-w-5xl space-y-6", !@person && "mx-auto pt-10"]}>
-            <%!-- A notice leads to the page where the person has something to do, so that page
-                  does not show it. --%>
             <section
-              :if={Enum.any?(@navigation, &(&1.group == :notice and not &1.active?))}
+              :if={@notices != []}
               id="notices"
               aria-label="Notices"
               class="space-y-2"
             >
               <.link
-                :for={notice <- @navigation}
-                :if={notice.group == :notice and not notice.active?}
+                :for={notice <- @notices}
                 id={notice.id}
                 navigate={notice.to}
                 class="focus-ring flex items-center gap-3 rounded-lg border border-accent-border bg-accent-soft px-4 py-3 text-[13.5px] font-medium text-accent-ink transition-colors duration-200 ease-eh hover:brightness-95"

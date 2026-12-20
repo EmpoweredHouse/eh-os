@@ -17,7 +17,7 @@ defmodule EhosWeb.Navigation do
   each link names the addresses that belong to it (D-42).
 
   One link is a notice, which the layout shows as a banner above each page but its own: while the
-  installation waits for its registration (`Ehos.Licensing.registration_due?/0`), it leads whoever
+  installation waits for its registration (`Ehos.Licensing.registration_due?/2`), it leads whoever
   may open the License page there.
   """
 
@@ -87,14 +87,14 @@ defmodule EhosWeb.Navigation do
   # The banner is shown to whoever the License page would let in, so it never leads to a refusal.
   defp notices(held) do
     if Authorize.permits?(held, EhosWeb.LicenseLive.__authorize__()) and
-         Licensing.registration_due?(),
+         Licensing.registration_due?(held),
        do: [
          %{
            id: "registration-notice",
            label:
-             "This installation is not registered. Register it to get its Community license.",
+             "No license is in force. Register the installation to get its Community license.",
            to: ~p"/installation/license",
-           icon: "hero-exclamation-triangle",
+           icon: "hero-key",
            group: :notice,
            owns: [{"/installation/license", :exact}],
            active?: false

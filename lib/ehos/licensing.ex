@@ -518,17 +518,17 @@ defmodule Ehos.Licensing do
   end
 
   @doc """
-  Whether the installation waits for its registration: the chart sets the address of the license
-  server, and no license is in force. The console then leads whoever may open the License page to
-  it; the caller checks that. An installation with no license server holds its licenses from files
-  by choice, so it waits for nothing.
+  Whether the installation waits for its registration, for someone who holds `held`
+  (`Ehos.Authority.held/1`): they hold `ehos.license.manage` at the platform, the chart sets the
+  address of the license server, and no license is in force, as the process `node` holds the
+  licenses (`Ehos.Licensing.Node.in_force?/1`). It reads no database while a license is in force,
+  so a page can ask it on each mount. An installation with no license server holds its licenses
+  from files by choice, so it waits for nothing.
   """
-  @spec registration_due?() :: boolean()
-  def registration_due? do
-    now = Clock.unix_now()
-
-    Server.current().address() != nil and
-      Queue.in_force(verified(identifier(), now), now) == nil
+  @spec registration_due?(Authority.held(), atom()) :: boolean()
+  def registration_due?(held, node \\ Node) do
+    :platform in Map.get(held, @manage, []) and Server.current().address() != nil and
+      not Node.in_force?(node)
   end
 
   @doc "Whether `scope` holds `ehos.license.manage` at the platform, for a page's link."

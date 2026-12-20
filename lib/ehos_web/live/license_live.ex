@@ -483,17 +483,16 @@ defmodule EhosWeb.LicenseLive do
   defp field(:invalid_country), do: :country
   defp field(:invalid_contact), do: :contact
 
-  # With a license in force, a registration shows only while its code waits: Register again, under
-  # Advanced, starts one; an older one that ended says nothing that a person must act on.
+  # With a license in force, a registration shows while its code waits and once it ended with no
+  # license, after Register again; that it is registered says the sentence above it.
   defp registration_shown?(%{registration: nil}), do: false
   defp registration_shown?(%{in_force: nil}), do: true
-  defp registration_shown?(%{registration: %{state: state}}), do: state == :pending
+  defp registration_shown?(%{registration: %{state: state}}), do: state != :registered
 
   defp registered(%{state: :registered}),
     do: "The installation is registered. Each report brings the licenses that it holds."
 
-  defp registered(_registration),
-    do: "The installation holds a license in force, so it does not need to register."
+  defp registered(_registration), do: "The installation holds a license in force."
 
   # Enterprise is the next step under a Community license, until a request is open.
   defp next_step?(%{in_force: %{edition: :ce, report: report}, enterprise_request: request}),
