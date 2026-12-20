@@ -119,7 +119,7 @@ words, starting with "None:".
 | POST | /api/v1/license/register | `ehosctl license register`, which shows the code and waits for the license (D-212) |
 | POST | /api/v1/license/refresh | `ehosctl license refresh` (D-212) |
 | PUT | /api/v1/license/report | `ehosctl license report on`, `ehosctl license report off` (D-212) |
-| POST | /api/v1/license/enterprise-request | `ehosctl license request-enterprise` (ehosctl 0.74.0, D-251) |
+| POST | /api/v1/license/enterprise-page | EmpoweredHouse/ehos-tools#1718, `ehosctl license request-enterprise`, which prints the address of the license server's page; ehosctl 0.74.0 still calls the route it replaced, which EHOS no longer has (D-251) |
 | GET | /api/v1/me/activity | `ehosctl activity` |
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
@@ -204,7 +204,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | license.refresh | `POST /api/v1/license/refresh` (D-212) |
 | license.register | `POST /api/v1/license/register` (D-212) |
 | license.report | `PUT /api/v1/license/report` (D-212) |
-| license.request_enterprise | `POST /api/v1/license/enterprise-request` (D-251) |
+| license.open_enterprise_page | `POST /api/v1/license/enterprise-page` (D-251) |
+| license.request_enterprise | None: EHOS before D-251 was amended on 20 December 2026 sent the Enterprise request itself, which no route does now |
 | parked_message.deliver | `POST /api/v1/environments/:name/parked` with `action` `deliver` (D-216) |
 | parked_message.drop | `POST /api/v1/environments/:name/parked` with `action` `drop` (D-216) |
 | environment.expire | None: the governance plane's own decision when an ephemeral environment's expiry passes, which no person takes (D-100) |
