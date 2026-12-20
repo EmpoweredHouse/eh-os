@@ -92,12 +92,13 @@ receivers:
   with more than 1000 fields. A key is too long past 128 characters, or past 42 with a character
   outside ASCII (3 bytes each at most) or 32 with one outside the Basic Multilingual Plane (4
   bytes), so no key the collector keeps passes 128 bytes. A regular expression counts characters,
-  not bytes, hence the three bounds.
+  not bytes, hence the three bounds. No alternative reads past a key's 129th character, so a key
+  costs the same however long it is.
 */}}
-{{- $long := list `^.{129,}$` }}
-{{- range $i := until 43 }}{{ $long = append $long (printf `^.{%d}[^[:ascii:]].{%d,}` $i (sub 42 $i)) }}{{ end }}
+{{- $long := list `^.{129}` }}
+{{- range $i := until 43 }}{{ $long = append $long (printf `^.{%d}[^[:ascii:]].{%d}` $i (sub 42 $i)) }}{{ end }}
 {{- $long = append $long `^.{43,}[^[:ascii:]]` }}
-{{- range $i := until 33 }}{{ $long = append $long (printf `^.{%d}[\\x{10000}-\\x{10FFFF}].{%d,}` $i (sub 32 $i)) }}{{ end }}
+{{- range $i := until 33 }}{{ $long = append $long (printf `^.{%d}[\\x{10000}-\\x{10FFFF}].{%d}` $i (sub 32 $i)) }}{{ end }}
 {{- $long = append $long `^.{33,}[\\x{10000}-\\x{10FFFF}]` }}
 {{- $long = printf `(?s)%s` (join "|" $long) }}
 {{- /*
@@ -248,15 +249,16 @@ processors:
           # as the credentials are, nested in a line or in a list (eh-os#485).
           - &query delete_matching_keys(attributes, "(?i)(^|\\.)(url\\.query|url\\.full|http\\.target|http\\.url)(\\.[0-9]+)*$")
           # D-252: each value cut to 32 KiB, and the fields to 512 KiB in all, measured as JSON: past
-          # that, each value is cut to 1 KiB, and past it again only the line's level and stream are
-          # kept. JSON fails on a double that is NaN or infinite, and these bounds then do not apply. With the body's 1 MiB and the resource's and scope's
-          # bounds below, a record stays well under the store's 2 MiB and the batch's 4 MiB.
+          # that, each value is cut to 1 KiB, and past it again only the line's level, stream and file
+          # are kept. JSON fails on a double that is NaN or infinite; a record it cannot measure is cut
+          # to 1 KiB a value and marked. With the body's 1 MiB and the resource's and scope's bounds
+          # below, a record stays well under the store's 2 MiB and the batch's 4 MiB.
           - set(cache["size"], Len(String(attributes)))
           - truncate_all(attributes, 32768, true, "[cut]")
-          - set(cache["cut"], true) where Len(String(attributes)) < cache["size"]
-          - set(cache["cut"], true) where Len(String(attributes)) > 524288
-          - truncate_all(attributes, 1024, true, "[cut]") where Len(String(attributes)) > 524288
-          - keep_keys(attributes, ["log.level", "level", "log.iostream", "log.file.path"]) where Len(String(attributes)) > 524288
+          - set(cache["after"], Len(String(attributes)))
+          - set(cache["cut"], true) where cache["after"] == nil or cache["after"] < cache["size"] or cache["after"] > 524288
+          - truncate_all(attributes, 1024, true, "[cut]") where cache["after"] == nil or cache["after"] > 524288
+          - keep_keys(attributes, ["log.level", "level", "log.iostream", "log.file.path"]) where cache["after"] != nil and cache["after"] > 524288 and Len(String(attributes)) > 524288
           - set(attributes["ehos.truncated"], true) where cache["cut"] == true
       # The collector's own names are on the resource, where a claim was deleted before the pod was
       # looked up; only credentials are dropped here. D-252: the resource's and its scope's fields
@@ -271,9 +273,9 @@ processors:
           - *credentials
           - set(cache["size"], Len(String(attributes)))
           - truncate_all(attributes, 1024, true, "[cut]")
-          - set(cache["cut"], true) where Len(String(attributes)) < cache["size"]
-          - set(cache["cut"], true) where Len(String(attributes)) > 131072
-          - keep_matching_keys(attributes, "^(ehos|service|deployment|k8s)\\.") where Len(String(attributes)) > 131072
+          - set(cache["after"], Len(String(attributes)))
+          - set(cache["cut"], true) where cache["after"] == nil or cache["after"] < cache["size"] or cache["after"] > 131072
+          - keep_matching_keys(attributes, "^(ehos|service|deployment|k8s)\\.") where cache["after"] == nil or cache["after"] > 131072
           - set(attributes["ehos.truncated_resource"], true) where cache["cut"] == true
       # An instrumentation scope's attributes, which a workload sets as it likes: the collector's own
       # names and credentials, as on a record (#463).
@@ -286,9 +288,9 @@ processors:
           - *credentials
           - set(cache["size"], Len(String(attributes)))
           - truncate_all(attributes, 1024, true, "[cut]")
-          - set(cache["cut"], true) where Len(String(attributes)) < cache["size"]
-          - set(cache["cut"], true) where Len(String(attributes)) > 65536
-          - delete_matching_keys(attributes, ".*") where Len(String(attributes)) > 65536
+          - set(cache["after"], Len(String(attributes)))
+          - set(cache["cut"], true) where cache["after"] == nil or cache["after"] < cache["size"] or cache["after"] > 65536
+          - delete_matching_keys(attributes, ".*") where cache["after"] == nil or cache["after"] > 65536
           - set(resource.attributes["ehos.truncated_resource"], true) where cache["cut"] == true
     # A span's events are redacted as the span is. Its links are not: OTTL has no context for them
     # (#433), and EHOS sends none of its own.
@@ -302,7 +304,8 @@ processors:
           - *credentials
           - *query
           - truncate_all(attributes, 32768, true, "[cut]")
-          - truncate_all(attributes, 1024, true, "[cut]") where Len(String(attributes)) > 524288
+          - set(cache["after"], Len(String(attributes)))
+          - truncate_all(attributes, 1024, true, "[cut]") where cache["after"] == nil or cache["after"] > 524288
       - context: span
         statements: *span
       - context: resource
@@ -327,8 +330,8 @@ exporters:
     # D-238: on the node's disk, bounded in bytes by telemetry.collector.queue.diskSize. A request
     # leaves it once the batch that holds it was sent.
     # Batches are measured in bytes, at most 4 MiB, and at most two are sent at once, so a replay
-    # holds about 10 MiB for each queue, within the collector's memory (D-238). No record reaches it
-    # larger than a batch (D-252).
+    # holds about 10 MiB for each queue, within the collector's memory (D-238). D-252 keeps a record
+    # under a batch, except a line its workload builds to pass the bounds.
     sending_queue:
       storage: file_storage/queue
       sizer: bytes
