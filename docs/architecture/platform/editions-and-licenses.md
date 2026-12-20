@@ -127,6 +127,8 @@ Where it falls short of the target:
   administrators, whoever holds a backup, and whoever breaks into the license server.
   Under [D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-13-months-and-a-closed-network-key-stays-offline.md) (proposed), a leak of the online
   Enterprise key would turn on Enterprise features for those readers, in licenses that report and
-  end within 13 months; an installation that blocks its report keeps such a license until it ends.
+  end within 13 months each; an installation that blocks its report keeps such a license until it
+  ends, and keeps Enterprise with no end if it is given a batch of licenses that start one after
+  another. Whoever controls the license server could also put such a license into every answer.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.
