@@ -69,12 +69,15 @@ defmodule Ehos.Licensing.Messages do
   end
 
   @doc """
-  The token of the installation `identity` that opens the Enterprise page of `server` (D-251),
-  signed at `now` with a new `jti`, and its `exp`, #{@page_seconds} seconds later. Its `aud` is the
-  page's address, `page_address/1`, so no other message of the protocol is taken for it.
+  The address of the Enterprise page of `server` (D-251) for the installation `identity`, with the
+  token that opens it in its fragment, signed at `now` with a new `jti`, and the token's `jti` and
+  `exp`, #{@page_seconds} seconds later. The token's `aud` is the page's address,
+  `page_address/1`, so no other message of the protocol is taken for it.
   """
-  @spec enterprise_page(identity(), String.t(), integer()) :: {String.t(), integer()}
+  @spec enterprise_page(identity(), String.t(), integer()) ::
+          %{url: String.t(), jti: String.t(), exp: integer()}
   def enterprise_page(identity, server, now) do
+    jti = Ecto.UUID.generate()
     exp = now + @page_seconds
 
     token =
@@ -83,10 +86,10 @@ defmodule Ehos.Licensing.Messages do
         "aud" => page_address(server),
         "iat" => now,
         "exp" => exp,
-        "jti" => Ecto.UUID.generate()
+        "jti" => jti
       })
 
-    {token, exp}
+    %{url: page_address(server) <> "#" <> token, jti: jti, exp: exp}
   end
 
   @doc "The address of the Enterprise page of `server`: its address followed by `/enterprise`."

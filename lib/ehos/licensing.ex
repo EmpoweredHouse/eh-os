@@ -364,15 +364,36 @@ defmodule Ehos.Licensing do
   """
   @spec enterprise_page(Scope.t() | nil) :: {:ok, enterprise_page()} | {:error, call_refusal()}
   def enterprise_page(scope) do
-    with {:ok, server} <- decided(scope, "license.open_enterprise_page", &reports/0) do
-      {token, exp} = Messages.enterprise_page(Store.identity(), server, Clock.unix_now())
+    Audit.decide(
+      scope,
+      "license.open_enterprise_page",
+      [capability: @manage, scope: :platform],
+      fn ->
+        # D-47: first, before the capability is checked.
+        :ok = Authority.lock_bindings(:shared)
 
-      # The token goes in the fragment, which a browser never sends, so no log and no `Referer`
-      # carries it.
-      {:ok,
-       %{url: Messages.page_address(server) <> "#" <> token, expires_at: DateTime.from_unix!(exp)}}
-    end
+        with :ok <- may_install(scope),
+             {:ok, server} <- server(),
+             :ok <- reports() do
+          page = Messages.enterprise_page(Store.identity(), server, Clock.unix_now())
+
+          # The `jti` ties the decision to the token the license server receives; the token
+          # itself opens the page, so the record never holds it.
+          {:ok, page, details: %{"jti" => page.jti, "exp" => page.exp}}
+        end
+      end,
+      bounded: true
+    )
+    |> told_forbidden()
+    |> page_opened()
   end
+
+  # The token goes in the fragment, which a browser never sends, so no log and no `Referer`
+  # carries it.
+  defp page_opened({:ok, page}),
+    do: {:ok, %{url: page.url, expires_at: DateTime.from_unix!(page.exp)}}
+
+  defp page_opened(refused), do: refused
 
   defp refreshed({:sent, :ok}), do: :ok
   defp refreshed({:sent, error}), do: {:error, {:license_server, error}}

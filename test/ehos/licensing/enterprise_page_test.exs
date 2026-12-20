@@ -61,7 +61,9 @@ defmodule Ehos.Licensing.EnterprisePageTest do
       assert signed["exp"] - signed["iat"] == claims["exp"] - claims["iat"]
       assert DateTime.to_unix(expires_at) == signed["exp"]
 
-      assert [{:allowed, nil, _details}] = events()
+      # The record names the token's jti, never the token.
+      assert [{:allowed, nil, %{"jti" => jti, "exp" => exp}}] = events()
+      assert {jti, exp} == {signed["jti"], signed["exp"]}
     end
 
     test "is refused to a person without ehos.license.manage, and recorded" do

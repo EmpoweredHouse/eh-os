@@ -237,7 +237,8 @@ defmodule EhosWeb.LicenseLive do
                   This installation signs the address of the page with its key, so the license
                   server knows which installation asks. The address works once, within 10
                   minutes. After you send the request, select Check now under Advanced to see
-                  its state here.
+                  its state here. If the page opens nothing for a new address, the license server
+                  may not know this installation: register it again under Advanced.
                 </p>
                 <.button
                   id="request-enterprise"
