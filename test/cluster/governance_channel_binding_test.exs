@@ -22,26 +22,26 @@ defmodule Ehos.Cluster.GovernanceChannelBindingTest do
   # Runs in the governance container, as a release command does: one connection with the
   # repository's options, as config/runtime.exs built them from the chart's environment, as the
   # probe's role, whose password it reads from stdin. It prints the binding the options hold and
-  # what the connection answered, never the options, which hold a password.
+  # what the connection answered: a server's refusal by its code, never the options, which hold a
+  # password.
   @probe """
   Application.load(:ehos)
+  {:ok, _started} = Application.ensure_all_started(:postgrex)
   password = String.trim(IO.read(:stdio, :line))
-  options = Application.fetch_env!(:ehos, Ehos.Repo)
-  url = Ecto.Repo.Supervisor.parse_url(options[:url])
+  {url, options} = Keyword.pop!(Application.fetch_env!(:ehos, Ehos.Repo), :url)
+  options = Keyword.merge(Ecto.Repo.Supervisor.parse_url(url), options)
   IO.puts("binding=" <> Atom.to_string(options[:channel_binding]))
 
   for binding <- [options[:channel_binding], :prefer] do
     answer =
-      Postgrex.Protocol.connect(
+      options
+      |> Keyword.merge(
         types: Postgrex.DefaultTypes,
-        hostname: url[:hostname],
-        port: url[:port] || 5432,
-        database: url[:database],
         username: "#{@role}",
         password: password,
-        ssl: options[:ssl],
         channel_binding: binding
       )
+      |> Postgrex.Protocol.connect()
 
     said =
       case answer do
@@ -49,8 +49,11 @@ defmodule Ehos.Cluster.GovernanceChannelBindingTest do
           Postgrex.Protocol.disconnect(%RuntimeError{message: "probed"}, state)
           "signed in"
 
-        {:error, %{message: message}} ->
-          message
+        {:error, %Postgrex.Error{postgres: %{code: code}}} ->
+          Atom.to_string(code)
+
+        {:error, error} ->
+          Exception.message(error)
       end
 
     IO.puts(Atom.to_string(binding) <> "=" <> said)
@@ -59,31 +62,39 @@ defmodule Ehos.Cluster.GovernanceChannelBindingTest do
 
   setup_all do
     assert pg_hba() == "",
-           "The governance database already has pg_hba lines of its own; this test would " <>
-             "replace them."
+           "The governance database already has pg_hba lines: #{pg_hba()}. This test would " <>
+             "replace them. A run killed before its cleanup leaves #{inspect(@hba)}; remove it " <>
+             "with kubectl patch cluster #{@cluster} --type json -p '#{removal()}', and drop " <>
+             "the role #{@role}."
 
     password = Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
 
-    on_exit(fn ->
-      kubectl([
-        "-n",
-        namespace(),
-        "patch",
-        "cluster",
-        @cluster,
-        "--type",
-        "json",
-        "-p",
-        removal()
-      ])
+    # PostgreSQL stores a password given as its md5 digest as it is, so the password itself never
+    # reaches the server, nor its log if the statement fails.
+    digest = "md5" <> Base.encode16(:crypto.hash(:md5, password <> @role), case: :lower)
 
-      psql_in_primary("DROP ROLE IF EXISTS #{@role};")
+    on_exit(fn ->
+      removed =
+        kubectl([
+          "-n",
+          namespace(),
+          "patch",
+          "cluster",
+          @cluster,
+          "--type",
+          "json",
+          "-p",
+          removal()
+        ])
+
+      cleaned_up!(removed, psql_in_primary("DROP ROLE IF EXISTS #{@role};"))
     end)
+
+    loaded = psql_in_primary!("SELECT pg_conf_load_time();")
 
     psql_in_primary!("""
     DROP ROLE IF EXISTS #{@role};
-    SET password_encryption = 'md5';
-    CREATE ROLE #{@role} LOGIN PASSWORD '#{password}';
+    CREATE ROLE #{@role} LOGIN PASSWORD '#{digest}';
     """)
 
     kubectl!([
@@ -98,7 +109,7 @@ defmodule Ehos.Cluster.GovernanceChannelBindingTest do
       JSON.encode!(%{"spec" => %{"postgresql" => %{"pg_hba" => [@hba]}}})
     ])
 
-    await_rule!()
+    await_rule!(loaded)
     %{password: password}
   end
 
@@ -155,26 +166,46 @@ defmodule Ehos.Cluster.GovernanceChannelBindingTest do
   defp removal,
     do: JSON.encode!([%{"op" => "remove", "path" => "/spec/postgresql/pg_hba"}])
 
-  # CloudNativePG reloads PostgreSQL once it wrote the new pg_hba; the line is in force once the
-  # server's view of its file names the role.
-  defp await_rule!(deadline \\ System.monotonic_time(:millisecond) + 90_000) do
-    sql = "SELECT count(*) FROM pg_hba_file_rules WHERE '#{@role}' = ANY(user_name)"
-    in_force(psql_in_primary(sql), System.monotonic_time(:millisecond) > deadline, deadline)
+  # The file on disk names the role once CloudNativePG wrote it, and PostgreSQL uses it once it
+  # reloaded its configuration after that: pg_hba_file_rules reads the file, not what is loaded.
+  defp await_rule!(loaded, deadline \\ System.monotonic_time(:millisecond) + 90_000) do
+    sql = """
+    SELECT count(*) FROM pg_hba_file_rules
+    WHERE '#{@role}' = ANY(user_name) AND pg_conf_load_time() > '#{loaded}'::timestamptz
+    """
+
+    in_force(
+      psql_in_primary(sql),
+      System.monotonic_time(:millisecond) > deadline,
+      {loaded, deadline}
+    )
   end
 
-  defp in_force({"1", 0}, _late?, _deadline), do: :ok
+  defp in_force({"1", 0}, _late?, _wait), do: :ok
 
-  defp in_force({said, _status}, true, _deadline),
+  defp in_force({said, _status}, true, _wait),
     do:
       flunk(
         "The pg_hba line #{inspect(@hba)} was not in force after 90 seconds. The Cluster's " <>
           "pg_hba: #{inspect(pg_hba())}. The server said: #{said}"
       )
 
-  defp in_force(_said, false, deadline) do
+  defp in_force(_said, false, {loaded, deadline}) do
     Process.sleep(2_000)
-    await_rule!(deadline)
+    await_rule!(loaded, deadline)
   end
+
+  defp cleaned_up!({_patched, 0}, {_dropped, 0}), do: :ok
+
+  defp cleaned_up!({patched, status}, _dropped) when status != 0,
+    do:
+      raise(
+        "The pg_hba line stays on #{@cluster}: kubectl patch exited #{status}: " <>
+          last_line(redacted(patched))
+      )
+
+  defp cleaned_up!(_removed, {said, status}),
+    do: raise("The role #{@role} stays: psql exited #{status}: #{said}")
 
   defp psql_in_primary!(sql) do
     case psql_in_primary(sql) do
