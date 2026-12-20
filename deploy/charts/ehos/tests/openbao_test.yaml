@@ -48,7 +48,7 @@ tests:
           value: 256Mi
       - equal:
           path: spec.template.spec.containers[0].resources.requests.memory
-          value: 64Mi
+          value: 48Mi
       # A snapshot is restored through a temporary file (#469).
       - contains:
           path: spec.template.spec.containers[0].volumeMounts
