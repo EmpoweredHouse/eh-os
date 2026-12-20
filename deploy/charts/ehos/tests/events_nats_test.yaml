@@ -74,6 +74,26 @@ tests:
           path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
           value: true
 
+  # D-241, #1972: the reference installation used no events, so its 16 MiB says nothing of a server
+  # that carries batches from the bus proxies. The limit and Go's soft limit stay as they were until
+  # a run with events measures them.
+  - it: keeps the server's memory limit and Go's soft limit until a run with events measures them
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOMEMLIMIT
+            value: 400MiB
+      - notExists:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+
   - it: serves TLS under the NATS CA, opens no monitoring port, and fills at most 90% of its volume
     template: templates/events-nats.yaml
     documentSelector:

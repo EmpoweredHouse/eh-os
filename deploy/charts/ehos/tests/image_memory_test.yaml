@@ -17,19 +17,20 @@ set:
   governance.ingress.tls.clusterIssuer: ehos-local-ca
   environments.ingress.tls: true
 tests:
-  # #2280, #2284: each role of EHOS's image that runs Erlang uses about 250Mi once started, as
-  # `kubectl top` showed on two installations and in the Cluster job, and more as it starts. The
-  # operator and the gateway stopped with `OOMKilled` as they started at a limit of 256Mi. Before
-  # a limit goes lower, restart that role on an installation and read `kubectl top` again. The
-  # egress proxy also runs the image, but as Squid (D-135), and is not listed here. The MCP
-  # server's limit is higher, from its own measurement (#2292), and `mcp_test.yaml` holds it.
-  - it: gives each of the five other roles a memory limit of 512Mi
+  # D-241: each role of EHOS's image that runs Erlang requests its peak on the reference
+  # installation, which `mix ehos.chart.check` holds. Its memory limit stays where it was before
+  # the measurement until its worst case is worked out: the operator and the gateway stopped with
+  # `OOMKilled` as they started at 256Mi (#2280, #2284). None has a CPU limit, so every role starts
+  # as fast as the node allows on an upgrade. The egress proxy also runs the image, but as Squid
+  # (D-135), and is not listed here.
+  - it: gives each of the six roles its memory limit from before the measurement, and no CPU limit
     templates:
       - templates/governance.yaml
       - templates/operator.yaml
       - templates/keeper.yaml
       - templates/gateway.yaml
       - templates/relay.yaml
+      - templates/mcp.yaml
     documentSelector:
       path: kind
       value: Deployment
@@ -38,9 +39,11 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].image
           pattern: '^ghcr\.io/empoweredhouse/ehos@sha256:'
-      - equal:
+      - matchRegex:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 512Mi
+          pattern: '^(512|640)Mi$'
+      - notExists:
+          path: spec.template.spec.containers[0].resources.limits.cpu
 
   # The test above passes for a template that renders no Deployment: each role must render one.
   - it: renders a Deployment for each of the six roles

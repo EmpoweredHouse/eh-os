@@ -60,7 +60,8 @@ tests:
           path: spec.imageName
           pattern: "@sha256:[a-f0-9]{64}$"
 
-  # D-108: by default, a second instance for non-production environments, half of shared's.
+  # D-108: by default, a second instance for non-production environments, with half of shared's
+  # shared buffers (D-241).
   - it: makes trial, the instance candidates' databases live on, by default
     documentSelector:
       path: metadata.name
