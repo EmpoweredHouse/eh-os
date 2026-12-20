@@ -176,8 +176,8 @@ defmodule Ehos.Cluster.TelemetryTest do
     wide_line = await_cut_line(wide)
     assert wide_line["ehos.truncated"] == "true"
     assert wide_line["level"] == "info"
-    # The limit keeps 500 fields, the line's own first: fewer than 500 of its numbered fields, and
-    # not only the first ones.
+    # The limit keeps 500 fields: the priority fields and those the file reader adds come first,
+    # so 494 numbered fields are kept, and not the priority fields alone.
     assert Enum.count(Map.keys(wide_line), &String.starts_with?(&1, "f")) in 480..499
 
     long_line = await_cut_line(long)
