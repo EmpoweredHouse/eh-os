@@ -13,6 +13,8 @@ defmodule Ehos.Dev.LicensingPlaces do
       <!-- END places of the license check -->
 
   Each feature of `priv/licensing/features.json` that is not retired has at least one place.
+  Since Credo reads no `.heex` file, each `<.enterprise_off>` in a template under `lib/` must
+  also name its feature as a direct call of `Ehos.Licensing.Features`, written or checked alike.
   `run/1` is what `mix ehos.gen.licensing_places` does; it compiles through an
   `Ehos.Dev.LicensingPlaces.Compiler`, which a test replaces (D-160).
   """
@@ -30,7 +32,8 @@ defmodule Ehos.Dev.LicensingPlaces do
 
   @doc """
   Writes the list of places into the page, or with `check: true` checks it. Fails when the page
-  has no place for the list, when a feature that is not retired has no place, and, with `check:
+  has no place for the list, when a `.heex` template's `<.enterprise_off>` names its feature by
+  anything but a direct call, when a feature that is not retired has no place, and, with `check:
   true`, when the page differs from the code.
 
   Options:
