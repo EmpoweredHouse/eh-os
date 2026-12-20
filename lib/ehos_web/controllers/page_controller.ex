@@ -1,8 +1,8 @@
 defmodule EhosWeb.PageController do
   @moduledoc """
   Serves the home page: the console's Home, with what waits for the person and the applications
-  they hold a role in (D-223), led by the registration of the installation while it waits for one
-  and the person may open the License page, or, for someone who may not open the console, the
+  they hold a role in (D-223), led by the news that no license is in force while the installation
+  waits for one, or, for someone who may not open the console, the
   applications they may open (D-131).
   """
   use EhosWeb, :controller
@@ -60,10 +60,8 @@ defmodule EhosWeb.PageController do
       your_applications: home.your_applications,
       applications?: EhosWeb.Authorize.permits?(held, EhosWeb.ApplicationsLive.__authorize__()),
       approver?: EhosWeb.Authorize.permits?(held, EhosWeb.WaitingPromotionsLive.__authorize__()),
-      # The License page's own guard, so that the section never leads to a refusal.
-      registration_due?:
-        EhosWeb.Authorize.permits?(held, EhosWeb.LicenseLive.__authorize__()) and
-          Licensing.registration_due?(held)
+      waits_for_license?: Licensing.waits_for_license?(),
+      may_register?: EhosWeb.Authorize.permits?(held, EhosWeb.LicenseLive.__authorize__())
     )
   end
 

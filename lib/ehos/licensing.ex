@@ -518,19 +518,17 @@ defmodule Ehos.Licensing do
   end
 
   @doc """
-  Whether the installation waits for its registration, for someone who holds `held`
-  (`Ehos.Authority.held/1`): they hold `ehos.license.manage` at the platform, the chart sets the
-  address of the license server, and no license is in force, as the process `node` holds the
-  licenses (`Ehos.Licensing.Node.in_force?/1`). It reads no database while a license is in force,
-  so a page can ask it on each mount; a license revoked meanwhile counts until the node's hourly
-  check, as for `enabled?/1`. An installation with no license server holds its licenses
-  from files by choice, so it waits for nothing.
+  Whether the installation waits for a license: the chart sets the address of the license server,
+  and no license is in force, as the process `node` holds the licenses
+  (`Ehos.Licensing.Node.in_force?/1`). It says nothing about the licenses themselves, so any
+  person who opens the console may be told. It reads no database while a license is in force, so
+  a page can ask it on each request; a license revoked meanwhile counts until the node's hourly
+  check, as for `enabled?/1`. An installation with no license server holds its licenses from
+  files by choice, so it waits for nothing.
   """
-  @spec registration_due?(Authority.held(), atom()) :: boolean()
-  def registration_due?(held, node \\ Node) do
-    :platform in Map.get(held, @manage, []) and Server.current().address() != nil and
-      not Node.in_force?(node)
-  end
+  @spec waits_for_license?(atom()) :: boolean()
+  def waits_for_license?(node \\ Node),
+    do: Server.current().address() != nil and not Node.in_force?(node)
 
   @doc "Whether `scope` holds `ehos.license.manage` at the platform, for a page's link."
   @spec manages?(Scope.t() | nil) :: boolean()

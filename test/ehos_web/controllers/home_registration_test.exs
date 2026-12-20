@@ -1,6 +1,6 @@
 defmodule EhosWeb.HomeRegistrationTest do
-  # While the installation waits for its registration, Home starts with it for whoever may open
-  # the License page, and leads there. The tests start no Ehos.Licensing.Node, so no license is
+  # While the installation waits for a license, Home starts with it for everyone, and leads
+  # whoever may open the License page there. The tests start no Ehos.Licensing.Node, so no license is
   # in force here; Ehos.Licensing.NodeTest shows that one in force ends the wait.
   use EhosWeb.ConnCase, async: true, group: :licensing
 
@@ -20,44 +20,42 @@ defmodule EhosWeb.HomeRegistrationTest do
     %{administrator: administrator}
   end
 
-  test "Home starts with the registration for an administrator, and leads to the License page",
+  test "Home starts with the missing license, and leads an administrator to the License page",
        c do
     serve_license_server()
-    conn = log_in_person(c.conn, c.administrator)
 
-    home = conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
+    home = c.conn |> log_in_person(c.administrator) |> home()
 
-    assert home
-           |> LazyHTML.query("main #registration-due + #for-you")
-           |> Enum.count() == 1
+    assert home |> LazyHTML.query("main #no-license + #for-you") |> Enum.count() == 1
 
     assert home
-           |> LazyHTML.query(
-             ~s(#registration-due a#registration-due-open[href="/installation/license"])
-           )
+           |> LazyHTML.query(~s(#no-license a#no-license-register[href="/installation/license"]))
            |> Enum.count() == 1
   end
 
-  test "an installation with no license server does not ask for a registration on Home", c do
-    refute c.conn |> log_in_person(c.administrator) |> home_asks?()
-  end
-
-  test "someone who may not open the License page is not asked for a registration on Home", c do
+  test "Home tells someone who may not register that no license is in force, with no way there",
+       c do
     serve_license_server()
     person = person_fixture()
     bind_role(person, "ehos.application_administrator")
 
-    refute c.conn |> log_in_person(person) |> home_asks?()
+    home = c.conn |> log_in_person(person) |> home()
+
+    assert home |> LazyHTML.query("main #no-license + #for-you") |> Enum.count() == 1
+    assert home |> LazyHTML.query("#no-license-register") |> Enum.empty?()
+
+    assert LazyHTML.text(LazyHTML.query(home, "#no-license")) =~
+             "An administrator of the installation"
   end
 
-  defp home_asks?(conn) do
-    conn
-    |> get(~p"/")
-    |> html_response(200)
-    |> LazyHTML.from_document()
-    |> LazyHTML.query("#registration-due")
-    |> Enum.any?()
+  test "an installation with no license server says nothing about a license on Home", c do
+    home = c.conn |> log_in_person(c.administrator) |> home()
+
+    assert home |> LazyHTML.query("#no-license") |> Enum.empty?()
   end
+
+  defp home(conn),
+    do: conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
 
   defp serve_license_server,
     do: stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)

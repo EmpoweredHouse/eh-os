@@ -36,7 +36,7 @@ earlier address sends the browser to the new one (D-230).
 
 | Route | LiveView | Place |
 | --- | --- | --- |
-| `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main), led by "Register the installation" while the installation waits for its registration. A person without the console gets the page "Your applications" alone (No-console). |
+| `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main), led by "No license is in force" while the installation waits for a license. A person without the console gets the page "Your applications" alone (No-console). |
 | `/account/profile` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). |
 | `/account/sign-ins` | `EhosWeb.MySignInsLive` | Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
 | `/account/profile/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile. The link in the confirmation email opens it. |
@@ -245,7 +245,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, Account, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
-| `registration-due` | `/` | Home, the first section, "Register the installation", with a button to Installation › License (Main). | for whoever may open Installation › License, while the chart sets the address of the license server and no license is in force |
+| `no-license` | `/` | Home, the first section, "No license is in force", with a button to Installation › License for whoever may open it (Main). | for everyone who opens the console, while the chart sets the address of the license server and no license is in force; the button for whoever may open Installation › License, and for everyone else that an administrator registers the installation |
 | `for-you` | `/` | Home, the card "For you": the first 5 decisions, then the 5 newest failed deployments and the 5 ephemeral environments that end soonest, each with how many more there are, and "Show all decisions" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, a deployment that failed in one of your applications until a later one succeeds there or for 7 days, an ephemeral environment of your applications in the last quarter of its life with the time left and Extend, nothing waits |
 | `your-applications` | `/` | Home, the card "Your applications" (Main, Main-1, Main-0). | your roles in each application and where, what runs in production, the open previews and the last deployment, nothing deployed, never deployed, a link to the page of the application when you may open it, no roles, all applications |
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |

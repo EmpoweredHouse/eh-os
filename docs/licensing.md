@@ -167,8 +167,8 @@ An administrator uses the console or `ehosctl`:
 A registered installation also receives a new license in the answer to its next report.
 
 If the chart sets the address of the license server and no license is in force, Home starts with
-"Register the installation" for each administrator. Its button opens the License page, where the
-administrator registers the installation.
+"No license is in force" for each person who opens the console. An administrator also gets a
+button that opens the License page, where the administrator registers the installation.
 
 After an administrator asks for Enterprise, the License page and `GET /api/v1/license` show the
 state of the request. EmpoweredHouse promises a decision within 2 days. After the company and

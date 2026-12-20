@@ -13,7 +13,6 @@ defmodule Ehos.Licensing.NodeTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Authority
   alias Ehos.Licensing
   alias Ehos.Licensing.{Node, ReleaseMock, ServerMock, Store}
 
@@ -183,18 +182,15 @@ defmodule Ehos.Licensing.NodeTest do
     refute Node.enabled?("sso", :no_such_node)
   end
 
-  test "the installation waits for its registration until a license is in force, then reads nothing",
-       c do
+  test "the installation waits for a license until one is in force, then reads nothing", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
-    held = Authority.held(c.admin.person)
 
-    assert Licensing.registration_due?(held, :licensing_a)
-    refute Licensing.registration_due?(%{}, :licensing_a)
+    assert Licensing.waits_for_license?(:licensing_a)
     refute Node.in_force?(:no_such_node)
 
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)
-    refute Licensing.registration_due?(held, :licensing_a)
+    refute Licensing.waits_for_license?(:licensing_a)
 
     # A read is due again, so only memory saying a license is in force keeps it from the database.
     advance(c.clock, 0, 5_000)
@@ -211,15 +207,15 @@ defmodule Ehos.Licensing.NodeTest do
 
     on_exit(fn -> :telemetry.detach("licensing-#{inspect(ref)}") end)
 
-    for _ <- 1..20, do: refute(Licensing.registration_due?(held, :licensing_a))
+    for _ <- 1..20, do: refute(Licensing.waits_for_license?(:licensing_a))
 
     refute_received {^ref, _query}
   end
 
-  test "an installation with no license server waits for no registration", c do
+  test "an installation with no license server waits for no license" do
     stub(ServerMock, :address, fn -> nil end)
 
-    refute Licensing.registration_due?(Authority.held(c.admin.person), :licensing_a)
+    refute Licensing.waits_for_license?(:licensing_a)
   end
 
   defp advance(clock, seconds, ms),

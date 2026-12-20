@@ -7,15 +7,20 @@
       What waits for your decision, and the applications in which you hold a role.
     </p>
 
-    <%!-- While the installation waits for its registration, Home starts with it, for whoever the
-    License page lets in (Ehos.Licensing.registration_due?/2). --%>
-    <.section :if={@registration_due?} id="registration-due" title="Register the installation">
+    <%!-- While the installation waits for a license (Ehos.Licensing.waits_for_license?/1), Home
+    starts with it for everyone; whoever the License page lets in gets the way there. --%>
+    <.section :if={@waits_for_license?} id="no-license" title="No license is in force">
       <:description>
-        No license is in force. Register the installation to get its Community license. The License
-        page shows how, and what EHOS sends to the license server.
+        <%= if @may_register? do %>
+          Register the installation to get its Community license. The License page shows how, and
+          what EHOS sends to the license server.
+        <% else %>
+          EHOS runs without one. An administrator of the installation registers the installation
+          to get its Community license.
+        <% end %>
       </:description>
-      <:actions>
-        <.button id="registration-due-open" variant="primary" navigate={~p"/installation/license"}>
+      <:actions :if={@may_register?}>
+        <.button id="no-license-register" variant="primary" navigate={~p"/installation/license"}>
           Open the License page
         </.button>
       </:actions>
