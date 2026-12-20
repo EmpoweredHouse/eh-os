@@ -217,9 +217,9 @@ such as a process that runs without the chart. The license server accepts a repo
 value in these claims, and does not refuse the report for them.
 
 The license server does not read `image` and `commit` yet. When it does, it keeps `image` only in
-the form above and `commit` only as 40 or 64 lowercase hex digits, and reads another form as
-`null`. It compares them with the release of `version` after it answers, and shows a flag to the
-staff of EmpoweredHouse if they do not agree. The flag does not change the answer, and the
+the form above, and `commit` only as 40 or 64 lowercase hex digits. It reads another form as
+`null`. After it answers, it compares them with the release of `version`. If they do not agree,
+it shows a flag to the staff of EmpoweredHouse. The flag does not change the answer, and the
 installation does not see it.
 
 The license server refuses the report unless each of these is true:

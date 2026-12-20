@@ -47,8 +47,8 @@ defmodule Ehos.Version do
 
   @doc """
   The digest of the image the governance plane runs, as the chart's `EHOS_IMAGE_DIGEST` says (D-249):
-  `sha256:` and 64 lowercase hex digits. `nil` for a process the chart does not give it to: the
-  operator, or one started without the chart.
+  `sha256:` and 64 lowercase hex digits. `nil` in a process other than the governance plane's,
+  such as the operator, or in one started without the chart.
   """
   @spec image_digest() :: String.t() | nil
   def image_digest, do: Settings.current().image_digest()

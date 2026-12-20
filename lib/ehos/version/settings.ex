@@ -13,8 +13,8 @@ defmodule Ehos.Version.Settings do
   @callback commit() :: String.t() | nil
 
   @doc """
-  The digest of the image the governance plane runs, `EHOS_IMAGE_DIGEST`, or `nil` for a process
-  the chart does not give it to: the operator, or one started without the chart.
+  The digest of the image the governance plane runs, `EHOS_IMAGE_DIGEST`, or `nil` in a process
+  other than the governance plane's, such as the operator, or in one started without the chart.
   """
   @callback image_digest() :: String.t() | nil
 

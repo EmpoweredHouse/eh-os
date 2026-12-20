@@ -138,10 +138,10 @@ report to that person and that company. Of the reports, it keeps the latest list
 features in use and a SHA-256 hash of the last report. It keeps the identifier of each report for
 5 minutes, to refuse a copy of the report. It also sees the IP address that the report comes from.
 
-The digest and the commit tell EmpoweredHouse which build of EHOS runs, such as a release, a
-changed copy or a rebuilt image. The license server does not keep or compare them yet. When it
-does, a build that differs from the release of its version shows a flag to the staff of
-EmpoweredHouse only. The flag does not change the licenses that the installation gets, and the
+The digest and the commit are for EmpoweredHouse to tell which build of EHOS runs, such as a
+release, a changed copy or a rebuilt image. The license server does not keep or compare them yet.
+When it does, it shows a flag to the staff of EmpoweredHouse only, if a build differs from the
+release of its version. The flag does not change the licenses that the installation gets, and the
 installation does not see it.
 
 An administrator can reduce the report to its minimum with `ehosctl license report off`. The

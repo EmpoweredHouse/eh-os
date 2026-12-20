@@ -524,9 +524,9 @@ that the installation holds stay in force.
 ### Send the full report or only its minimum
 
 `PUT /api/v1/license/report` with `{"report": "on"}` sends the full report from now on. With
-`{"report": "off"}`, EHOS sends only the minimum: the identifier of the installation, the license,
-the version of EHOS, and the digest and the commit of the image that runs. The answer to the
-minimum report still brings licenses and revocations.
+`{"report": "off"}`, EHOS sends only the minimum of the report. The minimum is the identifier of
+the installation, the license, the version of EHOS, and the digest and the commit of the image.
+The answer to the minimum report still brings licenses and revocations.
 
 ### Ask for Enterprise
 
