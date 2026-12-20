@@ -433,6 +433,22 @@ call.
 | `nbf` | The time from which the license holds |
 | `exp` | The time until which an EE license holds. A CE license has no `exp`. |
 
+The names in `features` come from the list of Enterprise features, in
+[priv/licensing/features.json](../priv/licensing/features.json). The list is part of the protocol.
+The license server reads it from eh-os at the commit of the example files, so an issuer chooses
+from the same names and labels that the installation knows. Each entry of the list has these
+fields:
+
+| Field | Value |
+| --- | --- |
+| `name` | The name in `features`, in lower snake case. A name is never used again or changed. |
+| `label` | The name of the feature that a person reads |
+| `record` | The decision record that draws the line of the feature, as `D-n` |
+| `retired` | `true` when no release carries the code of the feature any more |
+
+An entry is never removed, and only `retired` changes, from `false` to `true`. A name in a license
+that the release does not know turns nothing on.
+
 The installation refuses a license if one of these is true:
 
 - `typ` is not `ehos-license+jwt`, or `alg` is not `Ed25519`.

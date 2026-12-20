@@ -401,7 +401,7 @@ tests:
       # #433: a span's events are redacted as the span is.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "trace_statements:\\s+- context: spanevent\\s+statements: \\*record\\s+- context: span\\s+statements: \\*record"
+          pattern: "trace_statements:\\s+- context: spanevent\\s+statements: &span[\\s\\S]*?- \\*credentials\\s+- \\*query\\s+[\\s\\S]*?- context: span\\s+statements: \\*span"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "resource/forget:\\s+attributes:\\s+- \\{pattern: '\\^\\(ehos\\|service\\|deployment\\|k8s\\)"
@@ -417,11 +417,11 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "set\\(attributes\\[\"service\\.version\"\\], attributes\\[\"ehos\\.image\"\\]\\)"
-      # #454: a chain of empty keys, which flatten joins with no dot, is dropped before and after,
-      # every empty key, since deleting one by name removes only the first.
+      # #454: a chain of empty keys, which flatten joins with no dot, is dropped before each level
+      # and after the last, every empty key, since deleting one by name removes only the first.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- delete_matching_keys\\(attributes, \"\\^\\$\"\\)\\s+- flatten\\(attributes, depth=10\\)\\s+- delete_matching_keys\\(attributes, \"\\^\\$\"\\)"
+          pattern: "- flatten\\(attributes, depth=1\\)\\s+- delete_matching_keys\\(attributes, \"\\^\\$\"\\)"
       # #454: a request is bounded before it is read whole.
       - matchRegex:
           path: data["config.yaml"]
@@ -432,14 +432,14 @@ tests:
       # #428: what usually carries a credential, whatever its case, after nested keys are flattened.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- flatten\\(attributes, depth=10\\)"
+          pattern: "- flatten\\(attributes, depth=1\\)[\\s\\S]*?&credentials delete_matching_keys"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "\\(authorization\\|cookie\\|passw\\(or\\)\\?d\\|secret\\|token\\|api\\[_-\\]\\?key\\|bearer\\|jwt\\|credential\\|private\\[_-\\]\\?key\\|session\\[_-\\]\\?id\\)"
       # #463: an instrumentation scope's attributes lose their credentials, in logs and traces.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- context: scope\\s+statements: &scope\\s+- delete_matching_keys\\(attributes, \"\\^\\$\"\\)\\s+- flatten\\(attributes, depth=10\\)\\s+- delete_matching_keys\\(attributes, \"\\^\\$\"\\)\\s+- \\*reserved\\s+- \\*credentials[\\s\\S]*?trace_statements:[\\s\\S]*?- context: scope\\s+statements: \\*scope"
+          pattern: "- context: scope\\s+statements: &scope\\s+- delete_matching_keys\\(attributes, \"\\^\\$\"\\)[\\s\\S]*?- flatten\\(attributes, depth=1\\)[\\s\\S]*?- \\*reserved\\s+- \\*credentials[\\s\\S]*?trace_statements:[\\s\\S]*?- context: scope\\s+statements: \\*scope"
       # #485: a line's own level, read from its JSON, is its severity; one sent with a severity
       # keeps it.
       - matchRegex:
@@ -455,7 +455,7 @@ tests:
       # a list: after the credentials, so after nested keys are flattened.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "&credentials delete_matching_keys[^\\n]*\\n(\\s*#[^\\n]*\\n)*\\s*- delete_matching_keys\\(attributes, \"\\(\\?i\\)\\(\\^\\|\\\\\\\\\\.\\)\\(url\\\\\\\\\\.query\\|url\\\\\\\\\\.full\\|http\\\\\\\\\\.target\\|http\\\\\\\\\\.url\\)\\(\\\\\\\\\\.\\[0-9\\]\\+\\)\\*\\$\"\\)"
+          pattern: "&credentials delete_matching_keys[^\\n]*\\n(\\s*#[^\\n]*\\n)*\\s*- &query delete_matching_keys\\(attributes, \"\\(\\?i\\)\\(\\^\\|\\\\\\\\\\.\\)\\(url\\\\\\\\\\.query\\|url\\\\\\\\\\.full\\|http\\\\\\\\\\.target\\|http\\\\\\\\\\.url\\)\\(\\\\\\\\\\.\\[0-9\\]\\+\\)\\*\\$\"\\)"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "file_log:\\s+(#[^\\n]*\\s+)*include: \\[/var/log/pods/ehos-env-\\*_\\*/\\*/\\*\\.log, /var/log/pods/ehos-env-\\*_\\*/\\*/\\*\\.log\\.\\*\\]\\s+(#[^\\n]*\\s+)*exclude: \\[/var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
@@ -474,6 +474,79 @@ tests:
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "destination"
+
+  # D-252: no record reaches the store past what it refuses whole, and a cut record says so.
+  - it: bounds every record below the store's limits, and marks what it cut
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      # flatten one level at a time: the one statement of ten levels copies a key once per leaf.
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "flatten\\(attributes, depth=(?:[02-9]|1[0-9])"
+      # A key past 128 characters, past 42 with one outside ASCII, past 32 with one outside the
+      # Basic Multilingual Plane, before each level and after the last. The pattern stops by a
+      # key's 129th character, where `^.{129}` matches: an open tail made a key of 3 MB cost seconds.
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "\\.\\{[0-9]+,\\}\\$?\\|"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- limit\\(attributes, 500, \\[\"message\", \"msg\", \"log\\.level\", \"level\", \"log\\.iostream\", \"log\\.file\\.path\"\\]\\)\\s+- delete_matching_keys\\(attributes, \"\\(\\?s\\)\\^\\.\\{129\\}\\|\\^\\.\\{0\\}\\[\\^\\[:ascii:\\]\\]\\.\\{42\\}\\|[^\"]*\\|\\^\\.\\{43,\\}\\[\\^\\[:ascii:\\]\\]\\|\\^\\.\\{0\\}\\[\\\\\\\\x\\{10000\\}-\\\\\\\\x\\{10FFFF\\}\\]\\.\\{32\\}\\|[^\"]*\\|\\^\\.\\{33,\\}\\[\\\\\\\\x\\{10000\\}-\\\\\\\\x\\{10FFFF\\}\\]\"\\)\\s+- set\\(cache\\[\"cut\"\\], true\\) where Len\\(attributes\\) < cache\\[\"fields\"\\]\\s+- flatten\\(attributes, depth=1\\)"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "set\\(cache\\[\"cut\"\\], true\\) where Len\\(attributes\\) < cache\\[\"fields\"\\]\\s+- &reserved"
+      # The body, cut to 1 MiB, or emptied when it is not text.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- set\\(body, Substring\\(body, 0, 1048576, true\\)\\) where IsString\\(body\\) and Len\\(body\\) > 1048576"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- set\\(cache\\[\"cut\"\\], true\\) where IsList\\(body\\)\\s+- set\\(body, \"\"\\) where IsMap\\(body\\) or IsList\\(body\\)"
+      # Spans: the same bounds on values, with no mark.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- \\*query\\s+- truncate_all\\(attributes, 32768, true, \"\\[cut\\]\"\\)\\s+- set\\(cache\\[\"after\"\\], Len\\(String\\(attributes\\)\\)\\)\\s+- truncate_all\\(attributes, 1024, true, \"\\[cut\\]\"\\) where cache\\[\"after\"\\] == nil or cache\\[\"after\"\\] > 524288\\s+- context: span\\s+statements: \\*span"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- set\\(body, \"\"\\) where body != nil and not \\(IsString\\(body\\) or IsInt\\(body\\) or IsDouble\\(body\\) or IsBool\\(body\\)\\)\\s+- set\\(attributes\\[\"ehos\\.truncated\"\\], true\\) where cache\\[\"cut\"\\] == true"
+      # The mark outlives the collector's own names, which a workload cannot set.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- context: log\\s+statements:\\s+(#[^\\n]*\\s+)*- set\\(cache\\[\"cut\"\\], attributes\\[\"ehos\\.truncated\"\\]\\)"
+      # Each value to 32 KiB, and the fields to 512 KiB in all, measured once; a record the JSON
+      # measure fails on, for a double that is NaN or infinite, is cut to 1 KiB a value and marked.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- truncate_all\\(attributes, 32768, true, \"\\[cut\\]\"\\)[\\s\\S]*?- set\\(cache\\[\"after\"\\], Len\\(String\\(attributes\\)\\)\\)\\s+- set\\(cache\\[\"cut\"\\], true\\) where cache\\[\"after\"\\] == nil or cache\\[\"after\"\\] < cache\\[\"size\"\\] or cache\\[\"after\"\\] > 524288\\s+- truncate_all\\(attributes, 1024, true, \"\\[cut\\]\"\\) where cache\\[\"after\"\\] == nil or cache\\[\"after\"\\] > 524288\\s+- keep_keys\\(attributes, \\[\"log\\.level\", \"level\", \"log\\.iostream\", \"log\\.file\\.path\"\\]\\) where cache\\[\"after\"\\] != nil and cache\\[\"after\"\\] > 524288 and Len\\(String\\(attributes\\)\\) > 524288\\s+- set\\(attributes\\[\"ehos\\.truncated\"\\], true\\) where cache\\[\"cut\"\\] == true"
+      # The resource and the scope, which count towards the same limits.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- limit\\(attributes, 64, \\[\"ehos\\.application\", \"ehos\\.environment\", \"ehos\\.image\", \"service\\.name\", \"service\\.version\", \"deployment\\.environment\\.name\", \"k8s\\.namespace\\.name\", \"k8s\\.pod\\.name\", \"k8s\\.pod\\.uid\"\\]\\)"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- keep_matching_keys\\(attributes, \"\\^\\(ehos\\|service\\|deployment\\|k8s\\)\\\\\\\\\\.\"\\) where cache\\[\"after\"\\] != nil and cache\\[\"after\"\\] > 131072\\s+- set\\(attributes\\[\"ehos\\.truncated_resource\"\\], true\\) where cache\\[\"cut\"\\] == true"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- limit\\(attributes, 32, \\[\\]\\)[\\s\\S]*?- delete_matching_keys\\(attributes, \"\\.\\*\"\\) where cache\\[\"after\"\\] != nil and cache\\[\"after\"\\] > 65536\\s+- set\\(resource\\.attributes\\[\"ehos\\.truncated_resource\"\\], true\\) where cache\\[\"cut\"\\] == true"
+
+  - it: bounds EHOS's own records as an application's
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "flatten\\(attributes, depth=(?:[02-9]|1[0-9])"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- set\\(body, Substring\\(body, 0, 1048576, true\\)\\) where IsString\\(body\\) and Len\\(body\\) > 1048576"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- keep_keys\\(attributes, \\[\"log\\.level\", \"level\", \"log\\.iostream\", \"log\\.file\\.path\"\\]\\) where cache\\[\"after\"\\] != nil and cache\\[\"after\"\\] > 524288 and Len\\(String\\(attributes\\)\\) > 524288"
 
   # D-246: the applications' collector reads the environments' files alone, and takes OTLP in gzip
   # or with no compression.

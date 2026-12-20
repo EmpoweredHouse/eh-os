@@ -141,7 +141,49 @@ defmodule Ehos.Cluster.TelemetryTest do
     refute encoded =~ "target-test-code"
     # The net drops a request's query string, not the rest of its URL.
     assert line["url.path"] == "/callback"
+    # D-252: a line within the store's limits is not marked as cut.
+    refute Map.has_key?(line, "ehos.truncated")
     assert lines(@platform, marker) == []
+  end
+
+  # D-252: the store ignores a whole entry with a field name over 128 bytes or over 2 MiB, and drops
+  # one with more than 1000 fields, and only logs it. The collector cuts such a line and marks it.
+  @tag :tmp_dir
+  test "a line past what the store takes is cut, kept, and says it was cut", %{
+    tmp_dir: dir,
+    env_namespace: env_namespace
+  } do
+    keyed = marker()
+    wide = marker()
+    long = marker()
+    long_key = String.duplicate("k", 130)
+
+    # Three lines: a key of 130 bytes beside a few fields, which only the bound on keys drops; 1200
+    # fields, of which the collector keeps 500 at random; and a value of 40 000 bytes.
+    script =
+      ~s|printf '{"msg":"#{keyed}","level":"info","#{long_key}":1,"kept":1}\\n'; | <>
+        ~s|{ printf '{"msg":"#{wide}","level":"info"'; | <>
+        ~s|for i in $(seq 1 1200); do printf ',"f%d":%d' $i $i; done; echo '}'; }; | <>
+        ~s|printf '{"msg":"#{long}","big":"%s"}\\n' "$(head -c 40000 /dev/zero \| tr '\\0' v)"|
+
+    writer!(env_namespace, script, operator_labels("telemetry-test"), dir)
+
+    keyed_line = await_cut_line(keyed)
+    assert keyed_line["ehos.truncated"] == "true"
+    assert keyed_line["kept"] == "1"
+    refute Map.has_key?(keyed_line, long_key)
+
+    wide_line = await_cut_line(wide)
+    assert wide_line["ehos.truncated"] == "true"
+    assert wide_line["level"] == "info"
+    # The limit keeps 500 fields: the priority fields and those the file reader adds come first,
+    # so 494 numbered fields are kept, and not the priority fields alone.
+    assert Enum.count(Map.keys(wide_line), &String.starts_with?(&1, "f")) in 480..499
+
+    long_line = await_cut_line(long)
+    assert long_line["ehos.truncated"] == "true"
+    assert byte_size(long_line["big"]) == 32_768
+    assert String.ends_with?(long_line["big"], "[cut]")
   end
 
   # Only a line that parses as JSON loses its raw text (#428).
@@ -1019,6 +1061,24 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     on_exit(fn -> kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"]) end)
     pod
+  end
+
+  # The one line holding `marker` in the applications' tenant, or a failure with the stores' and
+  # the collectors' state. The store's own log, which says what it refused, is not printed: it can
+  # carry the store's key (Ehos.ClusterTelemetryStores).
+  defp await_cut_line(marker) do
+    Enum.find_value(1..90, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+
+      case lines(@applications, marker) do
+        [line] -> line
+        _none -> nil
+      end
+    end) ||
+      flunk(
+        "the cut line #{marker} did not reach the applications' store within 90 s\n" <>
+          Ehos.ClusterTelemetryStores.state()
+      )
   end
 
   defp await_lines(tenant, marker) do

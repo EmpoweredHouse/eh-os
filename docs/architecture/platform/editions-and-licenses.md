@@ -87,10 +87,11 @@ Where it falls short of the target:
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
-- **Nothing yet says that a feature needs Enterprise.** The list of features, the refusal, the off
-  state in the console and the warnings before an Enterprise license ends are decided
-  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). They are not built, and neither are the one way a feature asks and the
-  generated list of places. They come with the first Enterprise feature or a step of their own.
+- **Nothing yet says that a feature needs Enterprise.** The list of features, the one way a
+  feature asks and the generated list of places are built, and the list is empty
+  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The refusal, the off state in the console and the warnings before an
+  Enterprise license ends are decided, not built, in the
+  [plan for Enterprise features that are off](../../plans/enterprise-features-off.md).
 
 ## What it will not protect against
 
