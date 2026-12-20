@@ -139,10 +139,11 @@ of each report for 5 minutes, to refuse a copy of the report. It also sees the I
 the report comes from.
 
 An administrator can reduce the report to its minimum with `ehosctl license report off`. The
-minimum report contains only the identifier of the installation, the identifier of its license and
-the version of EHOS. It also carries the time when the installation sent it. The administrator can see the last
-report exactly as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to
-work.
+console shows how much the report sends, under **Advanced** on the License page, but does not
+change it. The minimum report contains only the identifier of the installation, the identifier of
+its license and the version of EHOS. It also carries the time when the installation sent it.
+The administrator can see the last report exactly as EHOS sent it. If the installation cannot
+reach EmpoweredHouse, it continues to work.
 
 When an administrator asks for an Enterprise license, the installation sends the legal name of the
 company and its country. It also sends the email of a contact, if the administrator gives one.

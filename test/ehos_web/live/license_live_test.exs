@@ -95,7 +95,7 @@ defmodule EhosWeb.LicenseLiveTest do
     refute has_element?(view, "#register-license")
     refute has_element?(view, "#check-license")
     refute has_element?(view, "#register-again")
-    assert has_element?(view, "#license-advanced #toggle-report")
+    assert has_element?(view, "#license-advanced #license-report-extent")
     assert has_element?(view, "#license-report-none")
   end
 
@@ -133,7 +133,7 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-registered", "holds a license in force")
     refute has_element?(view, "#register-license")
     assert has_element?(view, "#license-advanced #check-license")
-    assert has_element?(view, "#license-advanced #toggle-report")
+    assert has_element?(view, "#license-advanced #license-report-extent")
     assert has_element?(view, "#enterprise-next-step", "Next step")
 
     view |> element("#license-advanced #register-again") |> render_click()
@@ -204,13 +204,18 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-state", "Community")
   end
 
-  test "turns the full report off", c do
+  test "says how much the report sends, and leaves the change to ehosctl", c do
+    admin = Scope.for_person(c.administrator)
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
 
-    view |> element("#toggle-report") |> render_click()
+    assert has_element?(view, "#license-advanced #license-report-extent", "the full report")
+    assert has_element?(view, "#license-report-change", "ehosctl license report off")
+    refute has_element?(view, "#toggle-report")
+
+    {:ok, _report} = Licensing.set_report(admin, false)
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
 
     assert has_element?(view, "#license-report-extent", "only the minimum")
-    assert has_element?(view, "#flash-info", "only the minimum")
   end
 
   # What a person reads for each refusal and each result of a call: one sentence or more, each

@@ -8,7 +8,8 @@ defmodule EhosWeb.LicenseLive do
   the state of the installation's request as a timeline, with the times EmpoweredHouse promises,
   and a form that asks for Enterprise while no request is open. Last, closed under "Advanced", what
   a person seldom needs: "Check now", which sends the report, "Register again", whether the full
-  report or its minimum is sent, and the last report exactly as it was sent, with how it ended.
+  report or its minimum is sent, which only `ehosctl license report` changes, and the last report
+  exactly as it was sent, with how it ended.
 
   It needs `ehos.license.manage` at the platform, which only `ehos.administrator` holds. `GET` and
   `POST /api/v1/license`, and the `register`, `refresh`, `report` and `enterprise-request` routes
@@ -304,13 +305,10 @@ defmodule EhosWeb.LicenseLive do
               </div>
             </div>
             <p id="license-report-extent">{extent(@reading.report.full)}</p>
-            <.button
-              id="toggle-report"
-              phx-click="report"
-              phx-value-full={to_string(not @reading.report.full)}
-            >
-              {if(@reading.report.full, do: "Send only the minimum", else: "Send the full report")}
-            </.button>
+            <p id="license-report-change" class="text-fg-secondary">
+              To change it, run <code class="font-mono">ehosctl license report off</code>
+              or <code class="font-mono">ehosctl license report on</code>.
+            </p>
             <p :if={@reading.report.next_at} id="license-report-next">
               The next report is due at {time(@reading.report.next_at)} UTC.
             </p>
@@ -424,16 +422,6 @@ defmodule EhosWeb.LicenseLive do
 
       {:error, reason} ->
         {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
-    end
-  end
-
-  def handle_event("report", %{"full" => full}, socket) do
-    case Licensing.set_report(socket.assigns.current_scope, full == "true") do
-      {:ok, _report} ->
-        {:noreply, socket |> reread() |> put_flash(:info, reported(full == "true"))}
-
-      {:error, reason} ->
-        {:noreply, put_flash(socket, :error, refusal(reason))}
     end
   end
 
@@ -621,9 +609,6 @@ defmodule EhosWeb.LicenseLive do
       }
     ]
   end
-
-  defp reported(true), do: "EHOS sends the full report from now on."
-  defp reported(false), do: "EHOS sends only the minimum of the report from now on."
 
   defp extent(true),
     do:

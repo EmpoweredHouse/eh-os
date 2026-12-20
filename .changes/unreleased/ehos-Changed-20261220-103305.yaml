@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: The console shows administrators a banner until the installation is registered. The License page lists the licenses right after the license in force, hides "Register the installation" once a license is in force, sets Enterprise apart as the next step, and moves "Check now" and the extent of the report into a closed "Advanced" section at the end.
+body: The console shows administrators a banner until the installation is registered. The License page lists the licenses right after the license in force, hides "Register the installation" once a license is in force, sets Enterprise apart as the next step, and moves "Check now" and the report into a closed "Advanced" section at the end. The console no longer changes how much the report sends; `ehosctl license report on` and `off` do.
 time: 2026-12-20T10:33:05.800959+01:00
 custom:
     Breaking: "No"
