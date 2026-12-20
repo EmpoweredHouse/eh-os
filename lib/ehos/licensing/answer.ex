@@ -77,13 +77,14 @@ defmodule Ehos.Licensing.Answer do
     {stored, refused_stored} = Node.checked(Node.context(keys, sub, Store.revocations(), now))
     held = Queue.held(verified ++ stored, now)
     held_jtis = Enum.map(held, & &1.jti)
-    stored_tokens = MapSet.new(Store.licenses(), & &1.token)
+    stored_tokens = Map.new(Store.licenses(), &{&1.token, &1.from_report})
 
     # A license held already, token for token, is not written again: an answer that brings nothing
-    # new raises no version.
+    # new raises no version. One stored as from no report's answer is written again when a report's
+    # answer brings it, so D-254's rules hold it; the reverse never downgrades a row.
     kept =
       verified
-      |> Enum.filter(&(&1.jti in held_jtis and not MapSet.member?(stored_tokens, &1.token)))
+      |> Enum.filter(&(&1.jti in held_jtis and new?(stored_tokens, &1.token, from_report)))
       |> Enum.uniq_by(& &1.jti)
 
     # A license kept keeps its jti, even where its row held a token now refused, as one signed
@@ -93,6 +94,13 @@ defmodule Ehos.Licensing.Answer do
 
     :ok = written(kept, Enum.uniq(dropped), kept_by, from_report)
     %{kept: kept, revoked_kids: [], revoked_jtis: [], refused: refused}
+  end
+
+  defp new?(stored_tokens, token, from_report) do
+    case Map.fetch(stored_tokens, token) do
+      {:ok, stored_from_report} -> from_report and not stored_from_report
+      :error -> true
+    end
   end
 
   defp enterprise_state(:out_of_bounds, _sent) do

@@ -144,6 +144,10 @@ defmodule Ehos.Licensing.ReportTest do
     # A row that says it came from no report's answer, as a file, is not held when loaded again.
     {2, _rows} = Repo.update_all(StoredLicense, set: [from_report: false])
     assert {:ok, %{edition: :ce}} = Report.reporting(now)
+
+    # The same token in the next answer from that server marks the row as from it, so it holds.
+    assert %{refused: 0} = Answer.keep(answer, @server, now, now)
+    assert {:ok, %{edition: :ee}} = Report.reporting(now)
   end
 
   # D-251: the License page and `ehosctl license show` show the state each answer carries.
