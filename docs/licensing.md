@@ -145,10 +145,11 @@ release of its version. The flag does not change the licenses that the installat
 installation does not see it.
 
 An administrator can reduce the report to its minimum with `ehosctl license report off`. The
-minimum report contains only the identifier of the installation, the identifier of its license,
-the version of EHOS, and the digest and the commit of the image that runs. It also carries the
-time when the installation sent it. The administrator can see the last report exactly as EHOS
-sent it. If the installation cannot reach EmpoweredHouse, it continues to work.
+console shows how much the report sends, under **Advanced** on the License page, but does not
+change it. The minimum report contains only the identifier of the installation, the identifier of
+its license, the version of EHOS, and the digest and the commit of the image that runs. It also
+carries the time when the installation sent it. The administrator can see the last report exactly
+as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to work.
 
 When an administrator asks for an Enterprise license, the installation sends the legal name of the
 company and its country. It also sends the email of a contact, if the administrator gives one.
@@ -170,6 +171,10 @@ An administrator uses the console or `ehosctl`:
 | Show the license in force and the last report | `ehosctl license show` |
 
 A registered installation also receives a new license in the answer to its next report.
+
+If the chart sets the address of the license server and no license is in force, Home starts with
+"No license is in force" for each person who opens the console. An administrator also gets a
+button that opens the License page, where the administrator registers the installation.
 
 After an administrator asks for Enterprise, the License page and `GET /api/v1/license` show the
 state of the request. EmpoweredHouse promises a decision within 2 days. After the company and

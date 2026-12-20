@@ -57,6 +57,33 @@ defmodule Ehos.Licensing.Node do
     ArgumentError -> false
   end
 
+  @doc """
+  Whether a license is in force, as the process `name` holds the licenses: with memory saying
+  yes, no database is read. Memory saying no reads the version, as `enabled?/2` does, so a
+  license that came through another node is seen within 5 seconds. With no such process, as in a
+  node that has not started it, none is.
+  """
+  @spec in_force?(atom()) :: boolean()
+  def in_force?(name \\ __MODULE__) do
+    case :ets.whereis(name) do
+      :undefined ->
+        false
+
+      table ->
+        held_in_force?(table) or (read_due?(table) and read_then?(name, table, &held_in_force?/1))
+    end
+  rescue
+    # The table went with its process between the lookups.
+    ArgumentError -> false
+  end
+
+  defp held_in_force?(table) do
+    case :ets.lookup(table, :licenses) do
+      [{:licenses, licenses}] -> Queue.in_force(licenses, Clock.unix_now()) != nil
+      [] -> false
+    end
+  end
+
   # A feature this release does not know is off, and asks for no read.
   defp known?(table, feature) do
     case :ets.lookup(table, :features) do
@@ -66,7 +93,9 @@ defmodule Ehos.Licensing.Node do
   end
 
   defp on?(name, table, feature),
-    do: held_on?(table, feature) or (read_due?(table) and read_on?(name, table, feature))
+    do:
+      held_on?(table, feature) or
+        (read_due?(table) and read_then?(name, table, &held_on?(&1, feature)))
 
   defp held_on?(table, feature) do
     case :ets.lookup(table, :licenses) do
@@ -84,11 +113,11 @@ defmodule Ehos.Licensing.Node do
 
   # A read that does not answer in time, as from a slow database, leaves what memory holds: the
   # caller is answered, never stopped.
-  defp read_on?(name, table, feature) do
+  defp read_then?(name, table, held?) do
     :ok = GenServer.call(name, :read, @call_ms)
-    held_on?(table, feature)
+    held?.(table)
   catch
-    :exit, _reason -> held_on?(table, feature)
+    :exit, _reason -> held?.(table)
   end
 
   @impl true

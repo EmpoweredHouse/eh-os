@@ -516,7 +516,7 @@ it receives. Read `GET /api/v1/license` to see the registration: its `state` cha
 
 ### Send the report now
 
-`POST /api/v1/license/refresh` sends the report now, as **Check now** on the License page does.
+`POST /api/v1/license/refresh` sends the report now, as **Check now** under **Advanced** on the License page does.
 It has no body. EHOS keeps the licenses and the revocations that the answer brings, and answers the
 reading. If the license server does not answer within 10 seconds, EHOS answers `502`. The licenses
 that the installation holds stay in force.
