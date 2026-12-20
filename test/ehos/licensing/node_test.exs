@@ -15,7 +15,7 @@ defmodule Ehos.Licensing.NodeTest do
   alias Ehos.Accounts.Scope
   alias Ehos.ExampleFeature
   alias Ehos.Licensing
-  alias Ehos.Licensing.{Node, ReleaseMock, Store}
+  alias Ehos.Licensing.{Node, ReleaseMock, ServerMock, Store}
 
   @moduletag evidence: "D-212"
 
@@ -182,6 +182,42 @@ defmodule Ehos.Licensing.NodeTest do
     advance(c.clock, @day, 5_000)
     refute Node.enabled?("sso", :licensing_a)
     refute Node.enabled?("sso", :no_such_node)
+  end
+
+  test "the installation waits for a license until one is in force, then reads nothing", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+
+    assert Licensing.waits_for_license?(:licensing_a)
+    refute Node.in_force?(:no_such_node)
+
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims(c.sub, @start)))
+    advance(c.clock, 0, 5_000)
+    refute Licensing.waits_for_license?(:licensing_a)
+
+    # A read is due again, so only memory saying a license is in force keeps it from the database.
+    advance(c.clock, 0, 5_000)
+    ref = make_ref()
+    test = self()
+
+    :ok =
+      :telemetry.attach(
+        "licensing-#{inspect(ref)}",
+        [:ehos, :repo, :query],
+        fn _event, _measurements, metadata, _config -> send(test, {ref, metadata.query}) end,
+        nil
+      )
+
+    on_exit(fn -> :telemetry.detach("licensing-#{inspect(ref)}") end)
+
+    for _ <- 1..20, do: refute(Licensing.waits_for_license?(:licensing_a))
+
+    refute_received {^ref, _query}
+  end
+
+  test "an installation with no license server waits for no license" do
+    stub(ServerMock, :address, fn -> nil end)
+
+    refute Licensing.waits_for_license?(:licensing_a)
   end
 
   defp advance(clock, seconds, ms),

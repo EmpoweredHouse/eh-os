@@ -173,11 +173,13 @@ defmodule Ehos.MixProject do
        depth: 1},
       # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer, its fonts
       # and its mail layout (D-122), and (D-157) the EmpoweredHouse icon. Not on Hex: from
-      # ehos-tools, pinned to the commit tagged `ehos_design-v0.9.0`.
+      # ehos-tools, pinned to a commit on its `main` after `ehos_design-v0.9.0`, for its fix that
+      # moves a table card's wide actions under the sentence (ehos-tools#1713). Pin the next
+      # release's tag when it comes.
       {:ehos_design, "~> 0.9.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
-       ref: "b88e14ba463704bcce4331a630c01228e76475cb"},
+       ref: "d9a3b590f80090c4708576fd03afb062019c60ef"},
       # D-180: the data tunnel's wire (D-179), which the data gateway and `ehosctl` share. Not on
       # Hex: from ehos-tools, pinned to the commit tagged `ehos_tunnel-v0.2.0`.
       {:ehos_tunnel, "~> 0.2.0",

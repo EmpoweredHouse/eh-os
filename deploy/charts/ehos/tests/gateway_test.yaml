@@ -398,10 +398,13 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].resources.requests.cpu
           value: 100m
-      # #2284: at 256Mi, a gateway pod is OOMKilled as it starts.
+      # D-241: the request is its peak on the reference installation, 80Mi. The limit stays until
+      # its worst case at maxTunnels is worked out; at 256Mi a pod is OOMKilled as it starts (#2284).
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
           value: 512Mi
+      - notExists:
+          path: spec.template.spec.containers[0].resources.limits.cpu
       - matchRegex:
           path: spec.template.spec.containers[0].env[2].value
           pattern: '"maxTunnels":500'

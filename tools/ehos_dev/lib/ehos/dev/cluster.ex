@@ -60,7 +60,7 @@ defmodule Ehos.Dev.Cluster do
   @shared_memory "1536Mi"
   # #1609: CI's one node has no CPU to spare (#919); since the keeper's 20m joined it, a grants
   # Job late in the suite found none. The local cluster alone asks for the keeper's CPU a token
-  # amount; its limit, and an installation's request, stay the chart's.
+  # amount; an installation's request stays the chart's.
   @keeper_cpu "1m"
   # #1984: the chart asks 100m for each of the 2 gateway pods, so a gateway boots on a busy node.
   # CI's one node has no CPU to spare for it; the local cluster alone keeps the gateway's 10m.

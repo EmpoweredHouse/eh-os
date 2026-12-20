@@ -558,3 +558,10 @@ Look for these on purpose; each one has already happened here.
   matched `release.ex`'s text, which a comment satisfied. When a check holds a rule by reading
   code, list the other ways to write the same call (an alias, an import, `apply`, a pipe, a
   capture, a template), and make each one refused or named in the check's doc as not read.
+- A memory limit lowered to what a measurement shows holds only the load the measurement carried.
+  Phase 4 of #952 cut the gateway's, NATS's, PostgreSQL's and the log stores' limits to 128Mi above
+  a peak taken on an installation with no events, one application and no long log lines; the
+  security review found loads each pod is open to that pass the new limit. Before a limit goes
+  down, work out the pod's worst case from its configured bounds (tunnels times frame size,
+  batches, connections times work memory, line size times query concurrency) and write it beside
+  the value.

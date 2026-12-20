@@ -165,7 +165,7 @@ spec:
               port: 13133
             timeoutSeconds: 5
           resources:
-            {{- toYaml $telemetry.collector.resources | nindent 12 }}
+            {{- toYaml (ternary $telemetry.collector.platformResources $telemetry.collector.resources (eq $role "platform")) | nindent 12 }}
           securityContext:
             {{- include "ehos.containerSecurityContext" $ctx | nindent 12 }}
           volumeMounts:

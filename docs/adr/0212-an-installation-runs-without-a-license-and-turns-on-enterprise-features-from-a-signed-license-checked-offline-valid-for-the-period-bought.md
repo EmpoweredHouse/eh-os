@@ -378,7 +378,10 @@ from two places.
   cut what is sent, never send more often.
 - The report is on by default. A person bound to `ehos.administrator` for the whole platform can
   turn it off, and on again, on the console's License page or with `ehosctl license report off`
-  (`on`), and each change is an audit action. With the report off, the call carries only its
+  (`on`), and each change is an audit action. *Amended on 20 December 2026
+  ([#2705](https://github.com/EmpoweredHouse/eh-os/issues/2705)):* only `ehosctl license report
+  off` (`on`), through the API, changes it; the License page shows whether the report is on and
+  names the 2 commands. With the report off, the call carries only its
   minimum: the installation's identifier, the license's identifier and the version of EHOS. It
   still brings licenses and revocations, so turning the report off takes nothing away.
 - The License page says that the installation reports to `get-license.empowered.house`, whether

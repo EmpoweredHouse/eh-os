@@ -507,6 +507,32 @@ tests:
           path: data["config.yaml"]
           pattern: "otlp:|4318|otlp_http/applications|ehos-env-|routing/"
 
+  # D-241, #952: EHOS's collector came after the measurement; its smaller request is an estimate
+  # that lets EHOS's requests fit the minimum server, until it is measured.
+  - it: gives EHOS's collector its own requests
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 10m, memory: 48Mi, ephemeral-storage: 16Mi}
+            limits: {memory: 256Mi, ephemeral-storage: 128Mi}
+
+  - it: keeps the applications' collector at its measured requests
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 23m, memory: 112Mi, ephemeral-storage: 16Mi}
+            limits: {memory: 256Mi, ephemeral-storage: 128Mi}
+
   - it: runs EHOS's collector on every node with its own state, metrics and no OTLP port
     template: templates/telemetry-platform-collector.yaml
     documentSelector:

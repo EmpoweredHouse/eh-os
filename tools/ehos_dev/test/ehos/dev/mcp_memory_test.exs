@@ -445,14 +445,14 @@ defmodule Ehos.Dev.McpMemoryTest do
              {:error, "`docker` is not installed"}
   end
 
-  test "runs the role with a scheduler for each CPU of the node, the chart's CPU limit, on the measurement's network as mcp, and distribution on" do
+  test "runs the role with a scheduler for each CPU of the node, no CPU limit, on the measurement's network as mcp, and distribution on" do
     args = McpMemory.run_args("ehos-mcp-memory-1", "ehos:measure", "/tmp/m", 8)
 
     assert ["run", "--detach", "--name", "ehos-mcp-memory-1" | _rest] = args
     assert ["--network", "ehos-mcp-memory-1"] == after_flag(args, "--network")
     assert ["--network-alias", "mcp"] == after_flag(args, "--network-alias")
     assert "ELIXIR_ERL_OPTIONS=+S 8" in args
-    assert ["--cpus", "0.5"] == after_flag(args, "--cpus")
+    refute "--cpus" in args
     assert "EHOS_ROLE=mcp" in args
     assert "ehos:measure" in args
 

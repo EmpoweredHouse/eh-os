@@ -94,6 +94,9 @@ defmodule EhosWeb.LicenseLiveTest do
 
     assert has_element?(view, "#license-server-off")
     refute has_element?(view, "#register-license")
+    refute has_element?(view, "#check-license")
+    refute has_element?(view, "#register-again")
+    assert has_element?(view, "#license-advanced #license-report-extent")
     assert has_element?(view, "#license-report-none")
   end
 
@@ -117,6 +120,71 @@ defmodule EhosWeb.LicenseLiveTest do
     assert is_reference(reread)
     view |> element("#register-license") |> render_click()
     assert :sys.get_state(view.pid).socket.assigns.reread == reread
+  end
+
+  test "with a license in force, says the installation is registered and offers Register under Advanced",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+    {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
+    mock_device_authorization(1)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(view, "#license-registered", "holds a license in force")
+    refute has_element?(view, "#register-license")
+    assert has_element?(view, "#license-advanced #check-license")
+    assert has_element?(view, "#license-advanced #license-report-extent")
+    assert has_element?(view, "#enterprise-next-step", "Next step")
+
+    view |> element("#license-advanced #register-again") |> render_click()
+
+    assert has_element?(view, "#license-user-code", "KQTR-WMZB")
+  end
+
+  test "with a license in force, says the registration is done, and how Register again ended",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+    mock_device_authorization(3)
+
+    # A code that ended before the license came asks nothing more once a license is in force.
+    {:ok, _registration} = Licensing.register(admin)
+    :ok = Store.registration_changed("device-code", state: :expired)
+    {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#license-registered", "The installation holds a license in force.")
+    refute has_element?(view, "#license-registration")
+
+    {:ok, _registration} = Licensing.register(admin)
+    :ok = Store.registration_changed("device-code", state: :registered)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#license-registered", "The installation is registered.")
+    refute has_element?(view, "#license-registration")
+
+    view |> element("#register-again") |> render_click()
+    :ok = Store.registration_changed("device-code", state: :expired)
+    send(view.pid, :reread)
+
+    assert has_element?(view, "#license-registration-ended", "The code ended")
+  end
+
+  test "shows how a registration ended when a license came in while the page was open", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    mock_device_authorization(1)
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    # A license installed elsewhere, as by ehosctl, while the page still offers Register.
+    admin = Scope.for_person(c.administrator)
+    {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
+
+    view |> element("#register-license") |> render_click()
+    :ok = Store.registration_changed("device-code", state: :denied)
+    send(view.pid, :reread)
+
+    assert has_element?(view, "#license-registration-ended", "A person refused the registration")
   end
 
   test "a person who loses ehos.license.manage while a code waits leaves the page", c do
@@ -153,13 +221,18 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-state", "Community")
   end
 
-  test "turns the full report off", c do
+  test "says how much the report sends, and leaves the change to ehosctl", c do
+    admin = Scope.for_person(c.administrator)
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
 
-    view |> element("#toggle-report") |> render_click()
+    assert has_element?(view, "#license-advanced #license-report-extent", "the full report")
+    assert has_element?(view, "#license-report-change", "ehosctl license report off")
+    refute has_element?(view, "#toggle-report")
+
+    {:ok, _report} = Licensing.set_report(admin, false)
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
 
     assert has_element?(view, "#license-report-extent", "only the minimum")
-    assert has_element?(view, "#flash-info", "only the minimum")
   end
 
   # What a person reads for each refusal and each result of a call: one sentence or more, each
@@ -235,6 +308,7 @@ defmodule EhosWeb.LicenseLiveTest do
       assert has_element?(view, "#enterprise-step-decided", "by #{day(c.now + 2 * @day)}")
       refute has_element?(view, "#enterprise-form")
       assert has_element?(view, "#enterprise-open")
+      refute has_element?(view, "#enterprise-next-step")
     end
 
     test "says a field out of its bounds under the field, and sends nothing", c do
@@ -423,6 +497,7 @@ defmodule EhosWeb.LicenseLiveTest do
 
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
     assert has_element?(view, "#enterprise-next-period", "the next period")
+    refute has_element?(view, "#enterprise-next-step")
 
     view
     |> form("#enterprise-form", enterprise: %{legal_name: "Kestrow Ltd", country: "PL"})
