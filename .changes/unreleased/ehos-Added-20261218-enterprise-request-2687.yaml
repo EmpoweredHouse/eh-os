@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: 'An administrator asks for an Enterprise license on the License page or through EHOS''s API. The page and the API then show the state of the request, and the times by which EmpoweredHouse promises a decision and the license.'
-time: 2026-12-18T20:30:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2687

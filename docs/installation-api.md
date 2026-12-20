@@ -567,6 +567,10 @@ license comes in the answer to a report. An installation has one open request at
 state is `waiting` or `accepted`, the license server refuses another request, and EHOS answers
 `409`.
 
+While the installation holds an Enterprise license in force, the request asks for the next
+period. The license server refuses a request when it holds no Community license in force for the
+installation. EHOS then answers `502`, and its message says what to do.
+
 Each installation is recorded as `license.install`, allowed or refused. A refused read is recorded
 as `license.read`. A registration is recorded as `license.register`, a report now as
 `license.refresh`, a change of the report as `license.report`, and a request for Enterprise as

@@ -219,6 +219,11 @@ defmodule EhosWeb.LicenseLive do
                   with its key, so EmpoweredHouse knows which installation asks. EmpoweredHouse
                   promises a decision within 2 days.
                 </p>
+                <p :if={enterprise_held?(@reading.in_force)} id="enterprise-next-period">
+                  This installation holds an Enterprise license in force, so the request asks for
+                  the next period. EmpoweredHouse issues the new license to start when the
+                  Enterprise licenses that the installation holds end.
+                </p>
                 <.input
                   field={@enterprise_form[:legal_name]}
                   type="text"
@@ -458,6 +463,11 @@ defmodule EhosWeb.LicenseLive do
   # D-251: an installation has at most one open request.
   defp may_ask?(nil), do: true
   defp may_ask?(%{state: state}), do: state in [:licensed, :closed]
+
+  # D-251, amended on 19 December 2026: while an EE license is in force, a request asks for the
+  # next period.
+  defp enterprise_held?(%{edition: :ee}), do: true
+  defp enterprise_held?(_in_force), do: false
 
   defp sent_refused?(%{result: result}), do: result not in ["ok", "request_open"]
   defp sent_refused?(nil), do: false
@@ -784,6 +794,12 @@ defmodule EhosWeb.LicenseLive do
 
   defp call_error({:refused, "replayed_report"}),
     do: "The license server refused the report, because it received the report before."
+
+  defp call_error({:refused, "no_community_license"}),
+    do:
+      "The license server refused the request, because it holds no Community license in force " <>
+        "for this installation. To get the licenses that it holds, select Check now or run " <>
+        "ehosctl license refresh."
 
   defp call_error({:refused, code}), do: "The license server refused the call (#{code})."
 
