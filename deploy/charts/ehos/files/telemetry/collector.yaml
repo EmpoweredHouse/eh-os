@@ -92,8 +92,9 @@ receivers:
   with more than 1000 fields. A key is too long past 128 characters, or past 42 with a character
   outside ASCII (3 bytes each at most) or 32 with one outside the Basic Multilingual Plane (4
   bytes), so no key the collector keeps passes 128 bytes. A regular expression counts characters,
-  not bytes, hence the three bounds. No alternative reads past a key's 129th character, so a key
-  costs the same however long it is.
+  not bytes, hence the three bounds. The pattern stops by a key's 129th character, since `^.{129}`
+  matches every longer key and the first match ends the search, so a key costs the same however
+  long it is.
 */}}
 {{- $long := list `^.{129}` }}
 {{- range $i := until 43 }}{{ $long = append $long (printf `^.{%d}[^[:ascii:]].{%d}` $i (sub 42 $i)) }}{{ end }}
@@ -275,7 +276,7 @@ processors:
           - truncate_all(attributes, 1024, true, "[cut]")
           - set(cache["after"], Len(String(attributes)))
           - set(cache["cut"], true) where cache["after"] == nil or cache["after"] < cache["size"] or cache["after"] > 131072
-          - keep_matching_keys(attributes, "^(ehos|service|deployment|k8s)\\.") where cache["after"] == nil or cache["after"] > 131072
+          - keep_matching_keys(attributes, "^(ehos|service|deployment|k8s)\\.") where cache["after"] != nil and cache["after"] > 131072
           - set(attributes["ehos.truncated_resource"], true) where cache["cut"] == true
       # An instrumentation scope's attributes, which a workload sets as it likes: the collector's own
       # names and credentials, as on a record (#463).
@@ -290,7 +291,7 @@ processors:
           - truncate_all(attributes, 1024, true, "[cut]")
           - set(cache["after"], Len(String(attributes)))
           - set(cache["cut"], true) where cache["after"] == nil or cache["after"] < cache["size"] or cache["after"] > 65536
-          - delete_matching_keys(attributes, ".*") where cache["after"] == nil or cache["after"] > 65536
+          - delete_matching_keys(attributes, ".*") where cache["after"] != nil and cache["after"] > 65536
           - set(resource.attributes["ehos.truncated_resource"], true) where cache["cut"] == true
     # A span's events are redacted as the span is. Its links are not: OTTL has no context for them
     # (#433), and EHOS sends none of its own.

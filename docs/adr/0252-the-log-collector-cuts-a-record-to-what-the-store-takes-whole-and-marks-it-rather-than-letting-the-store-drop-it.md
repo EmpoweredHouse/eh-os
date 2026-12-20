@@ -84,8 +84,8 @@ What the collector does, in both collectors, in `deploy/charts/ehos/files/teleme
   consequences.
 - **A key is too long** past 128 characters, past 42 with a character outside ASCII (3 bytes each
   at most), or past 32 with one outside the Basic Multilingual Plane (4 bytes). So every key kept is
-  128 bytes or less. The pattern runs after the limit on fields, so it sees at most 500 keys, and
-  no alternative of it reads a key past its 129th character, so a key of 3 MB costs 0.01 seconds.
+  128 bytes or less. The pattern runs after the limit on fields, so it sees at most 500 keys, it
+  stops by a key's 129th character, where `^.{129}` matches, so a key of 3 MB costs 0.01 seconds.
 - **A record keeps at most 500 fields**; `message`, `msg`, `log.level`, `level`, `log.iostream` and
   `log.file.path` are kept first, the rest at random (`limit`).
 - **Its body is cut to 1 MiB**, and emptied when it is not text (bytes or a list over OTLP).
@@ -93,7 +93,8 @@ What the collector does, in both collectors, in `deploy/charts/ehos/files/teleme
 - **Each value is cut to 32 KiB**, ending in `[cut]`. Past 512 KiB of fields in all, measured as
   JSON once after that cut, each value is cut to 1 KiB, and past that again only the level, the
   stream and the file are kept. A record the measure fails on, for a double that is NaN or
-  infinite, is cut to 1 KiB a value and marked.
+  infinite, is cut to 1 KiB a value and marked; a resource or a scope it fails on keeps its 1 KiB
+  cut, which bounds it, and its mark.
 - **The resource keeps 64 fields and the scope 32**, each value cut to 1 KiB, and 128 KiB and
   64 KiB in all; the resource keeps the collector's own names first.
 - **A cut record carries `ehos.truncated: true`**, and a cut resource or scope

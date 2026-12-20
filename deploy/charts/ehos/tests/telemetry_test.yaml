@@ -487,8 +487,8 @@ tests:
           path: data["config.yaml"]
           pattern: "flatten\\(attributes, depth=(?:[02-9]|1[0-9])"
       # A key past 128 characters, past 42 with one outside ASCII, past 32 with one outside the
-      # Basic Multilingual Plane, before each level and after the last. No alternative reads a key
-      # past its 129th character: an open tail made a key of 3 MB cost seconds.
+      # Basic Multilingual Plane, before each level and after the last. The pattern stops by a
+      # key's 129th character, where `^.{129}` matches: an open tail made a key of 3 MB cost seconds.
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "\\.\\{[0-9]+,\\}\\$?\\|"
@@ -527,10 +527,10 @@ tests:
           pattern: "- limit\\(attributes, 64, \\[\"ehos\\.application\", \"ehos\\.environment\", \"ehos\\.image\", \"service\\.name\", \"service\\.version\", \"deployment\\.environment\\.name\", \"k8s\\.namespace\\.name\", \"k8s\\.pod\\.name\", \"k8s\\.pod\\.uid\"\\]\\)"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- keep_matching_keys\\(attributes, \"\\^\\(ehos\\|service\\|deployment\\|k8s\\)\\\\\\\\\\.\"\\) where cache\\[\"after\"\\] == nil or cache\\[\"after\"\\] > 131072\\s+- set\\(attributes\\[\"ehos\\.truncated_resource\"\\], true\\) where cache\\[\"cut\"\\] == true"
+          pattern: "- keep_matching_keys\\(attributes, \"\\^\\(ehos\\|service\\|deployment\\|k8s\\)\\\\\\\\\\.\"\\) where cache\\[\"after\"\\] != nil and cache\\[\"after\"\\] > 131072\\s+- set\\(attributes\\[\"ehos\\.truncated_resource\"\\], true\\) where cache\\[\"cut\"\\] == true"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- limit\\(attributes, 32, \\[\\]\\)[\\s\\S]*?- delete_matching_keys\\(attributes, \"\\.\\*\"\\) where cache\\[\"after\"\\] == nil or cache\\[\"after\"\\] > 65536\\s+- set\\(resource\\.attributes\\[\"ehos\\.truncated_resource\"\\], true\\) where cache\\[\"cut\"\\] == true"
+          pattern: "- limit\\(attributes, 32, \\[\\]\\)[\\s\\S]*?- delete_matching_keys\\(attributes, \"\\.\\*\"\\) where cache\\[\"after\"\\] != nil and cache\\[\"after\"\\] > 65536\\s+- set\\(resource\\.attributes\\[\"ehos\\.truncated_resource\"\\], true\\) where cache\\[\"cut\"\\] == true"
 
   - it: bounds EHOS's own records as an application's
     template: templates/telemetry-platform-collector.yaml
