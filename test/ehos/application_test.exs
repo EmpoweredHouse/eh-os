@@ -9,6 +9,7 @@ defmodule Ehos.ApplicationTest do
     do:
       Enum.map(children, fn
         {module, _} -> module
+        %{id: id} -> id
         module -> module
       end)
 
@@ -49,7 +50,12 @@ defmodule Ehos.ApplicationTest do
             Ehos.SignIn.Pruner,
             Ehos.DeploymentIdentities.Trusted,
             # D-171: the watch of the data sessions, which waiting requests share.
-            Ehos.DataAccess.Watch
+            Ehos.DataAccess.Watch,
+            # D-212, D-247: the release's keys, the licenses in memory and the calls to the
+            # license server, from the child specifications Ehos.Licensing gives.
+            Ehos.Licensing.Keys,
+            Ehos.Licensing.Node,
+            Ehos.Licensing.Caller
           ],
           do: assert(process in modules, inspect(process))
 
@@ -65,6 +71,18 @@ defmodule Ehos.ApplicationTest do
 
       assert_raise ArgumentError, fn -> Application.starts!(poller: "yes") end
       assert_raise ArgumentError, fn -> Application.starts!(scheduler: false) end
+    end
+
+    # D-212: the tests start their own licensing processes, with keys and features of their own.
+    test "the settings of the tests start the release's keys and no licensing process of the node" do
+      children =
+        modules(
+          Application.children(%{release(:governance) | starts: Application.settings().starts})
+        )
+
+      assert Ehos.Licensing.Keys in children
+      refute Ehos.Licensing.Node in children
+      refute Ehos.Licensing.Caller in children
     end
 
     # #749: a server that serves records its four eyes as it starts; a node that does not, none.

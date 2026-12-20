@@ -11,6 +11,7 @@ defmodule EhosWeb.LicenseLiveTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.ExampleFeature
   alias Ehos.Authority.RoleBinding
   alias Ehos.Licensing
   alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock, Store}
@@ -27,7 +28,7 @@ defmodule EhosWeb.LicenseLiveTest do
   setup %{conn: conn} do
     key = signing_key()
     stub(ReleaseMock, :keys, fn -> trusted([key]) end)
-    stub(ReleaseMock, :features, fn -> ["sso"] end)
+    stub(ReleaseMock, :features, fn -> [ExampleFeature.feature("sso")] end)
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
 

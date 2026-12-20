@@ -21,7 +21,7 @@ defmodule Ehos.Licensing.Node do
   require Logger
 
   alias Ehos.Clock
-  alias Ehos.Licensing.{Keys, License, Queue, Release, Store}
+  alias Ehos.Licensing.{Feature, Keys, License, Queue, Release, Store}
 
   @read_ms :timer.seconds(5)
   @check_ms :timer.hours(1)
@@ -33,7 +33,7 @@ defmodule Ehos.Licensing.Node do
   @doc """
   Starts the node's process. Options: `name:`, which names its table too, `#{inspect(__MODULE__)}`
   by default; `keys:`, the keys the release carries (`c:Ehos.Licensing.Release.keys/0`);
-  `features:`, the names the release knows (`c:Ehos.Licensing.Release.features/0`).
+  `features:`, the features the release knows (`c:Ehos.Licensing.Release.features/0`).
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -101,7 +101,8 @@ defmodule Ehos.Licensing.Node do
     table = :ets.new(name, [:named_table, :protected, read_concurrency: true])
     # The monotonic clock can start below zero, so the first read is due from now, not from 0.
     due = Clock.current().monotonic_ms()
-    true = :ets.insert(table, [{:features, MapSet.new(features)}, {:next_read_at, due}])
+    known = MapSet.new(features, &Feature.name/1)
+    true = :ets.insert(table, [{:features, known}, {:next_read_at, due}])
 
     {:ok, %{table: table, keys: keys, version: nil, timer: nil}, {:continue, :load}}
   end
