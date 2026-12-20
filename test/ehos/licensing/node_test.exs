@@ -13,8 +13,8 @@ defmodule Ehos.Licensing.NodeTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Licensing
   alias Ehos.Authority
+  alias Ehos.Licensing
   alias Ehos.Licensing.{Node, ReleaseMock, ServerMock, Store}
 
   @moduletag evidence: "D-212"
