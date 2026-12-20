@@ -45,6 +45,10 @@ defmodule Ehos.LicensingProtocolExamples do
   @requested_ee_jti "d4b8f2c6-3e1a-4c7d-b9e5-0a2f1c3d4e33"
   @legal_name "Example Company Ltd"
 
+  # D-249: the image index and the commit of release 1.0.0, which every report names.
+  @release_image "sha256:4e7a1c9d0b3f5e8a2c6d1f0b9e8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b"
+  @release_commit "9b1f3c7d2e4a6b8c0d1e2f3a4b5c6d7e8f9a0b1c"
+
   @ce_jti "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11"
   @ee_jti "b3e2a8d4-61f7-4f0a-8a8e-5c2d9e4f1b22"
 
@@ -297,7 +301,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
     example(
       "08-report-minimal",
-      "An administrator turned the report off: the call carries only the installation, the license and the version. The answer is the same as for the full report.",
+      "An administrator turned the report off: the call carries only the installation, the license, the version, and the digest and commit of the image. The answer is the same as for the full report.",
       @first_report,
       report_request(report.token),
       response(200, answer([ce.token], [], [])),
@@ -499,8 +503,9 @@ defmodule Ehos.LicensingProtocolExamples do
     )
   end
 
-  # D-212, "The report": the installation, the license in force and the version; the counts and
-  # the features in use unless an administrator turned the report off.
+  # D-212, "The report": the installation, the license in force and the version, and D-249's
+  # digest of the image index and commit of release 1.0.0; the counts and the features in use
+  # unless an administrator turned the report off.
   defp report(keys, time, jti, license, kind, opts \\ []) do
     minimum = %{
       "iss" => keys["installation"].kid,
@@ -508,7 +513,9 @@ defmodule Ehos.LicensingProtocolExamples do
       "iat" => time,
       "jti" => jti,
       "license" => license,
-      "version" => "1.0.0"
+      "version" => "1.0.0",
+      "image" => @release_image,
+      "commit" => @release_commit
     }
 
     claims =

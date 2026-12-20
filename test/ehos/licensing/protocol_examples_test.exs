@@ -11,7 +11,8 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @assertion_typ "ehos-registration+jwt"
   @page_typ "ehos-enterprise-page+jwt"
 
-  @report_minimum ~w(iss aud iat jti license version)
+  # D-249: the minimum names the build too, by its image's digest and its commit.
+  @report_minimum ~w(iss aud iat jti license version image commit)
   @report_full @report_minimum ++ ~w(applications utility_services environments features_in_use)
 
   @license_ce ~w(iss sub org edition features report jti iat nbf)
@@ -211,7 +212,9 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   end
 
   describe "the report" do
-    test "is signed by the installation's key and has exactly D-212's fields", %{files: files} do
+    test "is signed by the installation's key and has exactly D-212's and D-249's fields", %{
+      files: files
+    } do
       for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}}} <- files,
           file != "15-report-refused-signature.json" do
         {header, claims} = verified!(body, JOSE.JWK.from_map(Examples.public("installation")))
@@ -291,14 +294,22 @@ defmodule Ehos.LicensingProtocolExamplesTest do
                "invalid_signature"
     end
 
-    test "the minimal report carries only the installation, the license and the version", %{
-      files: files
-    } do
+    test "the minimal report carries only the installation, the license, the version, the image and the commit",
+         %{files: files} do
       claims =
         JOSE.JWS.peek_payload(files["08-report-minimal.json"]["request"]["body"])
         |> Jason.decode!()
 
       assert Enum.sort(Map.keys(claims)) == Enum.sort(@report_minimum)
+    end
+
+    # D-249: what the server keeps, a digest of the image index and a commit in their shapes.
+    test "names the image by its digest alone and the commit in full", %{files: files} do
+      for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}}} <- files do
+        claims = peek(body)
+        assert claims["image"] =~ ~r/\Asha256:[0-9a-f]{64}\z/, file
+        assert claims["commit"] =~ ~r/\A[0-9a-f]{40}\z/, file
+      end
     end
 
     test "a replay is the same bytes as a report the server answered", %{files: files} do

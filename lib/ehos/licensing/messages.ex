@@ -18,12 +18,15 @@ defmodule Ehos.Licensing.Messages do
   @type identity :: %{kid: String.t(), jwk: JOSE.JWK.t()}
 
   @typedoc """
-  What a report says beyond who sends it and to whom: the license in force's `jti` and EHOS's
-  version, and, in the full report only, the counts and the features in use.
+  What a report says beyond who sends it and to whom: the license in force's `jti`, EHOS's
+  version, the digest of its image and its commit (D-249), and, in the full report only, the
+  counts and the features in use.
   """
   @type report_claims :: %{
           required(:license) => String.t(),
           required(:version) => String.t(),
+          required(:image) => String.t() | nil,
+          required(:commit) => String.t() | nil,
           optional(:applications) => non_neg_integer(),
           optional(:utility_services) => non_neg_integer(),
           optional(:environments) => non_neg_integer(),

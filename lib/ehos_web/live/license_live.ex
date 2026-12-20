@@ -573,11 +573,14 @@ defmodule EhosWeb.LicenseLive do
 
   defp extent(true),
     do:
-      "EHOS sends the full report: the license, the version of EHOS, the number of " <>
-        "applications, utility services and environments, and the Enterprise features in use."
+      "EHOS sends the full report: the license, the version of EHOS, the digest and the " <>
+        "commit of the image that runs, the number of applications, utility services and " <>
+        "environments, and the Enterprise features in use."
 
   defp extent(false),
-    do: "EHOS sends only the minimum of the report: the license and the version of EHOS."
+    do:
+      "EHOS sends only the minimum of the report: the license, the version of EHOS, and the " <>
+        "digest and the commit of the image that runs."
 
   defp registration(:registered), do: "The installation is registered."
 

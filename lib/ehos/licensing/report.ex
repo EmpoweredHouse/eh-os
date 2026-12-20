@@ -12,8 +12,9 @@ defmodule Ehos.Licensing.Report do
   - An installation sends none while it holds no license, or while the license in force says
     `none`; nor while an upgrade rolls out past this release, whose newer pods report.
   - The full report says how many applications, utility services and environments there are, and
-    which of the license's features are in use. With the report off, it says only the license and
-    EHOS's version.
+    which of the license's features are in use. With the report off, it says only the license,
+    EHOS's version, and which build runs: the digest of its image and its commit (D-249), each
+    `null` when the process does not know it.
   """
 
   alias Ehos.Applications
@@ -131,8 +132,14 @@ defmodule Ehos.Licensing.Report do
     Messages.report(Store.identity(), server, now, claims(license, full))
   end
 
-  defp claims(license, false = _full),
-    do: %{license: license.jti, version: Ehos.Version.version()}
+  defp claims(license, false = _full) do
+    %{
+      license: license.jti,
+      version: Ehos.Version.version(),
+      image: Ehos.Version.image_digest(),
+      commit: Ehos.Version.commit()
+    }
+  end
 
   defp claims(license, true = _full) do
     kinds = Applications.count_by_kind()

@@ -235,6 +235,17 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-report-extent", "only the minimum")
   end
 
+  # D-249: the full report and its minimum both name the build that runs, and the page says so.
+  test "says that the report names the image that runs, full or minimal", c do
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#license-report-extent", "the digest and the commit of the image")
+
+    {:ok, _report} = Licensing.set_report(Scope.for_person(c.administrator), false)
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(view, "#license-report-extent", "the digest and the commit of the image")
+  end
+
   # What a person reads for each refusal and each result of a call: one sentence or more, each
   # ending with a full stop, and never the code alone.
   test "every refusal and every result of a call says what happened in a sentence" do
