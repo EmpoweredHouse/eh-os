@@ -127,22 +127,29 @@ license of the installation sets, 7 days by default. The report contains these i
 
 - the identifier of the installation and of its license;
 - the version of EHOS;
+- the digest of the image that runs, and the commit that the image was built from;
 - the number of applications, utility services and environments;
 - the names of the Enterprise features in use.
 
 The report contains no names of applications, no data of applications and no information about
-the people of your company. When a person registers the installation, the license server keeps the email address of
-that person and the name of their company. The license server links each report to that person and
-that company. Of the reports, it keeps the latest
-list of Enterprise features in use and a SHA-256 hash of the last report. It keeps the identifier
-of each report for 5 minutes, to refuse a copy of the report. It also sees the IP address that
-the report comes from.
+the people of your company. When a person registers the installation, the license server keeps
+the email address of that person and the name of their company. The license server links each
+report to that person and that company. Of the reports, it keeps the latest list of Enterprise
+features in use, the latest digest and commit, and a SHA-256 hash of the last report. It keeps the
+identifier of each report for 5 minutes, to refuse a copy of the report. It also sees the IP
+address that the report comes from.
+
+The license server compares the digest and the commit with the release of the version that the
+report names. If they do not agree, the staff of EmpoweredHouse see a flag. Examples are a
+changed copy of EHOS or a rebuilt image. The flag does not change the licenses that the
+installation gets, and the installation does not see it. EmpoweredHouse answers a flag with a
+conversation.
 
 An administrator can reduce the report to its minimum with `ehosctl license report off`. The
-minimum report contains only the identifier of the installation, the identifier of its license and
-the version of EHOS. It also carries the time when the installation sent it. The administrator can see the last
-report exactly as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to
-work.
+minimum report contains only the identifier of the installation, the identifier of its license,
+the version of EHOS, and the digest and the commit of the image that runs. It also carries the
+time when the installation sent it. The administrator can see the last report exactly as EHOS
+sent it. If the installation cannot reach EmpoweredHouse, it continues to work.
 
 When an administrator asks for an Enterprise license, the installation sends the legal name of the
 company and its country. It also sends the email of a contact, if the administrator gives one.

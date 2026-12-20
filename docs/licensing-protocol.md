@@ -201,12 +201,24 @@ these bytes, and the license server keeps their SHA-256.
 | `jti` | minimal and full | A new unique value for each report |
 | `license` | minimal and full | The `jti` of the license in force |
 | `version` | minimal and full | The version of EHOS, such as `1.0.0` |
+| `image` | minimal and full | The digest of the image that the governance plane runs, such as `sha256:4e7a…`, or `null` |
+| `commit` | minimal and full | The commit that the image was built from, or `null` |
 | `applications` | full | The number of applications |
 | `utility_services` | full | The number of utility services |
 | `environments` | full | The number of environments |
 | `features_in_use` | full | The features in use that the license in force names, as names from the list of the release |
 
 A report has no other claims.
+
+The `image` claim has `sha256:` and 64 lowercase hex digits, and names no registry. The chart
+gives the governance plane this digest. The `commit` claim has 40 or 64 lowercase hex digits. A
+process that does not know a value sends `null`, such as a process that runs without the chart.
+The license server reads a value with another form as `null`, and does not refuse the report for
+it.
+
+The license server compares `image` and `commit` with the release of `version`, after it answers.
+If they do not agree, it shows a flag to the staff of EmpoweredHouse. The flag does not change
+the answer, and the installation does not see it.
 
 The license server refuses the report unless each of these is true:
 
