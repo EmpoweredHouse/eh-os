@@ -165,7 +165,7 @@ An administrator uses the console or `ehosctl`:
 | Task | Command |
 | --- | --- |
 | Register the installation and get a Community license | `ehosctl license register` |
-| Ask EmpoweredHouse for an Enterprise license | **Ask for Enterprise** on the License page, `ehosctl license request-enterprise` from `ehosctl` 0.74.0 on, or `POST /api/v1/license/enterprise-request` of EHOS's API |
+| Ask EmpoweredHouse for an Enterprise license | **Ask for Enterprise** on the License page, which opens a page of the license server, or `POST /api/v1/license/enterprise-page` of EHOS's API, which gives its address |
 | Ask EmpoweredHouse for new licenses now, for example after your company bought Enterprise | `ehosctl license refresh` |
 | Install a license from a file | `ehosctl license install <file>` |
 | Show the license in force and the last report | `ehosctl license show` |
@@ -176,8 +176,14 @@ If the chart sets the address of the license server and no license is in force, 
 "No license is in force" for each person who opens the console. An administrator also gets a
 button that opens the License page, where the administrator registers the installation.
 
-After an administrator asks for Enterprise, the License page and `GET /api/v1/license` show the
-state of the request. EmpoweredHouse promises a decision within 2 days. After the company and
+**Ask for Enterprise** opens a page of the license server in a new tab. The page shows the
+company name of the registration. Check the legal name, and type the country, the address and
+the tax number for the invoice. The address of the page works once, within 10 minutes. If it has
+ended, select **Ask for Enterprise** again.
+
+After the administrator sends the request on that page, the next report brings its state. To see
+it at once, select **Check now** under **Advanced**. The License page and `GET /api/v1/license`
+then show the state of the request. EmpoweredHouse promises a decision within 2 days. After the company and
 EmpoweredHouse agree the terms, EmpoweredHouse promises the Enterprise license within 1 day. The
 license comes in the answer to a report.
 

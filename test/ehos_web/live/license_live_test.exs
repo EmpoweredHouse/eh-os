@@ -251,23 +251,20 @@ defmodule EhosWeb.LicenseLiveTest do
     refusals =
       ~w(forbidden malformed typ alg key_in_header claims kid_unknown superseded kid_edition
          kid_revoked signature iss sub edition features report exp iat expired jti_revoked off
-         unregistered no_report upgrade invalid_report invalid_legal_name invalid_country
-         invalid_contact request_open)a ++
+         unregistered no_report upgrade invalid_report)a ++
         for error <-
               [:timeout, :too_large, :unreachable, :malformed, {:status, 500}] ++
                 for(
                   code <-
                     ~w(invalid_audience stale_report invalid_signature unknown_installation
-                       replayed_report stale_request replayed_request invalid_request
-                       no_community_license other_code),
+                       replayed_report other_code),
                   do: {:refused, code}
                 ),
             do: {:license_server, error}
 
     results =
       ~w(ok timeout too_large unreachable malformed status_500 invalid_audience stale_report
-         invalid_signature unknown_installation replayed_report stale_request replayed_request
-         invalid_request no_community_license other_code)
+         invalid_signature unknown_installation replayed_report other_code)
 
     sentences =
       Enum.map(refusals, &LicenseLive.refusal/1) ++ Enum.map(results, &LicenseLive.result/1)
@@ -290,115 +287,62 @@ defmodule EhosWeb.LicenseLiveTest do
       :ok
     end
 
-    test "asks for Enterprise, then shows the request waiting for a decision, and no form", c do
-      expect(ClientMock, :enterprise_request, fn _server, request, _opts ->
-        claims = request |> JOSE.JWS.peek_payload() |> Jason.decode!()
-
-        assert Map.take(claims, ~w(legal_name country contact)) == %{
-                 "legal_name" => "Kestrow Ltd",
-                 "country" => "PL"
-               }
-
-        {:ok, request_state(c.now, :waiting)}
-      end)
-
+    test "the button opens the license server's page with a token, and says what to do next",
+         c do
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       refute has_element?(view, "#enterprise-timeline")
+      assert has_element?(view, "#request-enterprise[phx-hook]", "Ask for Enterprise")
 
-      view
-      |> form("#enterprise-form",
-        enterprise: %{legal_name: "Kestrow Ltd", country: "pl", contact: ""}
-      )
-      |> render_submit()
+      render_hook(view, "open_enterprise_page", %{})
 
-      assert has_element?(view, "#flash-info", "EmpoweredHouse promises a decision by")
-      assert has_element?(view, "#enterprise-state", "Waiting for a decision")
-      assert has_element?(view, "#enterprise-step-asked", "Kestrow Ltd, PL")
-      assert has_element?(view, "#enterprise-step-asked", "the email of the registration")
-      assert has_element?(view, "#enterprise-step-decided", "by #{day(c.now + 2 * @day)}")
-      refute has_element?(view, "#enterprise-form")
-      assert has_element?(view, "#enterprise-open")
-      refute has_element?(view, "#enterprise-next-step")
+      assert_reply(view, %{url: "https://get-license.empowered.house/enterprise#" <> token})
+
+      assert %{"typ" => "ehos-enterprise-page+jwt"} =
+               token |> JOSE.JWS.peek_protected() |> Jason.decode!()
+
+      assert has_element?(view, "#flash-info", "select Check now")
+      # The request is the page's: its state comes with a report, not from the button.
+      refute has_element?(view, "#enterprise-timeline")
     end
 
-    test "says a field out of its bounds under the field, and sends nothing", c do
+    test "a refusal answers no address, so the tab closes, and says why", c do
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      stub(ServerMock, :address, fn -> nil end)
 
-      view
-      |> form("#enterprise-form",
-        enterprise: %{legal_name: "Kestrow Ltd", country: "PL", contact: "not an address"}
-      )
-      |> render_submit()
+      render_hook(view, "open_enterprise_page", %{})
 
-      assert has_element?(view, "#enterprise-form", LicenseLive.refusal(:invalid_contact))
-      assert has_element?(view, "#enterprise-form input[value='Kestrow Ltd']")
+      assert_reply(view, reply)
+      assert reply == %{}
+      assert has_element?(view, "#flash-error", "no address of the license server")
     end
 
-    test "an event with no form's fields is refused under the legal name", c do
+    test "a blocked tab signs nothing, records nothing, and says what to do", c do
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      recorded = Repo.aggregate(Ehos.Audit.Event, :count)
 
-      render_hook(view, "enterprise_change", %{})
-      render_hook(view, "request_enterprise", %{})
+      render_hook(view, "enterprise_tab_blocked", %{})
 
-      assert has_element?(view, "#enterprise-form", LicenseLive.refusal(:invalid_legal_name))
+      assert has_element?(view, "#flash-error", "Allow pop-ups for this console")
+      assert Repo.aggregate(Ehos.Audit.Event, :count) == recorded
     end
 
-    test "says the open request when the license server refuses another", c do
-      expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
-        {:error, {:request_open, request_state(c.now, :accepted)}}
-      end)
-
-      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
-
-      view
-      |> form("#enterprise-form", enterprise: %{legal_name: "Kestrow Ltd", country: "PL"})
-      |> render_submit()
-
-      assert has_element?(view, "#flash-error", "has an open Enterprise request")
-      assert has_element?(view, "#enterprise-state", "Accepted")
-      assert has_element?(view, "#enterprise-open")
-      # The open request is another ask's: the one refused does not name it.
-      assert has_element?(
-               view,
-               "#enterprise-step-asked",
-               "This installation asked for Enterprise."
-             )
-
-      refute has_element?(view, "#enterprise-step-asked", "Kestrow Ltd")
-    end
-
-    test "names the company only for the request its ask made", c do
-      ask = %{legal_name: "Kestrow Ltd", country: "PL", contact: nil}
-      :ok = Store.enterprise_request_sent(ask, nil, c.now, "ok", "request-0")
-
-      # A report brings another request, whose ask EHOS never recorded.
+    test "shows the request waiting for a decision, and no button while it is open", c do
       :ok = Store.enterprise_state_changed(request_state(c.now, :waiting), c.now)
 
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
 
+      assert has_element?(view, "#enterprise-state", "Waiting for a decision")
+
       assert has_element?(
                view,
                "#enterprise-step-asked",
                "This installation asked for Enterprise."
              )
 
-      refute has_element?(view, "#enterprise-step-asked", "Kestrow Ltd")
-    end
-
-    test "says a failed call under the timeline, and keeps the form", c do
-      expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
-        {:error, {:refused, "invalid_request"}}
-      end)
-
-      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
-
-      view
-      |> form("#enterprise-form", enterprise: %{legal_name: "Kestrow Ltd", country: "PL"})
-      |> render_submit()
-
-      assert has_element?(view, "#flash-error", "a field is not in its bounds")
-      assert has_element?(view, "#enterprise-sent-result", "a field is not in its bounds")
-      assert has_element?(view, "#enterprise-form")
+      assert has_element?(view, "#enterprise-step-decided", "by #{day(c.now + 2 * @day)}")
+      refute has_element?(view, "#enterprise-ask")
+      assert has_element?(view, "#enterprise-open")
+      refute has_element?(view, "#enterprise-next-step")
     end
 
     test "shows each state of the request with its promises", c do
@@ -431,7 +375,7 @@ defmodule EhosWeb.LicenseLiveTest do
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       assert has_element?(view, "#enterprise-state", "Licensed")
       assert has_element?(view, "#enterprise-step-licensed", "ee-license-1")
-      assert has_element?(view, "#enterprise-form")
+      assert has_element?(view, "#enterprise-ask")
     end
 
     test "shows a closed request's reason with its control characters as codes, and the form",
@@ -455,7 +399,7 @@ defmodule EhosWeb.LicenseLiveTest do
              )
 
       refute has_element?(view, "#enterprise-step-decided")
-      assert has_element?(view, "#enterprise-form")
+      assert has_element?(view, "#enterprise-ask")
     end
   end
 
@@ -465,7 +409,7 @@ defmodule EhosWeb.LicenseLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
 
     assert has_element?(view, "#enterprise-unregistered")
-    refute has_element?(view, "#enterprise-form")
+    refute has_element?(view, "#enterprise-ask")
   end
 
   @tag evidence: "D-251"
@@ -481,18 +425,17 @@ defmodule EhosWeb.LicenseLiveTest do
 
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
     assert has_element?(view, "#enterprise-no-report")
-    refute has_element?(view, "#enterprise-form")
+    refute has_element?(view, "#enterprise-ask")
     refute has_element?(view, "#enterprise-open")
 
     # The answer could never come: the decision and the license arrive with a report.
-    ask = %{"legal_name" => "Kestrow Ltd", "country" => "PL"}
-    assert Licensing.request_enterprise(admin, ask) == {:error, :no_report}
+    assert Licensing.enterprise_page(admin) == {:error, :no_report}
   end
 
   # D-251, amended on 19 December 2026: while an EE license is in force, a request asks for the
   # next period.
   @tag evidence: "D-251"
-  test "an Enterprise license in force offers a request for the next period, and sends it", c do
+  test "an Enterprise license in force offers a request for the next period", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     admin = Scope.for_person(c.administrator)
 
@@ -501,20 +444,10 @@ defmodule EhosWeb.LicenseLiveTest do
     :ok =
       Store.enterprise_state_changed(%{request_state(c.now, :licensed) | license: "ee-1"}, c.now)
 
-    expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
-      {:ok, %{request_state(c.now, :waiting) | id: "request-2"}}
-    end)
-
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
     assert has_element?(view, "#enterprise-next-period", "the next period")
+    assert has_element?(view, "#enterprise-ask")
     refute has_element?(view, "#enterprise-next-step")
-
-    view
-    |> form("#enterprise-form", enterprise: %{legal_name: "Kestrow Ltd", country: "PL"})
-    |> render_submit()
-
-    assert has_element?(view, "#enterprise-state", "Waiting for a decision")
-    assert has_element?(view, "#enterprise-open")
   end
 
   @tag evidence: "D-251"
@@ -527,11 +460,9 @@ defmodule EhosWeb.LicenseLiveTest do
 
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
     assert has_element?(view, "#enterprise-no-report")
-    refute has_element?(view, "#enterprise-form")
+    refute has_element?(view, "#enterprise-ask")
 
-    # Refused before any call: no ClientMock expectation.
-    ask = %{"legal_name" => "Kestrow Ltd", "country" => "PL"}
-    assert Licensing.request_enterprise(admin, ask) == {:error, :no_report}
+    assert Licensing.enterprise_page(admin) == {:error, :no_report}
   end
 
   test "a Community license in force asks for Enterprise, not for a next period", c do
@@ -541,29 +472,8 @@ defmodule EhosWeb.LicenseLiveTest do
       Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims(c.sub, c.now)))
 
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
-    assert has_element?(view, "#enterprise-form")
+    assert has_element?(view, "#enterprise-ask")
     refute has_element?(view, "#enterprise-next-period")
-  end
-
-  @tag evidence: "D-251"
-  test "says what to do when the license server holds no Community license for the installation",
-       c do
-    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
-    admin = Scope.for_person(c.administrator)
-    {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
-
-    expect(ClientMock, :enterprise_request, fn _server, _request, _opts ->
-      {:error, {:refused, "no_community_license"}}
-    end)
-
-    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
-
-    view
-    |> form("#enterprise-form", enterprise: %{legal_name: "Kestrow Ltd", country: "PL"})
-    |> render_submit()
-
-    assert has_element?(view, "#enterprise-sent-result", "select Check now")
-    refute has_element?(view, "#enterprise-sent-result", "no_community_license")
   end
 
   defp request_state(now, state) do

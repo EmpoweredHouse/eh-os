@@ -154,22 +154,6 @@ defmodule Ehos.Licensing.ReportTest do
     assert %{request_id: nil, state: nil, reason: nil} = Store.enterprise_request()
   end
 
-  test "an answer to a report sent before the last Enterprise request's call ended leaves its state" do
-    _now = report("20-report-enterprise-waiting")
-    sent = FakeServer.example("07-report-nothing-new")["time"]
-
-    # The request went before the report, and its answer came after: the server may have read the
-    # report first.
-    :ok = Store.enterprise_state_known(sent + 3)
-    _now = report("07-report-nothing-new")
-    assert %{state: :waiting} = Store.enterprise_request()
-
-    # A report sent after the request's call ended says what the server holds.
-    :ok = Store.enterprise_state_known(sent - 1)
-    _now = report("07-report-nothing-new")
-    assert %{state: nil} = Store.enterprise_request()
-  end
-
   test "an answer to a report sent before the one that set the Enterprise state leaves it" do
     sent = report("20-report-enterprise-waiting")
     nothing = %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}
@@ -295,10 +279,10 @@ defmodule Ehos.Licensing.ReportTest do
 
     mock_report(fn _server, _body, _opts -> {:error, {:refused, "replayed_report"}} end)
 
-    # While the second report is in flight, an Enterprise request's call ends: the server may have
-    # read the report before the request, so its answer leaves the request's state.
+    # While the second report is in flight, the answer to a report sent later sets the request's
+    # state as known from then, so the answer to the one sent first leaves it.
     mock_report(fn _server, _body, _opts ->
-      :ok = Store.enterprise_state_known(now)
+      :ok = Store.enterprise_state_changed(stored_state(), now)
       Process.sleep(1_100)
       {:ok, nothing}
     end)
@@ -401,5 +385,19 @@ defmodule Ehos.Licensing.ReportTest do
   defp hold_open(socket) do
     {:ok, _connection} = :gen_tcp.accept(socket)
     Process.sleep(:infinity)
+  end
+
+  defp stored_state do
+    stored = Store.enterprise_request()
+
+    %{
+      id: stored.request_id,
+      state: stored.state,
+      asked_at: stored.asked_at,
+      decide_by: stored.decide_by,
+      license_by: stored.license_by,
+      license: stored.license,
+      reason: stored.reason
+    }
   end
 end
