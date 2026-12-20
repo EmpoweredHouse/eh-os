@@ -146,8 +146,11 @@ application, without anything in EHOS saying so
    installation. While the chart names the license server, it also reaches it through its proxy,
    so it can register and report as the installation
    ([#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607)), with any digest and commit of
-   the image it runs, which the license server only flags
-   ([D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md)).
+   the image it runs. The license server only flags a build that no release has, and never refuses
+   the report
+   ([D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md));
+   it does not yet read or compare them, so it flags nothing today
+   ([ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55)).
 3. **Every log, and the oldest pushed out.** It reads every application's logs. It cannot write to
    the log stores with its credential ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)), but what it writes to
    its own output can push the oldest days of EHOS's own store out, OpenBao's audit among them. A
