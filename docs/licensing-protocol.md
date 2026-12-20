@@ -340,7 +340,7 @@ the installation.
 | `token` | The token from the fragment of the address |
 
 The form also carries the CSRF token of the session of the page. The license server opens the
-page unless each of these is true, and then it answers `403` and shows no installation:
+page only if each of these is true. If one is false, it answers `403` and shows no installation:
 
 - The header has `typ` `ehos-enterprise-page+jwt` and `alg` `Ed25519`, and carries no key.
 - `iss` is an installation that registered, and the `kid` of the header is `iss`.

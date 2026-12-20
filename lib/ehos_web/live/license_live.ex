@@ -253,19 +253,22 @@ defmodule EhosWeb.LicenseLive do
                   // once, while the browser still counts it as the person's own act, so no
                   // pop-up blocker stops it. EHOS then signs the page's address, and the tab goes
                   // there with no way back to the console. If EHOS refuses, the tab closes and the
-                  // console says why. A form cannot do it: the console's `form-action 'self'`
-                  // refuses a redirect to the license server.
+                  // console says why. If the browser blocks the tab, EHOS signs nothing and the
+                  // console says what to do; the console itself stays. A form cannot do it: the
+                  // console's `form-action 'self'` refuses a redirect to the license server.
                   export default {
                     mounted() {
                       this.el.addEventListener("click", () => {
                         const tab = window.open("", "_blank")
+                        if (!tab) {
+                          this.pushEvent("enterprise_tab_blocked", {})
+                          return
+                        }
                         this.pushEvent("open_enterprise_page", {}, (reply) => {
-                          if (reply.url && tab) {
+                          if (reply.url) {
                             tab.opener = null
                             tab.location.replace(reply.url)
-                          } else if (reply.url) {
-                            window.location.assign(reply.url)
-                          } else if (tab) {
+                          } else {
                             tab.close()
                           }
                         })
@@ -394,6 +397,17 @@ defmodule EhosWeb.LicenseLive do
       {:error, reason} ->
         {:reply, %{}, socket |> reread() |> put_flash(:error, refusal(reason))}
     end
+  end
+
+  # The browser blocked the tab the button opens, so EHOS signed nothing.
+  def handle_event("enterprise_tab_blocked", _params, socket) do
+    {:noreply,
+     put_flash(
+       socket,
+       :error,
+       "Your browser blocked the new tab, so EHOS did not open the page of the license server. " <>
+         "Allow pop-ups for this console, then select Ask for Enterprise again."
+     )}
   end
 
   # `path` is the temporary file LiveView wrote the upload to, never a path from the client.

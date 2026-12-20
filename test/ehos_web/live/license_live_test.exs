@@ -305,6 +305,16 @@ defmodule EhosWeb.LicenseLiveTest do
       assert has_element?(view, "#flash-error", "no address of the license server")
     end
 
+    test "a blocked tab signs nothing, records nothing, and says what to do", c do
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      recorded = Repo.aggregate(Ehos.Audit.Event, :count)
+
+      render_hook(view, "enterprise_tab_blocked", %{})
+
+      assert has_element?(view, "#flash-error", "Allow pop-ups for this console")
+      assert Repo.aggregate(Ehos.Audit.Event, :count) == recorded
+    end
+
     test "shows the request waiting for a decision, and no button while it is open", c do
       :ok = Store.enterprise_state_changed(request_state(c.now, :waiting), c.now)
 

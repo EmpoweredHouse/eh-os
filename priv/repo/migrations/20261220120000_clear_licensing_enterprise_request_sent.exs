@@ -5,7 +5,10 @@ defmodule Ehos.Repo.Migrations.ClearLicensingEnterpriseRequestSent do
   # person sends it on the license server's page, so EHOS keeps only the state the answer to a
   # report gives. What the last request sent asked with is cleared, its contact, a person's
   # address, included. The columns stay for one release: a pod of the release before still reads
-  # them while an upgrade rolls out. A later release drops them.
+  # them while an upgrade rolls out. Such a pod can still write a request it began before this
+  # migration ran (`Ehos.Licensing.Store.enterprise_request_sent/5` of that release), so the
+  # later release that drops the columns (#2712) removes whatever is in them then, once no pod
+  # of the release before runs.
   def up do
     execute """
     UPDATE licensing_enterprise_request
