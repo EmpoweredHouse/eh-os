@@ -162,12 +162,15 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
 
       def updated, do: %{Features.sso() | name: "other"}
       def put, do: Map.put(Features.sso(), :name, "other")
+      def piped, do: Features.sso() |> Map.replace(:name, "other")
+      def struct, do: struct(Features.sso(), name: "other")
+      def read, do: Map.get(Features.sso(), :label)
     end
     """
     |> to_source_file()
     |> run_check(LicensedFeature)
     |> assert_issues(fn issues ->
-      assert issues |> Enum.map(& &1.line_no) |> Enum.sort() == [4, 5]
+      assert issues |> Enum.map(& &1.line_no) |> Enum.sort() == [4, 5, 6, 7]
     end)
   end
 

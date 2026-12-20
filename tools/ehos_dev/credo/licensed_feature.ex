@@ -13,7 +13,7 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   `struct!/2`, a map's `__struct__`, or an update of a feature: this check refuses those too.
 
   The check follows each module's `alias` lines to read a name, and reads `<.enterprise_off>`
-  inside `~H` (`Ehos.Dev.EnterpriseOff`); `mix ehos.gen.licensing_places --check` reads the
+  inside `~H` (`Ehos.Dev.EnterpriseOff`); `mix ehos.gen.licensing_places` reads the
   `.heex` files, which Credo does not. A call on a module held in a variable is not read: review
   sees it. `.credo.exs` leaves the tests out: their example feature is not a function of
   `Ehos.Licensing.Features`.
@@ -40,6 +40,8 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   @features [:Ehos, :Licensing, :Features]
   @feature [:Ehos, :Licensing, :Feature]
   @checks [:require, :enabled?]
+  # The functions of Map that answer a map made from the one they are given.
+  @map_writes [:put, :put_new, :replace, :replace!, :merge, :update, :update!, :delete, :drop]
   @by_name "call Licensing.require/1 or Licensing.enabled?/1 by name."
   @name_one "call the function of the feature itself, as Features.idp_sign_in()."
 
@@ -107,8 +109,17 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   defp enter({:%{}, meta, [{:|, _, [base, _fields]}]} = ast, acc),
     do: {ast, updated(acc, meta, base)}
 
-  defp enter({{:., _, [{:__aliases__, _, [:Map]}, _fun]}, meta, [base | _]} = ast, acc),
-    do: {ast, updated(acc, meta, base)}
+  defp enter({{:., _, [{:__aliases__, _, [:Map]}, fun]}, meta, [base | _]} = ast, acc)
+       when fun in @map_writes,
+       do: {ast, updated(acc, meta, base)}
+
+  defp enter({:|>, meta, [base, {{:., _, [{:__aliases__, _, [:Map]}, fun]}, _, _}]} = ast, acc)
+       when fun in @map_writes,
+       do: {ast, updated(acc, meta, base)}
+
+  defp enter({fun, meta, [{{:., _, _}, _, []} = base | _]} = ast, acc)
+       when fun in [:struct, :struct!],
+       do: {ast, updated(acc, meta, base)}
 
   defp enter({:%, meta, [{:__aliases__, _, names}, _fields]} = ast, acc),
     do: {ast, built(acc, meta, names)}
