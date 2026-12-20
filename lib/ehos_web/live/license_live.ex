@@ -579,8 +579,9 @@ defmodule EhosWeb.LicenseLive do
 
   defp extent(true),
     do:
-      "EHOS sends the full report: the license, the version of EHOS, the number of " <>
-        "applications, utility services and environments, and the Enterprise features in use."
+      "EHOS sends the full report: the license, the version of EHOS, the digest and the " <>
+        "commit of the image that runs, the number of applications, utility services and " <>
+        "environments, and the Enterprise features in use."
 
   defp extent(false),
     do:
