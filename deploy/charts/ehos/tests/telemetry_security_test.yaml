@@ -83,6 +83,14 @@ tests:
           path: data["config.yaml"]
           pattern: "file_log/security:\\s+include:\\s+- /var/log/pods/kube-system_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/ehos-ingress_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/traefik-old_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/cnpg_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/certificates_[^\\n]+\\s+- [^\\n]+\\s+exclude:"
 
+  - it: refuses a namespace name that would match other pods' files
+    template: templates/telemetry-platform-collector.yaml
+    set:
+      environments.ingressController.namespace: "*"
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not a namespace's name"
+
   - it: sends the security tenant to a destination too
     template: templates/telemetry-platform-collector.yaml
     documentSelector:

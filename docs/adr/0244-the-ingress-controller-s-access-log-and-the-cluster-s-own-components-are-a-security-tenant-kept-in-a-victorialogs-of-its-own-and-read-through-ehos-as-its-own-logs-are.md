@@ -78,8 +78,9 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   controller's namespace, should a later Traefik keep it. Traefik's own lines are JSON too.
 - **The security tenant** holds the lines of the pods in `kube-system`, `ehos-ingress` (and the
   namespace `environments.ingressController` names, on a server switched from k3s's Traefik later),
-  `cloudnativepgOperator.namespace` and cert-manager's namespace. The collector routes them, after
-  its redaction, to tenant `3` with the stream fields `k8s.namespace.name` and `k8s.pod.name`; they
+  `cloudnativepgOperator.namespace` and cert-manager's namespace. Since [D-246](0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md), EHOS's own
+  collector reads their files with a receiver of its own, into a pipeline of its own with no filter
+  of EHOS's pods, and sends them, after its redaction, to tenant `3` with the stream fields `k8s.namespace.name` and `k8s.pod.name`; they
   are not EHOS's application, so they carry no `ehos.application`.
 - **The security store** is a third VictoriaLogs, `telemetry-security-store`, made by the template
   of the other two: its own volume (3Gi), its own limit in bytes (`telemetry.store.security.maxSize`,
@@ -90,8 +91,9 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   forwards, as D-233's do.
 - **The collector's queues on the node's disk** count a third: the security tenant's exporter has
   its own queue, so a full queue of the applications' tenant drops none of its lines (D-238). The
-  queues share the same bound, so each is a quarter smaller than with two, and EHOS's own lines
-  ride out a shorter outage of their store.
+  queues share the same bound: with D-246's two collectors, each is a fifth smaller than without
+  the security queue, an eighth with a destination, and EHOS's own lines ride out a shorter outage
+  of their store.
 - **The security store stops before the disk is full.** VictoriaLogs keeps its last two days
   whatever its limit, so within them a flood is bounded by nothing but the disk. The store takes
   no new line while the node's disk has less free than `telemetry.store.security.minFreeDiskSpace`,
@@ -155,12 +157,13 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
 
 ### Confirmation
 
-- The chart's tests (`deploy/charts/ehos/tests/telemetry_test.yaml`): the security store's
+- The chart's tests (`deploy/charts/ehos/tests/telemetry_test.yaml` and
+  `telemetry_security_test.yaml`): the security store's
   Deployment, volume, kept claim, retention, byte limit, keys and network rule; vmauth's routes for
-  tenant `3` for each user and its network rule; the collector's filter and route for the four
-  namespaces, the query string deleted from an access line, and a third queue.
+  tenant `3` for each user and its network rule; EHOS's collector's receiver and pipeline for the
+  four namespaces, none of it in the applications' collector, the query string deleted from an access line, and a third queue.
 - `test/ehos/telemetry_test.exs` and the API's and console's tests: the security target reads
-  tenant `3` with the platform right, is refused without it, and is recorded.
+  tenant `3` with `ehos.security_telemetry.read`, is refused without it and to the platform operator, and is recorded.
 - `test/cluster/telemetry_test.exs`: a request to an application is found in the security tenant,
   with the address that sent it, and without its query string; the governance plane's credential
   reads tenant `3` and the collector's only writes it.

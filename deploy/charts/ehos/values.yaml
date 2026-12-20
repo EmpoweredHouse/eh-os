@@ -903,10 +903,9 @@ telemetry:
       # `exporter_otlp_http_security*` for the store, `exporter_otlp_http_destination*` for the
       # destination. Each collector has its own directory there, named as its DaemonSet, whose
       # `queue` directory holds the queues (D-246). An upgrade from a release with one collector
-      # leaves `exporter_otlp_http_platform*` and `exporter_otlp_http_security*` in
-      # `<release>-telemetry-collector/queue`, which no collector sends any more: upgrade while the
-      # store is up, so that it holds only the last minutes' lines, which the new collector reads
-      # again from the files, and remove them. Where the stores' volumes
+      # leaves `exporter_otlp_http_platform*` in `<release>-telemetry-collector/queue`, which no
+      # collector sends any more: upgrade while the store is up, so that it holds only the last
+      # minutes' lines, which the new collector reads again from the files, and remove it. Where the stores' volumes
       # are on the same disk, as on k3s, leave room there for the three stores' `maxSize` and this: a
       # disk the queues fill turns a store read-only.
       diskSize: 2Gi

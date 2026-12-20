@@ -1478,14 +1478,19 @@ ehos.empowered.house/log-collector: "true"
 D-244: the namespaces whose pods' lines are the security tenant's, as a JSON list: k3s's own
 (`kube-system`), the ingress controller's, EHOS's in `ehos-ingress` and the one
 `environments.ingressController` names where it differs, CloudNativePG's operator's and
-cert-manager's. EHOS's own namespace is never one of them, nor an environment's.
+cert-manager's. EHOS's own namespace is never one of them, nor the applications' databases', nor
+an environment's. Each name goes into a path the collector reads, so a name that is not a
+namespace's is refused rather than let match every pod.
 */}}
 {{- define "ehos.telemetrySecurityNamespaces" -}}
 {{- $ingressController := (include "ehos.environmentSettings" . | fromJson).ingressController -}}
 {{- $names := list "kube-system" (include "ehos.ingressNamespace" .) $ingressController.namespace .Values.cloudnativepgOperator.namespace (include "ehos.dataCa" . | fromJson).namespace -}}
 {{- $kept := list -}}
 {{- range ($names | uniq) -}}
-{{- if and . (ne . (include "ehos.namespace" $)) (not (hasPrefix "ehos-env-" .)) -}}
+{{- if and . (not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" .)) -}}
+{{- fail (printf "the namespace %q, whose pods' lines are the security logs, is not a namespace's name" .) -}}
+{{- end -}}
+{{- if and . (ne . (include "ehos.namespace" $)) (ne . (include "ehos.dataNamespace" $)) (not (hasPrefix "ehos-env-" .)) -}}
 {{- $kept = append $kept . -}}
 {{- end -}}
 {{- end -}}

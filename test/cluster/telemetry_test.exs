@@ -182,7 +182,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     assert [_line] = await_lines(@platform, kept)
 
-    for tenant <- [@applications, @platform, @default],
+    for tenant <- [@applications, @platform, @security, @default],
         do: assert(lines(tenant, dropped) == [])
   end
 
@@ -198,7 +198,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     assert [_line] = await_lines(@platform, kept)
 
-    for tenant <- [@applications, @platform, @default],
+    for tenant <- [@applications, @platform, @security, @default],
         do: assert(lines(tenant, dropped) == [])
   end
 
@@ -1103,7 +1103,8 @@ defmodule Ehos.Cluster.TelemetryTest do
   end
 
   # A failure says which part dropped the access line: the ingress controller's own lines, the
-  # collector's, and the security store's pods, each a bounded tail with no credential in it.
+  # stores' and both collectors' state, and the security store's own log, each a bounded tail with
+  # no credential in it.
   defp await_security_line(marker) do
     await_lines(@security, marker)
   rescue
@@ -1111,17 +1112,6 @@ defmodule Ehos.Cluster.TelemetryTest do
       seen =
         for args <- [
               ["-n", "ehos-ingress", "logs", "-l", "app.kubernetes.io/name=traefik", "--tail=20"],
-              ["-n", namespace(), "logs", "daemonset/ehos-telemetry-collector", "--tail=40"],
-              [
-                "-n",
-                namespace(),
-                "get",
-                "pods",
-                "-l",
-                "app.kubernetes.io/component=telemetry-security-store",
-                "-o",
-                "wide"
-              ],
               # A store whose node has less than minFreeDiskSpace free takes no line, and says so here.
               [
                 "-n",
@@ -1136,7 +1126,12 @@ defmodule Ehos.Cluster.TelemetryTest do
           "$ kubectl #{Enum.join(args, " ")}\n#{output}"
         end
 
-      reraise %{error | message: Enum.join([error.message | seen], "\n")}, __STACKTRACE__
+      reraise %{
+                error
+                | message:
+                    Enum.join([error.message, Ehos.ClusterTelemetryStores.state() | seen], "\n")
+              },
+              __STACKTRACE__
   end
 
   defp await_lines(tenant, marker) do

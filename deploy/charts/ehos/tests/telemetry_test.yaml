@@ -1267,7 +1267,7 @@ tests:
 
   # D-232: the collector and the governance plane's server reach the proxy's port and not its
   # own paths; the proxy reaches DNS and the store, nothing else.
-  - it: admits only the collectors and the governance plane to the proxy, and lets it reach only the two stores
+  - it: admits only the collectors and the governance plane to the proxy, and lets it reach only the three stores
     template: templates/telemetry-store-proxy.yaml
     documentSelector:
       path: kind
