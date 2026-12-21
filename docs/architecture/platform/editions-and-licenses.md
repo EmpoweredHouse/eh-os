@@ -94,9 +94,9 @@ Where it falls short of the target:
   They accept from either an Enterprise license with no report, for any period. This risk ends
   when the founders delete D-236's keys.
 - **The online keys are still seeds.** The license server reads its signing keys as seeds from
-  [secrets](../operation/secrets.md) of its environment until the plan
+  [secrets](../operation/secrets.md) of its environment. They move into KMS with the plan
   [The online keys in Google Cloud KMS](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-21-online-keys-in-cloud-kms.md)
-  moves them into KMS ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)).
+  ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)).
   Until then, a person who copies a seed can sign licenses on any computer. No record outside the
   server shows it.
 - **No installation has registered yet.** The license server answers and the chart names it by
@@ -150,10 +150,13 @@ Where it falls short of the target:
   - Nobody can copy the Community key or the Enterprise key out of KMS. Whoever controls the
     license server can still have KMS sign with them. So can whoever reads its secrets and calls
     from the installation's network.
-  - The readers of the license server's secrets are many more than the people who run it. Among
-    them are whoever's code reaches a promoted build, whoever sets its secrets, the cluster's
-    controllers and administrators, whoever holds a backup, and whoever breaks into the server.
-    They read the service-account key, and a recovery seed after a leak.
+  - The readers of the license server's secrets are many more than the people who run it. They
+    read the service-account key, and a recovery seed after a leak. Among them are:
+    - whoever's code reaches a promoted build;
+    - whoever sets its secrets;
+    - the cluster's controllers and administrators;
+    - whoever holds a backup;
+    - whoever breaks into the server.
   - Every workload on the installation calls from the same network, so the perimeter binds the
     key to the server, not to the license server alone.
   - Google's audit log counts signatures. It does not show what was signed, and no alert fires on

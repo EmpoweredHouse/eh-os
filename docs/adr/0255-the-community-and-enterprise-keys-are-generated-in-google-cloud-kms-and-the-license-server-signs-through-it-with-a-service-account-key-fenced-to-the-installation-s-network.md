@@ -47,7 +47,8 @@ where its "Settled with the red team" section says; this record carries those ch
 ## Decision drivers
 
 - No copy of the Community key or the Enterprise key exists outside the key service: not on the
-  server, in a backup, in 1Password or on a laptop.
+  server, in a backup, in 1Password or on a laptop. After a leak, the used recovery key is the
+  exception until the server signs with a new KMS key.
 - Each signature with the Community key or the Enterprise key leaves a record that the server
   cannot change or delete.
 - A stolen credential is turned off by a founder in minutes, with no release of EHOS.
@@ -214,16 +215,19 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
 - **The server is taken.** Whoever holds it reads any new credential or seed written to it, so a
   founder first disables the account's key, then removes the attacker: the license server is
   rebuilt, or moved to a clean environment, before a new key or a seed is written. Both editions
-  are in doubt.
+  are in doubt: after the rebuild, steps 2 to 5 above run with the recovery seed for both
+  editions, and a statement revokes each of the two keys.
 - **The recovery keys stay in 1Password** (`ehos_license_standby`), outside GCP. After a leak, the
   recovery key of the edition goes into `license_signer` as a seed for that edition alone, with
   the emergency mark, until a release brings a new KMS key. Importing it into KMS is an optional
   step of the runbook, once the plan's phase 5 shows that KMS imports an Ed25519 key.
 - **A recovery key once used.** As D-254 says, the next release carries the used recovery key in
   the role `community` or `enterprise`, with a new recovery key, and the licenses it signed stay
-  valid. That release also carries a new KMS key of the edition in the same role, as the new key
-  of a planned rotation. Once the server signs with the KMS key, a later release lists the used
-  recovery key as revoked, after the rotation's window. Revoking it at once would cancel every
+  valid. That release also carries a new KMS key of the edition in the same role. The server
+  keeps signing with the recovery seed until no supported release lacks the new key, D-212's rule
+  for a new signing key; then it signs with the KMS key, the seed is deleted from 1Password and
+  from `license_signer` (renamed, as below), and a later release lists the used recovery key as
+  revoked. Revoking it at once would cancel every
   license it signed ([`license.ex`](../../lib/ehos/licensing/license.ex), `trusted_key`).
 - **The secret's history.** A seed set once stays in the history of `license_signer`, so the
   incident's close-out renames the secret and deletes the old one. The rename is a change to
@@ -251,7 +255,7 @@ this record says.
 - Good, because a stolen service-account key expires, and a founder disables it in minutes, with
   no release of EHOS. Once the plan's phase 5 shows that the perimeter matches the server's calls,
   the key also works only from the installation's network.
-- Good, because installations see no change in their licenses or keys, and EHOS needs no new platform feature.
+- Good, because the licenses that installations hold stay valid, and EHOS needs no new platform feature.
 - Bad, because whoever controls the license server, through its code, its secret or its database,
   or reads its secrets (the readers D-236 lists: whoever's code reaches a promoted build, whoever
   sets its secrets, the cluster's controllers and administrators, whoever holds a backup), still
@@ -280,8 +284,10 @@ this record says.
   procedure.
 - Bad, because after a leak the recovery key comes in as a seed, so for that edition the server
   holds a key in its secret again, and its signatures leave no record outside the server, until a
-  release brings a new KMS key and the server signs with it. The used recovery key stays trusted
-  until a later release revokes it. Accepted, because the recovery keys stay outside GCP and survive a
+  release brings a new KMS key and the server signs with it, which waits until no supported
+  release lacks that key. Until then, whoever reads the recovery vault, or a backup of the secret,
+  holds a trusted key of that edition. The used recovery key stays trusted until a later release
+  revokes it. Accepted, because the recovery keys stay outside GCP and survive a
   lost project.
 - Bad, because Cloud KMS has no HSM for Ed25519: the keys are `SOFTWARE`, protected by Google's
   service, not by hardware.
