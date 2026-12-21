@@ -341,6 +341,16 @@ license server keeps nothing from a refused report.
 | `invalid_signature` | The signature does not hold with the key of the installation, or the header is not correct. | It records the refusal, and the License page shows it. | [15](../test/support/fixtures/licensing/protocol/15-report-refused-signature.json) |
 | `unknown_installation` | No installation registered with this identifier. | It records the refusal. An administrator registers the installation again. | none |
 
+### When the license server cannot sign
+
+If the license server cannot sign a license that the answer must hold, it answers `503`, with the
+error code `temporarily_unavailable`. The license server keeps the report, but the answer holds
+no license, no revocation and no state of a request, for either edition.
+
+The installation records the report as `status_503` and keeps the licenses that it holds. It sends
+the report again after 5 minutes. After each failure in a row it waits two times longer, to at
+most 1 day.
+
 ## Ask for Enterprise
 
 An administrator of the installation asks for an EE license on a page of the license server. The
