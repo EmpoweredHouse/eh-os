@@ -48,7 +48,10 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   key and a recovery key for each edition in 1Password
   ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)). The closed-network key signs the licenses that
   allow no report. A recovery key goes into the license server only after the key it replaces
-  leaks.
+  leaks. Planned, in a proposed record
+  ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)):
+  the Community key and the Enterprise key are made in Google Cloud KMS and never leave it, and
+  the license server asks it for each signature, with no copy in 1Password.
 - **What a release refuses from a key the license server may hold.** A release refuses such a
   license if it allows no report. It refuses it if its `exp` is further after its `iat` than the
   bound D-254 sets. It takes such an Enterprise license only from the answer of the license server that its

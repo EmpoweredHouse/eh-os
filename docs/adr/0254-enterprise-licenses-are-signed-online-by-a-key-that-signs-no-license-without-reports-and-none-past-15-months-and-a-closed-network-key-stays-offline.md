@@ -7,6 +7,12 @@ consulted: [D-212, D-236, D-248, D-249, D-251, "the red team of the plan Enterpr
 
 # D-254 · Enterprise licenses are signed online by a key that signs no license without reports and none past 15 months, and a closed-network key stays offline
 
+*Amended by [D-255](0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md) (proposed, 21 December 2026, not built yet):* the Community key and the
+Enterprise key are Cloud KMS keys generated there, which the license server reaches with a
+service-account key in the secret `license_signer`, fenced to the installation's network; no copy
+is kept in 1Password, and a recovery key comes in as a seed after a leak. A signature that fails
+makes the whole answer a 503, and the release after a leak revokes the used recovery key.
+
 ## In short
 
 Today a founder signs every paid license by hand, with a key from a password vault. A company
