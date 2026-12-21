@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: EHOS reads five license signing keys, each with a role and an online mark, and refuses a license from a key marked online that allows no reports, holds for more than 15 months, or comes as a file when it is an Enterprise license. The License tab and EHOS's API say whether the terms of an Enterprise request are agreed, and the License tab no longer shows dates for a decision or a license.
-time: 2026-12-20T23:55:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2724

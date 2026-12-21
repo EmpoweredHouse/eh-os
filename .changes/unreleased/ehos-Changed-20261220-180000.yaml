@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: Ask for Enterprise on the License page opens a page of the license server in a new tab, where you check the company name and give the country, the address and the tax number for the invoice. EHOS no longer asks for the legal name, the country or the contact. `POST /api/v1/license/enterprise-request` is replaced by `POST /api/v1/license/enterprise-page`, which answers the page's address, and `GET /api/v1/license` no longer has `enterprise_request_sent`.
-time: 2026-12-20T18:00:00.000000+01:00
-custom:
-    Breaking: "Yes"
-    Issue: EmpoweredHouse/eh-os#2710

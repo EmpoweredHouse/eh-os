@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: The chart's pods request the memory they used at their peak on a small measured installation, with no CPU limit. Each memory limit stays as it was, or rises where it left less than 128Mi above the request. The governance plane, the operator and the other roles of EHOS's image now request 80Mi to 128Mi instead of 96Mi to 256Mi, and EHOS's requests together fit a server with 4952 MiB and 2 CPUs. EHOS's own log collector has requests of its own, `telemetry.collector.platformResources`, 48Mi of memory and 10m of CPU. An installation that set its own `resources` keeps them.
-time: 2026-12-17T00:33:53.459332+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#952
