@@ -79,18 +79,17 @@ checked as a file's are, and written with the version raised, so every node lear
 
 Where it falls short of the target:
 
-- **The keys are still D-236's.** The release checks D-254's rules
-  ([`License`](../../../lib/ehos/licensing/license.ex), `test/ehos/licensing/license_test.exs`),
-  and its keys file has the five roles, but it still holds D-236's four keys under them until the
-  plan [Enterprise licenses signed online](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-20-enterprise-licenses-signed-online.md)
-  brings the five new keys
+- **Earlier releases still trust D-236's keys.** This release carries D-254's five keys and
+  lists D-236's four keys as revoked (`priv/licensing/keys.json`, held by
+  `test/ehos/licensing/keys_test.exs`). An installation that upgrades refuses every license that
+  D-236's keys signed, and registers again from its License page. The license server signs
+  Enterprise licenses with the new Enterprise key only once the plan
+  [Enterprise licenses signed online](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-20-enterprise-licenses-signed-online.md)
+  deploys it. The releases before this one, today 0.44.0 and 0.45.0, still trust D-236's
+  Enterprise key and its standby with no limit
   ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
-  It has no Enterprise key, so the license server signs no Enterprise license, and a founder signs
-  every Enterprise license, and every Community license that allows no report, with D-236's
-  Enterprise key, now in the closed-network role, on a laptop, read from 1Password. The releases
-  before this one, today 0.44.0 and 0.45.0, trust that key and its standby with no limit. They
-  accept from either an Enterprise license with no report, for any period. A leaked standby is
-  revoked only by a release. This risk ends when the founders delete D-236's keys.
+  They accept from either an Enterprise license with no report, for any period. This risk ends
+  when the founders delete D-236's keys.
 - **No installation has registered yet.** The license server answers and the chart names it by
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an

@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: EHOS trusts the five new license signing keys of EmpoweredHouse and no longer trusts the four keys that EHOS 0.44.0 and 0.45.0 trust. When you upgrade from one of these releases, the installation refuses each license it holds. Register the installation again from the License page, then ask for Enterprise again if you had it.
+time: 2026-12-21T12:00:00.000000+01:00
+custom:
+  Breaking: "Yes"
+  Issue: EmpoweredHouse/eh-os#2616
