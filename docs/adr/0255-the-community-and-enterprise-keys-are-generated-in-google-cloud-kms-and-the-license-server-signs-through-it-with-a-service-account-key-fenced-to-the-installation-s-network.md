@@ -202,18 +202,21 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
 
 ### After a leak
 
-- **The service-account key alone is taken.** A founder disables the account's key in GCP; no
-  release is necessary. The founder reads the audit log against "license delivered" and the
+- **The service-account key alone is taken.** A founder disables the service account in GCP, not
+  only its key: disabling a key does not stop a token already issued with it, and disabling the
+  account does ([Google: disable a key](https://cloud.google.com/iam/docs/keys-disable-enable)).
+  No release is necessary. The founder reads the audit log against "license delivered" and the
   reports' `jti` flags. In doubt, D-254's procedure runs, with the recovery seed. The order:
-  1. disable the account's key;
-  2. make a new key for the same account, which needs no new policy exception and no new
-     perimeter, since both name the account, not its key;
+  1. disable the service account and its key;
+  2. make a new key for the same account, and enable the account again only after the longest life
+     of a token it issued, 1 hour; or use a new account, which needs its own signer role and its
+     own entry in the perimeter;
   3. set `license_signer` in one piece: KMS for the edition not in doubt, and the recovery seed
      with the emergency mark for the edition in doubt;
   4. roll the deployment out;
   5. upload D-254's statement that revokes the leaked key.
 - **The server is taken.** Whoever holds it reads any new credential or seed written to it, so a
-  founder first disables the account's key, then removes the attacker: the license server is
+  founder first disables the service account, then removes the attacker: the license server is
   rebuilt, or moved to a clean environment, before a new key or a seed is written. Both editions
   are in doubt: after the rebuild, steps 2 to 5 above run with the recovery seed for both
   editions, and a statement revokes each of the two keys.
@@ -225,9 +228,12 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
   the role `community` or `enterprise`, with a new recovery key, and the licenses it signed stay
   valid. That release also carries a new KMS key of the edition in the same role. The server
   keeps signing with the recovery seed until no supported release lacks the new key, D-212's rule
-  for a new signing key; then it signs with the KMS key, the seed is deleted from 1Password and
-  from `license_signer` (renamed, as below), and a later release lists the used recovery key as
-  revoked. Revoking it at once would cancel every
+  for a new signing key; then it signs with the KMS key, and the seed is deleted from 1Password
+  and from `license_signer` (renamed, as below). A key that no longer exists signs nothing, as
+  D-254 says of D-236's keys, so the used recovery key needs no revocation to be safe. A release
+  lists it as revoked only once no installation holds a license that it signed, as the license
+  server's records of each answer show, since an installation whose only license is refused sends
+  no report and cannot receive another. Revoking it at once would cancel every
   license it signed ([`license.ex`](../../lib/ehos/licensing/license.ex), `trusted_key`).
 - **The secret's history.** A seed set once stays in the history of `license_signer`, so the
   incident's close-out renames the secret and deletes the old one. The rename is a change to
@@ -286,8 +292,8 @@ this record says.
   holds a key in its secret again, and its signatures leave no record outside the server, until a
   release brings a new KMS key and the server signs with it, which waits until no supported
   release lacks that key. Until then, whoever reads the recovery vault, or a backup of the secret,
-  holds a trusted key of that edition. The used recovery key stays trusted until a later release
-  revokes it. Accepted, because the recovery keys stay outside GCP and survive a
+  holds a trusted key of that edition. The used recovery key stays trusted, and harmless once its
+  seed is deleted, until a release revokes it. Accepted, because the recovery keys stay outside GCP and survive a
   lost project.
 - Bad, because Cloud KMS has no HSM for Ed25519: the keys are `SOFTWARE`, protected by Google's
   service, not by hardware.

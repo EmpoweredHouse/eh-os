@@ -151,14 +151,16 @@ Where it falls short of the target:
     license server can still have KMS sign with them. So can whoever reads its secrets and calls
     from the installation's network.
   - The readers of the license server's secrets are many more than the people who run it. They
-    read the service-account key, and a recovery seed after a leak. Among them are:
+    read the service-account key, and a recovery seed after a leak. Among them are
+    ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), its consequences; [who can reach a value](../operation/secrets.md#who-can-reach-a-value)):
     - whoever's code reaches a promoted build;
     - whoever sets its secrets;
     - the cluster's controllers and administrators;
     - whoever holds a backup;
     - whoever breaks into the server.
   - Every workload on the installation calls from the same network, so the perimeter binds the
-    key to the server, not to the license server alone.
+    key to the server, not to the license server alone: each workload's calls leave through the
+    node ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
   - Google's audit log counts signatures. It does not show what was signed, and no alert fires on
     a stolen key used from the installation's network.
   - A recovery key that replaces a leaked key is a seed in the server's secret again. Its
