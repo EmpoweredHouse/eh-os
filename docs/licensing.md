@@ -127,13 +127,14 @@ license server of EmpoweredHouse stops, the licenses that your installation hold
 EmpoweredHouse signs licenses with different keys:
 
 - The license server signs a Community license when an administrator registers an installation.
-- The founders of EmpoweredHouse sign each Enterprise license, and each license that allows no
-  report. They read the key from a password vault on a laptop, and the key never goes to the
-  license server. An administrator installs such a license as a file, or a report brings it.
+- The license server signs an Enterprise license when an issuer of EmpoweredHouse issues it. Such
+  a license has a limited period, and requires reports. EHOS takes it only from the
+  answer to a report, and refuses it as a file.
+- The founders of EmpoweredHouse sign a license that allows no report, for a closed network. They
+  read its key from a password vault on a laptop, and the key never goes to the license server.
 
-EmpoweredHouse plans that the license server signs an Enterprise license that requires reports.
-EHOS takes such a license only from the answer to a report, and refuses it as a file. This starts
-when a release of EHOS carries the key of the license server for Enterprise licenses.
+A release of EHOS can stop trusting a key. Then the installation refuses each license that the key
+signed, and an administrator registers the installation again from the **License** page.
 
 An administrator sees the license in force on the **License** page of the console, and with
 `ehosctl license show`.

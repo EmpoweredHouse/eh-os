@@ -35,6 +35,39 @@ defmodule Ehos.Licensing.KeysTest do
     assert Enum.sort(signs) == [:ce, :ee]
   end
 
+  # D-254, "All five keys are new": the release trusts none of D-236's four keys. Each stays in
+  # the file for good, as a revoked kid, so a license one of them signed is refused as revoked.
+  @d236_kids [
+    "OirH9frg3uXHmpZl6grrZhZiUPz95IVjhJ5kXKX7SFA",
+    "o0U7hMLr9VfLxkY-pdzRT8FUYbILA1CvdvE1ydxzxww",
+    "pVjiaKDrAUbg1R57UL6VFRDiLdzjME_f5Tquo3roaTs",
+    "2ddusoVp5NdltebmBz2uXU-bOXafctd-6pmAYCNXvPs"
+  ]
+
+  test "the release's file trusts none of D-236's four keys and lists each as revoked" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+
+    assert @d236_kids |> Enum.filter(&Map.has_key?(keys.keys, &1)) == []
+    assert @d236_kids |> Enum.reject(&MapSet.member?(keys.revoked_kids, &1)) == []
+  end
+
+  # A planned rotation's release carries two keys of one role, so the test asks for each role in
+  # force, not for one key of each; Keys.parse/1 holds the recovery keys to one of each edition.
+  test "the release's file trusts a key of each of D-254's roles" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+
+    trusted = for {kid, key} <- keys.keys, not MapSet.member?(keys.revoked_kids, kid), do: key
+
+    assert trusted |> Enum.map(& &1.role) |> Enum.uniq() |> Enum.sort() ==
+             Enum.sort([
+               :community,
+               :enterprise,
+               :closed_network,
+               :community_recovery,
+               :enterprise_recovery
+             ])
+  end
+
   # D-254: the mark follows the role, so a key the license server holds is held to the rules of a
   # key marked online; a hand-written entry copied from another role is caught here.
   test "each key of the release's file is marked online unless it is the closed-network key" do
@@ -55,12 +88,17 @@ defmodule Ehos.Licensing.KeysTest do
     end
   end
 
-  # D-236: the license server's staging and ephemeral environments sign with throwaway Community
-  # keys, which a preview's environment template holds. Every installation must refuse them. The
-  # list is ehos_license's priv/licensing/keys.json less these four keys: change it with that file.
+  # The license server's staging and preview environments sign with throwaway keys, which their
+  # environment templates hold: D-236's Community keys, then D-254's Community and Enterprise
+  # keys. Every installation must refuse them, so none is in the release's file.
   @throwaway_kids [
     "urWzQ_-uQuvOVfOCTITFQJNKyBaZGP1BbDye9pWKj2g",
-    "OTLtQEFjNEtXA001xCDbvXEgkapbDmYDIxH3Q5Ls1XY"
+    "OTLtQEFjNEtXA001xCDbvXEgkapbDmYDIxH3Q5Ls1XY",
+    # D-254's staging and previews keys, a Community and an Enterprise key each.
+    "BlbWFnmRnr5asURnccOPl0Pm48FQGb1oNuFRTwltmq4",
+    "-srt7Mv5ldYpmiZGlFicgX_vH2xAYNfiZTubaqqz1ag",
+    "Xdi7MCeoIa4H3VSykAOcffgpJORN541d5d4B6R4FwiY",
+    "-XfEKjQy1UbEo2dFumKed68VM1tmV4QrTXImW1Qqqeo"
   ]
 
   test "the release's file holds no throwaway key of the license server" do
@@ -278,7 +316,8 @@ defmodule Ehos.Licensing.KeysTest do
 
   # What `current` lost of `previous` that D-212 keeps: every kid, trusted or revoked, and every
   # revoked jti until a day after its exp. A trusted kid may move to revoked_kids, as a planned
-  # rotation's later release moves the old key (D-254).
+  # rotation's later release moves the old key, and the release of D-254's keys moved D-236's
+  # (D-254).
   defp removed(previous, current, now) do
     keys =
       for kid <- Map.keys(previous.keys),
