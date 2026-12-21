@@ -1,8 +1,9 @@
 defmodule Ehos.Licensing.KeysTest do
   # D-212, D-254: the keys and revocations the release carries in priv/licensing/keys.json.
   # Each kid is its key's thumbprint, each key has one of the five roles and an online mark, each
-  # edition has exactly one recovery key, and against main's copy no kid disappears and no revoked
-  # jti disappears before a day after its license's exp.
+  # edition has exactly one recovery key, and against main's copy no kid disappears (a key leaves
+  # `keys` only into `revoked_kids`) and no revoked jti disappears before a day after its
+  # license's exp.
   use ExUnit.Case, async: true
 
   import Ehos.LicensingFixtures
@@ -32,12 +33,51 @@ defmodule Ehos.Licensing.KeysTest do
     assert Enum.sort(signs) == [:ce, :ee]
   end
 
-  # D-236: the license server's staging and ephemeral environments sign with throwaway Community
-  # keys, which a preview's environment template holds. Every installation must refuse them. The
-  # list is ehos_license's priv/licensing/keys.json less these four keys: change it with that file.
+  # D-254, "All five keys are new": the release trusts none of D-236's four keys. Each stays in
+  # the file for good, as a revoked kid, so a license one of them signed is refused as revoked.
+  @d236_kids [
+    "OirH9frg3uXHmpZl6grrZhZiUPz95IVjhJ5kXKX7SFA",
+    "o0U7hMLr9VfLxkY-pdzRT8FUYbILA1CvdvE1ydxzxww",
+    "pVjiaKDrAUbg1R57UL6VFRDiLdzjME_f5Tquo3roaTs",
+    "2ddusoVp5NdltebmBz2uXU-bOXafctd-6pmAYCNXvPs"
+  ]
+
+  test "the release's file trusts none of D-236's four keys and lists each as revoked" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+
+    assert @d236_kids |> Enum.filter(&Map.has_key?(keys.keys, &1)) == []
+    assert @d236_kids |> Enum.reject(&MapSet.member?(keys.revoked_kids, &1)) == []
+  end
+
+  test "the release's file trusts one key of each of D-254's roles, the closed-network key offline" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+
+    trusted =
+      for {kid, key} <- keys.keys,
+          not MapSet.member?(keys.revoked_kids, kid),
+          do: {key.role, key.online}
+
+    assert Enum.sort(trusted) ==
+             Enum.sort([
+               {:community, true},
+               {:enterprise, true},
+               {:closed_network, false},
+               {:community_recovery, true},
+               {:enterprise_recovery, true}
+             ])
+  end
+
+  # The license server's staging and preview environments sign with throwaway keys, which their
+  # environment templates hold: D-236's Community keys, then D-254's Community and Enterprise
+  # keys. Every installation must refuse them, so none is in the release's file.
   @throwaway_kids [
     "urWzQ_-uQuvOVfOCTITFQJNKyBaZGP1BbDye9pWKj2g",
-    "OTLtQEFjNEtXA001xCDbvXEgkapbDmYDIxH3Q5Ls1XY"
+    "OTLtQEFjNEtXA001xCDbvXEgkapbDmYDIxH3Q5Ls1XY",
+    # D-254's staging and previews keys, a Community and an Enterprise key each.
+    "BlbWFnmRnr5asURnccOPl0Pm48FQGb1oNuFRTwltmq4",
+    "-srt7Mv5ldYpmiZGlFicgX_vH2xAYNfiZTubaqqz1ag",
+    "Xdi7MCeoIa4H3VSykAOcffgpJORN541d5d4B6R4FwiY",
+    "-XfEKjQy1UbEo2dFumKed68VM1tmV4QrTXImW1Qqqeo"
   ]
 
   test "the release's file holds no throwaway key of the license server" do
@@ -96,6 +136,15 @@ defmodule Ehos.Licensing.KeysTest do
     empty = trusted([])
 
     assert removed(previous, previous, now) == []
+
+    # A release that stops trusting a key lists its kid in revoked_kids: the key is not lost.
+    retired = %{
+      previous
+      | keys: %{},
+        revoked_kids: MapSet.new(["old-kid" | Map.keys(previous.keys)])
+    }
+
+    assert removed(previous, retired, now) == []
 
     assert Enum.sort(removed(previous, empty, now)) ==
              Enum.sort([
@@ -159,10 +208,14 @@ defmodule Ehos.Licensing.KeysTest do
     do: Jason.encode!(%{"keys" => keys, "revoked_kids" => kids, "revoked_jtis" => jtis})
 
   # What `current` lost of `previous` that D-212 keeps: every kid, trusted or revoked, and every
-  # revoked jti until a day after its exp.
+  # revoked jti until a day after its exp. A trusted kid may move to revoked_kids, as the release
+  # of D-254's keys moves D-236's (D-254).
   defp removed(previous, current, now) do
     keys =
-      for kid <- Map.keys(previous.keys), not Map.has_key?(current.keys, kid), do: {:key, kid}
+      for kid <- Map.keys(previous.keys),
+          not Map.has_key?(current.keys, kid),
+          not MapSet.member?(current.revoked_kids, kid),
+          do: {:key, kid}
 
     kids =
       for kid <- previous.revoked_kids,
