@@ -93,12 +93,16 @@ Where it falls short of the target:
   ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
   They accept from either an Enterprise license with no report, for any period. This risk ends
   when the founders delete D-236's keys.
-- **The online keys are still seeds.** The license server reads its signing keys as seeds from
-  [secrets](../operation/secrets.md) of its environment. They move into KMS with the plan
+- **The license server signs through KMS only once production switches.** This release carries
+  the Community key and the Enterprise key made in Google Cloud KMS, in place of two keys made on
+  a laptop that no release carried. The license server signs with them once its production reads
+  them, in the last phase of the plan
   [The online keys in Google Cloud KMS](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-21-online-keys-in-cloud-kms.md)
   ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)).
-  Until then, a person who copies a seed can sign licenses on any computer. No record outside the
-  server shows it.
+  Until then it signs with seeds that this release does not trust, so a release of
+  this build registers no installation and delivers no license until production signs through
+  KMS. The laptop keys' seeds, in 1Password until that last phase deletes them, still sign for
+  the one image of `main` that carried those keys.
 - **No installation has registered yet.** The license server answers and the chart names it by
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an

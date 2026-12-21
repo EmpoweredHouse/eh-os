@@ -2,8 +2,9 @@ defmodule Ehos.Licensing.KeysTest do
   # D-212, D-254: the keys and revocations the release carries in priv/licensing/keys.json.
   # Each kid is its key's thumbprint, each key has one of the five roles and an online mark, each
   # edition has exactly one recovery key, and against main's copy no kid disappears (a key leaves
-  # `keys` only into `revoked_kids`) and no revoked jti disappears before a day after its
-  # license's exp. A planned rotation lists two keys of one role, then revokes the old one.
+  # `keys` only into `revoked_kids`, except D-255's two laptop keys, which no release carried)
+  # and no revoked jti disappears before a day after its license's exp. A planned rotation lists
+  # two keys of one role, then revokes the old one.
   use ExUnit.Case, async: true
 
   import Ehos.LicensingFixtures
@@ -135,13 +136,33 @@ defmodule Ehos.Licensing.KeysTest do
     assert Keys.parse(file([ce, ee], [ee["kid"]], [])) == refused
   end
 
+  # D-255: the Community and Enterprise keys made on a laptop on 21 December 2026 left the file for
+  # the keys made in Cloud KMS before any release carried them, so with no entry in revoked_kids.
+  # They are the only kids that may leave main's file that way. Only a per-commit image of main
+  # carried them, and their seeds are deleted once the license server signs through KMS.
+  @never_released_kids [
+    "ttP-Dvk9OYIplSQNtoQfxX7xRMXlMPIFFUD_0kviDUo",
+    "81Ljl4jVkDHswHcq4aYcW8j_1Cd8isM82w3Ab1cNvzg"
+  ]
+
   test "against main's file, no kid disappears and no revoked jti before a day after its exp" do
     {:ok, current} = @file_path |> File.read!() |> Keys.parse()
 
     case main_copy() do
-      nil -> :ok
-      previous -> assert removed(previous, current, System.os_time(:second)) == []
+      nil ->
+        :ok
+
+      previous ->
+        assert removed(previous, current, System.os_time(:second)) --
+                 Enum.map(@never_released_kids, &{:key, &1}) == []
     end
+  end
+
+  test "the release's file neither trusts nor revokes the laptop's Community and Enterprise keys" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+
+    assert @never_released_kids |> Enum.filter(&Map.has_key?(keys.keys, &1)) == []
+    assert @never_released_kids |> Enum.filter(&MapSet.member?(keys.revoked_kids, &1)) == []
   end
 
   test "the comparison names a key or a revocation that went too soon" do
@@ -317,7 +338,7 @@ defmodule Ehos.Licensing.KeysTest do
   # What `current` lost of `previous` that D-212 keeps: every kid, trusted or revoked, and every
   # revoked jti until a day after its exp. A trusted kid may move to revoked_kids, as a planned
   # rotation's later release moves the old key, and the release of D-254's keys moved D-236's
-  # (D-254).
+  # (D-254). The test against main's file excuses D-255's two laptop keys, which no release carried.
   defp removed(previous, current, now) do
     keys =
       for kid <- Map.keys(previous.keys),
