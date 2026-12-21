@@ -106,7 +106,7 @@ change to EHOS or to the protocol, and costs under $1 a month at 1,000 installat
   that may be in force names them, and the 1Password vault `ehos_license_online` no longer exists.
   This replaces D-254's amendment of 21 December 2026, which kept a copy of both keys there.
 - **A project of their own.** A GCP project for the keys alone, `ehos-empowered-house-keys`, in
-  EmpoweredHouse's organisation and reached by the founders only, holds the key ring `license` (`community`, `enterprise`) and the key ring `license-staging`
+  EmpoweredHouse's organisation and administered by the founders only, holds the key ring `license` (`community`, `enterprise`) and the key ring `license-staging`
   (test keys for staging). Staging's keys are KMS keys too; the preview keys stay seeds in the
   default environment template's secret alone, with no copy in 1Password, and a lost one is
   replaced by a new key and a pull request.
@@ -211,9 +211,10 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
   No release is necessary. The founder reads the audit log against "license delivered" and the
   reports' `jti` flags. In doubt, D-254's procedure runs, with the recovery seed. The order:
   1. disable the service account and its key;
-  2. make a new key for the same account, and enable the account again only after the longest life
-     of a token it issued, 1 hour; or use a new account, which needs its own signer role and its
-     own entry in the perimeter;
+  2. use a new account, with its own signer role and its own entry in the perimeter, which is the
+     faster path; or make a new key for the same account, and enable it again only after the
+     longest life of a token it issued: 1 hour, which the runbook's "Check" confirms by reading
+     that `iam.allowServiceAccountCredentialLifetimeExtension` does not name the account;
   3. set `license_signer` in one piece: KMS for the edition not in doubt, and the recovery seed
      with the emergency mark for the edition in doubt;
   4. roll the deployment out;
@@ -232,12 +233,17 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
   valid. That release also carries a new KMS key of the edition in the same role. The server
   keeps signing with the recovery seed until no supported release lacks the new key, D-212's rule
   for a new signing key; then it signs with the KMS key, and the seed is deleted from 1Password
-  and from `license_signer` (renamed, as below). A key that no longer exists signs nothing, as
-  D-254 says of D-236's keys, so the used recovery key needs no revocation to be safe. A release
-  lists it as revoked only once no installation holds a license that it signed, as the license
-  server's records of each answer show, since an installation whose only license is refused sends
-  no report and cannot receive another. Revoking it at once would cancel every
-  license it signed ([`license.ex`](../../lib/ehos/licensing/license.ex), `trusted_key`).
+  and from `license_signer` (renamed, as below), the 1Password item's history included, as D-254
+  asks for D-236's keys. Copies can outlive that deletion: the old secret's history until EHOS
+  deletes it, and a backup of the secret store. So a release revokes the used recovery key, but
+  not at once, since that would cancel every license it signed
+  ([`license.ex`](../../lib/ehos/licensing/license.ex), `trusted_key`), and an installation whose
+  only license is refused sends no report and cannot receive another. The server cannot see what
+  an installation still holds, so the rule is time: the release that revokes it comes once 30
+  days, the longest report period, have passed since the server signs with the KMS key, so that
+  every installation that still reports has received a license signed by it. An installation that
+  has not reported for longer loses its license of that edition when it upgrades, and registers
+  again (the user's choice of 21 December 2026).
 - **The secret's history.** A seed set once stays in the history of `license_signer`, so the
   incident's close-out renames the secret and deletes the old one. The rename is a change to
   `ehos.yaml`, a value in production, staging and the template, and a deployment. EHOS deletes
@@ -283,7 +289,9 @@ this record says.
 - Bad, because one founder controls GCP, 1Password and EHOS, so one taken account can reach the
   keys, the recovery keys and the server together, and can also remove the alerts, grant itself
   the signer role or widen the perimeter; the locked bucket keeps what already arrived, but nobody
-  is told. Mitigation now: hardware keys for that founder's
+  is told. Such an account can also remove the lien and delete the keys' project, with its log
+  bucket, which Google keeps restorable for 30 days; a bucket in a second project would survive
+  that, and the user chose one project all the same. Mitigation now: hardware keys for that founder's
   accounts. Revisit: a second administrator.
 - Bad, because a rotation is a new KMS key version, so a new `kid` that a release of eh-os must
   carry before the server signs with it. KMS's automatic rotation does not apply.
@@ -295,8 +303,9 @@ this record says.
   holds a key in its secret again, and its signatures leave no record outside the server, until a
   release brings a new KMS key and the server signs with it, which waits until no supported
   release lacks that key. Until then, whoever reads the recovery vault, or a backup of the secret,
-  holds a trusted key of that edition. The used recovery key stays trusted, and harmless once its
-  seed is deleted, until a release revokes it. Accepted, because the recovery keys stay outside GCP and survive a
+  holds a trusted key of that edition. The used recovery key stays trusted until the release that
+  revokes it, at least 30 days after the switch to KMS; a copy of its seed in a backup or in the
+  old secret's history signs licenses that installations accept until then. Accepted, because the recovery keys stay outside GCP and survive a
   lost project.
 - Bad, because Cloud KMS has no HSM for Ed25519: the keys are `SOFTWARE`, protected by Google's
   service, not by hardware.
@@ -307,6 +316,9 @@ this record says.
   15 minutes. An installation keeps the licenses it holds.
 - Bad, because a new address of the server, or a new installation, stops every signature until a
   founder changes the perimeter for the new network.
+- Bad, because disabling the service account after a leak stops every signature of both editions
+  of that environment, since one account signs for both. Until a new account is set up, or the
+  old one is enabled again an hour later, every answer that holds a license to sign is a 503.
 - Bad, because a change to `license_signer`, a renewal of the account's key or a recovery seed
   among them, means setting the whole secret again: the modes and the account's key are in one
   secret, and EHOS never reads a secret back.
@@ -316,6 +328,9 @@ this record says.
   `kid` of the seed.
 - Bad, because the service-account key expires every 90 days, and a missed renewal is an outage.
   Mitigation: the alert 14 days before.
+- Bad, because an installation that has not reported for more than 30 days when the release that
+  revokes a used recovery key comes out loses its license of that edition when it upgrades, and
+  registers again. Accepted by the user on 21 December 2026.
 - Bad, because a release of eh-os made before the plan's phase 6 carries the laptop keys, after
   which their replacement is the planned rotation, with its 30 days. Accepted by the user on
   21 December 2026, because the window is short, and removing the laptop keys first would leave
