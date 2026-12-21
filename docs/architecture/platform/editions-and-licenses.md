@@ -43,7 +43,7 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   Each key has a role, and a mark that says if the license server may hold it. The license server
   holds the Community key and the Enterprise key, each as a
   [secret](../operation/secrets.md) of its production environment. A founder sets each secret
-  from a copy in a 1Password vault of its own. The license server signs Community and
+  from a copy in one 1Password vault. The license server signs Community and
   Enterprise licenses that report at each answer to a report. The founders keep the closed-network
   key and a recovery key for each edition in 1Password
   ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)). The closed-network key signs the licenses that
