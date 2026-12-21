@@ -576,5 +576,8 @@ considers the others in the same session:
 - The same marketplace lists `diagram-design`, Cathryn Lavery's plugin, pinned to one commit, which
   `.claude/settings.json` also enables for the `ehos-dev:diagrams` skill. If you have it from its own
   marketplace as well, disable that copy, or a session may use another version.
+- `.claude/settings.json` turns off `ehos-app@ehos-tools`. The READMEs of eh-os and ehos-tools
+  install that plugin for the user, in every project. Four of its skills have the same names as
+  skills of `ehos-dev`: `pre-pr-review`, `pull-request`, `elixir` and `elixir-anti-patterns-review`.
 - Elixir and Erlang versions are pinned in `.tool-versions` and in CI, and dependencies are locked in
   `mix.lock`.
