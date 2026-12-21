@@ -52,16 +52,15 @@ becomes these rules and a closed-network key kept offline. An EE license bought 
 most 92 days before the current one ends.
 
 *Amended on 21 December 2026 ([#2741](https://github.com/EmpoweredHouse/eh-os/issues/2741)):* of the flags this record
-promises, the license server raises only a feature in use that the license does not name, and a
-license it never issued to the installation. The flag for one identifier reporting from two places
-([ehos_license#83](https://github.com/EmpoweredHouse/ehos_license/issues/83)) and the flag for a
-version or a build that was never released
+promises, only the first is built: a feature in use that the license does not name. The server
+also flags a license it never issued to the installation. The flag for one identifier reporting
+from two places ([ehos_license#83](https://github.com/EmpoweredHouse/ehos_license/issues/83)) and
+the flag for a version or a build that was never released
 ([ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55), D-249) are not built,
 and both come before the first paid Enterprise feature. Two more acts of an administrator of the
 installation are accepted risks of the same kind as a change to the code: setting the clock back,
-and deleting the revocations the installation keeps. Both work only while the installation blocks
-its reports, which staff see in a list of the installations that stopped reporting
-([ehos_license#84](https://github.com/EmpoweredHouse/ehos_license/issues/84)).
+and writing a revoked license back into the installation's database. The last bullet of
+Consequences says what bounds each, and what staff will see.
 
 ## In short
 
@@ -344,7 +343,7 @@ what the installation sends `get-license.empowered.house`: its report, its reque
 and its Enterprise request (D-251). Each carries `iat`, `aud` and a `jti`, and the server refuses one that is old or seen
 before. Whoever holds a copy of the private key, or of the governance database, can report and
 get the licenses of that one installation from elsewhere; the server flags one identifier reporting
-from two places.
+from two places. *Amended on 21 December 2026 ([#2741](https://github.com/EmpoweredHouse/eh-os/issues/2741)):* not built yet ([ehos_license#83](https://github.com/EmpoweredHouse/ehos_license/issues/83)).
 
 ### Getting and changing a license
 
@@ -491,14 +490,24 @@ EHOS, made with `ehosctl init`, in a repository of its own.
 - Bad, because anyone who controls an installation can change the code or the report. Accepted
   (D-211): the license forbids it, and the server flags what does not fit.
 - Bad, because the installation compares `exp` with its own clock, and keeps the revocations it
-  received in its own database. *Added on 21 December 2026 ([#2741](https://github.com/EmpoweredHouse/eh-os/issues/2741)):* an administrator who sets
-  the clock back keeps an EE license that ended, and one who deletes the stored revocations can
-  install a revoked license again from a copy. Accepted, as a change to the code is: the license
-  forbids it. Each needs the installation to block its reports, since a report's answer brings the
-  revocations again and an EE license issued online lasts at most 15 months; a revocation listed in
-  a release's `revoked_jtis` cannot be deleted. Mitigation: staff see each installation that stopped
-  reporting. A guard against a clock set back is not built: an administrator who can set the clock
-  can also change the code.
+  received in its own database. *Amended on 21 December 2026 ([#2741](https://github.com/EmpoweredHouse/eh-os/issues/2741)):* an administrator who
+  sets the clock back keeps an EE license that ended, and one who deletes the stored revocations
+  and writes the license's row back keeps a revoked license. Accepted, as a change to the code is:
+  the license forbids it. What bounds it depends on the license:
+  - A license that reports: a clock more than 5 minutes behind makes the server refuse each report
+    as stale, so the installation goes silent. A revocation comes back with each answer, so keeping
+    a revoked license needs the reports blocked, or their answers changed by a proxy the
+    administrator controls. An EE license issued online lasts at most 15 months.
+  - A license with `report` `none`: no report is due, so nothing goes silent, and no answer brings a
+    revocation. Only its term, its agreement and the release the installation runs bound it, as the
+    consequence on `report` `none` below says.
+
+  Mitigation, not built yet: staff will see each installation that stopped reporting
+  ([ehos_license#84](https://github.com/EmpoweredHouse/ehos_license/issues/84)), and a flag on a
+  report that names a revoked or ended license
+  ([ehos_license#85](https://github.com/EmpoweredHouse/ehos_license/issues/85)), before the first
+  paid Enterprise feature. A guard against a clock set back is not built: an administrator who can
+  set the clock can also change the code.
 - Bad, because the check puts no upper bound on how long an EE license lasts, so whoever holds a
   leaked signing key can sign an EE license for any period, with `report` `none`. An installation
   that installs it, or that stops reporting, never learns that the key was revoked, and trusts the
@@ -510,7 +519,7 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   that reports receives the revocation, and every release carries it.
 - Bad, because a CE license never ends, so a copy of an installation's database stays registered.
   Accepted: CE turns on no feature, so a copy gains only the absence of the request to register. The
-  server flags one identifier reporting from two places; revoking that CE license unregisters the
+  server flags one identifier reporting from two places (*amended on 21 December 2026, [#2741](https://github.com/EmpoweredHouse/eh-os/issues/2741):* not built yet, [ehos_license#83](https://github.com/EmpoweredHouse/ehos_license/issues/83)); revoking that CE license unregisters the
   copy and the original alike, and the original then registers again.
 - Bad, because an EE license holds until its `exp`: an installation that blocks its report keeps
   what it bought, and a license with `report` `none` cannot be taken back before its `exp` from an
