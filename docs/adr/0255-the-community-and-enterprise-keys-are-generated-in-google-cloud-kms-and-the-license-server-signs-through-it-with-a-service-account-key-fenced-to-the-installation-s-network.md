@@ -105,8 +105,8 @@ change to EHOS or to the protocol, and costs under $1 a month at 1,000 installat
   production, staging and the default environment template with every version, once no deployment
   that may be in force names them, and the 1Password vault `ehos_license_online` no longer exists.
   This replaces D-254's amendment of 21 December 2026, which kept a copy of both keys there.
-- **A project of their own.** A GCP project for the keys alone, in EmpoweredHouse's organisation,
-  holds the key ring `license` (`community`, `enterprise`) and the key ring `license-staging`
+- **A project of their own.** A GCP project for the keys alone, `ehos-empowered-house-keys`, in
+  EmpoweredHouse's organisation and reached by the founders only, holds the key ring `license` (`community`, `enterprise`) and the key ring `license-staging`
   (test keys for staging). Staging's keys are KMS keys too; the preview keys stay seeds in the
   default environment template's secret alone, with no copy in 1Password, and a lost one is
   replaced by a new key and a pull request.
@@ -187,8 +187,11 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
 ### The audit log
 
 - Data Access logs, read and write, are on for Cloud KMS.
-- An organisation sink sends them to a bucket in another project, locked with 365 days of
-  retention.
+- A project sink sends them to a bucket in the keys' project, locked with 365 days of retention.
+  The lock keeps each entry even from the project's owner. Turning the logs off is itself in the
+  Admin Activity log, which Google keeps 400 days and nobody can change. A bucket in a second
+  project, which the same founders control, would add nothing (the user's choice of 21 December
+  2026).
 - A lien protects the keys' project. A key version is destroyed only after 30 days or more
   (`cloudkms.minimumDestroyScheduledDuration`).
 - Alerts on Google's audit log fire on a signature by another identity, a founder's call, a
