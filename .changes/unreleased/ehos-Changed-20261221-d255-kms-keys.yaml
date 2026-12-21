@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: EHOS trusts EmpoweredHouse's new Community and Enterprise license signing keys, which Google Cloud KMS made and never gives out, in place of the two that no release carried. Nothing changes for an installation.
+body: EmpoweredHouse's Community and Enterprise license signing keys, which this release trusts, are made in Google Cloud KMS, which never gives them out, and Google records each signature they make. Nothing changes for an installation.
 time: 2026-12-21T15:00:00.000000+01:00
 custom:
   Breaking: "No"
