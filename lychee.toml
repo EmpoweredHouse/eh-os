@@ -30,6 +30,10 @@ exclude = [
   # both pages open in a browser; the research on open-core editions cites one page of each.
   "^https://medium\\.com/",
   "^https://www\\.businesswire\\.com/",
+  # www.theregister.com answers GitHub's runners now and then with 403 since 21 December 2026, while
+  # its pages open in a browser and with curl; the research on open-core editions cites three. Once
+  # it answers GitHub's runners again, this line leaves.
+  "^https://www\\.theregister\\.com/",
   # opensource.org answers automated clients with 403 since 20 December 2026, GitHub's runners and
   # curl alike, while its pages open in a browser; the research on open-core editions cites one.
   # Once it answers again, this line leaves.
