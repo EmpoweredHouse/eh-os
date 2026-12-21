@@ -33,27 +33,18 @@ company builds only the part of the software that is specific to its business.
 ## How does it work?
 
 1. A team describes one part of the business as a contract: its commands, events and queries.
-2. The team, or an AI agent, generates an application around the contract with `ehosctl`.
-3. EHOS deploys the application to an ephemeral environment with sample data. People try it there.
+   The contract language and its engine are in
+   [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract).
+2. The team, or an AI agent, generates an application around the contract with `ehosctl`, from the
+   application template. Both are in [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools),
+   with the design system that the application uses.
+3. EHOS, this repository, deploys the application to an ephemeral environment with sample data.
+   People try it there.
 4. The process owner approves the promotion of the version to production.
 5. People, other applications and AI assistants use the application. Each one can do only what
    its roles allow.
 
 The [glossary](docs/architecture/glossary.md) defines the words of this page.
-
-## Which repositories make EHOS?
-
-EHOS is made of three repositories. Each one has its own release and its own license.
-
-| Repository | What it gives | License |
-| --- | --- | --- |
-| eh-os, this repository | The platform: the console, the API and the Kubernetes operator. It deploys, secures, records and connects the applications of a company. | Elastic License 2.0 |
-| [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) | The tools to build on EHOS: [`ehosctl`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl), the command line; [`ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_app), the application template; [`ehos_design`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_design), the design system. | Apache License 2.0 |
-| [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) | The contract language and its engine. A team describes one part of its business as commands, events and queries, and the application runs that contract. | Apache License 2.0 |
-
-A developer generates an application with `ehosctl`, from the application template. The
-application describes its business in a contract of `ehos_contract`. EHOS deploys the application
-and applies what its contract declares.
 
 ## What does EHOS do now?
 
@@ -81,15 +72,6 @@ Planned next:
 
 [The architecture](docs/ARCHITECTURE.md) shows how real each part is, and
 [the roadmap](docs/ROADMAP.md) shows what comes next.
-
-## Who is EHOS for?
-
-| Reader | What EHOS gives |
-| --- | --- |
-| A process owner | Software that follows the process of the company, and a record of what occurred |
-| A developer or a partner | A template, a contract language and a platform, so the work is only the business logic |
-| An administrator | One place to control who can do what in each application |
-| An operator | One place to deploy, promote, read logs and repair |
 
 ## Try EHOS
 
@@ -143,14 +125,14 @@ tests, commits and decision records.
 
 ## Documentation
 
-| If you want to | Read |
-| --- | --- |
-| Understand the product | [Why EHOS](docs/why-ehos.md), [the vision](docs/VISION.md), [a reference workflow](docs/examples/bounded-contexts.md) |
-| Review the design | [The architecture](docs/ARCHITECTURE.md), [the decision records](docs/adr/README.md), [the requirements](docs/REQUIREMENTS.md) |
-| Run EHOS on a server | [Installing EHOS on a server](docs/INSTALLING.md) |
-| Use the command line or the API | [EHOS's API and `ehosctl`](docs/ehosctl.md) |
-| Change EHOS | [How EHOS is built](docs/BUILDING.md), [CONTRIBUTING.md](CONTRIBUTING.md) |
-| See what changed | [The changelog](CHANGELOG.md) |
+- **Understand the product:** [why EHOS](docs/why-ehos.md), [the vision](docs/VISION.md) and
+  [a reference workflow](docs/examples/bounded-contexts.md).
+- **Review the design:** [the architecture](docs/ARCHITECTURE.md),
+  [the decision records](docs/adr/README.md) and [the requirements](docs/REQUIREMENTS.md).
+- **Run EHOS on a server:** [Installing EHOS on a server](docs/INSTALLING.md).
+- **Use the command line or the API:** [EHOS's API and `ehosctl`](docs/ehosctl.md).
+- **Change EHOS:** [How EHOS is built](docs/BUILDING.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- **See what changed:** [the changelog](CHANGELOG.md).
 
 ## Community and support
 
