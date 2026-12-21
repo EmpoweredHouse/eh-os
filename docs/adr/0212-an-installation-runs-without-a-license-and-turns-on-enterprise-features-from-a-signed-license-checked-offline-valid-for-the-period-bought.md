@@ -59,8 +59,9 @@ the flag for a version or a build that was never released
 ([ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55), D-249) are not built,
 and both come before the first paid Enterprise feature. Two more acts of an administrator of the
 installation are accepted risks of the same kind as a change to the code: setting the clock back,
-and writing a revoked license back into the installation's database. The last bullet of
-Consequences says what bounds each, and what staff will see.
+and writing a revoked license back into the installation's database. The bullet of
+Consequences on the installation's clock and its revocations says what bounds each, and what staff
+will see.
 
 ## In short
 
@@ -493,21 +494,24 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   received in its own database. *Amended on 21 December 2026 ([#2741](https://github.com/EmpoweredHouse/eh-os/issues/2741)):* an administrator who
   sets the clock back keeps an EE license that ended, and one who deletes the stored revocations
   and writes the license's row back keeps a revoked license. Accepted, as a change to the code is:
-  the license forbids it. What bounds it depends on the license:
+  the license forbids it. What bounds each depends on the license:
   - A license that reports: a clock more than 5 minutes behind makes the server refuse each report
-    as stale, so the installation goes silent. A revocation comes back with each answer, so keeping
-    a revoked license needs the reports blocked, or their answers changed by a proxy the
-    administrator controls. An EE license issued online lasts at most 15 months.
+    as stale, so the installation goes silent, and an ended license then holds with no end in time.
+    A revocation comes back with each answer, so keeping a revoked license needs the reports
+    blocked, or their answers changed by a proxy the installation trusts. A revoked EE license
+    issued online still ends within 15 months; one from the closed-network key, only at its `exp`.
   - A license with `report` `none`: no report is due, so nothing goes silent, and no answer brings a
-    revocation. Only its term, its agreement and the release the installation runs bound it, as the
-    consequence on `report` `none` below says.
+    revocation. A revoked one is bounded by its term, its agreement and a release that lists it, as
+    the consequence on `report` `none` below says. With a clock set back, only by its agreement, and
+    by a release that lists its `jti`.
 
-  Mitigation, not built yet: staff will see each installation that stopped reporting
-  ([ehos_license#84](https://github.com/EmpoweredHouse/ehos_license/issues/84)), and a flag on a
-  report that names a revoked or ended license
-  ([ehos_license#85](https://github.com/EmpoweredHouse/ehos_license/issues/85)), before the first
-  paid Enterprise feature. A guard against a clock set back is not built: an administrator who can
-  set the clock can also change the code.
+  Mitigation, not built yet, before the first paid Enterprise feature: staff will see each
+  installation that stopped reporting
+  ([ehos_license#84](https://github.com/EmpoweredHouse/ehos_license/issues/84)), which a clock set
+  back or blocked reports make, and a flag on a report that names a revoked or ended license
+  ([ehos_license#85](https://github.com/EmpoweredHouse/ehos_license/issues/85)), which a proxy that
+  removes revocations leaves. Neither sees a license with `report` `none`. A guard against a clock
+  set back is not built: an administrator who can set the clock can also change the code.
 - Bad, because the check puts no upper bound on how long an EE license lasts, so whoever holds a
   leaked signing key can sign an EE license for any period, with `report` `none`. An installation
   that installs it, or that stops reporting, never learns that the key was revoked, and trusts the
