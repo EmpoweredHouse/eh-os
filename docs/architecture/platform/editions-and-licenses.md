@@ -41,10 +41,11 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   sent. An unregistered installation sends nothing.
 - **The signing keys.** Five keys sign licenses ([D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)).
   Each key has a role, and a mark that says if the license server may hold it. The Community key
-  and the Enterprise key are made in Google Cloud KMS and never leave it; the license server asks
-  KMS for each signature, with a service-account key that works only from the installation's
-  network, and Google records each signature outside the server
-  ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)). The license server signs Community and
+  and the Enterprise key are made in Google Cloud KMS, as software keys, and never leave it
+  ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)).
+  The license server asks KMS for each signature with a service-account key. Google records each
+  signature outside the server. A perimeter is to admit the key only from the installation's
+  network, once a run on staging shows that it does. The license server signs Community and
   Enterprise licenses that report at each answer to a report. The founders keep the closed-network
   key and a recovery key for each edition in 1Password
   ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)). The closed-network key signs the licenses that
@@ -92,13 +93,12 @@ Where it falls short of the target:
   ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
   They accept from either an Enterprise license with no report, for any period. This risk ends
   when the founders delete D-236's keys.
-- **The online keys are still seeds.** The license server holds the Community key and the
-  Enterprise key as [secrets](../operation/secrets.md) of its production environment, set from a
-  copy in one 1Password vault, until the plan
+- **The online keys are still seeds.** The license server reads its signing keys as seeds from
+  [secrets](../operation/secrets.md) of its environment until the plan
   [The online keys in Google Cloud KMS](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-21-online-keys-in-cloud-kms.md)
   moves them into KMS ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)).
-  Until then, whoever copies a secret can sign licenses anywhere, and no record outside the server
-  shows it.
+  Until then, a person who copies a seed can sign licenses on any computer. No record outside the
+  server shows it.
 - **No installation has registered yet.** The license server answers and the chart names it by
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
@@ -147,14 +147,23 @@ Where it falls short of the target:
     only a release revokes a second leak.
   - Both recovery keys share one vault. Whoever reads it can sign licenses under the rules, and
     revoke the Enterprise, closed-network and Community keys at each installation that reports.
-  - Nobody can copy the Community key or the Enterprise key out of KMS, but whoever controls the
-    license server, its secret or a stolen service-account key used from the installation's
-    network can have KMS sign with them. Google's audit log counts those signatures; it does not
-    show what was signed. Any workload on the installation calls from the same network, so the
-    perimeter binds the key to the server, not to the license server alone.
-  - A recovery key that replaces a leaked key is a seed in the server's secret again, and its
-    signatures leave no record outside the server until a release brings a new key from KMS.
-  - One founder controls Google Cloud, 1Password and EHOS, so one taken account reaches the keys,
-    the recovery keys and the server together.
+  - Nobody can copy the Community key or the Enterprise key out of KMS. Whoever controls the
+    license server can still have KMS sign with them. So can whoever reads its secrets and calls
+    from the installation's network.
+  - The readers of the license server's secrets are many more than the people who run it. Among
+    them are whoever's code reaches a promoted build, whoever sets its secrets, the cluster's
+    controllers and administrators, whoever holds a backup, and whoever breaks into the server.
+    They read the service-account key, and a recovery seed after a leak.
+  - Every workload on the installation calls from the same network, so the perimeter binds the
+    key to the server, not to the license server alone.
+  - Google's audit log counts signatures. It does not show what was signed, and no alert fires on
+    a stolen key used from the installation's network.
+  - A recovery key that replaces a leaked key is a seed in the server's secret again. Its
+    signatures leave no record outside the server until the server signs with a new key from KMS.
+  - One founder controls Google Cloud, 1Password and EHOS. One taken account reaches the keys, the
+    recovery keys and the server, and can silence the alerts.
+  - A leaked closed-network key signs licenses that allow no report, for any period. Only a
+    release replaces it, and an installation that makes no call learns of it only when it
+    upgrades.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.

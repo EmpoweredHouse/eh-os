@@ -13,9 +13,10 @@ The license server keeps its two signing keys as secrets. A person who copies a 
 example from a backup, can sign licenses on any computer, and nobody sees it. Under this
 decision, Google's key service makes the two keys and never gives them out. The server asks the
 service to sign each license, and Google records each signature. The server reaches the service
-with a credential that works only from the server's network. If someone steals the credential, a
-founder turns it off, and no new release of EHOS is necessary. A person who controls the server
-can still sign through it. Installations see no change in their licenses or keys.
+with a credential that Google is to accept only from the server's network, once a test shows
+that this works. If someone steals the credential, a founder turns it off, with no new release of
+EHOS. A person who controls the server can still sign through it. The licenses that
+installations hold stay valid.
 
 ## Context and problem statement
 
@@ -118,12 +119,13 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
 - A seed in production or staging also needs `"emergency": true` for its edition, or the server
   does not start. The server logs each edition's mode and `kid` at start, never a key, and an
   alert fires on the mark.
-- The server makes no call to KMS at start. It checks the configured `kid` locally: in the keys
+- The server makes no call to KMS before the probe below. It checks the configured `kid` locally: in the keys
   file, online, of its edition, not revoked. In KMS mode the `kid` is written in the secret, not
   derived from the key as it is today, so that check does not show that the key version is the
   `kid`'s key.
-- **A probe signature before readiness.** Each instance signs a fixed text through the signer for
-  each edition, and verifies it with the configured `kid`'s public key, before it reports ready.
+- **A probe signature before readiness.** Each instance, once at each start and not at each
+  readiness check, signs a fixed text through the signer for each edition, and verifies it with
+  the configured `kid`'s public key, before it reports ready.
   Until both verify, the instance takes no traffic, so a swapped, staging or wrong key version
   stops the rollout, not production's answers. This replaces D-254's check at start that the
   Enterprise key's seed is the key the keys file names. A KMS outage during a rollout holds the new
@@ -164,7 +166,8 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
   public key from the keys file. A mismatch counts as a failed signature, with an alert.
 - **At each answer, with no cache**, so the audit log holds an entry for each license delivered:
   about 60,000 signatures a month for 1,000 installations. It also holds the signatures whose
-  answer failed or never arrived, so its count is an upper bound on deliveries.
+  answer failed or never arrived, and two probe signatures at each start of an instance, so its
+  count is an upper bound on deliveries.
 - **Outside the database transaction**, in parallel, 1.5 seconds for each call and 3 for an
   answer, so that the answer comes inside the 5 seconds an installation waits for data
   ([`request.ex`](../../lib/ehos/egress_proxy/request.ex), `receive_timeout`). "License
@@ -198,9 +201,9 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
 
 ### After a leak
 
-- **The service-account key, or the server, is taken.** A founder disables the account's key in
-  GCP; no release is necessary. The founder reads the audit log against "license delivered" and
-  the reports' `jti` flags. In doubt, D-254's procedure runs, with the recovery seed. The order:
+- **The service-account key alone is taken.** A founder disables the account's key in GCP; no
+  release is necessary. The founder reads the audit log against "license delivered" and the
+  reports' `jti` flags. In doubt, D-254's procedure runs, with the recovery seed. The order:
   1. disable the account's key;
   2. make a new key for the same account, which needs no new policy exception and no new
      perimeter, since both name the account, not its key;
@@ -208,13 +211,20 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
      with the emergency mark for the edition in doubt;
   4. roll the deployment out;
   5. upload D-254's statement that revokes the leaked key.
+- **The server is taken.** Whoever holds it reads any new credential or seed written to it, so a
+  founder first disables the account's key, then removes the attacker: the license server is
+  rebuilt, or moved to a clean environment, before a new key or a seed is written. Both editions
+  are in doubt.
 - **The recovery keys stay in 1Password** (`ehos_license_standby`), outside GCP. After a leak, the
   recovery key of the edition goes into `license_signer` as a seed for that edition alone, with
   the emergency mark, until a release brings a new KMS key. Importing it into KMS is an optional
   step of the runbook, once the plan's phase 5 shows that KMS imports an Ed25519 key.
-- **A recovery key once used.** This changes D-254's rule. The release that brings the new KMS key
-  of the edition carries it in the role `community` or `enterprise`, revokes the used recovery
-  key, and carries a new recovery key. D-254 carried the used recovery key in that role instead.
+- **A recovery key once used.** As D-254 says, the next release carries the used recovery key in
+  the role `community` or `enterprise`, with a new recovery key, and the licenses it signed stay
+  valid. That release also carries a new KMS key of the edition in the same role, as the new key
+  of a planned rotation. Once the server signs with the KMS key, a later release lists the used
+  recovery key as revoked, after the rotation's window. Revoking it at once would cancel every
+  license it signed ([`license.ex`](../../lib/ehos/licensing/license.ex), `trusted_key`).
 - **The secret's history.** A seed set once stays in the history of `license_signer`, so the
   incident's close-out renames the secret and deletes the old one. The rename is a change to
   `ehos.yaml`, a value in production, staging and the template, and a deployment. EHOS deletes
@@ -243,7 +253,9 @@ this record says.
   the key also works only from the installation's network.
 - Good, because installations see no change in their licenses or keys, and EHOS needs no new platform feature.
 - Bad, because whoever controls the license server, through its code, its secret or its database,
-  still uses the key: KMS keeps the key out of the server's memory, not out of its use. This is
+  or reads its secrets (the readers D-236 lists: whoever's code reaches a promoted build, whoever
+  sets its secrets, the cluster's controllers and administrators, whoever holds a backup), still
+  uses the key: KMS keeps the key out of the server's memory, not out of its use. This is
   D-254's consequence, unchanged; what changes is that each use is now recorded outside the
   server.
 - Bad, because the perimeter binds the key to the server, not to the application. All pods leave
@@ -251,8 +263,14 @@ this record says.
   so any workload on the installation calls from the same network. Google's documentation does not
   say that an access level by address matches a call from a Compute Engine instance; the plan's
   phase 5 tries it on staging in dry run before it is enforced.
+- Bad, because a stolen service-account key used from the installation's network trips no alert
+  on Google's side: same identity, admitted source. Only a comparison of the audit log with
+  "license delivered" and the reports' `jti` flags shows it, and the record runs it after a leak,
+  not on a schedule; a taken server also controls "license delivered".
 - Bad, because one founder controls GCP, 1Password and EHOS, so one taken account can reach the
-  keys, the recovery keys and the server together. Mitigation now: hardware keys for that founder's
+  keys, the recovery keys and the server together, and can also remove the alerts, grant itself
+  the signer role or widen the perimeter; the locked bucket keeps what already arrived, but nobody
+  is told. Mitigation now: hardware keys for that founder's
   accounts. Revisit: a second administrator.
 - Bad, because a rotation is a new KMS key version, so a new `kid` that a release of eh-os must
   carry before the server signs with it. KMS's automatic rotation does not apply.
@@ -262,7 +280,8 @@ this record says.
   procedure.
 - Bad, because after a leak the recovery key comes in as a seed, so for that edition the server
   holds a key in its secret again, and its signatures leave no record outside the server, until a
-  release brings a new KMS key. Accepted, because the recovery keys stay outside GCP and survive a
+  release brings a new KMS key and the server signs with it. The used recovery key stays trusted
+  until a later release revokes it. Accepted, because the recovery keys stay outside GCP and survive a
   lost project.
 - Bad, because Cloud KMS has no HSM for Ed25519: the keys are `SOFTWARE`, protected by Google's
   service, not by hardware.
@@ -378,7 +397,9 @@ Checks a founder runs and pastes on the plan's phase 6 pull request:
 - Good, because no key exists to steal.
 - Bad, because EHOS keeps every workload away from the metadata service: its NetworkPolicy excludes
   link-local addresses, `169.254.169.254` among them
-  ([`_helpers.tpl`](../../deploy/charts/ehos/templates/_helpers.tpl), `ehos.publicAddresses`;
+  ([`_helpers.tpl`](../../deploy/charts/ehos/templates/_helpers.tpl), `ehos.publicAddresses`, for
+  the governance plane; [`egress_proxy.ex`](../../lib/ehos/operator/egress_proxy.ex), `@private`,
+  for an application's egress proxy;
   [D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
   Opening it is platform work, and gives every workload on the server the node's identity.
 

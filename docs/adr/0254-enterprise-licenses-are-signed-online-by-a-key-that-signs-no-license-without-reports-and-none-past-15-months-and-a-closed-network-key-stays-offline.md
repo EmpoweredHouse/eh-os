@@ -11,7 +11,8 @@ consulted: [D-212, D-236, D-248, D-249, D-251, "the red team of the plan Enterpr
 Enterprise key are Cloud KMS keys generated there, which the license server reaches with a
 service-account key in the secret `license_signer`, fenced to the installation's network; no copy
 is kept in 1Password, and a recovery key comes in as a seed after a leak. A signature that fails
-makes the whole answer a 503, and the release after a leak revokes the used recovery key.
+makes the whole answer a 503, and the release after a leak also carries a new KMS key in the
+role.
 
 ## In short
 
