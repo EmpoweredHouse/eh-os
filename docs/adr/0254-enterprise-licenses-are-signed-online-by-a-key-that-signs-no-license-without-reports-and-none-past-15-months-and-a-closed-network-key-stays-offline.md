@@ -12,7 +12,7 @@ Enterprise key are Cloud KMS keys generated there, which the license server reac
 service-account key in the secret `license_signer`, fenced to the installation's network; no copy
 is kept in 1Password, and a recovery key comes in as a seed after a leak. A signature that fails
 makes the whole answer a 503, and the release after a leak also carries a new KMS key in the
-role; a later release, 30 days or more after the switch to KMS, revokes the used recovery key.
+role; a later release, 32 days or more after the switch to KMS, revokes the used recovery key.
 
 ## In short
 

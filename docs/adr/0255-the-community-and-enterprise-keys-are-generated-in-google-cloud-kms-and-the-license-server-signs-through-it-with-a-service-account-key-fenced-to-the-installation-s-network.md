@@ -15,8 +15,8 @@ decision, Google's key service makes the two keys and never gives them out. The 
 service to sign each license, and Google records each signature. The server reaches the service
 with a credential that Google is to accept only from the server's network, once a test shows
 that this works. If someone steals the credential, a founder turns it off, with no new release of
-EHOS. A person who controls the server can still sign through it. The licenses that
-installations hold stay valid.
+EHOS. A person who controls the server can still sign through it. Installations that keep
+reporting keep their licenses.
 
 ## Context and problem statement
 
@@ -239,8 +239,9 @@ for each edition, either `{"kms": "<key version>", "kid": "<kid>"}` or `{"seed":
   not at once, since that would cancel every license it signed
   ([`license.ex`](../../lib/ehos/licensing/license.ex), `trusted_key`), and an installation whose
   only license is refused sends no report and cannot receive another. The server cannot see what
-  an installation still holds, so the rule is time: the release that revokes it comes once 30
-  days, the longest report period, have passed since the server signs with the KMS key, so that
+  an installation still holds, so the rule is time: the release that revokes it comes no earlier
+  than 32 days after the server signs with the KMS key, the longest report period of 30 days and
+  the longest delay between retries of a failed report, so that
   every installation that still reports has received a license signed by it. An installation that
   has not reported for longer loses its license of that edition when it upgrades, and registers
   again (the user's choice of 21 December 2026).
@@ -270,7 +271,7 @@ this record says.
 - Good, because a stolen service-account key expires, and a founder disables it in minutes, with
   no release of EHOS. Once the plan's phase 5 shows that the perimeter matches the server's calls,
   the key also works only from the installation's network.
-- Good, because the licenses that installations hold stay valid, and EHOS needs no new platform feature.
+- Good, because installations that keep reporting keep their licenses, and EHOS needs no new platform feature.
 - Bad, because whoever controls the license server, through its code, its secret or its database,
   or reads its secrets (the readers D-236 lists: whoever's code reaches a promoted build, whoever
   sets its secrets, the cluster's controllers and administrators, whoever holds a backup), still
@@ -304,7 +305,7 @@ this record says.
   release brings a new KMS key and the server signs with it, which waits until no supported
   release lacks that key. Until then, whoever reads the recovery vault, or a backup of the secret,
   holds a trusted key of that edition. The used recovery key stays trusted until the release that
-  revokes it, at least 30 days after the switch to KMS; a copy of its seed in a backup or in the
+  revokes it, at least 32 days after the switch to KMS; a copy of its seed in a backup or in the
   old secret's history signs licenses that installations accept until then. Accepted, because the recovery keys stay outside GCP and survive a
   lost project.
 - Bad, because Cloud KMS has no HSM for Ed25519: the keys are `SOFTWARE`, protected by Google's
@@ -328,7 +329,7 @@ this record says.
   `kid` of the seed.
 - Bad, because the service-account key expires every 90 days, and a missed renewal is an outage.
   Mitigation: the alert 14 days before.
-- Bad, because an installation that has not reported for more than 30 days when the release that
+- Bad, because an installation that has not reported in the 32 days before the release that
   revokes a used recovery key comes out loses its license of that edition when it upgrades, and
   registers again. Accepted by the user on 21 December 2026.
 - Bad, because a release of eh-os made before the plan's phase 6 carries the laptop keys, after
