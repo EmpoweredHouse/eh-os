@@ -35,6 +35,26 @@ defmodule Ehos.Licensing.KeysTest do
     assert Enum.sort(signs) == [:ce, :ee]
   end
 
+  # D-254: the mark follows the role, so a key the license server holds is held to the rules of a
+  # key marked online; a hand-written entry copied from another role is caught here.
+  test "each key of the release's file is marked online unless it is the closed-network key" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+
+    assert for({kid, key} <- keys.keys, key.online != (key.role != :closed_network), do: kid) ==
+             []
+  end
+
+  # A planned rotation revokes the old key of a role, never every key of it.
+  test "each signing role of the release's file keeps a key that is not revoked" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+    signing = for {kid, key} <- keys.keys, not Keys.recovery?(key.role), do: {kid, key.role}
+
+    in_force =
+      for {kid, role} <- signing, not MapSet.member?(keys.revoked_kids, kid), uniq: true, do: role
+
+    assert Enum.sort(in_force) == signing |> Enum.map(&elem(&1, 1)) |> Enum.uniq() |> Enum.sort()
+  end
+
   # D-236: the license server's staging and ephemeral environments sign with throwaway Community
   # keys, which a preview's environment template holds. Every installation must refuse them. The
   # list is ehos_license's priv/licensing/keys.json less these four keys: change it with that file.
@@ -222,10 +242,11 @@ defmodule Ehos.Licensing.KeysTest do
   end
 
   # Two keys of each signing role, the old and the new, with one recovery key of each edition; the
-  # kids in `revoked` are listed as revoked, and `extra` entries are added.
+  # kids in `revoked` move from `keys` to `revoked_kids`, and `extra` entries are added.
   defp rotation_file(c, revoked, extra \\ []) do
     signing =
       for {role, key} <- Enum.concat(c.old, c.new),
+          JOSE.JWK.thumbprint(key) not in revoked,
           do: entry(key, Atom.to_string(role), role != :closed_network)
 
     file(signing ++ c.recovery ++ extra, revoked, [])
