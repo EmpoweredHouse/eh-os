@@ -49,22 +49,23 @@ defmodule Ehos.Licensing.KeysTest do
     assert @d236_kids |> Enum.reject(&MapSet.member?(keys.revoked_kids, &1)) == []
   end
 
-  test "the release's file trusts one key of each of D-254's roles, the closed-network key offline" do
+  # A planned rotation's release carries two keys of one role, so the test asks for each role in
+  # force, not for one key of each; Keys.parse/1 holds the recovery keys to one of each edition.
+  test "the release's file trusts a key of each of D-254's roles, only the closed-network key offline" do
     {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
 
-    trusted =
-      for {kid, key} <- keys.keys,
-          not MapSet.member?(keys.revoked_kids, kid),
-          do: {key.role, key.online}
+    trusted = for {kid, key} <- keys.keys, not MapSet.member?(keys.revoked_kids, kid), do: key
 
-    assert Enum.sort(trusted) ==
+    assert trusted |> Enum.map(& &1.role) |> Enum.uniq() |> Enum.sort() ==
              Enum.sort([
-               {:community, true},
-               {:enterprise, true},
-               {:closed_network, false},
-               {:community_recovery, true},
-               {:enterprise_recovery, true}
+               :community,
+               :enterprise,
+               :closed_network,
+               :community_recovery,
+               :enterprise_recovery
              ])
+
+    assert Enum.reject(trusted, &(&1.online == (&1.role != :closed_network))) == []
   end
 
   # The license server's staging and preview environments sign with throwaway keys, which their
