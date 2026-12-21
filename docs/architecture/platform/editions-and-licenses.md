@@ -99,10 +99,10 @@ Where it falls short of the target:
   them, in the last phase of the plan
   [The online keys in Google Cloud KMS](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-21-online-keys-in-cloud-kms.md)
   ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)).
-  Until then it signs with seeds that this release does not trust, so a release of this build
-  registers no installation and delivers no license until production signs through KMS. Those
-  seeds still sign for the image of `main` that carried the laptop keys, until the founders delete
-  them.
+  Until then it signs with seeds that this release does not trust, so a release of
+  this build registers no installation and delivers no license until production signs through
+  KMS. The laptop keys' seeds, in 1Password until that last phase deletes them, still sign for
+  the one image of `main` that carried those keys.
 - **No installation has registered yet.** The license server answers and the chart names it by
   default. The run that registers a real installation and gives it a Community and an Enterprise
   license is the last phase of the [licensing plan](../../plans/licensing.md). Until an

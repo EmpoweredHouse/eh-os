@@ -2,9 +2,9 @@ defmodule Ehos.Licensing.KeysTest do
   # D-212, D-254: the keys and revocations the release carries in priv/licensing/keys.json.
   # Each kid is its key's thumbprint, each key has one of the five roles and an online mark, each
   # edition has exactly one recovery key, and against main's copy no kid disappears (a key leaves
-  # `keys` only into `revoked_kids`, but D-255's two laptop keys, which no release carried) and no
-  # revoked jti disappears before a day after its license's exp. A planned rotation lists two keys
-  # of one role, then revokes the old one.
+  # `keys` only into `revoked_kids`, except D-255's two laptop keys, which no release carried)
+  # and no revoked jti disappears before a day after its license's exp. A planned rotation lists
+  # two keys of one role, then revokes the old one.
   use ExUnit.Case, async: true
 
   import Ehos.LicensingFixtures
