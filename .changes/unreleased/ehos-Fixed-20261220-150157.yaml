@@ -1,8 +1,0 @@
-project: ehos
-kind: Fixed
-body: |-
-  In a narrow window, wide controls in the head of a list, such as the 2 filters of the Audit page, now go under the sentence of the list. Before, they squeezed the sentence into a column of a few words.
-time: 2026-12-20T15:01:57.180718+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/ehos-tools#1713
