@@ -10,9 +10,10 @@ defmodule Ehos.Licensing.Keys do
   license server may hold, which `Ehos.Licensing.License` holds to the rules of a key marked
   online; `revoked_kids`, a list of `kid`s; `revoked_jtis`, a list of `{"jti", "exp"}`. Besides
   the revoked keys, the file holds exactly one recovery key of each edition, the only key that may
-  sign a statement that a key of its edition is revoked. It is read once, as the governance plane
-  starts, and kept in `:persistent_term`; a file that does not read stops the node, since the
-  release is broken.
+  sign a statement that a key of its edition is revoked. Another role may have two keys, the old
+  and the new of a planned rotation, until a later release lists the old `kid` as revoked. It is
+  read once, as the governance plane starts, and kept in `:persistent_term`; a file that does not
+  read stops the node, since the release is broken.
   """
 
   @enforce_keys [:keys, :revoked_kids, :revoked_jtis]
