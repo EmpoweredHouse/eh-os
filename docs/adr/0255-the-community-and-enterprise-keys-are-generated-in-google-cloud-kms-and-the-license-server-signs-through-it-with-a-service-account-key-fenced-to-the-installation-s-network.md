@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-21
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-135, D-212, D-213, D-248, D-254, "the red team of the plan The online keys in Google Cloud KMS"]
 ---
 
@@ -504,3 +504,5 @@ the seeds and the vault.
 Revisit: workload identity federation when a second application needs a cloud identity; a second
 administrator of GCP, 1Password and EHOS; an HSM (AWS KMS has one for Ed25519) at the first EE
 sale outside EmpoweredHouse that asks for it.
+
+Accepted by the user on 21 December 2026.
