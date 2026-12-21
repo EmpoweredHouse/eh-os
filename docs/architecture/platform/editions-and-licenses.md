@@ -42,7 +42,8 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
 - **The signing keys.** Five keys sign licenses ([D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)).
   Each key has a role, and a mark that says if the license server may hold it. The license server
   holds the Community key and the Enterprise key, each as a
-  [secret](../operation/secrets.md) of its production environment. It signs Community and
+  [secret](../operation/secrets.md) of its production environment. A founder sets each secret
+  from a copy in a 1Password vault of its own. The license server signs Community and
   Enterprise licenses that report at each answer to a report. The founders keep the closed-network
   key and a recovery key for each edition in 1Password
   ([D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md)). The closed-network key signs the licenses that
@@ -138,6 +139,8 @@ Where it falls short of the target:
     only a release revokes a second leak.
   - Both recovery keys share one vault. Whoever reads it can sign licenses under the rules, and
     revoke the Enterprise, closed-network and Community keys at each installation that reports.
+  - The copy of the Community key and the Enterprise key shares one vault too. Whoever reads it
+    can sign Enterprise licenses that report, as with a copy of the Enterprise key.
   - A leaked closed-network key signs licenses that allow no report, for any period. Only a
     release replaces it, and an installation that makes no call learns of it only when it
     upgrades.

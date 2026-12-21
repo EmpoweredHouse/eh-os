@@ -120,8 +120,8 @@ copy of it, and in texts for people. A role fixes the edition whose licenses the
 
 | Role in the keys file | Name for people | Edition | `online` | Where it is kept | What it signs |
 | --- | --- | --- | --- | --- | --- |
-| `community` | Community key | `ce` | `true` | A secret of the license server's production environment | CE licenses that report |
-| `enterprise` | Enterprise key | `ee` | `true` | A secret of the license server's production environment | EE licenses that report, for 15 months at most |
+| `community` | Community key | `ce` | `true` | *Amended on 21 December 2026 ([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616)):* a secret of the license server's production environment, and a copy in 1Password, the vault `ehos_license_online`, from which a founder sets the secret | CE licenses that report |
+| `enterprise` | Enterprise key | `ee` | `true` | *Amended on 21 December 2026 ([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616)):* a secret of the license server's production environment, and a copy in 1Password, the vault `ehos_license_online`, from which a founder sets the secret | EE licenses that report, for 15 months at most |
 | `closed_network` | Closed-network key | `ee` | `false` | 1Password, a vault of its own (D-248's vault of the EE key) | Any EE license, and CE licenses with `report` `none`; in use, only closed-network licenses and the CE license with `none` that comes with each |
 | `community_recovery` | Community recovery key | `ce` | `true` | 1Password, the vault of the recovery keys (D-248) | Nothing until the Community key leaks; then CE licenses, and the statement that revokes the Community key |
 | `enterprise_recovery` | Enterprise recovery key | `ee` | `true` | 1Password, the vault of the recovery keys (D-248) | Nothing until the Enterprise key leaks; then EE licenses that report, and the statement that revokes the Enterprise key or the closed-network key |
@@ -291,6 +291,11 @@ says.
   and CE licenses under the rules and revoke the Enterprise key, the closed-network key and the
   Community key at the installations that report. Such licenses still reach an installation only
   through the license server. Accepted by the user on 20 December 2026, who keeps one vault.
+- Bad, because whoever reads the vault `ehos_license_online` can sign EE licenses that report, as
+  with the vault of the recovery keys. *Amended on 21 December 2026
+  ([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616)):* the user keeps a copy of the
+  Community key and the Enterprise key there, from which a founder sets the license server's
+  secret.
 - Bad, because after a leak of the Enterprise key, no offline key of that edition is left for
   licenses that report until a release: a second leak is revoked only by a release and an upgrade.
 - Bad, because a leaked closed-network key is replaced only by a release, and the installations
