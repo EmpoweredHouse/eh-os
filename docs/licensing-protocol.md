@@ -48,9 +48,8 @@ The address of the license server is the same string in three places:
 ### The file of keys
 
 A release of EHOS carries a public key in each of five roles, each key one time, under its
-`kid`. Each key has one role, and the role sets the edition of the licenses that the key may
-sign. The `online` mark says
-whether the license server may hold the key.
+`kid`. Each key has one role, and the role sets the edition of the licenses that the key may sign.
+The `online` mark says whether the license server may hold the key.
 
 | `role` | Name | Edition | `online` | What the key signs |
 | --- | --- | --- | --- | --- |
@@ -68,8 +67,8 @@ the next release carries it in the role of that key, with a new recovery key.
 Each key in the file of keys has the fields `kty` (`OKP`), `crv` (`Ed25519`), `x`, `kid`, `role`
 and `online` (`true` or `false`), and no `edition`. A release never removes a `kid`: the `kid`
 stays in `keys`, or moves to `revoked_kids`. To revoke a key, a release lists its `kid` in
-`revoked_kids`. The governance plane does not start, and so
-trusts no key of the file, if one of these is true:
+`revoked_kids`. The governance plane does not start, and so trusts no key of the file, if one of
+these is true:
 
 - The file lists a `kid` two times.
 - A key has an unknown `role`, such as `signing` or `standby`.
@@ -87,17 +86,19 @@ installation that reports keeps its licenses, and no statement revokes the old k
    server to the new key. At the next answer to a report, the license server signs each license
    again with the new key. EmpoweredHouse then deletes the old private key.
 3. A later release lists the `kid` of the old key in `revoked_kids`, at least 30 days after
-   step 2. That is the longest time between two reports. An installation on that release refuses
-   a license that the old key signed.
+   step 2. That is the longest time between two reports that a license sets. An installation on
+   that release refuses a license that the old key signed.
 
-If an installation got no answer after step 2, the release of step 3 drops its licenses of the
-old key. If it then holds no license, it registers again from its License page.
+If an installation took no license of the new key after step 2, the release of step 3 drops its
+licenses of the old key. If it then holds no license, it registers again from its License page.
+Its EE license comes back in the answer to its first report after that.
 
 The closed-network key signs licenses that make no report, so the license server cannot sign
 them again. A founder signs the licenses of each closed network again with the new key, and the
 closed network installs them as files. The CE license with `report` `none` of a closed network
 never ends. So the old closed-network key stays in `keys` until each closed network has the
-licenses of the new key.
+licenses of the new key. Then a later release lists the old `kid` in `revoked_kids`, and a founder
+deletes the old private key.
 
 A recovery key has no second key beside it. The file has exactly one recovery key of each edition
 that is not revoked.

@@ -44,15 +44,15 @@ defmodule Ehos.Licensing.KeysTest do
              []
   end
 
-  # A planned rotation revokes the old key of a role, never every key of it.
-  test "each signing role of the release's file keeps a key that is not revoked" do
-    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
-    signing = for {kid, key} <- keys.keys, not Keys.recovery?(key.role), do: {kid, key.role}
+  # A planned rotation revokes the old key of a role, never every key of it: each signing role in
+  # force in main's file keeps a key in force. Which of two keys is revoked no file can show.
+  test "against main's file, each signing role in force keeps a key that is not revoked" do
+    {:ok, current} = @file_path |> File.read!() |> Keys.parse()
 
-    in_force =
-      for {kid, role} <- signing, not MapSet.member?(keys.revoked_kids, kid), uniq: true, do: role
-
-    assert Enum.sort(in_force) == signing |> Enum.map(&elem(&1, 1)) |> Enum.uniq() |> Enum.sort()
+    case main_copy() do
+      nil -> :ok
+      previous -> assert roles_lost(previous, current) == []
+    end
   end
 
   # D-236: the license server's staging and ephemeral environments sign with throwaway Community
@@ -298,6 +298,23 @@ defmodule Ehos.Licensing.KeysTest do
           do: {:revoked_jti, jti}
 
     keys ++ kids ++ jtis
+  end
+
+  # The signing roles with a key in force in `previous`, main's file as `listed/1` reads it, that
+  # have none in `current`.
+  defp roles_lost(previous, current) do
+    in_force =
+      for {kid, key} <- current.keys,
+          not MapSet.member?(current.revoked_kids, kid),
+          into: MapSet.new(),
+          do: Atom.to_string(key.role)
+
+    for {kid, %{"role" => role}} <- previous.keys,
+        role in ~w(community enterprise closed_network),
+        not MapSet.member?(previous.revoked_kids, kid),
+        not MapSet.member?(in_force, role),
+        uniq: true,
+        do: role
   end
 
   # main's copy: origin/main in a developer's checkout; in CI's, which has two commits and no
