@@ -1,10 +1,21 @@
 # EHOS
 
+[![Latest release](https://img.shields.io/github/v/release/EmpoweredHouse/eh-os)](https://github.com/EmpoweredHouse/eh-os/releases/latest)
+[![CI](https://github.com/EmpoweredHouse/eh-os/actions/workflows/ci.yml/badge.svg)](https://github.com/EmpoweredHouse/eh-os/actions/workflows/ci.yml)
+[![License: Elastic License 2.0](https://img.shields.io/badge/license-ELv2-blue)](LICENSE)
+
 EHOS is a platform for the software that a company builds and owns. It deploys, secures, records
 and connects the applications of the company, so that the company does not build these functions
 again for each application.
 
-[Why EHOS](docs/why-ehos.md) · [Vision](docs/VISION.md) · [Architecture](docs/ARCHITECTURE.md) · [Install](docs/INSTALLING.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
+EHOS is a Phoenix application in Elixir that runs on Kubernetes. It is the console, the API and the
+operator of the cluster. Each application gets PostgreSQL, sign-in through EHOS, and access from AI
+assistants through MCP.
+
+> [!IMPORTANT]
+> **EHOS is before version 1.0.** Applications in production use run on it. It does not yet back
+> up databases to object storage, and a server on AWS or OVHcloud is not yet proven.
+> [What it does not do yet](docs/INSTALLING.md#what-it-does-not-do-yet) has the full list.
 
 ## Which problem does EHOS solve?
 
@@ -22,125 +33,127 @@ company builds only the part of the software that is specific to its business.
 ## How does it work?
 
 1. A team describes one part of the business as a contract: its commands, events and queries.
-   The [contract library](https://github.com/EmpoweredHouse/ehos_contract) holds the language.
-2. The team, or an AI agent, builds an application around the contract from the application
-   template. The application uses the design system of EHOS.
-3. EHOS deploys the application into an ephemeral environment with sample data. People try it
-   there.
-4. The process owner approves a promotion of the version to production.
+   The contract language and its engine are in
+   [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract).
+2. The team, or an AI agent, generates an application around the contract with `ehosctl`, from the
+   application template. Both are in [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools),
+   with the design system that the application uses.
+3. EHOS, this repository, deploys the application to an ephemeral environment with sample data.
+   People try it there.
+4. The process owner approves the promotion of the version to production.
 5. People, other applications and AI assistants use the application. Each one can do only what
    its roles allow.
 
 The [glossary](docs/architecture/glossary.md) defines the words of this page.
 
-## Which repositories make EHOS?
-
-EHOS is made of three repositories. Each one has its own release and its own license.
-
-| Repository | What it gives | License |
-| --- | --- | --- |
-| eh-os, this repository | The platform: the console, the API and the Kubernetes operator. It deploys, secures, records and connects the applications of a company. | Elastic License 2.0 |
-| [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) | The tools to build on EHOS: [`ehosctl`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl), the command line; [`ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_app), the application template; [`ehos_design`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_design), the design system. | Apache License 2.0 |
-| [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) | The contract language and its engine. A team describes one part of its business as commands, events and queries, and the application runs that contract. | Apache License 2.0 |
-
-A developer generates an application with `ehosctl`, from the application template. The
-application describes its business in a contract of `ehos_contract`. EHOS deploys the application
-and applies what its contract declares.
-
 ## What does EHOS do now?
 
-These functions are built and released:
-
 - **Access from the contract.** The engine derives a capability from each command and query.
-  Each application declares its roles. A person binds people to these roles in the console.
+  A person binds people to the roles of an application in the console.
 - **One directory of people.** People sign in to the console and to each application through EHOS.
-- **A record of each decision.** Each application records each allowed or refused request, and
-  each event. EHOS records its own decisions.
-- **Events between applications.** Applications exchange events through EHOS. EHOS refuses a
-  promotion that stops an event that another application uses.
-- **A map of the applications.** The landscape shows the applications of an environment, their
+- **A record of each decision.** Each application records each allowed and each refused request.
+- **Events between applications.** EHOS refuses a promotion that stops an event that another
+  application uses.
+- **A map of the applications.** The console shows the applications of an environment, their
   contracts and the events between them.
-- **Environments.** Each application has production environments and ephemeral environments. A
-  pull request can get its own ephemeral environment.
-- **Resources.** EHOS gives each application a PostgreSQL database, inside the installation or
-  from a cloud provider.
+- **Environments.** A pull request can get an ephemeral environment of its own.
+- **Databases.** Each application gets PostgreSQL, in the installation or from a cloud provider.
 - **Logs and data.** People read the logs of an application, and open its data, through EHOS.
-- **An installation on a server.** EHOS installs with one command on a server at Oracle Cloud, AWS
-  or GCP, with its own Kubernetes cluster.
+- **AI assistants.** A person uses an application from an AI assistant, such as Claude, through
+  MCP. The person signs in as themselves. The assistant can use only the capabilities that the
+  contract opens to assistants and that the person has.
 - **A command line.** `ehosctl` does what the console does.
-- **AI assistants (MCP).** A person uses an application from an AI assistant, such as Claude,
-  through the Model Context Protocol. The person signs in as themselves. The assistant can use only
-  the capabilities that the contract opens to assistants and that the person has.
 
-These functions are planned:
+Planned next:
 
-- **Declared against observed.** EHOS will compare what a contract declares with what the
-  application does at run time.
-- **Work with Empowered Intelligence.** Empowered Intelligence is a separate product that builds the context of the company and
-  analyses its structured and unstructured data. EHOS and Empowered Intelligence will
-  work together.
-- **A gateway to AI models.** Applications will reach AI models through EHOS, which will show the
-  use and apply the access rules of the company.
-- **Company policies.** A company will turn a requirement, such as one of ISO 13485, into a control
-  that EHOS applies.
+- EHOS compares what a contract declares with what the application does.
+- Applications reach AI models through a gateway of EHOS.
+- A company turns a requirement, such as one of ISO 13485, into a control that EHOS applies.
 
-The [architecture](docs/ARCHITECTURE.md) shows how real each part is. The status line of the
-[roadmap](docs/ROADMAP.md) shows the current stage.
+[The architecture](docs/ARCHITECTURE.md) shows how real each part is, and
+[the roadmap](docs/ROADMAP.md) shows what comes next.
 
-![EHOS platform overview: people, agents and API clients use governed operations across domain apps, backed by evidence, knowledge, provider gateways and durable business memory.](.github/assets/ehos-platform-overview.png)
+## Try EHOS
 
-The picture shows the target of EHOS, with the planned functions.
+You need [mise](https://mise.jdx.dev) and Docker. You do not need Erlang or Elixir: `ehosctl`
+carries its own runtime.
 
-## Who is EHOS for?
+1. Install `ehosctl`:
 
-| Reader | What EHOS gives |
-| --- | --- |
-| A process owner | Software that follows the process of the company, and a record of what occurred |
-| A developer or a partner | A template, a contract language and a platform, so the work is only the business logic |
-| An administrator | One place to control who can do what in each application |
-| An operator | One place to deploy, promote, read logs and repair |
+   ```bash
+   mise use -g github:EmpoweredHouse/ehos-tools
+   ```
 
-## Getting started
+2. Generate an application and prepare it:
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) (Docker Desktop, OrbStack or Colima) and [asdf](https://asdf-vm.com/guide/getting-started.html). Every other tool, and its exact version, comes from `.tool-versions`.
+   ```bash
+   ehosctl init shop
+   cd shop
+   mix setup
+   ```
+
+   `init` takes about 2 minutes. It ends with the next steps of the new project.
+
+3. Continue with
+   [step 3 of the golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md#3--the-database-and-the-gates).
+   It takes this project to an application deployed on EHOS and in use. Its step 0 says what you
+   need first: an installation of EHOS and an account on it.
+
+To install EHOS on a server of your own, follow
+[Installing EHOS on a server](docs/INSTALLING.md). From an empty account on Oracle Cloud or GCP to
+an application that answers, it takes about 25 minutes.
+
+## Develop EHOS
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) and
+[asdf](https://asdf-vm.com/guide/getting-started.html). The file `.tool-versions` gives every other
+tool and its version.
 
 ```bash
-asdf plugin add erlang
-asdf plugin add elixir
-asdf plugin add kubectl
-asdf plugin add k3d
-asdf plugin add helm
-asdf plugin add kubeconform
-asdf plugin add helm-docs
-asdf plugin add opentofu
+for plugin in erlang elixir kubectl k3d helm kubeconform helm-docs opentofu; do asdf plugin add "$plugin"; done
 asdf install
 mix setup
 mix phx.server
 ```
 
-`mix setup` checks the machine first (`mix ehos.doctor`), starts PostgreSQL from `docker-compose.yml`, and prepares the database and assets. EHOS then runs at [localhost:4000](http://localhost:4000). `mix test` runs the suite. `mix ehos.cluster up` runs EHOS the way it runs in production, on a local Kubernetes cluster at [https://ehos.localhost](https://ehos.localhost); both loops are described in [DEVELOPMENT.md](docs/DEVELOPMENT.md). How code, tests and decisions are expected to look is in [CONTRIBUTING.md](CONTRIBUTING.md).
+`mix setup` checks the machine, starts PostgreSQL and prepares the database. EHOS then runs at
+<http://localhost:4000>. `mix test` runs the tests. `mix ehos.cluster up` runs EHOS as it runs in
+production, on a local Kubernetes cluster. [DEVELOPMENT.md](docs/DEVELOPMENT.md) describes both.
 
-## Start here
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first pull request. It gives the rules for code,
+tests, commits and decision records.
 
-**Understand the product:** read [why EHOS](docs/why-ehos.md) and the [vision](docs/VISION.md), then the [reference workflow](docs/examples/bounded-contexts.md).
+## Documentation
 
-**Review the design:** read the [architecture](docs/ARCHITECTURE.md), then [the detail](docs/ADR.md) and the [requirements](docs/REQUIREMENTS.md).
+- **Understand the product:** [why EHOS](docs/why-ehos.md), [the vision](docs/VISION.md) and
+  [a reference workflow](docs/examples/bounded-contexts.md).
+- **Review the design:** [the architecture](docs/ARCHITECTURE.md),
+  [the decision records](docs/adr/README.md) and [the requirements](docs/REQUIREMENTS.md).
+- **Run EHOS on a server:** [Installing EHOS on a server](docs/INSTALLING.md).
+- **Use the command line or the API:** [EHOS's API and `ehosctl`](docs/ehosctl.md).
+- **Change EHOS:** [How EHOS is built](docs/BUILDING.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- **See what changed:** [the changelog](CHANGELOG.md).
 
-**Install it on a server:** follow [Installing EHOS on a server](docs/INSTALLING.md), from an empty cloud account to an application serving.
+## Community and support
 
-**Begin implementation:** read [How EHOS is built](docs/BUILDING.md) and the [roadmap](docs/ROADMAP.md). The rules for code, tests and decision records are in [CONTRIBUTING.md](CONTRIBUTING.md); decisions from `D-24` on are in [docs/adr/](docs/adr/README.md).
-
-## Building with evidence
-
-Work in short loops: decide, build, use and correct. Keep purpose, decisions and evidence in the repository so people and agents can continue from the same context.
-
-Each milestone should end with working behavior and evidence tied to the tested build. Acceptance exercises the platform through supported user and developer interfaces. Failed, blocked and unrun checks stay visible; thresholds are not lowered to make a build pass.
+- Ask a question or share an idea in [GitHub Discussions](https://github.com/EmpoweredHouse/eh-os/discussions).
+- Report a bug or propose a function in [a new issue](https://github.com/EmpoweredHouse/eh-os/issues/new/choose).
+- Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says. Do not open a public issue.
+- [SUPPORT.md](SUPPORT.md) says what to include, and what support to expect.
+- [The code of conduct](CODE_OF_CONDUCT.md) applies in each of these places.
 
 ## License
 
-EHOS is fair-code, distributed under the [Elastic License 2.0](LICENSE) (ELv2). You may read, run, change and distribute it, and build a business around it. You may not provide EHOS to others as a hosted or managed service without an agreement with EmpoweredHouse. You may not remove or work around the license check. ELv2 is one of the licenses that [faircode.io](https://faircode.io/) names. EHOS is source-available, not open source as the Open Source Initiative defines it.
+EHOS is fair-code under the [Elastic License 2.0](LICENSE). You may read, run, change and
+distribute it, and build a business around it. You may not provide EHOS to others as a hosted or
+managed service without an agreement with EmpoweredHouse. You may not remove or work around the
+license check. EHOS is source-available, not open source as the Open Source Initiative defines it.
 
-`ehosctl`, the application template, the design system and `ehos_contract` are under the Apache License 2.0. The code that they put into your application is yours.
+Community, which is free, has everything that one team needs. An Enterprise license adds the
+features that an organization needs around them.
+
+`ehosctl`, the application template, the design system and `ehos_contract` are under the Apache
+License 2.0. The code that they put into your application is yours.
 
 - [Licensing EHOS](docs/licensing.md) answers what a company, a partner and a contributor may do.
 - [The trademark policy](TRADEMARKS.md) says how you may use the names EHOS and EmpoweredHouse.
