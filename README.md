@@ -103,6 +103,24 @@ To install EHOS on a server of your own, follow
 [Installing EHOS on a server](docs/INSTALLING.md). From an empty account on Oracle Cloud or GCP to
 an application that answers, it takes about 25 minutes.
 
+### Build with an AI agent
+
+Install the `ehos-app` plugin to get help from [Claude Code](https://code.claude.com/docs) before
+and after `ehosctl init`:
+
+```bash
+claude plugin marketplace add EmpoweredHouse/ehos-tools
+```
+
+```bash
+claude plugin install ehos-app@ehos-tools
+```
+
+If Claude Code already has the marketplace `ehos-tools`, run only the second command. The agent
+then knows the order of the golden path, and the page of each step and each `ehosctl` command.
+[Build with an AI agent](https://github.com/EmpoweredHouse/ehos-tools#build-with-an-ai-agent) in
+ehos-tools says more.
+
 ## Develop EHOS
 
 You need [Docker](https://docs.docker.com/get-started/get-docker/) and
