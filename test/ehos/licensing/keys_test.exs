@@ -65,7 +65,10 @@ defmodule Ehos.Licensing.KeysTest do
                :enterprise_recovery
              ])
 
-    assert Enum.reject(trusted, &(&1.online == (&1.role != :closed_network))) == []
+    marked_wrong =
+      for key <- trusted, key.online != (key.role != :closed_network), do: {key.role, key.online}
+
+    assert marked_wrong == []
   end
 
   # The license server's staging and preview environments sign with throwaway keys, which their
