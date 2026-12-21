@@ -3,16 +3,16 @@
     {
       "kty": "OKP",
       "crv": "Ed25519",
-      "x": "t2KdzYOZSPSoo35tVaqVFt04MIa1HhuONqiZIfv4k7E",
-      "kid": "ttP-Dvk9OYIplSQNtoQfxX7xRMXlMPIFFUD_0kviDUo",
+      "x": "6A3WqDxB62yV0lp3ZmDMqxZeSl5F0KWAc5EkaqcgsiQ",
+      "kid": "uGcqurjyMhscfOY65fW6zuMmwbH9EOL2cmUXQn5A7eg",
       "role": "community",
       "online": true
     },
     {
       "kty": "OKP",
       "crv": "Ed25519",
-      "x": "d2G4h_i0bGsuUuGQHrP3UtCv02WMygwZ06a45QdnMTM",
-      "kid": "81Ljl4jVkDHswHcq4aYcW8j_1Cd8isM82w3Ab1cNvzg",
+      "x": "BD6p-1ufUCOQp-3OO9rGEv9fmiU-a_5PhFhE2k26hkQ",
+      "kid": "xxvuZnpJX7vQRv1c6q9jGqf3kKnBY1thUBCC4wn57mE",
       "role": "enterprise",
       "online": true
     },

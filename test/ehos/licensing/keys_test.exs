@@ -135,13 +135,32 @@ defmodule Ehos.Licensing.KeysTest do
     assert Keys.parse(file([ce, ee], [ee["kid"]], [])) == refused
   end
 
+  # D-255: the Community and Enterprise keys made on a laptop on 21 December 2026 left the file for
+  # the keys made in Cloud KMS before any release carried them, so with no entry in revoked_kids.
+  # They are the only kids that may leave main's file that way.
+  @never_released_kids [
+    "ttP-Dvk9OYIplSQNtoQfxX7xRMXlMPIFFUD_0kviDUo",
+    "81Ljl4jVkDHswHcq4aYcW8j_1Cd8isM82w3Ab1cNvzg"
+  ]
+
   test "against main's file, no kid disappears and no revoked jti before a day after its exp" do
     {:ok, current} = @file_path |> File.read!() |> Keys.parse()
 
     case main_copy() do
-      nil -> :ok
-      previous -> assert removed(previous, current, System.os_time(:second)) == []
+      nil ->
+        :ok
+
+      previous ->
+        assert removed(previous, current, System.os_time(:second)) --
+                 Enum.map(@never_released_kids, &{:key, &1}) == []
     end
+  end
+
+  test "the release's file neither trusts nor revokes the laptop's Community and Enterprise keys" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+
+    assert @never_released_kids |> Enum.filter(&Map.has_key?(keys.keys, &1)) == []
+    assert @never_released_kids |> Enum.filter(&MapSet.member?(keys.revoked_kids, &1)) == []
   end
 
   test "the comparison names a key or a revocation that went too soon" do
