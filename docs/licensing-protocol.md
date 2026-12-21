@@ -47,8 +47,8 @@ The address of the license server is the same string in three places:
 
 ### The file of keys
 
-A release of EHOS carries five public keys, each one time, under its `kid`. Each key has one role,
-and the role sets the edition of the licenses that the key may sign. The `online` mark says
+A release of EHOS carries a public key in each of five roles, each key one time, under its `kid`.
+Each key has one role, and the role sets the edition of the licenses that the key may sign. The `online` mark says
 whether the license server may hold the key.
 
 | `role` | Name | Edition | `online` | What the key signs |
@@ -73,6 +73,26 @@ trusts no key of the file, if one of these is true:
 - A key has an unknown `role`, such as `signing` or `standby`.
 - A key has no `online` mark, or a mark that is not `true` or `false`.
 - The file does not have exactly one recovery key of each edition that is not revoked.
+
+### Replace a key that did not leak
+
+EmpoweredHouse can replace the Community key, the Enterprise key or the closed-network key when
+the key did not leak. No installation loses a license, and no statement revokes the old key.
+
+1. A release carries the new key beside the old key, with the same role. The installation trusts a
+   license that either key signed.
+2. When no supported release lacks the new key, EmpoweredHouse changes the secret of the license
+   server to the new key. At the next answer to a report, the license server signs each license
+   again with the new key.
+3. A later release lists the `kid` of the old key in `revoked_kids`. An installation on that
+   release refuses a license that the old key signed.
+
+The license server does not sign the licenses of the closed-network key again, because these
+licenses make no report. So the closed-network key stays in `keys` until the last license that it
+signed ends.
+
+A recovery key has no second key beside it. The file has exactly one recovery key of each edition
+that is not revoked.
 
 ### Keys in signed tokens
 

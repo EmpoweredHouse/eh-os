@@ -1,18 +1,21 @@
 defmodule Ehos.Licensing.KeysTest do
   # D-212, D-254: the keys and revocations the release carries in priv/licensing/keys.json.
   # Each kid is its key's thumbprint, each key has one of the five roles and an online mark, each
-  # edition has exactly one recovery key, and against main's copy no kid disappears and no revoked
-  # jti disappears before a day after its license's exp.
+  # edition has exactly one recovery key, and against main's copy no kid disappears (a key leaves
+  # `keys` only into `revoked_kids`) and no revoked jti disappears before a day after its
+  # license's exp. A planned rotation lists two keys of one role, then revokes the old one.
   use ExUnit.Case, async: true
 
   import Ehos.LicensingFixtures
 
-  alias Ehos.Licensing.Keys
+  alias Ehos.Licensing.{Keys, License}
 
   @moduletag evidence: "D-212"
 
   @file_path "priv/licensing/keys.json"
   @day 86_400
+  @sub "installation-identifier"
+  @now 1_800_000_000
 
   test "the release's file reads, and each kid is its key's thumbprint" do
     assert {:ok, %Keys{} = keys} = @file_path |> File.read!() |> Keys.parse()
@@ -97,6 +100,15 @@ defmodule Ehos.Licensing.KeysTest do
 
     assert removed(previous, previous, now) == []
 
+    # A release that stops trusting a key lists its kid in revoked_kids: the key is not lost.
+    retired = %{
+      previous
+      | keys: %{},
+        revoked_kids: MapSet.new(["old-kid" | Map.keys(previous.keys)])
+    }
+
+    assert removed(previous, retired, now) == []
+
     assert Enum.sort(removed(previous, empty, now)) ==
              Enum.sort([
                {:key, kid(keys, :ce)},
@@ -104,6 +116,60 @@ defmodule Ehos.Licensing.KeysTest do
                {:revoked_kid, "old-kid"},
                {:revoked_jti, "running"}
              ])
+  end
+
+  describe "a planned rotation (D-254)" do
+    setup do
+      roles = [:community, :enterprise, :closed_network]
+
+      recovery = [
+        entry(new_key(), "community_recovery", true),
+        entry(new_key(), "enterprise_recovery", true)
+      ]
+
+      %{
+        old: Map.new(roles, &{&1, new_key()}),
+        new: Map.new(roles, &{&1, new_key()}),
+        recovery: recovery
+      }
+    end
+
+    test "a file with two keys of each signing role reads, and a license from either key holds",
+         c do
+      assert {:ok, %Keys{} = keys} = Keys.parse(rotation_file(c, []))
+
+      for {role, key} <- Enum.concat(c.old, c.new) do
+        assert {:ok, %License{kid: kid}} =
+                 License.verify(rotation_license(role, key), context(keys))
+
+        assert kid == JOSE.JWK.thumbprint(key)
+      end
+    end
+
+    test "a second recovery key of an edition in force is still refused", c do
+      second = entry(new_key(), "enterprise_recovery", true)
+
+      assert Keys.parse(rotation_file(c, [], [second])) ==
+               {:error, "the file does not hold exactly one recovery key of each edition"}
+    end
+
+    test "the release that lists the old keys as revoked stops trusting them, with no statement",
+         c do
+      {:ok, before} = Keys.parse(rotation_file(c, []))
+      old_kids = Enum.map(c.old, fn {_role, key} -> JOSE.JWK.thumbprint(key) end)
+      {:ok, later} = Keys.parse(rotation_file(c, old_kids))
+
+      for {role, key} <- c.old do
+        assert License.verify(rotation_license(role, key), context(later)) ==
+                 {:error, :kid_revoked}
+      end
+
+      for {role, key} <- c.new do
+        assert {:ok, %License{}} = License.verify(rotation_license(role, key), context(later))
+      end
+
+      assert removed(before, later, @now) == []
+    end
   end
 
   test "a key that is not its thumbprint, a private key, or a list of another shape is refused" do
@@ -155,14 +221,49 @@ defmodule Ehos.Licensing.KeysTest do
     Map.merge(public, %{"kid" => JOSE.JWK.thumbprint(key), "role" => role, "online" => online})
   end
 
+  # Two keys of each signing role, the old and the new, with one recovery key of each edition; the
+  # kids in `revoked` are listed as revoked, and `extra` entries are added.
+  defp rotation_file(c, revoked, extra \\ []) do
+    signing =
+      for {role, key} <- Enum.concat(c.old, c.new),
+          do: entry(key, Atom.to_string(role), role != :closed_network)
+
+    file(signing ++ c.recovery ++ extra, revoked, [])
+  end
+
+  # A license that `role`'s key may sign: a CE license that reports, an EE license that reports
+  # for 30 days, or an EE license with report none, for the closed-network key.
+  defp rotation_license(:community, key), do: sign(key, claims(@sub, @now))
+  defp rotation_license(:enterprise, key), do: sign(key, ee_claims(@sub, @now))
+
+  defp rotation_license(:closed_network, key),
+    do: sign(key, Map.put(ee_claims(@sub, @now), "report", "none"))
+
+  # The enterprise key's EE license comes only in the answer to a report.
+  defp context(keys) do
+    %{
+      keys: keys.keys,
+      revoked_kids: keys.revoked_kids,
+      revoked_jtis: MapSet.new(),
+      sub: @sub,
+      now: @now,
+      margin: 0,
+      from_report: true
+    }
+  end
+
   defp file(keys, kids, jtis),
     do: Jason.encode!(%{"keys" => keys, "revoked_kids" => kids, "revoked_jtis" => jtis})
 
   # What `current` lost of `previous` that D-212 keeps: every kid, trusted or revoked, and every
-  # revoked jti until a day after its exp.
+  # revoked jti until a day after its exp. A trusted kid may move to revoked_kids, as a planned
+  # rotation's later release moves the old key (D-254).
   defp removed(previous, current, now) do
     keys =
-      for kid <- Map.keys(previous.keys), not Map.has_key?(current.keys, kid), do: {:key, kid}
+      for kid <- Map.keys(previous.keys),
+          not Map.has_key?(current.keys, kid),
+          not MapSet.member?(current.revoked_kids, kid),
+          do: {:key, kid}
 
     kids =
       for kid <- previous.revoked_kids,
