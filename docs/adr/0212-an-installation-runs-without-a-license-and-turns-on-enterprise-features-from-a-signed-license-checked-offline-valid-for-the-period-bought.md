@@ -51,6 +51,18 @@ signed online by the license server; the mitigation "the key that signs EE licen
 becomes these rules and a closed-network key kept offline. An EE license bought ahead is issued at
 most 92 days before the current one ends.
 
+*Amended on 21 December 2026 ([#2741](https://github.com/EmpoweredHouse/eh-os/issues/2741)):* of the flags this record
+promises, the license server raises only a feature in use that the license does not name, and a
+license it never issued to the installation. The flag for one identifier reporting from two places
+([ehos_license#83](https://github.com/EmpoweredHouse/ehos_license/issues/83)) and the flag for a
+version or a build that was never released
+([ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55), D-249) are not built,
+and both come before the first paid Enterprise feature. Two more acts of an administrator of the
+installation are accepted risks of the same kind as a change to the code: setting the clock back,
+and deleting the revocations the installation keeps. Both work only while the installation blocks
+its reports, which staff see in a list of the installations that stopped reporting
+([ehos_license#84](https://github.com/EmpoweredHouse/ehos_license/issues/84)).
+
 ## In short
 
 EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.
@@ -428,8 +440,9 @@ code was changed. A person who controls the server can change the code or the re
 it (D-211), and the report cannot turn a feature on, since the license, not the report, names the
 features and only EmpoweredHouse can sign one. `get-license.empowered.house` flags what does not
 fit: a report that names a feature in use that its license does not name, one identifier reporting
-from two places, a version that was never released. EmpoweredHouse answers a flag with a
-conversation, and an EE agreement may give it the right to audit an installation.
+from two places, a version that was never released. *Amended on 21 December 2026
+([#2741](https://github.com/EmpoweredHouse/eh-os/issues/2741)):* only the first is built; see the amendment at the top. EmpoweredHouse answers a flag
+with a conversation, and an EE agreement may give it the right to audit an installation.
 
 ### Where the code is
 
@@ -477,6 +490,15 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   turned off, and a failed call blocks nothing.
 - Bad, because anyone who controls an installation can change the code or the report. Accepted
   (D-211): the license forbids it, and the server flags what does not fit.
+- Bad, because the installation compares `exp` with its own clock, and keeps the revocations it
+  received in its own database. *Added on 21 December 2026 ([#2741](https://github.com/EmpoweredHouse/eh-os/issues/2741)):* an administrator who sets
+  the clock back keeps an EE license that ended, and one who deletes the stored revocations can
+  install a revoked license again from a copy. Accepted, as a change to the code is: the license
+  forbids it. Each needs the installation to block its reports, since a report's answer brings the
+  revocations again and an EE license issued online lasts at most 15 months; a revocation listed in
+  a release's `revoked_jtis` cannot be deleted. Mitigation: staff see each installation that stopped
+  reporting. A guard against a clock set back is not built: an administrator who can set the clock
+  can also change the code.
 - Bad, because the check puts no upper bound on how long an EE license lasts, so whoever holds a
   leaked signing key can sign an EE license for any period, with `report` `none`. An installation
   that installs it, or that stops reporting, never learns that the key was revoked, and trusts the
