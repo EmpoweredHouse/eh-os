@@ -63,6 +63,12 @@ and writing a revoked license back into the installation's database. The bullet 
 Consequences on the installation's clock and its revocations says what bounds each, and what staff
 will see.
 
+*Amended on 22 December 2026 ([#2753](https://github.com/EmpoweredHouse/eh-os/issues/2753)):* no
+governance node tells another of a change to the licenses. The node that writes a license or a
+revocation reloads its own memory once the write commits. Every other node reads the version that
+each write raises when it is asked, and reloads when the version changed. "Where the code is" says
+how.
+
 ## In short
 
 EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.
@@ -454,7 +460,18 @@ and when the governance plane starts, and the features it turns on are kept in m
 node, so that a question is a lookup and a comparison of `exp` with the clock, with no database
 read and no signature check. A node that installs a license, or receives a revocation,
 tells every other node, which verifies the license again from the database; every node also does
-so every hour, in case a message was lost.
+so every hour, in case a message was lost. *Amended on 22 December 2026
+([#2753](https://github.com/EmpoweredHouse/eh-os/issues/2753)):* governance nodes are not
+clustered, and no node tells another. The node that installs a license, or keeps an answer of the
+license server, reloads its memory once the write commits. If that reload takes longer than
+2 seconds or fails, the license changes when a later reload succeeds. Each write of licenses or
+revocations raises a version. Every other node reads it when a feature or the license in force is
+asked, at most once every 5 seconds, and reloads when it changed. A question that
+finds memory saying on gets its answer from memory, and the read comes after it. A question that
+finds memory saying off waits for the read, so a new license turns a feature on at the first
+question with a read due. The
+hourly check stays, for a node that nobody asks. The caller of a question still reads no database;
+the node's process reads one row ([#2743](https://github.com/EmpoweredHouse/eh-os/issues/2743)).
 `get-license.empowered.house` is an application EmpoweredHouse runs on its own installation of
 EHOS, made with `ehosctl init`, in a repository of its own.
 
