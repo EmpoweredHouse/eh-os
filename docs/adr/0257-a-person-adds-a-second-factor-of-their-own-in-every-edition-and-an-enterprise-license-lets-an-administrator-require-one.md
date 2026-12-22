@@ -1,11 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-22
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-24, D-35, D-47, D-64, D-89, D-113, D-163, D-203, D-208, D-212, D-214, D-242, D-247, "RFC 6238", "WebAuthn Level 2"]
 ---
 
 # D-257 · A person adds a second factor of their own in every edition, and an Enterprise license lets an administrator require one
+
+*Accepted by Emil on 22 December 2026, after the red team changed it. Not built yet.*
 
 ## In short
 
@@ -372,12 +374,11 @@ Read on hex.pm and GitHub on 22 December 2026.
 Decided in a conversation with the user on 21 and 22 December 2026. It answers point 4 of
 [#673](https://github.com/EmpoweredHouse/eh-os/issues/673) in part: a second factor exists, but one
 application cannot require it. It amends D-89 and D-214 in what counts
-as a sign-in typed for a terminal or an assistant, and draws the line D-212 left open; those records
-get their note when this one is accepted. The red team ran on it on 22 December
+as a sign-in typed for a terminal or an assistant, and draws the line D-212 left open; each of those
+records, and D-163, has a note that names this one. The red team ran on it on 22 December
 2026, one round, and changed the first factor, the session, the limits, the requirement and the order
 of the work. The evidence on what other products charge for is in
 [the research on editions](../research/open-core-editions.md).
 
 Revisit when a customer needs passkeys only, when a company needs the requirement for some roles or one
-application, or
-when sign-in through a company's identity provider is built.
+application, or when sign-in through a company's identity provider is built.
