@@ -7,8 +7,10 @@ consulted: [D-52, D-54, D-55, D-56, D-65, D-99, D-100, D-101, D-105, D-119, D-14
 
 # D-256 · A utility service may keep files in storage of its own, for one application, and a new version starts on a copy, only after the old one has ended
 
-*Proposed. Three questions under [What the decision-maker is asked](#what-the-decision-maker-is-asked)
-are open, and nothing here was tried on a cluster. If accepted, it extends
+*Proposed, not accepted. The three questions under
+[What the decision-maker is asked](#what-the-decision-maker-is-asked) were answered on
+22 December 2026. The red team of this record comes before it is accepted, and nothing here was tried
+on a cluster. If accepted, it extends
 [D-175](0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
 which says that a utility service holds nothing between two requests. It amends
 [D-65](0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md) (how a
@@ -520,19 +522,29 @@ session reads a schema.
 
 ### What the decision-maker is asked
 
-Each has the answer this record proposes.
+Each has the answer this record proposes. Michał Kurkowski, who decides on this record, agreed to all
+three on 22 December 2026. That does not accept the record: its red team runs first, and code that
+depends on it waits until it is accepted.
 
 1. **May a utility service keep data at all**, for one application, with an interruption at each
    change of version? Proposed: yes. It accepts too that EHOS deletes an older volume in production
-   once a later one has replaced it, which section 6 reads as within D-100 and D-101. This answer is
-   needed first: the format, the command line and the operator all wait for it, and EH-Envoy's pilot
-   waits for them.
+   once a later one has replaced it, which section 6 reads as within D-100 and D-101. This answer was
+   needed first: the format, the command line and the operator all depend on it, and EH-Envoy's pilot
+   on them.
+
+   **Answer, 22 December 2026, Michał Kurkowski:** yes, as proposed. The red team still checks that
+   section 6 reads D-100 and D-101 correctly. If it does not, this record has to amend them.
 2. **May a pilot start without a copy off the server?** Proposed: yes for EmpoweredHouse's own
    installation with no client's data, and no for the first client, by the table in section 5. This
-   one is needed before the pilot starts, and it moves #249 before or after it.
+   one was needed before the pilot starts, because it puts #249 before or after that.
+
+   **Answer, 22 December 2026, Michał Kurkowski:** yes for that pilot and no for the first client, as
+   proposed. So #249 may come after the pilot starts, and comes before the first client.
 3. **What happens when a new version does not start?** Proposed: the previous version returns by
    itself, on its own data, until the deployment has been active once. After that a person decides.
-   This one is needed before the operator's copy and return are written, not before the format.
+   This one was needed before the operator's copy and return are written, not before the format.
+
+   **Answer, 22 December 2026, Michał Kurkowski:** as proposed.
 
 ### Confirmation
 
