@@ -220,6 +220,21 @@ defmodule EhosWeb.SignIn.EiRecipientTokenTest do
                "error_description" => "this client is no application's"
              }
 
+      # Nor is it a client of sign-in.
+      conn =
+        get(build_conn(), ~p"/oauth/authorize", %{
+          "client_id" => c.client_id,
+          "response_type" => "code",
+          "redirect_uri" => ei_address() <> "callback",
+          "scope" => "openid",
+          "code_challenge" => String.duplicate("a", 43),
+          "code_challenge_method" => "S256",
+          "nonce" => "n"
+        })
+
+      assert html_response(conn, 400) =~
+               "EHOS does not know the application of this sign-in request"
+
       bucket = "token:" <> c.client_id
       stub_hits(%{bucket => {:deny, 30_000}})
 
