@@ -384,8 +384,9 @@ and no `Referer` header carries the token.
    in the session of the browser.
 3. The page shows the identifier of the installation. The administrator compares it with the
    identifier in the console.
-4. The administrator checks the legal name, and types the country, the address, an optional tax
-   number and an optional contact.
+4. The administrator checks the legal name, and types the country, the address and an optional
+   tax number. The page asks for no contact: it says that EmpoweredHouse writes to the email of
+   the registration.
 5. The administrator sends the request. The page says what comes next, with no date.
 
 These steps are not part of the protocol. The installation sees only the state of the request in
