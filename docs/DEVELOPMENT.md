@@ -83,8 +83,8 @@ mix docs --open
 
 ExDoc makes the pages from the `@moduledoc`, `@doc` and `@spec` of the code, and writes them to
 `doc/`, which git ignores. The sidebar groups the modules by their directory. EHOS does not publish
-the reference. `mix check` builds it too, and fails if a doc names a function that its module no
-longer has, keeps private or hides. It does not find the name of a module that is gone.
+the reference. `mix check` builds it too, and finds some names in the docs that are out of date:
+[CONTRIBUTING.md](../CONTRIBUTING.md#code) says which.
 
 The operator can run the same way, against the local cluster below:
 

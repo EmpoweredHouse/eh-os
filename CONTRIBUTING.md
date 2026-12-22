@@ -269,9 +269,9 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
 - Every public module has a `@moduledoc`; every public function has a `@doc` and a `@spec`.
   Internal modules say `@moduledoc false` deliberately. Credo's `Readability.Specs` holds the
   specs of `lib/`, and `mix check` builds the code's reference with `mix docs --warnings-as-errors`,
-  which fails a doc that names a hidden module, or a function that its module no longer has, keeps
-  private or hides. It does not find the name of a module that is gone: search for the old name when
-  you rename or remove one.
+  which fails a doc that names a hidden module, or, as `Module.fun/1`, a function that a documented
+  module does not have, keeps private or hides. It does not find a module that is gone, nor a
+  function named without its module: search for the old name when you rename or remove one.
 - A `@moduledoc` starts with what the module does for its caller. It cites one or two decision
   records at most, the ones that define what the module does, and no issue. The rest of the reason
   stays in the records and the issues, which `git blame` reaches from the line; a comment beside
