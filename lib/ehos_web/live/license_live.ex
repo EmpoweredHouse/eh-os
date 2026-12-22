@@ -507,7 +507,7 @@ defmodule EhosWeb.LicenseLive do
       id: "asked",
       done: true,
       title: "Asked",
-      text: "This installation asked for Enterprise on #{day(request.asked_at)}."
+      text: "This installation asked for Enterprise on #{day(request.asked_at)}, UTC."
     }
   end
 

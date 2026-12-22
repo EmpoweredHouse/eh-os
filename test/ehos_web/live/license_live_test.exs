@@ -485,7 +485,7 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(
              view,
              "#enterprise-step-asked",
-             "asked for Enterprise on 21 December 2026."
+             "asked for Enterprise on 21 December 2026, UTC."
            )
 
     refute has_element?(view, "#enterprise-timeline", "20:37")
