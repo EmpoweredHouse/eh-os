@@ -16,7 +16,7 @@ defmodule Ehos.MixProject do
       compilers: [:boundary, :phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader],
       dialyzer: dialyzer(),
-      docs: docs(),
+      docs: &docs/0,
       test_coverage: test_coverage(),
       # test/apps holds applications of their own, which the cluster tests build into images; their
       # dependencies' tests are not ours.
@@ -50,10 +50,12 @@ defmodule Ehos.MixProject do
     ]
   end
 
-  # The code's reference, which `mix check` builds with `--warnings-as-errors`, so a doc that names
-  # a module or a function that is gone, private or hidden fails (#1405). The test build compiles test/support
-  # too, which is not EHOS's code: its modules stay out of the reference, and a doc in lib/ that
-  # names one, such as a mock or `Ehos.DataCase`, shows the name as code rather than a link.
+  # The code's reference, which `mix check` builds with `--warnings-as-errors`: a doc fails that names
+  # a hidden module, or, as `Module.fun/1`, a function that a documented module does not have, keeps
+  # private or hides (#1405). ExDoc says nothing of a module that is gone, nor of a `fun/1` named
+  # without its module: they show as code, with no link. The test build compiles test/support too,
+  # which is not EHOS's code: its modules stay out of the reference, and a doc in lib/ that names
+  # one, such as a mock or `Ehos.DataCase`, shows the name as code rather than a link.
   defp docs do
     [
       main: "Ehos",
@@ -62,12 +64,40 @@ defmodule Ehos.MixProject do
       formatters: ["html"],
       source_url: "https://github.com/EmpoweredHouse/eh-os",
       filter_modules: fn _module, metadata -> product_source?(metadata) end,
+      groups_for_modules: Enum.map(source_directories(), &{&1, in_directory(&1)}),
       skip_code_autolink_to: &test_support_reference?/1
     ]
   end
 
   defp product_source?(%{source_path: path}), do: under?(path, "lib")
   defp product_source?(_metadata), do: false
+
+  # The sidebar's groups are the directories themselves, so a new context gets its group with no
+  # list to keep. A module goes to the first group that matches: the two parents come last and take
+  # what has no directory of its own.
+  defp source_directories do
+    parents = ["lib/ehos", "lib/ehos_web"]
+
+    directories =
+      for parent <- parents,
+          path <- Path.wildcard(Path.join([__DIR__, parent, "*"])),
+          File.dir?(path),
+          do: Path.relative_to(path, __DIR__)
+
+    directories ++ parents
+  end
+
+  # `lib/ehos/audit.ex` is the front of the context in `lib/ehos/audit/`, and belongs with it.
+  defp in_directory(dir) do
+    fn
+      %{source_path: path} ->
+        under?(path, dir) or Path.relative_to(to_string(path), __DIR__) == dir <> ".ex"
+
+      # ExDoc groups a module before `filter_modules` drops it.
+      _metadata ->
+        false
+    end
+  end
 
   # A reference is `Module`, `Module.fun/1`, `t:Module.type/0` or `c:Module.callback/1`.
   defp test_support_reference?(reference) do
@@ -304,7 +334,7 @@ defmodule Ehos.MixProject do
         "ehos.tofu.check",
         "ehos.docs.check",
         "credo --strict",
-        # The code's reference: a doc that names a module or a function that is gone fails.
+        # The code's reference: a doc that names a `Module.fun/1` its module does not have fails.
         "docs --warnings-as-errors",
         "sobelow --config",
         "deps.audit",
