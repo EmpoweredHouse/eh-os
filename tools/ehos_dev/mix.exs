@@ -32,7 +32,7 @@ defmodule EhosDev.MixProject do
   defp elixirc_paths(_), do: ["lib"]
 
   # The tools' code reference, as eh-os's mix.exs builds its own: `mix docs --warnings-as-errors`
-  # fails a doc that names a module or a function that is gone. The test build compiles
+  # fails a doc that names a `Module.fun/1` its module does not have. The test build compiles
   # test/support too, whose mocks are the tests' own and stay plain code in the docs.
   defp docs do
     [
