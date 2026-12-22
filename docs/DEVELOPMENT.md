@@ -75,6 +75,17 @@ checkout, and a release does not contain the tasks. `mix check` also runs the ga
 their compile, tests, credo, sobelow and dialyzer. To run their tests alone, run `mix test` in
 `tools/ehos_dev`.
 
+To read what the modules in `lib/` do, build the code's reference and open it in a browser:
+
+```bash
+mix docs --open
+```
+
+ExDoc makes the pages from the `@moduledoc`, `@doc` and `@spec` of the code, and writes them to
+`doc/`, which git ignores. The sidebar groups the modules by their directory. EHOS does not publish
+the reference. `mix check` builds it too, and fails if a doc names a module's function that is
+gone, private or hidden.
+
 The operator can run the same way, against the local cluster below:
 
 ```bash
