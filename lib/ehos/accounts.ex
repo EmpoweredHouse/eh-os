@@ -1724,6 +1724,10 @@ defmodule Ehos.Accounts do
 
   defp reissue(nil), do: {:error, :ended}
 
+  # A session that names no sign-in has no lock for a sign-out to take, so it is not reissued and
+  # ends 14 days after its token; every session since D-64 names one.
+  defp reissue({_person, %PersonToken{sign_in_sid: nil}}), do: {:error, :ended}
+
   # Whatever ends a session, a sign-out or a change of password, ends its sign-in (D-64) before it
   # deletes its tokens, and `session_ended?/1` waits on the lock that ending holds: an end that
   # meets this reissue either is seen here or deletes the reissued token after it.

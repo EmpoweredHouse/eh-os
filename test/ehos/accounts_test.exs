@@ -273,6 +273,14 @@ defmodule Ehos.AccountsTest do
       assert Repo.aggregate(PersonToken, :count) == 1
     end
 
+    test "a session that names no sign-in is not reissued", %{person: person} do
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      {1, nil} = Repo.update_all(PersonToken, set: [sign_in_sid: nil])
+
+      assert Accounts.reissue_person_session_token(token) == :error
+      assert {%Ehos.Accounts.Person{}, _inserted_at} = Accounts.get_person_by_session_token(token)
+    end
+
     @tag evidence: "D-257"
     test "a session from before EHOS recorded factors counts as one factor", %{person: person} do
       token = Ehos.AccountsFixtures.person_session_token(person)
