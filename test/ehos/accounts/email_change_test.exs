@@ -8,7 +8,7 @@ defmodule Ehos.Accounts.EmailChangeTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.Accounts.{MailboxCode, Person, PersonToken, Scope}
   alias Ehos.Audit.Event
 
   @moduletag evidence: "D-257"
@@ -459,7 +459,7 @@ defmodule Ehos.Accounts.EmailChangeTest do
       assert Accounts.confirm_email_change_with_code(scope, id, code) == {:error, :no_change}
 
       refute Repo.exists?(
-               from m in Ehos.Accounts.MailboxCode,
+               from m in MailboxCode,
                  where: m.person_id == ^c.person.id and is_nil(m.used_at)
              )
     end
@@ -483,7 +483,7 @@ defmodule Ehos.Accounts.EmailChangeTest do
       {:ok, {:changed, _person}} = Accounts.confirm_email_change(c.scope, c.new_link)
 
       refute Repo.exists?(
-               from m in Ehos.Accounts.MailboxCode,
+               from m in MailboxCode,
                  where: m.person_id == ^c.person.id and is_nil(m.used_at)
              )
     end
@@ -498,7 +498,7 @@ defmodule Ehos.Accounts.EmailChangeTest do
                {:error, :no_change}
 
       assert Repo.exists?(
-               from m in Ehos.Accounts.MailboxCode,
+               from m in MailboxCode,
                  where: m.person_id == ^c.person.id and is_nil(m.used_at)
              )
     end
@@ -509,7 +509,7 @@ defmodule Ehos.Accounts.EmailChangeTest do
       manager = person_fixture()
 
       {code, row} =
-        Ehos.Accounts.MailboxCode.build(c.person, :email_change, manager.id, DateTime.utc_now())
+        MailboxCode.build(c.person, :email_change, manager.id, DateTime.utc_now())
 
       Repo.insert!(row)
       bind_role(c.person, "ehos.administrator")
@@ -520,7 +520,7 @@ defmodule Ehos.Accounts.EmailChangeTest do
       assert %{old_confirmed?: false} = Accounts.email_change(c.scope)
 
       refute Repo.exists?(
-               from m in Ehos.Accounts.MailboxCode,
+               from m in MailboxCode,
                  where: m.person_id == ^c.person.id and not is_nil(m.used_at)
              )
     end
