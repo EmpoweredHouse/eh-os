@@ -81,6 +81,8 @@ defmodule Ehos.Promotions do
       assistant_moved?: 1,
       assistant_shown: 1,
       at: 1,
+      ei_export_moved?: 1,
+      ei_export_shown: 1,
       parsed: 1,
       promotion: 1,
       requester: 2
@@ -479,10 +481,12 @@ defmodule Ehos.Promotions do
     promotion.requested_by_id != scope.person.id and as_asked?(promotion, production)
   end
 
-  # Production as the promotion was asked for against: its version in force, and its assistant
-  # documents (D-214, #2466), which its approval is bound to.
+  # Production as the promotion was asked for against: its version in force, its assistant
+  # documents (D-214, #2466) and its export documents (D-EI), which its approval is bound to.
   defp as_asked?(promotion, in_force_digest),
-    do: promotion.in_force_digest == in_force_digest and not assistant_moved?(promotion)
+    do:
+      promotion.in_force_digest == in_force_digest and not assistant_moved?(promotion) and
+        not ei_export_moved?(promotion)
 
   defp new_request(scope, {application, environment, candidate}, waiting, in_force, asked) do
     now = DateTime.utc_now()
@@ -692,11 +696,12 @@ defmodule Ehos.Promotions do
   end
 
   # What the promotion's review showed of production, which its approval is bound to: the version
-  # in force when it was asked for, and its assistant document (D-214).
+  # in force when it was asked for, its assistant document (D-214) and its export document (D-EI).
   defp shown(promotion),
     do: [
       in_force: promotion.in_force_digest,
       assistant_in_force: assistant_shown(promotion),
+      ei_export_in_force: ei_export_shown(promotion),
       in_force_deployment: promotion.in_force_deployment_id
     ]
 

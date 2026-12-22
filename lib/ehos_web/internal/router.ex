@@ -35,6 +35,11 @@ defmodule EhosWeb.Internal.Router do
       "application"}` (`Ehos.EiReads.current/2`): 200 as the catalog's, or a refusal as the
       catalog's, 404 `no_document` before the feed has an item, 503 `rendering` while it is
       rendered, or 503 `unavailable` when it cannot be.
+    * `POST /internal/v1/ei/read`, the `ei` role's, decides a recipient's read of a page of one
+      view's rows, `{"subjectToken", "keyFingerprint", "kind", "environment", "application",
+      "view", "first", "since"}` (`Ehos.EiReads.read/2`): 200 with the `recipient` and the grant,
+      the address, system credential and entry the role reads the page with, or a refusal as the
+      catalog's.
 
   A request whose token is neither caller's, or another caller's than its route's, or that names
   no route, is answered 401 before any work; a route asked with another method, 404.
@@ -56,7 +61,8 @@ defmodule EhosWeb.Internal.Router do
     ["internal", "v1", "assistants", "view"] => :mcp,
     ["internal", "v1", "ei", "catalog"] => :ei,
     ["internal", "v1", "ei", "feed"] => :ei,
-    ["internal", "v1", "ei", "current"] => :ei
+    ["internal", "v1", "ei", "current"] => :ei,
+    ["internal", "v1", "ei", "read"] => :ei
   }
 
   plug :received
@@ -149,6 +155,13 @@ defmodule EhosWeb.Internal.Router do
     end
   end
 
+  post "/internal/v1/ei/read" do
+    case EiReads.read(conn.body_params, ei_on(conn)) do
+      {:ok, grant} -> json(conn, 200, grant)
+      {:error, refusal} -> ei_refused(conn, refusal)
+    end
+  end
+
   match _ do
     json(conn, 404, %{refused: "not_found"})
   end
@@ -225,8 +238,9 @@ defmodule EhosWeb.Internal.Router do
       json(conn, 404, %{
         error: :not_exported,
         message:
-          "This application exports nothing in this environment. Read the catalog to see what " <>
-            "is exported."
+          "EHOS does not export this here: the application is not in force in a production " <>
+            "environment of this name, its export is paused, or it does not export this view. " <>
+            "Read the catalog to see what is exported."
       })
 
   defp ei_refused(conn, :pseudonym_key_changed),

@@ -7,7 +7,7 @@ defmodule Ehos.Ei do
   listener decides and records each read (`Ehos.Ei.Governance`, D-149), and the role keeps only the
   two keys every replica shares (`Ehos.Ei.Keys`).
 
-  The tree: the pool to the governance plane, the registry of open requests (`Ehos.Ei.InFlight`),
+  The tree: the pool to the governance plane, the pool to the applications, the registry of open requests (`Ehos.Ei.InFlight`),
   the rate limit's counter (`Ehos.Ei.Rate`), the probes' listener and the role's listener
   (`Ehos.Ei.Endpoint`). A request depends on no state of one replica, so any replica answers it;
   the rate limit's counts and the open requests are each replica's own. `config :ehos, Ehos.Ei`
@@ -15,17 +15,19 @@ defmodule Ehos.Ei do
 
     * `settings:` — what `Ehos.Ei.Settings.from_env/1` read from the chart's variables;
     * `settings_error:` — why those were refused, which stops the role from starting;
-    * `rate:` — the rate limit's `requests:` a minute, `Ehos.Ei.Rate.defaults/0` when none.
+    * `rate:` — the rate limit's `requests:` a minute, `Ehos.Ei.Rate.defaults/0` when none;
+    * `checks:` — how long the check of one page of a view may take, `Ehos.Ei.ViewPage.limits/0`
+      when none.
   """
 
   use Boundary,
     top_level?: true,
     deps: [Ehos],
-    exports: [Settings, Governance, Keys]
+    exports: [Settings, Governance, Keys, Applications]
 
   use Supervisor
 
-  alias Ehos.Ei.{InFlight, Keys, Rate, Settings}
+  alias Ehos.Ei.{InFlight, Keys, Rate, Settings, ViewPage}
 
   @in_flight Ehos.Ei.InFlight
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway and the
@@ -44,6 +46,8 @@ defmodule Ehos.Ei do
   @idle 2_000
   # Every answer of the role is at most 4 MiB.
   @max_answer 4 * 1_048_576
+  # As the `mcp` role's (`Ehos.Mcp.applications_pool/1`).
+  @applications_connect 15_000
 
   @doc "Starts the role's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -88,6 +92,7 @@ defmodule Ehos.Ei do
 
     [
       governance_pool(settings),
+      applications_pool(settings),
       InFlight.child_spec(in_flight),
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
       {Bandit,
@@ -99,7 +104,8 @@ defmodule Ehos.Ei do
           {Ehos.Ei.Endpoint,
            settings: settings,
            rate: Keyword.get(config, :rate, Rate.defaults()),
-           in_flight: in_flight},
+           in_flight: in_flight,
+           checks: Keyword.get(config, :checks, ViewPage.limits())},
         ip: {0, 0, 0, 0, 0, 0, 0, 0},
         port: settings.port,
         http_2_options: [enabled: false],
@@ -141,4 +147,29 @@ defmodule Ehos.Ei do
      }}
     |> Supervisor.child_spec([])
   end
+
+  @doc """
+  The connections to applications (`Ehos.Ei.ApplicationsImpl`), at their public addresses: at most
+  #{@connections}, as many as the role serves requests at once, certified by the CA the settings
+  name where they name one. Each call closes its connection (D-229), so the pool holds none
+  between calls.
+  """
+  @spec applications_pool(Settings.t()) :: Supervisor.child_spec()
+  def applications_pool(%Settings{} = settings) do
+    {Finch,
+     name: Ehos.Ei.ApplicationsPool,
+     pools: %{
+       default: [
+         size: @connections,
+         count: 1,
+         conn_opts: [
+           transport_opts: [timeout: @applications_connect] ++ applications_ca(settings)
+         ]
+       ]
+     }}
+    |> Supervisor.child_spec([])
+  end
+
+  defp applications_ca(%Settings{applications_ca: nil}), do: []
+  defp applications_ca(%Settings{applications_ca: file}), do: [cacertfile: file]
 end

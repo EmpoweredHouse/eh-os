@@ -40,6 +40,36 @@ defmodule Ehos.Ei.Governance do
           | :no_document
           | :rendering
 
+  @typedoc """
+  A page of a view's rows the role asks to read: where, whether it is the read's first page, and
+  the `since` the reader sent on it.
+  """
+  @type read_request :: %{
+          environment: String.t(),
+          application: String.t(),
+          view: String.t(),
+          first: boolean(),
+          since: String.t() | nil
+        }
+
+  @typedoc """
+  A read the governance plane allowed and recorded (`read`, the record's id): the application's
+  address, `https://<host>`; the system credential it issued for the read, which lasts 60 seconds,
+  and its `jti`; the view's entry in the export document in force, without the fields EHOS could
+  not read, whose names are `dropped`; the view's format; and the recipient's pseudonym generation.
+  """
+  @type grant :: %{
+          recipient: recipient(),
+          read: String.t(),
+          address: String.t(),
+          credential: String.t(),
+          jti: String.t(),
+          entry: map(),
+          dropped: [String.t()],
+          format: String.t(),
+          generation: pos_integer()
+        }
+
   @doc """
   The catalog, or one application's export, for the recipient `token` names, as the role answers
   it, with the recipient; `fingerprint` is the role's pseudonym key's (`Ehos.Ei.Pseudonyms`).
@@ -71,6 +101,14 @@ defmodule Ehos.Ei.Governance do
               fingerprint :: String.t(),
               {environment :: String.t(), application :: String.t()}
             ) :: {:ok, recipient(), answer :: map()} | {:error, refusal()}
+
+  @doc """
+  A read of a page of a view's rows for the recipient `token` names, as the governance plane
+  allowed and recorded it; `fingerprint` is the role's pseudonym key's. A view that is unknown,
+  not exportable, or of a paused export or a non-production environment is `:not_exported`.
+  """
+  @callback read(Settings.t(), token :: String.t(), fingerprint :: String.t(), read_request()) ::
+              {:ok, grant()} | {:error, refusal()}
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
@@ -138,6 +176,63 @@ defmodule Ehos.Ei.GovernanceImpl do
     do: with_recipient(recipient, answer)
 
   defp answered(other), do: refused(other)
+
+  @impl true
+  def read(settings, token, fingerprint, request) do
+    body =
+      %{
+        subjectToken: token,
+        keyFingerprint: fingerprint,
+        kind: "rows",
+        environment: request.environment,
+        application: request.application,
+        view: request.view,
+        first: request.first
+      }
+      |> with_since(request.since)
+
+    case post(settings, "/internal/v1/ei/read", body) do
+      {:ok, 200, %{"recipient" => recipient} = answer} -> granted(recipient, answer)
+      other -> refused(other)
+    end
+  end
+
+  defp with_since(body, nil), do: body
+  defp with_since(body, since), do: Map.put(body, :since, since)
+
+  # The recipient's generation and the read's are one number.
+  defp granted(
+         %{"id" => id, "name" => name, "pseudonymGeneration" => generation},
+         %{
+           "read" => read,
+           "address" => "https://" <> _host = address,
+           "credential" => credential,
+           "jti" => jti,
+           "entry" => %{} = entry,
+           "dropped" => dropped,
+           "format" => format,
+           "generation" => generation
+         }
+       )
+       when is_integer(generation) and generation >= 1 and is_list(dropped) do
+    if Enum.all?([id, name, read, credential, jti, format | dropped], &is_binary/1),
+      do:
+        {:ok,
+         %{
+           recipient: %{id: id, name: name, pseudonym_generation: generation},
+           read: read,
+           address: address,
+           credential: credential,
+           jti: jti,
+           entry: entry,
+           dropped: dropped,
+           format: format,
+           generation: generation
+         }},
+      else: {:error, :unavailable}
+  end
+
+  defp granted(_recipient, _answer), do: {:error, :unavailable}
 
   defp scoped(:all), do: %{}
 

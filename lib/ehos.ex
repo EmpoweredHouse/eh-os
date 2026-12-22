@@ -59,6 +59,7 @@ defmodule Ehos do
       Deployments,
       DomainFeed,
       DomainFeed.Renderer,
+      EiExport,
       EiReads,
       EiRecipients,
       EiRecipients.KeyFile,

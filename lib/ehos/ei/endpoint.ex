@@ -11,6 +11,8 @@ defmodule Ehos.Ei.Endpoint do
       application's domain feed and its whole description, likewise. A `limit` other than a
       whole number from 1 to 50, or an `after` that is no item's name, is 400 `invalid_request`
       before any token is read.
+    * `GET /v1/views/<environment>/<application>/<view>`: a page of the view's rows, which the
+      governance plane allows and the role reads from the application (`Ehos.Ei.Views`).
 
   Every other path or method is 404 `not_found`, before any token is read. A read needs a bearer
   token in the `authorization` header; the role reads no cookie, no body and no token in the
@@ -19,11 +21,12 @@ defmodule Ehos.Ei.Endpoint do
   `error="invalid_token"` in that header too (RFC 6750). The role verifies no token itself: once
   the governance plane has named the recipient, the role counts the request against the
   recipient's rate (`Ehos.Ei.Rate`) and the requests it holds open (`Ehos.Ei.InFlight`), each 429
-  `rate_limited` with `Retry-After` past its bound. A refusal is `{"error", "message"}`; every
-  answer is `Cache-Control: no-store`.
+  `rate_limited` with `Retry-After` past its bound. A request is open from the governance plane's
+  answer to the last byte of the role's. A refusal is `{"error", "message"}`, and `state` with
+  `not_ready`; every answer is `Cache-Control: no-store`.
 
-  Takes `settings:`, `rate:`, the limits of `Ehos.Ei.Rate`, and `in_flight:`, the registry of
-  `Ehos.Ei.InFlight`.
+  Takes `settings:`, `rate:`, the limits of `Ehos.Ei.Rate`, `in_flight:`, the registry of
+  `Ehos.Ei.InFlight`, and `checks:`, the limits of the check of a page (`Ehos.Ei.ViewPage`).
   """
 
   @behaviour Plug
@@ -33,7 +36,19 @@ defmodule Ehos.Ei.Endpoint do
   require Logger
 
   alias Attesto.Plug.Authenticate
-  alias Ehos.Ei.{Governance, InFlight, Keys, OpenApi, Pseudonyms, Rate, Router, Settings}
+
+  alias Ehos.Ei.{
+    Governance,
+    InFlight,
+    Keys,
+    OpenApi,
+    Pseudonyms,
+    Rate,
+    Router,
+    Settings,
+    ViewPage,
+    Views
+  }
 
   @max_token 8_192
 
@@ -61,7 +76,49 @@ defmodule Ehos.Ei.Endpoint do
     invalid_limit: "The limit must be a whole number from 1 to 50.",
     invalid_after:
       "The after parameter must be the name of an item the feed gave: " <>
-        "<environment>/<application>/<deployment id>."
+        "<environment>/<application>/<deployment id>.",
+    view_not_exported:
+      "No production environment, application or view of that name is exported, or its export " <>
+        "is paused. Read the catalog again.",
+    invalid_request: "The limit must be a whole number from 1 to 1000.",
+    invalid_since:
+      "since must be an RFC 3339 instant of at most 64 bytes, sent on a first page only, " <>
+        "without a cursor.",
+    invalid_cursor:
+      "This cursor is not valid for this read. Start the read again from its first page.",
+    unknown_since:
+      "The application cannot say what changed since this date. Read the view whole, without since.",
+    format_changed:
+      "The view's format changed since this read began. Read the catalog and start the view again.",
+    page_too_large:
+      "The page is larger than the role sends. Send the same request with a smaller limit.",
+    invalid_value:
+      "The application sent a page that its export does not allow, so the role withheld it. " <>
+        "Try again later; EHOS has logged it.",
+    application_refused: "The application refused the read. Try again later.",
+    application_unavailable: "The application did not answer. Try again later."
+  }
+
+  @not_ready %{
+    "rebuilding" => "The application is rebuilding this view. Try again later.",
+    "stale" => "The application has not applied all of its events to this view. Try again later.",
+    "failing" => "The application cannot apply its events to this view now. Try again later.",
+    "forgetting" => "The application is erasing personal data from this view. Try again later.",
+    "busy" =>
+      "The application is writing this view now. Send the same request again in a few seconds."
+  }
+
+  @statuses %{
+    invalid_request: 400,
+    invalid_since: 400,
+    invalid_cursor: 400,
+    unknown_since: 409,
+    format_changed: 409,
+    page_too_large: 413,
+    invalid_value: 502,
+    application_refused: 502,
+    application_unavailable: 503,
+    unavailable: 503
   }
 
   # The role's `ItemName`: an environment's name, an application's, and a deployment's id.
@@ -74,7 +131,8 @@ defmodule Ehos.Ei.Endpoint do
     %{
       settings: %Settings{} = Keyword.fetch!(opts, :settings),
       rate: Keyword.fetch!(opts, :rate),
-      in_flight: Keyword.fetch!(opts, :in_flight)
+      in_flight: Keyword.fetch!(opts, :in_flight),
+      checks: Keyword.get(opts, :checks, ViewPage.limits())
     }
   end
 
@@ -87,7 +145,8 @@ defmodule Ehos.Ei.Endpoint do
   end
 
   @doc "The message a refusal `code` carries, for a person who reads it."
-  @spec message(atom()) :: String.t()
+  @spec message(atom() | {:not_ready, String.t()}) :: String.t()
+  def message({:not_ready, state}), do: Map.fetch!(@not_ready, state)
   def message(code), do: Map.fetch!(@messages, code)
 
   defp answer(conn, :none, _state), do: refuse(conn, 404, "not_found", message(:not_found))
@@ -98,6 +157,9 @@ defmodule Ehos.Ei.Endpoint do
 
   defp answer(conn, {:current, _scope} = route, state),
     do: conn |> bearer() |> read(conn, state, route)
+
+  defp answer(conn, {:views, names}, state),
+    do: conn |> bearer() |> view(conn, state, names)
 
   defp answer(conn, {:feed, scope}, state) do
     conn = fetch_query_params(conn)
@@ -156,17 +218,8 @@ defmodule Ehos.Ei.Endpoint do
   defp domain_refusal({:error, :not_exported}, _domain), do: {:error, :no_such_application}
   defp domain_refusal(decided, _route), do: decided
 
-  defp decided({:ok, recipient, answer}, conn, state) do
-    case Rate.hit(state.rate, recipient.id) do
-      :ok ->
-        state.in_flight
-        |> InFlight.hold(recipient.id, fn -> sent(conn, answer) end)
-        |> held(conn)
-
-      {:retry_after, seconds} ->
-        rate_limited(conn, seconds, too_many(state.rate))
-    end
-  end
+  defp decided({:ok, recipient, answer}, conn, state),
+    do: counted(conn, state, recipient, fn -> sent(conn, answer) end)
 
   defp decided({:error, :invalid_token}, conn, _state), do: unauthorized(conn, :invalid)
 
@@ -203,6 +256,70 @@ defmodule Ehos.Ei.Endpoint do
   end
 
   defp decided({:error, :unavailable}, conn, _state), do: unavailable(conn)
+
+  defp view(:none, conn, _state, _names), do: unauthorized(conn, :none)
+  defp view(:invalid, conn, _state, _names), do: unauthorized(conn, :invalid)
+
+  defp view({:ok, token}, conn, state, names) do
+    keys = %{pseudonym: Keys.current().pseudonym(), cursor: Keys.current().cursor()}
+
+    conn
+    |> query()
+    |> requested(names, keys)
+    |> asked(token, keys, state)
+  end
+
+  # A query string Plug cannot read is a parameter the route does not take.
+  defp query(conn) do
+    {:ok, fetch_query_params(conn)}
+  rescue
+    _malformed in Plug.Conn.InvalidQueryError -> {:error, conn}
+  end
+
+  defp requested({:ok, conn}, names, keys),
+    do: {conn, Views.request(names, conn.query_params, keys.cursor)}
+
+  defp requested({:error, conn}, _names, _keys), do: {conn, {:error, :invalid_request}}
+
+  defp asked({conn, {:ok, request}}, token, keys, state) do
+    fingerprint = Pseudonyms.fingerprint(keys.pseudonym)
+
+    state.settings
+    |> Governance.current().read(token, fingerprint, Views.asked(request))
+    |> granted(conn, state, request, keys)
+  end
+
+  defp asked({conn, {:error, refusal}}, _token, _keys, _state), do: refused(conn, refusal)
+
+  defp granted({:ok, grant}, conn, state, request, keys) do
+    counted(conn, state, grant.recipient, fn ->
+      request |> Views.read(grant, keys, state.checks) |> viewed(conn)
+    end)
+  end
+
+  defp granted({:error, :not_exported}, conn, _state, _request, _keys),
+    do: refuse(conn, 404, "not_exported", message(:view_not_exported))
+
+  defp granted(refusal, conn, state, _request, _keys), do: decided(refusal, conn, state)
+
+  defp viewed({:ok, body}, conn), do: json(conn, 200, body)
+  defp viewed({:error, refusal}, conn), do: refused(conn, refusal)
+
+  # Counts the request against the recipient's rate, and holds it open, as one of the recipient's,
+  # until `answer` has sent its last byte.
+  defp counted(conn, state, recipient, answer) do
+    case Rate.hit(state.rate, recipient.id) do
+      :ok -> state.in_flight |> InFlight.hold(recipient.id, answer) |> held(conn)
+      {:retry_after, seconds} -> rate_limited(conn, seconds, too_many(state.rate))
+    end
+  end
+
+  defp refused(conn, {:not_ready, state} = code) do
+    json(conn, 503, Jason.encode!(%{error: "not_ready", message: message(code), state: state}))
+  end
+
+  defp refused(conn, code),
+    do: refuse(conn, Map.fetch!(@statuses, code), Atom.to_string(code), message(code))
 
   defp held(:busy, conn), do: rate_limited(conn, 1, message(:busy))
   defp held(%Plug.Conn{} = sent, _conn), do: sent

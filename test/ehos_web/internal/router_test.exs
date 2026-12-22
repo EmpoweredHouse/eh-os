@@ -212,9 +212,9 @@ defmodule EhosWeb.Internal.RouterTest do
     @describetag evidence: "D-EI"
 
     test "is the ei role's alone: the gateway's and mcp's accounts are refused there", c do
-      for account <- [@account, @mcp] do
+      for account <- [@account, @mcp], route <- ["catalog", "read"] do
         mock_review_token(account, 1)
-        conn = call(c, "/internal/v1/ei/catalog", %{subjectToken: "a-token"})
+        conn = call(c, "/internal/v1/ei/" <> route, %{subjectToken: "a-token"})
 
         assert {conn.status, JSON.decode!(conn.resp_body)} ==
                  {401, %{"refused" => "unauthenticated"}}
@@ -293,6 +293,19 @@ defmodule EhosWeb.Internal.RouterTest do
         )
 
       assert {conn.status, JSON.decode!(conn.resp_body)["error"]} == {404, "not_exported"}
+
+      asked = %{kind: "rows", environment: "production", application: "ledger", view: "entries"}
+      conn = call(c, "/internal/v1/ei/read", Map.merge(body, Map.put(asked, :first, true)))
+      assert {conn.status, JSON.decode!(conn.resp_body)["error"]} == {404, "not_exported"}
+
+      conn =
+        call(
+          c,
+          "/internal/v1/ei/read",
+          Map.merge(body, Map.merge(asked, %{first: false, since: "2026-12-22T09:10:00Z"}))
+        )
+
+      assert {conn.status, JSON.decode!(conn.resp_body)["error"]} == {400, "invalid_request"}
 
       conn =
         call(c, "/internal/v1/ei/catalog", %{body | keyFingerprint: String.duplicate("d4", 32)})

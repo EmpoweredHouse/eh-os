@@ -94,6 +94,7 @@ config :ehos, Ehos.Mcp.Applications, impl: Ehos.Mcp.ApplicationsImpl
 config :ehos, Ehos.Mcp.RequestStateKey, impl: Ehos.Mcp.RequestStateKeyImpl
 config :ehos, Ehos.Ei.Governance, impl: Ehos.Ei.GovernanceImpl
 config :ehos, Ehos.Ei.Keys, impl: Ehos.Ei.KeysImpl
+config :ehos, Ehos.Ei.Applications, impl: Ehos.Ei.ApplicationsImpl
 config :ehos, Ehos.Relay.Admission, impl: Ehos.Relay.AdmissionImpl
 config :ehos, Ehos.Relay.Instance, impl: Ehos.Relay.InstanceImpl
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsImpl

@@ -292,6 +292,9 @@ defmodule Ehos.Deployments.Rotation do
         build_id: latest.build_id,
         # D-214: and what it opens to an assistant.
         assistant_document_id: latest.assistant_document_id,
+        # D-EI: and what it exports, or why its export is paused.
+        ei_export_document_id: latest.ei_export_document_id,
+        ei_export_refusal: latest.ei_export_refusal,
         # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
         # deployer it replaces, whom four eyes compares an approver with, and the identity a
         # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.

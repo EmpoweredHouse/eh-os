@@ -1,0 +1,158 @@
+defmodule Ehos.EiExport do
+  @moduledoc """
+  What of each application's read models leaves for the `ei` role (D-EI): its export document,
+  `ehos.ei_export/v1`, read with the deployment that brings it, and kept with it.
+
+  `read/2` reads a document against the application the manifest deploys
+  (`Ehos.EiExport.Document`). `keep/2` keeps it once per application, by its digest, inside the
+  decision that records the deployment, which then names it; a promotion's deployment and a
+  rotation name the one they were made from. A document refused does not refuse the deployment:
+  the deployment keeps the reasons, and its export is paused. The export of an application in an
+  environment is that of the deployment in force there (`export_state/1`).
+
+  The documents of an application are locked after its assistant documents
+  (`Ehos.Deployments.Locks`).
+  """
+
+  use Boundary,
+    deps: [Ehos.Applications, Ehos.Landscape, Ehos.Repo, Ehos.Text],
+    exports: [Document, ExportDocument]
+
+  import Ecto.Query
+
+  alias Ehos.EiExport.{Document, ExportDocument}
+  alias Ehos.Repo
+
+  @typedoc """
+  An application's export in an environment, as the catalog shows it: `exported` with the
+  document its deployment in force carries, `paused` with the reasons EHOS refused the document
+  that deployment brought, or `none` for a deployment that brought none.
+  """
+  @type state :: {:exported, Ecto.UUID.t()} | {:paused, [String.t(), ...]} | :none
+
+  @doc "An export document is at most this many bytes."
+  @spec max_bytes() :: pos_integer()
+  def max_bytes, do: Document.max_bytes()
+
+  @doc """
+  Reads `bytes`, an export document sent with a manifest of the application named `application`:
+  what EHOS keeps of it, or why it is refused, each reason naming the document.
+  """
+  @spec read(binary(), String.t()) :: {:ok, Document.kept()} | {:error, [String.t(), ...]}
+  defdelegate read(bytes, application), to: Document
+
+  @doc """
+  The export of a deployment, from what it keeps: `ei_export_document_id` and
+  `ei_export_refusal` (`t:state/0`).
+  """
+  @spec export_state(%{
+          ei_export_document_id: Ecto.UUID.t() | nil,
+          ei_export_refusal: [String.t()] | nil
+        }) :: state()
+  def export_state(%{ei_export_document_id: id}) when is_binary(id), do: {:exported, id}
+  def export_state(%{ei_export_refusal: [_ | _] = reasons}), do: {:paused, reasons}
+  def export_state(_none), do: :none
+
+  @doc """
+  Keeps `kept` as the application `application_id`'s, inside the transaction that records the
+  deployment that brought it, and returns its id: one the application has under its digest
+  already is the same row.
+  """
+  @spec keep(Ecto.UUID.t(), Document.kept()) :: Ecto.UUID.t()
+  def keep(application_id, %{document: document, digest: digest}) do
+    # Shared with whatever else keeps the application's documents, exclusive to a build's expiry
+    # removing them: a document is never removed while it is being named.
+    :ok = documents_lock(application_id, :shared)
+
+    # on_conflict decides against a deployment keeping the same document at the same time.
+    {_count, _} =
+      Repo.insert_all(
+        ExportDocument,
+        [
+          %{
+            id: Ecto.UUID.generate(),
+            application_id: application_id,
+            digest: digest,
+            document: document
+          }
+        ],
+        on_conflict: :nothing,
+        conflict_target: [:application_id, :digest]
+      )
+
+    Repo.one!(
+      from e in ExportDocument,
+        where: e.application_id == ^application_id and e.digest == ^digest,
+        select: e.id
+    )
+  end
+
+  @doc "The document kept under `id`, as decoded; nil for none."
+  @spec document(Ecto.UUID.t() | nil) :: map() | nil
+  def document(nil), do: nil
+
+  def document(id),
+    do: Repo.one(from e in ExportDocument, where: e.id == ^id, select: e.document)
+
+  @doc "The documents kept under `ids`, as decoded, by id, in one query."
+  @spec documents([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => map()}
+  def documents(ids) do
+    Repo.all(from e in ExportDocument, where: e.id in ^ids, select: {e.id, e.document})
+    |> Map.new()
+  end
+
+  @doc """
+  Takes the application's export documents' lock for a removal, before the row that names a
+  document is deleted, and after the assistant documents' (`Ehos.Assistants.lock_for_removal/1`).
+  """
+  @spec lock_for_removal(Ecto.UUID.t()) :: :ok
+  def lock_for_removal(application_id), do: documents_lock(application_id, :exclusive)
+
+  @doc """
+  Removes, of the application `application_id`'s documents `ids`, each that no deployment and no
+  build names: inside the transaction that removed a build, under the documents' lock. Returns how
+  many were removed.
+  """
+  @spec remove_unkept(Ecto.UUID.t(), [Ecto.UUID.t()]) :: non_neg_integer()
+  def remove_unkept(_application_id, []), do: 0
+
+  def remove_unkept(application_id, ids) do
+    :ok = documents_lock(application_id, :exclusive)
+
+    {removed, _} =
+      Repo.delete_all(
+        from e in ExportDocument,
+          as: :e,
+          where: e.id in ^ids and e.application_id == ^application_id,
+          where:
+            not exists(
+              from d in "deployments",
+                where: d.ei_export_document_id == parent_as(:e).id,
+                select: 1
+            ) and
+              not exists(
+                from b in "application_builds",
+                  where: b.ei_export_document_id == parent_as(:e).id,
+                  select: 1
+              )
+      )
+
+    removed
+  end
+
+  # A transaction's advisory lock on the application's export documents, released when it ends.
+  defp documents_lock(application_id, mode) do
+    function =
+      case mode do
+        :shared -> "pg_advisory_xact_lock_shared"
+        :exclusive -> "pg_advisory_xact_lock"
+      end
+
+    _ =
+      Repo.query!("SELECT #{function}(hashtextextended($1, 0))", [
+        "ei_export_documents:" <> application_id
+      ])
+
+    :ok
+  end
+end

@@ -267,7 +267,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
 
       assert message ==
                "After its manifest, a deployment's body holds parts named graph, then at most " <>
-                 "one assistant."
+                 "one assistant, then at most one ei_export."
 
       assert nothing_deployed?()
     end
@@ -292,6 +292,31 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     test "is 413 for an assistant document past 1 MiB", c do
       large = String.duplicate(" ", 1_048_577)
       conn = deploy(c, [{"manifest", File.read!(@v2)}, {"assistant", large}])
+      assert json_response(conn, 413)["error"] == "too_large"
+      assert nothing_deployed?()
+    end
+
+    @tag evidence: "D-EI"
+    test "is 422 for a part after the export document, or an assistant document after it", c do
+      export = Ehos.EiExportFixtures.export_bytes()
+      assistant = {"assistant", Ehos.AssistantFixtures.bytes([])}
+
+      for after_it <- [{"graph", ledger_graph()}, {"ei_export", export}, assistant] do
+        conn = deploy(c, [{"manifest", File.read!(@v2)}, {"ei_export", export}, after_it])
+
+        assert json_response(conn, 422) == %{
+                 "error" => "invalid",
+                 "message" => "A deployment's body ends with its part ei_export."
+               }
+      end
+
+      assert nothing_deployed?()
+    end
+
+    @tag evidence: "D-EI"
+    test "is 413 for an export document past 1 MiB", c do
+      large = String.duplicate(" ", 1_048_577)
+      conn = deploy(c, [{"manifest", File.read!(@v2)}, {"ei_export", large}])
       assert json_response(conn, 413)["error"] == "too_large"
       assert nothing_deployed?()
     end
@@ -363,6 +388,50 @@ defmodule EhosWeb.DeploymentDocumentsTest do
              "error" => "too_large",
              "message" => "The graph documents are more than #{Landscape.max_documents()}."
            }
+  end
+
+  @tag evidence: "D-EI"
+  test "deploys the manifest with its assistant document and its export document", c do
+    conn =
+      deploy(c, [
+        {"manifest", File.read!(@v2)},
+        {"graph", ledger_graph()},
+        {"assistant", Ehos.AssistantFixtures.bytes([])},
+        {"ei_export", Ehos.EiExportFixtures.export_bytes()}
+      ])
+
+    assert %{"deployment" => id, "state" => "activating"} = json_response(conn, 201)
+    deployment = Ehos.Repo.get!(Ehos.Deployments.Deployment, id)
+    assert {:exported, kept} = Ehos.EiExport.export_state(deployment)
+    assert Ehos.EiExport.document(kept) == Ehos.EiExportFixtures.export_document()
+  end
+
+  @tag evidence: "D-EI"
+  test "deploys with an export document it refuses, and pauses the export", c do
+    refused = Ehos.EiExportFixtures.export_document(%{"application" => "orders"})
+
+    conn =
+      deploy(c, [
+        {"manifest", File.read!(@v2)},
+        {"ei_export", Ehos.EiExportFixtures.export_bytes(refused)}
+      ])
+
+    assert %{"deployment" => id, "state" => "activating"} = json_response(conn, 201)
+
+    assert {:paused, ["export document: /application: is orders" <> _]} =
+             Ehos.EiExport.export_state(Ehos.Repo.get!(Ehos.Deployments.Deployment, id))
+  end
+
+  @tag evidence: "D-EI"
+  test "a preview takes the export document after its manifest, and does not read it", c do
+    conn =
+      deploy(
+        c,
+        [{"manifest", File.read!(@v2)}, {"ei_export", "not read"}],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{"refusals" => []} = json_response(conn, 200)
   end
 
   # #2048: a preview reads the assistant document that follows its manifest, and says what deploying

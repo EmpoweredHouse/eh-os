@@ -13,9 +13,13 @@ defmodule Ehos.EiReadsTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Credentials
+  alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.EiExport
+  alias Ehos.EiExportFixtures
   alias Ehos.EiReads
   alias Ehos.EiRecipients
 
@@ -93,10 +97,393 @@ defmodule Ehos.EiReadsTest do
       assert event.details == %{"kind" => "catalog", "pinned" => @fingerprint}
     end
 
+    @tag evidence: "D-EI"
+    test "shows each environment's export from the document its deployment in force carries", c do
+      [exporting, paused, none] = for _ <- 1..3, do: production()
+      ledger = submitted(c)
+      {:ok, kept} = Ehos.EiExport.read(Ehos.EiExportFixtures.export_bytes(), "ledger")
+      document_id = Ehos.EiExport.keep(ledger.version.application_id, kept)
+      in_exporting = deployed(c, ledger, exporting, ei_export_document_id: document_id)
+      in_paused = deployed(c, ledger, paused, ei_export_refusal: ["export document: refused"])
+      in_none = deployed(c, ledger, none)
+
+      assert {:ok, read} = EiReads.catalog(params(c))
+
+      assert %{environments: environments} =
+               Enum.find(read.answer.applications, &(&1.name == ledger.name))
+
+      assert environments ==
+               Enum.sort_by(
+                 [
+                   %{
+                     shown(exporting, in_exporting)
+                     | export: %{state: "exported", reasons: []},
+                       views: 2
+                   },
+                   %{
+                     shown(paused, in_paused)
+                     | export: %{state: "paused", reasons: ["export document: refused"]}
+                   },
+                   shown(none, in_none)
+                 ],
+                 & &1.name
+               )
+    end
+
+    @tag evidence: "D-EI"
+    test "shows the export of an application whose name holds a hyphen", c do
+      exporting = production()
+      application = submitted(c, "reads-")
+      document = Ehos.EiExportFixtures.export_document(%{"application" => application.name})
+
+      {:ok, kept} =
+        Ehos.EiExport.read(Ehos.EiExportFixtures.export_bytes(document), application.name)
+
+      document_id = Ehos.EiExport.keep(application.version.application_id, kept)
+      in_force = deployed(c, application, exporting, ei_export_document_id: document_id)
+
+      assert {:ok, read} = EiReads.catalog(params(c))
+
+      assert %{environments: [environment]} =
+               Enum.find(read.answer.applications, &(&1.name == application.name))
+
+      assert environment == %{
+               shown(exporting, in_force)
+               | export: %{state: "exported", reasons: []},
+                 views: 2
+             }
+    end
+
     test "names the recipient's own generation and nothing of other recipients", c do
       other = ei_recipient_fixture(c.admin)
       assert {:ok, %{recipient: %{id: id}}} = EiReads.catalog(params(c, credential(other)))
       assert id == other.recipient_id
+    end
+  end
+
+  describe "the catalog of one application" do
+    test "lists the views it exports, their fields as EI receives them, and those it does not",
+         c do
+      environment = production()
+      application = submitted(c, "reads-")
+      unknown_exit = EiExportFixtures.field("note", EiExportFixtures.leaf("string", "string"))
+
+      entries =
+        Map.update!(
+          EiExportFixtures.entries(),
+          "fields",
+          &(&1 ++ [%{unknown_exit | "exit" => "hashed"}])
+        )
+
+      document =
+        EiExportFixtures.export_document(%{
+          "application" => application.name,
+          "views" => [entries, EiExportFixtures.accounts(), EiExportFixtures.audit_log()]
+        })
+
+      in_force =
+        deployed(c, application, environment, ei_export_document_id: kept(application, document))
+
+      asked = %{"environment" => environment.name, "application" => application.name}
+
+      assert {:ok, %{answer: answer}} = EiReads.catalog(Map.merge(params(c), asked))
+
+      assert {:ok, _valid} =
+               answer
+               |> Jason.encode!()
+               |> Jason.decode!()
+               |> JSV.validate(described("ApplicationExport"))
+
+      assert Map.delete(answer, :views) == %{
+               environment: environment.name,
+               application: application.name,
+               deployment: in_force.id,
+               version: "sha256:abababababab",
+               notExported: [
+                 %{name: "audit_log", reason: "blocked"},
+                 %{name: "entries.note", reason: "dropped"}
+               ]
+             }
+
+      assert [%{name: "entries", fields: fields} = shown_entries, %{name: "accounts"} = accounts] =
+               answer.views
+
+      assert Map.delete(shown_entries, :fields) == %{
+               name: "entries",
+               label: "Entries",
+               key: ["entry_id"],
+               format: "0123456789ab",
+               document: false,
+               title: nil
+             }
+
+      assert {accounts.document, accounts.title} == {true, "name"}
+      assert Enum.map(fields, & &1.name) == ["entry_id", "member_id", "account_id", "lines"]
+
+      assert Enum.find(fields, &(&1.name == "entry_id")).schema ==
+               EiExportFixtures.leaf("integer", "integer")
+
+      assert Enum.find(fields, &(&1.name == "member_id")) == %{
+               name: "member_id",
+               label: "Member_id",
+               exit: "pseudonym",
+               schema: %{
+                 "type" => "string",
+                 "pattern" => "^p[1-9][0-9]*_[A-Za-z0-9_-]{22}$",
+                 "x-ehos-contract-type" => "id",
+                 "x-ehos-contract-refers-to" => "member",
+                 "x-ehos-pseudonym" => "member"
+               }
+             }
+
+      assert [%Event{application_id: application_id, environment_id: environment_id}] =
+               rows(:allowed)
+
+      assert {application_id, environment_id} ==
+               {application.version.application_id, environment.id}
+    end
+
+    test "gives a pseudonymised leaf inside a list, nullable, the pseudonym's form", c do
+      environment = production()
+      application = submitted(c)
+
+      member =
+        EiExportFixtures.leaf(["integer", "null"], "id", %{
+          "minimum" => 1,
+          "x-ehos-pseudonym" => "member",
+          "x-ehos-contract-refers-to" => "member"
+        })
+
+      members =
+        EiExportFixtures.field("members", %{"type" => "array", "items" => member}, "pseudonym")
+
+      view =
+        EiExportFixtures.view(
+          "members",
+          [
+            EiExportFixtures.field("entry_id", EiExportFixtures.leaf("integer", "integer")),
+            members
+          ],
+          ["entry_id"]
+        )
+
+      document =
+        EiExportFixtures.export_document(%{"application" => application.name, "views" => [view]})
+
+      deployed(c, application, environment, ei_export_document_id: kept(application, document))
+      asked = %{"environment" => environment.name, "application" => application.name}
+
+      assert {:ok, %{answer: %{views: [%{fields: [_entry_id, field]}]}}} =
+               EiReads.catalog(Map.merge(params(c), asked))
+
+      assert field.schema == %{
+               "type" => "array",
+               "items" => %{
+                 "type" => ["string", "null"],
+                 "pattern" => "^p[1-9][0-9]*_[A-Za-z0-9_-]{22}$",
+                 "x-ehos-contract-type" => "id",
+                 "x-ehos-contract-refers-to" => "member",
+                 "x-ehos-pseudonym" => "member"
+               }
+             }
+    end
+
+    test "is refused, recorded, for an export paused or absent, elsewhere, or of a service", c do
+      [paused, none, exporting] = for _ <- 1..3, do: production()
+      ephemeral = environment_fixture()
+      application = submitted(c)
+      service = submitted(c, "service")
+      document = EiExportFixtures.export_document(%{"application" => application.name})
+      id = kept(application, document)
+      deployed(c, application, paused, ei_export_refusal: ["export document: refused"])
+      deployed(c, application, none)
+      deployed(c, application, ephemeral, ei_export_document_id: id)
+      service_document = EiExportFixtures.export_document(%{"application" => service.name})
+      deployed(c, service, exporting, ei_export_document_id: kept(service, service_document))
+      as_service(service)
+
+      for {environment, name} <- [
+            {paused, application.name},
+            {none, application.name},
+            {ephemeral, application.name},
+            {exporting, service.name}
+          ] do
+        asked = %{"environment" => environment.name, "application" => name}
+        assert EiReads.catalog(Map.merge(params(c), asked)) == {:error, :not_exported}
+      end
+
+      assert length(rows(:refused)) == 4
+      assert {:ok, %{answer: catalog}} = EiReads.catalog(params(c))
+      refute Enum.any?(catalog.applications, &(&1.name == service.name))
+    end
+  end
+
+  describe "a read of a view's rows" do
+    test "grants the view's entry, the address and a credential for its export alone", c do
+      environment = production()
+      application = submitted(c, "reads-")
+      document = EiExportFixtures.export_document(%{"application" => application.name})
+
+      in_force =
+        deployed(c, application, environment, ei_export_document_id: kept(application, document))
+
+      since = "2026-12-22T09:10:00.123456Z"
+
+      assert {:ok, grant} =
+               EiReads.read(
+                 read_params(c, environment, application, "entries", %{"since" => since})
+               )
+
+      {:ok, %{entry: entry}} = EiExport.Document.entry(document, "entries")
+
+      assert Map.drop(grant, [:read, :credential, :jti]) == %{
+               recipient: %{
+                 id: c.key_file.recipient_id,
+                 name: c.key_file.recipient_name,
+                 pseudonymGeneration: 1
+               },
+               address: Deployments.web_address(application.name, environment.name),
+               entry: entry,
+               dropped: [],
+               format: "0123456789ab",
+               generation: 1
+             }
+
+      audience = "#{application.name}/#{environment.name}"
+      assert {:ok, claims} = Credentials.verify(grant.credential, audience)
+      client_id = "recipient:" <> c.key_file.recipient_id
+
+      assert Map.take(claims, ~w(sub aud cap scp act client_id ehos_subject_kind jti)) == %{
+               "sub" => c.key_file.recipient_id,
+               "aud" => audience,
+               "cap" => ["ehos_export"],
+               "scp" => %{"ehos_export" => %{"view" => ["entries"]}},
+               "act" => %{"sub" => "ei"},
+               "client_id" => client_id,
+               "ehos_subject_kind" => "recipient",
+               "jti" => grant.jti
+             }
+
+      assert claims["exp"] - claims["iat"] == 60
+
+      assert [%Event{id: id, details: details} = row] = rows(:allowed)
+
+      assert {id, row.application_id, row.environment_id} ==
+               {grant.read, application.version.application_id, environment.id}
+
+      assert Map.drop(details, ["pinned"]) == %{
+               "kind" => "rows",
+               "environment" => environment.name,
+               "application" => application.name,
+               "view" => "entries",
+               "first" => true,
+               "since" => since,
+               "jti" => grant.jti,
+               "deployment" => in_force.id
+             }
+    end
+
+    test "names the fields EHOS cannot read, and the entry without them", c do
+      environment = production()
+      application = submitted(c)
+      unknown_exit = EiExportFixtures.field("note", EiExportFixtures.leaf("string", "string"))
+
+      entries =
+        Map.update!(
+          EiExportFixtures.entries(),
+          "fields",
+          &(&1 ++ [%{unknown_exit | "exit" => "hashed"}])
+        )
+
+      document =
+        EiExportFixtures.export_document(%{
+          "application" => application.name,
+          "views" => [entries]
+        })
+
+      deployed(c, application, environment, ei_export_document_id: kept(application, document))
+      asked = read_params(c, environment, application, "entries", %{"first" => false})
+
+      assert {:ok, %{dropped: ["note"], entry: entry}} = EiReads.read(asked)
+      refute Enum.any?(entry["fields"], &(&1["name"] == "note"))
+      assert [%Event{details: %{"first" => false} = details}] = rows(:allowed)
+      refute Map.has_key?(details, "since")
+    end
+
+    test "is refused, recorded, for a view not exported, an export paused, or elsewhere", c do
+      [exporting, paused] = for _ <- 1..2, do: production()
+      ephemeral = environment_fixture()
+      application = submitted(c)
+      document = EiExportFixtures.export_document(%{"application" => application.name})
+      id = kept(application, document)
+      deployed(c, application, exporting, ei_export_document_id: id)
+      deployed(c, application, paused, ei_export_refusal: ["export document: refused"])
+      deployed(c, application, ephemeral, ei_export_document_id: id)
+
+      for {environment, view} <- [
+            {exporting, "audit_log"},
+            {exporting, "no_such_view"},
+            {paused, "entries"},
+            {ephemeral, "entries"}
+          ] do
+        assert EiReads.read(read_params(c, environment, application, view)) ==
+                 {:error, :not_exported}
+      end
+
+      assert [%Event{reason: "not_exported", details: details} | _] = rows(:refused)
+      assert {details["kind"], details["view"]} == {"rows", "audit_log"}
+      assert length(rows(:refused)) == 4
+    end
+
+    test "that is malformed is refused before its credential is read, and not recorded", c do
+      environment = production()
+      application = submitted(c)
+      asked = read_params(c, environment, application, "entries")
+
+      for malformed <- [
+            Map.merge(asked, %{"first" => false, "since" => "2026-12-22T09:10:00Z"}),
+            Map.put(asked, "kind", "documents"),
+            Map.delete(asked, "view"),
+            Map.put(asked, "first", "true"),
+            Map.put(asked, "since", 1)
+          ] do
+        assert EiReads.read(malformed) == {:error, :invalid_request}
+      end
+
+      assert rows(:refused) == []
+    end
+  end
+
+  describe "the system credential of a read" do
+    test "lives 60 seconds, never past the recipient's credential, and none past its end" do
+      recipient = %{id: Ecto.UUID.generate()}
+      now = System.os_time(:second)
+
+      assert {:ok, %{lifetime: 60}} =
+               Credentials.issue_for_recipient_read(
+                 recipient,
+                 {"ledger", "production"},
+                 "entries",
+                 now + 600
+               )
+
+      assert {:ok, %{lifetime: lifetime}} =
+               Credentials.issue_for_recipient_read(
+                 recipient,
+                 {"ledger", "production"},
+                 "entries",
+                 now + 30
+               )
+
+      assert lifetime in 29..30
+
+      assert Credentials.issue_for_recipient_read(
+               recipient,
+               {"ledger", "production"},
+               "entries",
+               now - 1
+             ) ==
+               {:error, :expired}
     end
   end
 
@@ -282,6 +669,43 @@ defmodule Ehos.EiReadsTest do
     issued.token
   end
 
+  defp read_params(c, environment, application, view, more \\ %{}),
+    do:
+      c
+      |> params()
+      |> Map.merge(%{
+        "kind" => "rows",
+        "environment" => environment.name,
+        "application" => application.name,
+        "view" => view,
+        "first" => true
+      })
+      |> Map.merge(more)
+
+  # A schema of the role's API description, as the role answers it.
+  defp described(name) do
+    document = "priv/openapi/ehos.ei/v1.json" |> File.read!() |> Jason.decode!()
+
+    %{"$defs" => document["components"]["schemas"], "$ref" => "#/$defs/" <> name}
+    |> Jason.encode!()
+    |> String.replace("#/components/schemas/", "#/$defs/")
+    |> Jason.decode!()
+    |> Ehos.JsonSchema.ecma()
+    |> JSV.build!(formats: true)
+  end
+
+  defp kept(application, document) do
+    {:ok, kept} = EiExport.read(EiExportFixtures.export_bytes(document), application.name)
+    EiExport.keep(application.version.application_id, kept)
+  end
+
+  defp as_service(application),
+    do:
+      Repo.update_all(
+        from(a in Application, where: a.id == ^application.version.application_id),
+        set: [kind: :service]
+      )
+
   defp params(c, token \\ nil),
     do: %{"subjectToken" => token || c.credential, "keyFingerprint" => @fingerprint}
 
@@ -292,14 +716,16 @@ defmodule Ehos.EiReadsTest do
         type: "production"
       })
 
-  defp submitted(c) do
-    name = "reads#{System.unique_integer([:positive])}"
+  defp submitted(c, prefix \\ "reads") do
+    name = "#{prefix}#{System.unique_integer([:positive])}"
     version = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), name))
     %{name: name, version: version}
   end
 
-  defp deployed(c, application, environment) do
+  defp deployed(c, application, environment, export \\ []) do
     Repo.insert!(%Deployment{
+      ei_export_document_id: export[:ei_export_document_id],
+      ei_export_refusal: export[:ei_export_refusal],
       application_id: application.version.application_id,
       environment_id: environment.id,
       manifest_version_id: application.version.id,
