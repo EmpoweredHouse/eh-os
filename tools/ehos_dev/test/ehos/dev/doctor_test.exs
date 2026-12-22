@@ -11,8 +11,8 @@ defmodule Ehos.Dev.DoctorTest do
   setup :verify_on_exit!
 
   @tool_versions """
-  erlang 28.5.0.7
-  elixir 1.20.4-otp-28
+  erlang 28.5.0.11
+  elixir 1.20.5-otp-28
   kubectl 1.36.4
   k3d 5.9.0
   helm 4.3.0
@@ -22,7 +22,7 @@ defmodule Ehos.Dev.DoctorTest do
   nodejs 24.3.0
   """
 
-  @runtime %{erlang: "28.5.0.7", elixir: "1.20.4"}
+  @runtime %{erlang: "28.5.0.11", elixir: "1.20.5"}
 
   @outputs %{
     "docker" => {"28.0.4\n", 0},
@@ -86,7 +86,7 @@ defmodule Ehos.Dev.DoctorTest do
 
       assert failures(run_doctor(runtime: %{@runtime | erlang: "27.2"})) == [
                {"erlang",
-                "erlang 28.5.0.7 is pinned but 27.2 runs. Run `asdf install` in this directory"}
+                "erlang 28.5.0.11 is pinned but 27.2 runs. Run `asdf install` in this directory"}
              ]
     end
 
@@ -97,7 +97,7 @@ defmodule Ehos.Dev.DoctorTest do
 
       assert failures(run_doctor(runtime: %{@runtime | elixir: "1.19.6"})) == [
                {"elixir",
-                "elixir 1.20.4-otp-28 is pinned but 1.19.6 runs. " <>
+                "elixir 1.20.5-otp-28 is pinned but 1.19.6 runs. " <>
                   "Run `asdf install` in this directory"}
              ]
     end

@@ -3,7 +3,7 @@
 # `mix ehos_contract.assistant`, which compile the project and its dependencies: here, inside the
 # build, for the reason init.Dockerfile gives. The two leave it through `--output type=local`.
 
-FROM docker.io/hexpm/elixir:1.20.4-erlang-28.5.0.7-debian-trixie-20261005-slim@sha256:4211b6eb689221e737e4065769b1e43dde01c80ad29ac29beedac4b4f3782c7a AS manifest
+FROM docker.io/hexpm/elixir:1.20.5-erlang-28.5.0.11-debian-trixie-20261218-slim@sha256:93c8c060022d62216a6b3956b959b8b5db5604d85716c45df7db1f373a9b2289 AS manifest
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends build-essential ca-certificates git \
