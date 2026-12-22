@@ -24,13 +24,22 @@ RUN case "$TARGETARCH" in \
   && echo "${sum}  /usr/local/bin/mise" | sha256sum -c - \
   && chmod +x /usr/local/bin/mise
 
-# The image's Erlang and Elixir, linked into mise under the versions the template pins, which are
-# eh-os's: `ehosctl init` then installs nothing. A template that parts from them gets its own.
+# The image's Erlang and Elixir, linked into mise under two pairs of versions, so nothing is
+# installed: mise would build Erlang from source on Debian, without the libraries that needs.
+# `ehosctl init` asks for the pair its template pins, and the project it makes names the pair that
+# runs, eh-os's. The template's is that of the ehosctl release Ehos.Dev.Ehosctl pins
+# (`Ehosctl.Template`), and moves with that pin. It can be behind eh-os's, as after #2800.
 ARG ERLANG
 ARG ELIXIR
+ARG TEMPLATE_ERLANG=28.5.0.7
+ARG TEMPLATE_ELIXIR=1.20.4-otp-28
 ENV MISE_YES=1 MISE_TRUSTED_CONFIG_PATHS=/work
-RUN mise link "erlang@${ERLANG}" /usr/local/lib/erlang \
-  && mise link "elixir@${ELIXIR}" /usr/local \
+RUN for version in "$TEMPLATE_ERLANG" "$ERLANG"; do \
+    mise link --force "erlang@${version}" /usr/local/lib/erlang || exit 1; \
+  done \
+  && for version in "$TEMPLATE_ELIXIR" "$ELIXIR"; do \
+    mise link --force "elixir@${version}" /usr/local || exit 1; \
+  done \
   && git config --global user.name "eh-os closing test" \
   && git config --global user.email "events@ehos.test" \
   && git config --global init.defaultBranch main
