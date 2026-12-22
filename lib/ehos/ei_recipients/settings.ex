@@ -58,6 +58,7 @@ defmodule Ehos.EiRecipients.Settings do
     end
   end
 
+  @spec refuse!() :: no_return()
   defp refuse!,
     do: raise(ArgumentError, "EHOS_EI_ADDRESS must be the ei role's address, https://<host>/")
 end

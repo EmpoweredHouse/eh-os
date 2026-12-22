@@ -311,9 +311,10 @@ defmodule Ehos.SignIn.Token do
   # D-EI: a recipient's refused assertion is recorded, bounded per recipient it names; any other
   # client's is answered alone, as before.
   defp client_refused(assertion) do
-    with {:ok, "recipient:" <> _ = client_id} <- ClientAssertion.peek_client_id(assertion) do
-      EiRecipients.token_refused(client_id, :invalid_client)
-    end
+    _ =
+      with {:ok, "recipient:" <> _ = client_id} <- ClientAssertion.peek_client_id(assertion) do
+        EiRecipients.token_refused(client_id, :invalid_client)
+      end
 
     {:error, 401, "invalid_client", "client authentication failed"}
   end

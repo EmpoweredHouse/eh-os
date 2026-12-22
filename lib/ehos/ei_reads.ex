@@ -143,8 +143,9 @@ defmodule Ehos.EiReads do
   defp revoked(id, kid) do
     scope = Scope.recipient(%{id: id})
 
-    if Audit.recordable_refusal?(scope, "ei.read", :decision),
-      do: Audit.refused(scope, "ei.read", :revoked, details: %{"kid" => kid})
+    _ =
+      if Audit.recordable_refusal?(scope, "ei.read", :decision),
+        do: Audit.refused(scope, "ei.read", :revoked, details: %{"kid" => kid})
 
     {:error, :invalid_token}
   end
@@ -196,9 +197,10 @@ defmodule Ehos.EiReads do
   end
 
   defp first_pin(fingerprint) do
-    Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-      "ei_pseudonym_fingerprints"
-    ])
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        "ei_pseudonym_fingerprints"
+      ])
 
     case pinned_fingerprint() do
       nil ->

@@ -262,12 +262,12 @@ defmodule Ehos.EiRecipients do
         :error -> {%Scope{via: :ei}, "recipient:"}
       end
 
-    if Audit.recordable_refusal_against?([against], "credential.issue", :capability) do
-      _ =
+    _ =
+      if Audit.recordable_refusal_against?([against], "credential.issue", :capability) do
         Audit.refused(scope, "credential.issue", reason,
           details: %{"client_id" => given(client_id), "audience" => Settings.current().address()}
         )
-    end
+      end
 
     :ok
   end

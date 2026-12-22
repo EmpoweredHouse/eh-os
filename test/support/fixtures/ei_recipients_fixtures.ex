@@ -72,7 +72,8 @@ defmodule Ehos.EiRecipientsFixtures do
       |> JOSE.JWT.sign(header, claims)
       |> JOSE.JWS.compact()
 
-    token
+    # JOSE's spec allows iodata; its compact form is a binary.
+    IO.iodata_to_binary(token)
   end
 
   defp without_nil(map),
