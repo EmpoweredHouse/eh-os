@@ -4,6 +4,8 @@ defmodule Ehos.Licensing.NodeTest do
   # write tells its own node at once, the other reads the version at most every 5 seconds whatever
   # memory says (#2743), and between two reads nothing is read.
   #
+  # The default name stands for the node a write runs on, which the write tells.
+  #
   # Not async: the two processes read the clock and the database the test owns, as global mocks
   # and a shared sandbox give them.
   use Ehos.DataCase, async: false, group: :licensing
@@ -43,7 +45,7 @@ defmodule Ehos.Licensing.NodeTest do
     %{key: key, admin: Scope.for_person(admin), sub: Licensing.identifier(), clock: clock}
   end
 
-  test "a license installed through one node turns a feature on in the other at its first refused check",
+  test "a license installed through one node turns a feature on in the other at its first question with a read due",
        c do
     refute Node.enabled?("sso", :licensing_b)
 
@@ -112,21 +114,35 @@ defmodule Ehos.Licensing.NodeTest do
     assert Licensing.waits_for_license?(Node)
   end
 
-  test "a license installed or dropped through one node reaches the other within 5 seconds", c do
+  test "a license installed through one node is in force on it at once", c do
     start_node(Node, c.key)
+    # The read due at start is made now, so none is due when the license comes.
+    refute Node.in_force?(Node)
+
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
+
+    assert Node.in_force?(Node)
     assert Node.enabled?("sso", Node)
+  end
+
+  test "a license revoked through another node is gone from memory within 5 seconds of a question",
+       c do
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)
     assert Node.enabled?("sso", :licensing_b)
 
     :ok = Store.revoke(:kid, kid(c.key, :ee))
 
-    # The other node read the version just now, so it holds the license until its next read.
-    assert Node.enabled?("sso", :licensing_b)
+    # The node read the version just now, so it holds the license until its next read.
     advance(c.clock, 0, 4_999)
     assert Node.enabled?("sso", :licensing_b)
     advance(c.clock, 0, 1)
+
+    # Memory says on, so the question is answered at once and has the read made after it.
+    assert Node.enabled?("sso", :licensing_b)
+    _state = :sys.get_state(:licensing_b)
     refute Node.enabled?("sso", :licensing_b)
+    refute Node.in_force?(:licensing_b)
   end
 
   test "a revoked key reaches a node at its hourly check with no feature asked", c do
@@ -164,9 +180,10 @@ defmodule Ehos.Licensing.NodeTest do
 
     refute_received {^ref, _query}
 
-    # Once a read is due, the version alone is read, once.
+    # Once a read is due, the version alone is read, once, after the answers.
     advance(c.clock, 0, 5_000)
     for _ <- 1..20, do: assert(Node.enabled?("sso", :licensing_a))
+    _state = :sys.get_state(:licensing_a)
     assert_received {^ref, _query}
     refute_received {^ref, _query}
   end
@@ -210,7 +227,8 @@ defmodule Ehos.Licensing.NodeTest do
     refute Node.enabled?("sso", :no_such_node)
   end
 
-  test "the installation waits for a license until one is in force, then reads nothing", c do
+  test "the installation waits for a license until one is in force, and reads nothing between two reads",
+       c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
 
     assert Licensing.waits_for_license?(:licensing_a)

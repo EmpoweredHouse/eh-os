@@ -9,10 +9,13 @@ defmodule Ehos.Licensing.Node do
   - A write of licenses or revocations tells its own node once it commits (`changed/1`), which
     reads and checks everything again before the writer goes on.
   - When a feature or the license in force is asked, it reads the version every write raises, at
-    most once every 5 seconds, whatever memory says, and reads and checks everything again when
-    the version changed: a license installed, revoked or dropped through another node reaches this
-    one within 5 seconds of the write.
-  - Every hour it reads and checks everything again, as a net for a version it did not read.
+    most once every 5 seconds, and reads and checks everything again when the version changed.
+    Memory saying off waits for that read, so the question that makes it sees a license installed
+    through another node. Memory saying on answers at once and has the read made after it, so no
+    caller waits on the database while a license holds, and a license revoked or dropped through
+    another node is gone a few seconds after the write.
+  - Every hour it reads and checks everything again, so that a node nobody asks holds no license
+    revoked since.
 
   A read that fails, the database away, keeps what memory holds and is tried again in 5 seconds.
   In the tests the application does not start it (`Ehos.Application`'s `starts`); a test starts
@@ -30,7 +33,7 @@ defmodule Ehos.Licensing.Node do
   @check_ms :timer.hours(1)
   # Refusals no later release or clock changes: the stored license can go.
   @for_good [:kid_revoked, :jti_revoked, :expired]
-  # How long a refused check waits for a read before it answers from memory.
+  # How long a caller waits for a read or a reload before it goes on from memory.
   @call_ms :timer.seconds(2)
 
   @doc """
@@ -46,14 +49,15 @@ defmodule Ehos.Licensing.Node do
 
   @doc """
   Whether `feature` is on, as the process `name` holds the licenses: the caller reads no
-  database and checks no signature; at most once every 5 seconds it waits for the process to read
-  the version. With no such process, as in a node that has not started it, nothing is on.
+  database and checks no signature. With memory saying off, at most once every 5 seconds, it
+  waits for the process to read the version; with memory saying on, it has the process read it
+  after the answer. With no such process, as in a node that has not started it, nothing is on.
   """
   @spec enabled?(String.t(), atom()) :: boolean()
   def enabled?(feature, name \\ __MODULE__) when is_binary(feature) do
     case :ets.whereis(name) do
       :undefined -> false
-      table -> known?(table, feature) and held(name, table, &held_on?(&1, feature))
+      table -> known?(table, feature) and answered(name, table, &held_on?(&1, feature))
     end
   rescue
     # The table went with its process between the lookups: nothing is on.
@@ -72,7 +76,7 @@ defmodule Ehos.Licensing.Node do
         false
 
       table ->
-        held(name, table, &held_in_force?/1)
+        answered(name, table, &held_in_force?/1)
     end
   rescue
     # The table went with its process between the lookups.
@@ -94,10 +98,20 @@ defmodule Ehos.Licensing.Node do
     end
   end
 
-  # Memory answers, after a read of the version when one is due: a license gone is seen as soon
-  # as a license come.
-  defp held(name, table, held?) do
-    if read_due?(table), do: read_then?(name, table, held?), else: held?.(table)
+  # Memory answers. When a read of the version is due, memory saying off waits for it, and memory
+  # saying on has it made after the answer: a license gone is seen at the next question, and no
+  # caller waits on a slow database while a license holds.
+  defp answered(name, table, held?), do: answered(name, table, held?, read_due?(table))
+
+  defp answered(_name, table, held?, false = _due), do: held?.(table)
+
+  defp answered(name, table, held?, true = _due) do
+    if held?.(table), do: read_after(name), else: read_then?(name, table, held?)
+  end
+
+  defp read_after(name) do
+    :ok = GenServer.cast(name, :read)
+    true
   end
 
   defp held_on?(table, feature) do
@@ -125,10 +139,11 @@ defmodule Ehos.Licensing.Node do
 
   @doc """
   Tells the process `name` that licenses or revocations were written: it reads and checks
-  everything again before it answers. Called by the writer once its transaction commits, so
-  memory on this node never holds a license the database dropped. With no such process, as in a
-  node that has not started it, or one that does not answer in time, it does nothing: the next
-  read of the version, or the hourly check, finds the write.
+  everything again before it answers. Called by the writer once its transaction commits, so that
+  a license the write dropped is gone from this node's memory before the writer goes on. With no
+  such process, as in a node that has not started it, it does nothing. If the reload takes longer
+  than 2 seconds or fails, the writer goes on, and the reload or the next read of the version
+  finds the write.
   """
   @spec changed(atom()) :: :ok
   def changed(name \\ __MODULE__) do
@@ -159,14 +174,20 @@ defmodule Ehos.Licensing.Node do
   @impl true
   def handle_call(:load, _from, state), do: {:reply, :ok, loaded(state, @check_ms)}
 
-  def handle_call(:read, _from, state) do
-    now = Clock.current().monotonic_ms()
-    [{:next_read_at, next}] = :ets.lookup(state.table, :next_read_at)
-    {:reply, :ok, read(state, now >= next, now)}
-  end
+  def handle_call(:read, _from, state), do: {:reply, :ok, read(state)}
+
+  @impl true
+  def handle_cast(:read, state), do: {:noreply, read(state)}
 
   @impl true
   def handle_info(:check, state), do: {:noreply, loaded(state, @check_ms)}
+
+  # Many callers can ask for one read; the first one due makes it.
+  defp read(state) do
+    now = Clock.current().monotonic_ms()
+    [{:next_read_at, next}] = :ets.lookup(state.table, :next_read_at)
+    read(state, now >= next, now)
+  end
 
   defp read(state, false = _due, _now), do: state
 

@@ -6,7 +6,7 @@ defmodule Ehos.Licensing.RegistrationTest do
   import Hammox
 
   alias Ehos.ClockMock
-  alias Ehos.Licensing.{ClientImpl, ClientMock, Registration, ReleaseMock, Report, Store}
+  alias Ehos.Licensing.{ClientImpl, ClientMock, Node, Registration, ReleaseMock, Report, Store}
   alias Ehos.LicensingFakeServer, as: FakeServer
   alias Ehos.LicensingProtocolExamples, as: Examples
 
@@ -25,6 +25,8 @@ defmodule Ehos.Licensing.RegistrationTest do
   end
 
   test "registration asks for a code, polls until the license comes, slows down, and keeps it" do
+    # The node the poll runs on, told of the license it keeps.
+    start_supervised!({Node, keys: FakeServer.keys(), features: []})
     server =
       FakeServer.start([
         "01-device-authorization",
@@ -46,7 +48,10 @@ defmodule Ehos.Licensing.RegistrationTest do
     # `slow_down` adds 5 seconds to the interval, for this poll and those after.
     assert Registration.poll(@server, t0 + 10, opts) == {:wait, 10}
     assert Registration.poll(@server, t0 + 15, opts) == {:wait, 5}
+    # The read due at start is made now, so none is due when the license comes.
+    refute Node.in_force?()
     assert Registration.poll(@server, t0 + 60, opts) == {:done, :registered}
+    assert Node.in_force?()
     assert Registration.poll(@server, t0 + 70, opts) == :idle
 
     assert Store.registration().state == :registered
