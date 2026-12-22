@@ -333,6 +333,62 @@ defmodule Ehos.LicensingTest do
       assert Licensing.refresh(c.admin) == {:error, :unregistered}
     end
 
+    # #2749: Check now, on the page or as `ehosctl license refresh`, while a registration waits.
+    test "a report now while a registration waits asks for its license, and sends no report", c do
+      stub(ServerMock, :address, fn -> @server end)
+      mock_device_authorization()
+      assert {:ok, _registration} = Licensing.register(c.admin)
+      :ok = Store.registration_changed("device-code", next_poll_at: c.now - 1)
+      mock_token({:error, {:refused, "authorization_pending"}})
+
+      assert {:ok, %{state: :unregistered, registration: %{state: :pending}}} =
+               Licensing.refresh(c.admin)
+
+      assert outcomes(["license.refresh"]) == [{:allowed, nil}]
+    end
+
+    test "a report now whose poll fails after the code ends shows the code as ended", c do
+      stub(ServerMock, :address, fn -> @server end)
+      mock_device_authorization()
+      assert {:ok, _registration} = Licensing.register(c.admin)
+      :ok = Store.registration_changed("device-code", next_poll_at: c.now - 1)
+
+      expect(ClientMock, :token, fn @server, _form, _opts ->
+        stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now + 901) end)
+        {:error, :unreachable}
+      end)
+
+      assert {:ok, %{registration: %{state: :expired}}} = Licensing.refresh(c.admin)
+    end
+
+    test "a report now while a registration waits answers the reading under a license with no report",
+         c do
+      stub(ServerMock, :address, fn -> @server end)
+      claims = claims(c.sub, c.now, %{"report" => "none"})
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims))
+      mock_device_authorization()
+      assert {:ok, _registration} = Licensing.register(c.admin)
+
+      assert {:ok, %{in_force: %{report: :none}, registration: %{state: :pending}}} =
+               Licensing.refresh(c.admin)
+    end
+
+    test "a report now that finds the registration's license keeps it, then reports", c do
+      stub(ServerMock, :address, fn -> @server end)
+      mock_device_authorization()
+      assert {:ok, _registration} = Licensing.register(c.admin)
+      :ok = Store.registration_changed("device-code", next_poll_at: c.now - 1)
+      mock_token({:ok, sign(c.key, claims(c.sub, c.now))})
+
+      mock_report(
+        {:ok, %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}}
+      )
+
+      assert {:ok,
+              %{state: :ce, registration: %{state: :registered}, report: %{last: %{result: "ok"}}}} =
+               Licensing.refresh(c.admin)
+    end
+
     test "a failed report now says so, records it, and leaves the license in force", c do
       stub(ServerMock, :address, fn -> @server end)
       assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
@@ -444,6 +500,9 @@ defmodule Ehos.LicensingTest do
 
   defp mock_report(result),
     do: expect(ClientMock, :report, fn @server, _report, _opts -> result end)
+
+  defp mock_token(result),
+    do: expect(ClientMock, :token, fn @server, _form, _opts -> result end)
 
   defp mock_device_authorization(result) do
     expect(ClientMock, :device_authorization, fn @server, _form, _opts -> result end)
