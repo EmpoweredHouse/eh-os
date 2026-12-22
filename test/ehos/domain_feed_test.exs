@@ -180,6 +180,33 @@ defmodule Ehos.DomainFeedTest do
              ]
     end
 
+    test "after an activation with no change and a failed one, the next item is since the unchanged",
+         %{feed: feed} do
+      documents = [graph(feed, "Bookkeeping")]
+      first = activated(feed, documents)
+      unchanged = activated(feed, documents)
+      assert rendered_all() == [:item, :no_change]
+      _failing = activated(feed, [graph(feed, "Accounts")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+      stub(RenderMock, :diff, fn _before, _after, _budget -> raise ArgumentError, "no" end)
+
+      capture_log(fn ->
+        assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+        assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+        assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
+      end)
+
+      last = activated(feed, [graph(feed, "Ledger")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+
+      assert summary(page) == [
+               {item(feed, first), "full", nil, version(first), nil},
+               {item(feed, last), "change", version(unchanged), version(last), version(unchanged)}
+             ]
+    end
+
     test "a render that raises or runs past its bound fails, and the renderer goes on", %{
       feed: feed
     } do
