@@ -1,0 +1,223 @@
+defmodule Ehos.EiExport.DocumentTest do
+  # D-EI: how EHOS reads an export document, and what of it the role is given. What the reader
+  # holds a field's schema to is `Ehos.EiExport.FieldSchemaTest`'s.
+  use ExUnit.Case, async: true
+
+  import Ehos.EiExportFixtures
+
+  alias Ehos.EiExport.Document
+
+  @moduletag evidence: "D-EI"
+
+  defp read(document), do: document |> export_bytes() |> Document.read("ledger")
+
+  defp with_view(index, fun),
+    do: update_in(export_document(), ["views", Access.at(index)], fun)
+
+  defp with_field(view, index, fun),
+    do: with_view(view, &update_in(&1, ["fields", Access.at(index)], fun))
+
+  test "keeps a valid document as given, named by the digest of its canonical form" do
+    document = export_document()
+
+    assert {:ok, %{document: ^document, digest: "sha256:" <> hex}} = read(document)
+    assert String.length(hex) == 64
+  end
+
+  test "keeps the format as the document gives it" do
+    document = with_view(0, &Map.put(&1, "format", "fedcba987654"))
+
+    assert {:ok, %{document: %{"views" => [%{"format" => "fedcba987654"} | _]}}} = read(document)
+  end
+
+  test "keeps a field whose exit it does not know, and gives the role the view without it" do
+    unknown = field("hint", %{"oneOf" => []}, "sealed")
+    document = with_view(0, &update_in(&1, ["fields"], fn fields -> fields ++ [unknown] end))
+
+    assert {:ok, %{document: ^document}} = read(document)
+
+    assert Document.entry(document, "entries") ==
+             {:ok, %{entry: entries(), dropped: ["hint"]}}
+  end
+
+  test "gives the role each exportable view by its table, and no other" do
+    document = export_document()
+
+    assert Document.entry(document, "accounts") == {:ok, %{entry: accounts(), dropped: []}}
+    assert Document.entry(document, "audit_log") == :error
+    assert Document.entry(document, "missing") == :error
+    assert Document.exported_views(document) == 2
+  end
+
+  test "refuses a document larger than 1 MiB before decoding it" do
+    bytes = String.duplicate(" ", Document.max_bytes() + 1)
+
+    assert Document.read(bytes, "ledger") ==
+             {:error,
+              [
+                "export document: the export document is 1048577 bytes; at most 1048576 are accepted"
+              ]}
+  end
+
+  test "refuses what is not JSON, or not an object" do
+    assert {:error, ["export document: the export document is not JSON: " <> _]} =
+             Document.read("{", "ledger")
+
+    assert Document.read("[]", "ledger") ==
+             {:error, ["export document: the export document must be a JSON object"]}
+  end
+
+  test "refuses a NUL before any reason quotes the document" do
+    document = with_view(0, &Map.put(&1, "label", "a\u0000b"))
+
+    assert read(document) ==
+             {:error,
+              [
+                "export document: the export document holds a NUL character (\\u0000), which " <>
+                  "EHOS cannot store"
+              ]}
+  end
+
+  test "refuses a document nested past the graph documents' depth" do
+    deep = Enum.reduce(1..40, %{}, fn _level, inner -> %{"a" => inner} end)
+
+    assert {:error, [reason]} = read(export_document(%{"extra" => deep}))
+    assert reason =~ "nests deeper than 32 levels"
+  end
+
+  test "refuses another version, and a key the schema does not name" do
+    assert {:error, reasons} = read(export_document(%{"schema" => "ehos.ei_export/v2"}))
+    assert Enum.any?(reasons, &(&1 =~ "/schema"))
+
+    assert {:error, reasons} = read(export_document(%{"extra" => 1}))
+    assert Enum.any?(reasons, &(&1 =~ "extra"))
+  end
+
+  test "refuses a document of another application than the manifest's" do
+    assert read(export_document(%{"application" => "orders"})) ==
+             {:error,
+              [
+                "export document: /application: is orders, and the manifest deploys ledger; a " <>
+                  "document describes the application it comes with"
+              ]}
+  end
+
+  test "refuses a field whose schema the meta-schema refuses, at its place" do
+    document = with_field(0, 0, &put_in(&1, ["schema", "oneOf"], []))
+
+    assert {:error, reasons} = read(document)
+
+    assert Enum.any?(
+             reasons,
+             &String.starts_with?(&1, "export document: /views/0/fields/0/schema")
+           )
+  end
+
+  test "refuses a field that refers to a person without a pseudonym" do
+    document =
+      with_field(0, 1, fn field ->
+        field
+        |> Map.put("exit", "plain")
+        |> update_in(["schema"], &Map.delete(&1, "x-ehos-pseudonym"))
+      end)
+
+    assert read(document) ==
+             {:error,
+              [
+                "export document: /views/0/fields/1/schema: refers to member, a person, and " <>
+                  "carries no x-ehos-pseudonym"
+              ]}
+  end
+
+  test "refuses a key that names a field the view does not list, or one of many values" do
+    assert read(with_view(0, &Map.put(&1, "key", ["missing"]))) ==
+             {:error,
+              [
+                "export document: /views/0/key/0: names missing, which is not a field of the " <>
+                  "view that leaves"
+              ]}
+
+    assert read(with_view(0, &Map.put(&1, "key", ["lines"]))) ==
+             {:error,
+              [
+                "export document: /views/0/key/0: names lines, a field of more than one value; " <>
+                  "a key's part is one"
+              ]}
+  end
+
+  test "refuses a document view's title that is no exported, plain, single, impersonal field" do
+    titled = fn title -> with_view(1, &Map.put(&1, "title", title)) end
+
+    assert read(titled.("missing")) ==
+             {:error,
+              [
+                "export document: /views/1/title: names missing, which is not a field of the " <>
+                  "view that leaves"
+              ]}
+
+    personal = with_field(1, 1, &Map.put(&1, "personal_allowed", true))
+
+    assert read(personal) ==
+             {:error,
+              [
+                "export document: /views/1/title: names name, a personal field; a title is not " <>
+                  "personal"
+              ]}
+
+    pseudonymous =
+      with_view(1, fn view ->
+        view
+        |> Map.put("title", "member_id")
+        |> update_in(["fields"], &(&1 ++ [field("member_id", member_id(), "pseudonym")]))
+      end)
+
+    assert read(pseudonymous) ==
+             {:error,
+              [
+                "export document: /views/1/title: names member_id, a field that leaves as a " <>
+                  "pseudonym; a title leaves as it is"
+              ]}
+  end
+
+  test "refuses two document views keyed by one entity" do
+    second =
+      Map.merge(accounts(), %{"name" => "accounts_again", "read_model" => "accounts_again"})
+
+    document = export_document(%{"views" => [entries(), accounts(), second]})
+
+    assert read(document) ==
+             {:error,
+              [
+                "export document: /views/2/key: is keyed by account, as another document view is"
+              ]}
+  end
+
+  test "accepts a blocked document view whose title names no field" do
+    assert {:ok, _kept} = read(export_document(%{"views" => [audit_log()]}))
+  end
+
+  test "refuses a label, a title or a context's name with a character a person does not see" do
+    document = with_field(0, 0, &Map.put(&1, "label", "Entry\u200Bid"))
+
+    assert {:error, ["export document: /views/0/fields/0/label: holds a control" <> _]} =
+             read(document)
+
+    assert {:error, ["export document: /entities/0/label: holds a control" <> _]} =
+             read(
+               update_in(
+                 export_document(),
+                 ["entities", Access.at(0)],
+                 &Map.put(&1, "label", "\n")
+               )
+             )
+  end
+
+  test "gives at most 50 reasons, each cut to 256 characters" do
+    many = for n <- 1..60, do: field("f#{n}", %{"type" => "string"})
+    document = with_view(0, &Map.put(&1, "fields", many ++ &1["fields"]))
+
+    assert {:error, reasons} = read(document)
+    assert length(reasons) == Document.max_reasons()
+    assert Enum.all?(reasons, &(String.length(&1) <= Document.max_reason_length()))
+  end
+end

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ehos.ei_export field schema",
+  "description": "EHOS's own meta-schema for the schema of a field of an export document (D-EI): an allow-list, closed itself, so that no place in a field's value can hold an identifier that no x-ehos-pseudonym covers. A node is a scalar, an array with one items schema, or an object whose additionalProperties is false; any keyword not named here is refused. EHOS checks beside it what it cannot state: an object names its properties and closes them, an array names its items, every leaf carries x-ehos-contract-type, a marker sits only on a string or integer leaf, a leaf that refers to a person carries one, and the field's exit agrees with its leaves.",
+  "$ref": "#/$defs/node",
+  "$defs": {
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "anyOf": [
+            {"$ref": "#/$defs/json_type"},
+            {
+              "type": "array",
+              "prefixItems": [{"$ref": "#/$defs/json_type"}, {"const": "null"}],
+              "items": false,
+              "minItems": 2
+            }
+          ]
+        },
+        "enum": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/scalar"}},
+        "const": {"$ref": "#/$defs/scalar"},
+        "format": {"type": "string", "maxLength": 64},
+        "pattern": {"type": "string", "maxLength": 1000},
+        "minLength": {"$ref": "#/$defs/bound"},
+        "maxLength": {"$ref": "#/$defs/bound"},
+        "minItems": {"$ref": "#/$defs/bound"},
+        "maxItems": {"$ref": "#/$defs/bound"},
+        "minimum": {"type": "number"},
+        "maximum": {"type": "number"},
+        "exclusiveMinimum": {"type": "number"},
+        "exclusiveMaximum": {"type": "number"},
+        "items": {"$ref": "#/$defs/node"},
+        "properties": {
+          "type": "object",
+          "maxProperties": 1000,
+          "propertyNames": {"$ref": "#/$defs/name"},
+          "additionalProperties": {"$ref": "#/$defs/node"}
+        },
+        "required": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/name"}},
+        "additionalProperties": {"const": false},
+        "x-ehos-contract-type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
+        "x-ehos-contract-refers-to": {"$ref": "#/$defs/name"},
+        "x-ehos-contract-enum-labels": {
+          "type": "object",
+          "maxProperties": 1000,
+          "additionalProperties": {"type": "string", "maxLength": 1000}
+        },
+        "x-ehos-pseudonym": {
+          "type": "string",
+          "pattern": "^([a-z][a-z0-9_]*|ehos\\.person|untyped:id)$",
+          "maxLength": 255
+        }
+      }
+    },
+    "json_type": {"enum": ["string", "integer", "number", "boolean", "array", "object"]},
+    "scalar": {"type": ["string", "integer", "number", "boolean", "null"]},
+    "bound": {"type": "integer", "minimum": 0},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 255}
+  }
+}
