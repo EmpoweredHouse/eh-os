@@ -1183,7 +1183,8 @@ defmodule Ehos.Accounts do
   The request is recorded, allowed or refused (D-46). Neither row keeps the address asked for,
   which is not the person's until both mailboxes confirm it. The links are mailed once the request
   has committed; a relay that refuses either returns `{:error, :not_mailed}`, and the person can
-  ask again. Past three requests an hour for one person, it is refused as `:too_many_links`.
+  ask again. Past three requests an hour for one person, it is refused as `:too_many_links`. A
+  refusal is a row within the bound of `Ehos.Audit.recordable_refusal?/3`.
   """
   @spec request_email_change(Scope.t(), map(), (String.t() -> String.t())) ::
           {:ok, Person.t()} | {:error, :not_mailed | :too_many_links | Ecto.Changeset.t()}
@@ -1194,17 +1195,24 @@ defmodule Ehos.Accounts do
       )
       when is_function(update_email_url_fun, 1) do
     decided =
-      Audit.decide(scope, "person.email_change_request", [subject_id: person.id], fn ->
-        # Locked, so two requests at once leave one change, and read again, as the scope's copy
-        # may hold an address changed since in another tab.
-        current = lock_person!(person.id)
+      Audit.decide(
+        scope,
+        "person.email_change_request",
+        [subject_id: person.id],
+        fn ->
+          # Locked, so two requests at once leave one change, and read again, as the scope's copy
+          # may hold an address changed since in another tab.
+          current = lock_person!(person.id)
 
-        with {:ok, changed} <-
-               current |> change_person_email(attrs) |> Ecto.Changeset.apply_action(:insert),
-             :ok <- email_change_hit(current) do
-          {:ok, {current, changed, replace_email_change!(current, changed.email)}, []}
-        end
-      end)
+          with {:ok, changed} <-
+                 current |> change_person_email(attrs) |> Ecto.Changeset.apply_action(:insert),
+               :ok <- email_change_hit(current) do
+            {:ok, {current, changed, replace_email_change!(current, changed.email)}, []}
+          end
+        end,
+        # The person can repeat a refusal at will, past the limit as with an invalid address.
+        bounded: true
+      )
 
     with {:ok, {person, changed, tokens}} <- decided do
       # The old mailbox first: whoever owns it learns of the request even when the new one is
@@ -1982,7 +1990,8 @@ defmodule Ehos.Accounts do
       :ok = sign_out_terminals(person.id)
 
       # D-257: a change of address someone asked for with the old password ends with it, as the
-      # mail to the old address tells its owner, and so do the codes given for it.
+      # mail to the old address tells its owner, and so do the codes given for it: on a change
+      # of password, a reset, a disabling, an enabling and a joining alike.
       Repo.delete_all(from c in EmailChange, where: c.person_id == ^person.id)
       end_mailbox_codes!(person, :email_change)
 

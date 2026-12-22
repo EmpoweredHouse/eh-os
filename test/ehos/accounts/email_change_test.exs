@@ -62,6 +62,21 @@ defmodule Ehos.Accounts.EmailChangeTest do
                events("person.email_change_request")
     end
 
+    test "records a refusal only within the bound, as the person can repeat it", c do
+      bound = "person.email_change_request_refused_in_decision:principal:#{c.person.id}"
+
+      Ehos.RateLimits.stub_hits(%{
+        "accounts:email_change_requests:#{c.person.id}" => {:deny, 1000},
+        bound => {:deny, 0}
+      })
+
+      assert Accounts.request_email_change(c.scope, %{"email" => unique_person_email()}, &url/1) ==
+               {:error, :too_many_links}
+
+      assert_received {:hit, ^bound, _window, _limit, 1}
+      assert events("person.email_change_request") == []
+    end
+
     test "reads the person's address again, not the copy the scope holds", c do
       first = unique_person_email()
       {:ok, _person} = Accounts.request_email_change(c.scope, %{"email" => first}, &url/1)
