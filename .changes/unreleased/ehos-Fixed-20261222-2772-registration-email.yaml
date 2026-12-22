@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: When EmpoweredHouse accepts an Enterprise request, the License page says that EmpoweredHouse writes to the email of the registration about the terms. It said "the contact", which the request no longer has.
+body: When EmpoweredHouse accepts an Enterprise request, the License page says that EmpoweredHouse writes to the email of the registration about the terms, not to a contact.
 time: 2026-12-22T12:36:56.857203+01:00
 custom:
     Breaking: "No"
