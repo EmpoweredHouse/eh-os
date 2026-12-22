@@ -37,26 +37,49 @@ defmodule EhosWeb.CopyComponents do
         )
       }
     >
-      <.icon name="hero-clipboard-document" class="size-4" />
-      {render_slot(@inner_block)}
+      <%!-- Both signs share one cell, so the button keeps its width. --%>
+      <span class="inline-grid">
+        <span data-copy="idle" class="inline-flex items-center gap-2 [grid-area:1/1]">
+          <.icon name="hero-clipboard-document" class="size-4" />
+          {render_slot(@inner_block)}
+        </span>
+        <span
+          data-copy="done"
+          aria-hidden="true"
+          class="invisible inline-flex items-center justify-center gap-2 [grid-area:1/1]"
+        >
+          <.icon name="hero-check" class="size-4" />
+          <span :if={@inner_block != []}>Copied</span>
+        </span>
+      </span>
     </button>
+    <span id={"#{@id}-copied"} role="status" class="sr-only" phx-update="ignore"></span>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".Copy">
-      // #1282, #1371: copies the value of the button, and says so on the button for 2 seconds.
+      // #1282, #1371, #2759: copies the value of the button, and says so for 2 seconds: on the
+      // button, a check mark and "Copied" in place of its icon and words; to a screen reader, the
+      // status beside it. Both live in elements that phx-update="ignore" keeps through a patch;
+      // LiveView would drop a data attribute that the server does not render.
       export default {
         mounted() {
-          // A button with words has no title, and gets none back after "Copied".
-          const title = this.el.getAttribute("title")
+          const idle = this.el.querySelector("[data-copy=idle]")
+          const done = this.el.querySelector("[data-copy=done]")
+          const status = document.getElementById(`${this.el.id}-copied`)
           this.el.addEventListener("click", () => {
             navigator.clipboard.writeText(this.el.dataset.value).then(() => {
-              this.el.setAttribute("title", "Copied")
-              this.el.dataset.copied = "true"
-              setTimeout(() => {
-                if (title) this.el.setAttribute("title", title)
-                else this.el.removeAttribute("title")
-                delete this.el.dataset.copied
+              idle.classList.add("invisible")
+              done.classList.remove("invisible")
+              status.textContent = "Copied"
+              clearTimeout(this.timer)
+              this.timer = setTimeout(() => {
+                idle.classList.remove("invisible")
+                done.classList.add("invisible")
+                status.textContent = ""
               }, 2000)
             })
           })
+        },
+        destroyed() {
+          clearTimeout(this.timer)
         }
       }
     </script>
