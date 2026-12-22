@@ -259,9 +259,11 @@ that will add it, here or in the other repository.
 - **On a pull request**, the check `Architecture issues` fails when the description closes an issue
   that a page links and the page does not change. Correct the page. If the page is still true, say
   why in the description, on a line `No architecture change: <why>`.
-- **Each night**, the workflow `Architecture waits` reads the sentences that say "yet", "so far" or
-  "not built" and link an issue of ehos-tools or ehos_contract. When that issue is closed, it opens
-  the issue "An architecture page waits for an issue that is closed" here.
+- **Each night**, the workflow `Architecture waits` reads the issues of ehos-tools and ehos_contract
+  that a page links. It reports a closed one when the sentence with the link says "yet", "so far" or
+  "not built", or when the passage has not changed since the issue closed. The report is the issue
+  "An architecture page waits for an issue that is closed" here. Correct the page, or link what it
+  waits for now; the workflow closes the issue once no page is left.
 
 No check sees whether a page's prose still says what the code and the records it cites do after a
 change in behaviour rather than shape, whether a claim of protection holds at every place that can

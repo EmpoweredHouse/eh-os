@@ -54,26 +54,40 @@ it asks only when it has found a page, and it would have stopped more of the gap
 - **A part that is new** (`Ehos.Dev.Parts`, in `mix ehos.gen.diagrams --check`): every role of
   EHOS's image is named on the top page, the network, the threat model and the enforcement points.
 - **A wait for another repository** (`.github/workflows/architecture-waits.yml`, each night): a
-  sentence that says "yet", "so far" or "not built", and links a closed issue of ehos-tools or
-  ehos_contract, opens an issue here.
+  page that links a closed issue of ehos-tools or ehos_contract is reported in an issue here, when
+  the sentence says "yet", "so far" or "not built", or when the passage has not changed since the
+  issue closed.
 
 ### Consequences
 
-- Good, because over the 999 pull requests the first check would have asked five times. One was a
-  page that was certainly stale; the other four were not checked against the code.
-- Good, because the second would have failed when the data gateway, the data relay, the bus proxy
-  and the MCP server were added, and the third finds the seven waits on the pages as they were
-  before the audit, and none after it.
-- Bad, because the three would have stopped five of the eleven traced pull requests, not all. No
-  check sees a new mechanism that makes a summary sentence false, nor a sentence that was wrong
-  when it was written. `.claude/review.md` names the summary pages for the reviewer.
+- Good, because over the 999 pull requests the first check would have asked five times. Three of
+  them left a sentence that was no longer true (#1448, #1870, #899). On one the page was still
+  true (#1561), and on one it is unclear (#2696).
+- Good, because the second would have failed when the keeper, the data gateway, the data relay, the
+  bus proxy and the MCP server were added.
+- Good, because the third finds the seven waits on the pages as they were before the audit, and
+  none after it.
+- Bad, because they would have stopped five of the eleven traced pull requests, not all: the first
+  check #1448, the second #1626, #1818, #1964 and #2102, the third none, since it reads what other
+  repositories do. No check sees a new mechanism that makes a summary sentence false, nor a
+  sentence that was wrong when it was written. `.claude/review.md` names the summary pages for the
+  reviewer.
 - Bad, because the first and the third see only a shortfall that links its issue. `CONTRIBUTING.md`
   asks for the link; no check does.
-- Bad, because the first reads the description alone: an issue closed by hand, by a commit message
-  or by a link in GitHub's sidebar passes.
-- Bad, because the third also reports an issue that is closed and not released yet. The sentence
-  then links what it waits for now.
+- Bad, because any change to the page passes the first, also one that leaves the sentence. To ask
+  for a change of the passage that links the issue would have asked twice more in the 999 pull
+  requests, both times for nothing.
+- Bad, because the first reads the description alone: an issue closed by hand, by a commit message,
+  by a link in GitHub's sidebar or by a pull request of another repository passes. Each night the
+  third could read this repository's issues too. It would report eleven sentences today, nearly
+  all "not yet upgraded" or "not yet confined", which stay true for an older installation.
+- Bad, because the third also reports an issue that is closed and not released yet, or closed as
+  not planned. The sentence then links what it waits for now, or nothing.
+- Bad, because the third does not read ehos_license, which is private: two pages wait for
+  ehos_license#55, and whoever closes it corrects them.
 - Bad, because the second sees a name, not a true description.
+- Bad, because a pull request can merge with the first check red until an administrator makes
+  `Architecture issues` a required check on `main`. Until then it holds by `CONTRIBUTING.md`.
 
 ### Confirmation
 
@@ -94,8 +108,9 @@ it.
 - Good, because it is one rule, as `No changelog: <why>` is, and it covers any kind of change.
 - Bad, because 368 of the 999 changed code or a record and no page, so more than one in three would
   write a reason.
-- Bad, because an author who changed one page passes, and that is how the pages fell behind: it
-  would have stopped one of the eleven.
+- Bad, because an author who changed one page passes, and that is how the pages fell behind. Asked
+  of every change to code or a record, it would have stopped one of the eleven (#2102); #1448
+  changed only tests and CI.
 
 ### A tie from each accepted record to the pages that must cite it, through `maturity.yml`
 
@@ -103,6 +118,13 @@ it.
 - Bad, because the citation is a generated line. It was there, and the prose beside it was stale.
 
 ## More information
+
+Red-teamed on 22 December 2026, on the record alone, by two subagents that only read, in one round:
+nine findings, none of high severity. They changed three things in the checks: the third reports a
+passage that has not changed since its issue closed, where it saw only the words, and closes its
+issue once no page is left; the second no longer takes CloudNativePG's operator for EHOS's. The
+counts by check, what a change to the passage would cost, this repository's issues read each night,
+ehos_license and the required check came from them too, and are in the consequences above.
 
 Decided under [#2802](https://github.com/EmpoweredHouse/eh-os/issues/2802). Revisit it when the next
 audit of the pages finds a kind of error that comes back and that a check could name, or when a
