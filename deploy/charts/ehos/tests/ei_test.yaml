@@ -63,6 +63,71 @@ tests:
               - key: key
                 path: key
 
+  - it: gives the role the CA of the applications' addresses, when the installation has one, so it trusts the applications it reads views from
+    set:
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-ei-applications-ca
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - equal:
+          path: data["ca.crt"]
+          value: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: '"applicationsCa":"/etc/ehos/applications-ca/ca.crt"'
+        documentSelector:
+          path: kind
+          value: Deployment
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: applications-ca
+            mountPath: /etc/ehos/applications-ca
+            readOnly: true
+        documentSelector:
+          path: kind
+          value: Deployment
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: applications-ca
+            configMap:
+              name: ehos-ei-applications-ca
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: trusts the public CAs alone for the applications' addresses when the installation names no CA
+    asserts:
+      - hasDocuments:
+          count: 0
+        documentSelector:
+          path: kind
+          value: ConfigMap
+          skipEmptyTemplates: true
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: applicationsCa
+        documentSelector:
+          path: kind
+          value: Deployment
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: applications-ca
+            configMap:
+              name: ehos-ei-applications-ca
+        documentSelector:
+          path: kind
+          value: Deployment
+
   - it: runs the role on a read-only root filesystem
     documentSelector:
       path: kind

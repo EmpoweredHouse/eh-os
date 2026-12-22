@@ -4,10 +4,21 @@ defmodule Ehos.Ei.OpenApiTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  import ExUnit.CaptureLog
   import Hammox
   import Plug.Test
 
-  alias Ehos.Ei.{Endpoint, GovernanceMock, InFlight, KeysMock, OpenApi, Router, Settings}
+  alias Ehos.Ei.{
+    ApplicationsMock,
+    Endpoint,
+    GovernanceMock,
+    InFlight,
+    KeysMock,
+    OpenApi,
+    Router,
+    Settings,
+    ViewsFixtures
+  }
 
   setup :verify_on_exit!
 
@@ -114,6 +125,45 @@ defmodule Ehos.Ei.OpenApiTest do
       assert_described(conn, "/v1/catalog", "the role's rate")
     end
 
+    test "each answer and refusal of a view is what the description says of its path and status",
+         c do
+      stub(KeysMock, :pseudonym, fn -> ViewsFixtures.master() end)
+      stub(KeysMock, :cursor, fn -> String.duplicate("c", 32) end)
+      stub(Ehos.RateLimitMock, :hit, fn _key, _window, _limit, 1 -> {:allow, 1} end)
+      since = "since=2026-12-21T02:00:04Z"
+      row = ViewsFixtures.row(1)
+      page = ViewsFixtures.page([row], %{"next" => "app-1"})
+
+      for {query, governance, application} <- [
+            {"", :grant, {:ok, 200, page}},
+            {since, :grant, {:ok, 200, ViewsFixtures.page([row], %{"removed" => [[2]]})}},
+            {"", :grant, {:ok, 200, ViewsFixtures.page([row], %{"read_at" => nil})}},
+            {"limit=0", nil, nil},
+            {"since=yesterday", nil, nil},
+            {"cursor=x", nil, nil},
+            {"", {:error, :invalid_token}, nil},
+            {"", {:error, :not_exported}, nil},
+            {"", {:error, {:rate_limited, 3}}, nil},
+            {"", {:error, :unavailable}, nil},
+            {since, :grant, {:ok, 200, ViewsFixtures.page([row], %{"read_at" => nil})}},
+            {"", :grant, {:ok, 409, %{"error" => "format_changed"}}},
+            {"", :grant, {:error, :too_large}},
+            {"", :grant, {:ok, 200, ViewsFixtures.page([], %{"removed" => [[2]]})}},
+            {"", :grant, {:ok, 403, %{}}},
+            {"", :grant, {:ok, 503, %{"error" => "not_ready", "state" => "busy"}}},
+            {"", :grant, {:error, :unavailable}}
+          ] do
+        mock_view_read(governance)
+        if application, do: expect(ApplicationsMock, :export, fn _, _, _ -> application end)
+
+        path = "/v1/views/production/paper-mill/plan_lines?" <> query
+
+        {conn, _log} = with_log(fn -> Endpoint.call(with_token(conn(:get, path)), c.opts) end)
+        what = inspect({query, governance, application})
+        assert_described(conn, "/v1/views/{environment}/{application}/{view}", what)
+      end
+    end
+
     test "a path the role does not have is a refusal of the described form", c do
       conn = Endpoint.call(conn(:get, "/v2/catalog"), c.opts)
 
@@ -127,10 +177,11 @@ defmodule Ehos.Ei.OpenApiTest do
     end
   end
 
-  property "the role takes exactly the environment's and the application's names the description allows" do
+  property "the role takes exactly the environment's, the application's and the view's names the description allows" do
     environment = built(%{"$ref" => "#/components/schemas/EnvironmentName"})
     application = built(%{"$ref" => "#/components/schemas/ApplicationName"})
-    alphabet = Enum.concat([?a..?z, ?A..?B, ?0..?9, [?-, ?_, ?.]])
+    view = built(%{"$ref" => "#/components/schemas/ViewName"})
+    alphabet = Enum.concat([?a..?z, ?A..?C, ?0..?9, [?-, ?_, ?.]])
 
     check all name <- one_of([string(alphabet, max_length: 70), string(?a..?z, max_length: 66)]) do
       assert Router.route("GET", ["v1", "catalog", name, "planning"]) != :none ==
@@ -139,6 +190,10 @@ defmodule Ehos.Ei.OpenApiTest do
 
       assert Router.route("GET", ["v1", "catalog", "production", name]) != :none ==
                valid?(name, application),
+             name
+
+      assert Router.route("GET", ["v1", "views", "production", "planning", name]) != :none ==
+               valid?(name, view),
              name
     end
   end
@@ -190,6 +245,29 @@ defmodule Ehos.Ei.OpenApiTest do
   end
 
   defp example(name), do: @document["components"]["examples"][name]["value"]
+
+  defp mock_view_read(nil), do: :ok
+
+  defp mock_view_read(:grant) do
+    expect(GovernanceMock, :read, fn _settings, _token, _fingerprint, _asked ->
+      {:ok,
+       %{
+         recipient: @recipient,
+         read: "read-1",
+         address: "https://paper-mill.production.ehos.test",
+         credential: "the-credential",
+         jti: "jti-1",
+         entry: ViewsFixtures.entry(),
+         dropped: ViewsFixtures.dropped(),
+         format: ViewsFixtures.format(),
+         generation: 1
+       }}
+    end)
+  end
+
+  defp mock_view_read(refused) do
+    expect(GovernanceMock, :read, fn _settings, _token, _fingerprint, _asked -> refused end)
+  end
 
   defp with_token(conn), do: Plug.Conn.put_req_header(conn, "authorization", "Bearer the-token")
 end

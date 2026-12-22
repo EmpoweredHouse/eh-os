@@ -5,8 +5,8 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
   alias Mix.Tasks.Ehos.Cluster
 
   @usage "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-           "start | down [--yes] | ledger | outside-database | candidate BUNDLE_DIR --image " <>
-           "IMAGE --environment NAME [--ei-export FILE]"
+           "start | down [--yes] | ledger | outside-database | ei-recipient NAME --key-file PATH | " <>
+           "candidate BUNDLE_DIR --image IMAGE --environment NAME [--ei-export FILE]"
 
   test "names the commands it accepts when given none, several or an unknown one" do
     # --from-release is up's alone, --yes down's alone.
@@ -23,7 +23,14 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
           ["candidate", "bundle", "--image", "r@sha256:ab"],
           ["candidate", "bundle", "--image", "r@sha256:ab", "--environment", "e", "--yes"],
           ["up", "--image", "r@sha256:ab"],
-          ["ledger", "--ei-export", "ei_export.json"]
+          ["ledger", "--ei-export", "ei_export.json"],
+          ["up", "--key-file", "ei-key.json"],
+          ["status", "--key-file", "ei-key.json"],
+          ["ei-recipient"],
+          ["ei-recipient", "EI"],
+          ["ei-recipient", "", "--key-file", "ei-key.json"],
+          ["ei-recipient", "EI", "more", "--key-file", "ei-key.json"],
+          ["ei-recipient", "EI", "--key-file", "ei-key.json", "--yes"]
         ] do
       # Through command/2, which runs nothing, so a word that becomes a command starts nothing.
       {options, args} = OptionParser.parse!(args, strict: Cluster.switches())
@@ -50,6 +57,16 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
                 environment: "staging",
                 ei_export: "e.json"
               ]}
+  end
+
+  test "adds a recipient of the role ei with the name and the key file it is given" do
+    {options, args} =
+      OptionParser.parse!(["ei-recipient", "EI", "--key-file", "ei-key.json"],
+        strict: Cluster.switches()
+      )
+
+    assert Cluster.command(args, options) ==
+             {{Ehos.Dev.EiRecipient, :add}, [name: "EI", key_file: "ei-key.json"]}
   end
 
   test "raises with what a failed program printed, after the sentence that says it failed" do

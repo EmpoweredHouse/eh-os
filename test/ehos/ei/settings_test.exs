@@ -22,13 +22,24 @@ defmodule Ehos.Ei.SettingsTest do
                 issuer: "https://ehos.example.com",
                 pseudonym_key_file: "/etc/ehos/ei-pseudonym/key",
                 cursor_key_file: "/etc/ehos/ei-cursor/key",
+                applications_ca: nil,
                 port: 8080,
                 health_port: 4001
               }}
 
-    given = Map.merge(@given, %{"port" => 9090, "healthPort" => 9091})
+    given =
+      Map.merge(@given, %{
+        "applicationsCa" => "/etc/ehos/applications-ca/ca.crt",
+        "port" => 9090,
+        "healthPort" => 9091
+      })
 
-    assert {:ok, %Settings{port: 9090, health_port: 9091}} =
+    assert {:ok,
+            %Settings{
+              applications_ca: "/etc/ehos/applications-ca/ca.crt",
+              port: 9090,
+              health_port: 9091
+            }} =
              Settings.from_env(%{"EHOS_EI" => JSON.encode!(given)})
   end
 
@@ -56,11 +67,14 @@ defmodule Ehos.Ei.SettingsTest do
     assert Settings.from_env(%{"EHOS_EI" => JSON.encode!(plain)}) == needs
 
     invalid =
-      {:error, "EHOS_EI: issuer is https://<host> alone, and port and healthPort are ports"}
+      {:error,
+       "EHOS_EI: issuer is https://<host> alone, applicationsCa a file, and port and " <>
+         "healthPort ports"}
 
     for {key, value} <- [
           {"issuer", "https://ehos.example.com/path"},
           {"issuer", "http://ehos.example.com"},
+          {"applicationsCa", 1},
           {"port", 0},
           {"port", "8080"},
           {"healthPort", 70_000}

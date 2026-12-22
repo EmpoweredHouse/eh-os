@@ -13,12 +13,18 @@ defmodule Mix.Tasks.Ehos.Cluster do
       $ mix ehos.cluster down --yes   # the same, without asking, as CI does
       $ mix ehos.cluster ledger   # build and deploy test/apps/ledger beside EHOS
       $ mix ehos.cluster outside-database   # a PostgreSQL beside the cluster, listed as a database outside it
+      $ mix ehos.cluster ei-recipient 'EI' --key-file ei-key.json   # a recipient of the role ei, and its key file
       $ mix ehos.cluster candidate BUNDLE_DIR --image IMAGE --environment NAME [--ei-export FILE]
 
   When `up` or `deploy` finishes, EHOS answers on https://ehos.localhost, with a certificate
   signed by the cluster's own CA, whose certificate is in `_build/k3d/ca.crt` (D-45). The cluster
   is described by `deploy/k3d/ehos.yaml`; see `Ehos.Dev.Cluster` for what each command does, and
-  `Ehos.Dev.Ledger` for `ledger`, and `Ehos.Dev.OutsideDatabase` for `outside-database`.
+  `Ehos.Dev.Ledger` for `ledger`, `Ehos.Dev.OutsideDatabase` for `outside-database`, and
+  `Ehos.Dev.EiRecipient` for `ei-recipient`.
+
+  `ei-recipient` adds a recipient of the role `ei` with that name, on a cluster where the role is
+  on, and writes its key file, which holds its private key, to a file that does not exist yet,
+  readable by you alone. It prints only the recipient's id and the key's `kid`.
 
   `candidate` deploys an application to the environment `NAME` through EHOS's API, from the
   directory `mix ehos_contract.bundle` writes, with the image `IMAGE` (pinned by digest) and the
@@ -41,6 +47,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   alias Ehos.Dev.Candidate
   alias Ehos.Dev.Cluster
+  alias Ehos.Dev.EiRecipient
   alias Ehos.Dev.Ledger
   alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.Progress
@@ -73,6 +80,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
     do: [
       from_release: :string,
       yes: :boolean,
+      key_file: :string,
       image: :string,
       environment: :string,
       ei_export: :string
@@ -85,13 +93,17 @@ defmodule Mix.Tasks.Ehos.Cluster do
   def outcome({:ok, message}), do: Mix.shell().info(message)
   def outcome({:error, message}), do: Mix.raise(to_string(message))
 
-  # --from-release is up's alone, --yes down's alone. Public for its test.
+  # --from-release is up's alone, --yes down's alone, --key-file ei-recipient's alone. Public for
+  # its test.
   @doc false
   @spec command([String.t()], keyword()) :: {{module(), atom()}, keyword()}
   def command(["up"], options) do
     if Keyword.keys(options) -- [:from_release] != [], do: usage()
     {Map.fetch!(@commands, "up"), options}
   end
+
+  def command(["ei-recipient", name], key_file: key_file) when name != "",
+    do: {{EiRecipient, :add}, [name: name, key_file: key_file]}
 
   def command(["down"], yes: true),
     do: {Map.fetch!(@commands, "down"), [confirm: fn _ -> true end]}
@@ -116,8 +128,8 @@ defmodule Mix.Tasks.Ehos.Cluster do
   defp usage do
     Mix.raise(
       "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-        "start | down [--yes] | ledger | outside-database | candidate BUNDLE_DIR --image IMAGE " <>
-        "--environment NAME [--ei-export FILE]"
+        "start | down [--yes] | ledger | outside-database | ei-recipient NAME --key-file PATH | " <>
+        "candidate BUNDLE_DIR --image IMAGE --environment NAME [--ei-export FILE]"
     )
   end
 

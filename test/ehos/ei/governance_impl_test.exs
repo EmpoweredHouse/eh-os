@@ -27,7 +27,43 @@ defmodule Ehos.Ei.GovernanceImplTest do
       conn |> put_resp_content_type("application/json") |> send_resp(status, body)
     end
 
+    # The test names the read's answer in the subject token too; "echo" answers the body the
+    # role sent as the view's entry.
+    post "/internal/v1/ei/read" do
+      ["Bearer the-role-token"] = get_req_header(conn, "authorization")
+      {status, body} = read(conn.body_params["subjectToken"], conn.body_params)
+      conn |> put_resp_content_type("application/json") |> send_resp(status, body)
+    end
+
     @recipient ~s({"id":"0f8e6c1a-5b7d-4e2f-9a31-6c2d8e4b7f10","name":"EI","pseudonymGeneration":1})
+
+    defp read("echo", body), do: {200, grant(entry: JSON.encode!(body))}
+    defp read("ok", _body), do: {200, grant([])}
+    defp read("other generation", _body), do: {200, grant(generation: "2")}
+    defp read("dropped", _body), do: {200, grant(dropped: "[1]")}
+    defp read("no address", _body), do: {200, grant(address: ~s("paper-mill.ehos.test"))}
+    defp read(subject, body), do: answer(subject, body)
+
+    defp grant(overrides) do
+      members =
+        Keyword.merge(
+          [
+            recipient: @recipient,
+            read: ~s("read-1"),
+            address: ~s("https://paper-mill.production.ehos.test"),
+            credential: ~s("the-credential"),
+            jti: ~s("jti-1"),
+            entry: ~s({"name":"plan_lines"}),
+            dropped: ~s(["note"]),
+            format: ~s("sha256:5d0b8f0c"),
+            generation: "1"
+          ],
+          overrides
+        )
+
+      "{" <> Enum.map_join(members, ",", fn {name, value} -> ~s("#{name}":#{value}) end) <> "}"
+    end
+
     @bound Ehos.Ei.max_answer_bytes()
 
     defp answer("echo", body),
@@ -131,6 +167,76 @@ defmodule Ehos.Ei.GovernanceImplTest do
              "environment" => "production",
              "application" => "planning"
            }
+  end
+
+  test "asks to read a page of a view, and reads the read the governance plane allowed", c do
+    asked = %{
+      environment: "production",
+      application: "paper-mill",
+      view: "plan_lines",
+      first: true,
+      since: "2026-12-21T02:00:04Z"
+    }
+
+    assert GovernanceImpl.read(c.settings, "ok", @fingerprint, asked) ==
+             {:ok,
+              %{
+                recipient: %{
+                  id: "0f8e6c1a-5b7d-4e2f-9a31-6c2d8e4b7f10",
+                  name: "EI",
+                  pseudonym_generation: 1
+                },
+                read: "read-1",
+                address: "https://paper-mill.production.ehos.test",
+                credential: "the-credential",
+                jti: "jti-1",
+                entry: %{"name" => "plan_lines"},
+                dropped: ["note"],
+                format: "sha256:5d0b8f0c",
+                generation: 1
+              }}
+
+    assert {:ok, %{entry: sent}} = GovernanceImpl.read(c.settings, "echo", @fingerprint, asked)
+
+    assert sent == %{
+             "subjectToken" => "echo",
+             "keyFingerprint" => @fingerprint,
+             "kind" => "rows",
+             "environment" => "production",
+             "application" => "paper-mill",
+             "view" => "plan_lines",
+             "first" => true,
+             "since" => "2026-12-21T02:00:04Z"
+           }
+
+    later = %{asked | first: false, since: nil}
+    assert {:ok, %{entry: sent}} = GovernanceImpl.read(c.settings, "echo", @fingerprint, later)
+    assert {sent["first"], Map.has_key?(sent, "since")} == {false, false}
+  end
+
+  test "reads each refusal of a read, and a read it cannot use as unavailable", c do
+    asked = %{
+      environment: "production",
+      application: "paper-mill",
+      view: "plan_lines",
+      first: true,
+      since: nil
+    }
+
+    for {subject, refusal} <- [
+          {"ended", :invalid_token},
+          {"unknown", :not_exported},
+          {"other key", :pseudonym_key_changed},
+          {"busy", {:rate_limited, 7}},
+          {"malformed", :invalid_request},
+          {"broken", :unavailable},
+          {"other generation", :unavailable},
+          {"dropped", :unavailable},
+          {"no address", :unavailable}
+        ] do
+      assert GovernanceImpl.read(c.settings, subject, @fingerprint, asked) == {:error, refusal},
+             subject
+    end
   end
 
   test "reads each refusal of the governance plane", c do
