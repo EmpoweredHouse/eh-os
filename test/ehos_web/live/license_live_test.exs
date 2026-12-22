@@ -100,26 +100,96 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-report-none")
   end
 
-  test "registers: shows the code to enter and the address", c do
+  # #2747, #2749: a button that opens the license server, the code to compare, the identifier
+  # beside it, ehosctl named, and a waiting state that says so.
+  test "registers: shows the waiting state with the code, a button to the server and ehosctl",
+       c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
 
     mock_device_authorization(2)
 
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#license-ehosctl", "ehosctl license register")
     view |> element("#register-license") |> render_click()
 
+    assert has_element?(view, "#flash-info", "KQTR-WMZB")
+    assert has_element?(view, "#license-waiting", "Waiting for the license server")
     assert has_element?(view, "#license-user-code", "KQTR-WMZB")
+    assert has_element?(view, "#license-registration-identifier", c.sub)
+    assert has_element?(view, "#license-registration-ends", "UTC")
+    # While a code waits, ehosctl is named with what it does to that code.
+    refute has_element?(view, "#license-ehosctl")
+    assert has_element?(view, "#license-ehosctl-waiting", "stops asking about the code above")
+    refute_push_event(view, "license:show-registration", %{})
 
     assert has_element?(
              view,
-             ~s(#license-verification[href="https://get-license.empowered.house/register?code=KQTR-WMZB"])
+             ~s(a#license-verification[target="_blank"][href="https://get-license.empowered.house/register?code=KQTR-WMZB"]),
+             "Open the license server"
+           )
+
+    # While the code waits, a new one is offered only with a warning that names the old one.
+    refute has_element?(view, "#register-license")
+
+    assert has_element?(
+             view,
+             ~s(#restart-registration[data-confirm*="EHOS stops asking about the code KQTR-WMZB"]),
+             "Start again with a new code"
            )
 
     # A second click keeps the one reread the first scheduled, rather than start another.
     reread = :sys.get_state(view.pid).socket.assigns.reread
     assert is_reference(reread)
-    view |> element("#register-license") |> render_click()
+    view |> element("#restart-registration") |> render_click()
     assert :sys.get_state(view.pid).socket.assigns.reread == reread
+  end
+
+  test "Check now while a registration waits asks the license server, and says it still waits",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    mock_device_authorization(1)
+    {:ok, _registration} = Licensing.register(Scope.for_person(c.administrator))
+    :ok = Store.registration_changed("device-code", next_poll_at: c.now - 1)
+    mock_token({:error, {:refused, "authorization_pending"}})
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    view |> element("#check-registration") |> render_click()
+
+    assert has_element?(view, "#flash-info", "has not sent the license for the code KQTR-WMZB")
+    assert has_element?(view, "#license-waiting")
+  end
+
+  # The interval the license server sets holds for Check now too: before it passes, no call.
+  test "Check now before the interval has passed asks nothing, and says the code still waits",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    mock_device_authorization(1)
+    {:ok, _registration} = Licensing.register(Scope.for_person(c.administrator))
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    view |> element("#check-registration") |> render_click()
+
+    assert has_element?(view, "#flash-info", "has not sent the license for the code KQTR-WMZB")
+    refute has_element?(view, "#flash-info", "sent the report")
+  end
+
+  test "Check now while a registration waits shows the license that the server sent", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    mock_device_authorization(1)
+    {:ok, _registration} = Licensing.register(Scope.for_person(c.administrator))
+    :ok = Store.registration_changed("device-code", next_poll_at: c.now - 1)
+    mock_token({:ok, sign(c.key, claims(c.sub, c.now))})
+
+    mock_report(fn _server, _report, _opts ->
+      {:ok, %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}}
+    end)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    view |> element("#check-registration") |> render_click()
+
+    assert has_element?(view, "#flash-info", "The installation is registered.")
+    assert has_element?(view, "#license-registered", "The installation is registered.")
+    refute has_element?(view, "#license-waiting")
   end
 
   test "with a license in force, says the installation is registered and offers Register under Advanced",
@@ -127,7 +197,7 @@ defmodule EhosWeb.LicenseLiveTest do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     admin = Scope.for_person(c.administrator)
     {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
-    mock_device_authorization(1)
+    mock_device_authorization(2)
 
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
 
@@ -137,9 +207,38 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-advanced #license-report-extent")
     assert has_element?(view, "#enterprise-next-step", "Next step")
 
+    assert has_element?(
+             view,
+             ~s(#register-again[data-confirm*="only if the license server no longer knows"])
+           )
+
     view |> element("#license-advanced #register-again") |> render_click()
 
+    assert has_element?(view, "#flash-info", "KQTR-WMZB")
+    assert has_element?(view, "#license-waiting")
     assert has_element?(view, "#license-user-code", "KQTR-WMZB")
+    # The page scrolls to the code only after Register again, not on any render.
+    assert_push_event(view, "license:show-registration", %{})
+
+    # While its code waits, Register again says that EHOS stops asking about that code.
+    assert has_element?(
+             view,
+             ~s(#register-again[data-confirm*="stops asking about the code KQTR-WMZB"])
+           )
+
+    # A second Register again replaces the code already shown, and scrolls to it again.
+    view |> element("#license-advanced #register-again") |> render_click()
+    assert_push_event(view, "license:show-registration", %{})
+
+    # Check now beside the code also sends the report, and says both.
+    mock_report(fn _server, _report, _opts ->
+      {:ok, %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}}
+    end)
+
+    view |> element("#check-registration") |> render_click()
+
+    assert has_element?(view, "#flash-info", "EHOS sent the report")
+    assert has_element?(view, "#flash-info", "has not sent the license for the code KQTR-WMZB")
   end
 
   test "with a license in force, says the registration is done, and how Register again ended",
@@ -609,6 +708,8 @@ defmodule EhosWeb.LicenseLiveTest do
   end
 
   defp mock_report(report), do: expect(ClientMock, :report, report)
+
+  defp mock_token(result), do: expect(ClientMock, :token, fn _server, _form, _opts -> result end)
 
   defp upload(view, token) do
     file =
