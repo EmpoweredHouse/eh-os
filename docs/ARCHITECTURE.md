@@ -41,6 +41,17 @@ inside an application only when someone asks for it, and no finding is sent to a
 Around that loop EHOS governs who may do what, and gets applications running and keeps them
 running, so a change reaches production only as the company allows, and every decision is recorded.
 
+## One process, from the agreement to the daily work
+
+![A process becomes a contract, the application built around it is tried and approved, EHOS runs it, and its events continue the process in a second application](architecture/img/process.svg)
+
+The picture follows one process through all the parts. The process owner and a developer describe
+it as a contract, and an application is built around that contract. EHOS runs the application in an
+ephemeral environment, where people try it, and deploys it to production once the process owner has
+approved its promotion. From then on people work in it, each as far as their roles allow. The
+application records each event, and EHOS carries the events it publishes to the applications that
+are granted them. The areas below each explain a part of this path.
+
 ## The areas
 
 ![The loop EHOS closes: the contract is compiled into an application, EHOS deploys it, what happens is recorded and compared with the contract, and the difference goes back to whoever corrects it; authority decides every action, events carry it between applications, and the platform delivers and installs all of it](architecture/img/areas.svg)
