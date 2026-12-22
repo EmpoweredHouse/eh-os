@@ -1644,8 +1644,8 @@ defmodule Ehos.Accounts do
   defp reissued(changed, nil), do: {:ok, changed}
 
   # Only a session this change ended is reissued: one a sign-out deleted between the read above
-  # and the change's own delete is not among `expired`, and the change is refused, so a session
-  # signed out meanwhile does not come back.
+  # and the change's own delete is not among the rows that delete returned, and the change is
+  # refused, so a session signed out meanwhile does not come back.
   defp reissued({person, expired}, %PersonToken{id: id} = live) do
     if Enum.any?(expired, &(&1.id == id)) do
       {token, row} = PersonToken.build_reissued_token(live, PersonToken.new_sign_in_sid())
@@ -1748,10 +1748,13 @@ defmodule Ehos.Accounts do
     token
     |> PersonToken.newest_live_token_query(Ehos.Clock.current().utc_now(), limit)
     |> Repo.one()
-    |> then(&(&1 && PersonToken.session_ends_at(&1, limit)))
+    |> ends_at(limit)
   end
 
   def session_ends_at(_none), do: nil
+
+  defp ends_at(nil, _limit), do: nil
+  defp ends_at(%PersonToken{} = row, limit), do: PersonToken.session_ends_at(row, limit)
 
   defp live_session(token) do
     token
@@ -2138,9 +2141,10 @@ defmodule Ehos.Accounts do
   # `Audit.decide/4` would abort the outer one and lose its reason.
   defp update_and_expire_tokens(changeset) do
     with {:ok, person} <- Repo.update(changeset) do
-      tokens_to_expire = Repo.all_by(PersonToken, person_id: person.id)
-
-      Repo.delete_all(from(t in PersonToken, where: t.id in ^Enum.map(tokens_to_expire, & &1.id)))
+      # The rows come from the delete itself, so a row a concurrent sign-out deleted first is not
+      # among them.
+      {_count, tokens_to_expire} =
+        Repo.delete_all(from t in PersonToken, where: t.person_id == ^person.id, select: t)
 
       # D-64: every session ended here ends what it signed in to through EHOS, on every browser.
       :ok =

@@ -168,17 +168,19 @@ defmodule Ehos.Accounts.PersonToken do
   end
 
   @doc """
-  The query for the newest live token of the session that `token` is a token of, at `now`, for a
-  session that lives `limit_seconds` from its sign-in: `token` itself, or one a reissue made since,
-  as `verify_session_token_query/3` holds each of them live (D-257).
+  The query for the newest live token of the session that `page_token` is a token of, at `now`, for
+  a session that lives `limit_seconds` from its sign-in: `page_token` itself, or one a reissue made
+  since, as `verify_session_token_query/3` holds each of them live (D-257). A reissue keeps the
+  sign-in's time; a new sign-in over the same session shares its `sign_in_sid` but not that time,
+  so its token is another session's.
   """
   @spec newest_live_token_query(binary(), DateTime.t(), pos_integer()) :: Ecto.Query.t()
-  def newest_live_token_query(token, now, limit_seconds) do
-    sign_in_sid =
-      from t in by_token_and_context_query(token, "session"), select: t.sign_in_sid
-
+  def newest_live_token_query(page_token, now, limit_seconds) do
     from [token, _person] in live_session_query(now, limit_seconds),
-      where: token.sign_in_sid == subquery(sign_in_sid),
+      join: own in PersonToken,
+      on:
+        own.token == ^page_token and own.context == "session" and
+          own.sign_in_sid == token.sign_in_sid and own.authenticated_at == token.authenticated_at,
       order_by: [desc: token.inserted_at],
       limit: 1,
       select: token

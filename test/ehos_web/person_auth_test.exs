@@ -416,6 +416,30 @@ defmodule EhosWeb.PersonAuthTest do
       assert_redirect(page, ~p"/people/log-in")
     end
 
+    test "a page closes at its session's end, though the person signed in again since", %{
+      person: person
+    } do
+      signed_in = DateTime.add(DateTime.utc_now(:second), -20, :day)
+      mock_now(signed_in)
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      browser = log_in_with(token)
+      {:ok, page, _html} = live(browser, ~p"/account/profile/theme")
+
+      # A new sign-in in the same browser keeps the session's sign_in_sid, not its sign-in time.
+      mock_now(DateTime.add(signed_in, 13, :day))
+      previous = Accounts.session_sign_in_sid(token)
+
+      _again =
+        Accounts.generate_person_session_token(
+          Accounts.authenticated(person, :password),
+          previous
+        )
+
+      mock_now(DateTime.add(signed_in, 14, :day))
+      send(page.pid, {PersonAuth, :session_end, token})
+      assert_redirect(page, ~p"/people/log-in")
+    end
+
     test "an open page closes on its own when its session ends", %{conn: conn, person: person} do
       token = Ehos.AccountsFixtures.person_session_token(person)
       ends_at = Accounts.session_ends_at(token)
