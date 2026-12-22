@@ -14,7 +14,7 @@ every application that the person uses. A clinic, for example, needs more than a
 staff, and codes sent by SMS arrive late and cost money. Under this decision, each person can add a
 second factor. It is a code from an app on their phone, or a passkey, such as a fingerprint on a
 laptop. This is free in every edition. With an Enterprise license, an administrator can also require
-a second factor from a date. The person always connects their own phone or passkey. An administrator
+one of everyone from a date. The person always connects their own phone or passkey. An administrator
 can only remove it, for example after a lost phone.
 
 ## Context and problem statement
@@ -48,7 +48,7 @@ is not covered.
    computer, a workstation several people share, and a person with no smartphone for work.
 4. **Any person can protect their own account**, whatever their company pays (D-212: a control only
    EE can turn on "would leave CE unsafe").
-5. **A lost phone does not lock a person, or an installation, out for good.**
+5. **A lost phone, or someone else's wrong codes, does not lock a person, or an installation, out for good.**
 6. **A license that lapses never weakens a control that already holds** (D-212).
 
 ## Considered options
@@ -59,6 +59,17 @@ Which second factors:
 2. Codes from an app alone
 3. Passkeys alone
 4. Codes by SMS or by mail
+
+Whom an administrator can require one of:
+
+1. **Everyone, or nobody**
+2. The people who hold roles the administrator names
+3. The people with wide access: a role at the whole platform, or access to production data
+
+What adds the first factor:
+
+1. **A sign-in, and a link sent to the person's mailbox**
+2. A sign-in alone
 
 Where the line between the editions runs:
 
@@ -71,7 +82,10 @@ Where the line between the editions runs:
 Chosen: for the factors, **"Codes from an app and passkeys, the person's choice"**, because no single one
 suits every computer in driver 3, and for the editions, **"A person's own second factor in CE; the
 requirement in EE"**, because it keeps driver 4 and sells what an organization adds: one rule over
-all its people. The user chose both on 22 December 2026.
+all its people. For the requirement, **"Everyone, or nobody"**, because it is one switch that a
+person cannot fall out of by a change of roles. For the first factor, **"A sign-in, and a link sent
+to the person's mailbox"**, because a password alone must not add what protects against a stolen
+password. The user chose all four on 22 December 2026.
 
 ### The factors
 
@@ -82,13 +96,15 @@ all its people. The user chose both on 22 December 2026.
   verification required: the device asks for a fingerprint, a face or a PIN. It is two factors in
   one gesture, so it signs a person in **without a password and without a code**. A USB security key
   that verifies its user is a passkey too.
-- **Ten recovery codes**, each used once, are shown once when a person adds their first factor. EHOS
-  keeps only their hashes. A recovery code stands in for a code from an app. Making new ones ends the
-  old ones.
+- **Ten recovery codes**, each used once, are shown once when a person adds their first factor,
+  whichever kind it is. EHOS keeps only their hashes. A recovery code stands in for the second
+  factor after a password or a link. Making new ones ends the old ones.
 - A person can have several factors, and names each one. The data model holds a factor's kind, so a
   later kind is a new value and not a new model.
-- **Libraries:** `nimble_totp` for the codes, `wax_` for WebAuthn, `eqrcode` for the QR code. EHOS
-  writes none of the three itself.
+- **Libraries**, rather than code of our own: `nimble_totp` for the codes, `wax_` to verify
+  passkeys, `eqrcode` for the QR code and `cloak_ecto` to encrypt a secret in its column. The
+  browser's side of a passkey is a small hook over the browser's own WebAuthn functions. "Libraries
+  compared" below says what else was looked at.
 - **A TOTP secret has to be read back** to check a code, so it cannot be hashed like a password. It
   is encrypted in EHOS's database with a key that is a Secret of the cluster, as the keys that sign
   credentials are ([D-33](0033-credential-format-and-keys.md)), so a copy of the database alone gives
@@ -98,57 +114,76 @@ all its people. The user chose both on 22 December 2026.
 ### Where a sign-in asks
 
 - **After the first factor and before any session exists**, on every path: a password, a sign-in
-  link, a reset link, and the page that asks a signed-in person to sign in again. Until the second
-  factor is given, the browser holds only a short-lived mark of who passed the first one, which opens
-  nothing. A reset link ([D-163](0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md))
-  asks for it **before** it sets the new password.
+  link, a reset link, an invitation link, and the page that asks a signed-in person to sign in again.
+  Until the second factor is given, the browser holds only a short-lived mark of who passed the first
+  one, which opens nothing. Only then does EHOS use a mailed link up, set the new password of a reset
+  ([D-163](0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)),
+  and record the sign-in as allowed.
+- **A session records its factors**: the kind of the first, the kind of the second or none, and when
+  the second was given. A code for an application and its refresh tokens carry the same, so a renewal
+  can be decided from it. A new sign-in and the reissue of a session are two functions: the first
+  takes a proof that only the check of the factors makes, and the second takes a live session and
+  copies its person and factors. A path with no live session cannot call itself a reissue.
 - **`ehosctl` and an AI assistant's client** sign in on the same page, so they need no change of
   their own. [D-89](0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)
   and [D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)
   accept only a password typed on that page for that request. This record amends both: a password
   with its second factor counts, and so does a passkey used there. A mailed link still does not.
 - **Every new sign-in asks.** There is no "remember this device". A session that is still valid is
-  not asked again, so how often a person is asked follows from the limits that exist
-  ([D-113](0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md),
-  and the console's own 14 days).
-- **Wrong codes are limited** for each person, as wrong passwords are, and the person gets mail when
-  the limit is reached. The limit on codes does not stop a passkey.
+  not asked again. For applications,
+  [D-113](0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md)
+  limits that. The console's 14 days do not today: a session older than 7 days is reissued for 14
+  more, without end. This record ends a console session **14 days after its sign-in**, for everyone.
+- **Wrong codes are limited** for each person and each kind of first factor, and the person gets mail
+  when the limit is reached. So a thief who has the password and tries codes does not use up the
+  owner's attempts after a reset link, and the owner can still set a new password. Recovery codes
+  have a count of their own, and a passkey is not limited. The counts are kept on each node, as those
+  of passwords are. The last code accepted and the recovery codes used are kept in the database, so
+  no node accepts one twice.
 - An agent, a workload and a pipeline never sign in this way, and nothing changes for them.
 
 ### Who adds, requires and removes
 
-| Action | Who | Edition |
-| --- | --- | --- |
-| Add a factor, name it, make new recovery codes | the person alone | CE |
-| Remove one's own factor | the person, but not the last one while they are required to have one | CE |
-| See who has a second factor, never its secret | a holder of `ehos.people.read` | CE |
-| Remove all factors of another person | a holder of `ehos.people.manage` | CE |
-| Require a second factor, or require it of more people | an administrator of the platform | EE |
-| Require it of fewer people, or of nobody | an administrator of the platform | CE |
+| Action | Who | Edition | Where |
+| --- | --- | --- | --- |
+| Add a factor, name it, make new recovery codes | the person alone | CE | console: it needs a browser, or shows a secret |
+| Remove one's own factor | the person, but not the last one while one is required | CE | console: it needs a recent sign-in |
+| See who has a second factor, never its secret | a holder of `ehos.people.read` | CE | console, API, `ehosctl` |
+| Remove all factors of another person | a holder of `ehos.people.manage` | CE | console, API, `ehosctl` |
+| Require a second factor of everyone, or bring its date forward | an administrator of the platform | EE | console, API, `ehosctl` |
+| Turn the requirement off, or put its date back | an administrator of the platform | CE | console, API, `ehosctl` |
 
+- **The first factor needs the mailbox too.** A person who signed in with a password also opens a
+  link that EHOS mails them. A person who signed in with a link that EHOS made for them, such as an
+  invitation, has shown that already. Where the installation sends no mail, a holder of
+  `ehos.people.manage` gives the person a code that works once and expires. The same holds after a
+  removal.
 - **A person's change to their own factors** needs a recent sign-in, with the second factor if they
   have one. It ends their other sessions, as a new password does.
 - **An administrator never adds a factor for someone**: they would see the QR code, and could make
   that person's codes from then on.
 - **After a removal by an administrator**, the person's sessions end, and they sign in with their
-  first factor and add a new second one. Nobody removes their own factors this way.
-- **The last administrator who lost everything** goes the way of
-  [D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md):
-  the installation administrator, on the server, removes the factors with a release command.
+  first factor and add a new second one. Nobody removes their own factors this way. The factors of a
+  person who administers the whole platform are removed only by another such administrator, and the
+  same holds for the code that replaces the mailed link.
+- **The last administrator who lost everything** needs a new release command, run on the server by
+  the installation administrator. It removes the factors, ends the sessions and prints a sign-in
+  link. [D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
+  says how a company reaches the server when no installation administrator is left either.
 - **Each of these is an audit record, and mail to the person.** The mail names the change and never
-  holds a secret. The record of a sign-in names the factors used.
+  holds a secret. Where there is no mail, the console says it at the person's next sign-in. The
+  record of a sign-in names the factors used.
 
 ### The requirement
 
-- An installation is in one of three settings: **voluntary**, which is the default; **required of
-  people with wide access**; **required of everyone**. Wide access is a role binding at the whole
-  platform that gives more than opening the console, or one that reaches the data of a production
-  environment ([D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)).
+- An installation is in one of two settings: **voluntary**, which is the default, or **required of
+  everyone**, which is every person in EHOS: staff, and also a client whom the company invited
+  ([D-242](0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)).
 - It says "a second factor", never which kind.
-- **It starts on a date** the administrator gives. Until then, the console asks each person it covers
+- **It starts on a date** the administrator gives. Until then, the console asks each person
   to add a factor, and shows the administrator who has none. This way a whole reception desk does not
   set up its phones on one Monday morning.
-- **From that date**, a covered person with no factor is taken from the sign-in to the page that adds
+- **From that date**, a person with no factor is taken from the sign-in to the page that adds
   one, and gets no session, no code for an application and no renewal until they do. A sign-in made
   before that date without a second factor is refused at its next use in the console and at its next
   renewal for an application or a terminal.
@@ -157,7 +192,7 @@ all its people. The user chose both on 22 December 2026.
 
 - The feature in a license is `required_second_factor`, with the label "Required second factor". It
   is checked with `Ehos.Licensing.require/1` where an administrator turns the requirement on or
-  widens it, and shows as
+  brings its date forward, and shows as
   [D-247](0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)
   says while it is off.
 - **Why a control that protects is in EE.** CE is not left unsafe: every person can have the same
@@ -165,22 +200,27 @@ all its people. The user chose both on 22 December 2026.
   decline.
 - **When the EE license lapses, the requirement stays in force**, also for a person who joins later
   and for a start date not reached yet, since it narrows access (D-212). An administrator can turn it
-  off or narrow it. To turn it on again, or widen it, needs a license.
+  off. To turn it on again needs a license.
 - The requirement may move to CE later; D-212 allows that direction and forbids the other. So a
   person's own second factor, once released in CE, can never become paid.
 
 ### The order of the work
 
-First the codes from an app with recovery codes and the removal by an administrator; then the
-requirement; then passkeys. The clinic can start after the second part. The plan that follows this
-record gives the steps.
+1. The codes from an app, the recovery codes, and the removal by an administrator. From here a
+   clinic's staff can add a second factor of their own.
+2. Passkeys, USB security keys included.
+3. The requirement. It comes last so that a person with no smartphone has a factor to use on the day
+   it starts. It also needs the parts of D-247 that are not built yet, `Ehos.Licensing.require/1`
+   among them.
+
+The plan that follows this record gives the steps.
 
 ### Not decided here
 
 - A sign-out after inactivity that depends on the role, and the next person at a shared workstation:
   points 1 to 3 of #673. A second factor does not solve them, because it is asked at a sign-in and
   not when a person walks away.
-- A requirement set by one application, or for one role.
+- A requirement set by one application, or for one role, which is what point 4 of #673 asks in full.
 - Sign-in through a company's identity provider, which brings that provider's own MFA.
 
 ### Consequences
@@ -191,13 +231,22 @@ record gives the steps.
   offers it only at the console's address.
 - Good, because codes from an app cost nothing for each sign-in and need no network on the phone.
 - Bad, because a code from an app can be phished: a false page can pass it on within its 30 seconds.
-  A person who has a passkey and an app can still be tricked into the code. Mitigated for a person
-  who has passkeys alone. A requirement for passkeys only would be a later decision.
-- Bad, because a person with only a password, whose password is stolen, can be locked out by a thief
-  who adds a factor first. Mitigated: the mail tells the person at once, and an administrator removes
-  the factor. Today the same thief already has the whole account.
+  A recovery code can be too, so a person with a passkey can still be tricked into one. The browser
+  never asks for either where a passkey is used. A requirement for passkeys only would be a later decision.
+- Bad, because the mailbox stays the root of an account that has no second factor yet: whoever holds
+  it can set a new password and add a factor of their own. Mitigated once a factor exists, since a
+  reset then asks for it.
+- Bad, because a passkey on a computer where several people share one account of the operating system
+  opens for each of them who knows its PIN, with no password of EHOS, and EHOS cannot tell. The user
+  accepted this risk on 22 December 2026. Mitigated: the page that adds a passkey says not to add one
+  on a shared account, and names a personal USB security key instead.
+- Bad, because a requirement of everyone also covers clients the company invited, who may open one
+  application a few times a month from a phone. A company that wants it of its staff alone cannot say
+  so. The user accepted this on 22 December 2026; a requirement by role is the way out.
+- Bad, because people who use the console every day sign in again every two weeks.
 - Bad, because whoever holds `ehos.people.manage` can bring a person back to one factor. Mitigated:
-  they do not gain that person's password or mailbox, and the removal is recorded and mailed.
+  they do not gain that person's password or mailbox, they cannot do it to an administrator of the
+  platform, and the removal is recorded and told to the person.
 - Bad, because a CE company can ask its people for a second factor but cannot make them. Accepted: it
   is what EE sells here, and critics of paid basic security may say so. The administrator's list of
   who has none is the answer CE has.
@@ -217,14 +266,22 @@ Nothing is built yet. The steps must write these tests, tagged `D-257`:
 - A test for each path that starts a session, which fails if a person with a second factor gets a
   session, an application's code or a new password without it. A new path must fail it until it asks:
   the check sits where a session token is made, not in each form.
-- A code used twice is refused; so is a code older than the 30 seconds before the current ones; the
-  limit on wrong codes holds.
+- A session reissued on day 8 is refused on day 15, and a reissue keeps the factors of its session.
+- A code used twice is refused, on another node too; so is a code older than the 30 seconds before the current ones; the
+  limit on wrong codes holds, and wrong codes after a password leave a reset link usable.
+- A password alone does not add a first factor, with mail and without it.
+- A recovery code works once, and new ones end the old ones.
+- A removal ends the person's sessions and terminals, and is refused to a people manager when the
+  person administers the platform.
+- With mail off, the only administrator has lost phone and recovery codes: the release command lets
+  them in, and they add a new factor.
 - `ehosctl`'s sign-in is refused after a mailed link and accepted after a passkey.
 - No console page, API answer, log line or audit record holds a TOTP secret or a recovery code after
   they were first shown.
-- With the requirement on, a covered person with no factor gets only the page that adds one, and a
+- With the requirement on, a person with no factor gets only the page that adds one, and a
   sign-in from before the date ends at its next renewal.
-- With a lapsed license, the requirement still refuses; it can be turned off, and turning it on is
+- With a lapsed license, the requirement still refuses, also a person who joined after the lapse, and
+  a date not reached yet still starts it; it can be turned off, and turning it on is
   refused as `enterprise_required`.
 - Each removal and each change of the requirement leaves an audit record
   ([FM-21](../TESTING.md#authority) for the refusals).
@@ -270,14 +327,57 @@ Nothing is built yet. The steps must write these tests, tagged `D-257`:
 - Bad, because a person in CE could not protect their own account, which D-212 warns
   of, and it goes against D-212's table.
 
+### Everyone, or nobody
+
+- Good, because it is one switch, and nobody drops out of it when a role changes.
+- Bad, because it covers invited clients too.
+
+### The people who hold roles the administrator names
+
+- Good, because staff can be covered and clients left out.
+- Bad, because it is more to build and to explain, and a role that nobody named is a gap.
+
+### The people with wide access
+
+- Bad, because access to production data is a binding that ends within days
+  ([D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)),
+  so a person would be covered one day and not the next.
+
+### A sign-in, and a link sent to the person's mailbox
+
+- Good, because a thief who has only the password cannot add a factor and shut the owner out.
+- Bad, because it is one more step, and an installation without mail needs a people manager for it.
+
+### A sign-in alone
+
+- Good, because it is the shortest way to a second factor.
+- Bad, because whoever steals a password first owns the account for good, until an administrator acts.
+
+## Libraries compared
+
+Read on hex.pm and GitHub on 22 December 2026.
+
+| Library | For | Verdict |
+| --- | --- | --- |
+| `nimble_totp` 1.0.0 | codes | Used. From Dashbit, no dependencies, 736,000 recent downloads. It refuses a used code (`since`) |
+| `wax_` 0.7.2 | passkeys | Used. 516,000 recent downloads. Its README says that it passes the 170 tests of the official suite, and that no independent specialist has reviewed it |
+| `eqrcode` 0.3.0 | the QR code | Used. It draws an SVG on the server, so no secret goes to another service |
+| `cloak_ecto` 1.3.0 | encrypting the secret | Used. 1.08 million recent downloads. An Ecto type over `cloak` |
+| `webauthn_components` 0.11.3 | passkeys in LiveView | Not now: it needs LiveView 1.2, and EHOS has 1.1 |
+| `sigra` 1.20.0, `ithibati` 0.11.0 | complete sign-in with factors | Not used: both began in 2026 and have few users, and `sigra` brings sessions of its own |
+| `ash_authentication`, `pow` | complete sign-in | Not used: the first needs Ash, and each would replace the sign-in EHOS has (D-24) |
+
 ## More information
 
-Decided in a conversation with the user on 21 and 22 December 2026; it answers point 4 of
-[#673](https://github.com/EmpoweredHouse/eh-os/issues/673). It amends D-89 and D-214 in what counts
+Decided in a conversation with the user on 21 and 22 December 2026. It answers point 4 of
+[#673](https://github.com/EmpoweredHouse/eh-os/issues/673) in part: a second factor exists, but one
+application cannot require it. It amends D-89 and D-214 in what counts
 as a sign-in typed for a terminal or an assistant, and draws the line D-212 left open; those records
-get their note when this one is accepted. The red team has not run on it yet, and must before it is
-accepted. The evidence on what other products charge for is in
+get their note when this one is accepted. The red team ran on it on 22 December
+2026, one round, and changed the first factor, the session, the limits, the requirement and the order
+of the work. The evidence on what other products charge for is in
 [the research on editions](../research/open-core-editions.md).
 
-Revisit when a customer needs passkeys only, when an application needs a requirement of its own, or
+Revisit when a customer needs passkeys only, when a company needs the requirement for some roles or one
+application, or
 when sign-in through a company's identity provider is built.
