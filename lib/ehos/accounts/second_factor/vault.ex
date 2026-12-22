@@ -19,10 +19,16 @@ defmodule Ehos.Accounts.SecondFactor.Vault do
     key = key!(Keyword.get(config, :key))
 
     {:ok,
-     Keyword.put(config, :ciphers,
+     config
+     |> Keyword.delete(:key)
+     |> Keyword.put(:ciphers,
        default: {Cloak.Ciphers.AES.GCM, tag: "AES.GCM.V1", key: key, iv_length: 12}
      )}
   end
+
+  # The state holds the key: a crash report or `:sys.get_status/1` shows it redacted.
+  @impl GenServer
+  def format_status(status), do: Map.update(status, :state, :redacted, fn _state -> :redacted end)
 
   @doc """
   The key that `encoded`, Base64 of #{@key_bytes} bytes, holds. Raises `ArgumentError` for one that

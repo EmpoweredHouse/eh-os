@@ -20,7 +20,7 @@ defmodule Ehos.Accounts do
       Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Authentication, Factors, Person, PersonNotifier, PersonToken, Scope, SecondFactor]
+    exports: [Authentication, Factors, Person, PersonNotifier, PersonToken, Scope]
 
   import Ecto.Query, warn: false
   alias Ehos.Repo

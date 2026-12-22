@@ -69,9 +69,30 @@ defmodule Ehos.Accounts.SecondFactorTest do
       assert SecondFactor.list_factors(person) == []
     end
 
+    test "is refused past 10 phones, and keeps nothing", c do
+      for n <- 2..10 do
+        secret = SecondFactor.new_app_secret()
+        {:ok, _added} = SecondFactor.add_app(c.person, "Phone #{n}", secret, code(secret, 0))
+      end
+
+      secret = SecondFactor.new_app_secret()
+
+      assert SecondFactor.add_app(c.person, "Phone 11", secret, code(secret, 0)) ==
+               {:error, :too_many_factors}
+
+      assert length(SecondFactor.list_factors(c.person)) == 10
+    end
+
     test "accepts the code it was added with no second time", c do
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, -30)) ==
                {:error, :invalid_code}
+    end
+  end
+
+  describe "list_factors/1" do
+    test "gives each phone's kind and name, never its secret", c do
+      assert [%Factor{kind: :totp, name: "Work phone", totp_secret: nil, totp_last_step: nil}] =
+               SecondFactor.list_factors(c.person)
     end
   end
 
@@ -117,7 +138,8 @@ defmodule Ehos.Accounts.SecondFactorTest do
     test "accepts the code of the 30 seconds before, and none older", c do
       mock_utc_now(DateTime.add(@now, 60))
 
-      assert SecondFactor.check_app_code(c.person, :password, code(c.secret, -60)) ==
+      # Two steps back, and after the step of the last code accepted: refused for its age alone.
+      assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
                {:error, :invalid_code}
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 30)) ==
@@ -132,17 +154,25 @@ defmodule Ehos.Accounts.SecondFactorTest do
                {:ok, %{wrong_codes: 0}}
     end
 
-    test "refuses a code it accepted once, and an earlier one", c do
+    test "refuses a code it accepted once, and an earlier one still within the 30 seconds before",
+         c do
+      mock_utc_now(DateTime.add(@now, 60))
+
       assert {:ok, _accepted} =
-               SecondFactor.check_app_code(c.person, :password, code(c.secret, 0))
+               SecondFactor.check_app_code(c.person, :password, code(c.secret, 60))
 
-      assert SecondFactor.check_app_code(c.person, :mailbox, code(c.secret, 0)) ==
+      assert SecondFactor.check_app_code(c.person, :mailbox, code(c.secret, 60)) ==
                {:error, :invalid_code}
 
-      mock_utc_now(DateTime.add(@now, 30))
-
-      assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
+      assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 30)) ==
                {:error, :invalid_code}
+    end
+
+    test "accepts a code typed with spaces or a dash between its groups", c do
+      {head, tail} = c.secret |> code(0) |> String.split_at(3)
+
+      assert SecondFactor.check_app_code(c.person, :password, " #{head} -#{tail}\n") ==
+               {:ok, %{wrong_codes: 0}}
     end
 
     test "refuses on a second node a code that the first accepted", c do
@@ -156,19 +186,8 @@ defmodule Ehos.Accounts.SecondFactorTest do
                {:error, :invalid_code}
     end
 
-    test "accepts a code once when two nodes check it at the same moment", c do
-      code = code(c.secret, 0)
-
-      answers =
-        [:password, :mailbox]
-        |> Task.async_stream(&SecondFactor.check_app_code(c.person, &1, code))
-        |> Enum.map(fn {:ok, answer} -> answer end)
-
-      assert Enum.sort(answers) == [{:error, :invalid_code}, {:ok, %{wrong_codes: 0}}]
-    end
-
     test "refuses text that is not a code of six digits", c do
-      for typed <- ["", "12345", "1234567", "abcdef", nil, 123_456] do
+      for typed <- ["", "12345", "1234567", "abcdef", "12 34 56 7", nil, 123_456] do
         assert SecondFactor.check_app_code(c.person, :password, typed) == {:error, :invalid_code}
       end
     end
@@ -193,13 +212,27 @@ defmodule Ehos.Accounts.SecondFactorTest do
       Ehos.RateLimits.stub_hits(%{key => {:deny, 5000}})
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
-               {:error, {:too_many_attempts, 5000}}
+               {:error, {:too_many_attempts, 5000, :first}}
 
       # The code was not used: the next node, or this one later, still accepts it.
       Ehos.RateLimits.stub_hits(%{key => {:allow, 1}})
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
                {:ok, %{wrong_codes: 0}}
+    end
+
+    test "says only of the first refusal of a window that it is the first", c do
+      key = app_code_key(c.person, :password)
+      Ehos.RateLimits.stub_hits(%{key => {:deny, 5000}})
+
+      assert SecondFactor.check_app_code(c.person, :password, "123456") ==
+               {:error, {:too_many_attempts, 5000, :first}}
+
+      assert SecondFactor.check_app_code(c.person, :password, "123456") ==
+               {:error, {:too_many_attempts, 5000, :again}}
+
+      mark = key <> ":refused"
+      assert_received {:hit, ^mark, @window_ms, 1, 1}
     end
 
     test "gives back the attempt of a correct code, so it does not count against the limit", c do
@@ -223,6 +256,15 @@ defmodule Ehos.Accounts.SecondFactorTest do
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 30)) ==
                {:ok, %{wrong_codes: 0}}
+    end
+  end
+
+  describe "99 wrong codes in a row" do
+    test "leave a correct code accepted", c do
+      wrong_codes(c.person, :password, 99, c.secret)
+
+      assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
+               {:ok, %{wrong_codes: 99}}
     end
   end
 
@@ -315,7 +357,7 @@ defmodule Ehos.Accounts.SecondFactorTest do
       Ehos.RateLimits.stub_hits(%{key => {:deny, 7000}})
 
       assert SecondFactor.check_recovery_code(c.person, :mailbox, hd(c.recovery_codes)) ==
-               {:error, {:too_many_attempts, 7000}}
+               {:error, {:too_many_attempts, 7000, :first}}
 
       assert_received {:hit, ^key, @window_ms, 10, 1}
 

@@ -7,15 +7,16 @@ defmodule Ehos.Accounts.SecondFactor do
   30 seconds and of the 30 before are accepted, and a code is accepted once, on every node: the
   check moves the factor's last step forward in one statement that only one node can win.
 
-  A wrong code is counted twice. On each node, 10 in 15 minutes for each person and each kind of
-  first factor, as wrong passwords are, refuse any more before the code is checked. In the
-  database, 100 in a row after one kind of first factor refuse codes from an app after that kind,
-  a correct one too, until the count starts again: a correct code or a recovery code after that
-  kind, or `start_count_again/1`. Recovery codes have a count of their own on each node, with the
-  same limits.
+  A code is counted twice, before it is checked. On each node, 10 in 15 minutes for each person and
+  each kind of first factor, as passwords are, refuse any more before the code is checked; a
+  correct code is given back. In the database, a code after 100 wrong ones in a row after one
+  kind of first factor is refused, a correct one too, until the count starts again: a correct code
+  or a recovery code after that kind, or `start_count_again/1`. Recovery codes have a count of
+  their own on each node, with the same limits.
 
-  This module answers; it asks nobody and records nothing. The page that asks, the mail at the
-  limit and the audit record of a refused factor are where a sign-in asks for the factor.
+  This module answers; it asks nobody, checks no capability and records nothing. `Ehos.Accounts`
+  calls it: the question at a sign-in, the mail at the limit, the audit record of a refused factor,
+  and who may start another person's count again are decided there.
   """
 
   import Ecto.Query
@@ -26,12 +27,18 @@ defmodule Ehos.Accounts.SecondFactor do
 
   @step_seconds 30
   @recovery_codes 10
+  @factors_a_person 10
   @attempts_window_ms 15 * 60 * 1000
   @attempts_on_a_node 10
   @wrong_codes_in_a_row 100
 
-  @typedoc "A refusal of a code."
-  @type refusal :: :invalid_code | {:too_many_attempts, non_neg_integer()}
+  @typedoc """
+  A refusal of a code: one that is wrong or was used, or one past the limit on this node, with the
+  time until the limit's window ends and whether it is the first refusal of that window (`:first`)
+  or a later one (`:again`), so that the person is told once.
+  """
+  @type refusal ::
+          :invalid_code | {:too_many_attempts, non_neg_integer(), :first | :again}
 
   @doc "A new secret for a phone: 160 random bits, as RFC 4226 recommends."
   @spec new_app_secret() :: binary()
@@ -42,35 +49,57 @@ defmodule Ehos.Accounts.SecondFactor do
   `secret`. The code is then used: it is not accepted again.
 
   With the person's first factor, it also makes #{@recovery_codes} recovery codes, which the answer
-  holds once; `recovery_codes` is `nil` for a later one. `{:error, :invalid_code}` when the phone
-  did not make `code`, and the changeset when the name is missing or too long. Neither keeps
-  anything.
+  holds once; `recovery_codes` is `nil` for a later one. It refuses with `:invalid_code` when the
+  phone did not make `code`, with `:too_many_factors` once the person has #{@factors_a_person}, and
+  with the changeset when the name is missing or too long. A refusal keeps nothing.
   """
   @spec add_app(Person.t(), String.t(), binary(), term()) ::
           {:ok, %{factor: Factor.t(), recovery_codes: [String.t()] | nil}}
-          | {:error, :invalid_code | Ecto.Changeset.t()}
-  def add_app(person, name, secret, code) do
-    case matching_step(secret, code, now_step()) do
-      nil -> {:error, :invalid_code}
-      step -> Repo.transact(fn -> added(person, name, secret, step) end)
+          | {:error, :invalid_code | :too_many_factors | Ecto.Changeset.t()}
+  def add_app(person, name, secret, typed) do
+    with {:ok, code} <- app_code(typed),
+         step when is_integer(step) <- matching_step(secret, code, now_step()) do
+      Repo.transact(fn -> added(person, name, secret, step) end)
+    else
+      _wrong -> {:error, :invalid_code}
     end
   end
 
+  # Under the lock of the person's row, so two at once cannot both be the first factor, or pass the
+  # cap together.
   defp added(person, name, secret, step) do
-    first? = not has_second_factor?(person)
+    factors = locked_factor_count(person)
 
-    with {:ok, factor} <- Repo.insert(Factor.totp_changeset(person, %{name: name}, secret, step)) do
-      {:ok, %{factor: factor, recovery_codes: if(first?, do: replaced_recovery_codes(person))}}
+    with :ok <- below_cap(factors),
+         {:ok, factor} <- Repo.insert(Factor.totp_changeset(person, %{name: name}, secret, step)) do
+      {:ok,
+       %{factor: factor, recovery_codes: if(factors == 0, do: replaced_recovery_codes(person))}}
     end
   end
 
-  @doc "The second factors of `person`, in the order they were added."
+  defp below_cap(factors) when factors < @factors_a_person, do: :ok
+  defp below_cap(_factors), do: {:error, :too_many_factors}
+
+  defp locked_factor_count(person) do
+    _locked = locked_person(person)
+    Repo.aggregate(from(f in Factor, where: f.person_id == ^person.id), :count)
+  end
+
+  defp locked_person(person) do
+    Repo.one!(from p in Person, where: p.id == ^person.id, lock: "FOR UPDATE", select: p.id)
+  end
+
+  @doc """
+  The second factors of `person`, in the order they were added, each with its kind and name, never
+  its secret.
+  """
   @spec list_factors(Person.t()) :: [Factor.t()]
   def list_factors(person) do
     Repo.all(
       from f in Factor,
         where: f.person_id == ^person.id,
-        order_by: [asc: f.inserted_at, asc: f.id]
+        order_by: [asc: f.inserted_at, asc: f.id],
+        select: struct(f, [:id, :person_id, :kind, :name, :inserted_at, :updated_at])
     )
   end
 
@@ -83,9 +112,15 @@ defmodule Ehos.Accounts.SecondFactor do
   #{@recovery_codes} new recovery codes for `person`, which the answer holds once. The old ones end.
   """
   @spec new_recovery_codes(Person.t()) :: {:ok, [String.t()]}
-  def new_recovery_codes(person),
-    do: Repo.transact(fn -> {:ok, replaced_recovery_codes(person)} end)
+  def new_recovery_codes(person) do
+    Repo.transact(fn ->
+      _locked = locked_person(person)
+      {:ok, replaced_recovery_codes(person)}
+    end)
+  end
 
+  # Under the lock of the person's row: two replacements at once would each delete only the codes
+  # committed before it, and leave the other's.
   defp replaced_recovery_codes(person) do
     now = Ehos.Clock.current().utc_now()
 
@@ -98,62 +133,69 @@ defmodule Ehos.Accounts.SecondFactor do
   end
 
   @doc """
-  Checks `typed`, a code from an app that `person` gave after the first factor `first`.
+  Checks `typed`, a code from an app that `person` gave after the first factor `first`. Spaces and
+  dashes in it do not matter.
 
   `{:ok, %{wrong_codes: n}}` with the wrong codes the person gave in a row after `first` before
   this one: more than 10 since the last sign-in may mean that someone else tried. It refuses with
-  `{:too_many_attempts, retry_after_ms}` past the limit on this node, before the code is checked;
-  with `:stopped` after #{@wrong_codes_in_a_row} wrong codes in a row; and with `:invalid_code` for
-  a code that none of the person's phones made now, or that was accepted before.
+  `{:too_many_attempts, retry_after_ms, :first | :again}` past the limit on this node, before the
+  code is checked; with `:stopped` after #{@wrong_codes_in_a_row} wrong codes in a row; and with
+  `:invalid_code` for a code that none of the person's phones made now, or that was accepted
+  before.
   """
   @spec check_app_code(Person.t(), Factors.first(), term()) ::
           {:ok, %{wrong_codes: non_neg_integer()}} | {:error, refusal() | :stopped}
   def check_app_code(person, first, typed) do
     key = "accounts:second_factor:totp:#{person.id}:#{first}"
 
-    with :ok <- within_limit(key) do
-      wrong_codes = wrong_codes(person, first)
-
-      if wrong_codes >= @wrong_codes_in_a_row,
-        do: {:error, :stopped},
-        else:
-          person |> accepted_app_code?(typed) |> app_code_answer(person, first, key, wrong_codes)
+    with :ok <- within_limit(key),
+         {:ok, wrong_codes} <- counted_code(person, first) do
+      person |> use_app_code(typed) |> app_code_answer(person, first, key, wrong_codes)
     end
   end
 
-  defp app_code_answer(true, person, first, key, wrong_codes) do
+  defp app_code_answer(:ok, person, first, key, wrong_codes) do
     :ok = Ehos.RateLimit.current().give_back(key)
     count_again(person, first)
     {:ok, %{wrong_codes: wrong_codes}}
   end
 
-  defp app_code_answer(false, person, first, _key, _wrong_codes) do
-    count_wrong_code(person, first)
-    {:error, :invalid_code}
+  defp app_code_answer(:error, _person, _first, _key, _wrong_codes), do: {:error, :invalid_code}
+
+  defp use_app_code(person, typed) do
+    with {:ok, code} <- app_code(typed), do: used_on_a_phone(totp_factors(person), code)
   end
 
-  defp accepted_app_code?(person, typed) do
+  defp used_on_a_phone(factors, code) do
     step = now_step()
 
-    person
-    |> list_factors()
-    |> Enum.filter(&(&1.kind == :totp))
-    |> Enum.any?(&used?(&1, matching_step(&1.totp_secret, typed, step)))
+    if Enum.any?(factors, &take_step(&1, matching_step(&1.totp_secret, code, step))),
+      do: :ok,
+      else: :error
   end
+
+  defp totp_factors(person),
+    do: Repo.all(from f in Factor, where: f.person_id == ^person.id and f.kind == :totp)
+
+  # Six digits, as a person may type them from the app: with spaces or a dash between the groups.
+  defp app_code(typed) when is_binary(typed) and byte_size(typed) <= 16 do
+    code = for <<byte <- typed>>, byte not in ~c"\s\t\r\n-", into: "", do: <<byte>>
+    if code =~ ~r/\A[0-9]{6}\z/, do: {:ok, code}, else: :error
+  end
+
+  defp app_code(_typed), do: :error
 
   # The code of the current step or of the one before, the current one first. A secret that did not
   # decrypt, as with another key, loads as `:error`, which makes no code.
-  defp matching_step(secret, <<_::binary-size(6)>> = typed, step) when is_binary(secret) do
-    if typed =~ ~r/\A[0-9]{6}\z/,
-      do: Enum.find([step, step - 1], &NimbleTOTP.valid?(secret, typed, time: &1 * @step_seconds))
-  end
+  defp matching_step(secret, code, step) when is_binary(secret),
+    do: Enum.find([step, step - 1], &NimbleTOTP.valid?(secret, code, time: &1 * @step_seconds))
 
-  defp matching_step(_secret, _typed, _step), do: nil
-
-  defp used?(_factor, nil), do: false
+  defp matching_step(_secret, _code, _step), do: nil
 
   # Only one node moves the last step to `step`, so a code is accepted once.
-  defp used?(factor, step) do
+  defp take_step(_factor, nil), do: false
+
+  defp take_step(factor, step) do
     {count, _rows} =
       Repo.update_all(
         from(f in Factor,
@@ -172,8 +214,9 @@ defmodule Ehos.Accounts.SecondFactor do
   an app after `first` again.
 
   `{:ok, %{left: n}}` with the codes the person has left. It refuses with
-  `{:too_many_attempts, retry_after_ms}` past the limit on this node, before the code is checked,
-  and with `:invalid_code` for a code that is not one of the person's, or that was used.
+  `{:too_many_attempts, retry_after_ms, :first | :again}` past the limit on this node, before the
+  code is checked, and with `:invalid_code` for a code that is not one of the person's, or that was
+  used.
   """
   @spec check_recovery_code(Person.t(), Factors.first(), term()) ::
           {:ok, %{left: non_neg_integer()}} | {:error, refusal()}
@@ -181,27 +224,24 @@ defmodule Ehos.Accounts.SecondFactor do
     key = "accounts:second_factor:recovery_code:#{person.id}:#{first}"
 
     with :ok <- within_limit(key) do
-      person |> used_recovery_code?(typed) |> recovery_code_answer(person, first, key)
+      person |> use_recovery_code(typed) |> recovery_code_answer(person, first, key)
     end
   end
 
-  defp recovery_code_answer(true, person, first, key) do
+  defp recovery_code_answer(:ok, person, first, key) do
     :ok = Ehos.RateLimit.current().give_back(key)
     count_again(person, first)
     {:ok, %{left: recovery_codes_left(person)}}
   end
 
-  defp recovery_code_answer(false, _person, _first, _key), do: {:error, :invalid_code}
+  defp recovery_code_answer(:error, _person, _first, _key), do: {:error, :invalid_code}
 
-  # Only one node marks a code used, so a code is accepted once.
-  defp used_recovery_code?(person, typed) do
-    case RecoveryCode.typed_hash(typed) do
-      {:ok, hash} -> used_recovery_hash?(person, hash)
-      :error -> false
-    end
+  defp use_recovery_code(person, typed) do
+    with {:ok, hash} <- RecoveryCode.typed_hash(typed), do: take_recovery_code(person, hash)
   end
 
-  defp used_recovery_hash?(person, hash) do
+  # Only one node marks a code used, so a code is accepted once.
+  defp take_recovery_code(person, hash) do
     {count, _rows} =
       Repo.update_all(
         from(r in RecoveryCode,
@@ -210,7 +250,7 @@ defmodule Ehos.Accounts.SecondFactor do
         set: [used_at: now()]
       )
 
-    count == 1
+    if count == 1, do: :ok, else: :error
   end
 
   defp recovery_codes_left(person) do
@@ -222,7 +262,7 @@ defmodule Ehos.Accounts.SecondFactor do
 
   @doc """
   Starts every count of wrong codes from an app of `person` again, after each kind of first
-  factor: after a new password, or for a holder of `ehos.people.manage`.
+  factor. It checks nobody's capability: its caller does.
   """
   @spec start_count_again(Person.t()) :: :ok
   def start_count_again(person) do
@@ -235,29 +275,33 @@ defmodule Ehos.Accounts.SecondFactor do
   defp within_limit(key) do
     case Ehos.RateLimit.current().hit(key, @attempts_window_ms, @attempts_on_a_node, 1) do
       {:allow, _count} -> :ok
-      {:deny, retry_after_ms} -> {:error, {:too_many_attempts, retry_after_ms}}
+      {:deny, retry_after_ms} -> {:error, {:too_many_attempts, retry_after_ms, refusal(key)}}
     end
   end
 
-  defp wrong_codes(person, first) do
-    Repo.one(
-      from w in WrongCodes,
-        where: w.person_id == ^person.id and w.first_factor == ^first,
-        select: w.count
-    ) || 0
+  # The first refusal of a window takes its one mark, however many come at once; the mark ends
+  # when the window does, so the next window that refuses has one of its own.
+  defp refusal(key) do
+    case Ehos.RateLimit.current().hit("#{key}:refused", @attempts_window_ms, 1, 1) do
+      {:allow, _count} -> :first
+      {:deny, _retry_after_ms} -> :again
+    end
   end
 
-  # One statement, so wrong codes given at the same time on several nodes are all counted.
-  defp count_wrong_code(person, first) do
-    {1, _rows} =
+  # The code is counted as wrong before it is checked, in one statement, and decided by the count
+  # that statement returns: codes given at the same time on several nodes cannot pass the stop
+  # together. A correct code takes the count away again.
+  defp counted_code(person, first) do
+    {1, [%{count: count}]} =
       Repo.insert_all(
         WrongCodes,
         [%{person_id: person.id, first_factor: first, count: 1, updated_at: now()}],
         on_conflict: [inc: [count: 1], set: [updated_at: now()]],
-        conflict_target: [:person_id, :first_factor]
+        conflict_target: [:person_id, :first_factor],
+        returning: [:count]
       )
 
-    :ok
+    if count > @wrong_codes_in_a_row, do: {:error, :stopped}, else: {:ok, count - 1}
   end
 
   defp count_again(person, first) do
