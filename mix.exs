@@ -51,9 +51,11 @@ defmodule Ehos.MixProject do
   end
 
   # The code's reference, which `mix check` builds with `--warnings-as-errors`, so a doc that names
-  # a module or a function that is gone, private or hidden fails (#1405). The test build compiles test/support
-  # too, which is not EHOS's code: its modules stay out of the reference, and a doc in lib/ that
-  # names one, such as a mock or `Ehos.DataCase`, shows the name as code rather than a link.
+  # a hidden module, or a function that its module no longer has, keeps private or hides, fails
+  # (#1405). ExDoc says nothing of a module that is gone: its name shows as code, with no link. The
+  # test build compiles test/support too, which is not EHOS's code: its modules stay out of the
+  # reference, and a doc in lib/ that names one, such as a mock or `Ehos.DataCase`, shows the name as
+  # code rather than a link.
   defp docs do
     [
       main: "Ehos",
@@ -87,8 +89,13 @@ defmodule Ehos.MixProject do
 
   # `lib/ehos/audit.ex` is the front of the context in `lib/ehos/audit/`, and belongs with it.
   defp in_directory(dir) do
-    fn %{source_path: path} ->
-      under?(path, dir) or Path.relative_to(to_string(path), __DIR__) == dir <> ".ex"
+    fn
+      %{source_path: path} ->
+        under?(path, dir) or Path.relative_to(to_string(path), __DIR__) == dir <> ".ex"
+
+      # ExDoc groups a module before `filter_modules` drops it.
+      _metadata ->
+        false
     end
   end
 
@@ -327,7 +334,7 @@ defmodule Ehos.MixProject do
         "ehos.tofu.check",
         "ehos.docs.check",
         "credo --strict",
-        # The code's reference: a doc that names a module or a function that is gone fails.
+        # The code's reference: a doc that names a function its module no longer has fails.
         "docs --warnings-as-errors",
         "sobelow --config",
         "deps.audit",
