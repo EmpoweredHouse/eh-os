@@ -40,6 +40,17 @@ defmodule Ehos.Dev.PartsTest do
     assert ["docs/ARCHITECTURE.md does not name the MCP server" <> _rest] = Parts.problems(dir)
   end
 
+  test "another product's operator does not name EHOS's", %{tmp_dir: dir} do
+    write_roles(dir, ~s("operator" => :operator))
+    for page <- @pages, do: write(dir, page, "The operator and CloudNativePG's operator.\n")
+    assert Parts.problems(dir) == []
+
+    write(dir, "docs/architecture/cross-cutting/network.md", "CloudNativePG's\noperator.\n")
+
+    assert ["docs/architecture/cross-cutting/network.md does not name the operator" <> _rest] =
+             Parts.problems(dir)
+  end
+
   test "a role with no name here is reported", %{tmp_dir: dir} do
     write_roles(dir, ~s("governance" => :governance, "scheduler" => :scheduler))
 

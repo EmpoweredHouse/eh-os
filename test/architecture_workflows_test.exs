@@ -2,6 +2,8 @@ defmodule Ehos.ArchitectureWorkflowsTest do
   # D-258: runs the workflows' own scripts, so what a test shows is what CI does.
   use ExUnit.Case, async: true
 
+  alias Ehos.GitCheckout
+
   @moduletag :tmp_dir
 
   @issues ".github/workflows/architecture-issues.yml"
@@ -9,11 +11,15 @@ defmodule Ehos.ArchitectureWorkflowsTest do
   @page "docs/architecture/application/reachability.md"
   @url "https://github.com/EmpoweredHouse"
 
+  # When an issue closed, in seconds: before every commit of a test, or after it.
+  @before 1
+  @later 99_999_999_999
+
   describe "a pull request that closes an issue a page links" do
     # #1448 closed #1371 and left "no test runs the two halves together yet" on the page.
     test "fails when the page does not change, naming the page and the issue", %{tmp_dir: dir} do
       repository(dir, %{@page => "No test runs it yet ([#1371](#{@url}/eh-os/issues/1371)).\n"})
-      commit(dir, %{"test/flow_test.exs" => "test\n"})
+      GitCheckout.commit!(dir, %{"test/flow_test.exs" => "test\n"})
 
       for body <- [
             "Closes #1446, closes #1371\n",
@@ -29,7 +35,7 @@ defmodule Ehos.ArchitectureWorkflowsTest do
 
     test "passes once the page changes, or the description says why not", %{tmp_dir: dir} do
       repository(dir, %{@page => "No test runs it yet ([#1371](#{@url}/eh-os/issues/1371)).\n"})
-      commit(dir, %{"test/flow_test.exs" => "test\n"})
+      GitCheckout.commit!(dir, %{"test/flow_test.exs" => "test\n"})
 
       assert {0, _log} =
                check_issues(
@@ -37,7 +43,10 @@ defmodule Ehos.ArchitectureWorkflowsTest do
                  "Closes #1371\n\nNo architecture change: the page cites history."
                )
 
-      commit(dir, %{@page => "A test runs it ([#1371](#{@url}/eh-os/issues/1371)).\n"})
+      GitCheckout.commit!(dir, %{
+        @page => "A test runs it ([#1371](#{@url}/eh-os/issues/1371)).\n"
+      })
+
       assert {0, _log} = check_issues(dir, "Closes #1371")
     end
 
@@ -48,128 +57,169 @@ defmodule Ehos.ArchitectureWorkflowsTest do
         "docs/plans/a-plan.md" => "[#13](#{@url}/eh-os/issues/13)\n"
       })
 
-      commit(dir, %{"lib/a.ex" => "a\n"})
+      GitCheckout.commit!(dir, %{"lib/a.ex" => "a\n"})
 
-      for body <- ["", "Part of #1371", "Closes #13", "Closes EmpoweredHouse/ehos-tools#1371"],
+      for body <- [
+            "",
+            "`Closes #1371`",
+            "```\nCloses #1371\n```\n",
+            "Part of #1371",
+            "Closes #13",
+            "Closes EmpoweredHouse/ehos-tools#1371"
+          ],
           do: assert({0, _log} = check_issues(dir, body), body)
     end
   end
 
-  describe "each night, a sentence that waits for an issue of another repository" do
-    test "opens an issue that names the page once the issue is closed", %{tmp_dir: dir} do
+  # With `printf | grep -q` under pipefail, a long description lost its line.
+  test "a reason at the top of a long description is read", %{tmp_dir: dir} do
+    repository(dir, %{@page => "None yet ([#1371](#{@url}/eh-os/issues/1371)).\n"})
+    GitCheckout.commit!(dir, %{"lib/a.ex" => "a\n"})
+
+    body =
+      "No architecture change: it is true.\nCloses #1371\n" <>
+        String.duplicate("a line\n", 17_000)
+
+    assert {0, _log} = check_issues(dir, body)
+  end
+
+  describe "each night, a page that links an issue of another repository" do
+    test "opens an issue when the sentence says not yet and the issue is closed", %{tmp_dir: dir} do
       repository(dir, %{
         @page => """
         - **A real application cannot send a seed yet.** The generator does not
-          write it ([#306](#{@url}/ehos_contract/issues/306)).
+          write it yet: [#306](#{@url}/ehos_contract/issues/306).
         - `ehosctl` cannot do it yet ([#7](#{@url}/ehos-tools/issues/7)).
         """
       })
 
-      assert {0, _log} = check_waits(dir, closed: [306], open_issue: nil)
-
+      assert {0, _log} = check_waits(dir, %{306 => @before})
       assert [create] = calls(dir)
 
       assert create =~
                "issue create --title An architecture page waits for an issue that is closed"
 
-      assert create =~ "- `#{@page}` waits for EmpoweredHouse/ehos_contract#306, which is closed."
+      assert create =~ "- `#{@page}` links EmpoweredHouse/ehos_contract#306, which is closed."
       assert create =~ "--label follow-up"
       refute create =~ "ehos-tools#7"
     end
 
-    test "rewrites the issue that is open already", %{tmp_dir: dir} do
-      repository(dir, %{@page => "Not built ([#7](#{@url}/ehos-tools/issues/7)).\n"})
-
-      assert {0, _log} = check_waits(dir, closed: [7], open_issue: 42)
-      assert ["issue edit 42 --body " <> _body] = calls(dir)
-    end
-
-    test "opens nothing for a sentence that waits for nothing", %{tmp_dir: dir} do
+    test "reports a passage that nobody changed since its issue closed, whatever it says", %{
+      tmp_dir: dir
+    } do
       repository(dir, %{
         @page => """
-        EHOS keeps none so far. The library reads it ([#306](#{@url}/ehos_contract/issues/306)).
+        EHOS keeps none so far. The table can be changed ([#334](#{@url}/ehos_contract/issues/334)).
+
+        | A row | The library reads it | [#306](#{@url}/ehos_contract/issues/306) |
+        """
+      })
+
+      assert {0, _log} = check_waits(dir, %{334 => @later, 306 => @before})
+      assert [create] = calls(dir)
+      assert create =~ "ehos_contract#334"
+      refute create =~ "ehos_contract#306"
+    end
+
+    test "rewrites the open issue, with a comment, only when its list changed", %{tmp_dir: dir} do
+      repository(dir, %{@page => "Not built ([#7](#{@url}/ehos-tools/issues/7)).\n"})
+      line = "- `#{@page}` links EmpoweredHouse/ehos-tools#7, which is closed."
+
+      assert {0, _log} = check_waits(dir, %{7 => @before}, "Before.\r\n\r\n#{line}\r\n\r\nAfter.")
+      assert calls(dir) == []
+
+      assert {0, _log} = check_waits(dir, %{7 => @before}, "- `another.md` links an issue.")
+      assert ["issue edit 42 --body " <> body, "issue comment 42 --body " <> comment] = calls(dir)
+      assert body =~ line
+      assert comment =~ line
+    end
+
+    test "closes the open issue once no page is left, and opens none", %{tmp_dir: dir} do
+      repository(dir, %{
+        @page => """
+        The library reads it ([#306](#{@url}/ehos_contract/issues/306)).
 
         Not yet confined ([#846](#{@url}/eh-os/issues/846)).
         """
       })
 
-      assert {0, _log} = check_waits(dir, closed: [306, 846], open_issue: nil)
+      closed = %{306 => @before, 846 => @later}
+      assert {0, _log} = check_waits(dir, closed)
       assert calls(dir) == []
+
+      assert {0, _log} = check_waits(dir, closed, "- `#{@page}` links an issue.")
+      assert ["issue close 42 " <> _comment] = calls(dir)
     end
 
-    test "fails when GitHub does not answer", %{tmp_dir: dir} do
+    test "reports what it could read, closes nothing, and fails when GitHub does not answer", %{
+      tmp_dir: dir
+    } do
       repository(dir, %{@page => "Not built ([#7](#{@url}/ehos-tools/issues/7)).\n"})
-
-      assert {1, _log} = check_waits(dir, closed: :no_answer, open_issue: nil)
+      assert {1, log} = check_waits(dir, %{7 => :no_answer}, "- `#{@page}` links an issue.")
+      assert log =~ "EmpoweredHouse/ehos-tools#7"
       assert calls(dir) == []
+
+      GitCheckout.commit!(dir, %{
+        "docs/ARCHITECTURE.md" => "Not built ([#8](#{@url}/ehos-tools/issues/8)).\n"
+      })
+
+      assert {1, _log} = check_waits(dir, %{7 => :no_answer, 8 => @before})
+      assert ["issue create " <> _create] = calls(dir)
     end
   end
 
   defp repository(dir, files) do
-    git(dir, ~w(init --quiet))
-    commit(dir, files)
+    GitCheckout.init!(dir)
+    GitCheckout.commit!(dir, files)
   end
-
-  defp commit(dir, files) do
-    for {path, text} <- files do
-      path = Path.join(dir, path)
-      File.mkdir_p!(Path.dirname(path))
-      File.write!(path, text)
-    end
-
-    git(dir, ["add", "--" | Map.keys(files)])
-
-    git(
-      dir,
-      ~w(-c user.name=test -c user.email=test@example.test -c commit.gpgsign=false) ++
-        ~w(commit --quiet --no-verify -m change)
-    )
-  end
-
-  defp git(dir, args), do: {_out, 0} = System.cmd("git", args, cd: dir, stderr_to_stdout: true)
 
   defp check_issues(dir, body), do: run(dir, script(@issues, "pages"), [{"BODY", body}])
 
-  # `gh` stands first on the PATH: it answers an issue's state and the open issue's number, and
-  # writes down each call that changes something.
-  defp check_waits(dir, closed: closed, open_issue: open_issue) do
-    bin = Path.join(dir, ".bin")
+  # `gh` stands first on the PATH: it answers when an issue closed, 0 for one that is open, and the
+  # report that is open already, and writes down each call that changes something.
+  defp check_waits(dir, closed, report \\ nil) do
+    bin = Path.join(dir, ".git/bin")
     File.mkdir_p!(bin)
+    File.write!(Path.join(bin, "report"), report || "")
 
-    state =
-      case closed do
-        :no_answer ->
-          "echo 'HTTP 502' >&2; exit 1"
-
-        numbers ->
-          "case \"${2##*/}\" in #{Enum.join(numbers, "|")}) echo closed ;; *) echo open ;; esac"
-      end
+    states =
+      Enum.map_join(closed, "\n", fn
+        {number, :no_answer} -> "    */issues/#{number}) echo 'HTTP 502' >&2; exit 1 ;;"
+        {number, time} -> "    */issues/#{number}) echo #{time} ;;"
+      end)
 
     gh = Path.join(bin, "gh")
 
     File.write!(gh, """
     #!/usr/bin/env bash
     case "$1 $2" in
-      "api "*) #{state} ;;
-      "issue list") echo "#{open_issue}" ;;
+      "api "*) case "$2" in
+    #{states}
+        *) echo 0 ;;
+      esac ;;
+      "issue list") echo "#{report && 42}" ;;
+      "issue view") cat "${0%/*}/report" ;;
       *) printf '%s\\0' "$*" >> "$CALLS" ;;
     esac
     """)
 
     File.chmod!(gh, 0o755)
+    File.rm(calls_file(dir))
 
     run(dir, script(@waits, "waits"), [
       {"PATH", bin <> ":" <> System.fetch_env!("PATH")},
-      {"CALLS", Path.join(dir, ".calls")}
+      {"CALLS", calls_file(dir)}
     ])
   end
 
   defp calls(dir) do
-    case File.read(Path.join(dir, ".calls")) do
+    case File.read(calls_file(dir)) do
       {:ok, calls} -> String.split(calls, <<0>>, trim: true)
       {:error, :enoent} -> []
     end
   end
+
+  defp calls_file(dir), do: Path.join(dir, ".git/calls")
 
   defp script(workflow, id) do
     %{"jobs" => jobs} = YamlElixir.read_from_file!(workflow)
@@ -177,9 +227,10 @@ defmodule Ehos.ArchitectureWorkflowsTest do
     Enum.find(steps, &(&1["id"] == id))["run"]
   end
 
+  # GitHub runs a step's script with `bash -e`.
   defp run(dir, script, env) do
     {log, status} =
-      System.cmd("bash", ["-c", script], cd: dir, env: env, stderr_to_stdout: true)
+      System.cmd("bash", ["-e", "-c", script], cd: dir, env: env, stderr_to_stdout: true)
 
     {status, log}
   end

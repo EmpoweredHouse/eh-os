@@ -68,7 +68,8 @@ defmodule Ehos.Dev.Parts do
     end
   end
 
-  # The page as a reader sees it: a link's address and a comment do not name a part.
+  # The page as a reader sees it: a link's address and a comment do not name a part, and
+  # CloudNativePG's operator is not EHOS's.
   # The path is one of the pages above, in this checkout or a test's own.
   # sobelow_skip ["Traversal.FileModule"]
   defp prose(page) do
@@ -77,9 +78,11 @@ defmodule Ehos.Dev.Parts do
     |> String.replace(~r/<!--.*?-->/s, " ")
     |> String.replace(~r/\]\([^)]*\)/, "]")
     |> String.replace(~r/\s+/, " ")
+    |> String.replace("CloudNativePG's operator", " ")
     |> String.downcase()
   end
 
+  # The path is the one above, in this checkout or a test's own.
   # sobelow_skip ["Traversal.FileModule"]
   defp roles(repo) do
     with {:ok, source} <- File.read(Path.join(repo, @role_source)),
