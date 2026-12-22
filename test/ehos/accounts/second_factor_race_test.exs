@@ -7,7 +7,7 @@ defmodule Ehos.Accounts.SecondFactorRaceTest do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.SecondFactor
-  alias Ehos.Accounts.SecondFactor.{RecoveryCode, WrongCodes}
+  alias Ehos.Accounts.SecondFactor.{Factor, RecoveryCode, WrongCodes}
   alias Ehos.Unboxed
 
   @moduletag evidence: "D-257"
@@ -93,6 +93,72 @@ defmodule Ehos.Accounts.SecondFactorRaceTest do
       for code <- codes,
           do: assert({:ok, _left} = SecondFactor.check_recovery_code(person, :password, code))
     end)
+  end
+
+  test "two first phones added at once make the recovery codes once" do
+    second_secret = SecondFactor.new_app_secret()
+
+    person =
+      Unboxed.run(fn ->
+        {:ok, person} =
+          Accounts.register_person(%{email: "second-factor-#{System.unique_integer()}@x.com"})
+
+        person
+      end)
+
+    on_exit(fn -> remove_people([person.id]) end)
+    first_secret = SecondFactor.new_app_secret()
+
+    holder =
+      hold(fn ->
+        {:ok, %{recovery_codes: [_ | _]}} =
+          SecondFactor.add_app(person, "Work phone", first_secret, code(first_secret, 0))
+      end)
+
+    {second, backend} =
+      Unboxed.async(fn ->
+        SecondFactor.add_app(person, "Spare phone", second_secret, code(second_secret, 0))
+      end)
+
+    await_waiting_on_lock(second, backend, "transactionid")
+    commit(holder)
+
+    assert {:ok, %{recovery_codes: nil}} = Task.await(second)
+
+    Unboxed.run(fn ->
+      assert Repo.aggregate(from(r in RecoveryCode, where: r.person_id == ^person.id), :count) ==
+               10
+    end)
+  end
+
+  # Without a transaction around the check, as at a sign-in, a wrong code can be counted between
+  # the count of a correct one and its end.
+  test "a wrong code counted while a correct one is checked stays counted", %{
+    person: person,
+    secret: secret
+  } do
+    [factor] = Unboxed.run(fn -> Repo.all(from f in Factor, where: f.person_id == ^person.id) end)
+
+    holder =
+      hold(fn -> Repo.one!(from f in Factor, where: f.id == ^factor.id, lock: "FOR UPDATE") end)
+
+    {correct, backend} =
+      Unboxed.async(fn -> SecondFactor.check_app_code(person, :password, code(secret, 0)) end)
+
+    await_waiting_on_lock(correct, backend, "transactionid")
+
+    assert Unboxed.run(fn ->
+             SecondFactor.check_app_code(person, :password, wrong_code(secret))
+           end) == {:error, :invalid_code}
+
+    commit(holder)
+
+    assert Task.await(correct) == {:ok, %{wrong_codes: 0}}
+
+    assert Unboxed.run(fn ->
+             Repo.all(from w in WrongCodes, where: w.person_id == ^person.id, select: w.count)
+           end) ==
+             [1]
   end
 
   defp code(secret, offset),

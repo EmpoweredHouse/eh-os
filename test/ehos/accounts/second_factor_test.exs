@@ -69,6 +69,17 @@ defmodule Ehos.Accounts.SecondFactorTest do
       assert SecondFactor.list_factors(person) == []
     end
 
+    test "raises for a secret of another size, with an error that does not hold it", c do
+      secret = :crypto.strong_rand_bytes(16)
+
+      error =
+        assert_raise ArgumentError, fn ->
+          SecondFactor.add_app(c.person, "Phone", secret, "123456")
+        end
+
+      refute inspect(error, limit: :infinity) =~ inspect(secret, limit: :infinity)
+    end
+
     test "is refused past 10 phones, and keeps nothing", c do
       for n <- 2..10 do
         secret = SecondFactor.new_app_secret()

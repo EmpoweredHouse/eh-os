@@ -57,7 +57,7 @@ defmodule Ehos.Accounts.SecondFactor do
   @spec add_app(Person.t(), String.t(), <<_::160>>, term()) ::
           {:ok, %{factor: Factor.t(), recovery_codes: [String.t()] | nil}}
           | {:error, :invalid_code | :too_many_factors | Ecto.Changeset.t()}
-  def add_app(person, name, secret, typed) when byte_size(secret) == 20 do
+  def add_app(person, name, <<_::160>> = secret, typed) do
     with {:ok, code} <- app_code(typed),
          step when is_integer(step) <- matching_step(secret, code, now_step()) do
       Repo.transact(fn -> added(person, name, secret, step) end)
@@ -65,6 +65,10 @@ defmodule Ehos.Accounts.SecondFactor do
       _wrong -> {:error, :invalid_code}
     end
   end
+
+  # A clause that matches any other call, so the error a caller's mistake raises lists no secret.
+  def add_app(_person, _name, _secret, _typed),
+    do: raise(ArgumentError, "a secret of a phone is 20 bytes that new_app_secret/0 made")
 
   # Under the lock of the person's row, so two at once cannot both be the first factor, or pass the
   # cap together.
@@ -160,7 +164,7 @@ defmodule Ehos.Accounts.SecondFactor do
 
   defp app_code_answer(:ok, person, first, key, wrong_codes) do
     :ok = Ehos.RateLimit.current().give_back(key)
-    count_again(person, first)
+    :ok = counted_back(person, first, wrong_codes + 1)
     {:ok, %{wrong_codes: wrong_codes}}
   end
 
@@ -228,20 +232,31 @@ defmodule Ehos.Accounts.SecondFactor do
     key = "accounts:second_factor:recovery_code:#{person.id}:#{first}"
 
     with :ok <- within_limit(key) do
-      person |> use_recovery_code(typed) |> recovery_code_answer(person, first, key)
+      person |> used_recovery_code(first, typed) |> recovery_code_answer(person, key)
     end
   end
 
-  defp recovery_code_answer(:ok, person, first, key) do
+  defp recovery_code_answer({:ok, :used}, person, key) do
     :ok = Ehos.RateLimit.current().give_back(key)
-    count_again(person, first)
     {:ok, %{left: recovery_codes_left(person)}}
   end
 
-  defp recovery_code_answer(:error, _person, _first, _key), do: {:error, :invalid_code}
+  defp recovery_code_answer({:error, :invalid_code}, _person, _key), do: {:error, :invalid_code}
 
-  defp use_recovery_code(person, typed) do
-    with {:ok, hash} <- RecoveryCode.typed_hash(typed), do: take_recovery_code(person, hash)
+  # The code is used and the count starts again in one transaction: a code used without the start
+  # would be spent, and could not start it again.
+  defp used_recovery_code(person, first, typed) do
+    case RecoveryCode.typed_hash(typed) do
+      {:ok, hash} -> Repo.transact(fn -> used_with_count_again(person, first, hash) end)
+      :error -> {:error, :invalid_code}
+    end
+  end
+
+  defp used_with_count_again(person, first, hash) do
+    with :ok <- take_recovery_code(person, hash) do
+      :ok = count_again(person, first)
+      {:ok, :used}
+    end
   end
 
   # Only one node marks a code used, so a code is accepted once.
@@ -254,7 +269,7 @@ defmodule Ehos.Accounts.SecondFactor do
         set: [used_at: now()]
       )
 
-    if count == 1, do: :ok, else: :error
+    if count == 1, do: :ok, else: {:error, :invalid_code}
   end
 
   defp recovery_codes_left(person) do
@@ -310,6 +325,20 @@ defmodule Ehos.Accounts.SecondFactor do
       )
 
     if count > @wrong_codes_in_a_row, do: {:error, :stopped}, else: {:ok, count - 1}
+  end
+
+  # A correct code takes away the count it added and the wrong codes before it, and leaves any
+  # wrong code counted at the same moment, which its answer did not hold.
+  defp counted_back(person, first, counted) do
+    {:ok, :counted_back} =
+      Repo.transact(fn ->
+        mine = from w in WrongCodes, where: w.person_id == ^person.id and w.first_factor == ^first
+        {_count, _rows} = Repo.update_all(mine, inc: [count: -counted])
+        {_count, _rows} = Repo.delete_all(from w in mine, where: w.count <= 0)
+        {:ok, :counted_back}
+      end)
+
+    :ok
   end
 
   defp count_again(person, first) do
