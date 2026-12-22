@@ -46,7 +46,9 @@ defmodule Ehos.DomainFeedTest do
       assert [%{scope: "domain", heading: "Overview"} | _parts] = hd(page.items).parts
     end
 
-    test "a change is counted from the last activation the feed described, since it", %{feed: feed} do
+    test "a change is counted from the last activation the feed described, since it", %{
+      feed: feed
+    } do
       first = activated(feed, [graph(feed, "Bookkeeping")])
       _none = activated(feed, [])
       third = activated(feed, [graph(feed, "Accounts")])
@@ -102,7 +104,9 @@ defmodule Ehos.DomainFeedTest do
         RenderImpl.document(documents, budget)
       end)
 
-      renders = for _node <- 1..2, do: Task.async(fn -> DomainFeed.render_next(render: RenderMock) end)
+      renders =
+        for _node <- 1..2, do: Task.async(fn -> DomainFeed.render_next(render: RenderMock) end)
+
       assert_receive {:rendering, one}, 5_000
       assert_receive {:rendering, other}, 5_000
       for render <- [one, other], do: send(render, :go)
@@ -194,6 +198,7 @@ defmodule Ehos.DomainFeedTest do
           )
 
         failed = %{raising.deployment_id => %{outcome: "failed", reason: "error"}}
+
         assert eventually(fn -> DomainFeed.states([raising.deployment_id]) end, &(&1 == failed)) ==
                  failed
 

@@ -539,10 +539,7 @@ defmodule Ehos.DomainFeed do
 
     task =
       Task.Supervisor.async_nolink(Keyword.get(opts, :tasks, Ehos.DomainFeed.Tasks), fn ->
-        with {:ok, parts} <- bounded(fn -> render.document(documents, @budget) end, opts) do
-          {:ok, true} = Cachex.put(Ehos.DomainFeed.Current, key, parts)
-          {:ok, parts}
-        end
+        fn -> render.document(documents, @budget) end |> bounded(opts) |> kept(key)
       end)
 
     case Task.yield(task, Keyword.get(opts, :wait, @current_wait)) do
@@ -552,6 +549,13 @@ defmodule Ehos.DomainFeed do
       nil -> rendering_on(task)
     end
   end
+
+  defp kept({:ok, parts}, key) do
+    {:ok, true} = Cachex.put(Ehos.DomainFeed.Current, key, parts)
+    {:ok, parts}
+  end
+
+  defp kept(failed, _key), do: failed
 
   defp rendering_on(task) do
     _running = Task.ignore(task)
