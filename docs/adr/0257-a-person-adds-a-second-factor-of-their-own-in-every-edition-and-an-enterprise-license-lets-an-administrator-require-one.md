@@ -16,8 +16,8 @@ every application that the person uses. A clinic, for example, needs more than a
 staff, and codes sent by SMS arrive late and cost money. Under this decision, each person can add a
 second factor. It is a code from an app on their phone, or a passkey, such as a fingerprint on a
 laptop. This is free in every edition. With an Enterprise license, an administrator can also require
-one of everyone from a date. The person always connects their own phone or passkey. An administrator
-can only remove it, for example after a lost phone.
+one of everyone from a date. The person always connects their own phone or passkey. A people
+manager can only remove it, for example after a lost phone.
 
 ## Context and problem statement
 
@@ -126,6 +126,9 @@ password. The user chose all four on 22 December 2026.
   can be decided from it. A new sign-in and the reissue of a session are two functions: the first
   takes a proof that only the check of the factors makes, and the second takes a live session and
   copies its person and factors. A path with no live session cannot call itself a reissue.
+  A change of password ends the session it is made in and starts one. It is a reissue: it reads the
+  factors and the time of the sign-in before it ends the old session, and keeps both, so it does not
+  count as a new sign-in.
 - **`ehosctl` and an AI assistant's client** sign in on the same page, so they need no change of
   their own. [D-89](0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)
   and [D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)
@@ -135,13 +138,21 @@ password. The user chose all four on 22 December 2026.
   not asked again. For applications,
   [D-113](0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md)
   limits that. The console's 14 days do not today: a session older than 7 days is reissued for 14
-  more, without end. This record ends a console session **14 days after its sign-in**, for everyone.
-- **Wrong codes are limited** for each person and each kind of first factor, and the person gets mail
-  when the limit is reached. So a thief who has the password and tries codes does not use up the
+  more, without end. This record ends a console session **14 days after its sign-in**, for everyone,
+  or at the installation's absolute limit for applications where that is longer, so an installation
+  that allows 30 days there keeps them. Pages of the console left open close at that end too.
+- **Wrong codes are limited** for each person and each kind of first factor to 10 in 15 minutes, as
+  passwords are, and the person gets mail when the limit is reached. So a thief who has the password and tries codes does not use up the
   owner's attempts after a reset link, and the owner can still set a new password. Recovery codes
   have a count of their own, and a passkey is not limited. The counts are kept on each node, as those
-  of passwords are. The last code accepted and the recovery codes used are kept in the database, so
+  of passwords are. A limit that starts again every 15 minutes would still let a patient thief guess
+  six digits within a year or two. So 100 wrong codes in a row after one kind of first factor, counted
+  in the database, stop codes from an app after that kind. A new password, a sign-in with a recovery
+  code or a passkey, or a removal starts the count again. The last code accepted and the recovery codes used are kept in the database, so
   no node accepts one twice.
+- **A second factor that is refused is recorded**, with the person and never the code, within a bound,
+  as a refused password is. A wrong code after a correct password is the clearest sign of a stolen
+  password.
 - An agent, a workload and a pipeline never sign in this way, and nothing changes for them.
 
 ### Who adds, requires and removes
@@ -156,10 +167,14 @@ password. The user chose all four on 22 December 2026.
 | Turn the requirement off, or put its date back | an administrator of the platform | CE | console, API, `ehosctl` |
 
 - **The first factor needs the mailbox too.** A person who signed in with a password also opens a
-  link that EHOS mails them. A person who signed in with a link that EHOS made for them, such as an
-  invitation, has shown that already. Where the installation sends no mail, a holder of
-  `ehos.people.manage` gives the person a code that works once and expires. The same holds after a
-  removal.
+  link that EHOS mails them. The set-up goes on in the browser that opens the link. Opening it
+  approves nothing in another browser, and changes nothing until the person submits the page. A
+  person who signed in with a link that EHOS **mailed** has shown the mailbox already. Where the
+  installation sends no mail, a holder of `ehos.people.manage` gives the person a code that works once
+  and expires, and a link that someone handed over does not replace it. The same holds after a removal.
+- **A change of email address is confirmed from both mailboxes**, the old one and the new one. Today
+  the new one is enough, so a thief with the password could first make the mailbox theirs. A person
+  who has lost the old mailbox uses a code from a people manager instead.
 - **A person's change to their own factors** needs a recent sign-in, with the second factor if they
   have one. It ends their other sessions, as a new password does.
 - **An administrator never adds a factor for someone**: they would see the QR code, and could make
@@ -168,9 +183,10 @@ password. The user chose all four on 22 December 2026.
   first factor and add a new second one. Nobody removes their own factors this way. The factors of a
   person who administers the whole platform are removed only by another such administrator, and the
   same holds for the code that replaces the mailed link.
-- **The last administrator who lost everything** needs a new release command, run on the server by
-  the installation administrator. It removes the factors, ends the sessions and prints a sign-in
-  link. [D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
+- **The only administrator** has nobody to give them that code where there is no mail, or to remove
+  their factors. They need a new release command, run on the server by
+  the installation administrator. It removes any factors, ends the sessions and prints a
+  sign-in link that also lets them add a first factor. [D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
   says how a company reaches the server when no installation administrator is left either.
 - **Each of these is an audit record, and mail to the person.** The mail names the change and never
   holds a secret. Where there is no mail, the console says it at the person's next sign-in. The
@@ -182,12 +198,14 @@ password. The user chose all four on 22 December 2026.
   everyone**, which is every person in EHOS: staff, and also a client whom the company invited
   ([D-242](0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)).
 - It says "a second factor", never which kind.
-- **It starts on a date** the administrator gives. Until then, the console asks each person
-  to add a factor, and shows the administrator who has none. This way a whole reception desk does not
+- **It starts on a date** the administrator gives. Until then, EHOS asks each person
+  who has no factor to add one, by mail and at each sign-in, also one that goes on to an application,
+  and the person can choose to do it later. The administrator sees who has none, and cannot set a date
+  before they have a factor themselves. This way a whole reception desk does not
   set up its phones on one Monday morning.
 - **From that date**, a person with no factor is taken from the sign-in to the page that adds
   one, and gets no session, no code for an application and no renewal until they do. A sign-in made
-  before that date without a second factor is refused at its next use in the console and at its next
+  before that date without a second factor is refused in the console, whose open pages close, and at its next
   renewal for an application or a terminal.
 
 ### Community and Enterprise
@@ -232,7 +250,8 @@ The plan that follows this record gives the steps.
 - Good, because a passkey is also faster than a password, and a false page cannot use it: the browser
   offers it only at the console's address.
 - Good, because codes from an app cost nothing for each sign-in and need no network on the phone.
-- Bad, because a code from an app can be phished: a false page can pass it on within its 30 seconds.
+- Bad, because a code from an app can be phished: a false page can pass it on while EHOS accepts it, up to
+  a minute.
   A recovery code can be too, so a person with a passkey can still be tricked into one. The browser
   never asks for either where a passkey is used. A requirement for passkeys only would be a later decision.
 - Bad, because the mailbox stays the root of an account that has no second factor yet: whoever holds
@@ -246,6 +265,10 @@ The plan that follows this record gives the steps.
   application a few times a month from a phone. A company that wants it of its staff alone cannot say
   so. The user accepted this on 22 December 2026; a requirement by role is the way out.
 - Bad, because people who use the console every day sign in again every two weeks.
+- Bad, because on an installation without mail, a people manager who hands over an invitation link can
+  open it themselves, and with a code of their own add a factor for a person who has not joined yet.
+  They can sign in as that person with the same link today. Mitigated: each step is recorded.
+- Bad, because a person who changes their email address needs the old mailbox, or a people manager.
 - Bad, because whoever holds `ehos.people.manage` can bring a person back to one factor. Mitigated:
   they do not gain that person's password or mailbox, they cannot do it to an administrator of the
   platform, and the removal is recorded and told to the person.
@@ -271,7 +294,13 @@ Nothing is built yet. The steps must write these tests, tagged `D-257`:
 - A session reissued on day 8 is refused on day 15, and a reissue keeps the factors of its session.
 - A code used twice is refused, on another node too; so is a code older than the 30 seconds before the current ones; the
   limit on wrong codes holds, and wrong codes after a password leave a reset link usable.
-- A password alone does not add a first factor, with mail and without it.
+- A password alone does not add a first factor: not with mail, not without it, and not after a change
+  of address, which the new mailbox alone does not confirm. Opening the link in one browser adds
+  nothing in another.
+- A change of password keeps the factors and the time of the sign-in.
+- After 100 wrong codes in a row, a correct code is refused too, until a new password.
+- An open page of the console closes when its session ends, by its age or by the requirement's date.
+- A refused second factor leaves an audit record without the code.
 - A recovery code works once, and new ones end the old ones.
 - A removal ends the person's sessions and terminals, and is refused to a people manager when the
   person administers the platform.
@@ -341,7 +370,8 @@ Nothing is built yet. The steps must write these tests, tagged `D-257`:
 
 ### The people with wide access
 
-- Bad, because access to production data is a binding that ends within days
+- Bad, because access to production data is a binding that ends on its own, within 7 days unless the
+  installation allows longer
   ([D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)),
   so a person would be covered one day and not the next.
 
@@ -377,8 +407,8 @@ application cannot require it. It amends D-89 and D-214 in what counts
 as a sign-in typed for a terminal or an assistant, and draws the line D-212 left open; each of those
 records, and D-163, has a note that names this one. The red team ran on it on 22 December
 2026, one round, and changed the first factor, the session, the limits, the requirement and the order
-of the work. The evidence on what other products charge for is in
-[the research on editions](../research/open-core-editions.md).
+of the work. [The research on editions](../research/open-core-editions.md)
+shows how sign-in through a company's provider is priced elsewhere. It did not look at second factors.
 
 Revisit when a customer needs passkeys only, when a company needs the requirement for some roles or one
 application, or when sign-in through a company's identity provider is built.

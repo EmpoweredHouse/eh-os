@@ -29,13 +29,14 @@ EHOS asks after the first proof and before any session exists, whichever way the
 password, a sign-in link, a reset link or an invitation. `ehosctl` and an AI assistant sign in on the
 same page. A session keeps which factors were given, and what an application or a terminal renews
 from it carries the same. The console's session ends a fixed time after the sign-in, so the question
-comes back.
+comes back. A second factor that is refused is recorded.
 
 ## Who decides
 
 - **The person** adds their own factor, and nobody else can, since whoever adds one could sign in as
-  them. To add the first, they also open a link sent to their mailbox. Without mail, a person who
-  manages people gives them a code.
+  them. To add the first, they also open a link sent to their mailbox. A new email address is
+  confirmed from the old mailbox too, so a stolen password cannot move the mailbox first. Without
+  mail, a person who manages people gives them a code.
 - **A person who manages people** can remove another person's factors, after a lost phone. Only an
   administrator of the whole platform can do so for another such administrator.
 - **An administrator of the platform** can require a second factor of everyone, from a date. This
@@ -44,10 +45,11 @@ comes back.
 
 ## What it does not protect against
 
-- The installation administrator can still sign in from the server as any person not disabled, and
-  a compromised governance plane can still act as anyone
+- The installation administrator can still sign in from the server as any person not disabled, once
+  a command there has removed that person's factors, and a compromised governance plane can still act as anyone
   ([the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
-- Until a person has a factor, whoever holds their mailbox can add one.
+- Until a person has a factor, whoever holds their mailbox can add one. Without mail, so can a person
+  who manages people, for someone they invited who has not joined yet.
 - Where several people share one account of a computer's operating system, a passkey kept there opens
   for each of them.
 - It is asked at sign-in, not when a person walks away from a shared workstation
