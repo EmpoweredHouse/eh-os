@@ -169,8 +169,8 @@ An administrator can reduce the report to its minimum with `ehosctl license repo
 console shows how much the report sends, under **Advanced** on the License page, but does not
 change it. The minimum report contains only the identifier of the installation, the identifier of
 its license, the version of EHOS, and the digest and the commit of the image that runs. It also
-carries the time when the installation sent it. The administrator can see the last report exactly
-as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to work.
+carries the time when the installation sent it. The administrator can see the content of the last
+report, and copy the report exactly as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to work.
 
 When an administrator asks for an Enterprise license, the installation sends no data of the
 company. The administrator types the data on the page of the license server.

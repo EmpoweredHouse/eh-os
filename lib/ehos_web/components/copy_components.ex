@@ -28,7 +28,7 @@ defmodule EhosWeb.CopyComponents do
       phx-update="ignore"
       data-value={@value}
       aria-label={"Copy #{@label}"}
-      title="Copy"
+      title={if(@inner_block == [], do: "Copy")}
       class={
         if(@inner_block == [],
           do:

@@ -371,7 +371,13 @@ defmodule EhosWeb.LicenseLive do
           <div id="license-report-state" class="space-y-6 text-sm">
             <div :if={@reading.server && @reading.in_force} id="license-actions" class="space-y-3">
               <div class="grid gap-x-4 gap-y-1 sm:grid-cols-[9rem_1fr] sm:items-start">
-                <.button id="check-license" phx-click="refresh">Check now</.button>
+                <.button
+                  id="check-license"
+                  class="btn btn-secondary justify-self-start"
+                  phx-click="refresh"
+                >
+                  Check now
+                </.button>
                 <p id="check-license-explained" class="text-fg-secondary sm:pt-1.5">
                   Send the report now, and get the answer: new licenses, revoked ones and the state
                   of an Enterprise request. Use it after EmpoweredHouse issues or revokes a license.
@@ -380,6 +386,7 @@ defmodule EhosWeb.LicenseLive do
               <div class="grid gap-x-4 gap-y-1 sm:grid-cols-[9rem_1fr] sm:items-start">
                 <.button
                   id="register-again"
+                  class="btn btn-secondary justify-self-start"
                   phx-click="register"
                   data-confirm={register_again()}
                 >
@@ -393,44 +400,47 @@ defmodule EhosWeb.LicenseLive do
               </div>
             </div>
 
-            <dl
-              id="license-report-facts"
-              class="grid gap-x-4 gap-y-3 sm:grid-cols-[12rem_1fr]"
-            >
-              <dt class="text-fg-tertiary">What EHOS sends</dt>
-              <dd id="license-report-extent">{extent(@reading.report.full)}</dd>
-              <dt class="text-fg-tertiary">The last report</dt>
-              <%= if @reading.report.last do %>
-                <dd id="license-report-last">
-                  Sent at {time(@reading.report.last.sent_at)} UTC. {result(
+            <.list id="license-report-facts">
+              <:item title="What EHOS sends">
+                <span id="license-report-extent">{extent(@reading.report.full)}</span>
+              </:item>
+              <:item title="The last report">
+                <span :if={@reading.report.last} id="license-report-last">
+                  EHOS sent it at {time(@reading.report.last.sent_at)} UTC. {result(
                     @reading.report.last.result
                   )}
-                </dd>
-              <% else %>
-                <dd id="license-report-none">EHOS has sent no report.</dd>
-              <% end %>
-              <dt :if={@reading.report.next_at} class="text-fg-tertiary">The next report</dt>
-              <dd :if={@reading.report.next_at} id="license-report-next">
-                Due at {time(@reading.report.next_at)} UTC.
-              </dd>
-              <dt class="text-fg-tertiary">Change what EHOS sends</dt>
-              <dd id="license-report-change">
-                <p>
-                  To send only the minimum, run <code class="font-mono">ehosctl license report off</code>.
-                </p>
-                <p>
-                  To send the full report, run <code class="font-mono">ehosctl license report on</code>.
-                </p>
-              </dd>
-            </dl>
+                </span>
+                <span :if={!@reading.report.last} id="license-report-none">
+                  EHOS has sent no report.
+                </span>
+              </:item>
+              <:item :if={@reading.report.next_at} title="The next report">
+                <span id="license-report-next">
+                  It is due at {time(@reading.report.next_at)} UTC.
+                </span>
+              </:item>
+              <:item title="Change what EHOS sends">
+                <div id="license-report-change">
+                  <p>
+                    To send only the minimum, run <code class="font-mono">ehosctl license report off</code>.
+                  </p>
+                  <p>
+                    To send the full report, run <code class="font-mono">ehosctl license report on</code>.
+                  </p>
+                </div>
+              </:item>
+            </.list>
 
             <div :if={@reading.report.last} id="license-report-content" class="space-y-3">
               <h3 class="font-medium">The content of the last report</h3>
-              <.json_block
-                :if={claims(@reading.report.last.body)}
-                id="license-report-claims"
-                value={claims(@reading.report.last.body)}
-              />
+              <%= case claims(@reading.report.last.body) do %>
+                <% nil -> %>
+                  <p id="license-report-unreadable">
+                    EHOS cannot read the content of this report. Copy the signed report to see it.
+                  </p>
+                <% claims -> %>
+                  <.json_block id="license-report-claims" value={claims} />
+              <% end %>
               <div class="flex flex-wrap items-center gap-3">
                 <.copy_button
                   id="copy-license-report"
@@ -440,7 +450,8 @@ defmodule EhosWeb.LicenseLive do
                   Copy the signed report
                 </.copy_button>
                 <p class="text-fg-secondary">
-                  EHOS signs each report. Copy it, exactly as EHOS sent it, to check its signature.
+                  The installation signs each report with its key. Copy the signed report to check
+                  its signature.
                 </p>
               </div>
             </div>
