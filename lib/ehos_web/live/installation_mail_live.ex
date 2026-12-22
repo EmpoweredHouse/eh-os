@@ -55,7 +55,7 @@ defmodule EhosWeb.InstallationMailLive do
         </:col>
         <:col :let={request} label="Agreement">
           <%= if request.agreement do %>
-            <.badge kind={:accent}>{request.agreement.level}</.badge>
+            <.badge kind={:accent}>{level(request.agreement.level)}</.badge>
             <span class="mt-1 block text-fg-tertiary">
               {agreed(request.agreement)}{if request.by, do: ", by #{request.by}"}
             </span>
@@ -64,42 +64,93 @@ defmodule EhosWeb.InstallationMailLive do
           <% end %>
         </:col>
         <:col :let={request} label="">
-          <div class="flex flex-wrap gap-2">
-            <.button
-              :if={request.asks}
-              id={"mail-agree-#{key(request)}"}
-              phx-click="mail_agree"
-              phx-value-application={request.application.id}
-              phx-value-environment={request.environment.id}
-              phx-value-level={request.asks.level}
-            >
-              Agree to request
-            </.button>
-            <.button
-              :if={request.asks && request.asks.level == :external}
-              id={"mail-agree-internal-#{key(request)}"}
-              phx-click="mail_agree"
-              phx-value-application={request.application.id}
-              phx-value-environment={request.environment.id}
-              phx-value-level="internal"
-            >
-              Agree to people only
-            </.button>
-            <.button
-              :if={request.agreement}
-              id={"mail-withdraw-#{key(request)}"}
-              phx-click="mail_withdraw"
-              phx-value-application={request.application.id}
-              phx-value-environment={request.environment.id}
-            >
-              Withdraw mail agreement
-            </.button>
-          </div>
+          <.mail_actions request={request} />
         </:col>
       </.table>
     </.table_card>
     """
   end
+
+  attr :request, :map, required: true
+
+  # One "Actions" menu with only what changes the agreement from what it is now: agree to the
+  # request, or to the people of the company only, when the agreement is not that already; and
+  # withdraw it, when there is one.
+  defp mail_actions(assigns) do
+    %{asks: asks, agreement: agreement} = assigns.request
+
+    assigns =
+      assign(assigns,
+        menu: "mail-actions-#{key(assigns.request)}",
+        as_asked:
+          asks && !same?(agreement, asks.level, asks.reply_domains) && as_asked(agreement, asks),
+        people_only:
+          asks && asks.level == :external && !same?(agreement, :internal, asks.reply_domains) &&
+            people_only(agreement)
+      )
+
+    ~H"""
+    <.actions_menu :if={@as_asked || @people_only || @request.agreement} id={@menu}>
+      <button
+        :if={@as_asked}
+        type="button"
+        id={"mail-agree-#{key(@request)}"}
+        popovertarget={"#{@menu}-menu"}
+        popovertargetaction="hide"
+        phx-click="mail_agree"
+        phx-value-application={@request.application.id}
+        phx-value-environment={@request.environment.id}
+        phx-value-level={@request.asks.level}
+        class={menu_item_class()}
+      >
+        <.icon name="hero-check-circle" class="size-4" /> {@as_asked}
+      </button>
+      <button
+        :if={@people_only}
+        type="button"
+        id={"mail-agree-internal-#{key(@request)}"}
+        popovertarget={"#{@menu}-menu"}
+        popovertargetaction="hide"
+        phx-click="mail_agree"
+        phx-value-application={@request.application.id}
+        phx-value-environment={@request.environment.id}
+        phx-value-level="internal"
+        class={menu_item_class()}
+      >
+        <.icon name="hero-user-group" class="size-4" /> {@people_only}
+      </button>
+      <button
+        :if={@request.agreement}
+        type="button"
+        id={"mail-withdraw-#{key(@request)}"}
+        popovertarget={"#{@menu}-menu"}
+        popovertargetaction="hide"
+        phx-click="mail_withdraw"
+        phx-value-application={@request.application.id}
+        phx-value-environment={@request.environment.id}
+        class={[menu_item_class(), "text-error-ink! hover:bg-error-soft!"]}
+      >
+        <.icon name="hero-x-circle" class="size-4" /> Withdraw mail agreement
+      </button>
+    </.actions_menu>
+    """
+  end
+
+  # Whether the agreement is already the level and reply domains an action would give.
+  defp same?(nil, _level, _domains), do: false
+
+  defp same?(agreement, level, domains),
+    do: agreement.level == level and Enum.sort(agreement.reply_domains) == Enum.sort(domains)
+
+  defp as_asked(nil, _asks), do: "Agree to request"
+  defp as_asked(%{level: :internal}, %{level: :external}), do: "Widen to any address"
+  defp as_asked(_agreement, _asks), do: "Agree to request as it is now"
+
+  defp people_only(nil), do: "Agree to people only"
+  defp people_only(_agreement), do: "Narrow to people only"
+
+  defp level(:external), do: "Any address"
+  defp level(:internal), do: "People only"
 
   # By ids: names joined with a hyphen can be the same for two pairs.
   defp key(request), do: "#{request.application.id}-#{request.environment.id}"

@@ -290,6 +290,17 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     row = "#applications-#{version.application_id}"
     assert has_element?(view, row, "#{production.name} sha256:abababababab")
-    assert has_element?(view, row, Format.at(deployment.inserted_at))
+    # The image opens the environment's page; the time says how long ago, and in full on hover.
+    assert has_element?(
+             view,
+             ~s(#{row} a[href="/applications/office/environments/#{production.name}"]),
+             "sha256:abababababab"
+           )
+
+    assert has_element?(
+             view,
+             ~s(#{row} time[title="#{Format.at(deployment.inserted_at)}"]),
+             "just now"
+           )
   end
 end

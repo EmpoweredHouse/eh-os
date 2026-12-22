@@ -50,7 +50,7 @@ defmodule EhosWeb.Home do
           name: String.t(),
           roles: [String.t()],
           where: [String.t()],
-          facts: %{in_production: String.t(), previews: String.t(), last_deployed: String.t()},
+          facts: Ehos.Deployments.facts() | nil,
           to: String.t() | nil
         }
 
@@ -185,7 +185,7 @@ defmodule EhosWeb.Home do
         name: name,
         roles: listed |> Enum.map(& &1.binding.role) |> Enum.uniq() |> Enum.sort(),
         where: where(listed),
-        facts: Format.facts(Map.fetch!(facts, application.id)),
+        facts: Map.fetch!(facts, application.id),
         to:
           if(Authorize.permits?(held, EhosWeb.ApplicationLive.__authorize__(), application),
             do: ~p"/applications/#{name}"

@@ -95,6 +95,7 @@
           <EhosDesign.Components.badge
             variant={if(waiting.kind == :failure, do: :error, else: :neutral)}
             inline
+            class="whitespace-nowrap"
           >
             {waiting.label}
           </EhosDesign.Components.badge>
@@ -126,29 +127,50 @@
           All applications
         </.link>
       </:foot>
+      <%!-- The roles and where the person holds them open under the row, so that the row stays
+      one line high; the name opens the application's page. --%>
       <.table
         id="your-applications-table"
         rows={if(@applications?, do: Enum.take(@your_applications, 5), else: @your_applications)}
         row_id={&"your-applications-#{&1.name}"}
-        row_link={&(&1.to && {:navigate, &1.to})}
-        row_label={& &1.name}
       >
         <:col :let={application} label="Application">
-          <span class="font-mono text-fg">{application.name}</span>
-        </:col>
-        <:col :let={application} label="Your roles">
-          <span class="font-mono text-[12.5px]">{Enum.join(application.roles, ", ")}</span>
-        </:col>
-        <:col :let={application} label="Where">{Enum.join(application.where, ", ")}</:col>
-        <:col :let={application} label="In production">
-          <span class="font-mono text-[12.5px]">
-            {application.facts.in_production}
+          <.link
+            :if={application.to}
+            id={"your-applications-#{application.name}-open"}
+            navigate={application.to}
+            class="block whitespace-nowrap font-mono text-fg underline"
+          >
+            {application.name}
+          </.link>
+          <span :if={!application.to} class="block whitespace-nowrap font-mono text-fg">
+            {application.name}
           </span>
+          <.detail_toggle for={"your-applications-#{application.name}"}>
+            <span class="text-xs">Your roles</span>
+          </.detail_toggle>
         </:col>
-        <:col :let={application} label="Previews">{application.facts.previews}</:col>
+        <:col :let={application} label="Production environments">
+          <ApplicationFacts.production
+            application={application.name}
+            facts={application.facts}
+            link?={application.to != nil}
+          />
+        </:col>
+        <:col :let={application} label="Previews">
+          <ApplicationFacts.previews facts={application.facts} />
+        </:col>
         <:col :let={application} label="Last deployed">
-          {application.facts.last_deployed}
+          <ApplicationFacts.last_deployed facts={application.facts} />
         </:col>
+        <:detail :let={application}>
+          <.list>
+            <:item title="Your roles">
+              <span class="font-mono text-[12.5px]">{Enum.join(application.roles, ", ")}</span>
+            </:item>
+            <:item title="Where">{Enum.join(application.where, ", ")}</:item>
+          </.list>
+        </:detail>
       </.table>
     </.table_card>
   <% else %>

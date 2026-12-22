@@ -440,115 +440,48 @@ defmodule EhosWeb.ApplicationLive.Versions do
       )
 
     ~H"""
-    <div
+    <.actions_menu
       :if={@promotions != [] or @removals != [] or @deploy?}
-      id={"#{@menu}-place"}
-      phx-hook=".RowMenu"
-      class="flex justify-end"
+      id={@menu}
     >
-      <button
-        type="button"
-        id={@menu}
-        popovertarget={"#{@menu}-menu"}
-        class="btn btn-secondary whitespace-nowrap"
-      >
-        Actions <.icon name="hero-chevron-down" class="size-3.5" />
-      </button>
-      <div
-        id={"#{@menu}-menu"}
-        popover
-        class="fixed inset-auto m-0 min-w-44 rounded-md border border-line-soft bg-surface-2 p-1.25 text-left"
-      >
-        <%= for {from, candidate, environment} <- @promotions do %>
-          <button
-            type="button"
-            id={"promote-#{candidate.deployment.id}-#{environment.name}"}
-            popovertarget={"#{@menu}-menu"}
-            popovertargetaction="hide"
-            phx-click="request"
-            phx-value-candidate={candidate.deployment.id}
-            phx-value-environment={environment.name}
-            class={item_class()}
-          >
-            <.icon name="hero-arrow-up-circle" class="size-4" /> Promote {from} to {environment.name}
-          </button>
-        <% end %>
-        <.link
-          :if={@deploy?}
-          id={"deploy-build-#{@row.build.id}"}
-          navigate={
-            ~p"/applications/#{@application.name}/promotions/deploy?#{[build: @row.build.id]}"
-          }
-          class={item_class()}
+      <%= for {from, candidate, environment} <- @promotions do %>
+        <button
+          type="button"
+          id={"promote-#{candidate.deployment.id}-#{environment.name}"}
+          popovertarget={"#{@menu}-menu"}
+          popovertargetaction="hide"
+          phx-click="request"
+          phx-value-candidate={candidate.deployment.id}
+          phx-value-environment={environment.name}
+          class={menu_item_class()}
         >
-          <.icon name="hero-rocket-launch" class="size-4" /> Deploy build
-        </.link>
-        <%= for name <- @removals do %>
-          <button
-            type="button"
-            id={"remove-#{@row.id}-#{name}"}
-            popovertarget={"#{@menu}-menu"}
-            popovertargetaction="hide"
-            phx-click="choose_removal"
-            phx-value-name={name}
-            class={[item_class(), "text-error-ink! hover:bg-error-soft!"]}
-          >
-            <.icon name="hero-trash" class="size-4" /> Remove {name}
-          </button>
-        <% end %>
-      </div>
-      <script :type={Phoenix.LiveView.ColocatedHook} name=".RowMenu">
-        // A row's menu opens in the page's top layer, out of the table that would clip it. CSS
-        // anchor positioning is not in every browser the console supports, so it is placed under
-        // its button each time it opens, and again when the page changes it while open. A scroll
-        // or a resize closes it, since it would stay where it was.
-        export default {
-          mounted() {
-            this.menu = this.el.querySelector("[popover]")
-            this.button = this.el.querySelector("button[popovertarget]")
-            this.close = () => this.menu.hidePopover()
-            // Measured once it is shown, since a hidden menu has no height.
-            this.menu.addEventListener("toggle", (event) => {
-              if (event.newState === "open") this.place()
-            })
-            this.menu.addEventListener("beforetoggle", (event) => {
-              if (event.newState === "open") {
-                this.place()
-                window.addEventListener("scroll", this.close, {capture: true, once: true})
-                window.addEventListener("resize", this.close, {once: true})
-              } else {
-                window.removeEventListener("scroll", this.close, {capture: true})
-                window.removeEventListener("resize", this.close)
-              }
-            })
-          },
-          updated() {
-            if (this.menu.matches(":popover-open")) this.place()
-          },
-          destroyed() {
-            window.removeEventListener("scroll", this.close, {capture: true})
-            window.removeEventListener("resize", this.close)
-          },
-          // Under the button, or above it where the window has no room below.
-          place() {
-            const button = this.button.getBoundingClientRect()
-            const below = button.bottom + 4
-            const height = this.menu.offsetHeight
-            const above = button.top - 4 - height
-            const top = below + height <= window.innerHeight ? below : Math.max(4, above)
-            this.menu.style.top = `${top}px`
-            this.menu.style.right = `${document.documentElement.clientWidth - button.right}px`
-          }
-        }
-      </script>
-    </div>
+          <.icon name="hero-arrow-up-circle" class="size-4" /> Promote {from} to {environment.name}
+        </button>
+      <% end %>
+      <.link
+        :if={@deploy?}
+        id={"deploy-build-#{@row.build.id}"}
+        navigate={~p"/applications/#{@application.name}/promotions/deploy?#{[build: @row.build.id]}"}
+        class={menu_item_class()}
+      >
+        <.icon name="hero-rocket-launch" class="size-4" /> Deploy build
+      </.link>
+      <%= for name <- @removals do %>
+        <button
+          type="button"
+          id={"remove-#{@row.id}-#{name}"}
+          popovertarget={"#{@menu}-menu"}
+          popovertargetaction="hide"
+          phx-click="choose_removal"
+          phx-value-name={name}
+          class={[menu_item_class(), "text-error-ink! hover:bg-error-soft!"]}
+        >
+          <.icon name="hero-trash" class="size-4" /> Remove {name}
+        </button>
+      <% end %>
+    </.actions_menu>
     """
   end
-
-  defp item_class,
-    do:
-      "flex w-full items-center gap-2.5 whitespace-nowrap rounded-sm px-2.25 py-2 text-[13px] " <>
-        "text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
 
   defp line_names(row), do: Enum.map(row.lines, &elem(&1, 1))
 

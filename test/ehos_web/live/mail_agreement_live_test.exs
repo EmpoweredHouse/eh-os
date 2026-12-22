@@ -79,12 +79,21 @@ defmodule EhosWeb.MailAgreementLiveTest do
       assert has_element?(view, "#mail-#{key(c)}", "No mail agreement")
       assert has_element?(view, "#mail-requests-explained", "These applications ask")
 
+      # The menu offers only what changes the agreement from what it is now.
+      assert has_element?(view, "#mail-agree-#{key(c)}", "Agree to request")
+      assert has_element?(view, "#mail-agree-internal-#{key(c)}", "Agree to people only")
+      refute has_element?(view, "#mail-withdraw-#{key(c)}")
+
       view |> element("#mail-agree-#{key(c)}") |> render_click()
       assert %{level: :external, reply_domains: ["reply.office.example.org"]} = agreement(c)
       assert has_element?(view, "#mail-#{key(c)}", c.administrator.email)
+      refute has_element?(view, "#mail-agree-#{key(c)}")
+      assert has_element?(view, "#mail-agree-internal-#{key(c)}", "Narrow to people only")
 
       view |> element("#mail-agree-internal-#{key(c)}") |> render_click()
       assert %{level: :internal, reply_domains: ["reply.office.example.org"]} = agreement(c)
+      refute has_element?(view, "#mail-agree-internal-#{key(c)}")
+      assert has_element?(view, "#mail-agree-#{key(c)}", "Widen to any address")
 
       view |> element("#mail-withdraw-#{key(c)}") |> render_click()
       assert agreement(c) == nil
