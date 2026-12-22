@@ -173,6 +173,23 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert Accounts.get_person_by_email(person.email)
     end
 
+    test "says that a person disabled while the page was open changes nothing", c do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile")
+
+      {:ok, {_disabled, _tokens}} =
+        Accounts.disable_person(Scope.for_person(administrator), c.person)
+
+      html =
+        lv
+        |> form("#email_form", %{"person" => %{"email" => unique_person_email()}})
+        |> render_submit()
+
+      assert html =~ "Your account is disabled. Ask someone who manages people to enable it."
+      assert Accounts.email_change(Scope.for_person(c.person)) == nil
+    end
+
     test "says when the person asked too often, and sends nothing", %{conn: conn, person: person} do
       Ehos.RateLimits.stub_hits(%{
         "accounts:email_change_requests:#{person.id}" => {:deny, 1000}

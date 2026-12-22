@@ -1183,11 +1183,13 @@ defmodule Ehos.Accounts do
   The request is recorded, allowed or refused (D-46). Neither row keeps the address asked for,
   which is not the person's until both mailboxes confirm it. The links are mailed once the request
   has committed; a relay that refuses either returns `{:error, :not_mailed}`, and the person can
-  ask again. Past three requests an hour for one person, it is refused as `:too_many_links`. A
-  refusal is a row within the bound of `Ehos.Audit.recordable_refusal?/3`.
+  ask again. A disabled person is refused as `:disabled`. Past three requests an hour for one
+  person, it is refused as `:too_many_links`. A refusal is a row within the bound of
+  `Ehos.Audit.recordable_refusal?/3`.
   """
   @spec request_email_change(Scope.t(), map(), (String.t() -> String.t())) ::
-          {:ok, Person.t()} | {:error, :not_mailed | :too_many_links | Ecto.Changeset.t()}
+          {:ok, Person.t()}
+          | {:error, :not_mailed | :too_many_links | :disabled | Ecto.Changeset.t()}
   def request_email_change(
         %Scope{person: %Person{} = person} = scope,
         attrs,
@@ -1201,10 +1203,10 @@ defmodule Ehos.Accounts do
         [subject_id: person.id],
         fn ->
           # Locked, so two requests at once leave one change, and read again, as the scope's copy
-          # may hold an address changed since in another tab.
-          current = lock_person!(person.id)
-
-          with {:ok, changed} <-
+          # may hold an address changed since in another tab. A request sent from a page open
+          # while the person was disabled leaves no change behind the disabling.
+          with {:ok, current} <- enabled_locked(person.id),
+               {:ok, changed} <-
                  current |> change_person_email(attrs) |> Ecto.Changeset.apply_action(:insert),
                :ok <- email_change_hit(current) do
             {:ok, {current, changed, replace_email_change!(current, changed.email)}, []}
