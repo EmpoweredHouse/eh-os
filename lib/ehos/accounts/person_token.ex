@@ -1,7 +1,7 @@
 defmodule Ehos.Accounts.PersonToken do
   @moduledoc """
   A token a person holds: a browser session's, or the hash of a link mailed to them (sign-in,
-  invitation, password reset, email change). Builds each kind and the query that finds a valid one.
+  invitation, password reset). Builds each kind and the query that finds a valid one.
   """
 
   use Ecto.Schema
@@ -39,7 +39,10 @@ defmodule Ehos.Accounts.PersonToken do
   @spec reset_validity_in_minutes() :: pos_integer()
   def reset_validity_in_minutes, do: @reset_validity_in_minutes
 
-  @doc "How long a link that confirms a new address works: days after it was made."
+  @doc """
+  How long the links that confirm a change of address work: days after it was asked for
+  (`Ehos.Accounts.EmailChange`).
+  """
   @spec change_email_validity_in_days() :: pos_integer()
   def change_email_validity_in_days, do: @change_email_validity_in_days
 
@@ -261,34 +264,6 @@ defmodule Ehos.Accounts.PersonToken do
          where: t.token == ^hashed_token and t.context in ["login", "invitation", "reset"],
          select: t.person_id
        )}
-    end
-  end
-
-  @doc """
-  Checks if the token is valid and returns its underlying lookup query.
-
-  The query returns the person_token found by the token, if any.
-
-  This is used to validate requests to change the person
-  email.
-  The given token is valid if it matches its hashed counterpart in the
-  database and if it has not expired (after @change_email_validity_in_days).
-  The context must always start with "change:".
-  """
-  @spec verify_change_email_token_query(String.t(), String.t()) :: {:ok, Ecto.Query.t()} | :error
-  def verify_change_email_token_query(token, "change:" <> _ = context) do
-    case Base.url_decode64(token, padding: false) do
-      {:ok, decoded_token} ->
-        hashed_token = :crypto.hash(@hash_algorithm, decoded_token)
-
-        query =
-          from token in by_token_and_context_query(hashed_token, context),
-            where: token.inserted_at > ago(@change_email_validity_in_days, "day")
-
-        {:ok, query}
-
-      :error ->
-        :error
     end
   end
 

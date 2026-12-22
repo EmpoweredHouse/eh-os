@@ -114,6 +114,22 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       end
     end
 
+    @tag evidence: "D-257"
+    test "an address change is sent to the old address too, naming the new one and what to do",
+         %{person: person} do
+      assert {:ok, email} =
+               PersonNotifier.deliver_email_change_to_old_address(person, "new@example.com", @url)
+
+      assert email.subject == "Someone asked to change your address for office"
+      assert email.to == [{"", person.email}]
+
+      for part <- parts(email) do
+        assert part =~ "asked to change the address to new@example.com"
+        assert part =~ "Nothing changes until you confirm both"
+        assert part =~ "do not open the link, and change your password"
+      end
+    end
+
     # The domain builds the page's address from the console's, so nothing checks it against
     # the routes when EHOS compiles.
     test "the sign-in page an invitation names is a page of the console" do

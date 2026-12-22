@@ -6,7 +6,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{PersonToken, Scope}
+  alias Ehos.Accounts.{EmailChange, Scope}
   alias Ehos.Audit.Event
   alias Ehos.Repo
 
@@ -45,7 +45,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       assert [%Event{outcome: :refused, reason: "invalid", details: %{"invalid" => ["email"]}}] =
                events("person.email_change_request")
 
-      assert Repo.all(from t in PersonToken, where: like(t.context, "change:%")) == []
+      assert Repo.all(EmailChange) == []
     end
   end
 
@@ -53,64 +53,83 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
     setup %{person: person} do
       email = unique_person_email()
 
-      {token, _hashed} = generate_email_change_token(person, email)
-
-      %{token: token, email: email}
-    end
-
-    test "is recorded when the address changes", %{conn: conn, person: person, token: token} do
-      {:error, _redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
-
-      assert [%Event{outcome: :allowed, actor_id: actor, subject_id: subject}] =
-               events("person.email_change")
-
-      assert actor == person.id and subject == person.id
-    end
-
-    test "is recorded when the link is refused: not a link, or expired", %{
-      conn: conn,
-      person: person,
-      token: token
-    } do
-      {:error, _redirect} = live(conn, ~p"/account/profile/confirm-email/oops")
-
-      {1, nil} =
-        Repo.update_all(from(t in PersonToken, where: like(t.context, "change:%")),
-          set: [inserted_at: ~U[2020-01-01 00:00:00Z]]
+      {:ok, _person} =
+        Accounts.request_email_change(
+          Scope.for_person(person),
+          %{"email" => email},
+          &url(~p"/account/profile/confirm-email/#{&1}")
         )
 
-      {:error, _redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
+      %{old_link: mailed_link(person.email), new_link: mailed_link(email), email: email}
+    end
 
-      assert [%Event{} = invalid, %Event{} = expired] = events("person.email_change")
-
-      for row <- [invalid, expired] do
-        assert {row.outcome, row.reason, row.actor_id, row.subject_id} ==
-                 {:refused, "invalid_link", person.id, person.id}
+    test "is recorded for each mailbox, and the change once both confirmed it", c do
+      for link <- [c.new_link, c.old_link] do
+        {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{link}")
+        {:error, _redirect} = lv |> element("#confirm-email-change-button") |> render_click()
       end
 
-      assert Accounts.get_person_by_email(person.email)
+      assert [%{"by" => "new_mailbox"}, %{"by" => "old_mailbox"}] =
+               Enum.map(events("person.email_change_confirm"), & &1.details)
+
+      assert [%Event{outcome: :allowed, actor_id: actor, subject_id: subject} = row] =
+               events("person.email_change")
+
+      assert actor == c.person.id and subject == c.person.id
+      refute inspect(row) =~ c.email
+    end
+
+    test "is recorded when the link is refused when it is submitted", c do
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.old_link}")
+
+      # Another request replaces the change while the page is open.
+      {:ok, _person} =
+        Accounts.request_email_change(
+          Scope.for_person(c.person),
+          %{"email" => unique_person_email()},
+          &url(~p"/account/profile/confirm-email/#{&1}")
+        )
+
+      {:error, _redirect} = lv |> element("#confirm-email-change-button") |> render_click()
+
+      assert [%Event{} = row] = events("person.email_change_confirm")
+
+      assert {row.outcome, row.reason, row.actor_id, row.subject_id} ==
+               {:refused, "invalid_link", c.person.id, c.person.id}
+
+      assert Accounts.get_person_by_email(c.person.email)
     end
 
     @tag evidence: "D-46"
-    test "is refused as invalid when someone has taken the address since", %{
-      conn: conn,
-      person: person,
-      token: token,
-      email: email
-    } do
-      _taken = person_fixture(%{email: email})
+    test "is refused as invalid when someone has taken the address since", c do
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.old_link}")
+      {:error, _redirect} = lv |> element("#confirm-email-change-button") |> render_click()
+      _taken = person_fixture(%{email: c.email})
 
-      {:error, {:live_redirect, %{flash: flash}}} =
-        live(conn, ~p"/account/profile/confirm-email/#{token}")
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.new_link}")
 
-      assert flash["error"] ==
+      {:ok, _lv, html} =
+        lv
+        |> element("#confirm-email-change-button")
+        |> render_click()
+        |> follow_redirect(c.conn, ~p"/account/profile")
+
+      assert html =~
                "EHOS did not change your email address. Another person uses that address now."
 
-      assert [%Event{outcome: :refused, reason: "invalid", details: %{"invalid" => ["email"]}}] =
-               events("person.email_change")
+      assert [%Event{outcome: :allowed}, %Event{outcome: :refused, reason: "invalid"} = row] =
+               events("person.email_change_confirm")
 
-      assert Accounts.get_person_by_email(person.email).id == person.id
+      assert row.details["invalid"] == ["email"]
+      assert events("person.email_change") == []
+      assert Accounts.get_person_by_email(c.person.email).id == c.person.id
     end
+  end
+
+  defp mailed_link(email) do
+    assert_received {:email, %Swoosh.Email{to: [{"", ^email}], text_body: body}}
+    [_, token] = Regex.run(~r{/confirm-email/(\S+)}, body)
+    token
   end
 
   describe "changing one's password" do

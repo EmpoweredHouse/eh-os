@@ -169,7 +169,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
         })
         |> render_submit()
 
-      assert result =~ "EHOS sent a link to the new address."
+      assert result =~ "EHOS sent a link to your present address and a link to the new address."
       assert Accounts.get_person_by_email(person.email)
     end
 
@@ -275,38 +275,112 @@ defmodule EhosWeb.PersonLive.SettingsTest do
   end
 
   describe "confirm email" do
+    @describetag evidence: "D-257"
+
     setup %{conn: conn} do
       person = person_fixture()
       email = unique_person_email()
 
-      {token, _hashed} = generate_email_change_token(person, email)
+      {:ok, _person} =
+        Accounts.request_email_change(
+          Scope.for_person(person),
+          %{"email" => email},
+          &url(~p"/account/profile/confirm-email/#{&1}")
+        )
 
-      %{conn: log_in_person(conn, person), token: token, email: email, person: person}
+      %{
+        conn: log_in_person(conn, person),
+        old_link: mailed_link(person.email),
+        new_link: mailed_link(email),
+        email: email,
+        person: person
+      }
     end
 
-    test "updates the person email once", %{
-      conn: conn,
-      person: person,
-      token: token,
-      email: email
-    } do
-      {:error, redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
+    test "opening a link shows the change, and changes nothing until it is submitted", c do
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.new_link}")
 
-      assert {:live_redirect, %{to: path, flash: flash}} = redirect
-      assert path == ~p"/account/profile"
-      assert %{"info" => message} = flash
-      assert message == "You changed your email address."
-      refute Accounts.get_person_by_email(person.email)
-      assert Accounts.get_person_by_email(email)
+      assert lv |> element("#confirm-email-change") |> render() =~ c.email
+      assert Accounts.get_person_by_email(c.person.email)
 
-      # use confirm token again
-      {:error, redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
-      assert {:live_redirect, %{to: path, flash: flash}} = redirect
-      assert path == ~p"/account/profile"
-      assert %{"error" => message} = flash
+      {:ok, _lv, html} =
+        lv
+        |> element("#confirm-email-change-button")
+        |> render_click()
+        |> follow_redirect(c.conn, ~p"/account/profile")
+
+      assert html =~
+               "You confirmed the change from the new address. Open the link that EHOS sent to " <>
+                 "your present address, or enter a code from a people manager."
+
+      assert Accounts.get_person_by_email(c.person.email).id == c.person.id
+      assert Accounts.get_person_by_email(c.email) == nil
+    end
+
+    test "the old address's link names the new address it is asked for", c do
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.old_link}")
+
+      html = lv |> element("#confirm-email-change") |> render()
+      assert html =~ c.email
+      assert html =~ "If you did not ask for this change"
+    end
+
+    test "changes the address once the links of both addresses are submitted", c do
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.old_link}")
+      {:error, _redirect} = lv |> element("#confirm-email-change-button") |> render_click()
+
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.new_link}")
+
+      {:ok, _lv, html} =
+        lv
+        |> element("#confirm-email-change-button")
+        |> render_click()
+        |> follow_redirect(c.conn, ~p"/account/profile")
+
+      assert html =~ "You changed your email address."
+      refute Accounts.get_person_by_email(c.person.email)
+      assert Accounts.get_person_by_email(c.email)
+
+      {:error, redirect} = live(c.conn, ~p"/account/profile/confirm-email/#{c.new_link}")
+      assert {:live_redirect, %{to: "/account/profile", flash: %{"error" => message}}} = redirect
 
       assert message ==
                "EHOS did not change your email address. The link is not valid or has expired. Ask for a new link."
+    end
+
+    test "with the new link and a code from a people manager, changes the address", c do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(Scope.for_person(administrator), c.person, :email_change)
+
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile")
+      assert has_element?(lv, "#email-change-waiting")
+
+      assert lv |> form("#email_code_form", %{"code" => code}) |> render_submit() =~
+               "You confirmed the change with the code. Open the link that EHOS sent to the new address."
+
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.new_link}")
+
+      {:ok, _lv, html} =
+        lv
+        |> element("#confirm-email-change-button")
+        |> render_click()
+        |> follow_redirect(c.conn, ~p"/account/profile")
+
+      assert html =~ "You changed your email address."
+
+      assert Accounts.get_person_by_email(c.email).id == c.person.id
+    end
+
+    test "says when a code is not accepted, and changes nothing", c do
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile")
+
+      assert lv |> form("#email_code_form", %{"code" => "AAAAA-AAAAA"}) |> render_submit() =~
+               "EHOS did not accept the code. It is not valid, was used or has expired. Ask a people manager for a new code."
+
+      assert Accounts.get_person_by_email(c.person.email).id == c.person.id
     end
 
     test "does not update email with invalid token", %{conn: conn, person: person} do
@@ -321,7 +395,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert Accounts.get_person_by_email(person.email)
     end
 
-    test "redirects if person is not logged in", %{token: token} do
+    test "redirects if person is not logged in", %{new_link: token} do
       conn = build_conn()
       {:error, redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
       assert {:redirect, %{to: path, flash: flash}} = redirect
@@ -329,5 +403,11 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert %{"error" => message} = flash
       assert message == "Sign in to open this page."
     end
+  end
+
+  defp mailed_link(email) do
+    assert_received {:email, %Swoosh.Email{to: [{"", ^email}], text_body: body}}
+    [_, token] = Regex.run(~r{/confirm-email/(\S+)}, body)
+    token
   end
 end

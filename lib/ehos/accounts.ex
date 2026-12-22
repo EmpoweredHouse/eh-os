@@ -19,12 +19,12 @@ defmodule Ehos.Accounts do
       Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Person, PersonNotifier, PersonToken, Scope]
+    exports: [EmailChange, MailboxCode, Person, PersonNotifier, PersonToken, Scope]
 
   import Ecto.Query, warn: false
   alias Ehos.Repo
 
-  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Scope}
+  alias Ehos.Accounts.{EmailChange, MailboxCode, Person, PersonNotifier, PersonToken, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
@@ -1173,13 +1173,16 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  Asks to change the scope's person's email address to the one in `attrs`: a link to confirm it is
-  mailed to that address, and `update_person_email/2` takes its token. `update_email_url_fun`
-  turns the token into the link.
+  Asks to change the scope's person's email address to the one in `attrs` (D-257): a link is mailed
+  to the old address and a link to the new one, and the address changes only once both are
+  submitted, through `confirm_email_change/2`, or the new one and a people manager's code, through
+  `confirm_email_change_with_code/2`. `url_fun` turns a link's token into the link. A request
+  replaces the change the person asked for before, whose links end.
 
   The request is recorded, allowed or refused (D-46). Neither row keeps the address asked for,
-  which is not the person's until the link is opened. The link is mailed once the request has
-  committed; a relay that refuses returns `{:error, :not_mailed}`, and the person can ask again.
+  which is not the person's until both mailboxes confirm it. The links are mailed once the request
+  has committed; a relay that refuses either returns `{:error, :not_mailed}`, and the person can
+  ask again.
   """
   @spec request_email_change(Scope.t(), map(), (String.t() -> String.t())) ::
           {:ok, Person.t()} | {:error, :not_mailed | Ecto.Changeset.t()}
@@ -1193,60 +1196,270 @@ defmodule Ehos.Accounts do
       Audit.decide(scope, "person.email_change_request", [subject_id: person.id], fn ->
         with {:ok, changed} <-
                person |> change_person_email(attrs) |> Ecto.Changeset.apply_action(:insert) do
-          {:ok, {changed, change_email_token!(changed, person.email)}, []}
+          {:ok, {changed, replace_email_change!(person, changed.email)}, []}
         end
       end)
 
-    with {:ok, {changed, token}} <- decided do
-      changed
-      |> PersonNotifier.deliver_update_email_instructions(update_email_url_fun.(token))
-      |> mailed(changed)
+    with {:ok, {changed, tokens}} <- decided do
+      # The old mailbox first: whoever owns it learns of the request even when the new one is
+      # refused.
+      old =
+        PersonNotifier.deliver_email_change_to_old_address(
+          person,
+          changed.email,
+          update_email_url_fun.(tokens.old)
+        )
+
+      new =
+        PersonNotifier.deliver_update_email_instructions(
+          changed,
+          update_email_url_fun.(tokens.new)
+        )
+
+      mailed(both_mailed(old, new), person)
     end
   end
 
-  # `person` holds the address asked for, which the token is sent to.
-  defp change_email_token!(person, current_email) do
-    {encoded_token, person_token} =
-      PersonToken.build_email_token(person, "change:#{current_email}")
+  defp both_mailed({:ok, _old} = mailed, {:ok, _new}), do: mailed
+  defp both_mailed({:error, _reason} = refused, _new), do: refused
+  defp both_mailed(_old, refused), do: refused
 
-    Repo.insert!(person_token)
-    encoded_token
+  # Under the person's lock, so two requests at once leave one change.
+  defp replace_email_change!(person, new_email) do
+    _person = lock_person!(person.id)
+    Repo.delete_all(from c in EmailChange, where: c.person_id == ^person.id)
+    {change, tokens} = EmailChange.build(person, new_email, Ehos.Clock.current().utc_now())
+    Repo.insert!(change)
+    tokens
   end
 
   @doc """
-  Changes the scope's person's email address to the one a link mailed by
-  `request_email_change/3` was sent to, and deletes every such link they hold, and every sign-in,
-  invitation and reset link mailed to the old address (D-163).
-
-  It is recorded, allowed or refused (D-46). A link that is not one, has expired, or was asked for
-  from an address the person no longer has is refused as `:invalid_link`, and an address someone
-  has taken since as invalid.
+  The change of address that waits for the scope's person's mailboxes, or `nil`: none, or one older
+  than `PersonToken.change_email_validity_in_days/0`, or asked from an address they no longer have.
   """
-  @spec update_person_email(Scope.t(), String.t()) ::
-          {:ok, Person.t()} | {:error, :invalid_link | Ecto.Changeset.t()}
-  def update_person_email(%Scope{person: %Person{} = person} = scope, token) do
-    context = "change:#{person.email}"
+  @spec email_change(Scope.t()) :: EmailChange.shown() | nil
+  def email_change(%Scope{person: %Person{} = person}) do
+    case pending_change(person) do
+      %EmailChange{} = change -> EmailChange.shown(change)
+      nil -> nil
+    end
+  end
 
-    Audit.decide(scope, "person.email_change", [subject_id: person.id], fn ->
-      with {:ok, query} <- PersonToken.verify_change_email_token_query(token, context),
-           %PersonToken{sent_to: email} <- Repo.one(query),
-           {:ok, person} <- Repo.update(Person.email_changeset(person, %{email: email})) do
-        # D-163: a link mailed to the old address ends too, so that one cannot work again if the
-        # address is changed back.
-        Repo.delete_all(
-          from(t in PersonToken,
-            where:
-              t.person_id == ^person.id and
-                (t.context == ^context or t.context in ["login", "invitation", "reset"])
-          )
-        )
+  @doc """
+  The change of address a link `token` was mailed for, and the mailbox it was mailed to, for the
+  page that asks the scope's person to confirm it. Reading it changes and records nothing.
+  """
+  @spec email_change_link(Scope.t(), term()) ::
+          {:ok, {EmailChange.shown(), :old | :new}} | {:error, :invalid_link}
+  def email_change_link(%Scope{person: %Person{} = person}, token) do
+    with {:ok, change, mailbox} <- change_by_link(person, token),
+         do: {:ok, {EmailChange.shown(change), mailbox}}
+  end
 
-        {:ok, person, []}
-      else
-        {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
-        _not_a_link -> {:error, :invalid_link}
-      end
+  @doc """
+  Confirms, for the scope's person, the side of their change of address whose link `token` is
+  (D-257). The address changes when the other side has confirmed it too: the change ends, and so
+  does every sign-in, invitation and reset link mailed to the old address (D-163). Until then the
+  answer is `{:waiting, change}`.
+
+  Each confirmation is recorded as `person.email_change_confirm`, with the mailbox it came from,
+  and the change itself as `person.email_change`; neither keeps an address or a link. A link that is
+  not one, has expired, is another person's or was replaced is refused as `:invalid_link`, and an
+  address someone has taken since as invalid.
+  """
+  @spec confirm_email_change(Scope.t(), term()) ::
+          {:ok, {:waiting, EmailChange.shown()} | {:changed, Person.t()}}
+          | {:error, :invalid_link | Ecto.Changeset.t()}
+  def confirm_email_change(%Scope{person: %Person{} = person} = scope, token) do
+    Audit.decide(scope, "person.email_change_confirm", [subject_id: person.id], fn ->
+      current = lock_person!(person.id)
+
+      with {:ok, change, mailbox} <- change_by_link(current, token),
+           do: confirm_side(scope, current, change, mailbox, "#{mailbox}_mailbox")
     end)
+  end
+
+  @doc """
+  Confirms the old mailbox's side of the scope's person's change of address with `code`, which a
+  people manager gave them through `give_mailbox_code/3` once that mailbox was lost (D-257). The
+  code is used up; the address changes as `confirm_email_change/2` says, once the new mailbox has
+  confirmed it too.
+
+  It is recorded as `person.email_change_confirm` by `code`, never with the code. A code that is
+  not one, was used, has expired or is another person's is refused as `:invalid_code`; with no
+  change waiting, `:no_change` keeps the code. A refusal is a row within the bound of
+  `Ehos.Audit.recordable_refusal?/3`, as the person can repeat it at will.
+  """
+  @spec confirm_email_change_with_code(Scope.t(), term()) ::
+          {:ok, {:waiting, EmailChange.shown()} | {:changed, Person.t()}}
+          | {:error, :invalid_code | :no_change | Ecto.Changeset.t()}
+  def confirm_email_change_with_code(%Scope{person: %Person{} = person} = scope, code) do
+    Audit.decide(
+      scope,
+      "person.email_change_confirm",
+      [subject_id: person.id],
+      fn ->
+        current = lock_person!(person.id)
+
+        with {:ok, change} <- waiting_change(current),
+             :ok <- use_mailbox_code(current, :email_change, code),
+             do: confirm_side(scope, current, change, :old, "code")
+      end,
+      bounded: true
+    )
+  end
+
+  defp waiting_change(person) do
+    case pending_change(person) do
+      %EmailChange{} = change -> {:ok, change}
+      nil -> {:error, :no_change}
+    end
+  end
+
+  defp change_by_link(person, token) do
+    with {:ok, hash} <- link_hash(token),
+         %EmailChange{} = change <- pending_change(person),
+         mailbox when mailbox in [:old, :new] <- EmailChange.mailbox(change, hash) do
+      {:ok, change, mailbox}
+    else
+      _not_a_link -> {:error, :invalid_link}
+    end
+  end
+
+  defp link_hash(token) when is_binary(token), do: EmailChange.hash(token)
+  defp link_hash(_not_a_string), do: :error
+
+  defp pending_change(person) do
+    since =
+      DateTime.add(
+        Ehos.Clock.current().utc_now(),
+        -PersonToken.change_email_validity_in_days(),
+        :day
+      )
+
+    Repo.one(
+      from c in EmailChange,
+        where: c.person_id == ^person.id and c.old_email == ^person.email,
+        where: c.inserted_at > ^since
+    )
+  end
+
+  defp confirm_side(scope, person, change, mailbox, by) do
+    field = if mailbox == :old, do: :old_confirmed_at, else: :new_confirmed_at
+    now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+
+    change =
+      change
+      |> Ecto.Changeset.change(%{field => Map.fetch!(change, field) || now})
+      |> Repo.update!()
+
+    if EmailChange.confirmed?(change),
+      do: change_email(scope, person, change, by),
+      else: {:ok, {:waiting, EmailChange.shown(change)}, details: %{"by" => by}}
+  end
+
+  defp change_email(scope, person, change, by) do
+    with {:ok, changed} <- Repo.update(Person.email_changeset(person, %{email: change.new_email})) do
+      Repo.delete!(change)
+
+      # D-163: a link mailed to the old address ends too, so that one cannot work again if the
+      # address is changed back.
+      Repo.delete_all(
+        from(t in PersonToken,
+          where: t.person_id == ^person.id and t.context in ["login", "invitation", "reset"]
+        )
+      )
+
+      _row = Audit.allowed!(scope, "person.email_change", subject_id: person.id)
+      {:ok, {:changed, changed}, details: %{"by" => by}}
+    end
+  end
+
+  @doc """
+  Gives `person` a code that stands in for their mailbox once, for `purpose` (D-257): today the old
+  address of a change of email address that they lost. The caller holds `ehos.people.manage`, and
+  reads the code to the person; EHOS keeps only its hash. It works for
+  `MailboxCode.validity_in_minutes/0`, and ends the person's earlier code for the same purpose.
+
+  Nobody gives a code to themselves (`:self`): it would let a stolen password of a people manager
+  move their own mailbox. Only another administrator of the platform gives one to an administrator
+  of the platform (`:administrator`). A disabled person gets none, and a code for a change of
+  address needs mail, which the new address must still confirm (`:mail_required`). It is recorded
+  with its purpose, never the code.
+  """
+  @spec give_mailbox_code(Scope.t() | nil, Person.t(), MailboxCode.purpose()) ::
+          {:ok, {String.t(), DateTime.t()}}
+          | {:error,
+             :forbidden | :self | :administrator | :disabled | :not_found | :mail_required}
+  def give_mailbox_code(scope, %Person{} = person, purpose) when purpose in [:email_change] do
+    entry = [
+      capability: @manage,
+      subject_id: person.id,
+      details: %{"purpose" => Atom.to_string(purpose)}
+    ]
+
+    Audit.decide(scope, "person.mailbox_code", entry, fn ->
+      # D-47: before the manager's own bindings are read; shared, as it binds nothing.
+      :ok = Authority.lock_bindings(:shared)
+
+      with :ok <- authorize_manager(scope),
+           :ok <- not_self(scope, person),
+           :ok <- mail_enabled(),
+           {:ok, current} <- enabled_now(person.id),
+           :ok <- may_stand_in_for(scope, current),
+           do: {:ok, mailbox_code!(scope, current, purpose), []}
+    end)
+  end
+
+  # D-257: the codes of an administrator of the platform come from another one only.
+  defp may_stand_in_for(scope, person) do
+    if platform_administrator?(person.id) and
+         not platform_administrator?(Scope.principal(scope).id),
+       do: {:error, :administrator},
+       else: :ok
+  end
+
+  defp platform_administrator?(principal_id),
+    do:
+      Repo.exists?(
+        from b in Authority.platform_administrators(), where: b.principal_id == ^principal_id
+      )
+
+  defp mailbox_code!(scope, person, purpose) do
+    Repo.delete_all(
+      from c in MailboxCode,
+        where: c.person_id == ^person.id and c.purpose == ^purpose and is_nil(c.used_at)
+    )
+
+    {code, row} =
+      MailboxCode.build(
+        person,
+        purpose,
+        Scope.principal(scope).id,
+        Ehos.Clock.current().utc_now()
+      )
+
+    row = Repo.insert!(row)
+    {code, row.expires_at}
+  end
+
+  # The update decides, so a code is used once however many nodes are asked at once.
+  defp use_mailbox_code(person, purpose, typed) do
+    now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+
+    with {:ok, hash} <- MailboxCode.typed_hash(typed),
+         {1, _rows} <-
+           Repo.update_all(
+             from(c in MailboxCode,
+               where: c.person_id == ^person.id and c.purpose == ^purpose,
+               where: c.code_hash == ^hash and is_nil(c.used_at) and c.expires_at > ^now
+             ),
+             set: [used_at: now]
+           ) do
+      :ok
+    else
+      _not_used -> {:error, :invalid_code}
+    end
   end
 
   @doc """
