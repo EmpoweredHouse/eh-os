@@ -1158,7 +1158,17 @@ defmodule Ehos.Cluster.TelemetryTest do
 
       lines = String.split(output, "\n", trim: true)
       access = Enum.filter(lines, &access_line?/1)
-      errors = Enum.filter(lines, &String.starts_with?(&1, ["error:", "Error from server"]))
+
+      errors =
+        Enum.filter(
+          lines,
+          &String.starts_with?(&1, [
+            "error:",
+            "Error from server",
+            "Unable to connect to the server",
+            "The connection to the server"
+          ])
+        )
 
       message =
         Enum.join(

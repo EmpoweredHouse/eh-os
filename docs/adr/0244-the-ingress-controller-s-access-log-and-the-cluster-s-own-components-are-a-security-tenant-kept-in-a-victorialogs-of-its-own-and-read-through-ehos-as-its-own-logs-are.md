@@ -177,8 +177,10 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   collector had read and not yet sent. The older vmauth refuses tenant `3` for good while the newer
   collector still sends, and the older collector has no exporter for what is left in the queue. The
   lines the store took stay on its kept volume, and no line of the other tenants is touched.
-  Mitigation: roll back while the store is up and has taken every batch, so that the queue holds only
-  the last lines, as D-246 says of an upgrade.
+  What is left in the queue stays on the node, past the retention too, until an upgrade sends it to
+  the destination bound then, as D-246 says of its own rollback. Mitigation: roll back while the
+  store, and the destination if there is one, are up and have taken every batch, so that the queues
+  hold only the last lines.
 - Bad, because the two collectors share the store's password, which D-246 accepted for EHOS's own
   lines, so a compromised applications' collector, the one that workloads reach, can also write false
   security lines or push the true ones out. It can read none, and change or delete none. Mitigation:

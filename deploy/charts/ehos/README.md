@@ -420,8 +420,8 @@ them again. The lines that the node's files still held from before the upgrade c
 The upgrade loses no line that EHOS kept before.
 
 A rollback to a version without the security logs can lose the security lines that the collector has
-read and not yet sent. Roll back only while the security store is up and has taken every line for
-some minutes. The lines that the store took stay on its volume.
+read and not yet sent. Roll back only while the security store, and the destination if you set one,
+are up and have taken every line for some minutes. The lines that the store took stay on its volume.
 
 The security store keeps its lines for `telemetry.store.security.retention`, 7 days by default.
 An access line holds the address of a person, so do not keep it longer than your rules allow.
