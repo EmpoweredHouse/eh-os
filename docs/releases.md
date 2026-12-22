@@ -248,7 +248,8 @@ only points to it and to each changelog at the tag; a reader of a release's note
 ### A published release cannot change
 
 Releases are immutable in eh-os, ehos-tools and ehos_contract: each repository has the setting on.
-After a release is published, GitHub refuses to add, replace or remove its files, and refuses to
+The setting covers each release published since 29 November 2026. An earlier one can still be
+changed. After a release is published, GitHub refuses to add, replace or remove its files, and refuses to
 move its tag. GitHub also signs an attestation of the release and the digests of its files.
 
 - **Each release job creates the release with all its files**, in one `gh release create`. No job
@@ -285,8 +286,8 @@ page's `link` to the next one names its `/api/v1` path, whichever path the page 
 `ehos.credential` and `ehos_contract.api` carry theirs only in releases. A graph document names
 its own, `ehos_contract.graph.v1`, or `eh_os_contract.graph.v1` under the contract library's earlier
 name, which EHOS takes as well (#963), and changes only by addition: a reader of `/v1` reads every
-later one by ignoring what it does not know, a key, a kind or a value added since. EHOS will skip
-a graph document of another version and keep the deployment it came with (D-123, not built yet).
+later one by ignoring what it does not know, a key, a kind or a value added since. EHOS skips a
+graph document of another version and keeps the deployment it came with (D-123).
 
 A version is raised when a consumer of the previous one would read the new one wrongly. A
 consumer and a producer work together when what the consumer accepts includes what the producer

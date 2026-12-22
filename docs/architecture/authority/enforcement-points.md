@@ -129,9 +129,11 @@ Some refusals are recorded elsewhere, or not at all:
   - a tunnel to a data session that exists, counted for the session
     ([D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md));
   - an AI assistant's exchange (`Ehos.SignIn.AssistantExchange`);
-  - a sign-in asked by an AI assistant's client that is not listed, whose document EHOS refuses, or
-    that names an address it may not reach (`Ehos.SignIn`);
+  - a sign-in asked by an AI assistant's client that is not listed, whose document EHOS refuses,
+    that names an address it may not reach, or that asks for production without the right to it
+    (`Ehos.SignIn`);
   - a link of a GitHub account (`Ehos.DeploymentIdentities`);
+  - a change to the installation's license or its registration (`Ehos.Licensing`);
   - a password, or a mailed link, that a person asks EHOS to accept or send before they sign in
     (`Ehos.Accounts`);
 - the cluster's refusals, and its writes, would stay in the cluster's own audit log, which no

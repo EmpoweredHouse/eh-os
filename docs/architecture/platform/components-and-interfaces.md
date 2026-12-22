@@ -31,17 +31,16 @@ that is the whole of what joins them.
 
 EHOS depends on three of the others at run time, each by a released version: `ehos_design`,
 `ehos_tunnel` and `ehos_contract_graph`. Its tests also use `ehos_bus`, and its developer tools use
-`ehos_platform`. None of them depends
-on EHOS
+`ehos_platform`. None of them depends on EHOS
 ([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
-The developer tools are a Mix application of their own that a production build does not contain,
-so EHOS's image has neither the tools nor `ehos_platform`
+The developer tools are a Mix application of their own that a production build does not contain, so
+EHOS's image has neither the tools nor `ehos_platform`
 ([D-159](../../adr/0159-eh-os-s-developer-tools-are-a-mix-application-of-their-own-that-a-production-build-does-not-contain.md)).
 The console and the applications share one look because both take it from `ehos_design`
-([D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)).
-The look of a shared component is defined in the design system's source, beside the colours and
-type, and copied into `ehos_design` unchanged; `ehos_design` ships the components built on it,
-keyboard included, so a consumer takes the look and the behaviour at one version
+([D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)). The look
+of a shared component is defined in the design system's source, beside the colours and type, and
+copied into `ehos_design` unchanged; `ehos_design` ships the components built on it, keyboard
+included, so a consumer takes the look and the behaviour at one version
 ([D-86](../../adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md)).
 The console's own visual design, beyond what it takes from the design system, is still open
 ([G-8](../../ADR.md#g-8)).

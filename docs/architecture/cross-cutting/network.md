@@ -75,15 +75,15 @@ paths, the data relay, the keeper, the MCP server's own paths, the bus proxies a
 That page gives the detail of each rule. In short:
 
 - **An environment denies by default.** A workload reaches its own namespace, DNS, the ingress
-  controller, the log collector and the resource it is bound to. It also reaches its own egress proxy
-  if it names hosts outside, and its own bus proxy if it publishes or subscribes. Inside one
-  environment, every
-  application's workload reaches every other. A utility service's pods open no connection to the
-  other pods of their environment; one that names hosts outside reaches its own proxy, as an
-  application does. Of those pods, only the workload pods of the applications whose
+  controller, the log collector and the resource it is bound to. It also reaches its own egress
+  proxy if it names hosts outside, and its own bus proxy if it publishes or subscribes. Inside one
+  environment, every application's workload reaches every other. A utility service's pods open no
+  connection to the other pods of their environment; one that names hosts outside reaches its own
+  proxy, as an application does. Of those pods, only the workload pods of the applications whose
   service agreement holds reach a utility service, on the ports it serves
-  ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)). Whether a workload reaches the node, and the cloud's metadata
-  service, no test has tried ([#1391](https://github.com/EmpoweredHouse/eh-os/issues/1391)).
+  ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
+  Whether a workload reaches the node, and the cloud's metadata service, no test has tried
+  ([#1391](https://github.com/EmpoweredHouse/eh-os/issues/1391)).
 - **The database.** The resources EHOS runs are PostgreSQL instances, made by CloudNativePG in the data's
   namespace: by default one for production environments, one for the others. A workload reaches
   only the instance its application is bound to, on the database's port, over TLS. Each application
@@ -97,14 +97,13 @@ That page gives the detail of each rule. In short:
   hosts outside cannot check the name and does not carry this connection.
 - **One application to another.** In its own environment, an application reaches the pods of every
   other business application directly. A utility service admits only its agreed callers, as above.
-  From another environment, it reaches another only at its public
-  address, through the ingress controller. Either way, the network does not keep business
-  applications apart: only
-  the receiving application's check of the credential does. The pages of an application call
-  another with the credential of the person signed in. EHOS issues it only once the other
-  application has agreed
-  ([how one application calls another](../application/reachability.md#how-one-application-calls-another),
-  [the threat model](threat-model.md)).
+  From another environment, it reaches another only at its public address, through the ingress
+  controller. Either way, the network does not keep business applications apart: only the receiving
+  application's check of the credential does. The pages of an application call another with the
+  credential of the person signed in. EHOS issues it only once the other application has agreed
+  ([how one application calls
+  another](../application/reachability.md#how-one-application-calls-another), [the threat
+  model](threat-model.md)).
 - **The operator opens no port.** It connects directly only to DNS, the Kubernetes API, OpenBao
   and, where the installation runs events, the NATS server.
   Where logs are collected, it also reads each log collector's metrics. Of the cluster's pods, only
@@ -114,19 +113,18 @@ That page gives the detail of each rule. In short:
   writes in an environment to the peers that EHOS names
   ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)).
 - **The governance plane** admits, of the cluster's pods, only those with the ingress controller's
-  labels in its namespace, on the console's two listeners. Its internal listener admits only the data
-  gateway's pods and the MCP server's
+  labels in its namespace, on the console's two listeners. Its internal listener admits only the
+  data gateway's pods and the MCP server's
   ([`gateway.yaml`](../../../deploy/charts/ehos/templates/gateway.yaml)). The rule names pods by
-  their labels, so
-  another pod there with the same labels reaches them too. The node, and a pod on its network, also
-  reach them. None of EHOS's own components makes a pod on the node's network. Whoever may create a
-  pod in a namespace that Pod Security does not restrict can make one. So can whoever may create an
-  object that a controller makes into a pod: a Deployment, a CloudNativePG cluster or pooler, or a
-  k3s Helm chart, among others. These include the installation administrator and any account that it
-  gives that right. Some controllers that k3s and the installation bring can too, such as
-  CloudNativePG's operator. EHOS's namespace and the ingress controller's are such namespaces.
-  There, no service account, user or group of an installation as EHOS makes it may create a pod or a
-  workload, other than those controllers', the node's and the administrator's
+  their labels, so another pod there with the same labels reaches them too. The node, and a pod on
+  its network, also reach them. None of EHOS's own components makes a pod on the node's network.
+  Whoever may create a pod in a namespace that Pod Security does not restrict can make one. So can
+  whoever may create an object that a controller makes into a pod: a Deployment, a CloudNativePG
+  cluster or pooler, or a k3s Helm chart, among others. These include the installation administrator
+  and any account that it gives that right. Some controllers that k3s and the installation bring can
+  too, such as CloudNativePG's operator. EHOS's namespace and the ingress controller's are such
+  namespaces. There, no service account, user or group of an installation as EHOS makes it may
+  create a pod or a workload, other than those controllers', the node's and the administrator's
   (`test/cluster/controller_access_test.exs`). Whoever may write a k3s Helm chart in any namespace
   may make a pod in either, and the same test asks it of every namespace. The namespaces of the
   environments, the data, the addresses and the proxies are restricted, and refuse a pod on the
@@ -147,19 +145,19 @@ That page gives the detail of each rule. In short:
 - **The MCP server** admits, of the cluster's pods, only those with the ingress controller's labels.
   It reaches DNS, the governance plane's internal listener and the ingress controller. Through the
   ingress controller it reaches every address that one serves, the console's among them
-  ([`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml),
-  [AI assistants](../authority/assistants.md)).
+  ([`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml), [AI
+  assistants](../authority/assistants.md)).
 - **Events between applications.** An application's bus proxy admits only the workload pods of that
   application, and reaches DNS and the NATS server. The NATS server admits only the operator and the
   bus proxies. It opens no connection, except between its own pods where the installation runs three
   ([`events-nats.yaml`](../../../deploy/charts/ehos/templates/events-nats.yaml),
   [what carries the events](../system/event-bus.md)).
-- **The controllers that k3s and the installation bring** have no network rule from EHOS. Among
-  them are cert-manager, trust-manager, CloudNativePG's operator and the cluster's DNS. k3s's
-  metrics server, volume provisioner and service load balancer are among them too. Nothing limits
-  where they connect, so they reach any host outside. cert-manager, its cainjector and CloudNativePG's
-  operator also read every secret in the cluster
-  ([others who reach as far](governance-plane-trust.md#others-who-reach-as-far)).
+- **The controllers that k3s and the installation bring** have no network rule from EHOS. Among them
+  are cert-manager, trust-manager, CloudNativePG's operator and the cluster's DNS. k3s's metrics
+  server, volume provisioner and service load balancer are among them too. Nothing limits where they
+  connect, so they reach any host outside. cert-manager, its cainjector and CloudNativePG's operator
+  also read every secret in the cluster ([others who reach as
+  far](governance-plane-trust.md#others-who-reach-as-far)).
 
 ## Out of the server
 
@@ -250,9 +248,8 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
 - **Which environment reaches a database outside the installation.** Admission cannot read a resource binding, so it holds the rule to the ranges the chart lists and
   not to the environments bound to them: the operator can open a listed range in any environment,
   as it can open any environment to any instance today ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
-- **One application to another, in the network.** Only the credential keeps one business
-  application from another, and in one environment nothing in the network does. No application calls
-  another as
+- **One application to another, in the network.** Only the credential keeps one business application
+  from another, and in one environment nothing in the network does. No application calls another as
   itself ([G-2](../../ADR.md#g-2)).
 - **The installation administrator**, who reaches everything through SSH and the Kubernetes API.
 

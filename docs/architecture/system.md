@@ -4,16 +4,17 @@ How a company's applications work together: the ways they talk, how an event cro
 another, what carries it, and how a change to one is kept from breaking another.
 
 Each application decides its own commands and keeps its own history. Another application asks it,
-with a command, a query or a recording, or learns from the events it publishes. Today an application calls another that has a
-contract only as a person: an application's pages call another with the person's own credential, once a person
-who may deploy that application has given a sign-in agreement. An application calls a utility
-service, which has no contract, as itself and with no credential. A network rule admits only the
-applications whose service agreement holds
-(`test/cluster/utility_service_test.exs`, [D-175](../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
-[the network](operation/operator-and-cluster-objects.md#the-network)). An application also publishes events, and EHOS delivers each
-to the applications granted it, through a bus proxy of each application's own
-([how an event crosses a boundary](system/event-delivery.md)). EHOS draws the applications of an
-environment as one system, from what each declares it publishes and subscribes to
+with a command, a query or a recording, or learns from the events it publishes. Today an application
+calls another that has a contract only as a person: an application's pages call another with the
+person's own credential, once a person who may deploy that application has given a sign-in
+agreement. An application calls a utility service, which has no contract, as itself and with no
+credential. A network rule admits only the applications whose service agreement holds
+(`test/cluster/utility_service_test.exs`,
+[D-175](../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
+[the network](operation/operator-and-cluster-objects.md#the-network)). An application also publishes
+events, and EHOS delivers each to the applications granted it, through a bus proxy of each
+application's own ([how an event crosses a boundary](system/event-delivery.md)). EHOS draws the
+applications of an environment as one system, from what each declares it publishes and subscribes to
 ([the landscape of applications](system/landscape.md)).
 
 ## How it holds together

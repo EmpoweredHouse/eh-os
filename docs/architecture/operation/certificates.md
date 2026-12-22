@@ -103,8 +103,9 @@ Whoever holds a database's own server key can relay a login even at `require`.
 
 - The authorities' private keys are Kubernetes secrets, in cert-manager's namespace, EHOS's own or
   the data's. Neither the governance plane nor the operator reads them; cert-manager's controller
-  reads every one of them, cert-manager and trust-manager the keys in cert-manager's namespace, and
-  CloudNativePG's operator the keys of the authorities it made
+  reads every one of them, and trust-manager the keys in cert-manager's namespace. cert-manager's
+  cainjector and CloudNativePG's operator can read them too, as every secret in the cluster
+  ([others who reach as far](../cross-cutting/governance-plane-trust.md#others-who-reach-as-far))
   ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)). The client authority's key alone reaches all of an instance's data.
 - Anyone the cluster lets make an issuer in cert-manager's namespace, or an issuer for the whole
   cluster, can sign with the data authority, or with the installation's own within its name

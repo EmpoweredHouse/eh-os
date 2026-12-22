@@ -27,9 +27,12 @@ documents and the assistant document. Only the manifest says what may be granted
 - **What grants is kept apart from the rest.** A manifest's authority digest covers only what a
   review shows of its authority. That is its name, its capabilities and its roles, with their labels
   and principals. It is also the hosts outside that it names, and the events it publishes and
-  subscribes to.
-  Submitting a version needs `ehos.application.register`; a deployment needs it beside
-  deploying only when that digest changes ([D-135](../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-52](../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-76](../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)).
+  subscribes to. Submitting a version needs `ehos.application.register`; a deployment needs it
+  beside deploying only when that digest changes
+  ([D-135](../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
+  [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md),
+  [D-52](../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
+  [D-76](../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)).
 - **A person is the gate.** The target is that the process owner approves what was agreed before it
   is built ([D-06](../ADR.md#d-06)); what runs today records only their approval of a promotion.
 

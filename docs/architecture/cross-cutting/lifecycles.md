@@ -90,16 +90,16 @@ namespace is ready is the operator's report, shown but never stored
 ## A role binding
 
 A role binding exists or it does not. Someone who may manage role bindings, and holds what the role
-grants where it is a platform role, makes it; removing it deletes it
-([roles, capabilities and role bindings](../authority/roles-and-capabilities.md)). A person can also
-get one through an application whose role may grant others
+grants where it is a platform role, makes it; removing it deletes it ([roles, capabilities and role
+bindings](../authority/roles-and-capabilities.md)). A person can also get one through an application
+whose role may grant others
 ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)),
 and an ephemeral environment gets the ones its environment template holds
 ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)).
 
-A role binding of `ehos.data_reader` or `ehos.data_writer` at a production environment has an end and
-a reason. It grants nothing past its end, and the governance plane then removes it, within about a
-minute while it runs
+A role binding of `ehos.data_reader` or `ehos.data_writer` at a production environment has an end
+and a reason. It grants nothing past its end, and the governance plane then removes it, within about
+a minute while it runs
 ([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md),
 [`Ehos.RoleBindings.Expirer`](../../../lib/ehos/role_bindings/expirer.ex)).
 

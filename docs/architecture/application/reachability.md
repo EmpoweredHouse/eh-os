@@ -96,7 +96,9 @@ public entry is exposed as the deployer asked ([D-55](../../adr/0055-operator-re
 
 - **Nothing limits the number of calls** to an application's address: no gateway, no rate limit, no
   filter. EHOS's ingress controller bounds only the open connections, of each client address and of
-  all together, and every address of the installation shares that bound
+  all together, and every address of the installation shares that bound. `ehosctl` 0.72.0 and later
+  set it, and it holds only between reloads of the ingress controller's configuration
+  ([the network](../cross-cutting/network.md))
   ([D-229](../../adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md), [G-19](../../ADR.md#g-19)).
 - **Plain HTTP where EHOS does not end TLS itself.** With an ingress controller other than Traefik,
   with the chart's switch for it turned off, or with TLS ended at a proxy in front, a public entry

@@ -68,10 +68,9 @@ Each piece closes one path, and only together do they contain it:
 - **Mail from EHOS's address**, since the mail server is something it uses: to any recipient,
   seen in the relay's own log.
 - **What the others reach.** The operator, cert-manager, its cainjector and CloudNativePG's
-  operator, which read
-  every secret in the cluster, an ingress controller not yet confined, and the installation
-  administrator are untouched by all of the above
-  ([its trust boundary](governance-plane-trust.md#others-who-reach-as-far)).
+  operator, which read every secret in the cluster, an ingress controller not yet confined, and the
+  installation administrator are untouched by all of the above ([its trust
+  boundary](governance-plane-trust.md#others-who-reach-as-far)).
 
 ## What it costs
 

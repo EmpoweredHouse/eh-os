@@ -49,10 +49,9 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   cluster is recorded nowhere but in logs it can flood ([its trust boundary](cross-cutting/governance-plane-trust.md)).
   Nothing contains it yet ([containing it](cross-cutting/governance-plane-containment.md)).
 - **Those who reach as far**: a compromised operator; cert-manager, its cainjector and
-  CloudNativePG's operator,
-  which read every secret in the cluster; an ingress controller not yet confined to its own
-  namespace and the addresses'; and the installation administrator
-  ([others who reach as far](cross-cutting/governance-plane-trust.md#others-who-reach-as-far)).
+  CloudNativePG's operator, which read every secret in the cluster; an ingress controller not yet
+  confined to its own namespace and the addresses'; and the installation administrator ([others who
+  reach as far](cross-cutting/governance-plane-trust.md#others-who-reach-as-far)).
 - **Losing the server.** Nothing backs up EHOS's database or an application's data, OpenBao only by
   hand; an uninstall keeps all three, and deleting them after it is a deliberate act
   ([where the state lives](cross-cutting/where-state-lives.md#what-is-lost-with-what)).

@@ -333,9 +333,7 @@ and hands the checkout to the full shard as an artifact for 1 day. The token can
 `ehos-ledger`, for 1 hour. The job gets it through `.github/actions/ci-token`, and only that job
 holds `actions: write`, which asking for the token needs. No other workflow names the key of the
 App.
-The key is only in the `ci-app` environment, which admits `main` alone; its three older keys are
-not revoked yet
-([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)).
+The key is only in the `ci-app` environment, which admits `main` alone.
 
 `--from-release` installs the newest EHOS release first, from GHCR by digest, and invites the
 cluster tests' administrator into it; the build is then deployed over it, so every pull request runs

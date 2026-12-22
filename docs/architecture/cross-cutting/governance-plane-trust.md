@@ -241,22 +241,22 @@ or writes to OpenBao, nor what its workloads write to the logs.
   EHOS's namespace it reads only NATS's two Secrets and a copy of the NATS CA, by name
   (`templates/operator.yaml`, `test/cluster/operator_access_test.exs`).
 - **Three controllers the installation brings**, cert-manager, its cainjector and CloudNativePG's
-  operator,
-  read every secret in the cluster, the key that signs credentials included. The first and the last
-  also write every secret, so they can replace that key. CloudNativePG's operator can also run a
-  command in any pod. D-117 counts them as the platform
+  operator, read every secret in the cluster, the key that signs credentials included. The first and
+  the last also write every secret, so they can replace that key. CloudNativePG's operator can also
+  run a command in any pod. D-117 counts them as the platform
   ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579),
   [#619](https://github.com/EmpoweredHouse/eh-os/issues/619)). Of the cluster's service accounts,
-  only they, Kubernetes' own
-  controllers and k3s's volume provisioner ([#631](https://github.com/EmpoweredHouse/eh-os/issues/631)) have a way to the secrets in EHOS's
+  only they, Kubernetes' own controllers and k3s's volume provisioner
+  ([#631](https://github.com/EmpoweredHouse/eh-os/issues/631)) have a way to the secrets in EHOS's
   namespace that the cluster test asks of each: reading one, running code there or as one of its
   accounts, or binding a role there. A right limited to named objects, or one a controller acts on
   for whoever writes its own kind of object, is not asked
-  ([#933](https://github.com/EmpoweredHouse/eh-os/issues/933)).
-  EHOS's operator may bind its own role in any namespace, and admission refuses it in EHOS's
-  ([the operator](../operation/operator-and-cluster-objects.md)). No `helm-` account holds the
-  cluster's administration, as k3s's installer's did on a server whose Traefik is not yet switched
-  ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823), `test/cluster/controller_access_test.exs`).
+  ([#933](https://github.com/EmpoweredHouse/eh-os/issues/933)). EHOS's operator may bind its own
+  role in any namespace, and admission refuses it in EHOS's ([the
+  operator](../operation/operator-and-cluster-objects.md)). No `helm-` account holds the cluster's
+  administration, as k3s's installer's did on a server whose Traefik is not yet switched
+  ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823),
+  `test/cluster/controller_access_test.exs`).
 - **The ingress controller** EHOS installs reads only its own namespace and the addresses': the
   addresses' routes and their certificates' keys, and no secret in EHOS's namespace, an
   environment's or `kube-system`, so not the key that signs credentials
@@ -273,8 +273,9 @@ or writes to OpenBao, nor what its workloads write to the logs.
   server made from a release before 0.15.0 until it is switched ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823)), and EHOS's on an
   installation not yet upgraded to confine it, or whose upgrade of it did not complete ([#846](https://github.com/EmpoweredHouse/eh-os/issues/846)).
 - **A compromised MCP server** reaches less. It holds the assistant token of each person who calls it,
-  for ten minutes at most. With it, it can call what the applications open to assistants, as that
-  person, and read the results. It cannot widen a credential
+  for ten minutes, and each later call brings the next. With it, it can call what the applications
+  open to assistants, as that person, without the confirmation an application asks for, and read the
+  results. It cannot widen a credential
   ([reaching applications from an AI
   assistant](../authority/assistants.md#what-it-does-not-protect-against)).
 - **The installation administrator** reaches everything with the cluster's own access, and can

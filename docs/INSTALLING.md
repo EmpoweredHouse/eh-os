@@ -420,7 +420,7 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   own GitHub account by signing in with GitHub
   ([D-222](adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
   A run of GitHub Actions deploys for a person only through a linked account
-  ([Deploy an application](#6--deploy-an-application)). It needs EHOS 0.40.0 or later.
+  ([Deploy an application](#6--deploy-an-application)). It needs EHOS 0.41.0 or later.
   - `ehosctl` opens GitHub in the browser, and you confirm the app there. GitHub makes the app
     under your account, or under the organization that `--github-app-owner` names.
   - With `--github-app-owner` (`ehosctl` 0.72.0 and later), EHOS 0.42.0 and later allow the images
