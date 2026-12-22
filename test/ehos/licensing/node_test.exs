@@ -145,6 +145,39 @@ defmodule Ehos.Licensing.NodeTest do
     refute Node.in_force?(:licensing_b)
   end
 
+  test "a node busy with a read holds one more read at most, however many questions find a read due",
+       c do
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
+    advance(c.clock, 0, 5_000)
+    assert Node.enabled?("sso", :licensing_a)
+    advance(c.clock, 0, 5_000)
+    :ok = :sys.suspend(:licensing_a)
+
+    try do
+      for _ <- 1..20, do: assert(Node.enabled?("sso", :licensing_a))
+      for _ <- 1..20, do: assert(Node.in_force?(:licensing_a))
+
+      assert Process.info(Process.whereis(:licensing_a), :message_queue_len) ==
+               {:message_queue_len, 1}
+    after
+      :ok = :sys.resume(:licensing_a)
+    end
+
+    # Once that read starts, a question with a read due asks for one again.
+    _state = :sys.get_state(:licensing_a)
+    advance(c.clock, 0, 5_000)
+    :ok = :sys.suspend(:licensing_a)
+
+    try do
+      assert Node.enabled?("sso", :licensing_a)
+
+      assert Process.info(Process.whereis(:licensing_a), :message_queue_len) ==
+               {:message_queue_len, 1}
+    after
+      :ok = :sys.resume(:licensing_a)
+    end
+  end
+
   test "a revoked key reaches a node at its hourly check with no feature asked", c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)

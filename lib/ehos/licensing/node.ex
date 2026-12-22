@@ -107,12 +107,22 @@ defmodule Ehos.Licensing.Node do
   defp answered(_name, table, held?, false = _due), do: held?.(table)
 
   defp answered(name, table, held?, true = _due) do
-    if held?.(table), do: read_after(name), else: read_then?(name, table, held?)
+    if held?.(table), do: read_after(name, table), else: read_then?(name, table, held?)
   end
 
-  defp read_after(name) do
-    :ok = GenServer.cast(name, :read)
+  defp read_after(name, table) do
+    [{:pending_read, pending}] = :ets.lookup(table, :pending_read)
+    :ok = cast_once(name, pending)
     true
+  end
+
+  # One read asked for and not started is enough: a process slow to take it, as behind a slow
+  # database, holds one more message, not one for each question.
+  defp cast_once(name, pending) do
+    case :atomics.compare_exchange(pending, 1, 0, 1) do
+      :ok -> GenServer.cast(name, :read)
+      _asked -> :ok
+    end
   end
 
   defp held_on?(table, feature) do
@@ -164,9 +174,15 @@ defmodule Ehos.Licensing.Node do
     # The monotonic clock can start below zero, so the first read is due from now, not from 0.
     due = Clock.current().monotonic_ms()
     known = MapSet.new(features, &Feature.name/1)
-    true = :ets.insert(table, [{:features, known}, {:next_read_at, due}])
+    # Set by a caller that asks for a read after its answer, cleared when the read starts; the
+    # table is the process's alone to write, so the flag is an atomic that every caller can set.
+    pending = :atomics.new(1, signed: false)
 
-    {:ok, %{table: table, keys: keys, version: nil, timer: nil}, {:continue, :load}}
+    true =
+      :ets.insert(table, [{:features, known}, {:next_read_at, due}, {:pending_read, pending}])
+
+    {:ok, %{table: table, keys: keys, version: nil, timer: nil, pending: pending},
+     {:continue, :load}}
   end
 
   @impl true
@@ -178,7 +194,10 @@ defmodule Ehos.Licensing.Node do
   def handle_call(:read, _from, state), do: {:reply, :ok, read(state)}
 
   @impl true
-  def handle_cast(:read, state), do: {:noreply, read(state)}
+  def handle_cast(:read, state) do
+    :ok = :atomics.put(state.pending, 1, 0)
+    {:noreply, read(state)}
+  end
 
   @impl true
   def handle_info(:check, state), do: {:noreply, loaded(state, @check_ms)}
