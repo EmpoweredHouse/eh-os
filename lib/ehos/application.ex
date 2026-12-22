@@ -1,7 +1,7 @@
 defmodule Ehos.Application do
   @moduledoc """
   Starts EHOS in the role this node was configured with (D-26): the governance plane, the operator,
-  the keeper, the data gateway, the data relay, the bus proxy or the MCP server, never two. The role is read in `config/runtime.exs`; see `Ehos.Role`.
+  the keeper, the data gateway, the data relay, the bus proxy, the MCP server or the `ei` role, never two. The role is read in `config/runtime.exs`; see `Ehos.Role`.
   """
 
   use Application
@@ -16,7 +16,8 @@ defmodule Ehos.Application do
       Ehos.Gateway,
       Ehos.Relay,
       Ehos.BusProxy,
-      Ehos.Mcp
+      Ehos.Mcp,
+      Ehos.Ei
     ]
 
   require Logger
@@ -147,7 +148,8 @@ defmodule Ehos.Application do
   credential it publishes covers the lifetime it issues (D-44), and that its issuer is HTTPS, or
   plain HTTP on a loopback host alone (#118); that the native libraries it calls load (D-224);
   and, when it ends the console's TLS itself, that its certificate reads (D-117). For the MCP
-  server, that the key its replicas share reads (`Ehos.Mcp.preflight/1`).
+  server, that the key its replicas share reads (`Ehos.Mcp.preflight/1`); for the `ei` role, that
+  its two keys read (`Ehos.Ei.preflight/1`).
 
   `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
   node starts, directly rather than through a settings behaviour: the check runs before any
@@ -173,6 +175,10 @@ defmodule Ehos.Application do
   # Its own settings, read as the node starts: the request-state key reads and is long enough.
   def preflight(:mcp, _credentials),
     do: Ehos.Mcp.preflight(Application.get_env(:ehos, Ehos.Mcp, []))
+
+  # Its own settings, read as the node starts: the pseudonym key and the cursor key read.
+  def preflight(:ei, _credentials),
+    do: Ehos.Ei.preflight(Application.get_env(:ehos, Ehos.Ei, []))
 
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
@@ -272,6 +278,7 @@ defmodule Ehos.Application do
   def children(%{role: :relay}), do: [Ehos.Relay]
   def children(%{role: :bus_proxy}), do: [Ehos.BusProxy]
   def children(%{role: :mcp}), do: [Ehos.Mcp]
+  def children(%{role: :ei}), do: [Ehos.Ei]
 
   defp started_if(true, child), do: [child]
   defp started_if(false, _child), do: []

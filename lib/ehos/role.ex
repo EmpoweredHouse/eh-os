@@ -10,7 +10,9 @@ defmodule Ehos.Role do
   the gateway's connections to the instances from inside their namespace (D-194), or as the **bus
   proxy**, which holds one application's NATS user in one environment and checks what it publishes
   and fetches (D-206), or as the **MCP server**, through which a person reaches applications from an
-  AI assistant and which holds no key and no database connection (D-214). A node never runs two: the separation between them is enforced by the
+  AI assistant and which holds no key and no database connection (D-214), or as the **`ei` role**,
+  through which a recipient reads the exported views of production applications and which holds no
+  signing key and no database connection. A node never runs two: the separation between them is enforced by the
   cluster through different service accounts, and it only means something if each process holds
   just one of them.
 
@@ -20,7 +22,7 @@ defmodule Ehos.Role do
   use Boundary
 
   @typedoc "What a node runs as."
-  @type t :: :governance | :operator | :keeper | :gateway | :relay | :bus_proxy | :mcp
+  @type t :: :governance | :operator | :keeper | :gateway | :relay | :bus_proxy | :mcp | :ei
 
   @roles %{
     "governance" => :governance,
@@ -29,7 +31,8 @@ defmodule Ehos.Role do
     "gateway" => :gateway,
     "relay" => :relay,
     "bus-proxy" => :bus_proxy,
-    "mcp" => :mcp
+    "mcp" => :mcp,
+    "ei" => :ei
   }
 
   @doc """
