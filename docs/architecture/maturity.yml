@@ -215,8 +215,9 @@ concepts:
   second-factor:
     area: authority
     title: A second factor at sign-in
-    badge: decided
+    badge: building
     records: [D-257]
+    plans: [a-second-factor-at-sign-in.md]
   people-directory:
     area: authority
     title: The people directory

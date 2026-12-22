@@ -19,7 +19,7 @@ defmodule Ehos.Accounts do
       Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [EmailChange, MailboxCode, Person, PersonNotifier, PersonToken, Scope]
+    exports: [Person, PersonNotifier, PersonToken, Scope]
 
   import Ecto.Query, warn: false
   alias Ehos.Repo
@@ -1383,15 +1383,20 @@ defmodule Ehos.Accounts do
 
   Nobody gives a code to themselves (`:self`): it would let a stolen password of a people manager
   move their own mailbox. Only another administrator of the platform gives one to an administrator
-  of the platform (`:administrator`). A disabled person gets none, and a code for a change of
+  of the platform (`:platform_administrator`). A disabled person gets none, and a code for a change of
   address needs mail, which the new address must still confirm (`:mail_required`). It is recorded
   with its purpose, never the code.
   """
   @spec give_mailbox_code(Scope.t() | nil, Person.t(), MailboxCode.purpose()) ::
           {:ok, {String.t(), DateTime.t()}}
           | {:error,
-             :forbidden | :self | :administrator | :disabled | :not_found | :mail_required}
-  def give_mailbox_code(scope, %Person{} = person, purpose) when purpose in [:email_change] do
+             :forbidden
+             | :self
+             | :platform_administrator
+             | :disabled
+             | :not_found
+             | :mail_required}
+  def give_mailbox_code(scope, %Person{} = person, purpose) do
     entry = [
       capability: @manage,
       subject_id: person.id,
@@ -1411,11 +1416,15 @@ defmodule Ehos.Accounts do
     end)
   end
 
+  @doc "What a code from `give_mailbox_code/3` may stand in for a mailbox for."
+  @spec mailbox_code_purposes() :: [MailboxCode.purpose()]
+  def mailbox_code_purposes, do: MailboxCode.purposes()
+
   # D-257: the codes of an administrator of the platform come from another one only.
   defp may_stand_in_for(scope, person) do
     if platform_administrator?(person.id) and
          not platform_administrator?(Scope.principal(scope).id),
-       do: {:error, :administrator},
+       do: {:error, :platform_administrator},
        else: :ok
   end
 

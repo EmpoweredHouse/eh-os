@@ -121,6 +121,7 @@ defmodule EhosWeb.PeopleLive do
         mail?={@mail?}
         resendable?={@resendable?}
         binder?={@binder?}
+        mailbox_code={@mailbox_code}
       />
 
       <%!-- D-222: the accounts the person linked, for a people manager, whom alone this page opens. --%>
@@ -189,6 +190,7 @@ defmodule EhosWeb.PeopleLive do
   attr :mail?, :boolean, required: true
   attr :resendable?, :boolean, required: true
   attr :binder?, :boolean, required: true
+  attr :mailbox_code, :map, default: nil
 
   # The page of one person, for a people manager: their name, then their terminals and their
   # sign-in. One's own sign-in is not offered: disabling oneself is refused. Their roles are on
@@ -239,6 +241,10 @@ defmodule EhosWeb.PeopleLive do
               have works until it expires.
           <% end %>
         <% end %>
+        <%= if @mail? and joined?(@person) and not Person.disabled?(@person) do %>
+          If this person cannot open the mailbox of their present address, give them a code. With
+          the code, they confirm a change of their email address in place of that mailbox.
+        <% end %>
         If you sign out the terminals of this person, their commands stop within 10 minutes. They
         can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
         included. They cannot sign in until a people manager enables them again.
@@ -270,6 +276,17 @@ defmodule EhosWeb.PeopleLive do
           >
             Send invitation again
           </.button>
+          <%!-- D-257: a code in place of a mailbox the person lost, for a change of address, which
+          needs mail for the new one. --%>
+          <.button
+            :if={@mail? and joined?(@person)}
+            id={"give-mailbox-code-#{@person.id}"}
+            phx-click="give_mailbox_code"
+            phx-value-id={@person.id}
+            data-confirm={"Give a code to #{@person.email}? With it, they change their email address without their present mailbox. Make sure that it is them before you tell them the code."}
+          >
+            Give code
+          </.button>
           <%!-- D-89: a person's terminals signed out, without disabling them; D-214: and their
           sign-ins to the MCP Inspector. --%>
           <.button
@@ -291,6 +308,13 @@ defmodule EhosWeb.PeopleLive do
           </.button>
         <% end %>
       </div>
+      <.notice :if={@mailbox_code} id="mailbox-code" class="mt-3">
+        <p>
+          Tell this code to {@person.email} yourself, for example by telephone. It works one time,
+          until {Calendar.strftime(@mailbox_code.expires_at, "%H:%M")} UTC. EHOS does not show it again.
+        </p>
+        <code class="block font-mono text-base text-fg">{@mailbox_code.code}</code>
+      </.notice>
     </.section>
     """
   end
@@ -384,6 +408,7 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:invitation_link, nil)
      |> assign(:confirming, nil)
      |> assign(:resendable?, false)
+     |> assign(:mailbox_code, nil)
      |> assign(:github_accounts, nil)
      |> assign(:inviting?, false)
      |> assign(query: "", count: 0, reading: [], places: %{})
@@ -408,7 +433,15 @@ defmodule EhosWeb.PeopleLive do
       |> Authority.held()
       |> EhosWeb.Authorize.permits?(EhosWeb.BindingsLive.__authorize__())
 
-    socket = assign(socket, inviting?: false, editing: nil, manager?: manager?, binder?: binder?)
+    # A code is shown once: a patch away from the page forgets it.
+    socket =
+      assign(socket,
+        inviting?: false,
+        editing: nil,
+        manager?: manager?,
+        binder?: binder?,
+        mailbox_code: nil
+      )
 
     case view(params, manager?) do
       :inviting ->
@@ -597,6 +630,18 @@ defmodule EhosWeb.PeopleLive do
     case Accounts.person_to_manage(scope, "person.password_reset", id) do
       {:ok, person} -> reset(socket, person)
       {:error, reason} -> {:noreply, put_flash(socket, :error, reset_refusal(reason))}
+    end
+  end
+
+  # D-257: shown once, to the people manager who gives it; EHOS keeps only its hash.
+  def handle_event("give_mailbox_code", %{"id" => id}, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.mailbox_code", id),
+         {:ok, {code, expires_at}} <- Accounts.give_mailbox_code(scope, person, :email_change) do
+      {:noreply, assign(socket, :mailbox_code, %{code: code, expires_at: expires_at})}
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, mailbox_code_refusal(reason))}
     end
   end
 
@@ -801,9 +846,34 @@ defmodule EhosWeb.PeopleLive do
   @spec manage_refusal() :: String.t()
   def manage_refusal,
     do:
-      "You cannot invite, rename, disable or enable people, reset their passwords, or sign out " <>
-        "their terminals. " <>
+      "You cannot invite, rename, disable or enable people, reset their passwords, give them " <>
+        "codes, or sign out their terminals. " <>
         "Ask a person who manages role bindings for a role that grants ehos.people.manage."
+
+  @doc """
+  What the console and the API say when a people manager's code in place of a person's mailbox is
+  refused (D-257).
+  """
+  @spec mailbox_code_refusal(atom()) :: String.t()
+  def mailbox_code_refusal(:forbidden), do: manage_refusal()
+
+  def mailbox_code_refusal(:self),
+    do: "You cannot give yourself a code. Ask another person who manages people."
+
+  def mailbox_code_refusal(:platform_administrator),
+    do:
+      "You cannot give a code to an administrator of the platform. Ask another administrator " <>
+        "of the platform."
+
+  def mailbox_code_refusal(:mail_required),
+    do:
+      "EHOS did not give a code. This installation does not send email, so the person cannot " <>
+        "change their email address."
+
+  def mailbox_code_refusal(:disabled),
+    do: "EHOS did not give a code. The person is disabled. Enable them first."
+
+  def mailbox_code_refusal(:not_found), do: "That person no longer exists."
 
   @doc """
   What the console and the API say when a people manager's reset of a password is refused (D-163).

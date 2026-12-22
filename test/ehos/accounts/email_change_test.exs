@@ -290,6 +290,12 @@ defmodule Ehos.Accounts.EmailChangeTest do
       assert Accounts.confirm_email_change_with_code(c.scope, code) == {:error, :invalid_code}
     end
 
+    test "refuses text that cannot be a code without looking it up", c do
+      for typed <- [nil, 42, "short", String.duplicate("A", 65)] do
+        assert Accounts.confirm_email_change_with_code(c.scope, typed) == {:error, :invalid_code}
+      end
+    end
+
     test "is refused after an hour", c do
       {:ok, {code, expires_at}} =
         Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
