@@ -4,15 +4,16 @@ defmodule EhosWeb.AuditComponents do
   (D-82).
 
   A row's details are open under it, the width of the table, on a click on the row: a column of
-  JSON beside six others was too narrow to read. They are shown as indented JSON, its keys, strings
-  and other values each in their own colour from the design system's tokens. Colouring a decoded
-  term takes a few lines here, where a highlighting library would bring its own colours.
+  JSON beside six others was too narrow to read. They are shown as indented JSON in colour
+  (`EhosWeb.JSONComponents`).
   """
 
   use Phoenix.Component
 
   import EhosWeb.CoreComponents,
     only: [badge: 1, icon: 1, table_head_class: 0, table_cell_class: 0]
+
+  import EhosWeb.JSONComponents, only: [json_block: 1]
 
   alias Phoenix.LiveView.JS
 
@@ -117,11 +118,7 @@ defmodule EhosWeb.AuditComponents do
           </tr>
           <tr :if={details?(listed)} id={"#{id}-details"} hidden>
             <td colspan="7" class="px-4 pb-4">
-              <%!-- Wrapped, so a long string does not widen every column of the table. --%>
-              <pre class="details whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md border border-line-faint bg-surface-2 px-4 py-3 font-mono text-[12px] leading-relaxed"><span
-                :for={{kind, text} <- json(listed.event.details)}
-                class={kind && ["json-#{kind}", colour(kind)]}
-              >{text}</span></pre>
+              <.json_block value={listed.event.details} class="details" />
             </td>
           </tr>
         </tbody>
@@ -148,52 +145,4 @@ defmodule EhosWeb.AuditComponents do
 
   defp where(%{application: application, environment: environment}),
     do: "#{application.name} in #{environment.name}"
-
-  # Lime only for numbers, booleans and null: few, and only in details a reader opened.
-  defp colour(:key), do: "text-fg-secondary"
-  defp colour(:string), do: "text-fg"
-  defp colour(:literal), do: "text-accent-ink"
-  defp colour(:punctuation), do: "text-fg-tertiary"
-
-  # Below this many levels a value is shown on one line, so a deep one costs no more than its size.
-  @max_depth 8
-
-  @doc false
-  # A decoded JSON value as pieces of its indented text, each with its kind, or nil for space.
-  @spec json(term()) :: [{atom() | nil, String.t()}]
-  def json(value), do: json(value, 0)
-
-  defp json(value, depth) when depth >= @max_depth and (is_map(value) or is_list(value)),
-    do: [{:string, Jason.encode!(value)}]
-
-  defp json(map, _depth) when map == %{}, do: [{:punctuation, "{}"}]
-  defp json([], _depth), do: [{:punctuation, "[]"}]
-
-  defp json(map, depth) when is_map(map) do
-    entries =
-      for {key, value} <- Enum.sort_by(map, fn {key, _value} -> to_string(key) end) do
-        [{:key, Jason.encode!(to_string(key))}, {:punctuation, ": "} | json(value, depth + 1)]
-      end
-
-    nested("{", entries, "}", depth)
-  end
-
-  defp json(list, depth) when is_list(list),
-    do: nested("[", Enum.map(list, &json(&1, depth + 1)), "]", depth)
-
-  defp json(string, _depth) when is_binary(string), do: [{:string, Jason.encode!(string)}]
-  defp json(other, _depth), do: [{:literal, Jason.encode!(other)}]
-
-  defp nested(open, items, close, depth) do
-    inner = {nil, "\n" <> String.duplicate("  ", depth + 1)}
-    items = Enum.intersperse(items, [{:punctuation, ","}, inner])
-
-    List.flatten([
-      {:punctuation, open},
-      inner,
-      items,
-      {nil, "\n" <> String.duplicate("  ", depth)}
-    ]) ++
-      [{:punctuation, close}]
-  end
 end

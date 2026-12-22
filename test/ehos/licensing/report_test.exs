@@ -187,6 +187,56 @@ defmodule Ehos.Licensing.ReportTest do
     assert %{request_id: nil, state: nil, reason: nil} = Store.enterprise_request()
   end
 
+  # #2750: while a request waits for a decision or for its license, its state shows within 15
+  # minutes, with no click.
+  test "with an open request, the next report is due within 15 minutes, and after it the license's interval" do
+    now = report("20-report-enterprise-waiting")
+    assert Store.report().next_at == now + 15 * 60
+
+    # The accepted request was asked more than 2 days before.
+    now = report("21-report-enterprise-accepted")
+    assert Store.report().next_at == now + 3600
+
+    now = report("22-report-enterprise-licensed")
+    assert Store.report().next_at == now + 7 * @day
+  end
+
+  test "2 days after its request, an open request is reported every hour" do
+    asked_at =
+      FakeServer.example("20-report-enterprise-waiting")["response"]["body"]["enterprise_request"][
+        "asked_at"
+      ]
+
+    now = report("20-report-enterprise-waiting", asked_at + 2 * @day - 1)
+    assert Store.report().next_at == now + 15 * 60
+
+    now = report("20-report-enterprise-waiting", asked_at + 2 * @day)
+    assert Store.report().next_at == now + 3600
+  end
+
+  test "the first report of an installation with an open request is due within 15 minutes" do
+    sent = report("20-report-enterprise-waiting")
+    :ok = Store.report_changed(next_at: nil)
+
+    assert Report.run(@server, sent + 1) == :not_due
+    assert Store.report().next_at in (sent + 2)..(sent + 1 + 15 * 60)
+  end
+
+  test "after the page to ask for Enterprise opens, the reports come every 15 minutes for an hour" do
+    now = report("07-report-nothing-new")
+    assert Store.report().next_at == now + 7 * @day
+
+    :ok = Report.enterprise_page_opened(now + 60)
+    assert Store.report().next_at == now + 60 + 15 * 60
+
+    # No request yet: the next report keeps the short interval while the hour lasts.
+    _now = report("07-report-nothing-new", now + 120)
+    assert Store.report().next_at == now + 120 + 15 * 60
+
+    _now = report("07-report-nothing-new", now + 60 + 3600)
+    assert Store.report().next_at == now + 60 + 3600 + 7 * @day
+  end
+
   test "an answer to a report sent before the one that set the Enterprise state leaves it" do
     sent = report("20-report-enterprise-waiting")
     nothing = %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}

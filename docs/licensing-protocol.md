@@ -119,18 +119,28 @@ the license. The administrator does these steps on the page of the license serve
 3. Type the name of the company and an email, and accept the terms.
 4. Compare the identifier of the installation that the page shows with the identifier in the
    console.
-5. Open the link that the license server sends to the email, in the same browser.
+5. Open the link that the license server sends to the email.
 
-The link holds for 15 minutes and for one use, and never after the code expires. It counts only
-in the browser that filled the page. When the administrator opens it, the license server approves
-the registration, and the next poll receives the CE license. If the code expired first, the page
-says so, and the administrator starts the registration again.
+The link holds for 15 minutes and for one use, and never after the code expires. After the
+approval, the next poll receives the CE license. If the code expired first, the page says so, and
+the administrator starts the registration again.
+
+In the browser that filled the page, the link approves the registration in one click. In another
+browser, the first press of **Confirm the registration** approves nothing. The page then shows the
+identifier of the installation and the name of the company. It asks the person to compare the
+identifier with the one that the installation shows. **Confirm the registration** then approves
+the registration. **This was not me** refuses the code.
 
 The mail shows the identifier of the installation and the name of the company, as data that the
 person typed. A person who receives a link for a code that a stranger sent sees an identifier, but
 cannot compare it without the console of that installation. So the registration does not prove
 that the person runs the installation. Before an issuer accepts an Enterprise request, they ask the email of the
 registration to read the identifier from the console.
+
+A stranger can type the email of another person on the page, with the code of the stranger. The
+license server then sends that person a link. If the person confirms it in another browser with
+no comparison, the license server registers the installation of the stranger. That installation then has the
+email of the person on record.
 
 The name of the company is the `org` of the CE license, as the administrator typed it: from 1 to
 200 bytes, with no control or format characters. No account confirms it. A CE license turns on no
@@ -235,6 +245,17 @@ reports.
 The installation sends a report at the interval that the `report` claim of its license in force
 sets. If `report` is `none`, the installation sends no report. If an administrator turns the full
 report off, the installation sends the minimal report.
+
+The installation sends a report more often in two cases, so that an administrator sees a change
+soon:
+
+- While an Enterprise request waits for a decision or for its license, the installation sends a
+  report every 15 minutes for 2 days after the request, and then every hour.
+- For one hour after an administrator opens the page to ask for Enterprise, the installation sends
+  a report every 15 minutes.
+
+An administrator can also send a report at any time with **Check now** or
+`ehosctl license refresh`.
 
 `POST /api/v1/reports`, with the header `content-type: application/jwt`. The body is the report: a
 JWT in compact form, which the installation signs with its private key. The License page shows
@@ -372,11 +393,13 @@ and no `Referer` header carries the token.
 1. The page reads the token from the fragment, and posts it to the license server.
 2. The license server checks the token, and opens the page for the installation for 30 minutes
    in the session of the browser.
-3. The page shows the identifier of the installation. The administrator compares it with the
-   identifier in the console.
-4. The administrator checks the legal name, and types the country, the address, an optional tax
-   number and an optional contact.
-5. The administrator sends the request. The page says what comes next, with no date.
+3. The administrator checks the legal name, and types the country, the address and an optional
+   tax number. The page asks for no contact: it says that EmpoweredHouse writes to the email of
+   the registration.
+4. The administrator sends the request. The page says what comes next, with no date.
+
+The page does not show the identifier of the installation. The token proves the installation, so
+the administrator has nothing to compare.
 
 These steps are not part of the protocol. The installation sees only the state of the request in
 the answers to its reports. The page refuses a request while the installation has an open

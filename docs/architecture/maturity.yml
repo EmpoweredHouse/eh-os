@@ -212,6 +212,11 @@ concepts:
     badge: built
     records: [D-64, D-66, D-68, D-69, D-70, D-71, D-88, D-89, D-113, D-166, D-168, D-242]
     stages: [9]
+  second-factor:
+    area: authority
+    title: A second factor at sign-in
+    badge: decided
+    records: [D-257]
   people-directory:
     area: authority
     title: The people directory

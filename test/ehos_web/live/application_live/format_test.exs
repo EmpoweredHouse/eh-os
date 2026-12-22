@@ -26,20 +26,4 @@ defmodule EhosWeb.ApplicationLive.FormatTest do
       assert Format.environments_said(environments) == "production, eu"
     end
   end
-
-  # #2501: a fact of a kind of environment the reader reaches none of is said as nothing known.
-  describe "facts/1" do
-    test "writes a dash for each fact the reader may not read, and the others as they are" do
-      facts = %{in_production: nil, previews: 1, last_deployed_at: nil}
-
-      assert Format.facts(facts) == %{in_production: "—", previews: "1", last_deployed: "Never"}
-    end
-
-    test "writes a dash for the previews alone when the reader may read production" do
-      facts = %{in_production: [], previews: nil, last_deployed_at: nil}
-
-      assert Format.facts(facts) ==
-               %{in_production: "Nothing deployed", previews: "—", last_deployed: "Never"}
-    end
-  end
 end

@@ -292,18 +292,14 @@ defmodule EhosWeb.ApplicationLive.Environment do
           </span>
         </:empty>
 
+        <%!-- Each row says in two short lines what was deployed; where it came from opens under
+        the row, as a version's does on the Promotions tab. --%>
         <.table id="past-deployments" rows={@streams.past}>
           <:col :let={{_id, past}} label="When">
             <span class="eh-record whitespace-nowrap">{at(past.at)}</span>
           </:col>
-          <:col :let={{id, past}} label="Image">
-            <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
-            <.origin
-              :if={past.kind != :refused}
-              id={"#{id}-source"}
-              deployment={past.deployment}
-              by={past.by}
-            />
+          <:col :let={{id, past}} label="Version">
+            <.past_version id={id} past={past} />
           </:col>
           <:col :let={{id, past}} label="Outcome">
             <%= if past.kind == :refused do %>
@@ -335,6 +331,9 @@ defmodule EhosWeb.ApplicationLive.Environment do
             <% end %>
           </:col>
           <:col :let={{_id, past}} label="By">{past.by}</:col>
+          <:detail :let={{id, past}}>
+            <.past_details :if={past.kind != :refused} id={id} past={past} />
+          </:detail>
         </.table>
       </.table_card>
     </div>
@@ -514,8 +513,68 @@ defmodule EhosWeb.ApplicationLive.Environment do
     end)
   end
 
-  defp image(%{kind: :deployment, deployment: deployment}), do: deployment.image
-  defp image(%{kind: :refused, image: image}), do: image
+  attr :id, :string, required: true
+  attr :past, :map, required: true
+
+  # What a past deployment ran, in two short lines: its build's title and line, or its image; and
+  # the control that opens where it came from. A refusal ran nothing and opens nothing.
+  defp past_version(
+         %{past: %{kind: :deployment, deployment: %{build: %{id: _} = build}}} = assigns
+       ) do
+    assigns = assign(assigns, :build, build)
+
+    ~H"""
+    <.build_summary id={"#{@id}-build"} build={@build} />
+    <span class="block font-mono text-xs text-fg-tertiary" title={@past.deployment.image}>
+      {short_image(@past.deployment.image)}
+    </span>
+    <.detail_toggle for={@id}><span class="text-xs">Details</span></.detail_toggle>
+    """
+  end
+
+  defp past_version(%{past: %{kind: :deployment}} = assigns) do
+    ~H"""
+    <span class="block font-mono text-xs" title={@past.deployment.image}>
+      {short_image(@past.deployment.image)}
+    </span>
+    <span class="block text-xs text-fg-tertiary">Deployed by hand, with no build</span>
+    <.detail_toggle :if={origin?(@past.deployment)} for={@id}>
+      <span class="text-xs">Details</span>
+    </.detail_toggle>
+    """
+  end
+
+  defp past_version(assigns) do
+    ~H"""
+    <span class="font-mono text-xs" title={@past.image}>{short_image(@past.image)}</span>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :past, :map, required: true
+
+  # Where a past deployment came from, in full, and its image's whole reference.
+  defp past_details(%{past: %{deployment: %{build: %{id: _} = build}}} = assigns) do
+    assigns = assign(assigns, :build, build)
+
+    ~H"""
+    <.build_details id={"#{@id}-source"} build={@build}>
+      <.details_column heading="Image">
+        <dt class="text-fg-tertiary">Reference</dt>
+        <dd class="font-mono text-xs break-all">{@past.deployment.image}</dd>
+      </.details_column>
+    </.build_details>
+    """
+  end
+
+  defp past_details(assigns) do
+    ~H"""
+    <.origin id={"#{@id}-source"} deployment={@past.deployment} by={@past.by} />
+    <span class="mt-2 block font-mono text-xs break-all text-fg-secondary">
+      {@past.deployment.image}
+    </span>
+    """
+  end
 
   @doc "The DOM id of a deployment or a refusal in the list of those before the one in force."
   @spec past_id(map()) :: String.t()

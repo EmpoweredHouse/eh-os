@@ -422,8 +422,10 @@ defmodule EhosWeb.SourceComponents do
   defp ref("refs/tags/" <> tag), do: "tag #{tag}"
   defp ref(other), do: other
 
-  defp pull_request?("refs/pull/" <> _rest), do: true
-  defp pull_request?(_ref), do: false
+  @doc "Whether `ref`, as GitHub's token named it, is a pull request's."
+  @spec pull_request?(String.t() | nil) :: boolean()
+  def pull_request?("refs/pull/" <> _rest), do: true
+  def pull_request?(_ref), do: false
 
   defp short(commit) when is_binary(commit), do: String.slice(commit, 0, 12)
 

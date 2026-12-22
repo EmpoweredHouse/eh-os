@@ -10,9 +10,12 @@ defmodule EhosWeb.LicenseController do
   license is `jti`; `edition`, `ce` or `ee`; `org`; `features`; `report`, a number of days or
   `none`; `issued_at`, `not_before` and `expires_at`, ISO 8601, the last `null` for a license with
   no end; and `in_force`. The reading also says `server`, the license server's address or
-  `null`; `registration`, the last one started or `null`; `report`, how the installation
-  reports and the last report it sent, its body exactly as sent; `enterprise_request`, the state
-  of the last Enterprise request as the license server last said it, or `null` (D-251).
+  `null`; `registration`, the last one started, or `null`, also once the license it brought is
+  gone; `report`, how the installation reports and the last report it sent, its body exactly as
+  sent; `enterprise_request`, the state of the last Enterprise request as the license server last
+  said it, or `null`, also while no license is in force or once its EE license has ended or
+  is gone (D-251); and `enterprise`, when Enterprise ends and from when it may be renewed, or
+  `null`.
   """
 
   use EhosWeb, :controller
@@ -56,13 +59,14 @@ defmodule EhosWeb.LicenseController do
   end
 
   @doc """
-  `POST /api/v1/license/refresh`: sends the report now and keeps what its answer brings; `200`
-  with the reading after it.
+  `POST /api/v1/license/refresh`: while a registration waits, asks for its license; then sends
+  the report now, while a license in force allows one, and keeps what the answers bring; `200`
+  with the reading after it, and `refreshed`, what this call did (`t:Ehos.Licensing.refreshed/0`).
   """
   @spec refresh(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def refresh(conn, _params) do
     case Licensing.refresh(conn.assigns.current_scope) do
-      {:ok, reading} -> json(conn, reading)
+      {:ok, reading, refreshed} -> json(conn, Map.put(reading, :refreshed, refreshed))
       {:error, reason} -> refused(conn, reason)
     end
   end
