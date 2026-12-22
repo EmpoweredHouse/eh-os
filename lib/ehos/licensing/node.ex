@@ -117,17 +117,27 @@ defmodule Ehos.Licensing.Node do
     true
   end
 
-  # A read is asked for at most once every 5 seconds, by the caller that marks it with the time:
-  # a process slow to take it, as behind a slow database, holds one message per 5 seconds, not one
-  # for each question. A caller stopped before its message went costs 5 seconds, not the hour.
+  # A read is asked for at most once every 5 seconds, by the caller that marks it with the time,
+  # and only of a process with nothing waiting: a process slow to take it, as behind a slow
+  # database, holds one such message, not one for each question or each 5 seconds. A caller
+  # stopped before its message went leaves the mailbox empty, so it costs 5 seconds, not the hour.
   defp ask_once(name, asked, last, now) when now - last >= @read_ms do
-    case :atomics.compare_exchange(asked, 1, last, now) do
-      :ok -> GenServer.cast(name, :read)
-      _other -> :ok
+    with true <- idle?(name),
+         :ok <- :atomics.compare_exchange(asked, 1, last, now) do
+      GenServer.cast(name, :read)
+    else
+      _not_asked -> :ok
     end
   end
 
   defp ask_once(_name, _asked, _last, _now), do: :ok
+
+  defp idle?(name) do
+    case Process.whereis(name) do
+      nil -> false
+      pid -> Process.info(pid, :message_queue_len) == {:message_queue_len, 0}
+    end
+  end
 
   defp held_on?(table, feature) do
     case :ets.lookup(table, :licenses) do

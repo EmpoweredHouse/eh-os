@@ -145,7 +145,7 @@ defmodule Ehos.Licensing.NodeTest do
     refute Node.in_force?(:licensing_b)
   end
 
-  test "a node busy with a read holds one more read at most, however many questions find a read due",
+  test "a busy node holds one read asked for at most, however many questions find a read due",
        c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)
@@ -156,6 +156,15 @@ defmodule Ehos.Licensing.NodeTest do
     try do
       for _ <- 1..20, do: assert(Node.enabled?("sso", :licensing_a))
       for _ <- 1..20, do: assert(Node.in_force?(:licensing_a))
+
+      assert Process.info(Process.whereis(:licensing_a), :message_queue_len) ==
+               {:message_queue_len, 1}
+
+      # However long the node stays busy, the read asked for waits alone.
+      for _ <- 1..3 do
+        advance(c.clock, 0, 5_000)
+        assert Node.enabled?("sso", :licensing_a)
+      end
 
       assert Process.info(Process.whereis(:licensing_a), :message_queue_len) ==
                {:message_queue_len, 1}

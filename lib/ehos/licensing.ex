@@ -521,8 +521,9 @@ defmodule Ehos.Licensing do
   (`Ehos.Licensing.Node.in_force?/1`). It says nothing about the licenses themselves, so any
   person who opens the console may be told. The caller reads no database, so a page can ask it on
   each request; a license revoked or dropped through this node counts no more once the writer has
-  told the node, and through another node once a question with a read due has had the version
-  read, as for `enabled?/1`. An installation with
+  told the node, or once the node's reload ends when it takes longer than the writer's 2 seconds;
+  through another node, once a question with a read due has had the version read, as for
+  `enabled?/1`. An installation with
   no license server holds its licenses from files by choice, so it waits for nothing.
   """
   @spec waits_for_license?(atom()) :: boolean()
