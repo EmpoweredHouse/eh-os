@@ -7,6 +7,9 @@ defmodule Ehos.Licensing.Report do
     within that period, by one node: `run/3` takes the calls' own lock, claims the report by
     moving its next time ahead and commits, then calls, then records the body sent and how it
     ended. Another node that runs meanwhile finds it not due.
+  - While an Enterprise request waits for a decision or for its license, and for an hour after a
+    person opens the license server's page to ask for one, a report is due every 15 minutes, so
+    the request's state and its license show in the console with no click.
   - A failed report is tried again after a delay that grows with each failure, up to a day, with
     jitter. Whatever it ends in, the licenses the installation holds stay in force.
   - An installation sends none while it holds no license, or while the license in force says
@@ -26,6 +29,9 @@ defmodule Ehos.Licensing.Report do
 
   @day 86_400
   @first_retry 300
+  # While a request is open, or a person may be sending one.
+  @asking 15 * 60
+  @asking_for 3_600
 
   @typedoc """
   What a run did: sent the report, and how it ended (`:ok`, or a `t:Ehos.Licensing.Client.error/0`);
@@ -85,7 +91,7 @@ defmodule Ehos.Licensing.Report do
 
   # D-212: the first report at a time chosen at random within the license's period.
   defp scheduled(false = _force, %{next_at: nil}, license, now) do
-    :ok = Store.report_changed(next_at: now + :rand.uniform(license.report * @day))
+    :ok = Store.report_changed(next_at: now + :rand.uniform(period(license, now)))
     :not_due
   end
 
@@ -101,6 +107,36 @@ defmodule Ehos.Licensing.Report do
 
     {:claimed, license, state}
   end
+
+  @doc """
+  Records that a person opened the license server's page to ask for Enterprise at `now`, and
+  brings the next report forward to 15 minutes from then at the latest.
+  """
+  @spec enterprise_page_opened(integer()) :: :ok
+  def enterprise_page_opened(now) do
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        :ok = Store.lock_calls()
+        :ok = Store.enterprise_page_opened(now)
+        next_at = Store.report().next_at
+        {:ok, Store.report_changed(next_at: min(next_at || now + @asking, now + @asking))}
+      end)
+
+    :ok
+  end
+
+  # How long until the next report, in seconds: the license's interval, or 15 minutes while the
+  # request is open or a person may be sending one. Read after the answer's state is kept.
+  defp period(license, now) do
+    request = Store.enterprise_request()
+
+    if request.state in [:waiting, :accepted] or asking?(request.page_opened_at, now),
+      do: min(@asking, license.report * @day),
+      else: license.report * @day
+  end
+
+  defp asking?(nil = _opened_at, _now), do: false
+  defp asking?(opened_at, now), do: now < opened_at + @asking_for
 
   # 5 minutes, doubled for each failure in a row, at most a day, and up to a quarter more.
   defp retry_delay(failures) do
@@ -165,7 +201,7 @@ defmodule Ehos.Licensing.Report do
 
         next_at =
           case reporting(now) do
-            {:ok, license} -> now + license.report * @day
+            {:ok, license} -> now + period(license, now)
             {:error, _none} -> nil
           end
 
