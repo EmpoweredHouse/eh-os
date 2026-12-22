@@ -250,8 +250,8 @@ defmodule EhosWeb.PersonLive.Settings do
 
   defp code_refusal(:no_change),
     do:
-      "EHOS did not use the code. The change on this page no longer waits for it. " <>
-        "Read the change that waits now before you enter the code again."
+      "EHOS did not use the code. The change on this page no longer waits for it. If you " <>
+        "asked for the change again, ask a people manager for a new code."
 
   defp code_refusal(%Ecto.Changeset{}),
     do: "EHOS did not change your email address. Another person uses that address now."
