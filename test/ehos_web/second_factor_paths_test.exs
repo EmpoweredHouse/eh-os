@@ -189,6 +189,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
     end
 
     test "a terminal counts the password with its code, typed for its request", c do
+      # D-131: someone who uses the console and the terminal was let in.
+      _ = Ehos.Authority.bind_member(c.person)
       stub(ClientsMock, :fetch, fn _client_id -> :error end)
 
       sent = authorize(build_conn(), "ehosctl", "http://127.0.0.1:53682/callback", "openid")
@@ -200,6 +202,18 @@ defmodule EhosWeb.SecondFactorPathsTest do
       signed_in = answer(asked, app_code(c.secret))
       assert %{"client_id" => "ehosctl"} = get_session(signed_in, :signed_in_for)
       assert factors(signed_in) == {:password, :totp}
+
+      returned =
+        signed_in
+        |> recycle()
+        |> authorize("ehosctl", "http://127.0.0.1:53682/callback", "openid")
+
+      assert %{"code" => _code} =
+               returned
+               |> redirected_to(302)
+               |> URI.parse()
+               |> Map.fetch!(:query)
+               |> URI.decode_query()
     end
 
     test "an assistant counts the password with its code, typed for its request", c do
