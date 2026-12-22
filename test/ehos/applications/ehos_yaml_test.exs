@@ -8,6 +8,8 @@ defmodule Ehos.Applications.EhosYamlTest do
 
   @corpus "test/support/fixtures/ehos_yaml"
   @health "health:\n  port: 4001\n  ready: /health/ready\n  live: /health/live\n"
+  # Far over what a refused file takes, and far under what the work a bound prevents takes.
+  @most_reductions 1_000_000
 
   # The first ```yaml block of the page that explains the format.
   defp documented_example do
@@ -24,6 +26,15 @@ defmodule Ehos.Applications.EhosYamlTest do
   defp refused(text) do
     assert {:error, errors} = EhosYaml.validate(text)
     errors
+  end
+
+  # The reductions `fun` takes in this process, with what it returned. The parser runs in a process
+  # of its own, which its budget bounds.
+  defp counted(fun) do
+    {:reductions, before} = Process.info(self(), :reductions)
+    result = fun.()
+    {:reductions, later} = Process.info(self(), :reductions)
+    {later - before, result}
   end
 
   describe "the example in docs/ehos-yaml.md" do
@@ -147,7 +158,10 @@ defmodule Ehos.Applications.EhosYamlTest do
 
     # yamerl's work grows with the square of how deep a file nests: 64 KiB of `[` took it over a
     # minute, and 64 KiB of `- ` three seconds, before either was refused.
-    test "files crafted to make the parser work are refused at once" do
+    # The reason bounds the parser: a file it works on for long is refused for its budget, as "a
+    # file the parser would work on for long" shows; the reductions bound what runs outside it. A
+    # clock here would time how busy the machine is (#2788).
+    test "files crafted to make the parser work are refused for their shape, before its budget runs out" do
       half = div(EhosYaml.max_bytes(), 2) - 16
 
       for {text, reason} <- [
@@ -158,15 +172,18 @@ defmodule Ehos.Applications.EhosYamlTest do
             {String.duplicate("---\n", div(half, 2)),
              "the file holds more than one YAML document"}
           ] do
-        {microseconds, errors} = :timer.tc(fn -> refused(text) end)
+        {reductions, errors} = counted(fn -> refused(text) end)
 
         assert [%{message: message}] = errors
         assert String.starts_with?(message, reason)
-        assert microseconds < 1_000_000, "#{reason}: #{div(microseconds, 1000)} ms"
+        assert reductions < @most_reductions, "#{reason}: #{reductions} reductions"
       end
     end
 
-    test "a list of more than 256 entries is refused whole, at once" do
+    # A reason for each entry finds it by its index: 5 000 entries took 16 million reductions, and
+    # 30 000 over a second. Refused whole, 5 000 take about 11 000. The list is no longer than
+    # shows that, since the parser reads all of it within a budget of real time.
+    test "a list of more than 256 entries is refused whole, with no reason for each entry" do
       long = fn count ->
         "schema: ehos.yaml/v1\n" <>
           @health <> "serves: [#{Enum.join(List.duplicate("1", count), ",")}]\n"
@@ -174,9 +191,10 @@ defmodule Ehos.Applications.EhosYamlTest do
 
       assert length(refused(long.(256))) == 51
 
-      {microseconds, errors} = :timer.tc(fn -> refused(long.(30_000)) end)
+      text = long.(5_000)
+      {reductions, errors} = counted(fn -> refused(text) end)
       assert [%{path: "serves", line: 6, message: "lists more than 256 entries"}] = errors
-      assert microseconds < 1_000_000, "#{div(microseconds, 1000)} ms"
+      assert reductions < @most_reductions, "took #{reductions} reductions"
     end
 
     # yamerl holds back a flow collection's tokens and copies them for each one it adds, so one
