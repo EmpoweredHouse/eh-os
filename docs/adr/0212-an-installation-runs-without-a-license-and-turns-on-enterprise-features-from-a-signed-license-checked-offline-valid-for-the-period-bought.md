@@ -69,6 +69,10 @@ revocation reloads its own memory once the write commits. Every other node reads
 each write raises when it is asked, and reloads when the version changed. "Where the code is" says
 how.
 
+*Amended on 22 December 2026 ([#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764)):* the registration link counts in any browser, not only in
+the one that filled the page. Another browser shows the installation's identifier and the
+company's name first, and asks the person to compare the identifier. D-251 says what this costs.
+
 ## In short
 
 EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.
@@ -362,7 +366,9 @@ from two places. *Amended on 21 December 2026 ([#2741](https://github.com/Empowe
   installation's identifier the page shows with the console's. The license server sends a link to
   that email, which holds for 15 minutes and once, and counts only in the browser that filled the
   page, and never after the code expires. The click approves the registration with no step by
-  EmpoweredHouse's staff. The governance
+  EmpoweredHouse's staff. *Amended on 22 December 2026 ([#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764)):* another browser approves only
+  after the page shows the installation's identifier and the company's name and asks the person to
+  compare the identifier, and the person can refuse the registration there (D-251). The governance
   plane polls, then receives and keeps the CE license. Nobody copies a file.
 - **The company's name is declared.** The CE license's `org` is the name the person typed, and no
   account vouches for it: a CE license turns nothing on. The license server's staff see it marked
