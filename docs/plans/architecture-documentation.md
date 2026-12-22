@@ -24,7 +24,7 @@ opened when the step starts. Everything the track opens goes under the
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☑ the skill merged and tagged `ehos-dev-v0.5.0` on 17 October 2026; its first record, D-123, merged with its pages on 19 October 2026 (`88912a3d`) | [#598](https://github.com/EmpoweredHouse/eh-os/issues/598); PRs #599, #600, #666, EmpoweredHouse/ehos-tools#269, EmpoweredHouse/ehos-tools#270, EmpoweredHouse/eh-os-contract#350 |
 | 12 · The checks hold more of the pages: generated concept lines, coverage both ways, what fails | ☑ merged on 17 October 2026 (`28c4dccb`); closes #601 | [#603](https://github.com/EmpoweredHouse/eh-os/issues/603); PR #608; follow-ups #605, #606, #607, EmpoweredHouse/ehos-tools#272 |
-| 13 · Materials for the website: how EHOS works as a whole | ◐ | [#2803](https://github.com/EmpoweredHouse/eh-os/issues/2803) |
+| 13 · Materials for the website: how EHOS works as a whole | ☑ merged on 22 December 2026 (`13161f5c`) | [#2803](https://github.com/EmpoweredHouse/eh-os/issues/2803); PR #2813; follow-up #2812 |
 
 **Current:** step 12 is done: each concept's badge, records and gaps are written once, in
 `maturity.yml`, and generated onto its page and its area's table; `mix ehos.gen.diagrams --check`
