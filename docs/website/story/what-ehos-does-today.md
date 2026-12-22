@@ -23,7 +23,7 @@ needs, and for its technical partner. Applications in production use run on EHOS
 | Map | The console shows the applications and the events that their contracts name. |
 | AI assistants | A person uses the applications from Claude or ChatGPT, with their own rights or fewer. |
 | Mail | An application sends mail through EHOS after an administrator allows it. |
-| Data | Each application has its own part of a database (PostgreSQL). A person with the correct role can open that data for a limited time. |
+| Data | Each application has its own part of a database (PostgreSQL). The database can be at a cloud provider, which makes the backups, or on the server of EHOS. |
 | Logs | People with the correct role read the logs of an application in the console. |
 | Tools | The console and a command line do the work of a developer and an administrator. |
 | Installation | One tool installs EHOS on a server and updates it. |

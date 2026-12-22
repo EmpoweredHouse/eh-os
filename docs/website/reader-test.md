@@ -17,5 +17,19 @@ compare the answers with the expected ones. A person or a new AI agent can be th
 | 7 | How does the invoice start after an order is accepted? | EHOS carries the event to the application for invoices, which was allowed to get it |
 | 8 | What can an AI assistant do? | What the contract opens to assistants and the person may do |
 | 9 | Does EHOS tell the company by itself that an application does not follow its contract? | The pages do not say so; a developer makes the comparison in the application |
-| 10 | Where do the applications and their data live, and who owns them? | On a server of the company; the company owns them |
+| 10 | Where do the applications and their data live, and who owns them? | The applications on a server of the company, the production data there or in the company's database at a cloud provider; the company owns them |
 | 11 | What occurs when a new version stops an event that another application uses? | EHOS refuses it, unless a person who may decide for both applications breaks it with a reason |
+
+## The technical pages
+
+| # | Question | Expected answer |
+| --- | --- | --- |
+| 12 | Which two parts of EHOS decide and act, and how do they differ? | The governance plane decides; the operator makes it in Kubernetes |
+| 13 | What does EHOS read of an application? | The application manifest and other declarations, not the code or the contract |
+| 14 | Can a team deploy directly to production? | No, only a promotion of a candidate reaches production |
+| 15 | Who decides if a call to an application is allowed, and does it ask EHOS? | The application, from the credential, without a question to EHOS |
+| 16 | When does a removed right end? | Within about 10 minutes |
+| 17 | What occurs to an event when the second application is down? | It waits, by default up to 7 days |
+| 18 | Who makes the backups of a production database? | The cloud provider, as the company sets them; EHOS makes none |
+| 19 | What continues when the governance plane stops, and what waits? | The applications serve people who are signed in until the credentials expire; sign-in and changes wait |
+| 20 | On which cloud providers was a server tried? | Oracle Cloud and Google Cloud |

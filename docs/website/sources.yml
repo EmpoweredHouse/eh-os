@@ -109,9 +109,10 @@ pages:
       - says: "A second application uses the same common work"
         source: docs/why-ehos.md
         concepts: [application-template]
-      - says: "The applications and the data are on a server of the company"
-        source: docs/architecture/platform/installation-and-upgrade.md
-        concepts: [installation-and-upgrade]
+      - says: "The applications are on a server of the company; the production data can be in its database at a cloud provider, which makes the backups"
+        source: docs/architecture/operation/resources-and-schemas.md
+        concepts: [installation-and-upgrade, resources-and-schemas]
+        note: "Checked on Google Cloud SQL. Nobody has checked Amazon RDS. EHOS makes no backup of a database on its own server."
   story/what-ehos-does-today.md:
     statements:
       - says: "Applications in production use run on EHOS"
@@ -155,8 +156,8 @@ pages:
         source: docs/architecture/authority/application-mail.md
         concepts: [application-mail]
       - says: "Data"
-        source: docs/architecture/operation/data-sessions.md
-        concepts: [data-sessions, resources-and-schemas]
+        source: docs/architecture/operation/resources-and-schemas.md
+        concepts: [resources-and-schemas]
       - says: "Logs"
         source: docs/architecture/operation/logs-and-telemetry.md
         concepts: [logs-and-telemetry]
@@ -166,3 +167,122 @@ pages:
       - says: "Installation"
         source: docs/architecture/platform/installation-and-upgrade.md
         concepts: [installation-and-upgrade]
+  technical/the-parts.md:
+    images: [docs/architecture/img/platform.svg]
+    statements:
+      - says: "EHOS runs on Kubernetes on a server of the company, with the applications beside it"
+        source: docs/ARCHITECTURE.md
+        concepts: [installation-and-upgrade]
+      - says: "One image, several roles; the governance plane decides and the operator makes"
+        source: docs/ARCHITECTURE.md
+        concepts: [components-and-interfaces, operator-and-cluster-objects]
+      - says: "The tools and libraries, and what each does"
+        source: docs/architecture/platform/components-and-interfaces.md
+        concepts: [components-and-interfaces, ehosctl-planes, application-template]
+      - says: "The licenses of the tools and libraries"
+        source: docs/licensing.md
+        concepts: []
+      - says: "What the application manifest is, and that EHOS reads neither code nor contract"
+        source: docs/architecture/agreement/application-manifest.md
+        concepts: [application-manifest, generated-outputs]
+      - says: "What EHOS gives an application"
+        source: docs/architecture/application/given-at-start.md
+        concepts: [given-at-start, credentials-and-keys]
+      - says: "A utility service is open only to the applications that a person allows"
+        source: docs/architecture/application/workload-kinds.md
+        concepts: [workload-kinds]
+  technical/a-change-to-production.md:
+    images: [docs/architecture/img/change.svg]
+    statements:
+      - says: "The pipeline builds an image, names it by digest and registers the build, with no stored password"
+        source: docs/architecture/operation/builds.md
+        concepts: [builds, deployment-identity]
+      - says: "A person deploys the build to an ephemeral environment, which expires; previews of pull requests"
+        source: docs/architecture/operation/ephemeral-environments.md
+        concepts: [ephemeral-environments]
+      - says: "What EHOS checks for a deployment"
+        source: docs/ARCHITECTURE.md
+        concepts: [deployment-lifecycle, promotion]
+      - says: "How a promotion goes, and four eyes"
+        source: docs/architecture/operation/promotion.md
+        concepts: [promotion]
+      - says: "A promotion that stops an event in use is refused"
+        source: docs/architecture/system/dependencies-and-collisions.md
+        concepts: [dependencies-and-collisions]
+      - says: "The operator puts the last available version back"
+        source: docs/architecture/operation/deployment-lifecycle.md
+        concepts: [deployment-lifecycle]
+  technical/access.md:
+    images: [docs/architecture/img/authority.svg]
+    statements:
+      - says: "Capability, role and role binding"
+        source: docs/architecture/authority/roles-and-capabilities.md
+        concepts: [roles-and-capabilities]
+      - says: "Sign-in with OpenID Connect; a credential of 10 minutes, renewed and decided again"
+        source: docs/architecture/authority/application-sign-in.md
+        concepts: [application-sign-in, credentials-and-keys]
+      - says: "The application decides and records each call"
+        source: docs/architecture/application/how-a-command-runs.md
+        concepts: [how-a-command-runs, enforcement-points]
+      - says: "AI assistants through the MCP server"
+        source: docs/architecture/authority/assistants.md
+        concepts: [assistants]
+  technical/events.md:
+    statements:
+      - says: "An application owns its data, and another receives only its events"
+        source: docs/architecture/system.md
+        concepts: [message-kinds, ownership-and-schema]
+      - says: "The path of an event; a repeat is dropped; personal fields are refused"
+        source: docs/architecture/system/event-delivery.md
+        concepts: [event-delivery]
+      - says: "A message is kept for 7 days by default"
+        source: docs/INSTALLING.md
+        concepts: [event-bus]
+      - says: "After 10 deliveries an event is set apart for a person"
+        source: docs/architecture/system/event-bus.md
+        concepts: [event-bus]
+      - says: "Events move while the governance plane is down"
+        source: docs/architecture/system.md
+        concepts: [event-bus, when-something-breaks]
+      - says: "The landscape shows what applications declare"
+        source: docs/architecture/system/landscape.md
+        concepts: [landscape]
+      - says: "Pages of one application call another as the person, once agreed"
+        source: docs/architecture/authority/application-sign-in.md
+        concepts: [application-sign-in, message-kinds]
+  technical/data-and-records.md:
+    statements:
+      - says: "A schema and two roles for each application in each environment"
+        source: docs/architecture/application/ownership-and-schema.md
+        concepts: [ownership-and-schema]
+      - says: "A trial and production never share a database resource"
+        source: docs/architecture/operation/environments.md
+        concepts: [environments]
+      - says: "A database at a provider: who does what, TLS, and the hourly check"
+        source: docs/architecture/operation/resources-and-schemas.md
+        concepts: [resources-and-schemas]
+        note: "Checked on Google Cloud SQL. Nobody has checked Amazon RDS."
+      - says: "The two records of an application, and the record of EHOS"
+        source: docs/architecture/evidence/what-is-recorded.md
+        concepts: [what-is-recorded]
+      - says: "A developer can compare the events with the contract"
+        source: docs/architecture/evidence/conformance.md
+        concepts: [conformance]
+        note: "The concept is Open because EHOS takes no part in the comparison. A command in the application prints it today."
+      - says: "Logs are collected, kept for days and read through EHOS; each read is recorded"
+        source: docs/architecture/operation/logs-and-telemetry.md
+        concepts: [logs-and-telemetry]
+  technical/installation-and-failure.md:
+    statements:
+      - says: "One installation for one company; the three layers; one server"
+        source: docs/architecture/platform/installation-and-upgrade.md
+        concepts: [installation-and-upgrade]
+      - says: "Oracle Cloud and Google Cloud were tried; at least 2 CPUs"
+        source: docs/INSTALLING.md
+        concepts: [installation-and-upgrade]
+      - says: "A release is named by digests and checksums"
+        source: docs/architecture/platform/releases-and-compatibility.md
+        concepts: [releases-and-compatibility]
+      - says: "What continues and what waits when a part stops"
+        source: docs/architecture/evidence/when-something-breaks.md
+        concepts: [when-something-breaks]

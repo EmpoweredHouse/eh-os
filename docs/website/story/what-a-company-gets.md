@@ -45,7 +45,9 @@ and the same records as the first. The team writes only what is new for the busi
 
 ## Who owns the applications and the data?
 
-The company does. EHOS and the applications run on a server of the company. The code of an
+The company does. EHOS and the applications run on a server of the company. The data for production can
+be in a database that the company has at a cloud provider, such as Google Cloud. The provider then keeps
+the data encrypted and makes the backups, as the company sets them. The code of an
 application is in a repository of the company.
 
 ## Next steps

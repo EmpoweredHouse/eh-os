@@ -43,8 +43,10 @@ dropped stays trusted by an application until it can fetch the keys again
 
 ## What is not covered
 
-- **Backups.** Nothing backs up EHOS's database or an application's data
-  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a server lost is its data lost.
+- **Backups.** Nothing backs up a database that EHOS runs, its own or an application's
+  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a server lost is its data lost. A
+  [database outside the installation](../operation/resources-and-schemas.md#a-database-outside-the-installation)
+  is not on the server, and its provider takes its backups, as the company sets them.
   OpenBao's snapshots are taken by hand ([INSTALLING.md](../../INSTALLING.md)).
 - **One of each.** By default EHOS's database and each data instance run as one instance, with no
   standby; OpenBao always does. The NATS server runs as one by default.
