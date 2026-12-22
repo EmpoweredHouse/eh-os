@@ -580,6 +580,13 @@ defmodule EhosWeb.LicenseLiveTest do
 
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       assert has_element?(view, "#enterprise-state", "Accepted")
+
+      assert has_element?(
+               view,
+               "#enterprise-step-decided",
+               "writes to the email of the registration"
+             )
+
       assert has_element?(view, "#enterprise-step-agreed", "agree the terms, such as")
 
       :ok = Store.enterprise_state_changed(%{accepted | terms_agreed: true}, c.now)
