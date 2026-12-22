@@ -26,15 +26,15 @@ defmodule Ehos.Licensing.Store do
 
   @doc """
   The installation's key pair, made the first time it is asked for. Nodes that ask together make
-  one: the first insert wins, and every node reads it.
+  one: the first insert wins, and every node reads it. `opts` go to each query, as `timeout:`.
   """
-  @spec identity() :: identity()
-  def identity do
-    key = Repo.get(InstallationKey, true) || inserted_key()
+  @spec identity(keyword()) :: identity()
+  def identity(opts \\ []) do
+    key = Repo.get(InstallationKey, true, opts) || inserted_key(opts)
     %{kid: key.kid, jwk: JOSE.JWK.from_map(key.private_jwk)}
   end
 
-  defp inserted_key do
+  defp inserted_key(opts) do
     jwk = JOSE.JWK.generate_key({:okp, :Ed25519})
     {_modules, private} = JOSE.JWK.to_map(jwk)
 
@@ -43,16 +43,18 @@ defmodule Ehos.Licensing.Store do
       Repo.insert_all(
         InstallationKey,
         [%{id: true, kid: JOSE.JWK.thumbprint(jwk), private_jwk: private}],
-        on_conflict: :nothing,
-        conflict_target: [:id]
+        Keyword.merge(opts, on_conflict: :nothing, conflict_target: [:id])
       )
 
-    Repo.get!(InstallationKey, true)
+    Repo.get!(InstallationKey, true, opts)
   end
 
-  @doc "The version, which every write of licenses or revocations raises."
-  @spec version() :: non_neg_integer()
-  def version, do: Repo.one!(from v in "licensing_version", select: v.version)
+  @doc """
+  The version, which every write of licenses or revocations raises. `opts` go to the query, as
+  `timeout:`.
+  """
+  @spec version(keyword()) :: non_neg_integer()
+  def version(opts \\ []), do: Repo.one!(from(v in "licensing_version", select: v.version), opts)
 
   @doc "The latest `exp` of an EE license the installation ever held, or `nil`."
   @spec ee_exp() :: integer() | nil
@@ -68,14 +70,20 @@ defmodule Ehos.Licensing.Store do
     :ok
   end
 
-  @doc "The licenses the installation holds, as they were stored."
-  @spec licenses() :: [StoredLicense.t()]
-  def licenses, do: Repo.all(from l in StoredLicense, order_by: l.jti)
+  @doc """
+  The licenses the installation holds, as they were stored. `opts` go to the query, as
+  `timeout:`.
+  """
+  @spec licenses(keyword()) :: [StoredLicense.t()]
+  def licenses(opts \\ []), do: Repo.all(from(l in StoredLicense, order_by: l.jti), opts)
 
-  @doc "The `kid`s and `jti`s the installation's answers revoked."
-  @spec revocations() :: %{kids: MapSet.t(String.t()), jtis: MapSet.t(String.t())}
-  def revocations do
-    rows = Repo.all(from r in Revocation, select: {r.kind, r.value})
+  @doc """
+  The `kid`s and `jti`s the installation's answers revoked. `opts` go to the query, as
+  `timeout:`.
+  """
+  @spec revocations(keyword()) :: %{kids: MapSet.t(String.t()), jtis: MapSet.t(String.t())}
+  def revocations(opts \\ []) do
+    rows = Repo.all(from(r in Revocation, select: {r.kind, r.value}), opts)
 
     %{
       kids: for({"kid", kid} <- rows, into: MapSet.new(), do: kid),
