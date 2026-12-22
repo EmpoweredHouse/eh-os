@@ -152,6 +152,9 @@ defmodule EhosWeb.PersonLive.Settings do
     |> email_confirmed(socket)
   end
 
+  # Only the page a link opened confirms; the event from any other changes nothing.
+  def handle_event("confirm_email", _params, socket), do: {:noreply, socket}
+
   # D-257: a code from a people manager stands in for the old address.
   def handle_event("confirm_email_code", params, socket) do
     code = Map.get(params, "code")

@@ -315,6 +315,15 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       }
     end
 
+    test "the event to confirm, sent from a page no link opened, changes nothing", c do
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile")
+
+      render_click(lv, "confirm_email", %{})
+
+      assert has_element?(lv, "#email-change-waiting")
+      assert Accounts.get_person_by_email(c.person.email).id == c.person.id
+    end
+
     test "opening a link shows the change, and changes nothing until it is submitted", c do
       {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.new_link}")
 
