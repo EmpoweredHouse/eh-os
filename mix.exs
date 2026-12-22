@@ -11,6 +11,11 @@ defmodule Ehos.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
+      # D-257 (#2828): two advisories of cloak and cloak_ecto, which have no fixed release, are in
+      # modules EHOS does not call: the AES-CTR cipher and the PBKDF2 field. The vault of second
+      # factors uses AES-GCM alone (`Ehos.Accounts.SecondFactor.Vault`). Remove an entry once a
+      # release fixes it; never keep it if code starts to use either module.
+      hex: [ignore_advisories: ["EEF-CVE-2026-95105", "EEF-CVE-2026-94206"]],
       # Boundary turns module dependencies into compile warnings, and `--warnings-as-errors`
       # turns them into failures; without it `use Boundary` is only documentation.
       compilers: [:boundary, :phoenix_live_view] ++ Mix.compilers(),
