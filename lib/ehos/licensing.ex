@@ -324,18 +324,23 @@ defmodule Ehos.Licensing do
   @doc """
   What Home says to every person about the end of the Enterprise license: its term while a
   notice applies (`EnterpriseTerm`), else `nil`. It reads what the node `node` holds in memory,
-  so a page can ask it on each request: no database is read and no license is checked again.
+  so a page can ask it on each request: with no notice, no database is read; with one, the
+  version at most once every 5 seconds, so a renewal shows at once.
   """
   @spec enterprise_notice(atom()) :: term_reading() | nil
   def enterprise_notice(node \\ Node) do
-    with {licenses, ee_exp} <- Node.held_licenses(node),
-         %{notice: notice} = term when notice != nil <-
-           EnterpriseTerm.of(licenses, Clock.unix_now(), ee_exp) do
+    now = Clock.unix_now()
+
+    with {licenses, ee_exp} <- Node.held_licenses(node, &notice?(&1, now)),
+         %{notice: notice} = term when notice != nil <- EnterpriseTerm.of(licenses, now, ee_exp) do
       term_reading(term)
     else
       _none -> nil
     end
   end
+
+  defp notice?({licenses, ee_exp}, now),
+    do: match?(%{notice: notice} when notice != nil, EnterpriseTerm.of(licenses, now, ee_exp))
 
   # A registration that brought a license ended when no license is in force any more, as after
   # the license server erased the installation: the installation must register again.

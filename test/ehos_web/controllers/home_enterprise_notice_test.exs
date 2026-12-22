@@ -1,8 +1,8 @@
 defmodule EhosWeb.HomeEnterpriseNoticeTest do
   # #2751: from 60 days before the Enterprise license ends, and after it ended until a new one is
   # in force, Home says so to everyone, and leads whoever may open the License page there. Home
-  # reads the licenses the node holds in memory, so each test starts the node under its own
-  # name, which Home reads: the tests run one at a time.
+  # reads the licenses the node holds in memory, so each test starts the node under the name
+  # Home reads, after it installs the licenses: the tests run one at a time.
   use EhosWeb.ConnCase, async: false
 
   import Ehos.AccountsFixtures
@@ -28,9 +28,6 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
 
-    _pid =
-      start_supervised!({Node, keys: trusted([key]), features: [ExampleFeature.feature("sso")]})
-
     %{
       administrator: administrator,
       key: key,
@@ -41,6 +38,7 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
 
   test "59 days before Enterprise ends, Home says when, and leads an administrator to renew", c do
     install(c, ee_claims(c.sub, c.now, exp: c.now + 59 * @day))
+    node!(c)
 
     home = c.conn |> log_in_person(c.administrator) |> home()
 
@@ -57,6 +55,7 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
 
   test "61 days before Enterprise ends, Home says nothing of it", c do
     install(c, ee_claims(c.sub, c.now, exp: c.now + 61 * @day))
+    node!(c)
 
     home = c.conn |> log_in_person(c.administrator) |> home()
 
@@ -65,6 +64,7 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
 
   test "13 days before Enterprise ends, the notice has the error border", c do
     install(c, ee_claims(c.sub, c.now, exp: c.now + 13 * @day))
+    node!(c)
 
     home = c.conn |> log_in_person(c.administrator) |> home()
 
@@ -74,6 +74,7 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
 
   test "a person who may not renew is told that Enterprise ends, with no way there", c do
     install(c, ee_claims(c.sub, c.now, exp: c.now + 30 * @day))
+    node!(c)
     person = person_fixture()
     bind_role(person, "ehos.application_administrator")
 
@@ -88,6 +89,7 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
     install(c, ee_claims(c.sub, c.now - 30 * @day, exp: c.now - 2 * @day))
     install(c, claims(c.sub, c.now - 30 * @day))
     stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now) end)
+    node!(c)
 
     home = c.conn |> log_in_person(c.administrator) |> home()
 
@@ -96,18 +98,35 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
     assert home |> LazyHTML.query("#enterprise-notice.border-error-border") |> Enum.count() == 1
 
     install(c, ee_claims(c.sub, c.now, exp: c.now + 365 * @day))
+    stop_supervised!(Node)
+    node!(c)
     home = c.conn |> log_in_person(c.administrator) |> home()
 
     assert home |> LazyHTML.query("#enterprise-notice") |> Enum.empty?()
   end
 
-  # The node reads everything again, as it does each hour.
+  test "a renewal installed while the notice shows ends it at the next visit", c do
+    install(c, ee_claims(c.sub, c.now, exp: c.now + 59 * @day))
+    node!(c)
+
+    # Memory still holds the 59 days: the notice makes Home read the version first.
+    install(c, ee_claims(c.sub, c.now + 59 * @day, iat: c.now, exp: c.now + 424 * @day))
+    home = c.conn |> log_in_person(c.administrator) |> home()
+
+    assert home |> LazyHTML.query("#enterprise-notice") |> Enum.empty?()
+  end
+
+  defp node!(c) do
+    _pid =
+      start_supervised!({Node, keys: trusted([c.key]), features: [ExampleFeature.feature("sso")]})
+
+    # Its first load has run once it answers.
+    _state = :sys.get_state(Node)
+  end
+
   defp install(c, claims) do
     assert {:ok, _reading} =
              Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims))
-
-    send(Node, :check)
-    _state = :sys.get_state(Node)
   end
 
   defp text(home, selector), do: home |> LazyHTML.query(selector) |> LazyHTML.text()
