@@ -146,8 +146,11 @@ defmodule EhosWeb.InstallationMailLive do
   defp as_asked(%{level: :internal}, %{level: :external}), do: "Widen to any address"
   defp as_asked(_agreement, _asks), do: "Agree to request as it is now"
 
+  # People only is a narrowing from any address; from people only with other reply domains, it
+  # takes the domains the request names now.
   defp people_only(nil), do: "Agree to people only"
-  defp people_only(_agreement), do: "Narrow to people only"
+  defp people_only(%{level: :external}), do: "Narrow to people only"
+  defp people_only(_agreement), do: "Agree to people only as it is now"
 
   defp level(:external), do: "Any address"
   defp level(:internal), do: "People only"
