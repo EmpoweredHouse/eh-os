@@ -192,6 +192,8 @@ defmodule Ehos.Licensing.NodeTest do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)
     assert Node.enabled?("sso", :licensing_a)
+    # The read that question asked for is made before the revocation.
+    _state = :sys.get_state(:licensing_a)
     :ok = Store.revoke(:kid, kid(c.key, :ee))
     advance(c.clock, 0, 5_000)
     :ok = :sys.suspend(:licensing_a)
