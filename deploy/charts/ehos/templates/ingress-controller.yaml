@@ -88,6 +88,19 @@ spec:
         - port: 8080
           protocol: TCP
     {{- end }}
+    {{- if include "ehos.eiEnabled" . }}
+    # D-EI: the role ei, on its HTTP port alone, behind `ei.<host>` (ei.yaml).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "ei") | nindent 14 }}
+      ports:
+        - port: 8080
+          protocol: TCP
+    {{- end }}
     {{- if include "ehos.publicCertificates" . }}
     # D-155, D-158 (#1195): cert-manager's HTTP-01 solvers, on their port alone.
     - to:

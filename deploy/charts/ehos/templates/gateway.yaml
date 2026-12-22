@@ -553,7 +553,8 @@ spec:
         - port: 5433
           protocol: TCP
 ---
-# D-149, D-214: the internal listener admits the gateway's pods and the `mcp` role's alone. The
+# D-149, D-214: the internal listener admits the gateway's pods and the `mcp` role's alone, and the
+# `ei` role's where it runs (D-EI). The
 # gateway runs only where the console's TLS is the governance plane's, so ingress-controller.yaml's
 # rule already selects these pods and admits the ingress controller to the console's two ports;
 # nothing else reaches them. Each caller's service account reaches only its own routes there.
@@ -578,6 +579,11 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "ehos.selectorLabels" (dict "context" . "component" "mcp") | nindent 14 }}
+        {{- if include "ehos.eiEnabled" . }}
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "ei") | nindent 14 }}
+        {{- end }}
       ports:
         - port: 4444
           protocol: TCP

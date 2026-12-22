@@ -1,0 +1,133 @@
+suite: the role ei's place beside the governance plane, the gateway and the ingress controller (D-EI)
+templates:
+  - templates/governance.yaml
+  - templates/gateway.yaml
+  - templates/ingress-controller.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.ingress.enabled: true
+  governance.ingress.tls.secretName: ehos-governance-tls
+  governance.ingress.tls.clusterIssuer: ehos-local-ca
+  environments.ingress.tls: true
+  ei.enabled: true
+  ei.pseudonymKey.existingSecret: ehos-ei-pseudonym
+tests:
+  - it: admits the role's pods to the internal listener
+    template: templates/gateway.yaml
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-internal-ingress
+    asserts:
+      - contains:
+          path: spec.ingress[0].from
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: ei
+
+  - it: admits only the gateway and the MCP server to the internal listener while the role is off
+    template: templates/gateway.yaml
+    set:
+      ei.enabled: false
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-internal-ingress
+    asserts:
+      - lengthEqual:
+          path: spec.ingress[0].from
+          count: 2
+
+  - it: lets the ingress controller reach the role on its HTTP port alone
+    template: templates/ingress-controller.yaml
+    documentSelector:
+      path: metadata.name
+      value: ehos-ingress-controller-egress
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ehos-system
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: ei
+            ports:
+              - port: 8080
+                protocol: TCP
+
+  - it: names the role's account and pool to the internal listener, with the role's connections added to the listener's 32
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_INTERNAL_LISTENER
+            value: '{"account":"system:serviceaccount:ehos-system:ehos-gateway","audience":"ehos-governance-internal","connections":48,"directory":"/etc/ehos/internal-tls","eiAccount":"system:serviceaccount:ehos-system:ehos-ei","eiPoolSize":3,"mcpAccount":"system:serviceaccount:ehos-system:ehos-mcp","mcpPoolSize":3,"port":4444}'
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_EI_ADDRESS
+            value: https://ei.ehos.example.com/
+
+  - it: adds 8 connections to the listener for each pod of the role
+    template: templates/governance.yaml
+    set:
+      ei.replicas: 5
+      ei.poolSize: 7
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_INTERNAL_LISTENER
+            value: '{"account":"system:serviceaccount:ehos-system:ehos-gateway","audience":"ehos-governance-internal","connections":72,"directory":"/etc/ehos/internal-tls","eiAccount":"system:serviceaccount:ehos-system:ehos-ei","eiPoolSize":7,"mcpAccount":"system:serviceaccount:ehos-system:ehos-mcp","mcpPoolSize":3,"port":4444}'
+
+  - it: refuses more pods of the role than the internal listener has connections for
+    template: templates/governance.yaml
+    set:
+      ei.replicas: 122
+    asserts:
+      - failedTemplate:
+          errorPattern: "the internal listener would need 1008 connections, 32 and 8 for each pod of the role ei, and it takes at most 1000"
+
+  - it: refuses a pool for the role outside 1 to 20, which the governance plane would not start on
+    template: templates/governance.yaml
+    set:
+      ei.poolSize: 21
+    asserts:
+      - failedTemplate:
+          errorMessage: ei.poolSize must be from 1 to 20
+
+  - it: leaves the listener and the token endpoint as before while the role is off
+    template: templates/governance.yaml
+    set:
+      ei.enabled: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_INTERNAL_LISTENER
+            value: '{"account":"system:serviceaccount:ehos-system:ehos-gateway","audience":"ehos-governance-internal","directory":"/etc/ehos/internal-tls","mcpAccount":"system:serviceaccount:ehos-system:ehos-mcp","mcpPoolSize":3,"port":4444}'
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: EHOS_EI_ADDRESS

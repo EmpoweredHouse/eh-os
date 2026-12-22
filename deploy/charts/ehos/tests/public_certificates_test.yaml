@@ -148,6 +148,30 @@ tests:
           path: spec.validations[2].expression
           pattern: "mcp\\."
 
+  - it: admits the role ei's name to the addresses' account where the role runs (D-EI)
+    set:
+      governance.ingress.enabled: true
+      ei.enabled: true
+      ei.pseudonymKey.existingSecret: ehos-ei-pseudonym
+    documentSelector:
+      path: spec.variables[0].name
+      value: issuer
+    asserts:
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "\\(name == 'mcp.ehos.client.example' \\|\\| name == 'ei.ehos.client.example'\\)"
+
+  - it: admits no ei name while the role is off
+    set:
+      governance.ingress.enabled: true
+    documentSelector:
+      path: spec.variables[0].name
+      value: issuer
+    asserts:
+      - notMatchRegex:
+          path: spec.validations[2].expression
+          pattern: "'ei\\."
+
   # An Order or a Challenge carries a CSR and an authorization of its own, which cert-manager acts
   # on whoever makes it.
   - it: holds ACME orders and challenges for either account to cert-manager, in its namespace
