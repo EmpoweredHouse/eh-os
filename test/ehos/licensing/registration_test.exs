@@ -135,10 +135,79 @@ defmodule Ehos.Licensing.RegistrationTest do
     assert claimed == t0 + 5 + 8 + 20
   end
 
+  test "a new code replaces only the code that the person saw" do
+    server = FakeServer.start(["01-device-authorization"])
+    t0 = time("01-device-authorization")
+    opts = [plug: FakeServer.plug(server)]
+    assert {:ok, %{user_code: "KQTR-WMZB"}} = Registration.start(@server, nil, t0, opts)
+
+    # Another person's code waits: a page that showed no code, or another code, replaces none.
+    mock_device_authorization(2)
+
+    for seen <- [nil, "WDJB-MJHT"] do
+      assert Registration.start(@server, nil, t0, replaces: seen) == {:error, :replaced}
+      assert %{user_code: "KQTR-WMZB", state: :pending} = Store.registration()
+    end
+
+    # The code that the page showed, or a start that names none, as ehosctl's, replaces it.
+    mock_device_authorization(2)
+
+    assert {:ok, %{user_code: "BCDF-GHJK"}} =
+             Registration.start(@server, nil, t0, replaces: "KQTR-WMZB")
+
+    assert {:ok, %{user_code: "BCDF-GHJK"}} = Registration.start(@server, nil, t0, [])
+  end
+
+  test "a code that ended is replaced by a page that showed no code" do
+    server = FakeServer.start(["01-device-authorization", "04-token-denied"])
+    t0 = time("01-device-authorization")
+    opts = [plug: FakeServer.plug(server)]
+    assert {:ok, _registration} = Registration.start(@server, nil, t0, opts)
+    assert Registration.poll(@server, t0 + 5, opts) == {:done, :denied}
+    mock_device_authorization(1)
+
+    assert {:ok, %{user_code: "BCDF-GHJK", state: :pending}} =
+             Registration.start(@server, nil, t0 + 6, replaces: nil)
+  end
+
+  test "an answer for a code that a new code replaced meanwhile changes no license" do
+    start_supervised!({Node, keys: FakeServer.keys(), features: []})
+    server = FakeServer.start(["01-device-authorization", "06-token-success"])
+    t0 = time("01-device-authorization")
+    opts = [plug: FakeServer.plug(server)]
+    assert {:ok, _registration} = Registration.start(@server, nil, t0, opts)
+
+    # While this poll's call is open, an administrator starts again with a new code.
+    mock_token(fn server, form, opts ->
+      mock_device_authorization(1)
+      assert {:ok, _new} = Registration.start(@server, nil, t0 + 6, replaces: "KQTR-WMZB")
+      ClientImpl.token(server, form, opts)
+    end)
+
+    assert Registration.poll(@server, t0 + 5, opts) == :idle
+    assert Store.licenses() == []
+    refute Node.in_force?()
+    assert %{user_code: "BCDF-GHJK", state: :pending} = Store.registration()
+  end
+
   defp monotonic([t]), do: {t, [t]}
   defp monotonic([t | rest]), do: {t, rest}
 
   defp mock_token(token), do: expect(ClientMock, :token, token)
+
+  defp mock_device_authorization(times) do
+    expect(ClientMock, :device_authorization, times, fn @server, _form, _opts ->
+      {:ok,
+       %{
+         device_code: "device-code-2",
+         user_code: "BCDF-GHJK",
+         verification_uri: "#{@server}/register",
+         verification_uri_complete: "#{@server}/register?code=BCDF-GHJK",
+         expires_in: 900,
+         interval: 5
+       }}
+    end)
+  end
 
   defp time(name), do: FakeServer.example(name)["time"]
 end

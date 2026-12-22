@@ -28,11 +28,15 @@ defmodule Ehos.Licensing.Registration do
 
   @doc """
   Asks `server` for a code at `now`, as the principal `started_by`, and keeps it in place of the
-  registration before. `opts` go to `Ehos.Licensing.Client`.
+  registration before. With `replaces:`, the user code that the person saw waiting, or `nil` for
+  none, a code that waits other than that one stays, and the start answers `{:error, :replaced}`:
+  another person started it meanwhile. Without it, the new code replaces any. The other `opts` go
+  to `Ehos.Licensing.Client`.
   """
   @spec start(String.t(), Ecto.UUID.t() | nil, integer(), keyword()) ::
-          {:ok, PendingRegistration.t()} | {:error, Client.error()}
+          {:ok, PendingRegistration.t()} | {:error, Client.error() | :replaced}
   def start(server, started_by, now, opts \\ []) do
+    {replaces, opts} = Keyword.pop(opts, :replaces, :any)
     identity = Store.identity()
 
     form = %{
@@ -43,20 +47,38 @@ defmodule Ehos.Licensing.Registration do
     }
 
     with {:ok, code} <- Client.current().device_authorization(server, form, opts) do
-      {:ok,
-       Store.start_registration(%{
-         device_code: code.device_code,
-         user_code: code.user_code,
-         verification_uri: code.verification_uri,
-         verification_uri_complete: code.verification_uri_complete,
-         interval: code.interval,
-         next_poll_at: now + code.interval,
-         expires_at: now + code.expires_in,
-         started_by_id: started_by,
-         started_at: now
-       })}
+      kept(replaces, %{
+        device_code: code.device_code,
+        user_code: code.user_code,
+        verification_uri: code.verification_uri,
+        verification_uri_complete: code.verification_uri_complete,
+        interval: code.interval,
+        next_poll_at: now + code.interval,
+        expires_at: now + code.expires_in,
+        started_by_id: started_by,
+        started_at: now
+      })
     end
   end
+
+  # Under the lock that each answer to a poll takes, so an answer for the code replaced here,
+  # already on its way, finds it replaced and changes no license.
+  defp kept(replaces, fields) do
+    Repo.transact(fn ->
+      :ok = Store.lock()
+
+      if replaceable?(Store.registration(), replaces),
+        do: {:ok, Store.start_registration(fields)},
+        else: {:error, :replaced}
+    end)
+  end
+
+  defp replaceable?(_registration, :any), do: true
+
+  defp replaceable?(%PendingRegistration{state: :pending, user_code: code}, replaces),
+    do: code == replaces
+
+  defp replaceable?(_none_or_ended, _replaces), do: true
 
   @doc """
   Polls `server` for the license at `now`, when a registration waits and its interval has passed.
@@ -120,17 +142,10 @@ defmodule Ehos.Licensing.Registration do
     {:ok, state} =
       Repo.transact(fn ->
         :ok = Store.lock()
-
-        # D-254: a registration's answer is no report's, so it brings no EE license of an online key.
-        summary = Answer.licenses([token], registration.started_by_id, now, false)
-        state = if summary.refused == 0, do: :registered, else: :failed
-        :ok = Store.registration_changed(registration.device_code, state: state)
-        {:ok, state}
+        {:ok, kept_answer(Store.registration(), registration, token, now)}
       end)
 
-    # Once committed, so that the license it brings is in force on this node at once.
-    :ok = Node.changed()
-    {:done, state}
+    changed(state)
   end
 
   defp answered({:error, {:refused, "slow_down"}}, registration, now) do
@@ -162,6 +177,30 @@ defmodule Ehos.Licensing.Registration do
 
   # The server did not answer: polled again after the interval, until the code ends.
   defp answered({:error, _reason}, registration, now), do: again(registration, now)
+
+  # Only while the polled code still waits: `start/4` may have replaced it during the call.
+  defp kept_answer(
+         %PendingRegistration{device_code: code, state: :pending},
+         %PendingRegistration{device_code: code} = registration,
+         token,
+         now
+       ) do
+    # D-254: a registration's answer is no report's, so it brings no EE license of an online key.
+    summary = Answer.licenses([token], registration.started_by_id, now, false)
+    state = if summary.refused == 0, do: :registered, else: :failed
+    :ok = Store.registration_changed(registration.device_code, state: state)
+    state
+  end
+
+  defp kept_answer(_replaced, _registration, _token, _now), do: :replaced
+
+  defp changed(:replaced), do: :idle
+
+  defp changed(state) do
+    # Once committed, so that the license it brings is in force on this node at once.
+    :ok = Node.changed()
+    {:done, state}
+  end
 
   defp again(registration, now) do
     :ok =
