@@ -58,6 +58,7 @@ defmodule Ehos.Licensing do
     Caller,
     Client,
     EnterpriseRequest,
+    EnterpriseTerm,
     Feature,
     Keys,
     License,
@@ -101,7 +102,29 @@ defmodule Ehos.Licensing do
           server: String.t() | nil,
           registration: registration_reading() | nil,
           report: report_reading(),
-          enterprise_request: enterprise_reading() | nil
+          enterprise_request: enterprise_reading() | nil,
+          enterprise: term_reading() | nil
+        }
+
+  @typedoc """
+  When the installation's Enterprise licenses end (`Ehos.Licensing.EnterpriseTerm`), `nil` while
+  no Enterprise license is in force and none lapsed: `ends_at`, the end of the Enterprise
+  licenses held back to back from the one in force, or when the last one ended; `ended`;
+  `days_left`; `renewal_from`, from when a request asks for the next period, 60 days before the
+  end; `renewal_open`; and `notice`, what the console says to everyone: `nil`, `ending` from 60
+  days before, `urgent` from 14 days before, or `lapsed` after the end; and `online`, whether
+  the console can ask the license server for the next period: a license server is set and the
+  license in force allows a report. Without it, an administrator installs the next license from a
+  file. The times are UTC.
+  """
+  @type term_reading :: %{
+          ends_at: DateTime.t(),
+          ended: boolean(),
+          days_left: non_neg_integer(),
+          renewal_from: DateTime.t(),
+          renewal_open: boolean(),
+          notice: nil | :ending | :urgent | :lapsed,
+          online: boolean()
         }
 
   @typedoc """
@@ -292,10 +315,11 @@ defmodule Ehos.Licensing do
     sub = identifier()
     licenses = verified(sub, now)
     in_force = Queue.in_force(licenses, now)
+    ee_exp = Store.ee_exp()
 
     %{
       identifier: sub,
-      state: Queue.state(licenses, now, Store.ee_exp()),
+      state: Queue.state(licenses, now, ee_exp),
       in_force: in_force && license_reading(in_force, in_force),
       licenses:
         licenses
@@ -306,9 +330,50 @@ defmodule Ehos.Licensing do
       registration:
         current_registration(registration_reading(Store.registration(), now), in_force),
       report: report_reading(Store.report()),
-      enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now)
+      enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now),
+      enterprise: term_reading(EnterpriseTerm.of(licenses, now, ee_exp), in_force)
     }
   end
+
+  defp term_reading(nil, _in_force), do: nil
+
+  defp term_reading(term, in_force) do
+    term
+    |> Map.merge(%{
+      ends_at: DateTime.from_unix!(term.ends_at),
+      renewal_from: DateTime.from_unix!(term.renewal_from)
+    })
+    |> Map.put(:online, online?(in_force))
+  end
+
+  # The panel asks for the next period only through the license server, in a report.
+  defp online?(%{report: report}) when report != :none, do: Server.current().address() != nil
+  defp online?(_in_force), do: false
+
+  @doc "How many days before the end of the Enterprise license a renewal opens."
+  @spec renewal_days() :: pos_integer()
+  def renewal_days, do: EnterpriseTerm.renewal_days()
+
+  @doc """
+  What Home says to every person about the end of the Enterprise license: its term while a
+  notice applies (`EnterpriseTerm`), else `nil`. It reads what the node `node` holds in memory,
+  so a page can ask it on each request: with no notice, no database is read; with one, the
+  version at most once every 5 seconds, so a renewal shows at once.
+  """
+  @spec enterprise_notice(atom()) :: term_reading() | nil
+  def enterprise_notice(node \\ Node) do
+    now = Clock.unix_now()
+
+    with {licenses, ee_exp} <- Node.held_licenses(node, &notice?(&1, now)),
+         %{notice: notice} = term when notice != nil <- EnterpriseTerm.of(licenses, now, ee_exp) do
+      term_reading(term, Queue.in_force(licenses, now))
+    else
+      _none -> nil
+    end
+  end
+
+  defp notice?({licenses, ee_exp}, now),
+    do: match?(%{notice: notice} when notice != nil, EnterpriseTerm.of(licenses, now, ee_exp))
 
   # A registration that brought a license ended when no license is in force any more, as after
   # the license server erased the installation: the installation must register again.

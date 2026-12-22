@@ -38,6 +38,66 @@
       </.button>
     </section>
 
+    <%!-- #2751: from 60 days before the Enterprise license ends, and after it ended until a new
+    one is in force, Home says so to everyone (Ehos.Licensing.enterprise_notice/0); 14 days
+    before, with the error border. Whoever the License page lets in gets the way there. --%>
+    <section
+      :if={@enterprise_notice}
+      id="enterprise-notice"
+      aria-labelledby="enterprise-notice-title"
+      class={[
+        "space-y-3 rounded-lg border bg-surface-1 p-4 text-sm",
+        if(@enterprise_notice.notice in [:urgent, :lapsed],
+          do: "border-error-border",
+          else: "border-accent-border"
+        )
+      ]}
+    >
+      <%= if @enterprise_notice.notice == :lapsed do %>
+        <h2
+          id="enterprise-notice-title"
+          class="flex items-center gap-2 text-base font-medium text-fg"
+        >
+          <.icon name="hero-exclamation-triangle" class="size-5 text-error-ink" />
+          Enterprise has ended
+        </h2>
+        <p id="enterprise-notice-text" class="max-w-3xl text-fg-secondary">
+          The Enterprise license ended on {day(@enterprise_notice.ends_at)}, UTC, so the Enterprise
+          features are off. EHOS runs on its Community license.
+        </p>
+      <% else %>
+        <h2
+          id="enterprise-notice-title"
+          class="flex items-center gap-2 text-base font-medium text-fg"
+        >
+          <.icon
+            name="hero-clock"
+            class={notice_icon(@enterprise_notice.notice)}
+          /> Enterprise ends on {day(@enterprise_notice.ends_at)}, UTC
+        </h2>
+        <p id="enterprise-notice-text" class="max-w-3xl text-fg-secondary">
+          The Enterprise license of this installation ends in {days(@enterprise_notice.days_left)}.
+          After that, the Enterprise features turn off.
+        </p>
+      <% end %>
+      <p :if={@may_register?} id="enterprise-notice-how" class="max-w-3xl text-fg-secondary">
+        {notice_how(@enterprise_notice)}
+      </p>
+      <p :if={!@may_register?} id="enterprise-notice-ask" class="max-w-3xl text-fg-secondary">
+        {if @enterprise_notice.notice == :lapsed,
+          do: "An administrator of the installation asks for a new Enterprise license.",
+          else: "An administrator of the installation renews Enterprise."}
+      </p>
+      <.button
+        :if={@may_register?}
+        id="enterprise-notice-open"
+        variant="primary"
+        navigate={~p"/installation/license"}
+      >
+        Open the License page
+      </.button>
+    </section>
+
     <.table_card
       id="for-you"
       title="For you"
