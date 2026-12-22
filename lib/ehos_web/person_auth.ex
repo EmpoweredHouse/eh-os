@@ -149,6 +149,20 @@ defmodule EhosWeb.PersonAuth do
   defp signed_in_for(conn, _pending, _return_to), do: delete_session(conn, :signed_in_for)
 
   @doc """
+  The sign-in in progress that a password typed now is typed for (D-89, D-257): the digest of the
+  request a log-in returns to, or `nil` when no sign-in of a client is in progress. The question
+  for a second factor compares it with the one when the code is given, so a request begun in
+  between does not count the password as typed for it.
+  """
+  @spec password_typed_for(Plug.Conn.t()) :: String.t() | nil
+  def password_typed_for(conn) do
+    case {pending_sign_in(conn), get_session(conn, :person_return_to)} do
+      {%{}, "/oauth/authorize/continue?" <> query} -> request_digest(query)
+      _none -> nil
+    end
+  end
+
+  @doc """
   The digest a log-in made for a sign-in keeps of the request it returns to (D-89), compared with
   the authorization request that follows: the same query, as the continue page sends it again.
   """

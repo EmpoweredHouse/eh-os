@@ -9,7 +9,7 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
   import Ehos.SecondFactorFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Authentication, Factors, PersonToken}
+  alias Ehos.Accounts.{Authentication, Factors, PersonToken, Scope}
   alias Ehos.Accounts.SecondFactor.WrongCodes
   alias Ehos.Audit.Event
 
@@ -40,13 +40,15 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
     test "gives a proof for a recovery code too", c do
       mark = Accounts.second_factor_mark(c.person)
 
-      assert {:ok, {%Authentication{factors: %Factors{second: :recovery_code}}, []}} =
+      assert {:ok, {%Authentication{factors: factors}, []}} =
                Accounts.sign_in_with_second_factor(mark, hd(c.recovery_codes), nil)
+
+      assert factors == %Factors{first: :password, second: :recovery_code, second_at: @now}
     end
 
     test "records a wrong code with the person and the kind of factor, never the code", c do
       mark = Accounts.second_factor_mark(c.person)
-      wrong = wrong_code(c.secret)
+      wrong = wrong_app_code(c.secret)
 
       assert Accounts.sign_in_with_second_factor(mark, wrong, nil) == {:error, :invalid_code}
 
@@ -122,7 +124,7 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
 
       assert {:ok, %{new_password: false}} = Accounts.second_factor_question(mark)
 
-      assert {:ok, _signed_in} =
+      assert {:ok, {%Authentication{factors: %Factors{second: :totp}}, []}} =
                Accounts.sign_in_with_second_factor(mark, app_code(c.secret), nil)
     end
   end
@@ -174,7 +176,7 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
       {token, _hashed} = generate_person_magic_link_token(c.person)
 
       assert Accounts.log_in_by_link(token, nil) == {:error, :second_factor_required}
-      assert Accounts.log_in_by_link(token, wrong_code(c.secret)) == {:error, :invalid_code}
+      assert Accounts.log_in_by_link(token, wrong_app_code(c.secret)) == {:error, :invalid_code}
       assert Accounts.login_person_by_magic_link(token) == {:error, :second_factor_required}
       assert Accounts.get_person_by_magic_link_token(token)
 
@@ -183,7 +185,30 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
 
       refute Accounts.get_person_by_magic_link_token(token)
 
-      assert [%Event{details: %{"method" => "magic_link"}} | _rest] = refused(c.person)
+      assert c.person |> refused() |> Enum.map(&{&1.reason, &1.details}) |> Enum.sort() == [
+               {"invalid_second_factor", %{"method" => "magic_link", "second_factor" => "totp"}},
+               {"second_factor_required", %{"method" => "magic_link"}},
+               {"second_factor_required", %{"method" => "magic_link"}}
+             ]
+    end
+  end
+
+  describe "an invitation link without a password" do
+    test "is used only with the code" do
+      person = unconfirmed_person_fixture()
+      %{secret: secret} = second_factor_fixture(person)
+      _ = Ehos.Authority.bind_member(person)
+      {token, row} = PersonToken.build_invitation_token(person, nil)
+      Repo.insert!(row)
+
+      assert Accounts.accept_invitation(token, :no_password, nil) ==
+               {:error, :second_factor_required}
+
+      assert {:ok, {%Authentication{factors: factors}, [_invitation], nil}} =
+               Accounts.accept_invitation(token, :no_password, app_code(secret))
+
+      assert factors == %Factors{first: :mailbox, second: :totp, second_at: @now}
+      assert Accounts.accept_invitation(token, :no_password, nil) == {:error, :not_found}
     end
   end
 
@@ -245,21 +270,12 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
     token
   end
 
-  defp scope(person), do: Ehos.Accounts.Scope.for_person(Accounts.get_person!(person.id))
+  defp scope(person), do: Scope.for_person(Accounts.get_person!(person.id))
 
   defp wrong_codes(person, count) do
     Repo.insert_all(WrongCodes, [
       %{person_id: person.id, first_factor: :password, count: count, updated_at: @now}
     ])
-  end
-
-  # A code of six digits that `secret` makes for none of the steps around now.
-  defp wrong_code(secret) do
-    made = for offset <- -90..90//30, do: app_code(secret, offset)
-
-    Stream.repeatedly(fn -> :rand.uniform(1_000_000) - 1 end)
-    |> Stream.map(&(&1 |> Integer.to_string() |> String.pad_leading(6, "0")))
-    |> Enum.find(&(&1 not in made))
   end
 
   # The functions of `file` whose bodies build an `Authentication` struct: a struct in a pattern,
@@ -293,6 +309,10 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
           {{:->, meta, [[], right]}, found}
 
         {:%, _meta, [{:__aliases__, _alias_meta, aliases}, _fields]} = node, found ->
+          {node, found or List.last(aliases) == :Authentication}
+
+        {struct, _meta, [{:__aliases__, _alias_meta, aliases} | _fields]} = node, found
+        when struct in [:struct, :struct!] ->
           {node, found or List.last(aliases) == :Authentication}
 
         node, found ->

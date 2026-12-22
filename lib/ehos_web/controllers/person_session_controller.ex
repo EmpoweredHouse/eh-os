@@ -114,11 +114,11 @@ defmodule EhosWeb.PersonSessionController do
         |> delete_session(:second_factor)
         |> put_flash(:info, switched(conn, authentication.person, "You are signed in."))
         # D-89, as amended by D-257: a password with its second factor, typed on EHOS's page,
-        # counts for the terminal.
+        # counts for the terminal, only for the request it was typed for.
         |> PersonAuth.log_in_person(
           authentication,
           %{"remember_me" => pending["remember_me"]},
-          password: true
+          password: typed_for_this?(conn, pending)
         )
 
       {:error, refusal} when refusal in [:expired, :changed] ->
@@ -201,7 +201,8 @@ defmodule EhosWeb.PersonSessionController do
       conn
       |> put_session(:second_factor, %{
         "mark" => Accounts.second_factor_mark(person),
-        "remember_me" => remember_me
+        "remember_me" => remember_me,
+        "for" => PersonAuth.password_typed_for(conn)
       })
       |> redirect(to: ~p"/people/second-factor")
     else
@@ -216,6 +217,11 @@ defmodule EhosWeb.PersonSessionController do
       )
     end
   end
+
+  defp typed_for_this?(conn, %{"for" => for_request}) when is_binary(for_request),
+    do: PersonAuth.password_typed_for(conn) == for_request
+
+  defp typed_for_this?(_conn, _pending), do: false
 
   defp new_password(%{"password" => _password} = params),
     do: Map.take(params, ["password", "password_confirmation"])

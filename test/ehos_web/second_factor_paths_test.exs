@@ -14,6 +14,7 @@ defmodule EhosWeb.SecondFactorPathsTest do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Factors, PersonToken, Scope}
+  alias Ehos.Accounts.SecondFactor.WrongCodes
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, ClientDocumentMock, ClientsMock, SettingsMock}
 
@@ -48,7 +49,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
     end
 
     test "is refused with a wrong code, and starts nothing", c do
-      refused = c.person |> then(&post_password(build_conn(), &1)) |> answer("000000")
+      refused =
+        c.person |> then(&post_password(build_conn(), &1)) |> answer(wrong_app_code(c.secret))
 
       assert redirected_to(refused) == ~p"/people/second-factor"
       refute get_session(refused, :person_token)
@@ -121,7 +123,7 @@ defmodule EhosWeb.SecondFactorPathsTest do
       {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
       assert has_element?(lv, "#invitation_form #invitation_code")
 
-      refused = post_link(token, "reset", Map.put(new, "code", "000000"))
+      refused = post_link(token, "reset", Map.put(new, "code", wrong_app_code(c.secret)))
       assert redirected_to(refused) == ~p"/people/log-in/#{token}"
       refute get_session(refused, :person_token)
       assert Accounts.get_person_by_email_and_password(c.person.email, valid_person_password())
@@ -246,6 +248,56 @@ defmodule EhosWeb.SecondFactorPathsTest do
     end
   end
 
+  describe "the question's refusals" do
+    test "after more than 10 wrong codes, asks for a new password with the code", c do
+      wrong_codes(c.person, 11)
+      asked = post_password(build_conn(), c.person)
+
+      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
+      assert has_element?(lv, "#second-factor-new-password")
+
+      code = app_code(c.secret)
+      refused = answer(asked, code)
+      assert redirected_to(refused) == ~p"/people/second-factor"
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "Set a new password"
+
+      new = %{"password" => "a new password!", "password_confirmation" => "a new password!"}
+      signed_in = answer(asked, code, new)
+      assert factors(signed_in) == {:password, :totp}
+      assert Accounts.get_person_by_email_and_password(c.person.email, "a new password!")
+    end
+
+    test "after 100 wrong codes in a row, says to use a recovery code", c do
+      wrong_codes(c.person, 100)
+      new = %{"password" => "a new password!", "password_confirmation" => "a new password!"}
+      refused = build_conn() |> post_password(c.person) |> answer(app_code(c.secret), new)
+
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "Enter a recovery code"
+    end
+
+    test "past the limit, says when to try again", c do
+      key = "accounts:second_factor:totp:#{c.person.id}:password"
+      Ehos.RateLimits.stub_hits(%{key => {:deny, 90_000}})
+      refused = build_conn() |> post_password(c.person) |> answer(app_code(c.secret))
+
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "Try again in 2 minutes"
+    end
+
+    test "a sign-in of a client begun after the password does not count it", c do
+      stub(ClientsMock, :fetch, fn _client_id -> :error end)
+      asked = post_password(build_conn(), c.person)
+
+      begun =
+        asked |> recycle() |> authorize("ehosctl", "http://127.0.0.1:53682/callback", "openid")
+
+      assert redirected_to(begun) == ~p"/people/log-in"
+
+      signed_in = answer(begun, app_code(c.secret))
+      assert factors(signed_in) == {:password, :totp}
+      refute get_session(signed_in, :signed_in_for)
+    end
+  end
+
   # A new way in that does not ask fails here: the session's start refuses a proof without the
   # second factor of a person who has one, whichever page made it.
   describe "a way in that does not ask" do
@@ -271,10 +323,24 @@ defmodule EhosWeb.SecondFactorPathsTest do
     })
   end
 
-  defp answer(conn, code) do
+  defp answer(conn, code, fields \\ %{}) do
     conn
     |> recycle()
-    |> post(~p"/people/log-in", %{"_action" => "second_factor", "person" => %{"code" => code}})
+    |> post(~p"/people/log-in", %{
+      "_action" => "second_factor",
+      "person" => Map.put(fields, "code", code)
+    })
+  end
+
+  defp wrong_codes(person, count) do
+    Repo.insert_all(WrongCodes, [
+      %{
+        person_id: person.id,
+        first_factor: :password,
+        count: count,
+        updated_at: DateTime.utc_now(:second)
+      }
+    ])
   end
 
   defp post_link(token, action, fields) do

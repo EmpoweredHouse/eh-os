@@ -40,6 +40,13 @@ defmodule Ehos.Accounts.SecondFactor do
   @type refusal ::
           :invalid_code | {:too_many_attempts, non_neg_integer(), :first | :again}
 
+  @doc """
+  The limit on codes on each node: how many in how many minutes, for each person and each kind of
+  first factor, before more are refused unchecked.
+  """
+  @spec limit() :: %{codes: pos_integer(), minutes: pos_integer()}
+  def limit, do: %{codes: @attempts_on_a_node, minutes: div(@attempts_window_ms, 60_000)}
+
   @doc "A new secret for a phone: 160 random bits, as RFC 4226 recommends."
   @spec new_app_secret() :: binary()
   def new_app_secret, do: NimbleTOTP.secret()

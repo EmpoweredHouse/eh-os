@@ -193,10 +193,12 @@ defmodule EhosWeb.PersonLive.Confirmation do
 
   attr :id, :string, required: true
 
-  # The code from an app, or a recovery code: Ehos.Accounts tells them apart.
+  # The code from an app, or a recovery code: Ehos.Accounts tells them apart. The page renders the
+  # form again on each change and submission, which would empty a field it does not hold, so the
+  # field is left to the browser.
   defp second_factor_code(assigns) do
     ~H"""
-    <div>
+    <div id={"#{@id}-field"} phx-update="ignore">
       <.input
         name="person[code]"
         id={@id}

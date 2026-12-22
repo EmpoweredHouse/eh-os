@@ -376,6 +376,7 @@ defmodule Ehos.Accounts.PersonNotifier do
   @spec second_factor_limit(Person.t(), :password | :mailbox) :: Message.t()
   defp second_factor_limit(person, first) do
     {%{context: installation} = base, console} = base()
+    %{codes: codes, minutes: minutes} = Ehos.Accounts.SecondFactor.limit()
 
     Map.merge(base, %{
       subject: "Too many wrong codes for #{installation}",
@@ -384,8 +385,8 @@ defmodule Ehos.Accounts.PersonNotifier do
       heading: "EHOS refused too many codes",
       body: [
         {:paragraph,
-         "Someone entered 10 wrong codes for #{person.email} #{after_first(first)}, within " <>
-           "15 minutes. EHOS refuses more codes for up to 15 minutes."},
+         "Someone entered #{codes} wrong codes for #{person.email} #{after_first(first)}, " <>
+           "within #{minutes} minutes. EHOS refuses more codes for up to #{minutes} minutes."},
         {:paragraph,
          "If it was you, wait. Then enter the code that your app shows, or a recovery code."},
         {:paragraph,
