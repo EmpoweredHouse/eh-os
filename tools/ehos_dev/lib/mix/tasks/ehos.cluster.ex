@@ -13,11 +13,16 @@ defmodule Mix.Tasks.Ehos.Cluster do
       $ mix ehos.cluster down --yes   # the same, without asking, as CI does
       $ mix ehos.cluster ledger   # build and deploy test/apps/ledger beside EHOS
       $ mix ehos.cluster outside-database   # a PostgreSQL beside the cluster, listed as a database outside it
+      $ mix ehos.cluster candidate BUNDLE_DIR --image IMAGE --environment NAME [--ei-export FILE]
 
   When `up` or `deploy` finishes, EHOS answers on https://ehos.localhost, with a certificate
   signed by the cluster's own CA, whose certificate is in `_build/k3d/ca.crt` (D-45). The cluster
   is described by `deploy/k3d/ehos.yaml`; see `Ehos.Dev.Cluster` for what each command does, and
   `Ehos.Dev.Ledger` for `ledger`, and `Ehos.Dev.OutsideDatabase` for `outside-database`.
+
+  `candidate` deploys an application to the environment `NAME` through EHOS's API, from the
+  directory `mix ehos_contract.bundle` writes, with the image `IMAGE` (pinned by digest) and the
+  export document `FILE` after the bundle's parts (D-EI): see `Ehos.Dev.Candidate`.
 
   `--from-release` (`newest` or a version from `0.17.0` on, such as `0.18.0`) installs that EHOS release, from GHCR by
   digest, into the new cluster before the build, so the build's deploy is an upgrade and its
@@ -34,6 +39,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   use Mix.Task
   use Boundary, classify_to: Ehos.Dev
 
+  alias Ehos.Dev.Candidate
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.Ledger
   alias Ehos.Dev.OutsideDatabase
@@ -46,7 +52,8 @@ defmodule Mix.Tasks.Ehos.Cluster do
     "status" => {Cluster, :status},
     "start" => {Cluster, :start},
     "ledger" => {Ledger, :deploy},
-    "outside-database" => {OutsideDatabase, :start}
+    "outside-database" => {OutsideDatabase, :start},
+    "candidate" => {Candidate, :deploy}
   }
 
   @impl Mix.Task
@@ -62,7 +69,14 @@ defmodule Mix.Tasks.Ehos.Cluster do
   # The switches the task takes. Public for its test.
   @doc false
   @spec switches() :: keyword()
-  def switches, do: [from_release: :string, yes: :boolean]
+  def switches,
+    do: [
+      from_release: :string,
+      yes: :boolean,
+      image: :string,
+      environment: :string,
+      ei_export: :string
+    ]
 
   # A failed program's error is an `EhosPlatform.Failure`, which `Mix.raise/1` takes as its text.
   # Public for its test.
@@ -75,7 +89,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   @doc false
   @spec command([String.t()], keyword()) :: {{module(), atom()}, keyword()}
   def command(["up"], options) do
-    if Keyword.has_key?(options, :yes), do: usage()
+    if Keyword.keys(options) -- [:from_release] != [], do: usage()
     {Map.fetch!(@commands, "up"), options}
   end
 
@@ -85,14 +99,25 @@ defmodule Mix.Tasks.Ehos.Cluster do
   def command(["down"], options) when options in [[], [yes: false]],
     do: {Map.fetch!(@commands, "down"), [confirm: &confirm/1]}
 
-  def command([name], []) when is_map_key(@commands, name), do: {Map.fetch!(@commands, name), []}
+  # --image and --environment are candidate's, and --ei-export with them.
+  def command(["candidate", bundle], options) do
+    if Keyword.has_key?(options, :image) and Keyword.has_key?(options, :environment) and
+         Keyword.keys(options) -- [:image, :environment, :ei_export] == [],
+       do: {Map.fetch!(@commands, "candidate"), [bundle: bundle] ++ options},
+       else: usage()
+  end
+
+  def command([name], []) when is_map_key(@commands, name) and name != "candidate",
+    do: {Map.fetch!(@commands, name), []}
+
   def command(_args, _options), do: usage()
 
   @spec usage() :: no_return()
   defp usage do
     Mix.raise(
       "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-        "start | down [--yes] | ledger | outside-database"
+        "start | down [--yes] | ledger | outside-database | candidate BUNDLE_DIR --image IMAGE " <>
+        "--environment NAME [--ei-export FILE]"
     )
   end
 

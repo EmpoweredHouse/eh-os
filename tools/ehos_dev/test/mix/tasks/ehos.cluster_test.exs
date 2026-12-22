@@ -4,6 +4,10 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
 
   alias Mix.Tasks.Ehos.Cluster
 
+  @usage "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
+           "start | down [--yes] | ledger | outside-database | candidate BUNDLE_DIR --image " <>
+           "IMAGE --environment NAME [--ei-export FILE]"
+
   test "names the commands it accepts when given none, several or an unknown one" do
     # --from-release is up's alone, --yes down's alone.
     for args <- [
@@ -14,18 +18,38 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
           ["deploy", "--from-release", "newest"],
           ["down", "--from-release", "newest"],
           ["up", "--yes"],
-          ["status", "--yes"]
+          ["status", "--yes"],
+          ["candidate"],
+          ["candidate", "bundle", "--image", "r@sha256:ab"],
+          ["candidate", "bundle", "--image", "r@sha256:ab", "--environment", "e", "--yes"],
+          ["up", "--image", "r@sha256:ab"],
+          ["ledger", "--ei-export", "ei_export.json"]
         ] do
       # Through command/2, which runs nothing, so a word that becomes a command starts nothing.
       {options, args} = OptionParser.parse!(args, strict: Cluster.switches())
       error = assert_raise Mix.Error, fn -> Cluster.command(args, options) end
 
-      assert error.message ==
-               "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-                 "start | down [--yes] | ledger | outside-database"
+      assert error.message == @usage
     end
 
     assert_raise OptionParser.ParseError, fn -> Cluster.run(["up", "--from"]) end
+  end
+
+  @tag evidence: "D-EI"
+  test "deploys a candidate from a bundle directory, with the export document when given" do
+    args = ["candidate", "bundle", "--image", "r@sha256:ab", "--environment", "staging"]
+
+    {options, args} =
+      OptionParser.parse!(args ++ ["--ei-export", "e.json"], strict: Cluster.switches())
+
+    assert Cluster.command(args, options) ==
+             {{Ehos.Dev.Candidate, :deploy},
+              [
+                bundle: "bundle",
+                image: "r@sha256:ab",
+                environment: "staging",
+                ei_export: "e.json"
+              ]}
   end
 
   test "raises with what a failed program printed, after the sentence that says it failed" do
