@@ -44,12 +44,15 @@ defmodule EhosWeb.CopyComponents do
       // #1282, #1371: copies the value of the button, and says so on the button for 2 seconds.
       export default {
         mounted() {
+          // A button with words has no title, and gets none back after "Copied".
+          const title = this.el.getAttribute("title")
           this.el.addEventListener("click", () => {
             navigator.clipboard.writeText(this.el.dataset.value).then(() => {
               this.el.setAttribute("title", "Copied")
               this.el.dataset.copied = "true"
               setTimeout(() => {
-                this.el.setAttribute("title", "Copy")
+                if (title) this.el.setAttribute("title", title)
+                else this.el.removeAttribute("title")
                 delete this.el.dataset.copied
               }, 2000)
             })

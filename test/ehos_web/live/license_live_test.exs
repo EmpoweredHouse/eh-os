@@ -329,6 +329,15 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-state", "Community")
   end
 
+  test "a last report whose content EHOS cannot read is still there to copy", c do
+    :ok = Store.report_changed(body: "not-a-report", sent_at: c.now, result: "ok")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(view, "#license-report-unreadable")
+    refute has_element?(view, "#license-report-claims")
+    assert has_element?(view, ~s(#copy-license-report[data-value="not-a-report"]))
+  end
+
   test "says how much the report sends, and leaves the change to ehosctl", c do
     admin = Scope.for_person(c.administrator)
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
