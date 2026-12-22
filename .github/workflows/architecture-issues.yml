@@ -1,0 +1,72 @@
+name: Architecture issues
+
+# D-258: an architecture page that says something is missing links the issue that adds it. When a
+# pull request closes that issue, the sentence is about to stop being true, and the diff does not
+# show it. So the pull request changes every page that links an issue it closes, or its description
+# says why not, on a line `No architecture change: <why>`. The check does not judge the change; it
+# asks only when it has found such a page (CONTRIBUTING.md, "Keeping the architecture current").
+#
+# It reads the closing words in the description, except in code, as GitHub does. It does not see
+# an issue closed by hand, by a commit message or by a link made in GitHub's sidebar. It reads the
+# pull request's merge commit against its base, and the description, so it runs again on every edit
+# of it, which ci.yml does not listen to.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+# Each edit of a description starts a run; only the last one's verdict matters.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  architecture-issues:
+    name: Architecture issues
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      # The pull request's merge commit with its parents, the base among them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: A page that links an issue this closes changes, or the description says why not
+        id: pages
+        # The description is handed over in an environment variable, never pasted into the script,
+        # so text in it cannot become a command; the template's HTML comments are dropped first.
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          text=$(printf '%s\n' "${BODY:-}" | tr -d '\r' | perl -0777 -pe 's/<!--.*?-->//gs')
+          # Code is dropped first: a fenced block, to its end or the text's, then code in a line.
+          closes=$(
+            printf '%s\n' "$text" |
+              perl -0777 -pe 's/^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\z)//gms; s/(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)//g' |
+              perl -0777 -ne 'while (m{\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:(?:EmpoweredHouse/eh-os)?\#|https://github\.com/EmpoweredHouse/eh-os/issues/)([0-9]+)\b}gi) { print "$1\n" }' |
+              sort -un
+          )
+          changed=$(git diff --name-only --no-renames HEAD^1 HEAD -- docs)
+          missed=''
+          # grep reads a here-string below, not a pipe: with pipefail, a printf that grep -q leaves
+          # at its first match fails the pipe, and so a pull request that is right.
+          for issue in $closes; do
+            # git grep answers 1 when no page links the issue, and more when it fails.
+            pages=$(git grep -lE "(EmpoweredHouse/eh-os/issues/|eh-os#)$issue([^0-9]|\$)" -- docs/ARCHITECTURE.md 'docs/architecture/*.md') || [ $? -eq 1 ]
+            for page in $pages; do
+              grep -Fxq -- "$page" <<< "$changed" || missed="$missed $page (#$issue)"
+            done
+          done
+          if [ -z "$missed" ]; then
+            echo "No architecture page waits for an issue that this pull request closes."
+          elif grep -Eiq '^[[:space:]]*no architecture change:[[:space:]]*[^[:space:]]' <<< "$text"; then
+            echo "The description says why these pages do not change:$missed"
+          else
+            echo "::error::This pull request closes an issue that an architecture page links, and does not change the page:$missed. Read what the page says about the issue, and correct it. If the page is still true, say why on a line 'No architecture change: <why>' in the description. See CONTRIBUTING.md, 'Keeping the architecture current'."
+            exit 1
+          fi
