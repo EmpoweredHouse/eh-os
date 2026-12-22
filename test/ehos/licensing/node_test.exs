@@ -289,6 +289,21 @@ defmodule Ehos.Licensing.NodeTest do
     end
   end
 
+  test "a read asked for after an answer keeps no question with memory saying off from waiting for one",
+       c do
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims(c.sub, @start)))
+    advance(c.clock, 0, 5_000)
+    assert Node.in_force?(:licensing_b)
+
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
+    advance(c.clock, 0, 5_000)
+
+    # Memory says a license is in force, and asks for a read after its answer; memory says sso is
+    # off, and that question still waits for a read.
+    assert Node.in_force?(:licensing_b)
+    assert Node.enabled?("sso", :licensing_b)
+  end
+
   test "a revoked key reaches a node at its hourly check with no feature asked", c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)

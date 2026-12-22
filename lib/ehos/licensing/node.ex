@@ -19,8 +19,9 @@ defmodule Ehos.Licensing.Node do
   - Every hour it reads and checks everything again, so that a node nobody asks holds no license
     revoked since.
 
-  A read that fails, the database away or a query past 2 seconds, keeps what memory holds and is
-  tried again 5 seconds after it ended.
+  A read of the version that fails, the database away or the query past 2 seconds, keeps what
+  memory holds, and the first question 5 seconds after it ended tries again. A reload that fails
+  is tried again in 5 seconds.
   In the tests the application does not start it (`Ehos.Application`'s `starts`); a test starts
   its own, with a name, keys and features of its own.
   """
@@ -38,8 +39,15 @@ defmodule Ehos.Licensing.Node do
   @for_good [:kid_revoked, :jti_revoked, :expired]
   # How long a caller waits for a read or a reload before it goes on from memory.
   @call_ms :timer.seconds(2)
-  # How long each query of the process may take: as long as a caller waits for it.
-  @query_ms @call_ms
+  # How long the read of the version may take: as long as a caller waits for it.
+  @version_ms @call_ms
+  # How long each query of a reload may take, which no caller waits for: a revocation is still
+  # read while the database is slow.
+  @load_ms :timer.seconds(15)
+  # The slots of the time mark: one for the reads asked for after an answer, one for those a
+  # caller waits for.
+  @after_slot 1
+  @wait_slot 2
 
   @doc """
   Starts the node's process. Options: `name:`, which names its table too, `#{inspect(__MODULE__)}`
@@ -115,24 +123,26 @@ defmodule Ehos.Licensing.Node do
     if held?.(table), do: read_after(name, table), else: read_then?(name, table, held?)
   end
 
-  # A read is asked for only of a process with nothing waiting: a process slow to take it, as
-  # behind a slow database, holds one such message, not one for each 5 seconds. A message waiting
-  # reads by itself, so the caller that finds one asks for nothing; a system message, which reads
-  # nothing, delays the read by 5 seconds at most. The mark comes first, so one caller in
-  # 5 seconds looks at the mailbox.
+  # A read is asked for after the answer only of a process with nothing waiting: a process slow
+  # to take it, as behind a slow database, holds one such message. A message waiting reads by
+  # itself, so the caller that finds one asks for nothing; a system message, which reads nothing,
+  # delays the read by 5 seconds at most. The mark comes first, so one caller in 5 seconds looks
+  # at the mailbox.
   defp read_after(name, table) do
-    _ = if marked?(table) and idle?(name), do: GenServer.cast(name, :read)
+    _ = if claim_read?(table, @after_slot) and idle?(name), do: GenServer.cast(name, :read)
     true
   end
 
-  # A read is asked for at most once every 5 seconds, by the caller that marks it with the time,
-  # whatever memory says: the others answer from memory. A caller stopped before its message went
-  # costs 5 seconds, not the hour.
-  defp marked?(table) do
+  # Claims the read of the next 5 seconds in `slot`: of the callers that find a read due, the one
+  # that marks the slot with the time asks for it, and the others answer from memory. Each way of
+  # asking has its slot, so a read asked for after an answer never keeps a caller with memory
+  # saying off from waiting for one. A caller stopped before its message went costs 5 seconds,
+  # not the hour.
+  defp claim_read?(table, slot) do
     [{:read_asked_at, asked}] = :ets.lookup(table, :read_asked_at)
-    last = :atomics.get(asked, 1)
+    last = :atomics.get(asked, slot)
     now = Clock.current().monotonic_ms()
-    now - last >= @read_ms and :atomics.compare_exchange(asked, 1, last, now) == :ok
+    now - last >= @read_ms and :atomics.compare_exchange(asked, slot, last, now) == :ok
   end
 
   defp idle?(name) do
@@ -156,12 +166,12 @@ defmodule Ehos.Licensing.Node do
     end
   end
 
-  # The caller that marks the read waits for it; a read that does not answer in time, as from a
+  # The caller that claims the read waits for it; a read that does not answer in time, as from a
   # slow database, leaves what memory holds: the caller is answered, never stopped. A call that
-  # timed out stays in the mailbox, so the mark holds a busy process to one such message for
-  # each 5 seconds, not one for each question.
+  # timed out stays in the mailbox, so a busy process holds one such message for each 5 seconds,
+  # beside the one read asked for after an answer, not one for each question.
   defp read_then?(name, table, held?) do
-    _ = if marked?(table), do: GenServer.call(name, :read, @call_ms)
+    _ = if claim_read?(table, @wait_slot), do: GenServer.call(name, :read, @call_ms)
     held?.(table)
   catch
     :exit, _reason -> held?.(table)
@@ -193,11 +203,12 @@ defmodule Ehos.Licensing.Node do
     # The monotonic clock can start below zero, so the first read is due from now, not from 0.
     due = Clock.current().monotonic_ms()
     known = MapSet.new(features, &Feature.name/1)
-    # When a caller last asked for a read after its answer, on the monotonic clock: the table is
-    # the process's alone to write, so the mark is an atomic that every caller can set. It starts
-    # 5 seconds back, so the first read due can be asked for.
-    asked = :atomics.new(1, signed: true)
-    :ok = :atomics.put(asked, 1, due - @read_ms)
+    # When a caller last asked for a read, after its answer or waiting for it, on the monotonic
+    # clock: the table is the process's alone to write, so the mark is an atomic that every caller
+    # can set. It starts 5 seconds back, so the first read due can be asked for.
+    asked = :atomics.new(2, signed: true)
+    :ok = :atomics.put(asked, @after_slot, due - @read_ms)
+    :ok = :atomics.put(asked, @wait_slot, due - @read_ms)
 
     true =
       :ets.insert(table, [{:features, known}, {:next_read_at, due}, {:read_asked_at, asked}])
@@ -238,7 +249,7 @@ defmodule Ehos.Licensing.Node do
   end
 
   defp changed?(state) do
-    Store.version(timeout: @query_ms) != state.version
+    Store.version(timeout: @version_ms) != state.version
   rescue
     exception ->
       Logger.warning("The licenses' version could not be read: #{inspect(exception.__struct__)}")
@@ -252,10 +263,13 @@ defmodule Ehos.Licensing.Node do
 
     {state, next} =
       try do
-        version = Store.version(timeout: @query_ms)
-        kid = Store.identity(timeout: @query_ms).kid
-        context = context(state.keys, kid, Store.revocations(timeout: @query_ms), Clock.unix_now())
-        true = :ets.insert(state.table, {:licenses, held(context, timeout: @query_ms)})
+        version = Store.version(timeout: @load_ms)
+        kid = Store.identity(timeout: @load_ms).kid
+
+        context =
+          context(state.keys, kid, Store.revocations(timeout: @load_ms), Clock.unix_now())
+
+        true = :ets.insert(state.table, {:licenses, held(context, timeout: @load_ms)})
         {%{state | version: version}, next_ms}
       rescue
         exception ->
@@ -268,7 +282,8 @@ defmodule Ehos.Licensing.Node do
 
   @doc """
   The stored licenses that hold against `context` (`context/4`), each checked again, as the queue
-  keeps them at its time. A license that does not hold is left out, and stays stored.
+  keeps them at its time. A license that does not hold is left out, and stays stored. `opts` go
+  to the query of the stored licenses, as `timeout:`.
   """
   @spec held(License.context(), keyword()) :: [License.t()]
   def held(context, opts \\ []) do
@@ -277,7 +292,7 @@ defmodule Ehos.Licensing.Node do
   end
 
   @doc """
-  `held/1`, and the `jti`s of the stored licenses refused for good: revoked, or an EE license a
+  `held/2`, and the `jti`s of the stored licenses refused for good: revoked, or an EE license a
   day past its `exp`. One refused for any other reason, as one signed with a key only a newer
   release knows, is neither.
   """
