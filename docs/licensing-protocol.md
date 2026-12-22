@@ -246,6 +246,17 @@ The installation sends a report at the interval that the `report` claim of its l
 sets. If `report` is `none`, the installation sends no report. If an administrator turns the full
 report off, the installation sends the minimal report.
 
+The installation sends a report more often in two cases, so that an administrator sees a change
+soon:
+
+- While an Enterprise request waits for a decision or for its license, the installation sends a
+  report every 15 minutes for 2 days after the request, and then every hour.
+- For one hour after an administrator opens the page to ask for Enterprise, the installation sends
+  a report every 15 minutes.
+
+An administrator can also send a report at any time with **Check now** or
+`ehosctl license refresh`.
+
 `POST /api/v1/reports`, with the header `content-type: application/jwt`. The body is the report: a
 JWT in compact form, which the installation signs with its private key. The License page shows
 these bytes, and the license server keeps their SHA-256.

@@ -279,6 +279,10 @@ defmodule Ehos.Licensing.Store do
     )
   end
 
+  @doc "Keeps when a person last opened the license server's page to ask for Enterprise."
+  @spec enterprise_page_opened(integer()) :: :ok
+  def enterprise_page_opened(at), do: enterprise_request_changed(page_opened_at: at)
+
   defp enterprise_request_changed(changes) do
     {1, _rows} = Repo.update_all(StoredEnterpriseRequest, set: changes)
     :ok

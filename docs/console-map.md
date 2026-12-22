@@ -140,6 +140,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `register` | `EhosWeb.LicenseLive` | Registers the installation with the license server, and shows the address and the code to enter there. | Installation › License, "License server" while no license is in force, and "Register again" under "Advanced". |
 | `refresh` | `EhosWeb.LicenseLive` | Sends the report to the license server now, and keeps the licenses and revocations it answers. | Installation › License, "Check now" under "Advanced". |
 | `open_enterprise_page` | `EhosWeb.LicenseLive` | Signs the address of the license server's page to ask for Enterprise, which the tab that "Ask for Enterprise" opened then shows. | Installation › License, "Enterprise". |
+| `enterprise_page_returned` | `EhosWeb.LicenseLive` | When the person comes back to the console's tab within the hour after "Ask for Enterprise", sends a report once, so a request sent there shows. | Installation › License, "Enterprise". |
 | `enterprise_tab_blocked` | `EhosWeb.LicenseLive` | Says that the browser blocked the tab of "Ask for Enterprise", and what to do; EHOS signs nothing. | Installation › License, "Enterprise". |
 | `draft` | `EhosWeb.BindingsLive` | Updates the roles offered while a person fills the form. | The form "Give a role" on Application › Access and on the page of a person (Access, Person). |
 | `bind` | `EhosWeb.BindingsLive` | Gives a role, or extends a role binding that ends. | "Give a role", and "Extend" on the row of a role binding (Access, Person). |

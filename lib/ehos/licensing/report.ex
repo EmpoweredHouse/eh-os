@@ -7,6 +7,10 @@ defmodule Ehos.Licensing.Report do
     within that period, by one node: `run/3` takes the calls' own lock, claims the report by
     moving its next time ahead and commits, then calls, then records the body sent and how it
     ended. Another node that runs meanwhile finds it not due.
+  - While an Enterprise request waits for a decision or for its license, a report is due every
+    15 minutes for 2 days after the request, then every hour; and every 15 minutes for an hour
+    after a person opens the license server's page to ask for one. The request's state and its
+    license show in the console with no click.
   - A failed report is tried again after a delay that grows with each failure, up to a day, with
     jitter. Whatever it ends in, the licenses the installation holds stay in force.
   - An installation sends none while it holds no license, or while the license in force says
@@ -26,6 +30,13 @@ defmodule Ehos.Licensing.Report do
 
   @day 86_400
   @first_retry 300
+  # While a request is open, or a person may be sending one. D-212 sets the interval; the fast
+  # one lasts 2 days after the request, then an hour while it stays open, so a request nobody
+  # decides costs the license server 24 reports a day at most.
+  @asking 15 * 60
+  @asking_for 3_600
+  @open_for 2 * 86_400
+  @open_later 3_600
 
   @typedoc """
   What a run did: sent the report, and how it ended (`:ok`, or a `t:Ehos.Licensing.Client.error/0`);
@@ -85,7 +96,7 @@ defmodule Ehos.Licensing.Report do
 
   # D-212: the first report at a time chosen at random within the license's period.
   defp scheduled(false = _force, %{next_at: nil}, license, now) do
-    :ok = Store.report_changed(next_at: now + :rand.uniform(license.report * @day))
+    :ok = Store.report_changed(next_at: now + :rand.uniform(period(license, now)))
     :not_due
   end
 
@@ -101,6 +112,50 @@ defmodule Ehos.Licensing.Report do
 
     {:claimed, license, state}
   end
+
+  @doc """
+  Records that a person opened the license server's page to ask for Enterprise at `now`, and
+  brings the next report forward to 15 minutes from then at the latest.
+  """
+  @spec enterprise_page_opened(integer()) :: :ok
+  def enterprise_page_opened(now) do
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        :ok = Store.lock_calls()
+        :ok = Store.enterprise_page_opened(now)
+        next_at = Store.report().next_at
+        {:ok, Store.report_changed(next_at: min(next_at || now + @asking, now + @asking))}
+      end)
+
+    :ok
+  end
+
+  # How long until the next report, in seconds, never past the license's interval: 15 minutes for
+  # 2 days after an open request was asked, and for the hour after a person opens the page; an
+  # hour while the request stays open after that.
+  defp period(license, now) do
+    request = Store.enterprise_request()
+    min(license.report * @day, open_period(request, now))
+  end
+
+  defp open_period(request, now) do
+    cond do
+      asking?(request.page_opened_at, now) -> @asking
+      not open?(request) -> :infinity
+      now < asked(request, now) + @open_for -> @asking
+      true -> @open_later
+    end
+  end
+
+  defp open?(request), do: request.state in [:waiting, :accepted]
+
+  # The license server says when the request was asked; the 2 days never count from later than
+  # the report whose answer first said it, so a time in the future buys no more reports.
+  defp asked(%{asked_at: asked_at, state_known_at: known_at}, now),
+    do: Enum.min([asked_at || now, known_at || now, now])
+
+  defp asking?(nil = _opened_at, _now), do: false
+  defp asking?(opened_at, now), do: now < opened_at + @asking_for
 
   # 5 minutes, doubled for each failure in a row, at most a day, and up to a quarter more.
   defp retry_delay(failures) do
@@ -165,7 +220,7 @@ defmodule Ehos.Licensing.Report do
 
         next_at =
           case reporting(now) do
-            {:ok, license} -> now + license.report * @day
+            {:ok, license} -> now + period(license, now)
             {:error, _none} -> nil
           end
 
