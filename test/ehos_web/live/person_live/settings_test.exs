@@ -374,6 +374,32 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert Accounts.get_person_by_email(c.email).id == c.person.id
     end
 
+    test "a code typed on a page that shows a replaced change changes nothing", c do
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile")
+
+      # Someone who knows the password asks for another change while the page is open.
+      other_email = unique_person_email()
+
+      {:ok, _person} =
+        Accounts.request_email_change(
+          Scope.for_person(c.person),
+          %{"email" => other_email},
+          &url(~p"/account/profile/confirm-email/#{&1}")
+        )
+
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(Scope.for_person(administrator), c.person, :email_change)
+
+      assert lv |> form("#email_code_form", %{"code" => code}) |> render_submit() =~
+               "EHOS did not use the code. The change on this page no longer waits for it."
+
+      assert has_element?(lv, "#email-change-waiting", other_email)
+      assert Accounts.get_person_by_email(c.person.email).id == c.person.id
+    end
+
     test "says when a code is not accepted, and changes nothing", c do
       {:ok, lv, _html} = live(c.conn, ~p"/account/profile")
 

@@ -10,8 +10,13 @@ defmodule Ehos.Accounts.EmailChange do
   @hash_algorithm :sha256
   @rand_size 32
 
-  @typedoc "What the console shows of a change: the addresses, and which sides confirmed it."
+  @typedoc """
+  What the console shows of a change: the change, the addresses, and which sides confirmed it. A
+  code from a people manager names the change by its `id`, so that it confirms the one the person
+  saw.
+  """
   @type shown :: %{
+          id: Ecto.UUID.t(),
           old_email: String.t(),
           new_email: String.t(),
           old_confirmed?: boolean(),
@@ -78,6 +83,7 @@ defmodule Ehos.Accounts.EmailChange do
   @spec shown(t()) :: shown()
   def shown(%__MODULE__{} = change),
     do: %{
+      id: change.id,
       old_email: change.old_email,
       new_email: change.new_email,
       old_confirmed?: not is_nil(change.old_confirmed_at),

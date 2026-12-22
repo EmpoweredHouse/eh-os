@@ -254,12 +254,12 @@ defmodule Ehos.Accounts.EmailChangeTest do
     end
   end
 
-  describe "confirm_email_change_with_code/2" do
+  describe "confirm_email_change_with_code/3" do
     setup c do
       new_email = unique_person_email()
       {:ok, _person} = Accounts.request_email_change(c.scope, %{"email" => new_email}, &url/1)
-      {_old_link, new_link} = links(c.person.email, new_email)
-      %{new_email: new_email, new_link: new_link}
+      {old_link, new_link} = links(c.person.email, new_email)
+      %{new_email: new_email, old_link: old_link, new_link: new_link}
     end
 
     test "stands in for the old mailbox: with the new link, the address changes", c do
@@ -267,7 +267,11 @@ defmodule Ehos.Accounts.EmailChangeTest do
         Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
 
       assert {:ok, {:waiting, %{old_confirmed?: true}}} =
-               Accounts.confirm_email_change_with_code(c.scope, String.downcase(code))
+               Accounts.confirm_email_change_with_code(
+                 c.scope,
+                 change_id(c.scope),
+                 String.downcase(code)
+               )
 
       new_email = c.new_email
 
@@ -282,17 +286,19 @@ defmodule Ehos.Accounts.EmailChangeTest do
       {:ok, {code, _expires_at}} =
         Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
 
-      {:ok, _waiting} = Accounts.confirm_email_change_with_code(c.scope, code)
+      {:ok, _waiting} = Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), code)
 
       new_email = unique_person_email()
       {:ok, _person} = Accounts.request_email_change(c.scope, %{"email" => new_email}, &url/1)
 
-      assert Accounts.confirm_email_change_with_code(c.scope, code) == {:error, :invalid_code}
+      assert Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), code) ==
+               {:error, :invalid_code}
     end
 
     test "refuses text that cannot be a code without looking it up", c do
       for typed <- [nil, 42, "short", String.duplicate("A", 65)] do
-        assert Accounts.confirm_email_change_with_code(c.scope, typed) == {:error, :invalid_code}
+        assert Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), typed) ==
+                 {:error, :invalid_code}
       end
     end
 
@@ -302,7 +308,8 @@ defmodule Ehos.Accounts.EmailChangeTest do
 
       Hammox.stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(expires_at, 1, :second) end)
 
-      assert Accounts.confirm_email_change_with_code(c.scope, code) == {:error, :invalid_code}
+      assert Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), code) ==
+               {:error, :invalid_code}
     end
 
     test "ends with a newer code for the same person", c do
@@ -312,7 +319,8 @@ defmodule Ehos.Accounts.EmailChangeTest do
       {:ok, {_second, _expires_at}} =
         Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
 
-      assert Accounts.confirm_email_change_with_code(c.scope, first) == {:error, :invalid_code}
+      assert Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), first) ==
+               {:error, :invalid_code}
     end
 
     test "is refused to another person, and recorded without the code", c do
@@ -325,12 +333,69 @@ defmodule Ehos.Accounts.EmailChangeTest do
       {:ok, _person} =
         Accounts.request_email_change(other_scope, %{"email" => unique_person_email()}, &url/1)
 
-      assert Accounts.confirm_email_change_with_code(other_scope, code) == {:error, :invalid_code}
+      assert Accounts.confirm_email_change_with_code(other_scope, change_id(other_scope), code) ==
+               {:error, :invalid_code}
 
       assert [%Event{outcome: :refused, reason: "invalid_code"} = row] =
                events("person.email_change_confirm")
 
       refute inspect(row) =~ code
+    end
+
+    test "confirms only the change the person saw, not one asked for since", c do
+      seen = change_id(c.scope)
+
+      # Someone who knows the password asks for another change, and confirms its new side.
+      other_email = unique_person_email()
+      {:ok, _person} = Accounts.request_email_change(c.scope, %{"email" => other_email}, &url/1)
+      {_old_link, other_link} = links(c.person.email, other_email)
+      {:ok, {:waiting, _change}} = Accounts.confirm_email_change(c.scope, other_link)
+
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
+
+      assert Accounts.confirm_email_change_with_code(c.scope, seen, code) == {:error, :no_change}
+      assert Repo.get!(Person, c.person.id).email == c.person.email
+      assert %{new_email: ^other_email, old_confirmed?: false} = Accounts.email_change(c.scope)
+    end
+
+    test "a new request ends a code given for the change before it", c do
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
+
+      {:ok, _person} =
+        Accounts.request_email_change(c.scope, %{"email" => unique_person_email()}, &url/1)
+
+      assert Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), code) ==
+               {:error, :invalid_code}
+    end
+
+    test "a change of address ends a code that was not used for it", c do
+      {:ok, {_code, _expires_at}} =
+        Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
+
+      {:ok, {:waiting, _change}} = Accounts.confirm_email_change(c.scope, c.old_link)
+      {:ok, {:changed, _person}} = Accounts.confirm_email_change(c.scope, c.new_link)
+
+      refute Repo.exists?(
+               from m in Ehos.Accounts.MailboxCode,
+                 where: m.person_id == ^c.person.id and is_nil(m.used_at)
+             )
+    end
+
+    test "keeps the code when the old side is confirmed already", c do
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
+
+      {:ok, {:waiting, _change}} = Accounts.confirm_email_change(c.scope, c.old_link)
+
+      assert Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), code) ==
+               {:error, :no_change}
+
+      assert Repo.exists?(
+               from m in Ehos.Accounts.MailboxCode,
+                 where: m.person_id == ^c.person.id and is_nil(m.used_at)
+             )
     end
 
     test "keeps the code when the person has no change waiting", c do
@@ -342,14 +407,26 @@ defmodule Ehos.Accounts.EmailChangeTest do
       {:ok, {other_code, _expires_at}} =
         Accounts.give_mailbox_code(admin_scope(c), other, :email_change)
 
-      assert Accounts.confirm_email_change_with_code(Scope.for_person(other), other_code) ==
+      assert Accounts.confirm_email_change_with_code(
+               Scope.for_person(other),
+               change_id(Scope.for_person(other)),
+               other_code
+             ) ==
                {:error, :no_change}
 
-      assert {:ok, _waiting} = Accounts.confirm_email_change_with_code(c.scope, code)
+      assert {:ok, _waiting} =
+               Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), code)
     end
   end
 
   defp admin_scope(c), do: Scope.for_person(c.administrator)
+
+  defp change_id(scope) do
+    case Accounts.email_change(scope) do
+      %{id: id} -> id
+      nil -> nil
+    end
+  end
 
   defp url(token), do: "https://console.example/account/profile/confirm-email/#{token}"
 

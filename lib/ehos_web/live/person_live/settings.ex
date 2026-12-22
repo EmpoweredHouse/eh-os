@@ -154,13 +154,10 @@ defmodule EhosWeb.PersonLive.Settings do
 
   # D-257: a code from a people manager stands in for the old address.
   def handle_event("confirm_email_code", params, socket) do
-    code =
-      case params do
-        %{"code" => code} when is_binary(code) -> code
-        _malformed -> ""
-      end
+    code = Map.get(params, "code")
+    change_id = Map.get(params, "change_id")
 
-    case Accounts.confirm_email_change_with_code(socket.assigns.current_scope, code) do
+    case Accounts.confirm_email_change_with_code(socket.assigns.current_scope, change_id, code) do
       {:ok, {:waiting, change}} ->
         {:noreply,
          socket
@@ -169,6 +166,13 @@ defmodule EhosWeb.PersonLive.Settings do
 
       {:ok, {:changed, _person}} = changed ->
         email_confirmed(changed, socket)
+
+      # The page may show a change that was replaced or confirmed since: show the one that waits.
+      {:error, :no_change} ->
+        {:noreply,
+         socket
+         |> assign(:email_change, Accounts.email_change(socket.assigns.current_scope))
+         |> put_flash(:error, code_refusal(:no_change))}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, code_refusal(reason))}
@@ -242,7 +246,9 @@ defmodule EhosWeb.PersonLive.Settings do
         "manager for a new code."
 
   defp code_refusal(:no_change),
-    do: "No change of your email address waits for a code. Ask for the change first."
+    do:
+      "EHOS did not use the code. The change on this page no longer waits for it. " <>
+        "Read the change that waits now before you enter the code again."
 
   defp code_refusal(%Ecto.Changeset{}),
     do: "EHOS did not change your email address. Another person uses that address now."

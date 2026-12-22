@@ -397,7 +397,11 @@ defmodule EhosWeb.PeopleControllerTest do
         |> json_response(201)
 
       assert {:ok, {:waiting, %{old_confirmed?: true}}} =
-               Accounts.confirm_email_change_with_code(scope, code)
+               Accounts.confirm_email_change_with_code(
+                 scope,
+                 Accounts.email_change(scope).id,
+                 code
+               )
     end
 
     test "nobody gives one to themselves; a reader is refused; a missing id is 404", c do

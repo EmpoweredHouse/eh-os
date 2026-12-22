@@ -65,6 +65,8 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
             phx-submit="confirm_email_code"
             class="mt-3"
           >
+            <%!-- The code confirms the change shown here, not one asked for since. --%>
+            <input type="hidden" name="change_id" value={@email_change.id} />
             <.input
               field={@code_form[:code]}
               type="text"

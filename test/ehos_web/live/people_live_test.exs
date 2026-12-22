@@ -303,7 +303,11 @@ defmodule EhosWeb.PeopleLiveTest do
       assert has_element?(view, "#mailbox-code", code)
 
       assert {:ok, {:waiting, %{old_confirmed?: true}}} =
-               Accounts.confirm_email_change_with_code(scope, code)
+               Accounts.confirm_email_change_with_code(
+                 scope,
+                 Accounts.email_change(scope).id,
+                 code
+               )
 
       # A patch away from the page forgets it.
       view |> render_patch(~p"/people?edit=#{person.id}")

@@ -1176,8 +1176,9 @@ defmodule Ehos.Accounts do
   Asks to change the scope's person's email address to the one in `attrs` (D-257): a link is mailed
   to the old address and a link to the new one, and the address changes only once both are
   submitted, through `confirm_email_change/2`, or the new one and a people manager's code, through
-  `confirm_email_change_with_code/2`. `url_fun` turns a link's token into the link. A request
-  replaces the change the person asked for before, whose links end.
+  `confirm_email_change_with_code/3`. `url_fun` turns a link's token into the link. A request
+  replaces the change the person asked for before, whose links end, with any code a people manager
+  gave for it.
 
   The request is recorded, allowed or refused (D-46). Neither row keeps the address asked for,
   which is not the person's until both mailboxes confirm it. The links are mailed once the request
@@ -1228,6 +1229,8 @@ defmodule Ehos.Accounts do
   defp replace_email_change!(person, new_email) do
     _person = lock_person!(person.id)
     Repo.delete_all(from c in EmailChange, where: c.person_id == ^person.id)
+    # A code was given for the change the person had then.
+    end_mailbox_codes!(person, :email_change)
     {change, tokens} = EmailChange.build(person, new_email, Ehos.Clock.current().utc_now())
     Repo.insert!(change)
     tokens
@@ -1280,20 +1283,26 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  Confirms the old mailbox's side of the scope's person's change of address with `code`, which a
-  people manager gave them through `give_mailbox_code/3` once that mailbox was lost (D-257). The
-  code is used up; the address changes as `confirm_email_change/2` says, once the new mailbox has
-  confirmed it too.
+  Confirms the old mailbox's side of the scope's person's change of address `change_id`, the `id`
+  of `email_change/1`, with `code`, which a people manager gave them through `give_mailbox_code/3`
+  once that mailbox was lost (D-257). The code is used up; the address changes as
+  `confirm_email_change/2` says, once the new mailbox has confirmed it too.
 
-  It is recorded as `person.email_change_confirm` by `code`, never with the code. A code that is
-  not one, was used, has expired or is another person's is refused as `:invalid_code`; with no
-  change waiting, `:no_change` keeps the code. A refusal is a row within the bound of
+  The code confirms only the change the person saw: one asked for since, perhaps by someone else
+  who knows the password, is not it. It is recorded as `person.email_change_confirm` by `code`,
+  never with the code. A code that is not one, was used, has expired or is another person's is
+  refused as `:invalid_code`. When `change_id` is not the change that waits, or its old side is
+  confirmed already, `:no_change` keeps the code. A refusal is a row within the bound of
   `Ehos.Audit.recordable_refusal?/3`, as the person can repeat it at will.
   """
-  @spec confirm_email_change_with_code(Scope.t(), term()) ::
+  @spec confirm_email_change_with_code(Scope.t(), term(), term()) ::
           {:ok, {:waiting, EmailChange.shown()} | {:changed, Person.t()}}
           | {:error, :invalid_code | :no_change | Ecto.Changeset.t()}
-  def confirm_email_change_with_code(%Scope{person: %Person{} = person} = scope, code) do
+  def confirm_email_change_with_code(
+        %Scope{person: %Person{} = person} = scope,
+        change_id,
+        code
+      ) do
     Audit.decide(
       scope,
       "person.email_change_confirm",
@@ -1301,7 +1310,7 @@ defmodule Ehos.Accounts do
       fn ->
         current = lock_person!(person.id)
 
-        with {:ok, change} <- waiting_change(current),
+        with {:ok, change} <- waiting_change(current, change_id),
              :ok <- use_mailbox_code(current, :email_change, code),
              do: confirm_side(scope, current, change, :old, "code")
       end,
@@ -1309,10 +1318,10 @@ defmodule Ehos.Accounts do
     )
   end
 
-  defp waiting_change(person) do
+  defp waiting_change(person, change_id) do
     case pending_change(person) do
-      %EmailChange{} = change -> {:ok, change}
-      nil -> {:error, :no_change}
+      %EmailChange{id: ^change_id, old_confirmed_at: nil} = change -> {:ok, change}
+      _other -> {:error, :no_change}
     end
   end
 
@@ -1361,6 +1370,7 @@ defmodule Ehos.Accounts do
   defp change_email(scope, person, change, by) do
     with {:ok, changed} <- Repo.update(Person.email_changeset(person, %{email: change.new_email})) do
       Repo.delete!(change)
+      end_mailbox_codes!(person, :email_change)
 
       # D-163: a link mailed to the old address ends too, so that one cannot work again if the
       # address is changed back.
@@ -1435,10 +1445,7 @@ defmodule Ehos.Accounts do
       )
 
   defp mailbox_code!(scope, person, purpose) do
-    Repo.delete_all(
-      from c in MailboxCode,
-        where: c.person_id == ^person.id and c.purpose == ^purpose and is_nil(c.used_at)
-    )
+    end_mailbox_codes!(person, purpose)
 
     {code, row} =
       MailboxCode.build(
@@ -1450,6 +1457,13 @@ defmodule Ehos.Accounts do
 
     row = Repo.insert!(row)
     {code, row.expires_at}
+  end
+
+  defp end_mailbox_codes!(person, purpose) do
+    Repo.delete_all(
+      from c in MailboxCode,
+        where: c.person_id == ^person.id and c.purpose == ^purpose and is_nil(c.used_at)
+    )
   end
 
   # The update decides, so a code is used once however many nodes are asked at once.
