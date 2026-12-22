@@ -58,7 +58,8 @@ defmodule EhosWeb.LicenseController do
   end
 
   @doc """
-  `POST /api/v1/license/refresh`: sends the report now and keeps what its answer brings; `200`
+  `POST /api/v1/license/refresh`: while a registration waits, asks for its license; then sends
+  the report now, while a license in force allows one, and keeps what the answers bring; `200`
   with the reading after it.
   """
   @spec refresh(Plug.Conn.t(), map()) :: Plug.Conn.t()
