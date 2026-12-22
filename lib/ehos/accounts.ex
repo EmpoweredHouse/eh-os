@@ -1263,7 +1263,8 @@ defmodule Ehos.Accounts do
   """
   @spec email_change(Scope.t()) :: EmailChange.shown() | nil
   def email_change(%Scope{person: %Person{} = person}) do
-    case pending_change(person) do
+    # Read again: the scope's copy may hold an address changed since in another tab.
+    case person.id |> get_person!() |> pending_change() do
       %EmailChange{} = change -> EmailChange.shown(change)
       nil -> nil
     end
@@ -1276,7 +1277,7 @@ defmodule Ehos.Accounts do
   @spec email_change_link(Scope.t(), term()) ::
           {:ok, {EmailChange.shown(), :old | :new}} | {:error, :invalid_link}
   def email_change_link(%Scope{person: %Person{} = person}, token) do
-    with {:ok, change, mailbox} <- change_by_link(person, token),
+    with {:ok, change, mailbox} <- change_by_link(get_person!(person.id), token),
          do: {:ok, {EmailChange.shown(change), mailbox}}
   end
 

@@ -88,9 +88,10 @@ defmodule Ehos.Accounts.EmailChangeTest do
       second = unique_person_email()
       {:ok, _person} = Accounts.request_email_change(c.scope, %{"email" => second}, &url/1)
 
-      assert_received {:email, %Swoosh.Email{to: [{"", ^first}]}}
-      fresh = Scope.for_person(Repo.get!(Person, c.person.id))
-      assert %{old_email: ^first, new_email: ^second} = Accounts.email_change(fresh)
+      # The link for the old mailbox went to the address the person has now.
+      {old_link, _new_link} = links(first, second)
+      assert %{old_email: ^first, new_email: ^second} = Accounts.email_change(c.scope)
+      assert {:ok, {%{new_email: ^second}, :old}} = Accounts.email_change_link(c.scope, old_link)
     end
 
     test "replaces a change asked for before, whose links then end", c do
