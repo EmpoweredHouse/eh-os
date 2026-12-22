@@ -552,8 +552,9 @@ The answer to the minimum report still brings licenses and revocations.
 ### Ask for Enterprise
 
 A person asks EmpoweredHouse for an Enterprise license on a page of the license server. The page
-asks for the legal name, the country, the address, the tax number and a contact. Get the address
-of the page with `POST /api/v1/license/enterprise-page`. It has no body. The answer:
+asks for the legal name, the country, the address and an optional tax number. EmpoweredHouse
+writes to the email of the registration. Get the address of the page with
+`POST /api/v1/license/enterprise-page`. It has no body. The answer:
 
 ```json
 {"url": "https://get-license.empowered.house/enterprise#eyJhbGciOiJFZDI1NTE5Ii...",
