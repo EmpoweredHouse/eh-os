@@ -166,7 +166,7 @@
                     "$ref": "#/components/examples/InvalidCursor"
                   },
                   "invalid_request": {
-                    "$ref": "#/components/examples/InvalidRequest"
+                    "$ref": "#/components/examples/InvalidViewRequest"
                   }
                 }
               }
@@ -263,7 +263,7 @@
                     "$ref": "#/components/examples/InvalidCursor"
                   },
                   "invalid_request": {
-                    "$ref": "#/components/examples/InvalidRequest"
+                    "$ref": "#/components/examples/InvalidViewRequest"
                   }
                 }
               }
@@ -374,13 +374,13 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/InvalidRequest"
+            "$ref": "#/components/responses/InvalidFeedRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
-            "$ref": "#/components/responses/NotExported"
+            "$ref": "#/components/responses/NoSuchApplication"
           },
           "409": {
             "description": "`unknown_item`: the feed does not hold `after`, as after a restore. Take `/current`'s document as on a first load, then read the feed after its `item`.",
@@ -441,7 +441,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
-            "description": "`not_exported`, as for the feed. `no_document`: the feed has no item for this application yet.",
+            "description": "`not_exported`: no production environment or application of that name, as for the feed; the application's export state does not matter here. `no_document`: the feed has no item for this application yet.",
             "content": {
               "application/json": {
                 "schema": {
@@ -449,7 +449,7 @@
                 },
                 "examples": {
                   "not_exported": {
-                    "$ref": "#/components/examples/NotExported"
+                    "$ref": "#/components/examples/NoSuchApplication"
                   },
                   "no_document": {
                     "$ref": "#/components/examples/NoDocument"
@@ -518,7 +518,7 @@
         "required": true,
         "description": "A production environment's name, as the catalog gives it.",
         "schema": {
-          "$ref": "#/components/schemas/Name"
+          "$ref": "#/components/schemas/EnvironmentName"
         }
       },
       "Application": {
@@ -527,7 +527,7 @@
         "required": true,
         "description": "An application's name, as the catalog gives it.",
         "schema": {
-          "$ref": "#/components/schemas/Name"
+          "$ref": "#/components/schemas/ApplicationName"
         }
       },
       "View": {
@@ -536,7 +536,7 @@
         "required": true,
         "description": "A view's name, as the application's export gives it.",
         "schema": {
-          "$ref": "#/components/schemas/Name"
+          "$ref": "#/components/schemas/ViewName"
         }
       },
       "Since": {
@@ -726,14 +726,59 @@
             }
           }
         }
+      },
+      "NoSuchApplication": {
+        "description": "`not_exported`: no production environment or application of that name. The domain description does not depend on the application's export: an application whose export is `none` or `paused` still has a feed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            },
+            "examples": {
+              "not_exported": {
+                "$ref": "#/components/examples/NoSuchApplication"
+              }
+            }
+          }
+        }
+      },
+      "InvalidFeedRequest": {
+        "description": "`invalid_request`: a parameter has a value the route does not take, such as a `limit` outside 1–50.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            },
+            "examples": {
+              "invalid_request": {
+                "$ref": "#/components/examples/InvalidFeedRequest"
+              }
+            }
+          }
+        }
       }
     },
     "schemas": {
-      "Name": {
+      "EnvironmentName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 54,
+        "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+        "description": "An environment's name, as EHOS takes it."
+      },
+      "ApplicationName": {
         "type": "string",
         "minLength": 1,
         "maxLength": 63,
-        "pattern": "^[a-z][a-z0-9_-]*$"
+        "pattern": "^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$",
+        "description": "An application's name, as EHOS takes it."
+      },
+      "ViewName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 63,
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+        "description": "A view's name: its table in the application, as the export document gives it."
       },
       "Instant": {
         "type": "string",
@@ -749,9 +794,9 @@
       "ItemName": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 200,
+        "maxLength": 160,
         "description": "`<environment>/<application>/<deployment id>`. EHOS never gives one name to two items.",
-        "pattern": "^[a-z][a-z0-9_-]*/[a-z][a-z0-9_-]*/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z]([-a-z0-9]{0,61}[a-z0-9])?/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
       "Refusal": {
         "type": "object",
@@ -852,7 +897,7 @@
         ],
         "properties": {
           "name": {
-            "$ref": "#/components/schemas/Name"
+            "$ref": "#/components/schemas/ApplicationName"
           },
           "label": {
             "type": "string"
@@ -879,7 +924,7 @@
         ],
         "properties": {
           "name": {
-            "$ref": "#/components/schemas/Name"
+            "$ref": "#/components/schemas/EnvironmentName"
           },
           "deployment": {
             "type": "string",
@@ -951,10 +996,10 @@
         ],
         "properties": {
           "environment": {
-            "$ref": "#/components/schemas/Name"
+            "$ref": "#/components/schemas/EnvironmentName"
           },
           "application": {
-            "$ref": "#/components/schemas/Name"
+            "$ref": "#/components/schemas/ApplicationName"
           },
           "deployment": {
             "type": "string",
@@ -1010,10 +1055,14 @@
         ],
         "properties": {
           "name": {
-            "$ref": "#/components/schemas/Name"
+            "$ref": "#/components/schemas/ViewName"
           },
           "label": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the export document gives it; `null` when it gives none. The role fills nothing in."
           },
           "key": {
             "type": "array",
@@ -1060,7 +1109,11 @@
             "type": "string"
           },
           "label": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the export document gives it; `null` when it gives none. The role fills nothing in."
           },
           "exit": {
             "type": "string",
@@ -1192,8 +1245,11 @@
                   "type": "string"
                 },
                 "label": {
-                  "type": "string",
-                  "description": "The view's label: what kind of thing the document is about."
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The view's label: what kind of thing the document is about; `null` when the export document gives none."
                 },
                 "attributes": {
                   "type": "array",
@@ -1210,7 +1266,11 @@
                         "type": "string"
                       },
                       "label": {
-                        "type": "string"
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The field's label; `null` when the export document gives none."
                       },
                       "type": {
                         "type": "string",
@@ -1241,7 +1301,6 @@
         "required": [
           "part",
           "scope",
-          "key",
           "heading",
           "index",
           "count",
@@ -1252,7 +1311,7 @@
         "properties": {
           "part": {
             "type": "string",
-            "pattern": "^[0-9a-f]{16}(-[2-9][0-9]*)?$",
+            "pattern": "^[0-9a-f]{16}(-([2-9]|[1-9][0-9]+))?$",
             "description": "The first 16 hexadecimal characters of the SHA-256 of `markdown`, with `-2`, `-3` for a repeat within one item. `<item>#<part>` reads the same at every read."
           },
           "scope": {
@@ -1262,10 +1321,6 @@
               "context",
               "process"
             ]
-          },
-          "key": {
-            "type": "string",
-            "description": "The scope's key in the application's code: the domain's, a context's or a process's. Never in `markdown`."
           },
           "heading": {
             "type": "string"
@@ -1285,6 +1340,11 @@
             "type": "integer",
             "minimum": 0,
             "description": "How many rule statements the part holds."
+          },
+          "words": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many words the part holds, once the renderer gives it; absent before."
           },
           "overBudget": {
             "type": "boolean",
@@ -1320,10 +1380,10 @@
             ]
           },
           "application": {
-            "$ref": "#/components/schemas/Name"
+            "$ref": "#/components/schemas/ApplicationName"
           },
           "environment": {
-            "$ref": "#/components/schemas/Name"
+            "$ref": "#/components/schemas/EnvironmentName"
           },
           "fromVersion": {
             "type": [
@@ -1597,7 +1657,7 @@
       },
       "TokenRefusal": {
         "type": "object",
-        "description": "Not served by this role: the token endpoint's refusal, with `Cache-Control: no-store` (RFC 6749, section 5.2). 401 `invalid_client` for every assertion that fails (a removed or expired key or recipient, no `kid` or another key's, a replayed `jti`, a wrong `aud`, a clock that is off). 400 `invalid_target` for a `resource` that is not `roleAddress`, or while the installation has no address for the role. 400 `invalid_scope` for any `scope`. 400 `invalid_request` for a malformed request.",
+        "description": "Not served by this role: the token endpoint's refusal, with `Cache-Control: no-store` (RFC 6749, section 5.2). 401 `invalid_client` for every assertion that fails (a removed or expired key or recipient, no `kid` or another key's, a replayed `jti`, a wrong `aud`, a clock that is off). 400 `invalid_target` for a `resource` that is not `roleAddress`, or while the installation has no address for the role. 400 `invalid_scope` for any `scope`. 400 `invalid_request` for a malformed request. 429 `slow_down` past 60 token requests a minute by one client: a recipient needs one every 10 minutes. It carries no `Retry-After`: wait a minute.",
         "required": [
           "error",
           "error_description"
@@ -1609,7 +1669,8 @@
               "invalid_client",
               "invalid_target",
               "invalid_scope",
-              "invalid_request"
+              "invalid_request",
+              "slow_down"
             ]
           },
           "error_description": {
@@ -1790,7 +1851,7 @@
               "fields": [
                 {
                   "name": "machine",
-                  "label": "Machine",
+                  "label": null,
                   "exit": "plain",
                   "schema": {
                     "type": "string",
@@ -1799,7 +1860,7 @@
                 },
                 {
                   "name": "stopped_at",
-                  "label": "Stopped at",
+                  "label": null,
                   "exit": "plain",
                   "schema": {
                     "type": "string",
@@ -1809,7 +1870,7 @@
                 },
                 {
                   "name": "reasons",
-                  "label": "Reasons",
+                  "label": null,
                   "exit": "plain",
                   "schema": {
                     "type": "array",
@@ -1976,7 +2037,6 @@
                 {
                   "part": "4f1c9e0a7b3d2c88",
                   "scope": "domain",
-                  "key": "Planning",
                   "heading": "Overview",
                   "index": 1,
                   "count": 1,
@@ -2001,7 +2061,6 @@
                 {
                   "part": "a90e33d17c5b6f02",
                   "scope": "context",
-                  "key": "lines",
                   "heading": "Production lines",
                   "index": 1,
                   "count": 1,
@@ -2033,7 +2092,6 @@
             {
               "part": "4f1c9e0a7b3d2c88",
               "scope": "domain",
-              "key": "Planning",
               "heading": "Overview",
               "index": 1,
               "count": 2,
@@ -2044,7 +2102,6 @@
             {
               "part": "b7d2e8f13a6c4590",
               "scope": "context",
-              "key": "lines",
               "heading": "Production lines",
               "index": 2,
               "count": 2,
@@ -2070,7 +2127,7 @@
       "InvalidRequest": {
         "value": {
           "error": "invalid_request",
-          "message": "The limit must be a whole number from 1 to 1000."
+          "message": "A parameter has a value this route does not take. Check it against the route's description."
         }
       },
       "NotExported": {
@@ -2175,6 +2232,24 @@
         "value": {
           "error": "rendering",
           "message": "EHOS is rendering this document now. Try again in a few seconds."
+        }
+      },
+      "NoSuchApplication": {
+        "value": {
+          "error": "not_exported",
+          "message": "No production environment or application of that name. Read the catalog again."
+        }
+      },
+      "InvalidFeedRequest": {
+        "value": {
+          "error": "invalid_request",
+          "message": "The limit must be a whole number from 1 to 50."
+        }
+      },
+      "InvalidViewRequest": {
+        "value": {
+          "error": "invalid_request",
+          "message": "The limit must be a whole number from 1 to 1000."
         }
       }
     }
