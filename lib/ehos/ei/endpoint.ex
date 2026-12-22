@@ -1,0 +1,197 @@
+defmodule Ehos.Ei.Endpoint do
+  @moduledoc """
+  The `ei` role's HTTP listener: what a recipient reads, at `https://ei.<host>/`, as its API
+  description says (`Ehos.Ei.OpenApi`).
+
+    * `GET /openapi.json`: the description, to anyone.
+    * `GET /v1/catalog` and `GET /v1/catalog/<environment>/<application>`: what the governance
+      plane answers for the recipient whose access token the request carries
+      (`Ehos.Ei.Governance`), sent on as it is.
+
+  Every other path or method is 404 `not_found`, before any token is read. A read needs a bearer
+  token in the `authorization` header; the role reads no cookie, no body and no token in the
+  query, and sends no CORS header. A request without one is 401 `invalid_token` with
+  `WWW-Authenticate: Bearer realm="ehos"`, and a token EHOS refuses is 401 with
+  `error="invalid_token"` in that header too (RFC 6750). The role verifies no token itself: once
+  the governance plane has named the recipient, the role counts the request against the
+  recipient's rate (`Ehos.Ei.Rate`) and the requests it holds open (`Ehos.Ei.InFlight`), each 429
+  `rate_limited` with `Retry-After` past its bound. A refusal is `{"error", "message"}`; every
+  answer is `Cache-Control: no-store`.
+
+  Takes `settings:`, `rate:`, the limits of `Ehos.Ei.Rate`, and `in_flight:`, the registry of
+  `Ehos.Ei.InFlight`.
+  """
+
+  @behaviour Plug
+
+  import Plug.Conn
+
+  require Logger
+
+  alias Attesto.Plug.Authenticate
+  alias Ehos.Ei.{Governance, InFlight, Keys, OpenApi, Pseudonyms, Rate, Router, Settings}
+
+  @max_token 8_192
+
+  @messages %{
+    not_found: "The ei role has no such path. Read its description at /openapi.json.",
+    no_token:
+      "This request has no access token. Get one at the token endpoint, and send it as a bearer token.",
+    invalid_token:
+      "The access token is expired or not valid here. Get a new one at the token endpoint.",
+    not_exported:
+      "No production environment or application of that name is exported, or its export is " <>
+        "paused. Read the catalog again.",
+    governance_rate:
+      "EHOS allows this recipient no more reads now. Wait for the seconds that Retry-After gives.",
+    busy:
+      "This recipient has #{InFlight.limit()} requests open on this server. Wait for one to end.",
+    unavailable: "EHOS cannot decide the read now. Try again later."
+  }
+
+  @impl true
+  def init(opts) do
+    %{
+      settings: %Settings{} = Keyword.fetch!(opts, :settings),
+      rate: Keyword.fetch!(opts, :rate),
+      in_flight: Keyword.fetch!(opts, :in_flight)
+    }
+  end
+
+  @impl true
+  def call(conn, state) do
+    conn
+    |> put_resp_header("cache-control", "no-store")
+    |> put_resp_header("x-content-type-options", "nosniff")
+    |> answer(Router.route(conn.method, conn.path_info), state)
+  end
+
+  @doc "The message a refusal `code` carries, for a person who reads it."
+  @spec message(atom()) :: String.t()
+  def message(code), do: Map.fetch!(@messages, code)
+
+  defp answer(conn, :none, _state), do: refuse(conn, 404, "not_found", message(:not_found))
+  defp answer(conn, :openapi, _state), do: json(conn, 200, OpenApi.document())
+
+  defp answer(conn, {:catalog, scope}, state),
+    do: conn |> bearer() |> read(conn, state, scope)
+
+  defp read(:none, conn, _state, _scope), do: unauthorized(conn, :none)
+  defp read(:invalid, conn, _state, _scope), do: unauthorized(conn, :invalid)
+
+  defp read({:ok, token}, conn, state, scope) do
+    fingerprint = Pseudonyms.fingerprint(Keys.current().pseudonym())
+
+    state.settings
+    |> Governance.current().catalog(token, fingerprint, scope)
+    |> decided(conn, state)
+  end
+
+  defp decided({:ok, recipient, answer}, conn, state) do
+    case Rate.hit(state.rate, recipient.id) do
+      :ok ->
+        state.in_flight
+        |> InFlight.hold(recipient.id, fn -> sent(conn, answer) end)
+        |> held(conn)
+
+      {:retry_after, seconds} ->
+        rate_limited(conn, seconds, too_many(state.rate))
+    end
+  end
+
+  defp decided({:error, :invalid_token}, conn, _state), do: unauthorized(conn, :invalid)
+
+  defp decided({:error, :not_exported}, conn, _state),
+    do: refuse(conn, 404, "not_exported", message(:not_exported))
+
+  defp decided({:error, {:rate_limited, seconds}}, conn, _state),
+    do: rate_limited(conn, seconds, message(:governance_rate))
+
+  defp decided({:error, :pseudonym_key_changed}, conn, _state) do
+    Logger.error(
+      "the governance plane refuses every read of the ei role: the role's pseudonym key is not " <>
+        "the one EHOS pinned. An administrator must restore the key or pin the new one."
+    )
+
+    unavailable(conn)
+  end
+
+  defp decided({:error, :invalid_request}, conn, _state) do
+    Logger.error("the governance plane refused a call of the ei role as malformed")
+    unavailable(conn)
+  end
+
+  defp decided({:error, :unavailable}, conn, _state), do: unavailable(conn)
+
+  defp held(:busy, conn), do: rate_limited(conn, 1, message(:busy))
+  defp held(%Plug.Conn{} = sent, _conn), do: sent
+
+  defp sent(conn, answer) do
+    body = Jason.encode!(answer)
+
+    if byte_size(body) > Ehos.Ei.max_answer_bytes() do
+      Logger.error("the governance plane answered the ei role more than it may send on")
+      unavailable(conn)
+    else
+      json(conn, 200, body)
+    end
+  end
+
+  defp unauthorized(conn, :none) do
+    conn
+    |> put_resp_header("www-authenticate", ~s(Bearer realm="ehos"))
+    |> refuse(401, "invalid_token", message(:no_token))
+  end
+
+  defp unauthorized(conn, :invalid) do
+    conn
+    |> put_resp_header("www-authenticate", ~s(Bearer realm="ehos", error="invalid_token"))
+    |> refuse(401, "invalid_token", message(:invalid_token))
+  end
+
+  defp rate_limited(conn, seconds, message) do
+    conn
+    |> put_resp_header("retry-after", Integer.to_string(seconds))
+    |> refuse(429, "rate_limited", message)
+  end
+
+  defp too_many(rate) do
+    "This recipient sent more than #{Keyword.fetch!(rate, :requests)} requests in 1 minute. " <>
+      "Wait for the seconds that Retry-After gives."
+  end
+
+  defp unavailable(conn), do: refuse(conn, 503, "unavailable", message(:unavailable))
+
+  defp refuse(conn, status, code, message),
+    do: json(conn, status, Jason.encode!(%{error: code, message: message}))
+
+  defp json(conn, status, body) do
+    conn
+    |> put_resp_content_type("application/json")
+    |> send_resp(status, body)
+    |> halt()
+  end
+
+  # One `authorization` header with a bearer token, read with attesto's parser as the `mcp` role
+  # reads it. A header of another scheme is no credential; a bearer one that is empty, repeated
+  # or longer than any token EHOS issues is a credential refused.
+  defp bearer(conn) do
+    conn |> get_req_header("authorization") |> bearer_token()
+  end
+
+  defp bearer_token([]), do: :none
+
+  defp bearer_token([value]) do
+    case Authenticate.parse_authorization(value) do
+      {:ok, :bearer, token} when byte_size(token) <= @max_token -> {:ok, token}
+      {:ok, :bearer, _too_long} -> :invalid
+      _other -> scheme(value)
+    end
+  end
+
+  defp bearer_token(_several), do: :invalid
+
+  defp scheme(value) do
+    if value |> String.downcase() |> String.starts_with?("bearer"), do: :invalid, else: :none
+  end
+end

@@ -97,6 +97,15 @@ if config_env() != :test and role == :mcp do
   end
 end
 
+# The ei role's settings from the chart; one it cannot read stops it, saying why
+# (Ehos.Ei.children/1).
+if config_env() != :test and role == :ei do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Ei.Settings.from_env(env) end) do
+    {:ok, settings} -> config :ehos, Ehos.Ei, settings: settings
+    {:error, message} -> config :ehos, Ehos.Ei, settings_error: message
+  end
+end
+
 # D-194: the instances the data relay connects to, from the chart; settings it cannot read stop it,
 # saying why (Ehos.Relay.children/1).
 if config_env() != :test and role == :relay do

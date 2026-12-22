@@ -116,6 +116,12 @@ defmodule Ehos.ApplicationTest do
       # The tests read no settings of the role, which it refuses (Ehos.Mcp.ChildrenTest).
       assert Application.preflight(:mcp, []) == {:error, "cannot start the mcp role: no settings"}
     end
+
+    test "the ei role starts only its own tree: no database, no endpoint, no operator" do
+      assert modules(Application.children(release(:ei))) == [Ehos.Ei]
+      # The tests read no settings of the role, which it refuses (Ehos.Ei.ChildrenTest).
+      assert Application.preflight(:ei, []) == {:error, "cannot start the ei role: no settings"}
+    end
   end
 
   # D-224: the governance plane's preflight refuses a native library that does not load, so the
