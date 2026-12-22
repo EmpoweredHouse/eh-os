@@ -679,6 +679,11 @@ defmodule EhosWeb.BuildControllerTest do
     conn = get(build_conn(), "/schemas/ehos.bundle/v1.json")
     assert conn.resp_body == File.read!("priv/schemas/ehos.bundle/v1.json")
     assert get_resp_header(conn, "content-type") == ["application/schema+json; charset=utf-8"]
+
+    # D-EI: what ehosctl asks for before it sends a bundle's export document.
+    assert get(build_conn(), "/schemas/ehos.bundle/v4.json").resp_body ==
+             File.read!("priv/schemas/ehos.bundle/v4.json")
+
     assert get(build_conn(), "/schemas/ehos.bundle/v9.json").status == 404
   end
 end
