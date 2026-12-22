@@ -455,9 +455,11 @@ defmodule EhosWeb.LicenseLive do
                   Register again
                 </.button>
                 <p id="register-again-explained" class="text-fg-secondary sm:pt-1.5">
-                  Use it only if the license server no longer knows this installation, for example
-                  after EmpoweredHouse erased its data. The licenses that the installation holds
-                  stay in force.
+                  Use it only in two cases: EmpoweredHouse asks for it on this page, or the license
+                  server forgets this installation. EmpoweredHouse asks in the reason of a closed
+                  Enterprise request. The license server forgets an installation when
+                  EmpoweredHouse erases its data. The licenses that the installation holds stay in
+                  force.
                 </p>
               </div>
             </div>
@@ -773,8 +775,9 @@ defmodule EhosWeb.LicenseLive do
     if waits?(reading),
       do: restart(reading.registration),
       else:
-        "Register the installation again? Do this only if the license server no longer " <>
-          "knows this installation, for example after EmpoweredHouse erased its data. The " <>
+        "Register the installation again? Do this in two cases only. EmpoweredHouse asks for " <>
+          "it in the reason of a closed Enterprise request on this page. Or the license " <>
+          "server forgets this installation, after EmpoweredHouse erases its data. The " <>
           "licenses that the installation holds stay in force."
   end
 
