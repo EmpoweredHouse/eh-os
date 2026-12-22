@@ -357,7 +357,7 @@ defmodule Ehos.LicensingTest do
         {:error, :unreachable}
       end)
 
-      assert {:ok, %{registration: %{state: :expired}}, %{registration: :pending}} =
+      assert {:ok, %{registration: %{state: :expired}}, %{registration: :expired}} =
                Licensing.refresh(c.admin)
     end
 

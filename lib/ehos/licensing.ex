@@ -181,9 +181,9 @@ defmodule Ehos.Licensing do
           | {:license_server, Client.error()}
 
   @typedoc """
-  What one "Check now" did: `registration`, how the registration that waited stands after the
-  poll (`:pending` while it still waits, even when its interval had not passed), or `nil` when
-  none waited; `report`, `:answered` when EHOS sent the report and the license server answered,
+  What one "Check now" did: `registration`, the state of the registration that waited, as the
+  reading after the poll shows it (`:pending` while it still waits, also when its interval had
+  not passed), or `nil` when none waited or a new code replaced it during the poll; `report`, `:answered` when EHOS sent the report and the license server answered,
   or `:none` when no license in force allows one.
   """
   @type refreshed :: %{
@@ -422,13 +422,15 @@ defmodule Ehos.Licensing do
          poll = Registration.poll(server, now, opts),
          {:ok, report} <- reported(Report.reporting(now), server, now, opts) do
       # The calls take time: a code that ended meanwhile shows as ended.
-      {:ok, reading(Clock.unix_now()), %{registration: polled(poll), report: report}}
+      reading = reading(Clock.unix_now())
+      {:ok, reading, %{registration: polled(poll, reading.registration), report: report}}
     end
   end
 
-  defp polled(:idle), do: nil
-  defp polled({:wait, _seconds}), do: :pending
-  defp polled({:done, state}), do: state
+  # The registration's state as the reading shows it, so the two agree.
+  defp polled(:idle, _registration), do: nil
+  defp polled(_waited, %{state: state}), do: state
+  defp polled(_waited, nil), do: nil
 
   defp refreshes do
     case Store.registration() do

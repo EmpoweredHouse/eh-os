@@ -190,6 +190,50 @@ defmodule Ehos.Licensing.RegistrationTest do
     assert %{user_code: "BCDF-GHJK", state: :pending} = Store.registration()
   end
 
+  test "a code past its end that no node polled since is replaced by a page that showed it ended" do
+    server = FakeServer.start(["01-device-authorization"])
+    t0 = time("01-device-authorization")
+    opts = [plug: FakeServer.plug(server)]
+    assert {:ok, _registration} = Registration.start(@server, nil, t0, opts)
+    mock_device_authorization(1)
+
+    assert {:ok, %{user_code: "BCDF-GHJK"}} =
+             Registration.start(@server, nil, t0 + 900, replaces: nil)
+  end
+
+  test "an answer that brings the license keeps it, though another node found the code ended" do
+    start_supervised!({Node, keys: FakeServer.keys(), features: []})
+    server = FakeServer.start(["01-device-authorization", "06-token-success"])
+    t0 = time("01-device-authorization")
+    opts = [plug: FakeServer.plug(server)]
+    assert {:ok, _registration} = Registration.start(@server, nil, t0, opts)
+
+    mock_token(fn server, form, opts ->
+      :ok = Store.registration_changed(Store.registration().device_code, state: :expired)
+      ClientImpl.token(server, form, opts)
+    end)
+
+    assert Registration.poll(@server, t0 + 5, opts) == {:done, :registered}
+    assert Node.in_force?()
+    assert Store.registration().state == :registered
+  end
+
+  test "any answer for a code that a new code replaced meanwhile answers that none waits" do
+    server = FakeServer.start(["01-device-authorization", "04-token-denied"])
+    t0 = time("01-device-authorization")
+    opts = [plug: FakeServer.plug(server)]
+    assert {:ok, _registration} = Registration.start(@server, nil, t0, opts)
+
+    mock_token(fn server, form, opts ->
+      mock_device_authorization(1)
+      assert {:ok, _new} = Registration.start(@server, nil, t0 + 6, [])
+      ClientImpl.token(server, form, opts)
+    end)
+
+    assert Registration.poll(@server, t0 + 5, opts) == :idle
+    assert %{user_code: "BCDF-GHJK", state: :pending} = Store.registration()
+  end
+
   defp monotonic([t]), do: {t, [t]}
   defp monotonic([t | rest]), do: {t, rest}
 

@@ -536,8 +536,9 @@ The answer is the reading with one more field, `refreshed`, that says what this 
 "refreshed": {"registration": "pending", "report": "none"}
 ```
 
-- `registration` is `null` if no registration waited. Otherwise it is the state of that
-  registration after the call: `pending`, `registered`, `denied`, `expired` or `failed`.
+- `registration` is `null` if no registration waited, or if a new code replaced it during the
+  call. Otherwise it is the state of that registration after the call, as `registration.state`
+  shows it: `pending`, `registered`, `denied`, `expired` or `failed`.
 - `report` is `answered` if EHOS sent the report and the license server answered. It is `none` if
   no license in force allows a report.
 

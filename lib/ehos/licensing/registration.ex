@@ -20,7 +20,8 @@ defmodule Ehos.Licensing.Registration do
   @slow_down 5
 
   @typedoc """
-  What a poll did: `:idle`, no registration waits; `{:wait, seconds}`, ask again after them;
+  What a poll did: `:idle`, no registration waits, or a new code replaced the one polled;
+  `{:wait, seconds}`, ask again after them;
   `{:done, state}`, the registration ended as `state` says.
   """
   @type poll ::
@@ -47,7 +48,7 @@ defmodule Ehos.Licensing.Registration do
     }
 
     with {:ok, code} <- Client.current().device_authorization(server, form, opts) do
-      kept(replaces, %{
+      kept(replaces, now, %{
         device_code: code.device_code,
         user_code: code.user_code,
         verification_uri: code.verification_uri,
@@ -63,22 +64,30 @@ defmodule Ehos.Licensing.Registration do
 
   # Under the lock that each answer to a poll takes, so an answer for the code replaced here,
   # already on its way, finds it replaced and changes no license.
-  defp kept(replaces, fields) do
+  # The code that the server issued for a refused start is never polled, and ends at the server.
+  defp kept(replaces, now, fields) do
     Repo.transact(fn ->
       :ok = Store.lock()
 
-      if replaceable?(Store.registration(), replaces),
+      if replaceable?(Store.registration(), replaces, now),
         do: {:ok, Store.start_registration(fields)},
         else: {:error, :replaced}
     end)
   end
 
-  defp replaceable?(_registration, :any), do: true
+  defp replaceable?(_registration, :any, _now), do: true
 
-  defp replaceable?(%PendingRegistration{state: :pending, user_code: code}, replaces),
-    do: code == replaces
+  # A code past its end that no node polled since shows as ended, so a page that saw it so saw
+  # none waiting.
+  defp replaceable?(
+         %PendingRegistration{state: :pending, user_code: code, expires_at: ends},
+         replaces,
+         now
+       )
+       when now < ends,
+       do: code == replaces
 
-  defp replaceable?(_none_or_ended, _replaces), do: true
+  defp replaceable?(_none_or_ended, _replaces, _now), do: true
 
   @doc """
   Polls `server` for the license at `now`, when a registration waits and its interval has passed.
@@ -133,7 +142,10 @@ defmodule Ehos.Licensing.Registration do
     }
 
     {result, received} = Clock.timed(now, fn -> Client.current().token(server, form, opts) end)
-    answered(result, registration, received)
+
+    result
+    |> answered(registration, received)
+    |> current(registration)
   end
 
   defp polled(result, _server, _now, _opts), do: result
@@ -178,9 +190,11 @@ defmodule Ehos.Licensing.Registration do
   # The server did not answer: polled again after the interval, until the code ends.
   defp answered({:error, _reason}, registration, now), do: again(registration, now)
 
-  # Only while the polled code still waits: `start/4` may have replaced it during the call.
+  # Only while the polled code is still the registration: `start/4` may have replaced it during
+  # the call. One that another node found past its end meanwhile still gets the license that the
+  # person approved.
   defp kept_answer(
-         %PendingRegistration{device_code: code, state: :pending},
+         %PendingRegistration{device_code: code},
          %PendingRegistration{device_code: code} = registration,
          token,
          now
@@ -188,7 +202,7 @@ defmodule Ehos.Licensing.Registration do
     # D-254: a registration's answer is no report's, so it brings no EE license of an online key.
     summary = Answer.licenses([token], registration.started_by_id, now, false)
     state = if summary.refused == 0, do: :registered, else: :failed
-    :ok = Store.registration_changed(registration.device_code, state: state)
+    :ok = Store.registration_answered(registration.device_code, state)
     state
   end
 
@@ -200,6 +214,14 @@ defmodule Ehos.Licensing.Registration do
     # Once committed, so that the license it brings is in force on this node at once.
     :ok = Node.changed()
     {:done, state}
+  end
+
+  # A poll for a code that a new code replaced during the call answered for nothing that waits.
+  defp current(result, %PendingRegistration{device_code: code}) do
+    case Store.registration() do
+      %PendingRegistration{device_code: ^code} -> result
+      _replaced -> :idle
+    end
   end
 
   defp again(registration, now) do
