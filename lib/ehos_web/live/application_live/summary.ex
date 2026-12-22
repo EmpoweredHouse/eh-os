@@ -22,22 +22,24 @@ defmodule EhosWeb.ApplicationLive.Summary do
   @spec in_production(map()) :: Phoenix.LiveView.Rendered.t()
   def in_production(assigns) do
     ~H"""
-    <.table_card id="in-production" title="In production" count={length(@overview.production)}>
+    <.table_card
+      id="in-production"
+      title="Production environments"
+      count={length(@overview.production)}
+    >
       <:description>
-        The version of {@application.name} that runs in production now. Only a promotion brings a
-        new version there.
+        The version of {@application.name} that runs in each production environment now. Only a
+        promotion brings a new version there.
       </:description>
       <:empty>
         No production environment. A production environment shows here when an administrator makes
         one.
       </:empty>
-      <div class="px-4 py-3">
-        <Versions.production
-          application={@application}
-          overview={@overview}
-          review_path={&~p"/applications/#{@application.name}/promotions/#{&1}"}
-        />
-      </div>
+      <Versions.production
+        application={@application}
+        overview={@overview}
+        review_path={&~p"/applications/#{@application.name}/promotions/#{&1}"}
+      />
       <:foot>
         <.link
           id="in-production-promotions"
@@ -88,53 +90,66 @@ defmodule EhosWeb.ApplicationLive.Summary do
         person can ask to promote.
       </:description>
       <:empty>Nothing waits.</:empty>
-      <ul class="divide-y divide-line-faint text-sm">
-        <li
-          :for={waiting <- @overview.waiting}
-          id={"waiting-promotion-#{waiting.promotion.id}"}
-          class="px-4 py-3"
-        >
-          <bdi>{waiting.requested_by || "A person"}</bdi>
-          asked to promote
-          <span class="font-mono text-xs">{short(waiting.promotion.image_digest)}</span>
-          to
-          <span class="font-mono">
-            {environment_name(@overview, waiting.promotion.environment_id)}
-          </span>
-          {at(waiting.promotion.inserted_at)}.
-          <%!-- D-105: that production moved is told only to a person who acts there. --%>
-          <span
-            :if={waiting.stale and known?(@overview, waiting.promotion.environment_id)}
-            class="text-fg-secondary"
-          >
-            Production runs another version now, so nobody can approve this request as it is.
-          </span>
-          <.link
-            id={"waiting-promotion-#{waiting.promotion.id}-review"}
-            navigate={~p"/applications/#{@application.name}/promotions/#{waiting.promotion.id}"}
-            class="underline"
-          >
-            Review the promotion
-          </.link>
-        </li>
-        <li
-          :for={candidate <- @candidates}
-          id={"waiting-candidate-#{candidate.deployment.id}"}
-          class="px-4 py-3"
-        >
-          <span class="font-mono">{candidate.environment.name}</span>
-          runs a candidate, <bdi>{candidate_name(candidate.deployment)}</bdi>, deployed {at(
-            candidate.deployment.inserted_at
-          )}<span :if={candidate.by}> by <bdi>{candidate.by}</bdi></span>.
-          <.link
-            id={"waiting-candidate-#{candidate.deployment.id}-promotions"}
-            navigate={~p"/applications/#{@application.name}/promotions"}
-            class="underline"
-          >
-            Ask to promote it
-          </.link>
-        </li>
-      </ul>
+      <.table
+        id="waiting-list"
+        rows={
+          Enum.map(@overview.waiting, &{:promotion, &1}) ++
+            Enum.map(@candidates, &{:candidate, &1})
+        }
+        row_id={&waiting_id/1}
+        align="middle"
+      >
+        <:col :let={item} label="Where">
+          <span class="whitespace-nowrap font-mono text-fg">{waiting_where(@overview, item)}</span>
+        </:col>
+        <:col :let={item} label="Version">
+          <%= case item do %>
+            <% {:promotion, request} -> %>
+              <span class="block font-mono text-xs">{short(request.promotion.image_digest)}</span>
+              <span class="block text-xs text-fg-tertiary">
+                Asked by <bdi>{request.requested_by || "a person"}</bdi>
+              </span>
+              <%!-- D-105: that production moved is told only to a person who acts there. --%>
+              <span
+                :if={request.stale and known?(@overview, request.promotion.environment_id)}
+                class="block text-xs text-fg-secondary"
+              >
+                Production runs another version now, so nobody can approve this request as it is.
+              </span>
+            <% {:candidate, candidate} -> %>
+              <bdi class="block text-fg [overflow-wrap:anywhere]">
+                {candidate_name(candidate.deployment)}
+              </bdi>
+              <span class="block text-xs text-fg-tertiary">
+                A candidate<span :if={candidate.by}> deployed by <bdi>{candidate.by}</bdi></span>
+              </span>
+          <% end %>
+        </:col>
+        <:col :let={item} label="When">
+          <.time_ago at={waiting_at(item)} />
+        </:col>
+        <:col :let={item} label="">
+          <%= case item do %>
+            <% {:promotion, request} -> %>
+              <.button
+                id={"waiting-promotion-#{request.promotion.id}-review"}
+                navigate={~p"/applications/#{@application.name}/promotions/#{request.promotion.id}"}
+              >
+                Review
+              </.button>
+            <% {:candidate, candidate} -> %>
+              <.button
+                id={"waiting-candidate-#{candidate.deployment.id}-promotions"}
+                navigate={
+                  ~p"/applications/#{@application.name}/promotions" <>
+                    "#" <> version_row(candidate.deployment)
+                }
+              >
+                Ask to promote
+              </.button>
+          <% end %>
+        </:col>
+      </.table>
     </.table_card>
     """
   end
@@ -193,6 +208,21 @@ defmodule EhosWeb.ApplicationLive.Summary do
     </.table_card>
     """
   end
+
+  defp waiting_id({:promotion, waiting}), do: "waiting-promotion-#{waiting.promotion.id}"
+  defp waiting_id({:candidate, candidate}), do: "waiting-candidate-#{candidate.deployment.id}"
+
+  defp waiting_where(overview, {:promotion, waiting}),
+    do: "to " <> environment_name(overview, waiting.promotion.environment_id)
+
+  defp waiting_where(_overview, {:candidate, candidate}), do: candidate.environment.name
+
+  # The candidate's row on the Promotions tab: its build's, or its own when deployed by hand.
+  defp version_row(%{build_id: id}) when is_binary(id), do: "build-#{id}"
+  defp version_row(deployment), do: "candidate-#{deployment.id}"
+
+  defp waiting_at({:promotion, waiting}), do: waiting.promotion.inserted_at
+  defp waiting_at({:candidate, candidate}), do: candidate.deployment.inserted_at
 
   defp environment_name(overview, id),
     do: Enum.find_value(overview.production, "production", &(&1.id == id && &1.name))

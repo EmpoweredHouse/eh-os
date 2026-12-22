@@ -21,12 +21,15 @@ defmodule EhosWeb.ApplicationLive do
   on_mount {EhosWeb.ObjectHooks, :application}
 
   import EhosWeb.ApplicationLive.Frame
+  import EhosWeb.ApplicationLive.Builds, only: [build_targets: 1, builds_running: 1]
 
   alias Ehos.Builds
   alias Ehos.Deployments
   alias Ehos.Promotions
+  alias EhosWeb.ApplicationLive.NextStep
   alias EhosWeb.ApplicationLive.Summary
   alias EhosWeb.ApplicationLive.Tabs
+  alias EhosWeb.ApplicationLive.Versions
   alias EhosWeb.Plugs.EarlierAddresses
 
   @impl true
@@ -42,6 +45,7 @@ defmodule EhosWeb.ApplicationLive do
         sentence="This page shows what runs in production, what waits for a decision, and the ephemeral environments."
       />
 
+      <NextStep.card :if={@overview} application={@application} step={@next_step} />
       <Summary.in_production :if={@overview} application={@application} overview={@overview} />
       <Summary.waiting :if={@overview} application={@application} overview={@overview} />
       <Summary.ephemeral application={@application} places={@places} />
@@ -57,7 +61,7 @@ defmodule EhosWeb.ApplicationLive do
      |> Tabs.assign_frame()
      |> Tabs.listen([{:application, socket.assigns.application.id}])
      |> listen_promotions()
-     |> assign(places: [], overview: nil)}
+     |> assign(places: [], overview: nil, next_step: nil)}
   end
 
   @impl true
@@ -88,13 +92,33 @@ defmodule EhosWeb.ApplicationLive do
     %{current_scope: scope, application: application} = socket.assigns
 
     # The cards show no promotion of the history, so none is read.
-    case Promotions.overview(scope, application.name, limit: 0) do
-      {:ok, overview} -> assign(socket, :overview, overview)
-      {:error, _not_theirs} -> assign(socket, builds?: false, overview: nil)
+    with {:ok, overview} <- Promotions.overview(scope, application.name, limit: 0),
+         {:ok, builds} <- Builds.list(scope, application.name, commits: false, limit: 5) do
+      socket |> assign(:overview, overview) |> assign_next_step(builds)
+    else
+      {:error, _not_theirs} -> assign(socket, builds?: false, overview: nil, next_step: nil)
     end
   end
 
-  defp read_overview(socket), do: assign(socket, :overview, nil)
+  defp read_overview(socket), do: assign(socket, overview: nil, next_step: nil)
+
+  # The newest build's next step, from the 5 newest builds and the overview, as the tab Promotions
+  # finds it from its list.
+  defp assign_next_step(socket, builds) do
+    %{current_scope: scope, application: application, overview: overview} = socket.assigns
+
+    rows = Versions.rows(builds, ref: nil, running: builds_running(socket), overview: overview)
+
+    assign(
+      socket,
+      :next_step,
+      NextStep.step(rows, overview,
+        # Read only when the newest build runs nowhere, so the page reads no template otherwise.
+        targets: fn -> build_targets(socket) end,
+        promotable: NextStep.promotable(scope, application, overview)
+      )
+    )
+  end
 
   # D-145: a reader who lost the right since the page opened is not refused again on each event,
   # as the tab Promotions checks before it reads (`EhosWeb.PromotionsLive`).

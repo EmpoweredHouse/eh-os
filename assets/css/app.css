@@ -108,3 +108,14 @@
     min-width: 0;
   }
 }
+
+/* A button and a badge keep their words on one line: in a narrow table cell, "Delete secret" or
+   "Ends soon" broke over two lines, and the control grew taller than its row. The cell widens
+   instead, and the table scrolls when the page is too narrow. In the utilities layer, where
+   daisyUI emits .btn, so that this wins over it. */
+@layer utilities {
+  .btn,
+  .eh-badge {
+    white-space: nowrap;
+  }
+}

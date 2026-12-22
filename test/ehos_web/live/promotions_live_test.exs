@@ -319,7 +319,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       assert at(c) == :deployed
       refute has_element?(view, row(c))
       refute has_element?(view, "#way")
-      assert has_element?(view, sentence(c), "runs no version of ledger")
+      assert has_element?(view, sentence(c), "Runs no version of ledger")
     end
 
     # #1129: the Roles tab says the roles in force in production came with a promotion, and names
@@ -525,7 +525,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
       view = tab(c, tester)
       refute has_element?(view, approved(c))
-      assert has_element?(view, sentence(c), "EHOS shows the state of #{c.production.name} only")
+      assert has_element?(view, sentence(c), "EHOS shows its state only")
       assert has_element?(tab(c), approved(c))
 
       state(approved.deployment, :active)
@@ -571,7 +571,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
       assert has_element?(
                view,
-               "#waiting-candidate-#{c.candidate.id}-promotions[href='/applications/ledger/promotions']"
+               "#waiting-candidate-#{c.candidate.id}-promotions[href^='/applications/ledger/promotions#']"
              )
 
       promotion = promoted(c, build_conn())

@@ -783,11 +783,11 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
       assert has_element?(
                view,
                "#production-#{production.name}",
-               "by #{c.administrator.email}."
+               c.administrator.email
              )
 
-      # No space before the comma that follows the build's line.
-      assert has_element?(view, "#production-#{production.name}", "), deployed there ")
+      # When it was deployed there says how long ago, and the time in full on hover.
+      assert has_element?(view, "#production-#{production.name} time[title]")
 
       tester = person_fixture()
 
@@ -801,7 +801,7 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
         build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
 
       refute has_element?(view, "#build-#{build.id}")
-      assert has_element?(view, "#production-#{production.name}", "EHOS shows the state of")
+      assert has_element?(view, "#production-#{production.name}", "EHOS shows its state only")
     end
 
     test "an old build approved and starting in production is listed only for a person who acts there",
