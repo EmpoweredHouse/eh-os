@@ -143,6 +143,8 @@ words, starting with "None:".
 | DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
 | GET | /api/v1/platform/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform --follow` |
+| GET | /api/v1/platform/security-logs | EmpoweredHouse/ehos-tools#1681, `ehosctl logs --security` |
+| GET | /api/v1/platform/security-logs/tail | EmpoweredHouse/ehos-tools#1681, `ehosctl logs --security --follow` |
 | GET | /api/v1/resources | `ehosctl resources list` |
 | GET | /api/v1/resources/:name | `ehosctl resources show`, `ehosctl resources check` (EmpoweredHouse/ehos-tools#992) |
 | POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
@@ -292,4 +294,4 @@ when an action has no row, a row names no action, or a route named here is not t
 | sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
 | sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); `DELETE /api/v1/me/terminals/:id`, `DELETE /api/v1/me/assistant-sign-ins/:id`, `DELETE /api/v1/people/:id/terminals` |
 | sign_in.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/sign-in/:client` |
-| telemetry.read | `GET /api/v1/applications/:name/environments/:environment/logs`, `GET /api/v1/platform/logs`, and their `/tail`, which follow them |
+| telemetry.read | `GET /api/v1/applications/:name/environments/:environment/logs`, `GET /api/v1/platform/logs`, `GET /api/v1/platform/security-logs`, and their `/tail`, which follow them |

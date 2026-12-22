@@ -86,6 +86,7 @@ earlier address sends the browser to the new one (D-230).
 | `/ehos-yaml` | `EhosWeb.EhosYamlLive` | The page "Check an ehos.yaml", from "Your applications" on Home and from "Register an application" on Applications (EhosYaml). |
 | `/installation/audit` | `EhosWeb.AuditLive` | Installation › Audit, with the place and the decision as filters (Audit). Application › Overview opens it narrowed to the application (Audit-app). |
 | `/installation/logs` | `EhosWeb.PlatformLogsLive` | Installation › Logs, the same card as Application › Logs (Inst-Logs). |
+| `/installation/logs/security` | `EhosWeb.SecurityLogsLive` | Installation › Logs, with "Security" picked above the card: the same card, of the security logs (Inst-Logs). |
 | `/people/log-in` | `EhosWeb.PersonLive.Login` | Stays as it is. A person who is not signed in sees it, without the menu. |
 | `/people/reauthenticate` | `EhosWeb.PersonLive.Login` | Stays as it is, as the sign-in page. |
 | `/people/log-in/:token` | `EhosWeb.PersonLive.Confirmation` | Stays as it is, as the sign-in page. |
@@ -287,6 +288,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `service-entries` | `/applications/:name/previews` | Application › Previews, the card "Utility services" of the environment template shown; on a utility service, the card of its copies in other applications' previews, with "Add a service entry" in its head (Previews-12). | the source, the hosts, the side, copies in the previews of other applications, no environment templates, no production |
 | `log-lines` | `/applications/:name/logs` | Application › Logs, the card of logs, with "Follow logs" in its head and the filters under it (Logs). | the text filter, the deployment filter, following with each new line at the top, refused, no lines, older |
 | `log-lines` | `/installation/logs` | Installation › Logs, the same card of logs (Inst-Logs). | the part of EHOS as the filter, following with each new line at the top, refused, no lines, older |
+| `log-lines` | `/installation/logs/security` | Installation › Logs, "Security", the same card of logs (Inst-Logs). | following with each new line at the top, refused, no lines, older |
 | `production` | `/applications/:name/promotions` | Application › Promotions, one sentence for each production environment (Releases). | what it runs, nothing runs, a promotion waits, shown only to a person who acts there |
 | `promotions` | `/applications/:name/promotions` | Application › Promotions, the latest promotions (Releases). | waiting, approved, refused with the reason, withdrawn, self-approved, four eyes off, no promotions |
 | `promotion-review` | `/applications/:name/promotions/:id` | The page of a promotion (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). | each blocking state, try it, the comparison is missing, the same commit, the mail relay, the grants changed, the AI assistants opened earlier, cannot see production, decided |

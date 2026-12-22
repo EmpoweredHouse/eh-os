@@ -285,6 +285,47 @@ defmodule EhosWeb.LogsLiveTest do
     end
   end
 
+  describe "the security logs (D-244)" do
+    test "are read at the whole platform, under the installation's tab Logs", c do
+      stub_log_store([line("2026-10-13T10:00:00Z", "GET /", "ehos-ingress-traefik-1")])
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.administrator) |> live(~p"/installation/logs/security")
+
+      assert has_element?(view, "#object-tab-logs[aria-current=page]")
+      assert has_element?(view, "#log-lines tr", "GET /")
+      assert has_element?(view, "#logs-source a[href='/installation/logs']")
+      assert_received {:log_store, :query, :security, %{"ehos.source" => "security"}, _logsql}
+    end
+
+    test "are offered from EHOS's own logs", c do
+      stub_log_store([])
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.administrator) |> live(~p"/installation/logs")
+
+      assert has_element?(view, "#logs-source a[href='/installation/logs/security']")
+    end
+
+    test "are closed to someone bound on an application only", c do
+      assert {:error, {:redirect, _to}} =
+               c.conn |> log_in_person(c.reader) |> live(~p"/installation/logs/security")
+    end
+
+    # A path can hold a token of an application's link (D-102, D-244).
+    test "are closed to the platform operator, whose EHOS's own logs offer no link to them", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      stub_log_store([])
+
+      assert {:error, {:redirect, _to}} =
+               c.conn |> log_in_person(operator) |> live(~p"/installation/logs/security")
+
+      {:ok, view, _html} = c.conn |> log_in_person(operator) |> live(~p"/installation/logs")
+      refute has_element?(view, "#logs-source")
+    end
+  end
+
   # The LogsQL of the store's last reading: a page is read when it is rendered and again once it
   # connects.
   defp last_request(last \\ nil) do

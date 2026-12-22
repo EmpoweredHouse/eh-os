@@ -40,7 +40,8 @@ A VictoriaLogs store (D-94, D-232, D-233): its volume, its Deployment, its Servi
 rule, the same for the applications' store and EHOS's own. Given, in a dict: `context`, the root;
 `name` and `component`; `image`; `retention`; `maxBytes`, past which its oldest days are dropped,
 and `maxSizeName`, the value it came from; `storageSize`, `storageSizeName`, `storageClass` and
-`resources`. Its volume outlives an uninstall, so a reinstall keeps the logs. A limit at or past the
+`resources`; and `minFreeBytes`, optional, the free disk below which it takes no line. Its volume
+outlives an uninstall, so a reinstall keeps the logs. A limit at or past the
 volume's size is refused where the size is a whole number of M, G, T, Mi, Gi or Ti: on a storage
 class that enforces the size, the volume would fill first, and the store would turn read-only.
 */ -}}
@@ -123,6 +124,11 @@ spec:
             # every tenant: a single node has no use for them.
             - -internalinsert.disable
             - -internalselect.disable
+            {{- with .minFreeBytes }}
+            # D-244: a store a stranger fills stops taking lines while the node's disk has less
+            # free than this, before the disk that the other stores and the databases share is full.
+            - -storage.minFreeDiskSpaceBytes={{ . }}
+            {{- end }}
           ports:
             - name: http
               containerPort: 9428

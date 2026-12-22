@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'The `shared` PostgreSQL instance requests 128Mi of memory, not 192Mi, with 64MB of shared buffers, as `trial` has, so that EHOS''s requests with the new security store fit the minimum server. CloudNativePG restarts the instance once during the upgrade, and the applications'' databases on it are unavailable for that time. A large application reads from the disk sooner; to keep the earlier cache, give the instance `parameters: {shared_buffers: 128MB}` and a request of 192Mi in `dataResources.postgres`.'
+time: 2026-12-20T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2313

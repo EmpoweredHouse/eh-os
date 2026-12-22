@@ -47,6 +47,12 @@ tests:
     template: templates/governance-db-runtime-secret.yaml
     kubernetesProvider:
       scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
         "v1/Secret":
           gvr:
             version: v1
@@ -60,6 +66,12 @@ tests:
             resource: services
           namespaced: true
       objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
         - apiVersion: v1
           kind: Service
           metadata:

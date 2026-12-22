@@ -72,6 +72,27 @@ receivers:
       # collector's memory (#428).
       - type: container
         max_log_size: 1MiB
+  {{- if eq .role "platform" }}
+  # D-244: the security tenant's files, the ingress controller's access log and the cluster's own
+  # components', read as EHOS's own are, into a pipeline of their own that no filter of EHOS's
+  # pods drops. Never an environment's namespace, or EHOS's.
+  file_log/security:
+    include:
+      {{- range .securityNamespaces }}
+      - /var/log/pods/{{ . }}_*/*/*.log
+      - /var/log/pods/{{ . }}_*/*/*.log.*
+      {{- end }}
+    exclude: [/var/log/pods/*/*/*.gz, /var/log/pods/*/*/*.tmp]
+    storage: file_storage
+    start_at: beginning
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
+    include_file_path: true
+    operators:
+      - type: container
+        max_log_size: 1MiB
+  {{- end }}
   {{- if eq .role "applications" }}
   # Open to the environments' workloads only, by the collector's network rule (#454).
   # A request is read whole before anything can refuse it, so its size is bounded here: 4 MiB, the
@@ -165,8 +186,9 @@ processors:
         statements: &attribute
           - set(attributes["ehos.application"], "ehos") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
           - set(attributes["ehos.environment"], "{{ .namespace }}") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
-          - set(attributes["service.name"], attributes["ehos.application"])
-          - set(attributes["deployment.environment.name"], attributes["ehos.environment"])
+          # A line of the security tenant names no application or environment of EHOS's (D-244).
+          - set(attributes["service.name"], attributes["ehos.application"]) where attributes["ehos.application"] != nil
+          - set(attributes["deployment.environment.name"], attributes["ehos.environment"]) where attributes["ehos.environment"] != nil
           - set(attributes["service.version"], attributes["ehos.image"]) where attributes["ehos.image"] != nil
           - delete_key(attributes, "ehos.pod_managed_by")
           - delete_key(attributes, "ehos.namespace_managed_by")
@@ -313,6 +335,24 @@ processors:
         statements: *redact
       - context: scope
         statements: *scope
+  {{- if eq .role "platform" }}
+  # D-244: an access line's path loses its query string, which often holds a credential, such as a
+  # sign-in callback's `code`. Traefik drops it itself; this drops what a later Traefik would keep.
+  transform/security:
+    error_mode: ignore
+    log_statements:
+      # The stream EHOS reads the tenant by: set here, after the collector's own names were
+      # deleted from what a pod wrote, and in this tenant's pipeline alone.
+      - context: resource
+        statements:
+          - set(attributes["ehos.source"], "security")
+      - context: log
+        statements:
+          - replace_pattern(attributes["RequestPath"], "\\?.*$", "") where IsString(attributes["RequestPath"])
+          # An access line is a JSON object with no message: one of its client, method, path and
+          # status, for the console to show and a search to find.
+          - set(body, Concat([attributes["ClientHost"], attributes["RequestMethod"], attributes["RequestPath"], attributes["DownstreamStatus"]], " ")) where body == "" and IsString(attributes["RequestPath"])
+  {{- end }}
   # D-238: hands each request on to the exporters at once and answers the pipeline first, so a full
   # queue drops that exporter's request, which it counts, and stops neither file_log nor another
   # exporter. No timer and no size: it batches nothing, and holds a request only until its queue
@@ -373,6 +413,28 @@ exporters:
       AccountID: "2"
       ProjectID: "0"
       VL-Stream-Fields: ehos.application,ehos.environment
+  # D-244: the security tenant, in a store of its own behind the same proxy, with a queue of its
+  # own, so a flood of requests cannot push EHOS's own lines out of theirs.
+  otlp_http/security:
+    logs_endpoint: {{ printf "%s/insert/opentelemetry/v1/logs" .storeUrl | quote }}
+    auth: {authenticator: basicauth/store}
+    sending_queue:
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: {{ .queueBytes }}
+      num_consumers: 2
+      batch:
+        flush_timeout: 200ms
+        sizer: bytes
+        min_size: 524288
+        max_size: 4194304
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
+    headers:
+      AccountID: "3"
+      ProjectID: "0"
+      VL-Stream-Fields: ehos.source,k8s.namespace.name,k8s.pod.name
   {{- end }}
   {{- end }}
   {{- if .destination }}
@@ -397,6 +459,29 @@ exporters:
     headers:
       Authorization: ${file:/etc/otelcol/destination/authorization}
     {{- end }}
+  {{- if eq .role "platform" }}
+  # D-244, D-246: the security tenant's lines have a queue of their own for the destination, so a
+  # flood of requests, whose amount a stranger decides, pushes none of EHOS's lines out of theirs.
+  otlp_http/destination_security:
+    endpoint: {{ .destination | quote }}
+    sending_queue:
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: {{ .queueBytes }}
+      num_consumers: 2
+      batch:
+        flush_timeout: 200ms
+        sizer: bytes
+        min_size: 524288
+        max_size: 4194304
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
+    {{- if .destinationSecret }}
+    headers:
+      Authorization: ${file:/etc/otelcol/destination/authorization}
+    {{- end }}
+  {{- end }}
   {{- end }}
 
 service:
@@ -424,6 +509,14 @@ service:
       receivers: [file_log]
       processors: [memory_limiter, {{ $shared }}]
       exporters: [{{ join ", " $exporters }}]
+    {{- if eq .role "platform" }}
+    # D-244: no filter of EHOS's pods, which would drop every line here; the receiver reads only
+    # the security tenant's namespaces.
+    logs/security:
+      receivers: [file_log/security]
+      processors: [memory_limiter, k8s_attributes, transform/attribute, transform/parse, transform/body, transform/redact, transform/security, batch/handoff]
+      exporters: [{{ if .store }}otlp_http/security{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination_security{{ end }}]
+    {{- end }}
     {{- if eq .role "applications" }}
     logs/otlp:
       receivers: [otlp]
