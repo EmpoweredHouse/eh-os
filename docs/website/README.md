@@ -1,0 +1,79 @@
+# Materials for the website
+
+This folder holds the text and the pictures about EHOS that the team responsible for the website uses.
+This page is for that team and for the people who keep the materials correct. Do not publish this page
+or the other files at the top of this folder.
+
+## What is in the package
+
+| Part | For whom | Publish it? |
+| --- | --- | --- |
+| [`story/`](story/the-problem.md): 5 pages, read in the order below | A person who owns or manages a company | Yes |
+| [`technical/`](technical/the-parts.md): 6 short pages | A technical partner of that company | Yes |
+| The pictures that the pages show, in [`docs/architecture/img/`](../architecture/img/) | The same readers | Yes, only those that a page shows |
+| [`sources.yml`](sources.yml): the source of each statement | The people who keep the package correct | No |
+| [`reader-test.md`](reader-test.md): questions for a new reader | The people who keep the package correct | No |
+
+The order of the story:
+
+1. [Why is company software expensive to run?](story/the-problem.md)
+2. [What is EHOS?](story/the-idea.md)
+3. [How does one process pass through EHOS?](story/one-process.md)
+4. [What does a company get from EHOS?](story/what-a-company-gets.md)
+5. [What does EHOS do today?](story/what-ehos-does-today.md)
+
+The order of the technical pages:
+
+1. [Which parts does EHOS have?](technical/the-parts.md)
+2. [How does a change reach production?](technical/a-change-to-production.md)
+3. [How does EHOS control access?](technical/access.md)
+4. [How do applications exchange events?](technical/events.md)
+5. [Where are the data and the records?](technical/data-and-records.md)
+6. [How is EHOS installed, and what occurs when it stops?](technical/installation-and-failure.md)
+
+## Use the pages
+
+- Each page is Markdown. Its front matter has a title, a description and `visibility: public`.
+- Each picture is one SVG file with its fonts inside. It follows the light or the dark theme of the
+  reader's device. Copy the picture with the page, and correct its path.
+- Delete the comment at the start of each SVG file before you publish it. It names internal files.
+- The fonts in the pictures have a license. Copy the two files `OFL-*.txt` with the pictures.
+- You can change the style and the length. If you change what a sentence says about EHOS, ask for a
+  check of the new sentence.
+
+## What the pages do not say
+
+The pages say only what EHOS does today. Do not add these promises, because they are not true today:
+
+- EHOS finds by itself that an application does not follow its contract, or tells a person about it.
+  Today a developer starts the comparison in the application.
+- EHOS records that the process owner approved a contract. EHOS records the approval of a version.
+- EHOS gives applications access to AI models, or applies the policies of a company.
+- EHOS itself makes backups. The provider of a database outside the installation makes them. For
+  production, this is the database to describe. EHOS makes no backup of a database on its own server.
+- A database on Amazon RDS was tried with EHOS. The one that was tried is Google Cloud SQL.
+- EHOS certifies an application, or makes a company comply with a standard.
+- A record of EHOS or of an application cannot be changed.
+- EHOS has a catalogue of ready applications.
+
+Do not publish these things:
+
+- weak points of security, the threat model, or the results of a security test;
+- links to issues, pull requests or decision records of eh-os, and paths or code from it;
+- the names of clients and their applications: use an example that is not real;
+- prices and dates;
+- the names of the parts that hold secrets and keys.
+
+If a reader asks about security in detail, invite the reader to a conversation.
+
+## Keep the package correct
+
+The pages repeat facts from the documentation of EHOS, so they can become wrong when EHOS changes.
+[`sources.yml`](sources.yml) names, for each statement, the page that it comes from and the concepts of
+[`maturity.yml`](../architecture/maturity.yml) that it depends on.
+
+- If you change a page of `docs/`, search for its path in `sources.yml`. Read each statement that
+  names it, and correct the page of the package in the same pull request.
+- If you add a statement, add its source. Each concept must be Built. If a concept is not, `note` says
+  which part of it works today.
+- No automatic check compares the text with its source. The review of a pull request does this.

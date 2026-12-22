@@ -50,8 +50,10 @@ its own log. Whom a finding is for is declared with each process; delivering it 
   application's migrations, from its own image, as the schema's owner, who can drop them; so can
   any image deployed there, in production only through an approved promotion
   ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
-- **A loss.** Nothing backs up EHOS's database or an application's yet
-  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a lost server is a lost record.
+- **A loss.** Nothing backs up a database that EHOS runs, its own or an application's, yet
+  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)): what is on a lost server is lost. The
+  provider of a [database outside the installation](operation/resources-and-schemas.md#a-database-outside-the-installation)
+  takes its backups, as the company sets them.
 - **A breach nobody reads.** The comparison runs only when someone asks, inside the application, and
   nothing sends a finding to anyone.
 
