@@ -153,6 +153,8 @@ EHOS also refuses it in these cases:
 
 - The person has joined (409, `joined`).
 - The person is disabled (409, `person_disabled`).
+- No change of address waits for the person's old mailbox (409, `no_change`). Ask the person to ask
+  for the change first.
 - No application invited the person, or a later invitation ended its link (409,
   `no_application_invitation`). Invite the person, or ask the application to give them their role
   again.
@@ -164,7 +166,8 @@ If the mail server does not take the mail, the answer is 502, `not_mailed`.
 
 A person who changes their email address confirms the change from the old address and from the new
 address. If the person cannot open the old mailbox, a people manager gives them a code instead. The
-person enters the code on their profile page in the console.
+person enters the code on their profile page in the console. The person asks for the change first:
+a code confirms only a change that waits, and a new request ends a code given before it.
 
 The body is `{"purpose": "email_change"}`. `email_change` is the only purpose today.
 
@@ -178,6 +181,8 @@ EHOS refuses the code in these cases:
 - The caller names themselves (409, `self`). Another people manager gives it.
 - The person administers the platform, and the caller does not (403, `platform_administrator`).
 - The person is disabled (409, `person_disabled`).
+- No change of address waits for the person's old mailbox (409, `no_change`). Ask the person to ask
+  for the change first.
 - The installation does not send email (409, `mail_required`). The new address must still confirm
   the change.
 - The purpose is not one EHOS knows (422, `invalid`).

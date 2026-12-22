@@ -240,6 +240,13 @@ defmodule Ehos.Accounts.EmailChangeTest do
   end
 
   describe "give_mailbox_code/3" do
+    setup c do
+      {:ok, _person} =
+        Accounts.request_email_change(c.scope, %{"email" => unique_person_email()}, &url/1)
+
+      :ok
+    end
+
     test "gives a people manager a code that works once and expires in an hour", c do
       assert {:ok, {code, expires_at}} =
                Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
@@ -282,8 +289,25 @@ defmodule Ehos.Accounts.EmailChangeTest do
       other = person_fixture()
       bind_role(other, "ehos.administrator")
 
+      {:ok, _person} =
+        Accounts.request_email_change(
+          Scope.for_person(other),
+          %{"email" => unique_person_email()},
+          &url/1
+        )
+
       assert {:ok, {_code, _expires_at}} =
                Accounts.give_mailbox_code(admin_scope(c), other, :email_change)
+    end
+
+    test "is refused when no change waits for the old mailbox, as the code would never work", c do
+      other = person_fixture()
+
+      assert Accounts.give_mailbox_code(admin_scope(c), other, :email_change) ==
+               {:error, :no_change}
+
+      assert [%Event{outcome: :refused, reason: "no_change"}] =
+               Enum.filter(events("person.mailbox_code"), &(&1.subject_id == other.id))
     end
 
     test "is refused for a disabled person", c do
@@ -501,21 +525,11 @@ defmodule Ehos.Accounts.EmailChangeTest do
              )
     end
 
-    test "keeps the code when the person has no change waiting", c do
+    test "keeps the code when the change it names is not the one that waits", c do
       {:ok, {code, _expires_at}} =
         Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
 
-      other = person_fixture()
-
-      {:ok, {other_code, _expires_at}} =
-        Accounts.give_mailbox_code(admin_scope(c), other, :email_change)
-
-      assert Accounts.confirm_email_change_with_code(
-               Scope.for_person(other),
-               change_id(Scope.for_person(other)),
-               other_code
-             ) ==
-               {:error, :no_change}
+      assert Accounts.confirm_email_change_with_code(c.scope, nil, code) == {:error, :no_change}
 
       assert {:ok, _waiting} =
                Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), code)

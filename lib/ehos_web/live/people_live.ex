@@ -873,6 +873,11 @@ defmodule EhosWeb.PeopleLive do
   def mailbox_code_refusal(:disabled),
     do: "EHOS did not give a code. The person is disabled. Enable them first."
 
+  def mailbox_code_refusal(:no_change),
+    do:
+      "EHOS did not give a code. The person has no change of email address that waits for " <>
+        "their present mailbox. Ask them to ask for the change first."
+
   def mailbox_code_refusal(:not_found), do: "That person no longer exists."
 
   @doc """

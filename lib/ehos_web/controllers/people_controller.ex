@@ -253,7 +253,7 @@ defmodule EhosWeb.PeopleController do
           PeopleLive.mailbox_code_refusal(:platform_administrator)
         )
 
-      {:error, reason} when reason in [:self, :mail_required, :disabled] ->
+      {:error, reason} when reason in [:self, :mail_required, :disabled, :no_change] ->
         refuse(conn, :conflict, code(reason), PeopleLive.mailbox_code_refusal(reason))
 
       error ->

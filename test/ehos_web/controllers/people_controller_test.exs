@@ -360,6 +360,13 @@ defmodule EhosWeb.PeopleControllerTest do
     @describetag evidence: "D-257"
 
     test "gives a people manager a code once, for its purpose, recorded with via api", c do
+      {:ok, _person} =
+        Accounts.request_email_change(
+          Scope.for_person(c.nobody),
+          %{"email" => unique_person_email()},
+          &"https://x/#{&1}"
+        )
+
       conn =
         c.conn
         |> as(c.administrator)
@@ -403,6 +410,18 @@ defmodule EhosWeb.PeopleControllerTest do
                  Accounts.email_change(scope).id,
                  code
                )
+    end
+
+    test "is refused while no change of address waits for it, with 409", c do
+      assert c.conn
+             |> as(c.administrator)
+             |> post("/api/v1/people/#{c.nobody.id}/mailbox-codes", %{"purpose" => "email_change"})
+             |> json_response(409) == %{
+               "error" => "no_change",
+               "message" =>
+                 "EHOS did not give a code. The person has no change of email address that " <>
+                   "waits for their present mailbox. Ask them to ask for the change first."
+             }
     end
 
     test "nobody gives one to themselves; a reader is refused; a missing id is 404", c do

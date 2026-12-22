@@ -1424,8 +1424,8 @@ defmodule Ehos.Accounts do
   Nobody gives a code to themselves (`:self`): it would let a stolen password of a people manager
   move their own mailbox. Only another administrator of the platform gives one to an administrator
   of the platform (`:platform_administrator`). A disabled person gets none, and a code for a change of
-  address needs mail, which the new address must still confirm (`:mail_required`). It is recorded
-  with its purpose, never the code.
+  address needs mail, which the new address must still confirm (`:mail_required`), and a change
+  that waits for its old mailbox (`:no_change`). It is recorded with its purpose, never the code.
   """
   @spec give_mailbox_code(Scope.t() | nil, Person.t(), MailboxCode.purpose()) ::
           {:ok, {String.t(), DateTime.t()}}
@@ -1435,7 +1435,8 @@ defmodule Ehos.Accounts do
              | :platform_administrator
              | :disabled
              | :not_found
-             | :mail_required}
+             | :mail_required
+             | :no_change}
   def give_mailbox_code(scope, %Person{} = person, purpose) do
     entry = [
       capability: @manage,
@@ -1452,6 +1453,7 @@ defmodule Ehos.Accounts do
            :ok <- mail_enabled(),
            {:ok, current} <- enabled_now_locked(person.id),
            :ok <- may_stand_in_for(scope, current),
+           :ok <- code_needed(current, purpose),
            do: {:ok, mailbox_code!(scope, current, purpose), []}
     end)
   end
@@ -1466,6 +1468,15 @@ defmodule Ehos.Accounts do
       %Person{disabled_at: nil} = person -> {:ok, person}
       %Person{} -> {:error, :disabled}
       nil -> {:error, :not_found}
+    end
+  end
+
+  # A code for a change of address confirms only a change that waits, and a new request ends it:
+  # one given before the person asks would never work.
+  defp code_needed(person, :email_change) do
+    case pending_change(person) do
+      %EmailChange{old_confirmed_at: nil} -> :ok
+      _none_or_confirmed -> {:error, :no_change}
     end
   end
 
