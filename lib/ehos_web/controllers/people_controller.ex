@@ -235,6 +235,8 @@ defmodule EhosWeb.PeopleController do
          {:ok, purpose} <- mailbox_code_purpose(conn.body_params),
          {:ok, {code, expires_at}} <- Accounts.give_mailbox_code(scope, person, purpose) do
       conn
+      # The answer carries a code that stands in for a mailbox: nothing on the way keeps it.
+      |> put_resp_header("cache-control", "no-store")
       |> put_status(:created)
       |> json(%{
         person: person(person),

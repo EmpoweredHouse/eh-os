@@ -374,6 +374,7 @@ defmodule EhosWeb.PeopleControllerTest do
 
       assert id == c.nobody.id
       assert code =~ ~r/^[A-Z2-9]{5}-[A-Z2-9]{5}$/
+      assert get_resp_header(conn, "cache-control") == ["no-store"]
       assert {:ok, _at, 0} = DateTime.from_iso8601(expires_at)
 
       assert [%{via: :api, subject_id: subject, capability: "ehos.people.manage"}] =
