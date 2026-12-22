@@ -76,6 +76,10 @@ defmodule Ehos.AccountsFixtures do
     )
   end
 
+  @doc "The token of a new session for `person`, signed in just now with the first factor `first`."
+  def person_session_token(person, first \\ :password),
+    do: Accounts.generate_person_session_token(Accounts.authenticated(person, first))
+
   def generate_person_magic_link_token(person) do
     {encoded_token, person_token} = Accounts.PersonToken.build_email_token(person, "login")
     Ehos.Repo.insert!(person_token)

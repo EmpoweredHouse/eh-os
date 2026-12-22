@@ -540,7 +540,9 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       %{"sid" => sid} = ledger["id_token"] |> Joken.peek_claims() |> elem(1)
 
       again =
-        browser |> as_signed_in(context.grace) |> EhosWeb.PersonAuth.log_in_person(context.grace)
+        browser
+        |> as_signed_in(context.grace)
+        |> EhosWeb.PersonAuth.log_in_person(Ehos.Accounts.authenticated(context.grace, :password))
 
       assert Ehos.Accounts.session_sign_in_sid(get_session(again, :person_token)) == sid
       assert alive?(ledger)
@@ -549,7 +551,11 @@ defmodule EhosWeb.SignIn.EndSessionTest do
     test "ends when another person signs in on the browser", context do
       {browser, ledger, pages} = both(context)
 
-      browser |> as_signed_in(context.grace) |> EhosWeb.PersonAuth.log_in_person(person_fixture())
+      browser
+      |> as_signed_in(context.grace)
+      |> EhosWeb.PersonAuth.log_in_person(
+        Ehos.Accounts.authenticated(person_fixture(), :password)
+      )
 
       refute alive?(ledger)
       refute alive?(pages)
@@ -561,7 +567,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       sid = Ehos.Accounts.session_sign_in_sid(old)
 
       # What maybe_reissue_person_session_token does once a token is a week old.
-      reissued = Ehos.Accounts.generate_person_session_token(context.grace, sid)
+      {:ok, reissued} = Ehos.Accounts.reissue_person_session_token(old)
       assert Ehos.Accounts.session_sign_in_sid(reissued) == sid
 
       build_conn() |> log_in_with_token(reissued) |> delete(~p"/people/log-out")

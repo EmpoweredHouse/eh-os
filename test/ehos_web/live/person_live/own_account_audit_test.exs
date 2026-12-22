@@ -6,7 +6,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{EmailChange, Scope}
+  alias Ehos.Accounts.{EmailChange, Factors, Scope}
   alias Ehos.Audit.Event
   alias Ehos.Repo
 
@@ -133,7 +133,8 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
   end
 
   describe "changing one's password" do
-    test "is recorded, and so is the sign-in that follows it", %{conn: conn, person: person} do
+    @tag evidence: "D-257"
+    test "is recorded, and is no new sign-in", %{conn: conn, person: person} do
       password = valid_person_password()
 
       conn =
@@ -151,10 +152,10 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
                events("person.password_change")
 
       assert actor == person.id and subject == person.id
-      assert [%Event{outcome: :allowed}] = events("session.sign_in")
+      assert events("session.sign_in") == []
     end
 
-    test "signs the person in again whatever address the form sends", %{person: person} do
+    test "keeps the person signed in whatever address the form sends", %{person: person} do
       password = valid_person_password()
 
       # Each change ends every session the person had, so each is made from a new one.
@@ -171,27 +172,60 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
           })
 
         assert redirected_to(conn) == ~p"/account/profile"
+
+        assert {%{id: id}, _inserted_at} =
+                 conn |> get_session(:person_token) |> Accounts.get_person_by_session_token()
+
+        assert id == person.id
       end
 
-      assert [%Event{outcome: :allowed}, %Event{outcome: :allowed}, %Event{outcome: :allowed}] =
-               events("session.sign_in")
+      assert [_, _, _] = events("person.password_change")
     end
 
-    test "authenticates the person afresh, as the sign-in it records says", %{person: person} do
+    @tag evidence: "D-257"
+    test "keeps the time of the sign-in and how the person signed in", %{person: person} do
       password = valid_person_password()
       nineteen_minutes_ago = DateTime.add(DateTime.utc_now(:second), -19, :minute)
 
+      browser =
+        log_in_person(build_conn(), person,
+          first_factor: :mailbox,
+          token_authenticated_at: nineteen_minutes_ago
+        )
+
+      old_token = get_session(browser, :person_token)
+      old_sid = Accounts.session_sign_in_sid(old_token)
+
       conn =
-        build_conn()
-        |> log_in_person(person, token_authenticated_at: nineteen_minutes_ago)
-        |> post(~p"/people/update-password", %{
+        post(browser, ~p"/people/update-password", %{
           "person" => %{"password" => password, "password_confirmation" => password}
         })
 
-      {signed_in, _inserted_at} =
-        conn |> get_session(:person_token) |> Accounts.get_person_by_session_token()
+      new_token = get_session(conn, :person_token)
+      assert new_token != old_token
+      assert Accounts.get_person_by_session_token(old_token) == nil
 
-      assert Accounts.sudo_mode?(signed_in, -1)
+      {signed_in, _inserted_at} = Accounts.get_person_by_session_token(new_token)
+
+      assert {signed_in.authenticated_at, signed_in.factors} ==
+               {nineteen_minutes_ago, Factors.first_only(:mailbox)}
+
+      # What the old session signed in to through EHOS ended with it.
+      assert Accounts.session_sign_in_sid(new_token) != old_sid
+    end
+
+    test "is refused from a session that ended meanwhile", %{person: person} do
+      browser = log_in_person(build_conn(), person)
+      token = get_session(browser, :person_token)
+      scope = Scope.for_person(person)
+      :ok = Ehos.SignIn.end_console_session(token)
+
+      assert Accounts.update_person_password(scope, %{password: valid_person_password()},
+               session: token
+             ) == {:error, :signed_out}
+
+      assert [%Event{outcome: :refused, reason: "signed_out"}] = events("person.password_change")
+      refute Accounts.get_person_by_email_and_password(person.email, valid_person_password())
     end
 
     test "is refused for someone disabled since the page was loaded", %{person: person} do

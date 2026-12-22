@@ -13,10 +13,10 @@ defmodule Ehos.SignIn.EndConsoleSessionTest do
 
   test "ends the session's sign-ins and deletes every token it was reissued as" do
     person = person_fixture()
-    token = Accounts.generate_person_session_token(person)
+    token = Ehos.AccountsFixtures.person_session_token(person)
     sid = Accounts.session_sign_in_sid(token)
-    reissued = Accounts.generate_person_session_token(person, sid)
-    other = Accounts.generate_person_session_token(person)
+    {:ok, reissued} = Accounts.reissue_person_session_token(token)
+    other = Ehos.AccountsFixtures.person_session_token(person)
 
     assert SignIn.end_console_session(reissued) == :ok
 
@@ -29,7 +29,7 @@ defmodule Ehos.SignIn.EndConsoleSessionTest do
 
   test "deletes a session's token alone when the session has no sign-in id" do
     person = person_fixture()
-    token = Accounts.generate_person_session_token(person)
+    token = Ehos.AccountsFixtures.person_session_token(person)
 
     Repo.update_all(Ecto.Query.where(Ehos.Accounts.PersonToken, person_id: ^person.id),
       set: [sign_in_sid: nil]
@@ -38,7 +38,7 @@ defmodule Ehos.SignIn.EndConsoleSessionTest do
     assert Accounts.session_sign_in_sid(token) == nil
     assert {%{id: id}, _inserted_at} = Accounts.get_person_by_session_token(token)
     assert id == person.id
-    other = Accounts.generate_person_session_token(person)
+    other = Ehos.AccountsFixtures.person_session_token(person)
 
     assert SignIn.end_console_session(token) == :ok
 

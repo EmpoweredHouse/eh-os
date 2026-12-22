@@ -11,7 +11,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
   alias Attesto.Secret
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Factors, Scope}
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Credentials
@@ -19,7 +19,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.ClientsMock
-  alias Ehos.SignInSessions.RefreshToken
+  alias Ehos.SignInSessions.{Code, RefreshToken}
   alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-89"
@@ -794,6 +794,45 @@ defmodule EhosWeb.SignIn.TerminalTest do
                "error" => "invalid_grant",
                "error_description" => "sign in expired"
              }
+    end
+
+    @tag evidence: "D-257"
+    test "a code and its refresh tokens carry how the person signed in", %{grace: grace} do
+      %{"code" => code} =
+        build_conn()
+        |> log_in_person(grace, first_factor: :mailbox)
+        |> mark(request())
+        |> authorize()
+        |> redirected_to(302)
+        |> query()
+
+      factors = %{"first" => "mailbox", "second" => nil, "second_at" => nil}
+      assert Repo.get(Code, Secret.hash(code)).data["claims"]["factors"] == factors
+
+      %{"refresh_token" => first} = code |> exchange() |> json_response(200)
+      assert row(first).data["claims"]["factors"] == factors
+
+      %{"refresh_token" => renewed} = first |> refresh() |> json_response(200)
+      assert row(renewed).data["claims"]["factors"] == factors
+    end
+
+    @tag evidence: "D-257"
+    test "a refresh token from before EHOS recorded factors counts as one factor", %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+      old = row(refresh_token)
+
+      old
+      |> Ecto.Changeset.change(data: Map.update!(old.data, "claims", &Map.delete(&1, "factors")))
+      |> Repo.update!()
+
+      %{"refresh_token" => renewed} = refresh_token |> refresh() |> json_response(200)
+
+      assert renewed
+             |> row()
+             |> Map.fetch!(:data)
+             |> Map.fetch!("claims")
+             |> Map.get("factors")
+             |> Factors.from_claims() == Factors.before_recorded()
     end
 
     test "signing the browser out does not end the terminal's sign-in", %{grace: grace} do

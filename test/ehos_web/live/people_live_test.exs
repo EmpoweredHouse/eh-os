@@ -350,7 +350,7 @@ defmodule EhosWeb.PeopleLiveTest do
     test "ends the person's sessions and shows them as disabled", %{conn: conn} do
       {view, _administrator} = administer(conn)
       person = person_fixture()
-      session = Accounts.generate_person_session_token(person)
+      session = Ehos.AccountsFixtures.person_session_token(person)
       # The topic EhosWeb.PersonAuth puts in the session, on which open pages are disconnected.
       EhosWeb.Endpoint.subscribe("people_sessions:#{Base.url_encode64(session)}")
       view |> render_hook("disable", %{"id" => person.id})

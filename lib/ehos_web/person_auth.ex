@@ -10,11 +10,12 @@ defmodule EhosWeb.PersonAuth do
   import Phoenix.Controller
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Authentication, Scope}
   alias Ehos.Audit
 
   # Make the remember me cookie valid for 14 days. This should match
-  # the session validity setting in PersonToken.
+  # the session validity setting in PersonToken. A session reissued keeps its sign-in's end
+  # (D-257), so the cookie of a session that ends sooner names a token that is no longer live.
   @max_cookie_age_in_days 14
   @remember_me_options [
     sign: true,
@@ -25,27 +26,34 @@ defmodule EhosWeb.PersonAuth do
   # How old the session token should be before a new one is issued. When a request is made
   # with a session token older than this value, then a new session token will be created
   # and the session and remember-me cookies (if set) will be updated with the new token.
-  # Lowering this value will result in more tokens being created by active users. Increasing
-  # it will result in less time before a session token expires for a user to get issued a new
-  # token. This can be set to a value greater than `@max_cookie_age_in_days` to disable
-  # the reissuing of tokens completely.
+  # A reissued token keeps the time of the sign-in, so the session still ends at its limit from
+  # the sign-in (D-257).
   @session_reissue_age_in_days 7
 
+  # An open page checks its session's end at least this often, so a timer never waits past what
+  # `Process.send_after/3` can hold, and a clock that moved is read again.
+  @max_session_check_ms 24 * 60 * 60 * 1000
+
   @doc """
-  Logs the person in.
+  Logs the person in: starts a new session for `authentication`, a sign-in just made (D-257).
 
   Redirects to the session's `:person_return_to` path
   or falls back to the `signed_in_path/1`. `landing: {application_id, environment_id}` names the
   application environment the home page takes them to, when nothing else returns (D-163).
   """
-  @spec log_in_person(Plug.Conn.t(), Ehos.Accounts.Person.t(), map(), keyword()) :: Plug.Conn.t()
-  def log_in_person(conn, person, params \\ %{}, opts \\ []) do
+  @spec log_in_person(Plug.Conn.t(), Authentication.t(), map(), keyword()) :: Plug.Conn.t()
+  def log_in_person(
+        conn,
+        %Authentication{person: person} = authentication,
+        params \\ %{},
+        opts \\ []
+      ) do
     person_return_to = return_to(conn)
     pending = if Keyword.get(opts, :password, false), do: pending_sign_in(conn)
     to = person_return_to || after_log_in_path(conn, person)
 
     conn
-    |> create_or_extend_session(person, params)
+    |> start_session(authentication, params)
     |> signed_in_for(pending, person_return_to)
     |> delete_session(:person_return_to)
     |> delete_session(:sign_in)
@@ -219,7 +227,8 @@ defmodule EhosWeb.PersonAuth do
   @doc """
   Authenticates the person by looking into the session and remember me token.
 
-  Will reissue the session token if it is older than the configured age.
+  Will reissue the session token if it is older than the configured age, with the time of its
+  sign-in and its factors (D-257).
   """
   @spec fetch_current_scope_for_person(Plug.Conn.t(), term()) :: Plug.Conn.t()
   def fetch_current_scope_for_person(conn, _opts) do
@@ -227,7 +236,7 @@ defmodule EhosWeb.PersonAuth do
          {person, token_inserted_at} <- Accounts.get_person_by_session_token(token) do
       conn
       |> assign(:current_scope, Scope.for_person(person))
-      |> maybe_reissue_person_session_token(person, token_inserted_at)
+      |> maybe_reissue_person_session_token(token, token_inserted_at)
     else
       nil -> assign(conn, :current_scope, Scope.for_person(nil))
     end
@@ -248,30 +257,42 @@ defmodule EhosWeb.PersonAuth do
   end
 
   # Reissue the session token if it is older than the configured reissue age.
-  defp maybe_reissue_person_session_token(conn, person, token_inserted_at) do
+  defp maybe_reissue_person_session_token(conn, token, token_inserted_at) do
     token_age = DateTime.diff(Ehos.Clock.current().utc_now(), token_inserted_at, :day)
 
-    if token_age >= @session_reissue_age_in_days do
-      create_or_extend_session(conn, person, %{})
+    with true <- token_age >= @session_reissue_age_in_days,
+         {:ok, reissued} <- Accounts.reissue_person_session_token(token) do
+      put_reissued_token(conn, reissued)
     else
-      conn
+      _not_reissued -> conn
     end
   end
 
-  # This function is the one responsible for creating session tokens
-  # and storing them safely in the session and cookies. It may be called
-  # either when logging in, during sudo mode, or to renew a session which
-  # will soon expire.
+  @doc """
+  Puts `token`, which reissues the request's session, in the browser's session, and in the cookie
+  that remembers the person when they chose to stay signed in (D-257). The session's other data
+  stays, as the session is the same.
+  """
+  @spec put_reissued_token(Plug.Conn.t(), binary()) :: Plug.Conn.t()
+  def put_reissued_token(conn, token) do
+    conn = put_token_in_session(conn, token)
+
+    if get_session(conn, :person_remember_me),
+      do: write_remember_me_cookie(conn, token),
+      else: conn
+  end
+
+  # This function creates the token of a new session, for a sign-in just made, and stores it
+  # safely in the session and cookies (D-257); a reissue is put_reissued_token/2.
   #
-  # When the session is created, rather than extended, the renew_session
-  # function will clear the session to avoid fixation attacks. See the
-  # renew_session function to customize this behaviour.
-  defp create_or_extend_session(conn, person, params) do
+  # The session is renewed, rather than kept, when the browser held another person's or none,
+  # to avoid fixation attacks. See the renew_session function to customize this behaviour.
+  defp start_session(conn, %Authentication{person: person} = authentication, params) do
     previous = get_session(conn, :person_token)
     signed_in = conn.assigns[:current_scope] && conn.assigns.current_scope.person
 
-    # D-64: a session reissued, or signed in to again by its person, keeps what it signed in to
-    # through EHOS. One left for another person's ends, as if signed out.
+    # D-64: a session signed in to again by its person keeps what it signed in to through EHOS.
+    # One left for another person's ends, as if signed out.
     sign_in_sid =
       cond do
         signed_in && signed_in.id == person.id -> Accounts.session_sign_in_sid(previous)
@@ -279,9 +300,9 @@ defmodule EhosWeb.PersonAuth do
         true -> nil
       end
 
-    token = Accounts.generate_person_session_token(person, sign_in_sid)
-    # #832: "stay logged in" is kept only for the person who chose it: a session reissued, or its
-    # person signing in again. Anyone else's, live or not, goes with their session.
+    token = Accounts.generate_person_session_token(authentication, sign_in_sid)
+    # #832: "stay logged in" is kept only for the person who chose it: their own session signed in
+    # to again. Anyone else's, live or not, goes with their session.
     same_person = signed_in && signed_in.id == person.id
     remember_me = if same_person, do: get_session(conn, :person_remember_me)
 
@@ -442,7 +463,7 @@ defmodule EhosWeb.PersonAuth do
     socket = mount_current_scope(socket, session)
 
     if socket.assigns.current_scope && socket.assigns.current_scope.person do
-      {:cont, socket}
+      {:cont, close_at_session_end(socket, session["person_token"])}
     else
       socket =
         socket
@@ -467,6 +488,46 @@ defmodule EhosWeb.PersonAuth do
       {:halt, socket}
     end
   end
+
+  # D-257: an open page closes when its session ends by its age: at the end it reads at its mount,
+  # it reads the end again, and goes to the log-in page once the session is not live.
+  defp close_at_session_end(socket, token) do
+    if Phoenix.LiveView.connected?(socket) do
+      check_session_end_at(Accounts.session_ends_at(token), token)
+
+      Phoenix.LiveView.attach_hook(socket, :session_end, :handle_info, fn
+        {__MODULE__, :session_end, ^token}, socket -> {:halt, session_end(socket, token)}
+        _other, socket -> {:cont, socket}
+      end)
+    else
+      socket
+    end
+  end
+
+  defp session_end(socket, token) do
+    case Accounts.session_ends_at(token) do
+      nil ->
+        socket
+        |> Phoenix.LiveView.put_flash(:error, "Your sign-in has expired. Sign in again.")
+        |> Phoenix.LiveView.redirect(to: ~p"/people/log-in")
+
+      ends_at ->
+        check_session_end_at(ends_at, token)
+        socket
+    end
+  end
+
+  # A session that is not live is checked at once, and closes the page. The wait is rounded up, so
+  # the check does not come in the millisecond before the end and find the session still live.
+  defp check_session_end_at(ends_at, token) do
+    wait = ends_at |> wait_ms() |> max(0) |> min(@max_session_check_ms)
+    Process.send_after(self(), {__MODULE__, :session_end, token}, wait)
+  end
+
+  defp wait_ms(nil), do: 0
+
+  defp wait_ms(ends_at),
+    do: DateTime.diff(ends_at, Ehos.Clock.current().utc_now(), :millisecond) + 1
 
   defp mount_current_scope(socket, session) do
     Phoenix.Component.assign_new(socket, :current_scope, fn ->

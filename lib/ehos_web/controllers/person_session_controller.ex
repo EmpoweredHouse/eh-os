@@ -56,7 +56,7 @@ defmodule EhosWeb.PersonSessionController do
 
         conn
         |> put_flash(:info, switched(conn, person, "You set a new password and signed in."))
-        |> PersonAuth.log_in_person(person, person_params)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :mailbox), person_params)
 
       {:error, %Ecto.Changeset{}} ->
         conn
@@ -86,7 +86,7 @@ defmodule EhosWeb.PersonSessionController do
 
         conn
         |> put_flash(:info, switched(conn, person, info))
-        |> PersonAuth.log_in_person(person, person_params)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :mailbox), person_params)
 
       _ ->
         _ = PersonAuth.refused_link(token)
@@ -109,7 +109,11 @@ defmodule EhosWeb.PersonSessionController do
         # terminal.
         conn
         |> put_flash(:info, switched(conn, person, info))
-        |> PersonAuth.log_in_person(person, params["person"], password: true)
+        |> PersonAuth.log_in_person(
+          Accounts.authenticated(person, :password),
+          params["person"],
+          password: true
+        )
 
       # In order to prevent user enumeration attacks, don't disclose whether the email is registered.
       {:error, :invalid_credentials} ->
@@ -161,7 +165,9 @@ defmodule EhosWeb.PersonSessionController do
 
     conn
     |> put_flash(:info, switched(conn, person, "You created your account and signed in."))
-    |> PersonAuth.log_in_person(person, person_params, landing: target)
+    |> PersonAuth.log_in_person(Accounts.authenticated(person, :mailbox), person_params,
+      landing: target
+    )
   end
 
   # The link is still unused: the page asks again.
@@ -196,7 +202,8 @@ defmodule EhosWeb.PersonSessionController do
   defp log_in_path(_conn), do: ~p"/people/log-in"
 
   @doc """
-  `POST /people/update-password`: sets the signed-in person's password and signs them in again.
+  `POST /people/update-password`: sets the signed-in person's password and reissues their session,
+  with the time of its sign-in and its factors (D-257): a change of password is no new sign-in.
   """
   @spec update_password(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def update_password(conn, %{"person" => person_params}) do
@@ -205,29 +212,20 @@ defmodule EhosWeb.PersonSessionController do
     # A request made without the settings page can send anything as the person's fields; it is
     # refused as invalid.
     person_params = if is_map(person_params), do: person_params, else: %{}
+    session = get_session(conn, :person_token)
 
-    case Accounts.update_person_password(scope, person_params) do
-      {:ok, {person, expired_tokens}} ->
+    case Accounts.update_person_password(scope, person_params, session: session) do
+      {:ok, {_person, expired_tokens, reissued}} ->
         # disconnect all existing LiveViews with old sessions
         PersonAuth.disconnect_sessions(expired_tokens)
 
-        # Signed in again as the person whose password it is, whatever else the form sent, and
-        # authenticated now, with the password they have just given, as a sign-in is.
-        _ = signed_in!(person, "password")
-
         conn
-        |> put_session(:person_return_to, ~p"/account/profile")
         |> put_flash(:info, "You changed your password.")
-        |> PersonAuth.log_in_person(
-          %{
-            person
-            | authenticated_at: DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
-          },
-          person_params
-        )
+        |> PersonAuth.put_reissued_token(reissued)
+        |> redirect(to: ~p"/account/profile")
 
-      # The settings page validates first, so only a request made without it, or by someone
-      # disabled since the page was loaded, gets here.
+      # The settings page validates first, so only a request made without it, by someone disabled
+      # since the page was loaded, or from a session that ended meanwhile, gets here.
       {:error, _refused} ->
         conn
         |> put_flash(:error, "EHOS did not change your password. Enter the new password again.")

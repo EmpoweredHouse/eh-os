@@ -24,6 +24,8 @@ defmodule Ehos.Accounts.Person do
     # D-89: set whenever the person's terminals are signed out, never cast from input.
     field :terminals_signed_out_at, :utc_datetime_usec
     field :authenticated_at, :utc_datetime, virtual: true
+    # D-257: how the person signed in to the session that read them, as its row keeps it.
+    field :factors, :any, virtual: true
 
     timestamps(type: :utc_datetime)
   end

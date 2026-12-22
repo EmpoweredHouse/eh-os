@@ -91,7 +91,7 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     {:ok, _disabled} = Unboxed.run(fn -> Accounts.disable_person(scope, person) end)
     disabled = Unboxed.run(fn -> Accounts.get_person!(person.id) end)
 
-    holder = hold(fn -> Accounts.generate_person_session_token(disabled) end)
+    holder = hold(fn -> Ehos.AccountsFixtures.person_session_token(disabled) end)
 
     enabling =
       Task.async(fn -> Unboxed.run(fn -> Accounts.enable_person(scope, disabled) end) end)
@@ -100,7 +100,7 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     commit(holder)
 
     enabled = Unboxed.run(fn -> Accounts.get_person!(person.id) end)
-    holder = hold(fn -> Accounts.generate_person_session_token(enabled) end)
+    holder = hold(fn -> Ehos.AccountsFixtures.person_session_token(enabled) end)
 
     changing =
       Task.async(fn ->
