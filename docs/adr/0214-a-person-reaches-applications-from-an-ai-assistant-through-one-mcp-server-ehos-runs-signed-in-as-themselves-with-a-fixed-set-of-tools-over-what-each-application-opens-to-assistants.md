@@ -7,6 +7,10 @@ consulted: [D-12, D-26, D-31, D-33, D-38, D-39, D-43, D-47, D-64, D-73, D-89, D-
 
 # D-214 · A person reaches applications from an AI assistant through one MCP server that EHOS runs, signed in as themselves, with a fixed set of tools over what each application opens to assistants
 
+*Amended by [D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) (accepted, 22 December 2026, not built yet):* where a person has a
+second factor, an assistant's sign-in needs it after the password, and a passkey used on EHOS's page
+for that request counts as both. A mailed link still does not count.
+
 *Accepted by Emil on 30 November 2026, under [#2011](https://github.com/EmpoweredHouse/eh-os/pull/2011).*
 
 *Amended on 8 December 2026 ([#2147](https://github.com/EmpoweredHouse/eh-os/issues/2147),

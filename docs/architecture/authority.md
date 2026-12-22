@@ -70,6 +70,7 @@ refusal happens and what none of them covers.
 | [Roles, capabilities and role bindings](authority/roles-and-capabilities.md) | Built |
 | [Credentials and the keys that sign them](authority/credentials-and-keys.md) | Built |
 | [Signing in to an application](authority/application-sign-in.md) | Built |
+| [A second factor at sign-in](authority/second-factor.md) | Decided |
 | [The people directory](authority/people-directory.md) | Built |
 | [Mail an application sends](authority/application-mail.md) | Built |
 | [Reaching applications from an AI assistant](authority/assistants.md) | Built |
