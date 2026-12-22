@@ -37,26 +37,37 @@ defmodule EhosWeb.CopyComponents do
         )
       }
     >
-      <.icon name="hero-clipboard-document" class="size-4" />
-      {render_slot(@inner_block)}
+      <span data-copy="idle" class="inline-flex items-center gap-2">
+        <.icon name="hero-clipboard-document" class="size-4" />
+        {render_slot(@inner_block)}
+      </span>
+      <span data-copy="done" role="status" hidden class="inline-flex items-center gap-1">
+        <.icon name="hero-check" class="size-4" />
+        <span class={if(@inner_block == [], do: "text-xs")}>Copied</span>
+      </span>
     </button>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".Copy">
-      // #1282, #1371: copies the value of the button, and says so on the button for 2 seconds.
+      // #1282, #1371, #2759: copies the value of the button, and says "Copied" on it for 2
+      // seconds. The sign is in the button's children, which phx-update="ignore" keeps through a
+      // patch; LiveView would drop a data attribute that the server does not render.
       export default {
         mounted() {
-          // A button with words has no title, and gets none back after "Copied".
-          const title = this.el.getAttribute("title")
+          const idle = this.el.querySelector("[data-copy=idle]")
+          const done = this.el.querySelector("[data-copy=done]")
           this.el.addEventListener("click", () => {
             navigator.clipboard.writeText(this.el.dataset.value).then(() => {
-              this.el.setAttribute("title", "Copied")
-              this.el.dataset.copied = "true"
-              setTimeout(() => {
-                if (title) this.el.setAttribute("title", title)
-                else this.el.removeAttribute("title")
-                delete this.el.dataset.copied
+              idle.hidden = true
+              done.hidden = false
+              clearTimeout(this.timer)
+              this.timer = setTimeout(() => {
+                idle.hidden = false
+                done.hidden = true
               }, 2000)
             })
           })
+        },
+        destroyed() {
+          clearTimeout(this.timer)
         }
       }
     </script>
