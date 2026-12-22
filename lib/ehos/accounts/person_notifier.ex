@@ -14,7 +14,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   require Logger
 
-  alias Ehos.Accounts.{Person, PersonToken}
+  alias Ehos.Accounts.{Person, PersonToken, SecondFactor}
   alias Ehos.Mailer
   alias Ehos.Mailer.Delivery
   alias Ehos.Mailer.Message
@@ -376,7 +376,7 @@ defmodule Ehos.Accounts.PersonNotifier do
   @spec second_factor_limit(Person.t(), :password | :mailbox) :: Message.t()
   defp second_factor_limit(person, first) do
     {%{context: installation} = base, console} = base()
-    %{codes: codes, minutes: minutes} = Ehos.Accounts.SecondFactor.limit()
+    %{codes: codes, minutes: minutes} = SecondFactor.limit()
 
     Map.merge(base, %{
       subject: "Too many wrong codes for #{installation}",
