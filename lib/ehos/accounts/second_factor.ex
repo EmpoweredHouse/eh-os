@@ -281,6 +281,31 @@ defmodule Ehos.Accounts.SecondFactor do
   end
 
   @doc """
+  The kind of second factor `typed` is, as a person types either into one field: `:totp` for six
+  digits, with spaces or a dash between them, and `:recovery_code` for anything else.
+  """
+  @spec kind_of(term()) :: :totp | :recovery_code
+  def kind_of(typed) do
+    case app_code(typed) do
+      {:ok, _code} -> :totp
+      :error -> :recovery_code
+    end
+  end
+
+  @doc """
+  The wrong codes from an app that `person` gave in a row after the first factor `first`, since
+  their count last started again.
+  """
+  @spec wrong_codes(Person.t(), Factors.first()) :: non_neg_integer()
+  def wrong_codes(person, first) do
+    Repo.one(
+      from w in WrongCodes,
+        where: w.person_id == ^person.id and w.first_factor == ^first,
+        select: w.count
+    ) || 0
+  end
+
+  @doc """
   Starts every count of wrong codes from an app of `person` again, after each kind of first
   factor. It checks nobody's capability: its caller does.
   """

@@ -54,7 +54,7 @@ defmodule EhosWeb.PersonAuth do
 
     case start_session(conn, authentication, params, method) do
       {:ok, started} -> signed_in(started, conn, person, opts)
-      {:error, :changed} -> not_started(conn)
+      {:error, reason} -> not_started(conn, reason)
     end
   end
 
@@ -79,15 +79,19 @@ defmodule EhosWeb.PersonAuth do
 
   # #2823: the password changed, or the person was disabled, while they signed in. Nothing started,
   # and the session the browser held stays as it was.
-  defp not_started(conn) do
+  # D-257: a way in that did not ask for the second factor of a person who has one starts nothing.
+  defp not_started(conn, reason) do
     conn
     |> clear_flash()
-    |> put_flash(
-      :error,
-      "EHOS did not sign you in. Your account changed meanwhile. Sign in again."
-    )
+    |> put_flash(:error, not_started_message(reason))
     |> redirect(to: ~p"/people/log-in")
   end
+
+  defp not_started_message(:changed),
+    do: "EHOS did not sign you in. Your account changed meanwhile. Sign in again."
+
+  defp not_started_message(:second_factor_required),
+    do: "EHOS did not sign you in. Your account has a second factor. Sign in again, and enter your code."
 
   # D-163: a log-in that lands on the home page marks the session, so that the home page takes a
   # person who may not open the console on to an application: the one an invitation was made for,

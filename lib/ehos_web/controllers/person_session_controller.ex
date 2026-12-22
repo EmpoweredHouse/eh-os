@@ -4,6 +4,10 @@ defmodule EhosWeb.PersonSessionController do
   or a password, each the form that
   `EhosWeb.PersonLive.Login`, `EhosWeb.PersonLive.Confirmation` or `EhosWeb.PersonLive.Settings` posts (D-163). The session's start
   records each sign-in.
+
+  A person who has a second factor gives it on every way in (D-257): on the page of a link, with
+  the link, and after a password on `EhosWeb.PersonLive.SecondFactor`, which the password leaves a
+  mark for.
   """
   use EhosWeb, :controller
 
@@ -12,6 +16,11 @@ defmodule EhosWeb.PersonSessionController do
   alias Ehos.SignIn.{AssistantClients, Client}
   alias EhosWeb.PersonAuth
   alias EhosWeb.SignInController
+
+  # D-257: what Ehos.Accounts answers for a second factor it refused.
+  defguardp second_factor_refusal?(refusal)
+            when refusal in [:second_factor_required, :invalid_code, :stopped] or
+                   (is_tuple(refusal) and elem(refusal, 0) == :too_many_attempts)
 
   @doc """
   `POST /people/log-in`: signs a person in by a link, an invitation, a reset or a password.
@@ -23,10 +32,12 @@ defmodule EhosWeb.PersonSessionController do
       when is_binary(token) do
     password = Map.take(person_params, ["password", "password_confirmation"])
 
-    case Accounts.accept_invitation(token, password) do
+    case Accounts.accept_invitation(token, password, person_params["code"]) do
       {:ok, accepted} -> joined(conn, accepted, person_params)
       {:error, %Ecto.Changeset{}} -> not_joined(conn, token, :password)
       {:error, :not_found} -> refused_invitation(conn, token)
+      {:error, refusal} when second_factor_refusal?(refusal) ->
+        second_factor_refused(conn, refusal, ~p"/people/log-in/#{token}")
     end
   end
 
@@ -35,11 +46,13 @@ defmodule EhosWeb.PersonSessionController do
         "person" => %{"token" => token} = person_params
       })
       when is_binary(token) do
-    case Accounts.accept_invitation(token, :no_password) do
+    case Accounts.accept_invitation(token, :no_password, person_params["code"]) do
       {:ok, accepted} -> joined(conn, accepted, person_params)
       {:error, :password_required} -> not_joined(conn, token, :password_required)
       {:error, %Ecto.Changeset{}} -> not_joined(conn, token, :failed)
       {:error, :not_found} -> refused_invitation(conn, token)
+      {:error, refusal} when second_factor_refusal?(refusal) ->
+        second_factor_refused(conn, refusal, ~p"/people/log-in/#{token}")
     end
   end
 
@@ -48,15 +61,16 @@ defmodule EhosWeb.PersonSessionController do
       when is_binary(token) do
     password = Map.take(person_params, ["password", "password_confirmation"])
 
-    case Accounts.reset_password(token, password) do
-      {:ok, {person, tokens_to_disconnect}} ->
+    case Accounts.reset_password(token, password, person_params["code"]) do
+      {:ok, {authentication, tokens_to_disconnect}} ->
         PersonAuth.disconnect_sessions(tokens_to_disconnect)
 
         conn
-        |> put_flash(:info, switched(conn, person, "You set a new password and signed in."))
-        |> PersonAuth.log_in_person(Accounts.authenticated(person, :mailbox), person_params,
-          method: "reset"
+        |> put_flash(
+          :info,
+          switched(conn, authentication.person, "You set a new password and signed in.")
         )
+        |> PersonAuth.log_in_person(authentication, person_params, method: "reset")
 
       {:error, %Ecto.Changeset{}} ->
         conn
@@ -66,6 +80,45 @@ defmodule EhosWeb.PersonSessionController do
       {:error, :not_found} ->
         _ = PersonAuth.refused_link(token, "reset")
         redirect(conn, to: ~p"/people/log-in?link=refused")
+
+      {:error, refusal} when second_factor_refusal?(refusal) ->
+        second_factor_refused(conn, refusal, ~p"/people/log-in/#{token}")
+    end
+  end
+
+  # D-257: the question after a password posts here, with the code and, when it asks for one, a
+  # new password.
+  def create(conn, %{"_action" => "second_factor", "person" => %{} = person_params}) do
+    pending = get_session(conn, :second_factor) || %{}
+    new_password = new_password(person_params)
+
+    case Accounts.sign_in_with_second_factor(pending["mark"], person_params["code"], new_password) do
+      {:ok, {authentication, tokens_to_disconnect}} ->
+        PersonAuth.disconnect_sessions(tokens_to_disconnect)
+
+        conn
+        |> delete_session(:second_factor)
+        |> put_flash(:info, switched(conn, authentication.person, "You are signed in."))
+        # D-89, as amended by D-257: a password with its second factor, typed on EHOS's page,
+        # counts for the terminal.
+        |> PersonAuth.log_in_person(
+          authentication,
+          %{"remember_me" => pending["remember_me"]},
+          password: true
+        )
+
+      {:error, refusal} when refusal in [:expired, :changed] ->
+        conn
+        |> delete_session(:second_factor)
+        |> put_flash(
+          :error,
+          "EHOS did not sign you in. The time to enter a code ended, or your account changed. " <>
+            "Sign in again."
+        )
+        |> redirect(to: ~p"/people/log-in")
+
+      {:error, refusal} ->
+        second_factor_refused(conn, refusal, ~p"/people/second-factor")
     end
   end
 
@@ -79,13 +132,16 @@ defmodule EhosWeb.PersonSessionController do
 
   # magic link login
   defp create(conn, %{"person" => %{"token" => token} = person_params}, info) do
-    case Accounts.login_person_by_magic_link(token) do
-      {:ok, {person, tokens_to_disconnect}} ->
+    case Accounts.log_in_by_link(token, person_params["code"]) do
+      {:ok, {authentication, tokens_to_disconnect}} ->
         PersonAuth.disconnect_sessions(tokens_to_disconnect)
 
         conn
-        |> put_flash(:info, switched(conn, person, info))
-        |> PersonAuth.log_in_person(Accounts.authenticated(person, :mailbox), person_params)
+        |> put_flash(:info, switched(conn, authentication.person, info))
+        |> PersonAuth.log_in_person(authentication, person_params)
+
+      {:error, refusal} when second_factor_refusal?(refusal) ->
+        second_factor_refused(conn, refusal, ~p"/people/log-in/#{token}")
 
       _ ->
         _ = PersonAuth.refused_link(token)
@@ -102,15 +158,7 @@ defmodule EhosWeb.PersonSessionController do
 
     case Accounts.log_in_by_password(email, password, client(conn)) do
       {:ok, person} ->
-        # D-89: only a password typed on EHOS's page, which names the client, counts for the
-        # terminal.
-        conn
-        |> put_flash(:info, switched(conn, person, info))
-        |> PersonAuth.log_in_person(
-          Accounts.authenticated(person, :password),
-          params["person"],
-          password: true
-        )
+        signed_in_with_password(conn, person, params, info)
 
       # In order to prevent user enumeration attacks, don't disclose whether the email is registered.
       {:error, :invalid_credentials} ->
@@ -129,6 +177,68 @@ defmodule EhosWeb.PersonSessionController do
         )
     end
   end
+
+  # D-257: a person who has a second factor is asked for it next; the browser keeps only a mark
+  # of the password, which opens nothing, and the choice to stay signed in.
+  defp signed_in_with_password(conn, person, params, info) do
+    if Accounts.second_factor?(person) do
+      remember_me = get_in(params, ["person", "remember_me"])
+
+      conn
+      |> put_session(:second_factor, %{
+        "mark" => Accounts.second_factor_mark(person),
+        "remember_me" => remember_me
+      })
+      |> redirect(to: ~p"/people/second-factor")
+    else
+      # D-89: only a password typed on EHOS's page, which names the client, counts for the
+      # terminal.
+      conn
+      |> put_flash(:info, switched(conn, person, info))
+      |> PersonAuth.log_in_person(
+        Accounts.authenticated(person, :password),
+        params["person"],
+        password: true
+      )
+    end
+  end
+
+  defp new_password(%{"password" => _password} = params),
+    do: Map.take(params, ["password", "password_confirmation"])
+
+  defp new_password(_params), do: nil
+
+  defp second_factor_refused(conn, refusal, back_to) do
+    conn
+    |> put_flash(:error, second_factor_message(refusal))
+    |> redirect(to: back_to)
+  end
+
+  defp second_factor_message(:second_factor_required),
+    do: "EHOS did not sign you in. Enter the code that your app shows, or a recovery code."
+
+  defp second_factor_message(:invalid_code),
+    do:
+      "EHOS did not sign you in. The code is not correct, or it was used before. " <>
+        "Enter the code that your app shows now."
+
+  defp second_factor_message({:too_many_attempts, retry_after_ms}),
+    do:
+      "EHOS did not sign you in. It refused too many codes. " <>
+        "Try again in #{minutes(retry_after_ms)}."
+
+  defp second_factor_message(:stopped),
+    do:
+      "EHOS did not sign you in. It refused too many wrong codes in a row, and accepts no " <>
+        "code from your app now. Enter a recovery code."
+
+  defp second_factor_message(:new_password_required),
+    do:
+      "EHOS did not sign you in. Someone entered many wrong codes after your password. " <>
+        "Set a new password with your code."
+
+  defp second_factor_message(%Ecto.Changeset{}),
+    do: "EHOS did not sign you in. Enter a valid new password two times."
 
   defp password_fields(%{"person" => %{} = person}), do: {person["email"], person["password"]}
   defp password_fields(_malformed), do: {nil, nil}
@@ -156,12 +266,15 @@ defmodule EhosWeb.PersonSessionController do
   defp minutes(ms), do: "#{div(ms + 59_999, 60_000)} minutes"
 
   # The landing is the application environment the invitation was made for (D-163).
-  defp joined(conn, {person, tokens_to_disconnect, target}, person_params) do
+  defp joined(conn, {authentication, tokens_to_disconnect, target}, person_params) do
     PersonAuth.disconnect_sessions(tokens_to_disconnect)
 
     conn
-    |> put_flash(:info, switched(conn, person, "You created your account and signed in."))
-    |> PersonAuth.log_in_person(Accounts.authenticated(person, :mailbox), person_params,
+    |> put_flash(
+      :info,
+      switched(conn, authentication.person, "You created your account and signed in.")
+    )
+    |> PersonAuth.log_in_person(authentication, person_params,
       landing: target,
       method: "invitation"
     )
