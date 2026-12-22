@@ -95,3 +95,23 @@ run "takes_a_new_provisioning_key_in_place" {
     error_message = "A new server does not say that it takes a new provisioning key in place."
   }
 }
+
+# D-241: the scheduler leaves 1Gi of the server's memory to k3s and the system. The assertion reads
+# the configuration file as k3s does: YAML inside the document's YAML.
+run "reserves_memory_for_k3s_and_the_system" {
+  command = plan
+
+  assert {
+    condition = contains(
+      lookup(
+        yamldecode(one([
+          for file in yamldecode(base64decode(oci_core_instance.server.metadata["user_data"])).write_files :
+          file.content if file.path == "/etc/rancher/k3s/config.yaml"
+        ])),
+        "kubelet-arg", []
+      ),
+      "system-reserved=memory=1Gi"
+    )
+    error_message = "k3s's configuration does not reserve 1Gi of memory: kubelet-arg has no system-reserved=memory=1Gi."
+  }
+}

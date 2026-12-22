@@ -204,11 +204,13 @@ defmodule Ehos.Dev.TofuTest do
              Enum.filter(files, &(&1["path"] == "/etc/rancher/k3s/config.yaml"))
 
     # D-117 (#823): k3s's Traefik is not installed; the installer installs EHOS's own. D-148: nor
-    # k3s 1.37's Gateway API CRDs, installed the same way.
+    # k3s 1.37's Gateway API CRDs, installed the same way. D-241: the scheduler leaves 1Gi to k3s
+    # and the system.
     assert %{
              "secrets-encryption" => true,
              "write-kubeconfig-mode" => "0600",
-             "disable" => ["traefik", "gateway-api-crd"]
+             "disable" => ["traefik", "gateway-api-crd"],
+             "kubelet-arg" => ["system-reserved=memory=1Gi"]
            } = YamlElixir.read_from_string!(k3s_config)
 
     scripts = Enum.flat_map(commands, &shell_script/1)
