@@ -135,19 +135,18 @@ defmodule EhosWeb.Endpoint do
   # D-250: every body is read up to 64 KiB; an API request whose credential verifies reads a JSON
   # body up to 1 MiB, past 64 KiB in one of the node's places (EhosWeb.Plugs.BodyReader). The
   # multipart parser reads its parts itself, so its own limit is 64 KiB, and so is each of its
-  # reads, which Plug makes 1 MB by default: the routes that take parts read them in their own
-  # plugs. D-140: EhosWeb.Plugs.Parsers reads a message's
-  # attachments, at POST /api/v1/mail alone, past those limits.
+  # reads, which Plug makes 1 MB by default. It takes no file, which Plug would count apart from
+  # that limit and write to the disk: the routes that take parts read them in their own plugs.
+  # D-140: EhosWeb.Plugs.Parsers reads a message's attachments, at POST /api/v1/mail alone, past
+  # those limits.
   plug EhosWeb.Plugs.OAuthRefusals,
     plug:
       {EhosWeb.Plugs.Parsers,
        parsers: [
          {:urlencoded, length: BodyReader.default_bytes()},
-         # Plug 1.21 limits the files of a multipart body by `:file_length`, apart from
-         # `:length`; both stay at the limit of every other body.
          {:multipart,
           length: BodyReader.default_bytes(),
-          file_length: BodyReader.default_bytes(),
+          file_length: 0,
           read_length: BodyReader.default_bytes()},
          {:json, length: BodyReader.api_bytes()}
        ],

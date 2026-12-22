@@ -24,7 +24,7 @@ defmodule EhosWeb.Plugs.MailBody do
   alias EhosWeb.LargeBodies
   alias Plug.Parsers.JSON
 
-  # Plug.Parsers' own limit for a JSON body.
+  # What is read before the node's one place for a large message is asked for.
   @first_bytes 8_000_000
   @rest_within 60_000
 
