@@ -20,6 +20,10 @@ config :ehos, Ehos.Repo,
 # watchers to your application. For example, we can use it
 # to bundle .js and .css sources.
 # D-33: credentials name the address the console answers at, on whichever port it runs.
+# D-257: the key that encrypts the secrets of second factors in the development database.
+config :ehos, Ehos.Accounts.SecondFactor.Vault,
+  key: "vSgG+Wv0IiUYzL4uaJd+ZSbayzv+By11iLbgCTi6y0A="
+
 config :ehos, Ehos.Credentials,
   issuer: "http://localhost:#{System.get_env("PORT") || "4000"}",
   keys: :generate

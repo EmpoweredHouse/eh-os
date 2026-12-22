@@ -258,6 +258,11 @@ if config_env() == :prod and role == :governance do
     issuer: URI.to_string(%URI{scheme: url_scheme, host: host, port: url_port}),
     keys: {:directory, System.get_env("SIGNING_KEYS_DIR")}
 
+  # D-257: the key that encrypts the secrets of second factors, from a Secret the chart makes. It is
+  # checked when the governance plane starts, which fails without it; a release command such as
+  # bin/migrate needs none.
+  config :ehos, Ehos.Accounts.SecondFactor.Vault, key: System.get_env("SECOND_FACTOR_KEY")
+
   config :ehos, EhosWeb.Endpoint,
     url: [host: host, port: url_port, scheme: url_scheme],
     # The exact public origin, scheme included, so a page served over plain HTTP cannot open the

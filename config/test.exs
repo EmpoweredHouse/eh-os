@@ -86,6 +86,10 @@ config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 config :ehos, Ehos.Cluster.Client, impl: Ehos.Cluster.ClientMock
 
 # attesto requires an https issuer (RFC 8414 §2), as a release has; tests never reach it.
+# D-257: the key that encrypts the secrets of second factors, the same in every test.
+config :ehos, Ehos.Accounts.SecondFactor.Vault,
+  key: "vJp8gHIXlEoZ+ln3lyUcaZaMOJsqgWil8t6jSEDXXWI="
+
 config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
 
 # #553: one bindings lock per connection, since each test's sandboxed transaction sees no other's;

@@ -122,6 +122,8 @@ password manager that the installation administrators share:
   command. Keep the passphrase of the file beside it;
 - the backup of the key of OpenBao
   ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
+- the key of second factors
+  ([Back up the key of second factors](#back-up-the-key-of-second-factors));
 - the sign-in of the machine account that the cluster pulls images with, and its current token
   ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
   the machine account can make the next one.
@@ -1678,6 +1680,9 @@ right to end connections.
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
+- **The secrets of second factors**: the governance database keeps them, encrypted with a key that
+  the installation keeps in a Secret. Back the key up, apart from the database, as
+  [Back up the key of second factors](#back-up-the-key-of-second-factors) says.
 - **AI assistants** sign people in to EHOS through the clients that an administrator lists, as
   [Allow an AI assistant](#allow-an-ai-assistant) says. A developer can also use the built-in
   client `mcp-inspector`, only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
@@ -2516,6 +2521,34 @@ longer knows the token and answers 403, which is expected:
 ```bash
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
+
+### Back up the key of second factors
+
+A person can protect their account with a code from an app on their phone. EHOS keeps the secret
+of each phone in the governance database, encrypted with a key of its own. So a copy of the
+database alone gives nobody the codes. The key is in the Secret `ehos-governance-second-factor-key`,
+or in the Secret that `governance.secondFactorKey.existingSecret` names.
+
+Copy the key once, straight to the recovery kit of the company
+([The recovery kit](#the-recovery-kit)), apart from any copy of the governance database. Do it
+before the first person adds a phone. With the tunnel open and
+`KUBECONFIG=~/.ehos/trial/kubeconfig`:
+
+```bash
+(set -o pipefail; umask 077; kubectl -n ehos-system get secret ehos-governance-second-factor-key -o jsonpath='{.data.second-factor-key}' | base64 -d > /somewhere/else/second-factor-key)
+```
+
+If you restore a copy of the governance database, give EHOS the key that it was made with. Put
+the key in a Secret of your own, and name that Secret in the chart's
+`governance.secondFactorKey.existingSecret` before you install or upgrade:
+
+```bash
+kubectl -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=/somewhere/else/second-factor-key
+```
+
+**A restore without the key refuses every code from an app.** EHOS starts with a new key, and the
+secrets of the phones added before can no longer be read. Each person who added a phone then needs
+one of their recovery codes. The recovery codes do not depend on the key.
 
 ### Rotate the key of OpenBao
 

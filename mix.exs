@@ -171,6 +171,9 @@ defmodule Ehos.MixProject do
   defp deps do
     [
       {:bcrypt_elixir, "~> 3.0"},
+      # D-257: the codes from an app (RFC 6238), and the secret of a phone encrypted in its column.
+      {:nimble_totp, "~> 1.0"},
+      {:cloak_ecto, "~> 1.3"},
       {:phoenix, "~> 1.8.0"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},
