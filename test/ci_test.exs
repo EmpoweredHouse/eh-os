@@ -13,10 +13,13 @@ defmodule Ehos.CITest do
   @release ".github/workflows/release-pull-request.yml"
   @architecture_checks ~w(tools/ehos_dev/lib/ehos/dev/diagrams.ex
                           tools/ehos_dev/lib/ehos/dev/maturity.ex
+                          tools/ehos_dev/lib/ehos/dev/parts.ex
                           tools/ehos_dev/lib/mix/tasks/ehos.gen.diagrams.ex
                           tools/ehos_dev/test/ehos/dev/diagrams_test.exs
                           tools/ehos_dev/test/ehos/dev/maturity_test.exs
-                          tools/ehos_dev/test/mix/tasks/ehos.gen.diagrams_test.exs)
+                          tools/ehos_dev/test/ehos/dev/parts_test.exs
+                          tools/ehos_dev/test/mix/tasks/ehos.gen.diagrams_test.exs
+                          test/architecture_workflows_test.exs)
 
   test "every page under docs/ that the code or its tests read is code to CI's filter" do
     {checks, code} = Enum.split_with(sources(), &(&1 in @architecture_checks))

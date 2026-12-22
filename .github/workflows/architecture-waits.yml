@@ -1,0 +1,81 @@
+name: Architecture waits
+
+# D-258: an architecture page also says what ehos-tools or ehos_contract does not do yet, and links
+# the issue there. No pull request here closes that issue, so each night this reads the sentences
+# that say "yet", "so far" or "not built" and link an issue of those repositories, and asks GitHub
+# for the issue's state. When one is closed, it opens an issue here, or rewrites the one that is
+# open. The two repositories are public, so this repository's own token reads their issues.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  architecture-waits:
+    name: Architecture waits
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open an issue for each sentence whose issue is closed
+        id: waits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # One line for each issue a waiting sentence links: its repository, its number, the page.
+          # A sentence ends at a stop before a capital, code, bold or a link, or with its paragraph,
+          # list item or table row. The variables in single quotes are perl's, not the shell's.
+          # shellcheck disable=SC2016
+          waits=$(
+            git ls-files -z -- docs/ARCHITECTURE.md 'docs/architecture/*.md' |
+              xargs -0 perl -0777 -ne '
+                for my $block (split /\n\s*\n|\n(?=\s*[-*] )|\n(?=\|)|\n(?=\s*\d+\. )|\n(?=#)/) {
+                  $block =~ s/\s+/ /g;
+                  for my $sentence (split /(?<=[.;:])\s+(?=[A-Z*`\[])/, $block) {
+                    next unless $sentence =~ /\b(?:yet|so far|not built)\b/i;
+                    while ($sentence =~ m{EmpoweredHouse/(ehos-tools|ehos_contract)/issues/([0-9]+)}g) {
+                      print "$1 $2 $ARGV\n";
+                    }
+                  }
+                }' |
+              sort -u
+          )
+          ended=''
+          while read -r repository number page; do
+            [ -n "$number" ] || continue
+            # On its own line, so a failed request stops the step with gh's error.
+            state=$(gh api "repos/EmpoweredHouse/$repository/issues/$number" --jq .state)
+            if [ "$state" = closed ]; then
+              ended="$ended- \`$page\` waits for EmpoweredHouse/$repository#$number, which is closed."$'\n'
+            fi
+          done <<< "$waits"
+          if [ -z "$ended" ]; then
+            echo "No architecture page waits for a closed issue of ehos-tools or ehos_contract."
+            exit 0
+          fi
+          title='An architecture page waits for an issue that is closed'
+          body="Each page below says that something is not there yet, and links an issue that is closed (D-258):
+
+          $ended
+          Read what closed the issue, and correct the page. If the sentence is still true, for example until a release, link what it waits for now: the next night reads the page again. A pull request that corrects every page closes this issue."
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | first | .number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body" --label follow-up
+          fi

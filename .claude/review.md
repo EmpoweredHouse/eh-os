@@ -64,6 +64,17 @@ code or test the row cites still shows it, and the change adds nothing that cros
 A guard the change weakens is a finding even with no full path to harm. A change that alters a
 boundary, or what crosses it, changes its row in the same pull request.
 
+The summary pages (D-258). A change that adds a part, a network path, a way to call another
+application, or a holder of a secret is read against what these pages say of the whole, also when
+the change updates other pages: [the top page](../docs/ARCHITECTURE.md),
+[the enforcement points](../docs/architecture/authority/enforcement-points.md),
+[the network](../docs/architecture/cross-cutting/network.md),
+[the properties](../docs/architecture/cross-cutting/properties.md),
+[the governance plane's trust boundary](../docs/architecture/cross-cutting/governance-plane-trust.md)
+and the page of the area. A sentence there that the change makes false is a finding. No check sees
+it: the pull requests of utility services changed eight pages, and left one that said the network
+refuses no call between applications (#1615).
+
 ## The checks
 
 `mix precommit`. Raise the coverage floor in `mix.exs` to the new measured value, rounded down;
@@ -104,6 +115,8 @@ session does not know.
   (D-91).
 - **Traceability**, after "Why": the decisions, requirements and failure modes that the change
   serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
+- **`No architecture change: <why>`**, a line after "What", only when the check
+  `Architecture issues` names a page that is still true (D-258).
 - **A change to a procedure** changes how work is planned or looked back on, the procedures of
   `ehos-core`. It moves the `ref` in `.claude/settings.json`, or changes `CONTRIBUTING.md`,
   "Where the work is recorded", "From a step to `main`" or "What leaves eh-os", which `plan` and

@@ -249,6 +249,19 @@ needs, and what `mix ehos.gen.diagrams --check` reports when it is skipped.
 | A new word | Its entry in the [glossary](docs/architecture/glossary.md), before a page or diagram uses it | A diagram's label the glossary does not hold |
 | A part, a connector or a label of a diagram | The source under `docs/architecture/diagrams/` and its header | An output that differs from its source, or a source that breaks a rule |
 | A stage mentioned on a page | The mention inside a link | A stage named outside a link |
+| A role of EHOS's image added | The part named, with what it does, reaches or refuses, on the top page, [the network](docs/architecture/cross-cutting/network.md), [the threat model](docs/architecture/cross-cutting/threat-model.md) and [the enforcement points](docs/architecture/authority/enforcement-points.md) | One of the four pages that does not name it (`Ehos.Dev.Parts`) |
+
+Two more checks look for a sentence that stopped being true
+([D-258](docs/adr/0258-a-check-finds-the-architecture-page-that-stopped-being-true-and-asks-the-author-only-then-rather-than-every-pull-request-naming-its-pages.md)).
+Both find it by the issue it links, so a sentence that says what is not there yet links the issue
+that will add it, here or in the other repository.
+
+- **On a pull request**, the check `Architecture issues` fails when the description closes an issue
+  that a page links and the page does not change. Correct the page. If the page is still true, say
+  why in the description, on a line `No architecture change: <why>`.
+- **Each night**, the workflow `Architecture waits` reads the sentences that say "yet", "so far" or
+  "not built" and link an issue of ehos-tools or ehos_contract. When that issue is closed, it opens
+  the issue "An architecture page waits for an issue that is closed" here.
 
 No check sees whether a page's prose still says what the code and the records it cites do after a
 change in behaviour rather than shape, whether a claim of protection holds at every place that can
@@ -475,8 +488,8 @@ checks the workflows (`actionlint`, `zizmor`).
   exception: it goes through the pull request that the release workflow opens
   ([Versions and releases](#versions-and-releases)). `mix ehos.docs.check` passes first.
 - The author merges their own pull request once its checks pass, with no one else's approval:
-  Check, Conformance, Docs, Workflows, Image, Changelog, Pins and the issue link. It waits for Cluster
-  only when the change touches what Cluster installs or runs: `deploy/`, `tools/ehos_dev/`,
+  Check, Conformance, Docs, Workflows, Image, Changelog, Pins, Architecture issues and the issue
+  link. It waits for Cluster only when the change touches what Cluster installs or runs: `deploy/`, `tools/ehos_dev/`,
   `lib/ehos/operator/`, `priv/repo/migrations/`, the image (`Dockerfile`), `test/cluster/`, the
   cluster tests' support (`test/support/cluster/`, `test/support/cluster_*.ex`,
   `test/support/open_bao.ex`, `test/support/first_deployment.ex`,
