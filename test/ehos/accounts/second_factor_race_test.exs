@@ -32,6 +32,7 @@ defmodule Ehos.Accounts.SecondFactorRaceTest do
     %{person: person, secret: secret}
   end
 
+  # The second waits on the count of wrong codes the first holds, then finds the step taken.
   test "a code accepted on one node is refused on another that checks it at the same moment", %{
     person: person,
     secret: secret

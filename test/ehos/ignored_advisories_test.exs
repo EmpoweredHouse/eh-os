@@ -4,9 +4,10 @@ defmodule Ehos.IgnoredAdvisoriesTest do
   use ExUnit.Case, async: true
 
   # Each acknowledged advisory, and the last part of the names of the modules it is in: an alias
-  # leaves only that part in the code that calls one.
+  # leaves only that part in the code that calls one, and `alias Cloak.Ciphers.AES.{CTR, GCM}`
+  # less.
   @modules %{
-    "EEF-CVE-2026-95105" => ["AES.CTR"],
+    "EEF-CVE-2026-95105" => ["AES.CTR", "CTR}", "CTR,"],
     "EEF-CVE-2026-94206" => ["PBKDF2"]
   }
 

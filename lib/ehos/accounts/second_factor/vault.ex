@@ -14,6 +14,8 @@ defmodule Ehos.Accounts.SecondFactor.Vault do
 
   @key_bytes 32
 
+  # The key leaves the state, so a hot code upgrade, which calls this again with it, would fail to
+  # start the vault: EHOS upgrades by starting new pods instead.
   @impl GenServer
   def init(config) do
     key = key!(Keyword.get(config, :key))

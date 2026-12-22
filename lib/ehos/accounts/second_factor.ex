@@ -51,12 +51,13 @@ defmodule Ehos.Accounts.SecondFactor do
   With the person's first factor, it also makes #{@recovery_codes} recovery codes, which the answer
   holds once; `recovery_codes` is `nil` for a later one. It refuses with `:invalid_code` when the
   phone did not make `code`, with `:too_many_factors` once the person has #{@factors_a_person}, and
-  with the changeset when the name is missing or too long. A refusal keeps nothing.
+  with the changeset when the name is missing or too long. A refusal keeps nothing. `secret` is one
+  that `new_app_secret/0` made, kept by the caller, never one the person sends.
   """
-  @spec add_app(Person.t(), String.t(), binary(), term()) ::
+  @spec add_app(Person.t(), String.t(), <<_::160>>, term()) ::
           {:ok, %{factor: Factor.t(), recovery_codes: [String.t()] | nil}}
           | {:error, :invalid_code | :too_many_factors | Ecto.Changeset.t()}
-  def add_app(person, name, secret, typed) do
+  def add_app(person, name, secret, typed) when byte_size(secret) == 20 do
     with {:ok, code} <- app_code(typed),
          step when is_integer(step) <- matching_step(secret, code, now_step()) do
       Repo.transact(fn -> added(person, name, secret, step) end)
@@ -86,7 +87,10 @@ defmodule Ehos.Accounts.SecondFactor do
   end
 
   defp locked_person(person) do
-    Repo.one!(from p in Person, where: p.id == ^person.id, lock: "FOR UPDATE", select: p.id)
+    # NO KEY: rows that name the person, such as a sign-in's token, need not wait for it.
+    Repo.one!(
+      from p in Person, where: p.id == ^person.id, lock: "FOR NO KEY UPDATE", select: p.id
+    )
   end
 
   @doc """
@@ -274,15 +278,19 @@ defmodule Ehos.Accounts.SecondFactor do
   # the limit together; a correct one is given back.
   defp within_limit(key) do
     case Ehos.RateLimit.current().hit(key, @attempts_window_ms, @attempts_on_a_node, 1) do
-      {:allow, _count} -> :ok
-      {:deny, retry_after_ms} -> {:error, {:too_many_attempts, retry_after_ms, refusal(key)}}
+      {:allow, _count} ->
+        :ok
+
+      {:deny, retry_after_ms} ->
+        {:error, {:too_many_attempts, retry_after_ms, refusal(key, retry_after_ms)}}
     end
   end
 
-  # The first refusal of a window takes its one mark, however many come at once; the mark ends
-  # when the window does, so the next window that refuses has one of its own.
-  defp refusal(key) do
-    case Ehos.RateLimit.current().hit("#{key}:refused", @attempts_window_ms, 1, 1) do
+  # The first refusal of a window takes its one mark, however many come at once. The mark's window
+  # starts at that refusal and lasts as long as the limit's has left, so both end together and the
+  # next window that refuses has a mark of its own.
+  defp refusal(key, retry_after_ms) do
+    case Ehos.RateLimit.current().hit("#{key}:refused", max(retry_after_ms, 1), 1, 1) do
       {:allow, _count} -> :first
       {:deny, _retry_after_ms} -> :again
     end

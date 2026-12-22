@@ -2532,7 +2532,7 @@ or in the Secret that `governance.secondFactorKey.existingSecret` names.
 Copy the key once to the recovery kit of the company
 ([The recovery kit](#the-recovery-kit)), apart from any copy of the governance database. Do it
 before the first person adds a phone. With the tunnel open and
-`KUBECONFIG=~/.ehos/trial/kubeconfig`:
+`KUBECONFIG=~/.ehos/trial/kubeconfig`. If you named a Secret of your own, use its name:
 
 ```bash
 (set -o pipefail; umask 077; kubectl -n ehos-system get secret ehos-governance-second-factor-key -o jsonpath='{.data.second-factor-key}' | base64 -d > /somewhere/else/second-factor-key)
@@ -2551,6 +2551,12 @@ chart's `governance.secondFactorKey.existingSecret` before you install or upgrad
 
 ```bash
 kubectl -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=/somewhere/else/second-factor-key
+```
+
+Then delete the file from your computer:
+
+```bash
+rm /somewhere/else/second-factor-key
 ```
 
 **A restore without the key refuses every code from an app.** EHOS starts with a new key, and the

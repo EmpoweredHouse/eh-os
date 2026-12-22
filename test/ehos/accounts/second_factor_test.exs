@@ -231,8 +231,9 @@ defmodule Ehos.Accounts.SecondFactorTest do
       assert SecondFactor.check_app_code(c.person, :password, "123456") ==
                {:error, {:too_many_attempts, 5000, :again}}
 
+      # The mark ends when the limit's window does, not 15 minutes after the first refusal.
       mark = key <> ":refused"
-      assert_received {:hit, ^mark, @window_ms, 1, 1}
+      assert_received {:hit, ^mark, 5000, 1, 1}
     end
 
     test "gives back the attempt of a correct code, so it does not count against the limit", c do
