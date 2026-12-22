@@ -24,6 +24,19 @@ defmodule Ehos.EiExport.DocumentTest do
     assert String.length(hex) == 64
   end
 
+  # An application's name may hold a hyphen, as ehos.yaml's does, and its contracts' names with it.
+  @tag :pending_schema
+  test "keeps a document of an application whose name holds a hyphen" do
+    document =
+      export_document(%{
+        "application" => "ledger-book",
+        "views" => [Map.put(entries(), "contract", "ledger-book.entries")]
+      })
+
+    assert {:ok, %{document: ^document}} =
+             document |> export_bytes() |> Document.read("ledger-book")
+  end
+
   test "keeps the format as the document gives it" do
     document = with_view(0, &Map.put(&1, "format", "fedcba987654"))
 

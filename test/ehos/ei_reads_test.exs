@@ -125,6 +125,31 @@ defmodule Ehos.EiReadsTest do
                )
     end
 
+    @tag :pending_schema
+    @tag evidence: "D-EI"
+    test "shows the export of an application whose name holds a hyphen", c do
+      exporting = production()
+      application = submitted(c, "reads-")
+      document = Ehos.EiExportFixtures.export_document(%{"application" => application.name})
+
+      {:ok, kept} =
+        Ehos.EiExport.read(Ehos.EiExportFixtures.export_bytes(document), application.name)
+
+      document_id = Ehos.EiExport.keep(application.version.application_id, kept)
+      in_force = deployed(c, application, exporting, ei_export_document_id: document_id)
+
+      assert {:ok, read} = EiReads.catalog(params(c))
+
+      assert %{environments: [environment]} =
+               Enum.find(read.answer.applications, &(&1.name == application.name))
+
+      assert environment == %{
+               shown(exporting, in_force)
+               | export: %{state: "exported", reasons: []},
+                 views: 2
+             }
+    end
+
     test "names the recipient's own generation and nothing of other recipients", c do
       other = ei_recipient_fixture(c.admin)
       assert {:ok, %{recipient: %{id: id}}} = EiReads.catalog(params(c, credential(other)))
@@ -256,8 +281,8 @@ defmodule Ehos.EiReadsTest do
         type: "production"
       })
 
-  defp submitted(c) do
-    name = "reads#{System.unique_integer([:positive])}"
+  defp submitted(c, prefix \\ "reads") do
+    name = "#{prefix}#{System.unique_integer([:positive])}"
     version = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), name))
     %{name: name, version: version}
   end

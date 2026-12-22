@@ -7,7 +7,10 @@
 # restore the time a helm rollback takes (#1447). They pull acme-dns's private image with the cluster's
 # `ehos-system/ehos-pull-credential` (#1236), which must read ghcr.io/empoweredhouse/acme-dns.
 # :known_defect tests assert correct behaviour the code does not have yet; they stay visible and
-# run with `mix test --include known_defect`. Tests proving a property or failure mode from
+# run with `mix test --include known_defect`. :pending_schema tests read an export document of an
+# application whose name has a hyphen, which the copied ehos.ei_export/v1 refuses until
+# ehos_contract's corrected schema is copied; they run with `mix test --include pending_schema`.
+# Tests proving a property or failure mode from
 # docs/TESTING.md carry `@tag evidence: "FM-16"` so the evidence record can list them.
 ExUnit.configure(
   exclude: [
@@ -16,7 +19,8 @@ ExUnit.configure(
     :cluster_failover,
     :cluster_full,
     :public_certificates,
-    :known_defect
+    :known_defect,
+    :pending_schema
   ]
 )
 
