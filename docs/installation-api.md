@@ -505,6 +505,9 @@ The reading:
   - `ended` is `false`.
   - `notice` is `ending` from 60 days before the end, `urgent` from 14 days before it, or `null`.
     Home shows the notice to each person who opens the console.
+  - `online` is `true` when a license server is set and the license in force allows a report.
+    Then an administrator renews on the License page. If it is `false`, an administrator installs
+    the next license from a file.
 
   After the last Enterprise license ended, and while a Community license is in force, `ended` is
   `true`, `days_left` is `0`, `renewal_open` is `true` and `notice` is `lapsed`.

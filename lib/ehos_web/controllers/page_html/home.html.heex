@@ -81,9 +81,7 @@
         </p>
       <% end %>
       <p :if={@may_register?} id="enterprise-notice-how" class="max-w-3xl text-fg-secondary">
-        {if @enterprise_notice.notice == :lapsed,
-          do: "Ask for a new Enterprise license on the License page.",
-          else: "Renew Enterprise on the License page."}
+        {notice_how(@enterprise_notice)}
       </p>
       <p :if={!@may_register?} id="enterprise-notice-ask" class="max-w-3xl text-fg-secondary">
         {if @enterprise_notice.notice == :lapsed,

@@ -306,7 +306,7 @@ defmodule Ehos.Licensing.Node do
 
     {state, next} =
       try do
-        version = Store.version(timeout: @load_ms)
+        {version, ee_exp} = Store.version_and_ee_exp(timeout: @load_ms)
         kid = Store.identity(timeout: @load_ms).kid
 
         context =
@@ -315,7 +315,7 @@ defmodule Ehos.Licensing.Node do
         true =
           :ets.insert(state.table, [
             {:licenses, held(context, timeout: @load_ms)},
-            {:ee_exp, Store.ee_exp(timeout: @load_ms)}
+            {:ee_exp, ee_exp}
           ])
 
         {%{state | version: version}, next_ms}

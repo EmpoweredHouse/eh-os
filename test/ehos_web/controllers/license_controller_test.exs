@@ -78,7 +78,8 @@ defmodule EhosWeb.LicenseControllerTest do
                "renewal_from" => iso(c.now - 30 * @day),
                "renewal_open" => true,
                "ended" => false,
-               "notice" => "ending"
+               "notice" => "ending",
+               "online" => false
              }
            }
   end

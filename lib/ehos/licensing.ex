@@ -112,7 +112,10 @@ defmodule Ehos.Licensing do
   licenses held back to back from the one in force, or when the last one ended; `ended`;
   `days_left`; `renewal_from`, from when a request asks for the next period, 60 days before the
   end; `renewal_open`; and `notice`, what the console says to everyone: `nil`, `ending` from 60
-  days before, `urgent` from 14 days before, or `lapsed` after the end. The times are UTC.
+  days before, `urgent` from 14 days before, or `lapsed` after the end; and `online`, whether
+  the console can ask the license server for the next period: a license server is set and the
+  license in force allows a report. Without it, an administrator installs the next license from a
+  file. The times are UTC.
   """
   @type term_reading :: %{
           ends_at: DateTime.t(),
@@ -120,7 +123,8 @@ defmodule Ehos.Licensing do
           days_left: non_neg_integer(),
           renewal_from: DateTime.t(),
           renewal_open: boolean(),
-          notice: nil | :ending | :urgent | :lapsed
+          notice: nil | :ending | :urgent | :lapsed,
+          online: boolean()
         }
 
   @typedoc """
@@ -314,19 +318,24 @@ defmodule Ehos.Licensing do
         current_registration(registration_reading(Store.registration(), now), in_force),
       report: report_reading(Store.report()),
       enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now),
-      enterprise: term_reading(EnterpriseTerm.of(licenses, now, ee_exp))
+      enterprise: term_reading(EnterpriseTerm.of(licenses, now, ee_exp), in_force)
     }
   end
 
-  defp term_reading(nil), do: nil
+  defp term_reading(nil, _in_force), do: nil
 
-  defp term_reading(term) do
-    %{
-      term
-      | ends_at: DateTime.from_unix!(term.ends_at),
-        renewal_from: DateTime.from_unix!(term.renewal_from)
-    }
+  defp term_reading(term, in_force) do
+    term
+    |> Map.merge(%{
+      ends_at: DateTime.from_unix!(term.ends_at),
+      renewal_from: DateTime.from_unix!(term.renewal_from)
+    })
+    |> Map.put(:online, online?(in_force))
   end
+
+  # The panel asks for the next period only through the license server, in a report.
+  defp online?(%{report: report}) when report != :none, do: Server.current().address() != nil
+  defp online?(_in_force), do: false
 
   @doc "How many days before the end of the Enterprise license a renewal opens."
   @spec renewal_days() :: pos_integer()
@@ -344,7 +353,7 @@ defmodule Ehos.Licensing do
 
     with {licenses, ee_exp} <- Node.held_licenses(node, &notice?(&1, now)),
          %{notice: notice} = term when notice != nil <- EnterpriseTerm.of(licenses, now, ee_exp) do
-      term_reading(term)
+      term_reading(term, Queue.in_force(licenses, now))
     else
       _none -> nil
     end

@@ -13,7 +13,7 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
   alias Ehos.Accounts.Scope
   alias Ehos.ExampleFeature
   alias Ehos.Licensing
-  alias Ehos.Licensing.{Node, ReleaseMock}
+  alias Ehos.Licensing.{Node, ReleaseMock, ServerMock}
 
   @moduletag evidence: "D-212"
 
@@ -25,6 +25,7 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
     key = signing_key()
     stub(ReleaseMock, :keys, fn -> trusted([key]) end)
     stub(ReleaseMock, :features, fn -> [ExampleFeature.feature("sso")] end)
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
 
@@ -51,6 +52,17 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
            |> Enum.count() == 1
 
     assert home |> LazyHTML.query("#enterprise-notice.border-accent-border") |> Enum.count() == 1
+  end
+
+  test "without a license server, Home leads an administrator to install the next license", c do
+    stub(ServerMock, :address, fn -> nil end)
+    install(c, ee_claims(c.sub, c.now, exp: c.now + 59 * @day))
+    node!(c)
+
+    home = c.conn |> log_in_person(c.administrator) |> home()
+
+    assert text(home, "#enterprise-notice-how") =~
+             "Install the next Enterprise license from a file on the License page."
   end
 
   test "61 days before Enterprise ends, Home says nothing of it", c do

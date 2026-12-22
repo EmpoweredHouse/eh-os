@@ -819,7 +819,17 @@ defmodule EhosWeb.LicenseLive do
   defp enterprise_features([]), do: "The license names no Enterprise feature."
   defp enterprise_features(names), do: "The license turns on these features: #{features(names)}."
 
-  defp renewal(%{ended: true}), do: "Enterprise has ended. Ask for a new Enterprise license."
+  # Without a license server, or under a license that allows no report, the panel asks for
+  # nothing: the next license comes as a file.
+  defp renewal(%{ended: true, online: true}),
+    do: "Enterprise has ended. Ask for a new Enterprise license."
+
+  defp renewal(%{ended: true}),
+    do: "Enterprise has ended. Install a new Enterprise license from a file."
+
+  defp renewal(%{online: false}),
+    do: "Install the next Enterprise license from a file before Enterprise ends."
+
   defp renewal(%{renewal_open: true}), do: "You can renew Enterprise now."
   defp renewal(enterprise), do: "Opens on #{day(enterprise.renewal_from)}."
 

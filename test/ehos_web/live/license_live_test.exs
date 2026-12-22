@@ -746,6 +746,21 @@ defmodule EhosWeb.LicenseLiveTest do
     refute has_element?(view, "#enterprise-next-step")
   end
 
+  test "without a license server, the summary says to install the next license from a file", c do
+    stub(ServerMock, :address, fn -> nil end)
+    install(c, ee_claims(c.sub, c.now, exp: c.now + 59 * @day))
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(
+             view,
+             "#license-renewal",
+             "Install the next Enterprise license from a file before Enterprise ends."
+           )
+
+    refute has_element?(view, "#license-enterprise")
+  end
+
   test "a renewal asked while Enterprise is in force shows its way until it is licensed", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     install(c, ee_claims(c.sub, c.now, exp: c.now + 59 * @day))
