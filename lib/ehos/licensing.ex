@@ -405,8 +405,9 @@ defmodule Ehos.Licensing do
   (D-251, amended on 20 December 2026): the page's address with a token in its fragment that the
   installation signs, which a person opens once within 10 minutes. The page asks for the
   company's data; the request's state comes in the answers to the reports, as before. The
-  installation must report to the license server, or that state could not arrive. While it holds
-  an EE license in force, the page asks for the next period.
+  installation must report to the license server, or that state could not arrive; it reports every
+  15 minutes for the hour after (`Ehos.Licensing.Report`). While it holds an EE license in force,
+  the page asks for the next period.
   """
   @spec enterprise_page(Scope.t() | nil) :: {:ok, enterprise_page()} | {:error, call_refusal()}
   def enterprise_page(scope) do
@@ -436,8 +437,12 @@ defmodule Ehos.Licensing do
 
   # The token goes in the fragment, which a browser never sends, so no log and no `Referer`
   # carries it.
-  defp page_opened({:ok, page}),
-    do: {:ok, %{url: page.url, expires_at: DateTime.from_unix!(page.exp)}}
+  # The installation reports every 15 minutes for the hour after, so the request a person sends
+  # there shows without a click.
+  defp page_opened({:ok, page}) do
+    :ok = Report.enterprise_page_opened(Clock.unix_now())
+    {:ok, %{url: page.url, expires_at: DateTime.from_unix!(page.exp)}}
+  end
 
   defp page_opened(refused), do: refused
 

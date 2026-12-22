@@ -7,7 +7,9 @@ defmodule EhosWeb.LicenseLive do
   registered once one is; Enterprise (D-251), set apart as the next step under a Community license:
   the state of the installation's request as a timeline, with no deadlines (D-254), and, while
   no request is open, "Ask for Enterprise", which opens the license server's page in a new tab
-  with a token the installation signs. Last, closed under "Advanced", what
+  with a token the installation signs; back on the console's tab, the page sends a report once,
+  and while a request is open it offers "Check now" and reads again every 30 seconds. Last,
+  closed under "Advanced", what
   a person seldom needs: "Check now", which sends the report, "Register again", whether the full
   report or its minimum is sent, which only `ehosctl license report` changes, and the last report
   exactly as it was sent, with how it ended.
@@ -211,10 +213,13 @@ defmodule EhosWeb.LicenseLive do
                 file instead.
               </p>
             <% not may_ask?(@reading.enterprise_request) -> %>
-              <p id="enterprise-open">
-                This installation has an open request. It can ask again when the request has an
-                Enterprise license or is closed.
-              </p>
+              <div id="enterprise-open" class="space-y-3">
+                <p>
+                  This installation has an open request. It can ask again when the request has an
+                  Enterprise license or is closed.
+                </p>
+                <.enterprise_check report={@reading.report} />
+              </div>
             <% is_nil(@reading.in_force) -> %>
               <p id="enterprise-unregistered">
                 Register the installation before you ask for Enterprise.
@@ -234,10 +239,10 @@ defmodule EhosWeb.LicenseLive do
                 <p class="text-xs text-fg-tertiary">
                   This installation signs the address of the page with its key, so the license
                   server knows which installation asks. The address works once, within 10
-                  minutes. After you send the request, select Check now under Advanced to see
-                  its state here. If the page opens nothing for a new address, the license server
-                  may not know this installation: register it again under Advanced.
+                  minutes. If the page opens nothing for a new address, the license server may
+                  not know this installation: register it again under Advanced.
                 </p>
+                <.enterprise_check :if={@asking} report={@reading.report} />
                 <.button
                   id="request-enterprise"
                   type="button"
@@ -254,8 +259,18 @@ defmodule EhosWeb.LicenseLive do
                   // console says why. If the browser blocks the tab, EHOS signs nothing and the
                   // console says what to do; the console itself stays. A form cannot do it: the
                   // console's `form-action 'self'` refuses a redirect to the license server.
+                  // #2750: when the person comes back to the console's tab, EHOS checks with the
+                  // license server once, so the request just sent shows at once.
                   export default {
                     mounted() {
+                      this.opened = false
+                      this.returned = () => {
+                        if (this.opened && document.visibilityState === "visible") {
+                          this.opened = false
+                          this.pushEvent("enterprise_page_returned", {})
+                        }
+                      }
+                      document.addEventListener("visibilitychange", this.returned)
                       this.el.addEventListener("click", () => {
                         const tab = window.open("", "_blank")
                         if (!tab) {
@@ -266,11 +281,15 @@ defmodule EhosWeb.LicenseLive do
                           if (reply.url) {
                             tab.opener = null
                             tab.location.replace(reply.url)
+                            this.opened = true
                           } else {
                             tab.close()
                           }
                         })
                       })
+                    },
+                    destroyed() {
+                      document.removeEventListener("visibilitychange", this.returned)
                     }
                   }
                 </script>
@@ -334,7 +353,8 @@ defmodule EhosWeb.LicenseLive do
          |> assign(
            reading: reading,
            reread: nil,
-           registered_again: false
+           registered_again: false,
+           asking: false
          )
          |> rereads()
          |> allow_upload(:license,
@@ -385,15 +405,26 @@ defmodule EhosWeb.LicenseLive do
     case Licensing.enterprise_page(socket.assigns.current_scope) do
       {:ok, page} ->
         {:reply, %{url: page.url},
-         put_flash(
-           socket,
+         socket
+         |> assign(:asking, true)
+         |> rereads()
+         |> put_flash(
            :info,
            "EHOS opened the page of the license server. After you send the request there, " <>
-             "select Check now under Advanced to see its state."
+             "the request shows here."
          )}
 
       {:error, reason} ->
         {:reply, %{}, socket |> reread() |> put_flash(:error, refusal(reason))}
+    end
+  end
+
+  # #2750: the person came back from the license server's page. A request sent there shows at
+  # once; a failed check says so, as Check now does.
+  def handle_event("enterprise_page_returned", _params, socket) do
+    case Licensing.refresh(socket.assigns.current_scope) do
+      {:ok, reading} -> {:noreply, socket |> assign(:reading, reading) |> rereads()}
+      {:error, reason} -> {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
     end
   end
 
@@ -428,7 +459,9 @@ defmodule EhosWeb.LicenseLive do
   end
 
   # While a registration waits for its code, the page reads again every few seconds: the license
-  # may come through any node. One reread is scheduled at a time, however often a person clicks.
+  # may come through any node. While an Enterprise request is open, or after the page to ask for
+  # one opened here, it reads again every 30 seconds, so a report any node sends shows. One
+  # reread is scheduled at a time, however often a person clicks.
   # A person who lost `ehos.license.manage` meanwhile leaves the page, as on mount.
   @impl true
   def handle_info(:reread, socket) do
@@ -444,14 +477,43 @@ defmodule EhosWeb.LicenseLive do
   end
 
   defp rereads(%{assigns: %{reread: nil}} = socket) do
-    pending? = match?(%{state: :pending}, socket.assigns.reading.registration)
+    case reread_ms(socket.assigns) do
+      ms when is_integer(ms) and ms > 0 ->
+        if connected?(socket),
+          do: assign(socket, :reread, Process.send_after(self(), :reread, ms)),
+          else: socket
 
-    if pending? and connected?(socket),
-      do: assign(socket, :reread, Process.send_after(self(), :reread, 5_000)),
-      else: socket
+      nil ->
+        socket
+    end
   end
 
   defp rereads(socket), do: socket
+
+  defp reread_ms(%{reading: %{registration: %{state: :pending}}}), do: 5_000
+
+  defp reread_ms(%{reading: %{enterprise_request: %{state: state}}})
+       when state in [:waiting, :accepted], do: 30_000
+
+  defp reread_ms(%{asking: true}), do: 30_000
+  defp reread_ms(_assigns), do: nil
+
+  # #2750: while a request is open, the panel says when EHOS last checked, and checks now.
+  attr :report, :map, required: true
+
+  defp enterprise_check(assigns) do
+    ~H"""
+    <div id="enterprise-check" class="flex flex-wrap items-center gap-3">
+      <.button id="enterprise-check-now" phx-click="refresh">Check now</.button>
+      <span id="enterprise-checked" class="text-fg-secondary">
+        {checked(@report.last)} EHOS checks every 15 minutes while a request is open.
+      </span>
+    </div>
+    """
+  end
+
+  defp checked(nil), do: "EHOS has not checked yet."
+  defp checked(last), do: "EHOS checked at #{time(last.sent_at)} UTC."
 
   # With a license in force, a registration shows while its code waits, and how it ended only
   # after Register again on this page: one that ended before the license came needs nothing more.

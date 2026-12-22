@@ -302,9 +302,51 @@ defmodule EhosWeb.LicenseLiveTest do
       assert %{"typ" => "ehos-enterprise-page+jwt"} =
                token |> JOSE.JWS.peek_protected() |> Jason.decode!()
 
-      assert has_element?(view, "#flash-info", "select Check now")
+      assert has_element?(view, "#flash-info", "the request shows here")
       # The request is the page's: its state comes with a report, not from the button.
       refute has_element?(view, "#enterprise-timeline")
+      # #2750: the panel offers to check now, and the next report is due within 15 minutes.
+      assert has_element?(view, "#enterprise-check-now", "Check now")
+      assert Store.report().next_at <= c.now + 15 * 60 + 5
+    end
+
+    # #2750: back from the license server's page, the console checks once, and the request sent
+    # there, here already licensed, shows at once.
+    test "back from the license server's page, a report brings the request and its license", c do
+      ee = ee_claims(c.sub, c.now)
+
+      licensed = %{request_state(c.now, :licensed) | license: ee["jti"]}
+
+      mock_report(fn _server, _report, _opts ->
+        {:ok,
+         %{
+           licenses: [sign(c.key, ee)],
+           revoked_licenses: [],
+           revoked_keys: [],
+           enterprise_request: licensed
+         }}
+      end)
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      render_hook(view, "open_enterprise_page", %{})
+      render_hook(view, "enterprise_page_returned", %{})
+
+      assert has_element?(view, "#license-state", "Enterprise")
+      assert has_element?(view, "#enterprise-state", "Licensed")
+    end
+
+    test "with an open request, offers Check now with the time of the last check, and no request",
+         c do
+      :ok = Store.enterprise_state_changed(request_state(c.now, :accepted), c.now)
+      :ok = Store.report_changed(body: "report", sent_at: c.now, result: "ok")
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+      assert has_element?(view, "#enterprise-check-now", "Check now")
+      assert has_element?(view, "#enterprise-checked", "EHOS checked at #{day(c.now)} UTC.")
+      assert has_element?(view, "#enterprise-checked", "every 15 minutes")
+      refute has_element?(view, "#request-enterprise")
+      refute has_element?(view, "#enterprise-ask")
     end
 
     test "a refusal answers no address, so the tab closes, and says why", c do
