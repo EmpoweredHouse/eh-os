@@ -606,6 +606,8 @@ defmodule EhosWeb.PeopleLive do
       {:noreply,
        socket
        |> show_person(person)
+       # The disabling ended the code shown, and enabling them again does not bring it back.
+       |> assign(:mailbox_code, nil)
        |> put_flash(:info, "You disabled #{person.email}. EHOS ended their sessions.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
