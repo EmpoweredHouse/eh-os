@@ -298,10 +298,16 @@ defmodule Ehos.Licensing.NodeTest do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)
 
-    # Memory says a license is in force, and asks for a read after its answer; memory says sso is
-    # off, and that question still waits for a read.
+    # Memory says a license is in force, and asks for a read after its answer, which waits; memory
+    # says sso is off, and that question still asks for a read, and waits for it.
+    node = Process.whereis(:licensing_b)
+    :ok = :sys.suspend(node)
     assert Node.in_force?(:licensing_b)
-    assert Node.enabled?("sso", :licensing_b)
+    question = Task.async(fn -> Node.enabled?("sso", :licensing_b) end)
+    :ok = wait_for_messages(node, 2)
+    :ok = :sys.resume(node)
+
+    assert Task.await(question) == true
   end
 
   test "a revoked key reaches a node at its hourly check with no feature asked", c do
@@ -446,4 +452,19 @@ defmodule Ehos.Licensing.NodeTest do
       end)
 
   defp mock_report(report), do: expect(ClientMock, :report, report)
+
+  # Waits up to a second for `pid` to hold `count` messages.
+  defp wait_for_messages(pid, count, tries \\ 100) do
+    case {Process.info(pid, :message_queue_len), tries} do
+      {{:message_queue_len, ^count}, _tries} ->
+        :ok
+
+      {_other, 0} ->
+        {:error, Process.info(pid, :message_queue_len)}
+
+      {_other, tries} ->
+        Process.sleep(10)
+        wait_for_messages(pid, count, tries - 1)
+    end
+  end
 end

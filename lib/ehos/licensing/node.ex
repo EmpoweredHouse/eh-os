@@ -135,8 +135,9 @@ defmodule Ehos.Licensing.Node do
 
   # Claims the read of the next 5 seconds in `slot`: of the callers that find a read due, the one
   # that marks the slot with the time asks for it, and the others answer from memory. Each way of
-  # asking has its slot, so a read asked for after an answer never keeps a caller with memory
-  # saying off from waiting for one. A caller stopped before its message went costs 5 seconds,
+  # asking has its slot, so a read asked for after an answer and still waiting keeps no caller
+  # with memory saying off from waiting for one. A read already under way is not due: that caller
+  # answers from memory. A caller stopped before its message went costs 5 seconds,
   # not the hour.
   defp claim_read?(table, slot) do
     [{:read_asked_at, asked}] = :ets.lookup(table, :read_asked_at)
@@ -204,7 +205,7 @@ defmodule Ehos.Licensing.Node do
     due = Clock.current().monotonic_ms()
     known = MapSet.new(features, &Feature.name/1)
     # When a caller last asked for a read, after its answer or waiting for it, on the monotonic
-    # clock: the table is the process's alone to write, so the mark is an atomic that every caller
+    # clock: the table is the process's alone to write, so the marks are atomics that every caller
     # can set. It starts 5 seconds back, so the first read due can be asked for.
     asked = :atomics.new(2, signed: true)
     :ok = :atomics.put(asked, @after_slot, due - @read_ms)
