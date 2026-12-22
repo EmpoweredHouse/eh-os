@@ -169,4 +169,55 @@ defmodule EhosWeb.CoreComponentsTest do
     assert "border-error-border!" in classes
     assert List.last(classes) == "btn-sm"
   end
+
+  describe "ago/2" do
+    test "says minutes, hours and days, and from 30 days the date" do
+      now = ~U[2026-12-22 12:00:00Z]
+
+      assert CoreComponents.ago(~U[2026-12-22 11:59:30Z], now) == "just now"
+      assert CoreComponents.ago(~U[2026-12-22 11:15:00Z], now) == "45m ago"
+      assert CoreComponents.ago(~U[2026-12-22 09:00:00Z], now) == "3h ago"
+      assert CoreComponents.ago(~U[2026-12-21 11:00:00Z], now) == "1d ago"
+      assert CoreComponents.ago(~U[2026-11-22 12:00:01Z], now) == "29d ago"
+      assert CoreComponents.ago(~U[2026-11-22 12:00:00Z], now) == "2026-11-22"
+    end
+
+    test "says just now of a time a little ahead of the clock" do
+      assert CoreComponents.ago(~U[2026-12-22 12:00:05Z], ~U[2026-12-22 12:00:00Z]) == "just now"
+    end
+  end
+
+  test "a time ago keeps the time in full in its tooltip and its datetime" do
+    assigns = %{}
+
+    time =
+      ~H"""
+      <CoreComponents.time_ago at={~U[2026-12-21 09:53:00Z]} now={~U[2026-12-22 12:00:00Z]} />
+      """
+      |> rendered_to_string()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("time")
+
+    assert LazyHTML.text(time) |> String.trim() == "1d ago"
+    assert LazyHTML.attribute(time, "title") == ["2026-12-21 09:53 UTC"]
+    assert LazyHTML.attribute(time, "datetime") == ["2026-12-21T09:53:00Z"]
+  end
+
+  test "an actions menu opens its items in a popover named after its button" do
+    assigns = %{}
+
+    document =
+      ~H"""
+      <CoreComponents.actions_menu id="actions-one">
+        <button type="button" id="withdraw">Withdraw</button>
+      </CoreComponents.actions_menu>
+      """
+      |> rendered_to_string()
+      |> LazyHTML.from_fragment()
+
+    assert document |> LazyHTML.query("#actions-one") |> LazyHTML.attribute("popovertarget") ==
+             ["actions-one-menu"]
+
+    assert document |> LazyHTML.query("#actions-one-menu[popover] #withdraw") |> Enum.count() == 1
+  end
 end

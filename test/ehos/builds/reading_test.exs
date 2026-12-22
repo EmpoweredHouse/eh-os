@@ -81,6 +81,16 @@ defmodule Ehos.Builds.ReadingTest do
     assert hd(refs) == "refs/pull/51/merge"
   end
 
+  # #2779: the newest build of a branch is found past the pull requests' builds registered after it.
+  test "lists builds that are not of a pull request, where asked, the newest first", c do
+    main = build!(c, "refs/heads/main", at(1))
+    stated = build!(c, nil, at(2), %{stated: %{"ref" => "refs/heads/stated"}})
+    for n <- 3..8, do: build!(c, "refs/pull/#{n}/merge", at(n))
+
+    assert {:ok, builds} = Builds.list(c.scope, c.name, pull_requests: false, limit: 5)
+    assert Enum.map(builds, & &1.id) == [stated.id, main.id]
+  end
+
   test "lists builds without the commits their runs stated, where asked", c do
     stated = %{"title" => "Rooms", "commits" => [%{"sha" => String.duplicate("d", 40)}]}
     build!(c, "refs/pull/7/merge", at(1), %{stated: stated})

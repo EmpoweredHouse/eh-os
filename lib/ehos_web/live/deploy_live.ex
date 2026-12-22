@@ -496,7 +496,12 @@ defmodule EhosWeb.DeployLive do
         </.notice>
       </section>
 
-      <div class="flex flex-wrap gap-2">
+      <%!-- The actions stay at the foot of the window while the preview scrolls, so that a person
+      sees where to deploy without the preview losing its place above them. --%>
+      <div
+        id="deploy-actions"
+        class="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-faint bg-base-100 py-3"
+      >
         <.button
           :if={@pending.preview.refusals == []}
           variant="primary"
@@ -507,6 +512,9 @@ defmodule EhosWeb.DeployLive do
           Deploy {@pending.preview.application}
         </.button>
         <.button id="cancel-deploy" phx-click="cancel">Cancel</.button>
+        <span :if={@pending.preview.refusals == []} class="text-[13px] text-fg-tertiary">
+          Read what changes above before you deploy.
+        </span>
       </div>
     </section>
     """

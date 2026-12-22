@@ -197,6 +197,31 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
     assert has_element?(view, "#no-builds", "Select another ref, or All refs.")
   end
 
+  # #2779: once CI has registered a build, the Overview and the tab Promotions open with it, and
+  # with the one action that takes it further; a pull request's build goes to its own preview.
+  test "leads from the newest build that is not of a pull request to its deploy page", c do
+    now = DateTime.utc_now()
+
+    build!(c, run(40), %{"title" => "Shelve a book"},
+      registered_at: DateTime.add(now, -2, :minute)
+    )
+
+    newest = build!(c, run(41), %{"title" => "Lend a book for longer"}, registered_at: now)
+    build!(c, run(42, "refs/pull/7/merge"), %{}, registered_at: DateTime.add(now, 1, :minute))
+
+    for path <- [~p"/applications/ledger", ~p"/applications/ledger/promotions"] do
+      {:ok, view, _html} = live(c.conn, path)
+
+      assert has_element?(view, "#next-step", "Lend a book for longer")
+      assert has_element?(view, "#next-step-said", "It runs in no environment yet.")
+
+      assert has_element?(
+               view,
+               "#next-step-deploy[href='/applications/ledger/promotions/deploy?build=#{newest.id}']"
+             )
+    end
+  end
+
   test "leads to the deploy page for a build, which previews it there and then deploys it", c do
     build = build!(c, run(41), %{"title" => "Lend a book for longer"})
     production = environment_fixture(%{type: "production"})
@@ -599,8 +624,9 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
 
     assert has_element?(view, "#build-#{build.id}")
     refute has_element?(view, "#deploy-build-#{build.id}")
-    # A row with nothing the reader may do there has no menu of actions.
+    # A row with nothing the reader may do there has no menu of actions, and no card of its step.
     refute has_element?(view, "#actions-build-#{build.id}")
+    refute has_element?(view, "#next-step")
   end
 
   test "shows a ref's format characters as code points, and a stated joiner as written", c do
@@ -783,11 +809,11 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
       assert has_element?(
                view,
                "#production-#{production.name}",
-               "by #{c.administrator.email}."
+               c.administrator.email
              )
 
-      # No space before the comma that follows the build's line.
-      assert has_element?(view, "#production-#{production.name}", "), deployed there ")
+      # When it was deployed there says how long ago, and the time in full on hover.
+      assert has_element?(view, "#production-#{production.name} time[title]")
 
       tester = person_fixture()
 
@@ -801,7 +827,7 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
         build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
 
       refute has_element?(view, "#build-#{build.id}")
-      assert has_element?(view, "#production-#{production.name}", "EHOS shows the state of")
+      assert has_element?(view, "#production-#{production.name}", "EHOS shows its state only")
     end
 
     test "an old build approved and starting in production is listed only for a person who acts there",

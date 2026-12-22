@@ -228,6 +228,10 @@ defmodule EhosWeb.BuildVersionsLiveTest do
 
     refute has_element?(view, "#in-force-source[data-kind='build']")
     assert has_element?(view, "#deployment-#{c.candidate.id}-source[data-kind='build']")
+    # The past deployment says its build in short, and where it came from opens under the row.
+    assert has_element?(view, "#deployment-#{c.candidate.id}-build", "Pay invoices in złoty")
+    assert has_element?(view, "#deployment-#{c.candidate.id}-toggle[aria-expanded=false]")
+    assert has_element?(view, "#deployment-#{c.candidate.id}-detail[hidden] [data-kind='build']")
   end
 
   test "the API gives the commits it brings and the candidate's build, as the review shows", c do

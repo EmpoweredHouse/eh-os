@@ -4,6 +4,8 @@ defmodule EhosWeb.PageHTML do
   """
   use EhosWeb, :html
 
+  alias EhosWeb.ApplicationFacts
+
   embed_templates "page_html/*"
 
   @doc "The console's home page, with the links the signed-in person may follow."
