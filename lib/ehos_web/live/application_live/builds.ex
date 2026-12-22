@@ -9,6 +9,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
 
   alias Ehos.Authority
   alias Ehos.Environments
+  alias EhosWeb.ApplicationLive.Tabs
 
   @doc """
   Where the reader may deploy a build of the page's application: its ephemeral environments among
@@ -79,7 +80,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
   """
   @spec builds_running(Phoenix.LiveView.Socket.t()) :: %{String.t() => [String.t()]}
   def builds_running(%{assigns: %{application: application}} = socket),
-    do: running(EhosWeb.ApplicationLive.Tabs.places(socket), application)
+    do: running(Tabs.places(socket), application)
 
   @doc """
   The same, from `places`, the tabs with what is in force in each as
