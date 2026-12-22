@@ -56,9 +56,17 @@ defmodule Ehos.Licensing.Store do
   @spec version(keyword()) :: non_neg_integer()
   def version(opts \\ []), do: Repo.one!(from(v in "licensing_version", select: v.version), opts)
 
+  @doc """
+  `version/1` and `ee_exp/1` in one query, from the one row that holds both: a node that reloads
+  reads the end of Enterprise with no query of its own that could fail.
+  """
+  @spec version_and_ee_exp(keyword()) :: {non_neg_integer(), integer() | nil}
+  def version_and_ee_exp(opts \\ []),
+    do: Repo.one!(from(v in "licensing_version", select: {v.version, v.ee_exp}), opts)
+
   @doc "The latest `exp` of an EE license the installation ever held, or `nil`."
   @spec ee_exp() :: integer() | nil
-  def ee_exp, do: Repo.one!(from v in "licensing_version", select: v.ee_exp)
+  def ee_exp, do: Repo.one!(from(v in "licensing_version", select: v.ee_exp))
 
   @doc """
   Locks the version's row until the transaction ends, so two installs decide one after the other

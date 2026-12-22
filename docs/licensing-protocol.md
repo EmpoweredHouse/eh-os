@@ -393,12 +393,13 @@ and no `Referer` header carries the token.
 1. The page reads the token from the fragment, and posts it to the license server.
 2. The license server checks the token, and opens the page for the installation for 30 minutes
    in the session of the browser.
-3. The page shows the identifier of the installation. The administrator compares it with the
-   identifier in the console.
-4. The administrator checks the legal name, and types the country, the address and an optional
+3. The administrator checks the legal name, and types the country, the address and an optional
    tax number. The page asks for no contact: it says that EmpoweredHouse writes to the email of
    the registration.
-5. The administrator sends the request. The page says what comes next, with no date.
+4. The administrator sends the request. The page says what comes next, with no date.
+
+The page does not show the identifier of the installation. The token proves the installation, so
+the administrator has nothing to compare.
 
 These steps are not part of the protocol. The installation sees only the state of the request in
 the answers to its reports. The page refuses a request while the installation has an open

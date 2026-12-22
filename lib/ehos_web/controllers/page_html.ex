@@ -19,4 +19,25 @@ defmodule EhosWeb.PageHTML do
   """
   @spec no_console(map()) :: Phoenix.LiveView.Rendered.t()
   def no_console(assigns)
+
+  defp day(time), do: Calendar.strftime(time, "%-d %B %Y")
+
+  defp notice_icon(:urgent), do: "size-5 text-error-ink"
+  defp notice_icon(_notice), do: "size-5 text-accent-ink"
+
+  # What an administrator does on the License page: ask the license server, or, where the
+  # console cannot, install the next license from a file.
+  defp notice_how(%{notice: :lapsed, online: true}),
+    do: "Ask for a new Enterprise license on the License page."
+
+  defp notice_how(%{notice: :lapsed}),
+    do: "Install a new Enterprise license from a file on the License page."
+
+  defp notice_how(%{online: true}), do: "Renew Enterprise on the License page."
+
+  defp notice_how(_notice),
+    do: "Install the next Enterprise license from a file on the License page."
+
+  defp days(1), do: "1 day"
+  defp days(count), do: "#{count} days"
 end

@@ -480,7 +480,7 @@ defmodule EhosWeb.LicenseLiveTest do
       render_hook(view, "enterprise_page_returned", %{})
 
       assert has_element?(view, "#license-state", "Enterprise")
-      assert has_element?(view, "#enterprise-state", "Licensed")
+      assert has_element?(view, "#enterprise-until", "Enterprise is in force until")
     end
 
     test "an hour after the page opened, the panel no longer waits for a request", c do
@@ -580,6 +580,13 @@ defmodule EhosWeb.LicenseLiveTest do
 
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       assert has_element?(view, "#enterprise-state", "Accepted")
+
+      assert has_element?(
+               view,
+               "#enterprise-step-decided",
+               "writes to the email of the registration"
+             )
+
       assert has_element?(view, "#enterprise-step-agreed", "agree the terms, such as")
 
       :ok = Store.enterprise_state_changed(%{accepted | terms_agreed: true}, c.now)
@@ -601,10 +608,11 @@ defmodule EhosWeb.LicenseLiveTest do
           c.now
         )
 
+      # #2751: once licensed, the panel says what is in force, not the request's way.
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
-      assert has_element?(view, "#enterprise-state", "Licensed")
-      assert has_element?(view, "#enterprise-step-licensed", ee["jti"])
-      assert has_element?(view, "#enterprise-ask")
+      assert has_element?(view, "#enterprise-in-force")
+      refute has_element?(view, "#enterprise-timeline")
+      refute has_element?(view, "#enterprise-state")
     end
 
     test "shows a closed request's reason with its control characters as codes, and the form",
@@ -745,19 +753,109 @@ defmodule EhosWeb.LicenseLiveTest do
   # D-251, amended on 19 December 2026: while an EE license is in force, a request asks for the
   # next period.
   @tag evidence: "D-251"
-  test "an Enterprise license in force offers a request for the next period", c do
+  # #2751: the panel of a licensed installation says until when Enterprise is in force and the
+  # features it turns on; a renewal opens 60 days before the end.
+  test "59 days before Enterprise ends, the panel offers to renew it", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
-    admin = Scope.for_person(c.administrator)
-
-    {:ok, _license} = Licensing.install(admin, sign(c.key, ee_claims(c.sub, c.now)))
+    install(c, ee_claims(c.sub, c.now, exp: c.now + 59 * @day))
 
     :ok =
       Store.enterprise_state_changed(%{request_state(c.now, :licensed) | license: "ee-1"}, c.now)
 
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#enterprise-until", "Enterprise is in force until")
+    assert has_element?(view, "#enterprise-until", "sso")
+    assert has_element?(view, "#enterprise-in-force-badge", "In force")
     assert has_element?(view, "#enterprise-next-period", "the next period")
-    assert has_element?(view, "#enterprise-ask")
+    assert has_element?(view, "#renew-enterprise", "Renew Enterprise")
+    assert has_element?(view, "#license-renewal", "You can renew Enterprise now.")
+    refute has_element?(view, "#enterprise-timeline")
+    refute has_element?(view, "#enterprise-ask")
     refute has_element?(view, "#enterprise-next-step")
+  end
+
+  test "without a license server, the summary says to install the next license from a file", c do
+    stub(ServerMock, :address, fn -> nil end)
+    install(c, ee_claims(c.sub, c.now, exp: c.now + 59 * @day))
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(
+             view,
+             "#license-renewal",
+             "Install the next Enterprise license from a file before Enterprise ends."
+           )
+
+    refute has_element?(view, "#license-enterprise")
+  end
+
+  test "a renewal asked while Enterprise is in force shows its way until it is licensed", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    install(c, ee_claims(c.sub, c.now, exp: c.now + 59 * @day))
+    :ok = Store.enterprise_state_changed(request_state(c.now, :waiting), c.now)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#enterprise-in-force-badge")
+    assert has_element?(view, "#enterprise-timeline")
+    assert has_element?(view, "#enterprise-open")
+    refute has_element?(view, "#renew-enterprise")
+  end
+
+  test "a renewal closed while Enterprise is in force shows why, and offers to renew again", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    install(c, ee_claims(c.sub, c.now, exp: c.now + 59 * @day))
+    :ok = Store.enterprise_state_changed(request_state(c.now, :closed), c.now)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#enterprise-state", "Closed")
+    assert has_element?(view, "#enterprise-timeline")
+    assert has_element?(view, "#renew-enterprise")
+  end
+
+  test "61 days before Enterprise ends, the panel says from when it may be renewed", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    install(c, ee_claims(c.sub, c.now, exp: c.now + 61 * @day))
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    renewal_from = (c.now + 1 * @day) |> DateTime.from_unix!() |> Calendar.strftime("%-d %B %Y")
+
+    assert has_element?(
+             view,
+             "#enterprise-renewal-later",
+             "You can renew Enterprise from #{renewal_from}"
+           )
+
+    assert has_element?(view, "#license-renewal", "Opens on #{renewal_from}.")
+    refute has_element?(view, "#renew-enterprise")
+  end
+
+  test "after Enterprise lapsed with no license server, the summary says to install a file", c do
+    stub(ServerMock, :address, fn -> nil end)
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now - 3 * @day) end)
+    install(c, ee_claims(c.sub, c.now - 30 * @day, exp: c.now - 2 * @day))
+    install(c, claims(c.sub, c.now - 30 * @day))
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now) end)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(
+             view,
+             "#license-renewal",
+             "Enterprise has ended. Install a new Enterprise license from a file."
+           )
+  end
+
+  test "after Enterprise lapsed, the panel says when it ended and offers to ask again", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now - 3 * @day) end)
+    install(c, ee_claims(c.sub, c.now - 30 * @day, exp: c.now - 2 * @day))
+    install(c, claims(c.sub, c.now - 30 * @day))
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now) end)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#enterprise-lapsed", "The Enterprise license ended on")
+    assert has_element?(view, "#request-enterprise")
+    assert has_element?(view, "#license-renewal", "Enterprise has ended.")
   end
 
   @tag evidence: "D-251"
@@ -843,5 +941,10 @@ defmodule EhosWeb.LicenseLiveTest do
       ])
 
     render_upload(file, "license.jwt")
+  end
+
+  defp install(c, claims) do
+    assert {:ok, _reading} =
+             Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims))
   end
 end
