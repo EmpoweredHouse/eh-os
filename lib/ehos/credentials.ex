@@ -582,6 +582,29 @@ defmodule Ehos.Credentials do
   end
 
   @doc """
+  Issues the credential of a recipient of the `ei` role, taken with the client credentials grant
+  by `client_id`, `recipient:<id>`, with its key `key_id` (D-EI): D-33's for the audience
+  `address`, the `ei` role's, ten minutes, its subject the recipient's principal, an empty `cap`,
+  the `client_id`, and `ehos_key`, the key it signed with, which every read checks is still live.
+  It carries no authority: what the recipient reads is fixed by the export documents in force.
+  Recorded as the recipient's.
+  """
+  @spec issue_for_recipient(%{id: Ecto.UUID.t()}, String.t(), String.t(), String.t()) ::
+          {:ok, issued()} | {:error, term()}
+  def issue_for_recipient(%{id: id} = recipient, client_id, key_id, address)
+      when is_binary(id) and is_binary(client_id) and is_binary(key_id) and is_binary(address) do
+    entry = [
+      subject_id: id,
+      details: %{"audience" => address, "client_id" => client_id, "kid" => key_id}
+    ]
+
+    Audit.decide(Scope.recipient(recipient), "credential.issue", entry, fn ->
+      issued = sign(recipient, address, [], %{"client_id" => client_id, "ehos_key" => key_id})
+      {:ok, issued, details: Map.put(details(issued), "kid", key_id)}
+    end)
+  end
+
+  @doc """
   Issues the credential of an application's deployment identity, `identity_id`, acting for
   `person` (D-110): D-33's for the audience `ehos`, ten minutes, its subject the identity, an empty
   `cap`, the `client_id` the exchange names (`github-actions`), `ehos_on_behalf_of`, the person's

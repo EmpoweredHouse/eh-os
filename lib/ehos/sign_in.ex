@@ -60,6 +60,7 @@ defmodule Ehos.SignIn do
       Ehos.Deployments,
       Ehos.Domains,
       Ehos.EgressProxy,
+      Ehos.EiRecipients,
       Ehos.Environments,
       Ehos.Grants,
       Ehos.Installation,

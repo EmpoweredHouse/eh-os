@@ -44,6 +44,12 @@ defmodule Ehos.SignIn.Client do
   with `private_key_jwt` when its document says so, with the keys at the document's `jwks_uri`
   (D-219).
 
+  `kind` is `:recipient` for a recipient of the `ei` role (D-EI), `recipient:<id>`: it signs nobody
+  in, proves itself with `private_key_jwt` by one of its keys, which `jwks` holds, and takes only
+  the client credentials grant, for the `ei` role's address. `recipient` is the recipient as
+  `Ehos.EiRecipients.client/1` gives it, and `key_id` the `kid` of the key that signed its
+  assertion, once the token endpoint has verified it with that key alone.
+
   `on_computer` is whether the client is a program on the person's computer: the terminal,
   `mcp-inspector`, and a listed client marked so. Any program there can present its `client_id`
   and catch its code (RFC 8252 §8.6), so the person is told, and its sign-in is recorded as a
@@ -76,7 +82,9 @@ defmodule Ehos.SignIn.Client do
                 kind: :workload,
                 on_computer: false,
                 auth_method: :private_key_jwt,
-                jwks_uri: nil
+                jwks_uri: nil,
+                recipient: nil,
+                key_id: nil
               ]
 
   @type t :: %__MODULE__{
@@ -90,10 +98,13 @@ defmodule Ehos.SignIn.Client do
           resources: %{optional(String.t()) => String.t()},
           grant_types: [String.t()],
           workload: {Ecto.UUID.t(), Ecto.UUID.t()} | nil,
-          kind: :workload | :terminal | :assistant,
+          kind: :workload | :terminal | :assistant | :recipient,
           on_computer: boolean(),
           auth_method: :private_key_jwt | :none,
-          jwks_uri: String.t() | nil
+          jwks_uri: String.t() | nil,
+          recipient:
+            %{id: Ecto.UUID.t(), name: String.t(), pseudonym_generation: pos_integer()} | nil,
+          key_id: String.t() | nil
         }
 
   @typedoc """
@@ -101,6 +112,27 @@ defmodule Ehos.SignIn.Client do
   the keys fetched from there (D-219).
   """
   @type listed_auth :: :none | {:private_key_jwt, jwks_uri :: String.t(), jwks :: map()}
+
+  @doc """
+  The client of a recipient of the `ei` role (D-EI), `recipient` as `Ehos.EiRecipients.client/1`
+  gives it with the public JWKs of its live keys.
+  """
+  @spec recipient(%{id: Ecto.UUID.t(), name: String.t(), pseudonym_generation: pos_integer()}, [
+          map()
+        ]) :: t()
+  def recipient(%{id: id} = recipient, jwks) when is_list(jwks) do
+    %__MODULE__{
+      client_id: "recipient:" <> id,
+      redirect_uri: nil,
+      post_logout_redirect_uri: nil,
+      jwks: %{"keys" => jwks},
+      own: nil,
+      resources: %{},
+      grant_types: ["client_credentials"],
+      kind: :recipient,
+      recipient: recipient
+    }
+  end
 
   @doc """
   A client named as a person reads it: `<application> in <environment>`, or the terminal's own
@@ -477,11 +509,14 @@ defmodule Ehos.SignIn.Client do
 
   @doc """
   Whether the client's workload calls EHOS's API as itself: it asks to read the people (D-81) or to
-  send mail (D-140). What each call may do is decided at the call, by its agreement.
+  send mail (D-140). What each call may do is decided at the call, by its agreement. A recipient
+  of the `ei` role takes its own credential too, for the role alone (D-EI).
   """
   @spec calls_as_itself?(t()) :: boolean()
   def calls_as_itself?(%__MODULE__{grant_types: grant_types, workload: {_, _}}),
     do: "client_credentials" in grant_types
+
+  def calls_as_itself?(%__MODULE__{kind: :recipient, recipient: %{}}), do: true
 
   def calls_as_itself?(%__MODULE__{}), do: false
 end
