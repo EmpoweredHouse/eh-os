@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-12-22
 decision-makers: []
-consulted: [D-52, D-54, D-56, D-65, D-99, D-105, D-119, D-143, D-170, D-172, D-174, D-175, D-185, D-188, D-208, G-2, "#249", "#537", "#642", "#2546"]
+consulted: [D-52, D-54, D-55, D-56, D-65, D-99, D-100, D-101, D-105, D-119, D-143, D-170, D-172, D-174, D-175, D-185, D-188, D-208, G-2, "#249", "#537", "#624", "#642", "#2546"]
 ---
 
 # D-256 · A utility service may keep files in storage of its own, for one application, and a new version starts on a copy, only after the old one has ended
@@ -13,6 +13,8 @@ are open, and nothing here was tried on a cluster. If accepted, it extends
 which says that a utility service holds nothing between two requests. It amends
 [D-65](0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md) (how a
 version of such a service is replaced and put back),
+[D-55](0055-operator-realises-environments-and-deployments.md) (the operator makes two more kinds of
+object, volumes and `StatefulSet`s),
 [D-56](0056-what-a-workload-is-given-at-start.md) (two more variables at start),
 [D-143](0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)
 (a quota counts storage) and
@@ -63,8 +65,8 @@ format and in the operator both. This is the longest path to that pilot.
   ([`Removal`](../../lib/ehos/operator/deployment_controller/removal.ex), #642).
 
 **There is no backup to lean on.** The plan of EH-Envoy says that a copy of PostgreSQL does not hold
-the profile of Hermes, and so assumes that EHOS makes such a copy. It does not. Nothing backs up EHOS's own
-database or the instances it runs for applications
+the profile of Hermes, and so assumes that EHOS makes such a copy. It does not. Nothing backs up
+EHOS's own database or the instances it runs for applications
 ([when something breaks](../architecture/evidence/when-something-breaks.md),
 [#249](https://github.com/EmpoweredHouse/eh-os/issues/249)). Two things are backed up today:
 OpenBao, by hand ([INSTALLING.md](../INSTALLING.md)), and a database outside the installation, by
@@ -91,8 +93,8 @@ its provider ([D-170](0170-a-postgresql-database-outside-the-installation-is-a-r
 
 Proposed option: **"1. EHOS gives a utility service storage"**, because it is the only one that keeps
 what an existing program writes without a change to that program, and that EHOS can hold to one
-writer. Option 2 is rejected because the application would build again the scheduler, the sessions
-and the connectors that Hermes has. [Its assessment](#2-the-service-stays-without-state) says what
+writer. This record proposes to reject option 2, because the application would build again the
+scheduler, the sessions and the connectors that Hermes has. [Its assessment](#2-the-service-stays-without-state) says what
 it would give.
 
 ### 1. The declaration
@@ -166,9 +168,12 @@ service. Three more are refused:
 ### 2. Whose data it is
 
 - EHOS's database holds one row for each storage, with an id of its own, the service's id, the
-  environment's id and, once one is agreed, the application's id. The volume takes its name from the
-  row's id, never from the service's or the environment's name. It is labelled with all of these and
-  with the installation's identifier, and the operator refuses to mount one whose labels differ.
+  environment's id and, once one is agreed, the application's id. A volume takes its name from the
+  row's id and the id of the deployment that it was made for, never from the service's or the
+  environment's name. It is labelled with the ids of the row, the service and the environment and
+  with the installation's identifier, and the operator refuses to mount one whose labels differ. This
+  holds against a mistake. It does not hold against a compromised governance plane or operator: both
+  reach the files, as they reach a database.
 - An environment made again under an old name has a new id, so it gets a new row and an empty volume.
   Its namespace is tied to its object as well
   ([D-172](0172-the-operator-ties-an-environment-s-namespace-to-its-object-s-uid-and-deletes-a-namespace-whose-object-is-gone.md)).
@@ -188,8 +193,8 @@ service. Three more are refused:
 see of another. With storage, that holds only for one caller.
 
 - EHOS refuses a second service agreement while the service has storage in that environment. It
-  checks this under the environment's lock, where it counts callers today
-  ([`Ehos.Services.Agreements`](../../lib/ehos/services/agreements.ex)). The operator refuses an
+  checks this under the service's row, which every service agreement for it takes and where EHOS
+  counts callers today ([`Ehos.Services.Agreements`](../../lib/ehos/services/agreements.ex)). The operator refuses an
   object that names two callers.
 - The storage stays that application's after its service agreement is withdrawn. Another application
   can be agreed only once a person has deleted the storage.
@@ -208,52 +213,82 @@ A service with storage runs as a `StatefulSet` with one replica. A `Deployment` 
 `Recreate` keeps the order [only for an upgrade](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/):
 when a pod is deleted, its replacement starts while the old one is still ending. A `StatefulSet` runs
 [at most one pod of one identity](https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/),
-unless a person deletes a pod by force.
+unless a person deletes a pod by force, or somebody or the cluster deletes the object of its node.
 
 **At each change of version** the operator, in this order:
 
-1. scales the service to zero;
-2. proves the end: the controller has seen the change and reports no replica, and no pod that mounts
-   the volume is left, a terminating one included;
-3. deletes the volume kept from the change before this one, then copies the volume in use to a new
-   one, in a Job of EHOS's image, and keeps the one it copied unchanged;
-4. starts the new version on the new volume.
+1. stops the measurements ([section 6](#6-limits-a-full-disk-retention-deletion-and-previews)),
+   deletes the ended Jobs that name the volume, and scales the service to zero;
+2. proves the end: the controller has seen the change and reports no replica, and no pod that may
+   still write to the volume is left, a terminating one and a Job's included;
+3. deletes the volume of a failed version, if one is left, then copies the volume in use to a new one,
+   in a Job of EHOS's image, and leaves the original unchanged;
+4. starts the new version on the new volume, once no other pod mounts it.
+
+When the new version has been active, the volume that the old one used becomes **the kept volume**, and
+the one kept before it is deleted. Not earlier: a change that fails must not cost the last good copy.
+
+**What the operator remembers.** Before each step that switches or deletes a volume, it writes in the
+status of the deployment's object which volume is in use, which is kept, which is being made, and
+which version wrote each. So it can go on after it stopped halfway, with EHOS stopped too. It deletes
+only a volume that this status names as replaced or failed. A copy with no mark that it is whole is
+deleted and made again. If a volume that the status names is missing, the operator says so and starts
+nothing. It never puts an empty one in its place: a person says in EHOS that the data is gone.
+
+**The Job that copies** mounts the original read-only. It follows no link, copies only files and
+directories, and keeps a sparse file sparse. Before it writes, it checks that the data fits the size
+asked, and that the disk keeps the free space of section 6 afterwards. It has a deadline, as each Job
+of the operator has today, and `podReplacementPolicy: Failed`, so a second copier starts only when the
+first has ended: by default, Kubernetes
+[can run two for a moment](https://kubernetes.io/docs/concepts/workloads/controllers/job/).
+
+**The first version with storage** starts on an empty volume, with nothing to copy. If it does not
+start, the version without storage returns. **A version that no longer asks** starts with none. The
+volume in use is then detached, and it returns with the previous version if the new one does not start.
 
 The service gets 90 seconds to end, not the 30 that Kubernetes gives by default and every workload
 has today. Hermes alone waits up to 30 seconds for a scheduled task, then closes its files
 (`cron_drain_timeout` in its `hermes_cli/config_defaults.py`).
 
 A restart of the same version, after a change of a secret, takes steps 1, 2 and 4 on the same volume,
-with no copy. When a pod is deleted or the server restarts, no version changes and the `StatefulSet`
-itself waits for the old pod to go. If step 3 fails, for example for want of room, the operator starts the
-old version again on its own volume, and the deployment fails with that reason.
+with no copy. This costs something that a service without storage does not pay: there, a wrong value
+leaves the old pod serving; here, the service is down until a person corrects the value. When a pod
+is deleted or the server restarts, no version changes and the `StatefulSet` itself waits for the old
+pod to go.
+
+If step 3 fails, for example for want of room, or passes its deadline, the operator proves that the
+Job has ended, deletes the unfinished copy and starts the old version again on its own volume. The
+deployment fails with that reason.
 
 **When the end is not proven**, because the node does not answer or a pod stays terminating, the
 operator starts nothing and says which pod it waits for. No time limit ends the wait: a limit would
-be a guess that the old process is dead. The installation administrator ends it. They make sure at
-the provider that the server is off, then delete the pod by force with the cluster's own access. The
-operator cannot see a wrong answer there, nor a second server started from a copy of the disk.
+be a guess that the old process is dead. The installation administrator ends it. On one server, they
+restart the server: its processes end, and the pod goes when the server is back. With several nodes,
+they first make sure at the provider that the node is off, and then delete the pod by force. To delete
+the node's object does the same, and needs the same proof. The operator cannot see a wrong answer
+there, nor a second server started from a copy of the disk.
 
 **When the new version does not start**, the operator does what D-65 does, with the data. A
 `StatefulSet` reports no `ProgressDeadlineExceeded`, so the operator counts the same 180 seconds from
-the start of the new pod. Then:
+the moment when it scales the service to one, so a pod that is never made or placed counts too. Then:
 
 - **Before the deployment has been active once**, the operator stops the new version, proves its end,
   and starts the previous version on the volume that it last wrote. That volume was never touched, so
-  nothing is copied back. The volume of the failed version is kept, unused, until the next change.
+  nothing is copied back, and the kept volume stays as it was. The volume of the failed version is
+  deleted at the next change. Nobody can restore it.
 - **After it has been active**, nothing goes back by itself, as D-65 and
   [D-185](0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md)
   have it. The new version has served, so returning loses work. A person decides it, as
   [a restore](#5-copies-and-a-restore).
-- A first deployment that fails is scaled to zero, as today. Its volume is kept.
+- A first deployment that fails is scaled to zero, as today. The next one starts on an empty volume.
 
 The return is automatic because it loses only what the failed version wrote in those 180 seconds.
 Three things can still go wrong in them, and the record accepts them:
 
 | What the failed version may have done | What follows | What limits it |
 | --- | --- | --- |
-| Renewed a sign-in. A refresh token of Hermes [works once](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/user-guide/backup-and-transfer.md), and the volume that is put back holds the used one | The profile must sign in again, by hand | Hermes renews only a token that is about to expire (`_should_refresh` in its `hermes_cli/auth_codex.py`), but needs no person for it: at its start the gateway resumes interrupted conversations, and it runs what is due. Profiles with an API key are not touched |
-| Started a scheduled task and opened a pull request | The previous version does not know, and can run the same occurrence again: Hermes catches up for as long as [2 hours](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/user-guide/features/cron.md) | The application refuses a second result for one schedule and occurrence, below |
+| Renewed a sign-in. A refresh token of Hermes [works once](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/user-guide/backup-and-transfer.md), and the volume that is put back holds the used one | The profile must sign in again, by hand | Hermes renews a token that is about to expire, or that the provider refused (`_should_refresh` in its `hermes_cli/auth_codex.py`), and needs no person for it: at its start the gateway resumes interrupted conversations, and it runs what is due. Profiles with an API key are not touched |
+| Started a scheduled task and opened a pull request | The previous version does not know, and can run the same occurrence again. By default Hermes runs a missed recurring task once, however late (`cron.catch_up_missed`, read in its `cron/missed_runs.py`) | The application refuses a second result for one schedule and occurrence, however old, below |
 | Answered a message | The answer was sent, and the thread does not hold it | Nothing. The person sees both |
 
 Waiting for a person instead would save the sign-in in the first row, and only if that person repairs
@@ -293,23 +328,24 @@ schedule, as [a script with no call to a model](https://github.com/NousResearch/
 The archives go in the service's storage and count in its size.
 
 This makes the operator's work in the pilot smaller: no daily timer, no hour to set for each
-environment, no list of copies to keep and choose from, and 2 volumes for each storage instead of 5
-(the one in use, the one kept and 3 daily copies). The service is not stopped each night, when its schedules run. It does not remove the copy at
-a change of version, nor the proof before it.
+environment, no list of copies to keep and choose from, and no volumes for 3 daily copies. The service
+is not stopped each night, when its schedules run. It does not remove the copy at a change of version,
+nor the proof before it.
 
 What it costs: a service whose program has no such command has only the volume kept from the last
 change. The archives are in the storage that they protect, so a program that deletes its whole
-directory deletes them too. And EHOS does not know whether last night's archive was made: Hermes
-does.
+directory deletes them too. Hermes deletes older archives only after a whole one, so the image must
+limit the archives that are not whole. And EHOS does not know whether last night's archive was made:
+Hermes does.
 
 **A restore**, in the pilot:
 
-- **Of the volume kept from the last change.** A deployment may ask to start from it, with the same
-  approval as any other: in production, a promotion
+- **Of the kept volume.** A deployment may ask to start from it, with the same approval as any other:
+  in production, a promotion
   ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
   EHOS records which version wrote it, so a person can return to an earlier version with data it can
-  read. The volume in use then becomes the one kept, and nothing is copied. If that start fails, the
-  version in force returns to its own volume, as in section 4, and the older one has been written to.
+  read. The steps are those of section 4, with the kept volume as the original. So a restore that does
+  not start changes nothing, and after one that does, the volume that was in use is the one kept.
 - **Of an archive of Hermes.** `hermes import` needs the gateway stopped, and in EHOS a stopped gateway
   is a stopped pod. So the image of `hermes-runtime` imports an archive at its start, before the
   gateway, when a person has marked one. That is work in that image, not in EHOS.
@@ -328,30 +364,32 @@ The rule is one direction: *after a restore, the service's storage may be older 
 application's database, never newer.* So a copy of the storage is taken first and the database's
 after it, and a database is never restored to a time before the storage's copy. Hermes keeps the
 schedules and decides when a task runs; the application is no second scheduler. It keeps only which
-occurrence already gave a result, and refuses a second one, because after a restore Hermes cannot
-know it. Empty storage follows the rule too: a lost volume with a kept database costs the threads, the
-schedules and the sign-ins, and repeats no work. A sign-in is never restored for certain, since the
-copy may hold a used refresh token.
+occurrence already gave a result, and refuses a second one however old the occurrence is, because
+after a restore Hermes cannot know it and by default runs what it thinks it missed. Empty storage
+follows the rule too: a lost volume with a kept database costs the threads, the schedules and the
+sign-ins, and repeats no work. A sign-in is never restored for certain, since the copy may hold a used
+refresh token.
 
-**What a restore trial shows.** In an ephemeral environment: sign a profile in, keep a thread and a
-schedule, make an archive, let one occurrence finish, damage the files, restore the archive. The
-thread and the schedule are back, the finished occurrence gives no second result, and a profile whose
-token was used meanwhile says that it needs a sign-in. Then the same with the volume kept from a
-change of version.
+**What a restore trial shows.** In the pilot's production environment, before anybody uses it: only
+there do the service's schedules run and does the application call it, and a preview has neither. Sign
+a profile in, keep a thread and a schedule, make an archive, let one occurrence finish, damage the
+files, restore the archive. The thread and the schedule are back, the finished occurrence gives no
+second result, and a profile whose token was used meanwhile says that it needs a sign-in. Then the same
+with the kept volume.
 
 **What must exist, and when.** The line is the one #249 already draws: before a client's data lives on
 a server, it needs copies elsewhere and a restore that was tried.
 
 | | An internal pilot: EmpoweredHouse's own installation, no client's data | Before the first client |
 | --- | --- | --- |
-| The service's storage | The volume kept from the last change, and Hermes's archive once a day, on the same server | A daily copy made by EHOS also leaves the server, encrypted, at most 24 hours old |
+| The service's storage | The kept volume, and Hermes's archive once a day, on the same server | A daily copy made by EHOS also leaves the server, encrypted, at most 24 hours old |
 | The databases | None needed. The team accepts in writing that losing the server loses them | #249 built, for EHOS's database and the applications'. A database outside the installation meets it for that application |
 | The proof | Both restore trials above have passed on that installation | A server made from nothing, with both restored in the order above, repeats no result |
 | What a person keeps outside | Each result is outside already, as a pull request; a list of the schedules and of the profiles' settings is in a repository | The recovery kit holds the private key |
 
 | Rejected | What it would give | What it costs |
 | --- | --- | --- |
-| EHOS makes the daily copy in the pilot too | The same for every service, and EHOS knows that it was made | A stop each night, 5 volumes for each storage, a timer and a list to choose from, for what Hermes has already |
+| EHOS makes the daily copy in the pilot too | The same for every service, and EHOS knows that it was made | A stop each night, 3 more volumes for each storage, a timer and a list to choose from, for what Hermes has already |
 | The program's own copy at a change of version too | No Job that copies a volume | EHOS asks the program for it, which the operator has no right to do in a pod today; what is written between the archive and the stop is lost; and the way back needs an import into files that the failed version changed |
 | A copy of the files while the service runs, made by EHOS | No interruption | A mixture of two moments, seen only at the restore |
 | Snapshots of the volume | Seconds, not minutes | `local-path` has none |
@@ -362,25 +400,43 @@ a server, it needs copies elsewhere and a restore that was tried.
 - **Size.** The quota of an environment counts storage as `requests.storage`, in the cluster and in
   EHOS's own check before a deployment
   ([D-143](0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
-  It counts twice the size asked: the volume in use, and the one kept from the last change. What the
-  program keeps for itself, Hermes's archives among it, is inside the size. A new size comes with a
-  new version, which gets a new volume anyway. One smaller than the data fails the copy, and so the
-  deployment.
+  It counts each volume at the size it was made with: the one in use, the kept one, and the new one at
+  the size asked. EHOS refuses a deployment for which the three do not fit, before anything stops. So a
+  service needs 3 times its size, and uses 2 between changes. What the program keeps for itself,
+  Hermes's archives among it, is inside the size. A new size comes with a new version, which gets a
+  new volume anyway. The Job refuses to copy data into a smaller one, and so the deployment fails.
+- **The default.** The chart allows 6Gi in an environment, which is one service of 2Gi. Nothing bounds
+  all environments together ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)), and the
+  volumes that the chart makes for itself already ask for 29Gi, on a server whose default disk is
+  30 GB. So the pilot's server needs a larger disk.
 - **A full disk.** `local-path` [enforces no size](https://github.com/rancher/local-path-provisioner/blob/v0.0.37/README.md),
   and the volumes share the server's disk with every database. So EHOS measures: every 5 minutes a
-  short Job mounts the volume read-only and reports what it holds. At 80% of the size EHOS warns, on
-  the service's page and in `ehosctl`. Past the size it stops the service and says why. A version
-  that asks for more, or a restore, starts it again. Between two measurements nothing holds the
-  service.
-- **Retention.** The volume kept from a change goes at the next change. Hermes deletes its own older
-  archives. Detached storage stays until a person deletes it, and counts in the quota.
-- **Deletion.** In an ephemeral environment, the storage goes with the environment. In production a
-  person deletes it: a decision of its own, recorded, with the service's name typed, for a holder of
-  `ehos.environment.remove_production`. It deletes the kept volume too and cannot be undone. EHOS refuses
-  it while a version that asks for the storage is in force. It needs a path of its own because
-  nothing withdraws an application from production today
-  ([#537](https://github.com/EmpoweredHouse/eh-os/issues/537)). A production namespace whose object
-  is gone is left to a person, data included
+  short Job mounts the volume read-only, and reports the bytes and the number of files that it holds,
+  and the disk's free space. At 80% of the size EHOS warns, on the service's page and in `ehosctl`.
+  Past the size, or when the disk's free space is under a limit that the chart sets, it stops the
+  service and says why. A version that asks for more, or a restore, starts it again, if the disk has the
+  room.
+- **What a measurement cannot say.** One that fails, or 2 that are missed, show as a fault. What the
+  Job cannot read counts as past the size. The Job has a deadline, no secret, no token and no network,
+  and its pod counts in the environment's quota. It does not see a file that was deleted and is still
+  open, but the disk's free space shows it.
+- **What this does not hold.** Between two measurements nothing limits the service. One that writes
+  100 MB each second fills 30 GB in 5 minutes. To stop it then frees no room.
+- **Retention.** The kept volume goes when a later version has been active, and the volume of a failed
+  version at the next change. Hermes deletes its own older archives. Detached storage stays, and
+  counts in the quota.
+- **Deletion.** In an ephemeral environment, the storage goes with the environment. In production,
+  EHOS deletes only a volume that a later one replaced or that a failed version wrote, never the one
+  in use nor a detached one. As this record reads it, that keeps the rule that EHOS never drops
+  production's data
+  ([D-100](0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md),
+  [D-101](0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md)).
+  The installation administrator deletes such a volume, with the cluster's own access. A holder of
+  `ehos.environment.remove_production` then says in EHOS that the data is gone, which is recorded. EHOS
+  does not remove a production environment that has storage. A way to delete it through EHOS changes
+  that rule, so it is a record of its own, with
+  [#537](https://github.com/EmpoweredHouse/eh-os/issues/537). A production namespace whose object is
+  gone is left to a person, data included
   ([D-174](0174-the-operator-deletes-on-its-own-only-an-ephemeral-environment-s-namespace-and-leaves-a-production-one-whose-object-is-gone-to-a-person.md)).
 - **Previews.** A copy of a service in a preview gets empty storage, never production's, so it starts
   with no schedule, no thread and no sign-in. Its secrets are the preview's or its environment
@@ -391,23 +447,25 @@ a server, it needs copies elsewhere and a restore that was tried.
 
 | Rejected | What it would give | What it costs |
 | --- | --- | --- |
-| Warn and never stop | A service that never stops for its size | One service fills the disk, and every database of the installation stops |
+| Warn and never stop | A service that never stops for its size | A service that grows slowly fills the disk too, not only one that writes fast |
 | A disk with a hard limit | The limit holds at every moment | Another storage provider, or a server set up by hand. Later, and nothing here prevents it |
 | Deletion with the last version that asks | Nothing is left behind | One wrong line in a file deletes a client's data |
+| Deletion in production by a decision in EHOS | No work by hand in the cluster | The first path on which EHOS drops production's data, open to a compromised governance plane, with no copy off the server |
 | A preview with a copy of production's data | A trial on real threads | A preview that can act as production, with its sign-ins |
 
 ### 7. The smallest scope for the pilot, and what waits
 
 **In the pilot**, on one server: `needs.storage` with one application; the `StatefulSet` and the proof
-of the end; the copy at each change and the return; a restore of the volume that was kept; the quota
-and the measurement; deletion by a person; empty storage in previews. The daily archive and its import
-are in the image of `hermes-runtime`.
+of the end; the copy at each change and the return; a restore of the kept volume; the quota and the
+measurement; empty storage in previews. The installation administrator deletes storage by hand. The
+daily archive and its import are in the image of `hermes-runtime`.
 
 **Left for later, on purpose:** daily copies made by EHOS, and copies off the server, with
 [#249](https://github.com/EmpoweredHouse/eh-os/issues/249); a second node
 ([#2546](https://github.com/EmpoweredHouse/eh-os/issues/2546)), where `local-path` ties a volume to
 its node; a hard limit on the disk; a copy without an interruption; several callers; storage that moves
-between environments; reading the files through EHOS, as a data session reads a schema.
+between environments; deletion in production through EHOS; reading the files through EHOS, as a data
+session reads a schema.
 
 ### Consequences
 
@@ -418,20 +476,31 @@ between environments; reading the files through EHOS, as a data session reads a 
 - Good, because a service without storage, and every file that exists, behaves as before.
 - Bad, because each change of version stops the service, for the time the service takes to end and
   the copy takes to finish. Nobody measured it. A task that runs then is cut off.
+- Bad, because a wrong value of a secret stops such a service, where it leaves another one serving.
 - Bad, because in the pilot a service whose program makes no copy of its own has one copy only, from
-  the last change of version, however old that is.
+  the last change of version that worked, however old that is.
+- Bad, because a service that writes fast can fill the disk before EHOS sees it, and stop every
+  database of the installation. The installation administrator then deletes files on the server. A
+  disk with a hard limit removes this, later.
+- Bad, because what a person deletes in the service, a leaked key for example, stays in the kept
+  volume until the next change of version.
 - Bad, because a lost server takes the service's data with it: neither it nor any database has a copy
   elsewhere until #249.
-- Bad, because each storage holds twice the size asked on the disk that the databases use.
+- Bad, because each storage holds twice the size asked on the disk that the databases use, and 3 times
+  during a change.
 - Bad, because a service that passes its size is stopped, and in production it starts again only with
   a promotion.
 - Bad, because an unproven end holds the service down until a person acts.
 - Bad, because the sign-ins that the service makes are files on the server's disk, outside OpenBao
   ([D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
   Whoever has the server or its disk can read them, as they can read the databases.
-- Bad, because the operator gains rights to volumes and to `StatefulSet`s in environments, and
-  admission must let one more controller set the labels it guards
-  ([`operator-admission.yaml`](../../deploy/charts/ehos/templates/operator-admission.yaml)).
+- Bad, because the operator gains rights to volumes and to `StatefulSet`s in environments, so a
+  compromised one can read, change or delete a service's files. Admission must let one more controller
+  set the labels it guards
+  ([`operator-admission.yaml`](../../deploy/charts/ehos/templates/operator-admission.yaml)), and it
+  holds the operator to the chart's storage class, with no existing volume named. The code that builds
+  this adds these reaches to [the threat model](../architecture/cross-cutting/threat-model.md) and to
+  [the governance plane's trust boundary](../architecture/cross-cutting/governance-plane-trust.md).
 - Bad, because the operator then rolls out two kinds of workload, with two ways to see a stall.
 - Bad, because a second application that wants the same service pays for a second one.
 - Neutral: a service with storage still records no business event. One that does needs a contract
@@ -465,13 +534,19 @@ identifier. They extend [FM-23](../TESTING.md) (a preview never gets production'
 - A cluster test: a service that writes its pod's name every 100 ms is replaced, its pod is deleted,
   and its container is killed. No two names overlap in the file.
 - A cluster test: a pod that does not end holds the change. Nothing starts, and the deployment names
-  the pod.
+  the pod. After a restart of the server, the change goes on.
+- A cluster test: the operator is stopped after each step of a change, and started again. The change
+  ends, and no volume that the status names as in use or kept is deleted.
+- A cluster test: after a change that fails, and after a restore that fails, the kept volume holds the
+  same bytes as before.
+- EHOS refuses a deployment whose three volumes do not fit the quota, also when it asks for less than
+  the version in force, and the version in force goes on serving.
 - A cluster test: a version that writes and never becomes ready is replaced by the previous one. The
   previous one finds its files byte for byte, with the governance plane stopped.
 - A cluster test: an environment removed and made again under its name gets empty storage. So does a
   preview's copy of a service that has data in production.
 - A cluster test: a service that writes past its size is stopped, and EHOS's database keeps
-  answering.
+  answering. A second one writes at full speed, and the test records how much disk is left.
 - Both restore trials of section 5, on the pilot's installation.
 - Before the code of section 4 is written, one measurement on a k3s server: SQLite's locks on
   `local-path`; the time to stop, copy and start with 2 GiB; Hermes as the user 65534 in a directory
@@ -488,9 +563,9 @@ identifier. They extend [FM-23](../TESTING.md) (a preview never gets production'
 
 ### 2. The service stays without state
 
-Rejected. The application would keep the threads, the schedules and the results in its own schema, and
-send the service what it needs with each call. This was read in Hermes's documentation and code, not
-tried.
+Proposed as rejected. The application would keep the threads, the schedules and the results in its own
+schema, and send the service what it needs with each call. This was read in Hermes's documentation and
+code, not tried.
 
 - Good, because it needs nothing from the platform: no disk, no stop at a change of version, no new
   right for the operator.
