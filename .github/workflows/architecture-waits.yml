@@ -63,7 +63,8 @@ jobs:
                   elsif (s/^\t//) {
                     passage() if /^\s*$|^\s*[-*] |^\||^\s*[0-9]+\. |^#/;
                     $text .= $_;
-                    $changed = $time if $time > $changed;
+                    # A blank line above a passage came with its neighbour, not with it.
+                    $changed = $time if /\S/ && $time > $changed;
                   }
                   END { passage() }' || exit 1
               done | sort -u
@@ -77,7 +78,8 @@ jobs:
               --jq 'if .state == "closed" then .closed_at | fromdateiso8601 else 0 end'); then
               unread="$unread EmpoweredHouse/$repository#$number"
             elif [ "$closed" -gt 0 ] && { [ "$waits" = 1 ] || [ "$closed" -gt "$changed" ]; }; then
-              ended="$ended- \`$page\` links EmpoweredHouse/$repository#$number, which is closed."$'\n'
+              line="- \`$page\` links EmpoweredHouse/$repository#$number, which is closed."$'\n'
+              [[ "$ended" == *"$line"* ]] || ended="$ended$line"
             fi
           done <<< "$links"
           title='An architecture page waits for an issue that is closed'
@@ -90,16 +92,20 @@ jobs:
           Read what closed the issue, and correct the page. If the passage is still true, for example until a release, link what it waits for now, or remove the link. The next night reads the pages again, and closes this issue once none is left."
             if [ -z "$open" ]; then
               gh issue create --title "$title" --body "$body" --label follow-up
-            elif [[ "$(gh issue view "$open" --json body --jq .body | tr -d '\r')" != *"$ended"* ]]; then
-              # GitHub tells nobody of an edit, so a comment does.
-              gh issue edit "$open" --body "$body"
-              gh issue comment "$open" --body "The list of pages changed. It is now:
+            elif [ -z "$unread" ]; then
+              # The whole list, between its blank lines: a list that lost a page is another one.
+              current=$(gh issue view "$open" --json body --jq .body | tr -d '\r')
+              if [[ "$current" != *$'\n\n'"$ended"$'\n'* ]]; then
+                # GitHub tells nobody of an edit, so a comment does.
+                gh issue edit "$open" --body "$body"
+                gh issue comment "$open" --body "The list of pages changed. It is now:
 
           $ended"
+              fi
             fi
           elif [ -n "$open" ] && [ -z "$unread" ]; then
             gh issue close "$open" --comment "No architecture page waits for a closed issue any more."
-          else
+          elif [ -z "$unread" ]; then
             echo "Found no architecture page that waits for a closed issue of ehos-tools or ehos_contract."
           fi
           if [ -n "$unread" ]; then

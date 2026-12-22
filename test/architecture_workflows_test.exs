@@ -26,7 +26,9 @@ defmodule Ehos.ArchitectureWorkflowsTest do
             "fixes: EmpoweredHouse/eh-os#1371",
             "Resolves #{@url}/eh-os/issues/1371\r\n",
             "Closes #1371\n\n<!-- No architecture change: a template's comment -->",
-            "Closes #1371\n\nNo architecture change:\n"
+            "Closes #1371\n\nNo architecture change:\n",
+            "``` mix test``` passes\n\nCloses #1371\n\n```\na\n```\n",
+            "````md\n```\n````\n\nCloses #1371\n\n```\na\n```\n"
           ] do
         assert {1, log} = check_issues(dir, body)
         assert log =~ "#{@page} (#1371)", body
@@ -62,6 +64,8 @@ defmodule Ehos.ArchitectureWorkflowsTest do
       for body <- [
             "",
             "`Closes #1371`",
+            "``Closes #1371``",
+            "~~~\nCloses #1371",
             "```\nCloses #1371\n```\n",
             "Part of #1371",
             "Closes #13",
@@ -134,6 +138,45 @@ defmodule Ehos.ArchitectureWorkflowsTest do
       assert comment =~ line
     end
 
+    test "rewrites the open issue when a page left the list", %{tmp_dir: dir} do
+      repository(dir, %{@page => "Not built ([#7](#{@url}/ehos-tools/issues/7)).\n"})
+
+      report = """
+      Before.
+
+      - `docs/ARCHITECTURE.md` links EmpoweredHouse/ehos-tools#7, which is closed.
+      - `#{@page}` links EmpoweredHouse/ehos-tools#7, which is closed.
+
+      After.
+      """
+
+      assert {0, _log} = check_waits(dir, %{7 => @before}, report)
+      assert ["issue edit 42 " <> edit, "issue comment 42 " <> _comment] = calls(dir)
+      refute edit =~ "docs/ARCHITECTURE.md"
+    end
+
+    test "a new paragraph above a passage is no change of the passage", %{tmp_dir: dir} do
+      passage = "The table can be changed ([#7](#{@url}/ehos-tools/issues/7)).\n"
+      repository(dir, %{})
+
+      write_at(dir, passage, 1_700_000_000)
+      write_at(dir, "New.\n\n" <> passage, 1_700_009_999)
+      assert {0, _log} = check_waits(dir, %{7 => 1_700_005_000})
+      assert ["issue create " <> _create] = calls(dir)
+
+      write_at(dir, "New.\n\nIt still can. " <> passage, 1_700_009_999)
+      assert {0, _log} = check_waits(dir, %{7 => 1_700_005_000})
+      assert calls(dir) == []
+    end
+
+    test "names a page once for an issue it links twice", %{tmp_dir: dir} do
+      link = "([#7](#{@url}/ehos-tools/issues/7))"
+      repository(dir, %{@page => "Not built #{link}.\n\nIt can be changed #{link}.\n"})
+      assert {0, _log} = check_waits(dir, %{7 => @later})
+      assert [create] = calls(dir)
+      assert [_before, _after] = String.split(create, "ehos-tools#7")
+    end
+
     test "closes the open issue once no page is left, and opens none", %{tmp_dir: dir} do
       repository(dir, %{
         @page => """
@@ -171,6 +214,23 @@ defmodule Ehos.ArchitectureWorkflowsTest do
   defp repository(dir, files) do
     GitCheckout.init!(dir)
     GitCheckout.commit!(dir, files)
+  end
+
+  # A commit of the page whose committer's time, which git blame gives, is `time`.
+  defp write_at(dir, text, time) do
+    File.mkdir_p!(Path.dirname(Path.join(dir, @page)))
+    File.write!(Path.join(dir, @page), text)
+    GitCheckout.git!(dir, ["add", "--all"])
+
+    {_out, 0} =
+      System.cmd(
+        "git",
+        ~w(-c user.name=EHOS -c user.email=ehos@example.com -c commit.gpgsign=false) ++
+          ~w(-c core.hooksPath=/dev/null commit --quiet --message change),
+        cd: dir,
+        env: [{"GIT_COMMITTER_DATE", "@#{time} +0000"}],
+        stderr_to_stdout: true
+      )
   end
 
   defp check_issues(dir, body), do: run(dir, script(@issues, "pages"), [{"BODY", body}])
