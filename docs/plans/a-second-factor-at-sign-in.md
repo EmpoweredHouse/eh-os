@@ -31,7 +31,7 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | --- | --- | --- |
 | 1 · A change of email address is confirmed from both mailboxes | ☑ | [#2778](https://github.com/EmpoweredHouse/eh-os/issues/2778): [#2805](https://github.com/EmpoweredHouse/eh-os/pull/2805), [#2815](https://github.com/EmpoweredHouse/eh-os/pull/2815), [ehos-tools#1762](https://github.com/EmpoweredHouse/ehos-tools/pull/1762), [ehos-tools#1763](https://github.com/EmpoweredHouse/ehos-tools/pull/1763) |
 | 2 · A session knows how the person signed in, and ends | ☑ | [#2816](https://github.com/EmpoweredHouse/eh-os/issues/2816): [#2824](https://github.com/EmpoweredHouse/eh-os/pull/2824), which closed [#1386](https://github.com/EmpoweredHouse/eh-os/issues/1386) too |
-| 3 · Codes from an app: the key, the tables and the check | ◐ | [#2828](https://github.com/EmpoweredHouse/eh-os/issues/2828) |
+| 3 · Codes from an app: the key, the tables and the check | ☑ | [#2828](https://github.com/EmpoweredHouse/eh-os/issues/2828): [#2830](https://github.com/EmpoweredHouse/eh-os/pull/2830) |
 | 4 · Every way in asks for the second factor | ☐ | |
 | 5 · A lost phone, and the page that adds a factor opens | ☐ | |
 | 6 · The release, and the run on Kestrow | ☐ | |
@@ -39,11 +39,12 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | 8 · The requirement, with an Enterprise license | ☐ | |
 | 9 · The judge, and the architecture | ☐ | |
 
-**Current:** step 2 is merged: a console session ends 14 days after its sign-in, or at the
-installation's absolute limit for applications where that is longer, and records how the person
-signed in.
+**Current:** step 3 is merged: EHOS keeps the secret of a phone encrypted with a key of its own,
+which the chart makes once and keeps, and checks its codes and recovery codes with D-257's limits.
+No sign-in asks for a code yet.
 
-**Next:** step 3 is under way in [#2828](https://github.com/EmpoweredHouse/eh-os/issues/2828).
+**Next:** step 4, from an issue of its own. [#2831](https://github.com/EmpoweredHouse/eh-os/issues/2831)
+waits for step 5.
 
 The steps run in order: nearly all of them change the same sign-in code. Step 8 also needs phases
 2, 3 and 4 of [enterprise-features-off.md](enterprise-features-off.md).
