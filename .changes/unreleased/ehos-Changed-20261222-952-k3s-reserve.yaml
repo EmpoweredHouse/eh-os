@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'A server made with the modules of this release or later reserves 1 GiB of its memory for k3s and the system, so the scheduler no longer gives that memory to pods. A server that already runs does not change: the installation guide says how to add the reserve by hand, and what to check first. The guide also gives the smallest server, 2 CPUs and 4952 MiB of memory.'
+time: 2026-12-22T14:47:02.61351+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#952

@@ -41,3 +41,23 @@ run "turns_off_ssh_password_and_root_login" {
     error_message = "The cloud-init document does not set disable_root: true."
   }
 }
+
+# D-241: the scheduler leaves 1Gi of the server's memory to k3s and the system. The assertion reads
+# the configuration file as k3s does: YAML inside the document's YAML.
+run "reserves_memory_for_k3s_and_the_system" {
+  command = plan
+
+  assert {
+    condition = contains(
+      lookup(
+        yamldecode(one([
+          for file in yamldecode(base64decode(aws_instance.server.user_data_base64)).write_files :
+          file.content if file.path == "/etc/rancher/k3s/config.yaml"
+        ])),
+        "kubelet-arg", []
+      ),
+      "system-reserved=memory=1Gi"
+    )
+    error_message = "k3s's configuration does not reserve 1Gi of memory: kubelet-arg has no system-reserved=memory=1Gi."
+  }
+}

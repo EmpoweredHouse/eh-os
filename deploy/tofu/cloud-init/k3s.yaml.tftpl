@@ -18,6 +18,8 @@ write_files:
   # not installed, nor the bindings to cluster-admin it is installed through: `ehosctl` 0.19.0 and
   # later install EHOS's own, and refuse a server that runs k3s's (D-117, #823). Nor are k3s 1.37's
   # Gateway API CRDs, a chart installed the same way, which EHOS does not use (D-148).
+  # `system-reserved` takes 1Gi from the memory the scheduler gives to pods, for k3s and the system
+  # (D-241). It is not a cap on k3s, which can use more.
   - path: /etc/rancher/k3s/config.yaml
     permissions: "0600"
     content: |
@@ -26,6 +28,8 @@ write_files:
       disable:
         - traefik
         - gateway-api-crd
+      kubelet-arg:
+        - system-reserved=memory=1Gi
 %{ if provisioning_key_from_metadata ~}
   # D-208, on Oracle Cloud: Oracle sets `ssh_authorized_keys` only when it makes an instance, so
   # the module also puts the provisioning key in the instance's extended metadata, which it changes
