@@ -15,8 +15,8 @@ makes the whole answer a 503, and the release after a leak also carries a new KM
 role; a later release, 32 days or more after the switch to KMS, revokes the used recovery key.
 
 *Amended on 22 December 2026 ([#2782](https://github.com/EmpoweredHouse/eh-os/issues/2782)), following [D-251](0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md) as amended under [#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767):* an Enterprise
-request has no contact, so "Signing" names the email of the registration as the address
-an issuer writes to about an older release.
+request has no contact. "Signing" says that the back office only warns about an older release,
+and that an issuer who tells the company writes to the email of the registration.
 
 ## In short
 
@@ -219,8 +219,9 @@ founders use it, not a check.
   a license it signed. The server signs it anyway; the back office says that the installation
   takes the license only after it upgrades, and gives the sentence to write to the contact.
   *Amended on 22 December 2026 ([#2782](https://github.com/EmpoweredHouse/eh-os/issues/2782)), following [D-251](0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md) as amended under [#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767):* an Enterprise
-  request has no contact. The back office gives the sentence to write to the email of the
-  registration.
+  request has no contact. The back office gives no sentence to send: its approval page warns that
+  the installation takes the license only after it upgrades. If the issuer tells the company, they
+  write to the email of the registration, when one is on record.
 
 ### After a leak
 
