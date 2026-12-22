@@ -50,3 +50,23 @@ run "reserves_memory_for_k3s_and_the_system" {
     error_message = "k3s's configuration does not reserve 1Gi of memory: kubelet-arg has no system-reserved=memory=1Gi."
   }
 }
+
+# D-241 (#952): the kubelet evicts pods when less than 100Mi is available. The argument replaces the
+# thresholds k3s sets itself, so it names k3s's two for the disks as well.
+run "evicts_pods_before_memory_runs_out" {
+  command = plan
+
+  assert {
+    condition = contains(
+      lookup(
+        yamldecode(one([
+          for file in yamldecode(google_compute_instance.server.metadata["user-data"]).write_files :
+          file.content if file.path == "/etc/rancher/k3s/config.yaml"
+        ])),
+        "kubelet-arg", []
+      ),
+      "eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%"
+    )
+    error_message = "k3s's configuration does not set the memory eviction threshold of 100Mi beside k3s's own for the disks: kubelet-arg has no such eviction-hard."
+  }
+}

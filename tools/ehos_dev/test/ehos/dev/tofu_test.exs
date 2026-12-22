@@ -205,12 +205,15 @@ defmodule Ehos.Dev.TofuTest do
 
     # D-117 (#823): k3s's Traefik is not installed; the installer installs EHOS's own. D-148: nor
     # k3s 1.37's Gateway API CRDs, installed the same way. D-241: the scheduler leaves 1Gi to k3s
-    # and the system.
+    # and the system, and the kubelet evicts pods when less than 100Mi is available.
     assert %{
              "secrets-encryption" => true,
              "write-kubeconfig-mode" => "0600",
              "disable" => ["traefik", "gateway-api-crd"],
-             "kubelet-arg" => ["system-reserved=memory=1Gi"]
+             "kubelet-arg" => [
+               "system-reserved=memory=1Gi",
+               "eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%"
+             ]
            } = YamlElixir.read_from_string!(k3s_config)
 
     scripts = Enum.flat_map(commands, &shell_script/1)
