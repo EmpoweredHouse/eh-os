@@ -211,14 +211,28 @@ defmodule EhosWeb.BodyLimitsTest do
     assert get_resp_header(conn, "connection") == ["close"]
   end
 
-  test "a long-poll request within the bound is read: two of the WebSocket's largest messages" do
+  test "a long-poll request at the bound is read: two of the WebSocket's largest messages" do
     # The browser joins the messages a page sends at once into one request, a line each.
-    body = String.duplicate("x", LongPollBody.max_bytes())
-
     assert LongPollBody.max_bytes() == 2 * 262_144
-    # A 200 that says 410: the token names no session, which Phoenix alone answers.
-    assert body |> post_long_poll([{"content-length", "524288"}]) |> json_response(200) ==
-             %{"status" => 410}
+    token = open_long_poll()
+    first = heartbeat("1", 262_143)
+    second = heartbeat("2", 262_144)
+    body = first <> "\n" <> second
+
+    assert byte_size(body) == LongPollBody.max_bytes()
+
+    assert body
+           |> post_long_poll([{"content-length", "524288"}], token)
+           |> json_response(200) == %{"status" => 200}
+
+    # The socket decoded and answered both.
+    %{"messages" => messages} =
+      build_conn() |> get("/live/longpoll", vsn: "2.0.0", token: token) |> json_response(200)
+
+    assert Enum.map(messages, &Jason.decode!/1) == [
+             [nil, "1", "phoenix", "phx_reply", %{"status" => "ok", "response" => %{}}],
+             [nil, "2", "phoenix", "phx_reply", %{"status" => "ok", "response" => %{}}]
+           ]
   end
 
   test "a long-poll request past the bound, or that does not say its length, is refused unread" do
@@ -283,10 +297,23 @@ defmodule EhosWeb.BodyLimitsTest do
     end
   end
 
-  defp post_long_poll(body, headers) do
+  defp open_long_poll do
+    %{"status" => 410, "token" => token} =
+      build_conn() |> get("/live/longpoll?vsn=2.0.0") |> json_response(200)
+
+    token
+  end
+
+  # A message the socket answers itself, padded to `bytes`.
+  defp heartbeat(ref, bytes) do
+    message = &Jason.encode!([nil, ref, "phoenix", "heartbeat", %{"padding" => &1}])
+    message.(String.duplicate("x", bytes - byte_size(message.(""))))
+  end
+
+  defp post_long_poll(body, headers, token \\ "none") do
     build_conn()
     |> prepend_req_headers([{"content-type", "application/x-ndjson"} | headers])
-    |> post("/live/longpoll?token=none", body)
+    |> post("/live/longpoll?" <> URI.encode_query(vsn: "2.0.0", token: token), body)
   end
 
   defp send_json(token, body) do

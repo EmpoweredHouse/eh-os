@@ -19,7 +19,7 @@ defmodule EhosWeb.Plugs.LongPollBody do
 
   @behaviour Plug
 
-  alias EhosWeb.Plugs.OAuthRefusals
+  alias EhosWeb.Plugs.{CloseAfterLargeBody, OAuthRefusals}
 
   @path ["live", "longpoll"]
   @max_bytes 524_288
@@ -52,18 +52,13 @@ defmodule EhosWeb.Plugs.LongPollBody do
 
   def call(conn, _opts), do: conn
 
-  # Phoenix reads the body of a POST alone. Another method's, which names neither header, has none.
-  defp bounded?(conn) do
-    case {Plug.Conn.get_req_header(conn, "content-length"),
-          Plug.Conn.get_req_header(conn, "transfer-encoding")} do
-      {[length], []} -> within?(Integer.parse(length))
-      {[], []} -> conn.method != "POST"
-      _chunked_or_repeated -> false
-    end
+  # Phoenix reads the body of a POST alone, so a POST must say its length, zero included.
+  defp bounded?(%Plug.Conn{method: "POST"} = conn) do
+    Plug.Conn.get_req_header(conn, "content-length") != [] and
+      CloseAfterLargeBody.says_at_most?(conn, @max_bytes)
   end
 
-  defp within?({bytes, ""}), do: bytes in 0..@max_bytes
-  defp within?(_malformed), do: false
+  defp bounded?(conn), do: CloseAfterLargeBody.says_at_most?(conn, @max_bytes)
 
   defp refuse(conn) do
     conn
