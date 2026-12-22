@@ -1,8 +1,9 @@
 defmodule EhosWeb.Internal.Router do
   @moduledoc """
-  The calls of the internal listener (D-149, D-214, `EhosWeb.Internal`), each with its caller's
-  projected service-account token as a bearer token. The data gateway's account reaches its two
-  calls, and the `mcp` role's account its two, each never the other's:
+  The calls of the internal listener (D-149, D-214, D-EI, `EhosWeb.Internal`), each with its
+  caller's projected service-account token as a bearer token. The data gateway's account reaches
+  its two calls, the `mcp` role's account its two, and the `ei` role's its one, each never
+  another's:
 
     * `POST /internal/v1/tunnels`, the gateway's, resolves a tunnel a client opens, `{"session",
       "key", "replica", "tunnel"}`: 200 with its `target` (`host`, `port`) and `expiresAt`, or a
@@ -20,6 +21,11 @@ defmodule EhosWeb.Internal.Router do
       their assistant token names (D-215), `{"subject_token"}`: 200 with its `environment` and
       `applications`, or 400 with its `error`, `invalid_request`, `invalid_grant` or
       `invalid_target`.
+    * `POST /internal/v1/ei/catalog`, the `ei` role's, decides what a recipient of the role reads,
+      `{"subjectToken", "keyFingerprint", "environment", "application"}`, the last two both or
+      neither (`Ehos.EiReads`): 200 with the `recipient` and the role's `answer`, or `{"error",
+      "message"}`, 400 `invalid_request`, 401 `invalid_token`, 404 `not_exported`, 409
+      `pseudonym_key_changed`, or 429 `rate_limited` with `retryAfter`, in seconds.
 
   A request whose token is neither caller's, or another caller's than its route's, or that names
   no route, is answered 401 before any work; a route asked with another method, 404.
@@ -29,6 +35,7 @@ defmodule EhosWeb.Internal.Router do
 
   alias Ehos.DataAccess
   alias Ehos.DataAccess.ServiceAccountTokens
+  alias Ehos.EiReads
   alias Ehos.SignIn.AssistantExchange
   alias Plug.Router.Utils
 
@@ -37,7 +44,8 @@ defmodule EhosWeb.Internal.Router do
     ["internal", "v1", "tunnels"] => :gateway,
     ["internal", "v1", "checks"] => :gateway,
     ["internal", "v1", "assistants", "exchange"] => :mcp,
-    ["internal", "v1", "assistants", "view"] => :mcp
+    ["internal", "v1", "assistants", "view"] => :mcp,
+    ["internal", "v1", "ei", "catalog"] => :ei
   }
 
   plug :received
@@ -56,6 +64,8 @@ defmodule EhosWeb.Internal.Router do
         :account,
         mcp_repo: nil,
         mcp_account: nil,
+        ei_repo: nil,
+        ei_account: nil,
         tokens: ServiceAccountTokens
       ])
 
@@ -107,6 +117,13 @@ defmodule EhosWeb.Internal.Router do
     end
   end
 
+  post "/internal/v1/ei/catalog" do
+    case EiReads.catalog(conn.body_params, ei_on(conn)) do
+      {:ok, read} -> json(conn, 200, read)
+      {:error, refusal} -> ei_refused(conn, refusal)
+    end
+  end
+
   match _ do
     json(conn, 404, %{refused: "not_found"})
   end
@@ -118,7 +135,10 @@ defmodule EhosWeb.Internal.Router do
     opts = conn.assigns.internal
 
     callers =
-      Enum.reject([gateway: opts[:account], mcp: opts[:mcp_account]], &is_nil(elem(&1, 1)))
+      Enum.reject(
+        [gateway: opts[:account], mcp: opts[:mcp_account], ei: opts[:ei_account]],
+        &is_nil(elem(&1, 1))
+      )
 
     with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
          {:ok, account} <-
@@ -151,6 +171,47 @@ defmodule EhosWeb.Internal.Router do
   end
 
   defp mcp_on(conn), do: [repo: conn.assigns.internal[:mcp_repo]]
+
+  defp ei_on(conn), do: [repo: conn.assigns.internal[:ei_repo]]
+
+  # D-EI: the role answers the recipient from these; each message says what occurred and why.
+  defp ei_refused(conn, {:rate_limited, seconds}) do
+    json(conn, 429, %{
+      error: :rate_limited,
+      message: "This recipient read too often. Read again in #{seconds} seconds.",
+      retryAfter: seconds
+    })
+  end
+
+  defp ei_refused(conn, :invalid_request),
+    do: json(conn, 400, %{error: :invalid_request, message: "The request is not one EHOS reads."})
+
+  defp ei_refused(conn, :invalid_token),
+    do:
+      json(conn, 401, %{
+        error: :invalid_token,
+        message:
+          "EHOS does not accept this credential: it expired, or its recipient or key was " <>
+            "removed. Get a new credential."
+      })
+
+  defp ei_refused(conn, :not_exported),
+    do:
+      json(conn, 404, %{
+        error: :not_exported,
+        message:
+          "This application exports nothing in this environment. Read the catalog to see what " <>
+            "is exported."
+      })
+
+  defp ei_refused(conn, :pseudonym_key_changed),
+    do:
+      json(conn, 409, %{
+        error: :pseudonym_key_changed,
+        message:
+          "The pseudonym key of the ei role is not the one EHOS pinned. An administrator must " <>
+            "pin the new key before the role answers again."
+      })
 
   # D-149: when the request arrived, before its token is reviewed: a check applied after a later
   # one releases nothing that one reported (`Ehos.DataAccess.check_tunnels/2`).

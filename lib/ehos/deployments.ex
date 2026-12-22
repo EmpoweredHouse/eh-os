@@ -1252,6 +1252,21 @@ defmodule Ehos.Deployments do
   defdelegate in_force_by_environment(application_id), to: Reads
 
   @doc """
+  The deployment in force of each application in each production environment not removed, with
+  the application's and the environment's names and the deployment's image, sorted by those names:
+  what the `ei` role's catalog lists (D-EI).
+  """
+  @spec in_force_in_production() :: [
+          %{
+            application: String.t(),
+            environment: String.t(),
+            deployment: Ecto.UUID.t(),
+            image: String.t()
+          }
+        ]
+  defdelegate in_force_in_production(), to: Reads
+
+  @doc """
   The public entries of each application's deployment in force in each production environment
   not removed, sorted by the application's and the environment's name; an application with no
   public entry there is left out. What a domain may be mapped to (D-155). With
