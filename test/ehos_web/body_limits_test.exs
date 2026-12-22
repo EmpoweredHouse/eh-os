@@ -2,7 +2,8 @@ defmodule EhosWeb.BodyLimitsTest do
   # D-250's Confirmation, through the endpoint: every body is read up to 64 KiB; past it only an
   # API caller whose credential verifies reads on, up to 1 MiB, in one of the node's places, so
   # that callers without a credential hold at most 64 KiB each, and those with one at most two
-  # large bodies on a node at once. A long-poll request is read up to 512 KiB (D-46). Not async: the node's places are one registry.
+  # large bodies on a node at once. A long-poll request is read up to 512 KiB (D-46). Not async:
+  # the node's places are one registry.
   use EhosWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog
