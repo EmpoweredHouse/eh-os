@@ -489,8 +489,8 @@ defmodule EhosWeb.PersonAuth do
     end
   end
 
-  # D-257: an open page closes when its session ends, by its age or otherwise: at the end it reads
-  # at its mount, it reads the end again, and goes to the log-in page once the session is not live.
+  # D-257: an open page closes when its session ends by its age: at the end it reads at its mount,
+  # it reads the end again, and goes to the log-in page once the session is not live.
   defp close_at_session_end(socket, token) do
     if Phoenix.LiveView.connected?(socket) do
       check_session_end_at(Accounts.session_ends_at(token), token)
@@ -517,19 +517,17 @@ defmodule EhosWeb.PersonAuth do
     end
   end
 
-  # A session that is not live is checked at once, and closes the page.
+  # A session that is not live is checked at once, and closes the page. The wait is rounded up, so
+  # the check does not come in the millisecond before the end and find the session still live.
   defp check_session_end_at(ends_at, token) do
-    wait =
-      if ends_at,
-        do: DateTime.diff(ends_at, Ehos.Clock.current().utc_now(), :millisecond),
-        else: 0
-
-    Process.send_after(
-      self(),
-      {__MODULE__, :session_end, token},
-      wait |> max(0) |> min(@max_session_check_ms)
-    )
+    wait = ends_at |> wait_ms() |> max(0) |> min(@max_session_check_ms)
+    Process.send_after(self(), {__MODULE__, :session_end, token}, wait)
   end
+
+  defp wait_ms(nil), do: 0
+
+  defp wait_ms(ends_at),
+    do: DateTime.diff(ends_at, Ehos.Clock.current().utc_now(), :millisecond) + 1
 
   defp mount_current_scope(socket, session) do
     Phoenix.Component.assign_new(socket, :current_scope, fn ->

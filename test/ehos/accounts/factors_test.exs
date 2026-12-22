@@ -32,7 +32,8 @@ defmodule Ehos.Accounts.FactorsTest do
           %{},
           %{"first" => "fingerprint", "second" => nil, "second_at" => nil},
           %{"first" => "password", "second" => "totp", "second_at" => nil},
-          %{"first" => "password", "second" => nil, "second_at" => 1_766_400_000}
+          %{"first" => "password", "second" => nil, "second_at" => 1_766_400_000},
+          %{"first" => "password", "second" => "totp", "second_at" => 10 ** 20}
         ] do
       assert Factors.from_claims(claims) == Factors.before_recorded()
     end

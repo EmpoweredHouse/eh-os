@@ -387,6 +387,35 @@ defmodule EhosWeb.PersonAuthTest do
       assert_redirect(page, ~p"/people/log-in")
     end
 
+    test "a page opened before a reissue stays while the session lasts, where it lasts 30 days",
+         %{
+           person: person
+         } do
+      thirty_days = 30 * 24 * 60 * 60
+
+      stub(Ehos.SignIn.SettingsMock, :workload_limits, fn ->
+        %{absolute: thirty_days, idle: 3600}
+      end)
+
+      signed_in = DateTime.add(DateTime.utc_now(:second), -40, :day)
+      mock_now(signed_in)
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      browser = log_in_with(token)
+      {:ok, page, _html} = live(browser, ~p"/account/profile/theme")
+
+      mock_now(DateTime.add(signed_in, 8, :day))
+      assert {:ok, _reissued} = Accounts.reissue_person_session_token(token)
+
+      # The token the page opened with has expired; the session lives on in the reissued one.
+      mock_now(DateTime.add(signed_in, 15, :day))
+      send(page.pid, {PersonAuth, :session_end, token})
+      assert render(page) =~ person.email
+
+      mock_now(DateTime.add(signed_in, thirty_days))
+      send(page.pid, {PersonAuth, :session_end, token})
+      assert_redirect(page, ~p"/people/log-in")
+    end
+
     test "an open page closes on its own when its session ends", %{conn: conn, person: person} do
       token = Ehos.AccountsFixtures.person_session_token(person)
       ends_at = Accounts.session_ends_at(token)

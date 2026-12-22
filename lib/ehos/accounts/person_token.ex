@@ -162,16 +162,39 @@ defmodule Ehos.Accounts.PersonToken do
   """
   @spec verify_session_token_query(binary(), DateTime.t(), pos_integer()) :: Ecto.Query.t()
   def verify_session_token_query(token, now, limit_seconds) do
+    from [row, person] in live_session_query(now, limit_seconds),
+      where: row.token == ^token,
+      select: {person, row}
+  end
+
+  @doc """
+  The query for the newest live token of the session that `token` is a token of, at `now`, for a
+  session that lives `limit_seconds` from its sign-in: `token` itself, or one a reissue made since,
+  as `verify_session_token_query/3` holds each of them live (D-257).
+  """
+  @spec newest_live_token_query(binary(), DateTime.t(), pos_integer()) :: Ecto.Query.t()
+  def newest_live_token_query(token, now, limit_seconds) do
+    sign_in_sid =
+      from t in by_token_and_context_query(token, "session"), select: t.sign_in_sid
+
+    from [token, _person] in live_session_query(now, limit_seconds),
+      where: token.sign_in_sid == subquery(sign_in_sid),
+      order_by: [desc: token.inserted_at],
+      limit: 1,
+      select: token
+  end
+
+  defp live_session_query(now, limit_seconds) do
     issued_after = DateTime.add(now, -@session_validity_in_days, :day)
     signed_in_after = DateTime.add(now, -limit_seconds, :second)
 
-    from token in by_token_and_context_query(token, "session"),
+    from token in PersonToken,
       join: person in assoc(token, :person),
+      where: token.context == "session",
       where: token.inserted_at > ^issued_after,
       where: token.authenticated_at > ^signed_in_after,
       # Disabling deletes a person's tokens; this refuses any that a race let through.
-      where: is_nil(person.disabled_at),
-      select: {person, token}
+      where: is_nil(person.disabled_at)
   end
 
   @doc """

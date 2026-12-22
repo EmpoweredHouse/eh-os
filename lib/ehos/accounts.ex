@@ -1620,14 +1620,16 @@ defmodule Ehos.Accounts do
            {:ok, changed} <-
              current
              |> Ecto.Changeset.change(hashed_password: hashed)
-             |> update_and_expire_tokens() do
-        {:ok, reissued(changed, live), []}
+             |> update_and_expire_tokens(),
+           {:ok, result} <- reissued(changed, live) do
+        {:ok, result, []}
       end
     end)
   end
 
   # Read before the change ends it, under the person's lock, which a sign-out does not take: a
-  # session signed out meanwhile is gone from the row read here, or is deleted with the rest.
+  # session signed out before this read is not found, and one signed out after it is checked
+  # again by reissued/2.
   defp session_to_reissue(:error, _person), do: {:ok, nil}
 
   defp session_to_reissue({:ok, token}, %Person{id: person_id}) when is_binary(token) do
@@ -1639,12 +1641,19 @@ defmodule Ehos.Accounts do
 
   defp session_to_reissue({:ok, _none}, _person), do: {:error, :signed_out}
 
-  defp reissued(changed, nil), do: changed
+  defp reissued(changed, nil), do: {:ok, changed}
 
-  defp reissued({person, expired}, %PersonToken{} = live) do
-    {token, row} = PersonToken.build_reissued_token(live, PersonToken.new_sign_in_sid())
-    Repo.insert!(row)
-    {person, expired, token}
+  # Only a session this change ended is reissued: one a sign-out deleted between the read above
+  # and the change's own delete is not among `expired`, and the change is refused, so a session
+  # signed out meanwhile does not come back.
+  defp reissued({person, expired}, %PersonToken{id: id} = live) do
+    if Enum.any?(expired, &(&1.id == id)) do
+      {token, row} = PersonToken.build_reissued_token(live, PersonToken.new_sign_in_sid())
+      Repo.insert!(row)
+      {:ok, {person, expired, token}}
+    else
+      {:error, :signed_out}
+    end
   end
 
   # The scope's copy of the person is from before the request, so their row is read again, locked
@@ -1728,15 +1737,18 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  When the live session that `token` is the token of ends (D-257), or nil when it is not live: an
-  open page of the console closes then.
+  When the session that `token` is a token of ends (D-257), or nil when it is not live: an open
+  page of the console closes then. The session lives in its newest live token, which a reissue
+  since `token` may have made, so a page opened before a reissue stays open while it lasts.
   """
   @spec session_ends_at(binary() | nil) :: DateTime.t() | nil
   def session_ends_at(token) when is_binary(token) do
-    case live_session(token) do
-      {_person, row} -> PersonToken.session_ends_at(row, console_session_seconds())
-      nil -> nil
-    end
+    limit = console_session_seconds()
+
+    token
+    |> PersonToken.newest_live_token_query(Ehos.Clock.current().utc_now(), limit)
+    |> Repo.one()
+    |> then(&(&1 && PersonToken.session_ends_at(&1, limit)))
   end
 
   def session_ends_at(_none), do: nil

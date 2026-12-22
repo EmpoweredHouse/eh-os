@@ -92,6 +92,13 @@ defmodule Ehos.Accounts.Factors do
   defp kind(_other, _kinds), do: :error
 
   defp time(nil, nil), do: {:ok, nil}
-  defp time(at, second) when is_integer(at) and not is_nil(second), do: DateTime.from_unix(at)
+
+  defp time(at, second) when is_integer(at) and not is_nil(second) do
+    case DateTime.from_unix(at) do
+      {:ok, at} -> {:ok, at}
+      {:error, _invalid} -> :error
+    end
+  end
+
   defp time(_at, _second), do: :error
 end

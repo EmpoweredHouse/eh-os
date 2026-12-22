@@ -10,8 +10,11 @@ defmodule Ehos.Repo.Migrations.AddFactorsToPeopleTokens do
       add :second_factor_at, :utc_datetime
     end
 
+    # Not validated here, where the columns' lock would hold every session lookup while the
+    # table is read; the next migration validates it under a lock that lets them through.
     create constraint(:people_tokens, :second_factor_given_at,
-             check: "(second_factor IS NULL) = (second_factor_at IS NULL)"
+             check: "(second_factor IS NULL) = (second_factor_at IS NULL)",
+             validate: false
            )
   end
 end
