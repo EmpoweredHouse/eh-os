@@ -179,6 +179,9 @@ defmodule Ehos.Licensing.Report do
          )}
       end)
 
+    # Once committed: an answer that revokes or drops the license in force takes it from this
+    # node's memory before the caller reads it.
+    :ok = Node.changed()
     {:sent, :ok}
   end
 

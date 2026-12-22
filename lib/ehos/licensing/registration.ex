@@ -8,7 +8,7 @@ defmodule Ehos.Licensing.Registration do
   """
 
   alias Ehos.Clock
-  alias Ehos.Licensing.{Answer, Client, Messages, PendingRegistration, Store}
+  alias Ehos.Licensing.{Answer, Client, Messages, Node, PendingRegistration, Store}
   alias Ehos.Repo
 
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
@@ -128,6 +128,8 @@ defmodule Ehos.Licensing.Registration do
         {:ok, state}
       end)
 
+    # Once committed, so that the license it brings is in force on this node at once.
+    :ok = Node.changed()
     {:done, state}
   end
 
