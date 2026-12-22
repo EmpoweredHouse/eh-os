@@ -301,11 +301,18 @@ cases:
 
 A server made with the modules of this EHOS release or later reserves 1 GiB of its memory for k3s
 and the system. The minimum includes the reserve. The scheduler does not give this memory to pods.
-The reserve does not limit k3s, which can use more. When less than 100 MiB is available, k3s evicts
-pods: it stops them, first those that use more memory than they request. If the use of memory grows
-fast, the kernel can stop a process in a pod before k3s acts. To add both to a server that runs
-without them, see
+The reserve does not limit k3s, which can use more. If your server runs without
+the reserve and the eviction threshold below, see
 [Reserve memory for k3s on a server that runs](#reserve-memory-for-k3s-on-a-server-that-runs).
+
+**If memory runs low, k3s evicts pods.** It does so in two cases: less than 100 MiB is available on the
+server, or all pods together use more than the server gives to pods (`ALLOCATABLE`).
+
+- k3s first evicts a pod that uses more memory than it requests. The pod has 1 second to stop, and
+  shows the status `Evicted`.
+- For at least 5 minutes after that, the server starts almost no new pod. A stopped pod can stay down
+  for that time, and a deployment can fail. `kubectl describe nodes` shows `MemoryPressure` as `True`.
+- If the use of memory grows fast, the kernel can stop a process in a pod before k3s acts.
 
 **A second installation in the same account** takes another `--installation`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
@@ -1807,9 +1814,10 @@ right to end connections.
 
 A server made with the modules of an earlier EHOS release gives all of its memory to pods. If the
 pods fill it, k3s can run out of memory. `ehosctl` does not add the reserve to a server that runs,
-so you add it by hand. The same file makes k3s evict pods when less than 100 MiB is available. An
-installation keeps the release of its modules: if you make its server again, give `ehosctl server up`
-this release or later as `--version`, or do these steps again.
+so you add it by hand. The steps below also set the threshold at which
+[k3s evicts pods](#1--make-the-server). An installation keeps the release of its modules: if you make
+its server again, give `ehosctl server up` this release or later as `--version`, or do these steps
+again.
 
 1. [Open the tunnel](#2--open-the-tunnel), and read the memory of the node:
 
@@ -1853,7 +1861,7 @@ this release or later as `--version`, or do these steps again.
    ssh -i <your key> ubuntu@<address of the server>
    ```
 
-   Then add the reserve and the threshold. The second line of `kubelet-arg+` replaces the thresholds
+   Then add the reserve and the threshold. The line `eviction-hard` replaces the thresholds
    that k3s sets itself, so it names the two for the disks too:
 
    ```bash

@@ -44,9 +44,9 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    configuration, a short Job from its own source, and an application's pods by its `ehos.yaml`. A
    memory limit caps one pod and is not added up, and the controllers the installation brings get
    one too. EHOS sets no CPU limits. On a new server the scheduler leaves memory to k3s, though
-   it does not cap what k3s uses. When little memory is left there, the kubelet evicts pods, those
-   above their request first; when use rises fast, the kernel can stop a process before the kubelet
-   acts. The smallest server holds the reference installation's measured peak with 30% to spare, and
+   it does not cap what k3s uses. When the server or its pods run low on memory, the kubelet evicts
+   pods, those above their request first, and the server then starts almost no new pod for some
+   minutes; when use rises fast, the kernel can stop a process before the kubelet acts. The smallest server holds the reference installation's measured peak with 30% to spare, and
    2 CPUs so that the requests fit. The margin is not reserved: an application's requests can take
    it, and holding them to the node is
    [#1736](https://github.com/EmpoweredHouse/eh-os/issues/1736)'s. `ehosctl install` and `upgrade`

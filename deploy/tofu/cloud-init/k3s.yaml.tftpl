@@ -20,8 +20,8 @@ write_files:
   # Gateway API CRDs, a chart installed the same way, which EHOS does not use (D-148).
   # `system-reserved` takes 1Gi from the memory the scheduler gives to pods, for k3s and the system
   # (D-241). It is not a cap on k3s, which can use more. `eviction-hard` has the kubelet evict pods
-  # when less than 100Mi is available, which k3s does not do by default; a fast spike can still reach
-  # the kernel's OOM killer first. It replaces the thresholds k3s sets, so it names k3s's two for the
+  # when less than 100Mi is available, on the server or below the limit of all pods together, which
+  # k3s does not do by default; a fast spike can still reach the kernel's OOM killer first. It replaces the thresholds k3s sets, so it names k3s's two for the
   # disks as well.
   - path: /etc/rancher/k3s/config.yaml
     permissions: "0600"
