@@ -27,6 +27,14 @@ defmodule Ehos.Ei.GovernanceImplTest do
       conn |> put_resp_content_type("application/json") |> send_resp(status, body)
     end
 
+    # The domain feed's calls answer as the catalog's; "echo" names the call it reached.
+    post "/internal/v1/ei/:call" do
+      ["Bearer the-role-token"] = get_req_header(conn, "authorization")
+      subject = conn.body_params["subjectToken"]
+      {status, body} = answer(subject, Map.put(conn.body_params, "call", call))
+      conn |> put_resp_content_type("application/json") |> send_resp(status, body)
+    end
+
     @recipient ~s({"id":"0f8e6c1a-5b7d-4e2f-9a31-6c2d8e4b7f10","name":"EI","pseudonymGeneration":1})
     @bound Ehos.Ei.max_answer_bytes()
 
@@ -49,7 +57,10 @@ defmodule Ehos.Ei.GovernanceImplTest do
         "text" => {200, "not json"},
         "slow" => {401, ~s({"error":"invalid_token","message":"m"})},
         "within" => {200, answer_of(@bound)},
-        "large" => {200, answer_of(@bound + 70_000)}
+        "large" => {200, answer_of(@bound + 70_000)},
+        "gone item" => {409, ~s({"error":"unknown_item","message":"m"})},
+        "none yet" => {404, ~s({"error":"no_document","message":"m"})},
+        "rendering" => {503, ~s({"error":"rendering","message":"m"})}
       }
     end
 
@@ -147,6 +158,47 @@ defmodule Ehos.Ei.GovernanceImplTest do
         ] do
       assert GovernanceImpl.catalog(c.settings, subject, @fingerprint, :all) ==
                {:error, refusal},
+             subject
+    end
+  end
+
+  test "sends the feed's application, environment, after and limit, and the current's", c do
+    scope = {"production", "planning"}
+    item = "production/planning/3b1f2c4d-8e9a-4b7c-9d0e-1f2a3b4c5d6e"
+    named = %{"environment" => "production", "application" => "planning"}
+    sent = Map.merge(named, %{"subjectToken" => "echo", "keyFingerprint" => @fingerprint})
+
+    assert {:ok, _recipient, feed} =
+             GovernanceImpl.feed(c.settings, "echo", @fingerprint, scope, item, 7)
+
+    assert feed == Map.merge(sent, %{"call" => "feed", "after" => item, "limit" => 7})
+
+    assert {:ok, _recipient, current} =
+             GovernanceImpl.current(c.settings, "echo", @fingerprint, scope)
+
+    assert current == Map.put(sent, "call", "current")
+  end
+
+  test "reads the refusals of the feed and of the whole description", c do
+    scope = {"production", "planning"}
+
+    for {subject, refusal} <- [
+          {"gone item", :unknown_item},
+          {"unknown", :not_exported},
+          {"busy", {:rate_limited, 7}},
+          {"broken", :unavailable}
+        ] do
+      assert GovernanceImpl.feed(c.settings, subject, @fingerprint, scope, nil, 10) ==
+               {:error, refusal},
+             subject
+    end
+
+    for {subject, refusal} <- [
+          {"none yet", :no_document},
+          {"rendering", :rendering},
+          {"ended", :invalid_token}
+        ] do
+      assert GovernanceImpl.current(c.settings, subject, @fingerprint, scope) == {:error, refusal},
              subject
     end
   end
