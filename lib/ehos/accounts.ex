@@ -1724,9 +1724,9 @@ defmodule Ehos.Accounts do
 
   defp reissue(nil), do: {:error, :ended}
 
-  # A sign-out ends the sign-in (D-64) before it deletes its tokens, and `session_ended?/1` waits
-  # on the lock that ending holds, so a sign-out that meets this reissue either is seen here or
-  # deletes the reissued token after it.
+  # Whatever ends a session, a sign-out or a change of password, ends its sign-in (D-64) before it
+  # deletes its tokens, and `session_ended?/1` waits on the lock that ending holds: an end that
+  # meets this reissue either is seen here or deletes the reissued token after it.
   defp reissue({_person, %PersonToken{} = row}) do
     if SignInSessions.session_ended?(row.sign_in_sid) do
       {:error, :ended}
@@ -2152,16 +2152,30 @@ defmodule Ehos.Accounts do
   # `Audit.decide/4` would abort the outer one and lose its reason.
   defp update_and_expire_tokens(changeset) do
     with {:ok, person} <- Repo.update(changeset) do
+      # D-64: every session ended here ends what it signed in to through EHOS, on every browser.
+      # Its sign-in ends before its tokens are deleted, as a sign-out's does, so a reissue that
+      # meets this change either finds the sign-in ended or has its token deleted below.
+      sign_ins =
+        Repo.all(
+          from t in PersonToken,
+            where: t.person_id == ^person.id and not is_nil(t.sign_in_sid),
+            distinct: true,
+            select: t.sign_in_sid
+        )
+
+      :ok = SignInSessions.end_sessions(sign_ins)
+
       # The rows come from the delete itself, so a row a concurrent sign-out deleted first is not
       # among them.
       {_count, tokens_to_expire} =
         Repo.delete_all(from t in PersonToken, where: t.person_id == ^person.id, select: t)
 
-      # D-64: every session ended here ends what it signed in to through EHOS, on every browser.
+      # A session that signed in after the read above, under a sid not among those read, ends
+      # here with the others.
       :ok =
         tokens_to_expire
         |> Enum.map(& &1.sign_in_sid)
-        |> Enum.reject(&is_nil/1)
+        |> Enum.reject(&(is_nil(&1) or &1 in sign_ins))
         |> SignInSessions.end_sessions()
 
       # D-89: the terminal's sign-ins name no session, and end here too; the person is read again
