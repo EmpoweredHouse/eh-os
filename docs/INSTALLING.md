@@ -2529,7 +2529,7 @@ of each phone in the governance database, encrypted with a key of its own. So a 
 database alone gives nobody the codes. The key is in the Secret `ehos-governance-second-factor-key`,
 or in the Secret that `governance.secondFactorKey.existingSecret` names.
 
-Copy the key once, straight to the recovery kit of the company
+Copy the key once to the recovery kit of the company
 ([The recovery kit](#the-recovery-kit)), apart from any copy of the governance database. Do it
 before the first person adds a phone. With the tunnel open and
 `KUBECONFIG=~/.ehos/trial/kubeconfig`:
@@ -2538,9 +2538,16 @@ before the first person adds a phone. With the tunnel open and
 (set -o pipefail; umask 077; kubectl -n ehos-system get secret ehos-governance-second-factor-key -o jsonpath='{.data.second-factor-key}' | base64 -d > /somewhere/else/second-factor-key)
 ```
 
-If you restore a copy of the governance database, give EHOS the key that it was made with. Put
-the key in a Secret of your own, and name that Secret in the chart's
-`governance.secondFactorKey.existingSecret` before you install or upgrade:
+Put the file in the password manager of the recovery kit, then delete it from your computer. A
+copy of the key beside a copy of the database reads the secrets of the phones.
+
+```bash
+rm /somewhere/else/second-factor-key
+```
+
+If you restore a copy of the governance database, give EHOS the key that it was made with. Take
+the file from the recovery kit and put the key in a Secret of your own. Name that Secret in the
+chart's `governance.secondFactorKey.existingSecret` before you install or upgrade:
 
 ```bash
 kubectl -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=/somewhere/else/second-factor-key

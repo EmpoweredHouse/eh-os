@@ -66,6 +66,8 @@ comes back. A second factor that is refused is recorded.
 - The installation administrator can still sign in from the server as any person not disabled, once
   a command there has removed that person's factors, and a compromised governance plane can still act as anyone
   ([the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
+- Whoever can write to the governance database can remove a person's factors, or add one, without
+  the key. The key protects the secrets of phones in a copy of the database, not from a write to it.
 - Until a person has a factor, whoever holds their mailbox can add one. Without mail, so can a person
   who manages people, for someone they invited who has not joined yet.
 - Where several people share one account of a computer's operating system, a passkey kept there opens

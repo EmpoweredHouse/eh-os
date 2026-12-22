@@ -3,10 +3,11 @@ defmodule Ehos.IgnoredAdvisoriesTest do
   # not call the modules they are in. Code that starts to call one must not stay acknowledged.
   use ExUnit.Case, async: true
 
-  # Each acknowledged advisory, and the names of the modules it is in.
+  # Each acknowledged advisory, and the last part of the names of the modules it is in: an alias
+  # leaves only that part in the code that calls one.
   @modules %{
-    "EEF-CVE-2026-95105" => ["Cloak.Ciphers.AES.CTR", "Cloak.Ciphers.Deprecated.AES.CTR"],
-    "EEF-CVE-2026-94206" => ["Cloak.Ecto.PBKDF2", "Cloak.Fields.PBKDF2"]
+    "EEF-CVE-2026-95105" => ["AES.CTR"],
+    "EEF-CVE-2026-94206" => ["PBKDF2"]
   }
 
   test "every advisory mix.exs acknowledges names the modules it is in" do
