@@ -365,8 +365,9 @@ defmodule Ehos.Licensing do
   @doc """
   What "Check now" asks, as a decision of `scope`: first, while a registration waits, a poll for
   its license once its interval has passed; then, while a license in force allows a report, the
-  report now. Keeps what the answers bring, and answers the reading after them. A registration
-  that waits needs no license in force. `opts` go to `Ehos.Licensing.Client`.
+  report now. Keeps what the answers bring, and answers the reading after them. While a
+  registration waits, no refusal for the report is answered: the reading says what is in force.
+  A poll that fails leaves the registration waiting. `opts` go to `Ehos.Licensing.Client`.
   """
   @spec refresh(Scope.t() | nil, keyword()) :: {:ok, reading()} | {:error, call_refusal()}
   def refresh(scope, opts \\ []) do
@@ -392,13 +393,12 @@ defmodule Ehos.Licensing do
     end
   end
 
-  # With no license in force, only the poll was asked for: the decision above refused the rest. A
-  # license in force that allows no report still says so.
+  # With no license in force that allows a report, only the poll was asked for: the decision
+  # above refused the rest while no registration waited.
   defp reported({:ok, _license}, server, now, opts),
     do: refreshed(Report.run(server, now, Keyword.put(opts, :force, true)))
 
-  defp reported({:error, :unregistered}, _server, _now, _opts), do: :ok
-  defp reported({:error, reason}, _server, _now, _opts), do: {:error, reason}
+  defp reported({:error, _reason}, _server, _now, _opts), do: :ok
 
   @doc """
   The address of the license server's page to ask for Enterprise, as a decision of `scope`

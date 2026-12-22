@@ -119,7 +119,8 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-registration-ends", "UTC")
     # While a code waits, ehosctl is named with what it does to that code.
     refute has_element?(view, "#license-ehosctl")
-    assert has_element?(view, "#license-ehosctl-waiting", "the code above stops working")
+    assert has_element?(view, "#license-ehosctl-waiting", "stops asking about the code above")
+    assert has_element?(view, ~s(#license-registration[data-scroll="false"]))
 
     assert has_element?(
              view,
@@ -216,7 +217,8 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#flash-info", "KQTR-WMZB")
     assert has_element?(view, "#license-waiting")
     assert has_element?(view, "#license-user-code", "KQTR-WMZB")
-    assert has_element?(view, ~s(#license-registration[phx-hook$="ShowRegistration"]))
+    # The page scrolls to the code only after Register again, not on any render.
+    assert has_element?(view, ~s(#license-registration[data-scroll="true"]))
 
     # Check now beside the code also sends the report, and says both.
     mock_report(fn _server, _report, _opts ->

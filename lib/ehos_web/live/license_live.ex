@@ -5,13 +5,14 @@ defmodule EhosWeb.LicenseLive do
   holds, with a form that installs a license from a file; the license server: "Register", while
   no license is in force, and that the installation is registered once one is. While a
   registration waits, the page says so, with the code, a button that opens the license server,
-  "Check now", and a new code only after a warning that the one shown stops working; Enterprise
-  (D-251), set apart as the next step under a Community license: the state of the installation's request as a timeline, with no deadlines (D-254), and, while
-  no request is open, "Ask for Enterprise", which opens the license server's page in a new tab
-  with a token the installation signs. Last, closed under "Advanced", what
-  a person seldom needs: "Check now", which sends the report, "Register again", whether the full
-  report or its minimum is sent, which only `ehosctl license report` changes, and the last report
-  exactly as it was sent, with how it ended.
+  "Check now", and a new code only after a warning that EHOS stops asking about the one shown.
+  Enterprise (D-251), set apart as the next step under a Community license: the state of the
+  installation's request as a timeline, with no deadlines (D-254), and, while no request is open,
+  "Ask for Enterprise", which opens the license server's page in a new tab with a token the
+  installation signs. Last, closed under "Advanced", what a person seldom needs: "Check now",
+  which sends the report, "Register again", whether the full report or its minimum is sent, which
+  only `ehosctl license report` changes, and the last report exactly as it was sent, with how it
+  ended.
 
   It needs `ehos.license.manage` at the platform, which only `ehos.administrator` holds. `GET` and
   `POST /api/v1/license`, and the `register`, `refresh` and `enterprise-page` routes under it, do
@@ -147,7 +148,8 @@ defmodule EhosWeb.LicenseLive do
           <div
             :if={registration_shown?(@reading, @registered_again)}
             id="license-registration"
-            phx-hook={if(@registered_again, do: ".ShowRegistration")}
+            phx-hook=".ShowRegistration"
+            data-scroll={to_string(@registered_again)}
           >
             <%= case @reading.registration.state do %>
               <% :pending -> %>
@@ -213,12 +215,12 @@ defmodule EhosWeb.LicenseLive do
                   </div>
                   <p class="text-fg-secondary">
                     EHOS asks the license server for the license at the interval that the license
-                    server sets, and this page shows the answer by itself. Check now asks as soon
-                    as that interval has passed.
+                    server sets. This page shows the answer by itself. If that interval has passed,
+                    Check now asks at once.
                   </p>
                   <p id="license-ehosctl-waiting" class="text-fg-secondary">
                     In a terminal, <code class="font-mono">ehosctl license register</code>
-                    starts a new code, and the code above stops working.
+                    starts a new code. EHOS then stops asking about the code above.
                   </p>
                 </div>
               <% state -> %>
@@ -226,10 +228,12 @@ defmodule EhosWeb.LicenseLive do
             <% end %>
             <script :type={Phoenix.LiveView.ColocatedHook} name=".ShowRegistration">
               // #2749: Register again is far below, under Advanced, so the code it brings is
-              // brought into view where the person can read it.
+              // brought into view where the person can read it; on no other render.
               export default {
                 mounted() {
-                  this.el.scrollIntoView({block: "nearest", behavior: "smooth"})
+                  if (this.el.dataset.scroll === "true") {
+                    this.el.scrollIntoView({block: "nearest", behavior: "smooth"})
+                  }
                 }
               }
             </script>
@@ -553,7 +557,7 @@ defmodule EhosWeb.LicenseLive do
   # waits, and how a registration that waited before ended.
   defp refreshed(was, now) do
     [
-      sent?(was, now) && "EHOS sent the report, and the license server answered.",
+      sent?(now) && "EHOS sent the report, and the license server answered.",
       waits?(now) &&
         "The license server has not sent the license for the code " <>
           "#{now.registration.user_code} yet. EHOS asks it again at the interval that it sets.",
@@ -566,12 +570,9 @@ defmodule EhosWeb.LicenseLive do
   defp said([]), do: "The license server sent nothing new."
   defp said(sentences), do: Enum.join(sentences, " ")
 
-  defp sent?(%{report: %{last: nil}}, %{report: %{last: %{}}}), do: true
-
-  defp sent?(%{report: %{last: %{sent_at: was}}}, %{report: %{last: %{sent_at: sent_at}}}),
-    do: was != sent_at
-
-  defp sent?(_was, _now), do: false
+  # A refresh that answers with a license in force that allows a report sent one.
+  defp sent?(%{in_force: %{report: report}}) when report != :none, do: true
+  defp sent?(_reading), do: false
 
   # A registration that waited, or that the page did not know, and that ended with this check.
   defp ended?(was, %{registration: %{state: state}}) when state != :pending,

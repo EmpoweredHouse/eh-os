@@ -516,10 +516,11 @@ brings, and answers the reading. If the license server does not answer within 10
 answers `502`. The licenses that the installation holds stay in force.
 
 While a registration waits, the same call first asks the license server for the license of the
-registration, as **Check now** beside the code does. A license in force is then not necessary.
-EHOS asks only when the interval that the license server sets has passed. If the license server
-does not send the license, or does not answer, the `state` of `registration` stays `pending`, and
-EHOS answers `200`.
+registration, as **Check now** beside the code does. EHOS asks only when the interval that the
+license server sets has passed. If the license server does not send the license, or does not
+answer, the `state` of `registration` stays `pending`. Then EHOS sends the report, if a license
+in force allows one, as above. If no license in force allows a report, EHOS sends none, and
+answers `200` with the reading.
 
 ### Send the full report or only its minimum
 
