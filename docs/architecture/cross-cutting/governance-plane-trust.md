@@ -41,6 +41,10 @@ This page states both halves, and what would contain it, which is only an idea.
   ([`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl)).
 - **The key that signs every credential**, in its server alone
   ([D-33](../../adr/0033-credential-format-and-keys.md)).
+- **The key that encrypts the secrets of second factors**, in its server alone, so its database
+  alone gives nobody a person's codes ([D-257](../../adr/0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md),
+  [`second_factor_key_test.yaml`](../../../deploy/charts/ehos/tests/second_factor_key_test.yaml)).
+  It decrypts them to check a code, so a compromised governance plane reads them.
 - **No key of NATS**, the server events between applications travel through. When the
   installation runs events, the operator makes and holds those keys, and the governance plane's
   pods cannot reach the server

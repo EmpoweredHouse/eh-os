@@ -481,7 +481,9 @@ jobs:
           mkdir -p "$signing_keys"
           openssl genpkey -algorithm ed25519 -out "$signing_keys/current.pem"
           chmod 0644 "$signing_keys/current.pem"
-          keys=(-v "$signing_keys:/etc/ehos/signing-keys:ro" -e SIGNING_KEYS_DIR=/etc/ehos/signing-keys)
+          signing=(-v "$signing_keys:/etc/ehos/signing-keys:ro" -e SIGNING_KEYS_DIR=/etc/ehos/signing-keys)
+          # D-257: the key that encrypts the secrets of second factors, as the chart's Secret gives it.
+          keys=("${signing[@]}" -e "SECOND_FACTOR_KEY=$(openssl rand -base64 32 | tr -d '\n')")
 
           # Without the opt-out, a database that offers no TLS is refused, not reached in the clear.
           docker run -d --name plaintext "${run[@]}" "${db[@]}" "${keys[@]}" -e DATABASE_TLS= -e EHOS_ROLE=governance ehos:ci
@@ -489,10 +491,12 @@ jobs:
           grep -q "ssl not available" plaintext.log
           docker rm -f plaintext
 
-          # The migrations need no signing key; the server refuses to start without one, and says why.
+          # The migrations need no key; the server refuses to start without either, and says why.
           docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance ehos:ci /app/bin/migrate
           if docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance ehos:ci >nokey.log 2>&1; then exit 1; fi
           grep -q "SIGNING_KEYS_DIR is not set" nokey.log
+          if docker run --rm "${run[@]}" "${db[@]}" "${signing[@]}" -e EHOS_ROLE=governance ehos:ci >nosecondfactorkey.log 2>&1; then exit 1; fi
+          grep -q "SECOND_FACTOR_KEY is not set" nosecondfactorkey.log
 
           # Migrations belong to the governance role; in any other they refuse and say why.
           if docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/migrate >migrate.log 2>&1; then exit 1; fi

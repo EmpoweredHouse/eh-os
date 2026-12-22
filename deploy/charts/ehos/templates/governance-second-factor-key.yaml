@@ -1,0 +1,27 @@
+{{- /*
+The key that encrypts the secrets of second factors in the governance database (D-257), unless an
+existing secret is named: 32 random bytes in Base64, under `second-factor-key`. The first install
+generates it; an upgrade reads it back, so every factor added before still works. The secret
+outlives an uninstall. A render without a cluster (`helm template`, Argo CD) cannot read it back
+and would generate a new key on every render, and every code from an app would be refused:
+values.yaml and the README say to name an existing secret there. The value is missing under
+`--reuse-values` from before it existed, which means the generated secret.
+*/ -}}
+{{- if not (dig "secondFactorKey" "existingSecret" "" .Values.governance) }}
+{{- $name := include "ehos.secondFactorKeySecret" . -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $kept := dig "data" "second-factor-key" "" (lookup "v1" "Secret" $namespace $name) -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  second-factor-key: {{ $kept | default (randBytes 32 | b64enc) }}
+{{- end }}

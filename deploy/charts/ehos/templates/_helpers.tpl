@@ -109,6 +109,15 @@ means the generated one.
 {{- dig "signingKeys" "existingSecret" "" .Values.governance | default (printf "%s-signing-keys" (include "ehos.name" (dict "context" . "component" "governance"))) -}}
 {{- end -}}
 
+{{/*
+The secret holding the key that encrypts the secrets of second factors (D-257): the one the company
+names, or the one the chart generates. The value is missing under `--reuse-values` from before it
+existed, which means the generated one.
+*/}}
+{{- define "ehos.secondFactorKeySecret" -}}
+{{- dig "secondFactorKey" "existingSecret" "" .Values.governance | default (printf "%s-second-factor-key" (include "ehos.name" (dict "context" . "component" "governance"))) -}}
+{{- end -}}
+
 {{/* Where the governance plane's server reads the keys that sign credentials from. */}}
 {{- define "ehos.signingKeysDir" -}}
 /etc/ehos/signing-keys

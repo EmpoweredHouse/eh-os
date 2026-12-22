@@ -13,6 +13,10 @@ config :ehos, Ehos.Repo,
   show_sensitive_data_on_connection_error: true,
   pool_size: 10
 
+# D-257: the key that encrypts the secrets of second factors in the development database.
+config :ehos, Ehos.Accounts.SecondFactor.Vault,
+  key: "vSgG+Wv0IiUYzL4uaJd+ZSbayzv+By11iLbgCTi6y0A="
+
 # For development, we disable any cache and enable
 # debugging and code reloading.
 #

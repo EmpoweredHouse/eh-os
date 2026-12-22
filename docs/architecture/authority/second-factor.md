@@ -19,6 +19,11 @@ password cannot move the mailbox first. A console session keeps which first fact
 and a code or a renewal for an application or a terminal carries the same. The session ends a fixed
 time after its sign-in, whatever its reissues, and its open pages close then
 ([`person_auth_test.exs`](../../../test/ehos_web/person_auth_test.exs), "the end of a session").
+EHOS can also keep the secret of a phone, encrypted with a key of its own, and check its codes:
+a code is accepted once, on every node, wrong codes are limited, and a recovery code works once
+([`second_factor_test.exs`](../../../test/ehos/accounts/second_factor_test.exs)). No sign-in asks
+for a code yet, and no page lets a person add a phone
+([the plan](../../plans/a-second-factor-at-sign-in.md)).
 
 ## What counts as one
 
@@ -27,6 +32,11 @@ A person chooses between a code from an app on their phone and a passkey, and ma
 A passkey stands for the password as well, and the browser offers it only at the console's own
 address, so a false page cannot use it. A code from an app can be passed on by a false page.
 Recovery codes stand in when a phone is lost.
+
+EHOS must read the secret of a phone back to check a code, so it cannot keep only a hash of it. It
+keeps the secret encrypted with a key of its own, which only the governance plane's server is
+given. A copy of EHOS's database alone then gives nobody the codes, and a restore without the key
+refuses them all. EHOS keeps only the hashes of recovery codes, which do not depend on that key.
 
 ## Where it is asked
 
@@ -56,6 +66,8 @@ comes back. A second factor that is refused is recorded.
 - The installation administrator can still sign in from the server as any person not disabled, once
   a command there has removed that person's factors, and a compromised governance plane can still act as anyone
   ([the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
+- Whoever can write to the governance database can remove a person's factors, or add one, without
+  the key. The key protects the secrets of phones in a copy of the database, not from a write to it.
 - Until a person has a factor, whoever holds their mailbox can add one. Without mail, so can a person
   who manages people, for someone they invited who has not joined yet.
 - Where several people share one account of a computer's operating system, a passkey kept there opens

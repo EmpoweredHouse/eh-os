@@ -213,6 +213,8 @@ defmodule Ehos.Application do
       Ehos.Repo,
       # D-33: read once at start; EHOS does not serve without a key to sign credentials with.
       Ehos.Credentials.Keys,
+      # D-257: the key of the second factors' secrets; EHOS does not serve without one.
+      Ehos.Accounts.SecondFactor.Vault,
       # D-212: the keys that may sign a license, and what the release revokes, read once at start.
       Ehos.Licensing.keys_child(),
       {Phoenix.PubSub, name: Ehos.PubSub},
