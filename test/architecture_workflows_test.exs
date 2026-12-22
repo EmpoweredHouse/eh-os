@@ -32,7 +32,10 @@ defmodule Ehos.ArchitectureWorkflowsTest do
       commit(dir, %{"test/flow_test.exs" => "test\n"})
 
       assert {0, _log} =
-               check_issues(dir, "Closes #1371\n\nNo architecture change: the page cites history.")
+               check_issues(
+                 dir,
+                 "Closes #1371\n\nNo architecture change: the page cites history."
+               )
 
       commit(dir, %{@page => "A test runs it ([#1371](#{@url}/eh-os/issues/1371)).\n"})
       assert {0, _log} = check_issues(dir, "Closes #1371")
@@ -65,7 +68,10 @@ defmodule Ehos.ArchitectureWorkflowsTest do
       assert {0, _log} = check_waits(dir, closed: [306], open_issue: nil)
 
       assert [create] = calls(dir)
-      assert create =~ "issue create --title An architecture page waits for an issue that is closed"
+
+      assert create =~
+               "issue create --title An architecture page waits for an issue that is closed"
+
       assert create =~ "- `#{@page}` waits for EmpoweredHouse/ehos_contract#306, which is closed."
       assert create =~ "--label follow-up"
       refute create =~ "ehos-tools#7"
