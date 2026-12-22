@@ -1699,12 +1699,30 @@ defmodule Ehos.Accounts do
   Starts a session for `authentication`, a sign-in just made, and returns its token (D-257). A
   person who signs in again over their own session passes its `sign_in_sid`, so that its sign-ins
   through EHOS stay its own (D-64); a new session gets one of its own.
+
+  It refuses as `:changed`, and starts nothing, when the person's password changed since the
+  sign-in checked it, or the person was disabled or removed meanwhile.
   """
-  @spec generate_person_session_token(Authentication.t(), String.t() | nil) :: binary()
+  @spec generate_person_session_token(Authentication.t(), String.t() | nil) ::
+          {:ok, binary()} | {:error, :changed}
   def generate_person_session_token(%Authentication{} = authentication, sign_in_sid \\ nil) do
-    {token, person_token} = PersonToken.build_session_token(authentication, sign_in_sid)
-    Repo.insert!(person_token)
-    token
+    Repo.transact(fn ->
+      with :ok <- unchanged_since(authentication) do
+        {token, person_token} = PersonToken.build_session_token(authentication, sign_in_sid)
+        Repo.insert!(person_token)
+        {:ok, token}
+      end
+    end)
+  end
+
+  # #2823: under the lock a change of password, a reset and a disabling take, so that one of them
+  # either sees this session's token and ends it, or comes first and is seen here. A token's insert
+  # alone takes only a key share of the person's row, which none of them waits for.
+  defp unchanged_since(%Authentication{person: %Person{id: id, hashed_password: checked}}) do
+    case lock_person(id) do
+      %Person{disabled_at: nil, hashed_password: ^checked} -> :ok
+      _changed_or_gone -> {:error, :changed}
+    end
   end
 
   @doc """

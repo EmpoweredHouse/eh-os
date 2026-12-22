@@ -26,7 +26,8 @@ defmodule EhosWeb.PersonAuthTest do
     test "stores the person token in the session", %{conn: conn, person: person} do
       conn = PersonAuth.log_in_person(conn, Accounts.authenticated(person, :password))
       assert token = get_session(conn, :person_token)
-      assert get_session(conn, :live_socket_id) == "people_sessions:#{Base.url_encode64(token)}"
+      sign_in_sid = Accounts.session_sign_in_sid(token)
+      assert get_session(conn, :live_socket_id) == "people_sessions:sign_in:#{sign_in_sid}"
       assert redirected_to(conn) == ~p"/"
       assert Accounts.get_person_by_session_token(token)
     end
@@ -241,6 +242,73 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
+  describe "a sign-in that a change outruns (#2823)" do
+    test "a password changed after the check starts no session", %{conn: conn, person: person} do
+      checked = Accounts.authenticated(set_password(person), :password)
+      _changed = set_password(person)
+
+      assert Accounts.generate_person_session_token(checked) == {:error, :changed}
+
+      conn = PersonAuth.log_in_person(conn, checked)
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+      refute get_session(conn, :person_token)
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "EHOS did not sign you in. Your account changed meanwhile. Sign in again."
+    end
+
+    test "a person disabled after the check gets no session", %{person: person} do
+      checked = Accounts.authenticated(person, :mailbox)
+
+      _disabled =
+        person
+        |> Ecto.Changeset.change(disabled_at: DateTime.utc_now(:second))
+        |> Ehos.Repo.update!()
+
+      assert Accounts.generate_person_session_token(checked) == {:error, :changed}
+    end
+
+    test "a sign-in with the password as it is starts a session", %{person: person} do
+      checked = Accounts.authenticated(set_password(person), :password)
+
+      assert {:ok, token} = Accounts.generate_person_session_token(checked)
+      assert {%{id: id}, _inserted_at} = Accounts.get_person_by_session_token(token)
+      assert id == person.id
+    end
+  end
+
+  describe "the open pages of a sign-in (#2819)" do
+    test "a sign-out disconnects a page opened before a reissue", %{conn: conn, person: person} do
+      signed_in = DateTime.add(DateTime.utc_now(:second), -8, :day)
+      mock_now(signed_in)
+      conn = PersonAuth.log_in_person(conn, Accounts.authenticated(person, :password))
+      first_page = get_session(conn, :live_socket_id)
+      EhosWeb.Endpoint.subscribe(first_page)
+
+      mock_now(DateTime.add(signed_in, 8, :day))
+      {:ok, reissued} = Accounts.reissue_person_session_token(get_session(conn, :person_token))
+
+      conn
+      |> recycle_session()
+      |> PersonAuth.put_reissued_token(reissued)
+      |> PersonAuth.log_out_person()
+
+      assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^first_page}
+    end
+
+    test "disconnects the pages of each token's sign-in" do
+      EhosWeb.Endpoint.subscribe("people_sessions:sign_in:a-sign-in")
+
+      PersonAuth.disconnect_sessions([%{token: "token1", sign_in_sid: "a-sign-in"}])
+
+      assert_receive %Phoenix.Socket.Broadcast{
+        event: "disconnect",
+        topic: "people_sessions:sign_in:a-sign-in"
+      }
+    end
+  end
+
   describe "logging a person out" do
     test "erases session and cookies", %{conn: conn, person: person} do
       person_token = Ehos.AccountsFixtures.person_session_token(person)
@@ -314,7 +382,7 @@ defmodule EhosWeb.PersonAuthTest do
       assert get_session(conn, :person_remember_me)
 
       assert get_session(conn, :live_socket_id) ==
-               "people_sessions:#{Base.url_encode64(person_token)}"
+               "people_sessions:sign_in:#{Accounts.session_sign_in_sid(person_token)}"
     end
 
     test "does not authenticate if data is missing", %{conn: conn, person: person} do
@@ -429,7 +497,7 @@ defmodule EhosWeb.PersonAuthTest do
       mock_now(DateTime.add(signed_in, 13, :day))
       previous = Accounts.session_sign_in_sid(token)
 
-      _again =
+      {:ok, _again} =
         Accounts.generate_person_session_token(
           Accounts.authenticated(person, :password),
           previous
@@ -577,7 +645,7 @@ defmodule EhosWeb.PersonAuthTest do
     test "redirects when authentication is too old", %{conn: conn, person: person} do
       eleven_minutes_ago = DateTime.utc_now(:second) |> DateTime.add(-11, :minute)
 
-      person_token =
+      {:ok, person_token} =
         Accounts.generate_person_session_token(%{
           Accounts.authenticated(person, :password)
           | at: eleven_minutes_ago
@@ -696,6 +764,15 @@ defmodule EhosWeb.PersonAuthTest do
         topic: "people_sessions:dG9rZW4y"
       }
     end
+  end
+
+  # The session of `conn`, carried to a new request of the same browser.
+  defp recycle_session(conn) do
+    session = get_session(conn)
+
+    build_conn()
+    |> Map.replace!(:secret_key_base, EhosWeb.Endpoint.config(:secret_key_base))
+    |> init_test_session(session)
   end
 
   # A browser whose session holds `token`, of someone who may open the console (D-131).

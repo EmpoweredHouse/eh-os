@@ -32,7 +32,7 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | 1 · A change of email address is confirmed from both mailboxes | ☑ | [#2778](https://github.com/EmpoweredHouse/eh-os/issues/2778): [#2805](https://github.com/EmpoweredHouse/eh-os/pull/2805), [#2815](https://github.com/EmpoweredHouse/eh-os/pull/2815), [ehos-tools#1762](https://github.com/EmpoweredHouse/ehos-tools/pull/1762), [ehos-tools#1763](https://github.com/EmpoweredHouse/ehos-tools/pull/1763) |
 | 2 · A session knows how the person signed in, and ends | ☑ | [#2816](https://github.com/EmpoweredHouse/eh-os/issues/2816): [#2824](https://github.com/EmpoweredHouse/eh-os/pull/2824), which closed [#1386](https://github.com/EmpoweredHouse/eh-os/issues/1386) too |
 | 3 · Codes from an app: the key, the tables and the check | ☑ | [#2828](https://github.com/EmpoweredHouse/eh-os/issues/2828): [#2830](https://github.com/EmpoweredHouse/eh-os/pull/2830) |
-| 4 · Every way in asks for the second factor | ☐ | |
+| 4 · Every way in asks for the second factor | ◐ | [#2832](https://github.com/EmpoweredHouse/eh-os/issues/2832) |
 | 5 · A lost phone, and the page that adds a factor opens | ☐ | |
 | 6 · The release, and the run on Kestrow | ☐ | |
 | 7 · Passkeys | ☐ | |

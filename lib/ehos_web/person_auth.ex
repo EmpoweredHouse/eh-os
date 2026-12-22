@@ -48,12 +48,18 @@ defmodule EhosWeb.PersonAuth do
         params \\ %{},
         opts \\ []
       ) do
+    case start_session(conn, authentication, params) do
+      {:ok, started} -> signed_in(started, conn, person, opts)
+      {:error, :changed} -> not_started(conn)
+    end
+  end
+
+  defp signed_in(started, conn, person, opts) do
     person_return_to = return_to(conn)
     pending = if Keyword.get(opts, :password, false), do: pending_sign_in(conn)
     to = person_return_to || after_log_in_path(conn, person)
 
-    conn
-    |> start_session(authentication, params)
+    started
     |> signed_in_for(pending, person_return_to)
     |> delete_session(:person_return_to)
     |> delete_session(:sign_in)
@@ -62,6 +68,18 @@ defmodule EhosWeb.PersonAuth do
     |> delete_session(:landing)
     |> landing(to, Keyword.get(opts, :landing))
     |> redirect(to: to)
+  end
+
+  # #2823: the password changed, or the person was disabled, while they signed in. Nothing started,
+  # and the session the browser held stays as it was.
+  defp not_started(conn) do
+    conn
+    |> clear_flash()
+    |> put_flash(
+      :error,
+      "EHOS did not sign you in. Your account changed meanwhile. Sign in again."
+    )
+    |> redirect(to: ~p"/people/log-in")
   end
 
   # D-163: a log-in that lands on the home page marks the session, so that the home page takes a
@@ -211,12 +229,10 @@ defmodule EhosWeb.PersonAuth do
   @spec sign_out_person(Plug.Conn.t()) :: Plug.Conn.t()
   def sign_out_person(conn) do
     person_token = get_session(conn, :person_token)
+    # Read before the session ends, which deletes the tokens that name it.
+    sign_in_sid = Accounts.session_sign_in_sid(person_token)
     _ = person_token && Ehos.SignIn.end_console_session(person_token)
-
-    _ =
-      if live_socket_id = get_session(conn, :live_socket_id) do
-        EhosWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
-      end
+    :ok = disconnect_pages(conn, sign_in_sid)
 
     conn
     |> renew_session(nil)
@@ -290,27 +306,25 @@ defmodule EhosWeb.PersonAuth do
   defp start_session(conn, %Authentication{person: person} = authentication, params) do
     previous = get_session(conn, :person_token)
     signed_in = conn.assigns[:current_scope] && conn.assigns.current_scope.person
+    same_person = signed_in && signed_in.id == person.id
 
     # D-64: a session signed in to again by its person keeps what it signed in to through EHOS.
-    # One left for another person's ends, as if signed out.
-    sign_in_sid =
-      cond do
-        signed_in && signed_in.id == person.id -> Accounts.session_sign_in_sid(previous)
-        signed_in && previous -> end_previous_session(conn, previous)
-        true -> nil
-      end
+    sign_in_sid = if same_person, do: Accounts.session_sign_in_sid(previous)
 
-    token = Accounts.generate_person_session_token(authentication, sign_in_sid)
-    # #832: "stay logged in" is kept only for the person who chose it: their own session signed in
-    # to again. Anyone else's, live or not, goes with their session.
-    same_person = signed_in && signed_in.id == person.id
-    remember_me = if same_person, do: get_session(conn, :person_remember_me)
+    with {:ok, token} <- Accounts.generate_person_session_token(authentication, sign_in_sid) do
+      # One left for another person ends, as if signed out, once the new one has started.
+      _ = if signed_in && previous && !same_person, do: end_previous_session(conn, previous)
+      # #832: "stay logged in" is kept only for the person who chose it: their own session signed
+      # in to again. Anyone else's, live or not, goes with their session.
+      remember_me = if same_person, do: get_session(conn, :person_remember_me)
 
-    conn
-    |> renew_session(person)
-    |> put_token_in_session(token)
-    |> forget_remember_me(same_person)
-    |> maybe_write_remember_me_cookie(token, params, remember_me)
+      {:ok,
+       conn
+       |> renew_session(person)
+       |> put_token_in_session(token)
+       |> forget_remember_me(same_person)
+       |> maybe_write_remember_me_cookie(token, params, remember_me)}
+    end
   end
 
   defp forget_remember_me(conn, true), do: conn
@@ -321,14 +335,19 @@ defmodule EhosWeb.PersonAuth do
   # The previous person's session, signed out as log_out_person/2 would: what it signed in to
   # ended, its tokens deleted, its live views disconnected.
   defp end_previous_session(conn, token) do
+    sign_in_sid = Accounts.session_sign_in_sid(token)
     :ok = Ehos.SignIn.end_console_session(token)
+    disconnect_pages(conn, sign_in_sid)
+  end
 
-    _ =
-      if live_socket_id = get_session(conn, :live_socket_id) do
-        EhosWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
-      end
-
-    nil
+  # #2819: the pages of the sign-in, also those opened with a token a reissue has replaced since,
+  # and those of the browser's session, which named its token before pages were named by their
+  # sign-in.
+  defp disconnect_pages(conn, sign_in_sid) do
+    [get_session(conn, :live_socket_id), sign_in_sid && sign_in_topic(sign_in_sid)]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> Enum.each(&EhosWeb.Endpoint.broadcast(&1, "disconnect", %{}))
   end
 
   # Do not renew session if the person is already logged in
@@ -385,23 +404,38 @@ defmodule EhosWeb.PersonAuth do
   defp remember_me_options,
     do: Keyword.put(@remember_me_options, :secure, EhosWeb.Endpoint.https?())
 
+  # #2819: a page is named by its sign-in, which a reissue keeps, so that the end of the sign-in
+  # reaches every page of it. A session that names no sign-in is named by its token.
   defp put_token_in_session(conn, token) do
+    topic =
+      case Accounts.session_sign_in_sid(token) do
+        nil -> token_topic(token)
+        sign_in_sid -> sign_in_topic(sign_in_sid)
+      end
+
     conn
     |> put_session(:person_token, token)
-    |> put_session(:live_socket_id, person_session_topic(token))
+    |> put_session(:live_socket_id, topic)
   end
 
   @doc """
-  Disconnects existing sockets for the given tokens.
+  Disconnects the open pages of the given tokens' sessions: every page of each token's sign-in,
+  and the pages named by the token itself.
   """
-  @spec disconnect_sessions([Ehos.Accounts.PersonToken.t()]) :: :ok
+  @spec disconnect_sessions([%{required(:token) => binary(), optional(atom()) => term()}]) :: :ok
   def disconnect_sessions(tokens) do
-    Enum.each(tokens, fn %{token: token} ->
-      EhosWeb.Endpoint.broadcast(person_session_topic(token), "disconnect", %{})
+    tokens
+    |> Enum.flat_map(fn row ->
+      sid = Map.get(row, :sign_in_sid)
+      [token_topic(row.token), sid && sign_in_topic(sid)]
     end)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> Enum.each(&EhosWeb.Endpoint.broadcast(&1, "disconnect", %{}))
   end
 
-  defp person_session_topic(token), do: "people_sessions:#{Base.url_encode64(token)}"
+  defp token_topic(token), do: "people_sessions:#{Base.url_encode64(token)}"
+  defp sign_in_topic(sign_in_sid), do: "people_sessions:sign_in:#{sign_in_sid}"
 
   @doc """
   Records a magic link refused, whether it was opened or posted to sign in (D-39, D-46): as
