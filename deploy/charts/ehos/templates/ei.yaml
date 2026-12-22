@@ -43,6 +43,7 @@ reaches the role over plain HTTP inside the cluster.
 {{- $ingressController := $environment.ingressController -}}
 {{- $ingress := include "ehos.applicationIngress" . | fromJson -}}
 {{- $host := include "ehos.eiHost" . -}}
+{{- $ca := (.Values.environments | default dict).caCertificate -}}
 {{- $settings := dict
   "governance" (printf "https://%s.%s.svc:4444" $governanceName $namespace)
   "governanceCa" "/etc/ehos/gateway-ca/ca.crt"
@@ -53,6 +54,7 @@ reaches the role over plain HTTP inside the cluster.
   "port" 8080
   "healthPort" 4001
 -}}
+{{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
 {{- /* The pseudonym key is the installation's: the chart never makes it, since a new one would give every person a new pseudonym in every recipient's copy. */ -}}
 {{- $ownCursor := printf "%s-cursor-key" $name -}}
 {{- $pseudonymSecret := dig "pseudonymKey" "existingSecret" "" $given -}}
@@ -99,6 +101,21 @@ metadata:
 type: Opaque
 data:
   key: {{ $cursorKey }}
+---
+{{- end }}
+{{- if $ca }}
+# The CA that certifies the applications' addresses (D-45), or the ACME server's roots with public
+# certificates: the role verifies each application it reads a view from with it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-applications-ca
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+data:
+  ca.crt: {{ $ca | quote }}
 ---
 {{- end }}
 # Bound to no role: its one token is projected for the internal listener's audience, which admits
@@ -207,6 +224,11 @@ spec:
             - name: cursor-key
               mountPath: /etc/ehos/ei-cursor-key
               readOnly: true
+            {{- if $ca }}
+            - name: applications-ca
+              mountPath: /etc/ehos/applications-ca
+              readOnly: true
+            {{- end }}
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
         {{- include "ehos.tmpVolume" (dict "resources" $resources "default" "64Mi") | nindent 8 }}
@@ -241,6 +263,11 @@ spec:
             items:
               - key: key
                 path: key
+        {{- if $ca }}
+        - name: applications-ca
+          configMap:
+            name: {{ $name }}-applications-ca
+        {{- end }}
 ---
 # A drain stops one pod at a time, so the other answers while it moves (#2119).
 {{ include "ehos.disruptionBudget" (dict "context" . "name" $name "namespace" $namespace "component" "ei") }}
