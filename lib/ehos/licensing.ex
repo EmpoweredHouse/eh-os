@@ -363,15 +363,25 @@ defmodule Ehos.Licensing do
   end
 
   @doc """
-  Sends the report now, as "Check now" asks, as a decision of `scope`, and keeps what its answer
-  brings. Answers the reading after it. `opts` go to `Ehos.Licensing.Client`.
+  What "Check now" asks, as a decision of `scope`: first, while a registration waits, a poll for
+  its license once its interval has passed; then, while a license in force allows a report, the
+  report now. Keeps what the answers bring, and answers the reading after them. A registration
+  that waits needs no license in force. `opts` go to `Ehos.Licensing.Client`.
   """
   @spec refresh(Scope.t() | nil, keyword()) :: {:ok, reading()} | {:error, call_refusal()}
   def refresh(scope, opts \\ []) do
-    with {:ok, server} <- decided(scope, "license.refresh", &reports/0),
+    with {:ok, server} <- decided(scope, "license.refresh", &refreshes/0),
          now = Clock.unix_now(),
-         :ok <- refreshed(Report.run(server, now, Keyword.put(opts, :force, true))) do
+         _poll = Registration.poll(server, now, opts),
+         :ok <- reported(Report.reporting(now), server, now, opts) do
       {:ok, reading(now)}
+    end
+  end
+
+  defp refreshes do
+    case Store.registration() do
+      %PendingRegistration{state: :pending} -> :ok
+      _none_or_ended -> reports()
     end
   end
 
@@ -381,6 +391,13 @@ defmodule Ehos.Licensing do
       {:error, reason} -> {:error, reason}
     end
   end
+
+  # With no license in force that allows a report, only the poll was asked for: the decision above
+  # refused the rest.
+  defp reported({:ok, _license}, server, now, opts),
+    do: refreshed(Report.run(server, now, Keyword.put(opts, :force, true)))
+
+  defp reported({:error, _reason}, _server, _now, _opts), do: :ok
 
   @doc """
   The address of the license server's page to ask for Enterprise, as a decision of `scope`

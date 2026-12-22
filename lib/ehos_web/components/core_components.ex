@@ -110,7 +110,9 @@ defmodule EhosWeb.CoreComponents do
   as signing out is in the account menu. With a variant, `class` adds to it, a size say; without
   one, it is the whole class.
   """
-  attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
+  attr :rest, :global,
+    include: ~w(href navigate patch method download name value disabled target rel)
+
   attr :class, :any, default: nil
   attr :variant, :string, values: ~w(primary danger)
   slot :inner_block, required: true
