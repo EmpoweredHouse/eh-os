@@ -283,6 +283,11 @@ Look for these on purpose; each one has already happened here.
   after: #1385's first draft read the count, ran Bcrypt, then counted, so parallel requests all
   passed. Where a request is counted under several keys, the widest one comes first, so a
   request it refuses spends none of the narrower ones.
+- What a decision acts on is what its own write returned, not a read before it: a row another
+  request deleted between the two is still in the read. #2816's first fix read the person's
+  tokens, deleted them by id, and reissued a session found in the read, so a session a sign-out
+  ended in between came back. Take the rows from the write (`delete_all` with `select:`, which is
+  `DELETE … RETURNING`).
 
 **What a person may see**
 
