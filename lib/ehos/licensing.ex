@@ -16,7 +16,9 @@ defmodule Ehos.Licensing do
   - A license is checked with no network call, by every rule of D-212, against the keys and the
     revocations the release carries (`Ehos.Licensing.Release`) and those the installation keeps.
   - `enabled?/1` asks the node's process (`Ehos.Licensing.Node`), which holds the licenses in
-    memory: no database read and no signature check while memory says on.
+    memory: the caller reads no database and checks no signature, and the process reads the
+    version at most every 5 seconds when asked, so a write through another node reaches it at the
+    first question with a read due, or the questions after the read that question has made.
   - `register/1`, `refresh/1` and `set_report/2` reach the license server, or say how the
     installation reports to it, and `enterprise_page/1` signs the token that opens the license
     server's page to ask for Enterprise, under the same capability; each is a decision in the
@@ -253,7 +255,16 @@ defmodule Ehos.Licensing do
       bounded: true
     )
     |> told_forbidden()
+    |> node_told()
   end
+
+  # Once the license is committed, so that this node never answers from what it held before.
+  defp node_told({:ok, _reading} = installed) do
+    :ok = Node.changed()
+    installed
+  end
+
+  defp node_told(refused), do: refused
 
   # Recorded as a missing capability, counted apart from the file's refusals, and told as forbidden.
   defp told_forbidden({:error, :missing_capability}), do: {:error, :forbidden}
@@ -531,10 +542,13 @@ defmodule Ehos.Licensing do
   Whether the installation waits for a license: the chart sets the address of the license server,
   and no license is in force, as the process `node` holds the licenses
   (`Ehos.Licensing.Node.in_force?/1`). It says nothing about the licenses themselves, so any
-  person who opens the console may be told. It reads no database while a license is in force, so
-  a page can ask it on each request; a license revoked meanwhile counts until the node's hourly
-  check, as for `enabled?/1`. An installation with no license server holds its licenses from
-  files by choice, so it waits for nothing.
+  person who opens the console may be told. The caller reads no database, so a page can ask it on
+  each request; a license revoked or dropped through this node counts no more once the writer has
+  told the node, or, when the reload takes longer than the writer's 2 seconds or fails, once that
+  reload or a later one succeeds;
+  through another node, once a question with a read due has had the version read, as for
+  `enabled?/1`. An installation with
+  no license server holds its licenses from files by choice, so it waits for nothing.
   """
   @spec waits_for_license?(atom()) :: boolean()
   def waits_for_license?(node \\ Node),
