@@ -55,8 +55,10 @@ There is no third type: no permanent staging environment.
   Priority makes no room the server does not have: a pod of EHOS's that does not fit even then
   still waits. Nor does it decide alone when memory runs low: the kubelet first evicts pods that use
   more than they request, EHOS's own among them, and priority orders only the pods on each side of
-  that line
-  ([D-241](../../adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)). The controllers the installation brings beside EHOS, cert-manager, trust-manager
+  that line. It never evicts a pod of Kubernetes' critical classes: the ingress controller and the
+  controllers below
+  ([D-241](../../adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)).
+  The controllers the installation brings beside EHOS, cert-manager, trust-manager
   and CloudNativePG's operator, run as `system-cluster-critical`, above EHOS's own class, with
   requests of their own, so no pod of EHOS's evicts one it depends on
   ([EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500),
