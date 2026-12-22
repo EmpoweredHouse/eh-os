@@ -34,7 +34,8 @@ The order of the technical pages:
 
 ## Use the pages
 
-- Each page is Markdown. Its front matter has a title, a description and `visibility: public`.
+- Each page is Markdown. Its front matter has a title, a description and `visibility`. Publish only a
+  page with `visibility: public`.
 - Each picture is one SVG file with its fonts inside. It follows the light or the dark theme of the
   reader's device. Copy the picture with the page, and correct its path.
 - Delete the comment at the start of each SVG file before you publish it. It names internal files.
@@ -52,9 +53,10 @@ Do not publish [the page about the license](story/license-and-support.md) before
 
 Then do these steps:
 
-1. Add the links to the license and to the discussions. Add the links to the form for errors and to the
+1. Change `visibility` in the page from `hold` to `public`.
+2. Add the links to the license and to the discussions. Add the links to the form for errors and to the
    private form for security problems.
-2. Link the page from [What does EHOS do today?](story/what-ehos-does-today.md) and from
+3. Link the page from [What does EHOS do today?](story/what-ehos-does-today.md) and from
    [Which parts does EHOS have?](technical/the-parts.md). Until then, no other page links it.
 
 ## What the pages do not say

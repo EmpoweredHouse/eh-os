@@ -70,7 +70,7 @@ pages:
       - says: "The application refuses what the role does not allow, records the refusal, and checks the rules"
         source: docs/architecture/application/how-a-command-runs.md
         concepts: [how-a-command-runs, roles-and-capabilities]
-      - says: "An AI assistant acts as the person, within what the contract opens"
+      - says: "An AI assistant acts as the person, within what the application opens"
         source: docs/architecture/authority/assistants.md
         concepts: [assistants]
       - says: "The event and the change are written together, with the person and the time"

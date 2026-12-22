@@ -1,7 +1,7 @@
 ---
 title: What may a company do with EHOS, and who helps?
 description: The license of EHOS in plain words, what a partner may do for pay, and where a company gets help.
-visibility: public
+visibility: hold
 ---
 
 # What may a company do with EHOS, and who helps?

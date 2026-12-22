@@ -15,7 +15,7 @@ compare the answers with the expected ones. A person or a new AI agent can be th
 | 5 | Who can approve? | The process owner, or an administrator of EHOS; new permissions, as in a first version, also need the right to accept them |
 | 6 | Is the version in production a new build? | No, it is the version that people tried |
 | 7 | How does the invoice start after an order is accepted? | EHOS carries the event to the application for invoices, which was allowed to get it |
-| 8 | What can an AI assistant do? | What the contract opens to assistants and the person may do |
+| 8 | What can an AI assistant do? | What the application opens to assistants and the person may do |
 | 9 | Does EHOS tell the company by itself that an application does not follow its contract? | The pages do not say so; a developer makes the comparison in the application |
 | 10 | Where do the applications and their data live, and who owns them? | The applications on a server of the company, the production data there or in the company's database at a cloud provider; the company owns them |
 | 11 | What occurs when a new version stops an event that another application uses? | EHOS refuses it, unless a person who may decide for both applications breaks it with a reason |
