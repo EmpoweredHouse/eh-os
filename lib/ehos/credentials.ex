@@ -617,7 +617,7 @@ defmodule Ehos.Credentials do
   that leaves less than a second. Not recorded here: the read it is issued for records its `jti`.
   """
   @spec issue_for_recipient_read(
-          %{id: Ecto.UUID.t()},
+          %{required(:id) => Ecto.UUID.t(), optional(atom()) => term()},
           {String.t(), String.t()},
           String.t(),
           integer()
