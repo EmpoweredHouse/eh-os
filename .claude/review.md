@@ -588,3 +588,8 @@ Look for these on purpose; each one has already happened here.
   The security review timed a wide list and a long key: time was still quadratic in a level's
   width, and a pattern read every key to its end. Time a change to per-record work on the widest
   and the longest input the bounds allow, at the pod's CPU, beside its memory.
+- **A key that marks something once per window of another key has a window of its own.** #2828's
+  first draft marked the first refusal of a limit's window with a second key of the same length.
+  Hammer's window starts at a key's first hit, so the mark outlived the limit's window by up to its
+  length, and the first refusal of the next window was told as a later one. Give such a key the
+  time the other window has left, and test the window it is hit with.
