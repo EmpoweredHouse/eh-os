@@ -510,12 +510,16 @@ it receives. Read `GET /api/v1/license` to see the registration: its `state` cha
 
 ### Send the report now
 
-`POST /api/v1/license/refresh` sends the report now, as **Check now** under **Advanced** on the License page does.
-It has no body. EHOS keeps the licenses and the revocations that the answer brings, and answers the
-reading. While a registration waits, it first asks the license server for the license of the
-registration, as **Check now** beside the code does; then the installation needs no license in
-force. If the code waits, the `state` of `registration` in the reading stays `pending`. If the license server does not answer within 10 seconds, EHOS answers `502`. The licenses
-that the installation holds stay in force.
+`POST /api/v1/license/refresh` sends the report now, as **Check now** under **Advanced** on the
+License page does. It has no body. EHOS keeps the licenses and the revocations that the answer
+brings, and answers the reading. If the license server does not answer within 10 seconds, EHOS
+answers `502`. The licenses that the installation holds stay in force.
+
+While a registration waits, the same call first asks the license server for the license of the
+registration, as **Check now** beside the code does. A license in force is then not necessary.
+EHOS asks only when the interval that the license server sets has passed. If the license server
+does not send the license, or does not answer, the `state` of `registration` stays `pending`, and
+EHOS answers `200`.
 
 ### Send the full report or only its minimum
 

@@ -392,12 +392,13 @@ defmodule Ehos.Licensing do
     end
   end
 
-  # With no license in force that allows a report, only the poll was asked for: the decision above
-  # refused the rest.
+  # With no license in force, only the poll was asked for: the decision above refused the rest. A
+  # license in force that allows no report still says so.
   defp reported({:ok, _license}, server, now, opts),
     do: refreshed(Report.run(server, now, Keyword.put(opts, :force, true)))
 
-  defp reported({:error, _reason}, _server, _now, _opts), do: :ok
+  defp reported({:error, :unregistered}, _server, _now, _opts), do: :ok
+  defp reported({:error, reason}, _server, _now, _opts), do: {:error, reason}
 
   @doc """
   The address of the license server's page to ask for Enterprise, as a decision of `scope`

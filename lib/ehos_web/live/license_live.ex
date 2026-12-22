@@ -5,8 +5,8 @@ defmodule EhosWeb.LicenseLive do
   holds, with a form that installs a license from a file; the license server: "Register", while
   no license is in force, and that the installation is registered once one is. While a
   registration waits, the page says so, with the code, a button that opens the license server,
-  "Check now", and a new code only after a warning that the one shown stops working; Enterprise (D-251), set apart as the next step under a Community license:
-  the state of the installation's request as a timeline, with no deadlines (D-254), and, while
+  "Check now", and a new code only after a warning that the one shown stops working; Enterprise
+  (D-251), set apart as the next step under a Community license: the state of the installation's request as a timeline, with no deadlines (D-254), and, while
   no request is open, "Ask for Enterprise", which opens the license server's page in a new tab
   with a token the installation signs. Last, closed under "Advanced", what
   a person seldom needs: "Check now", which sends the report, "Register again", whether the full
@@ -129,7 +129,7 @@ defmodule EhosWeb.LicenseLive do
               Register the installation
             </.button>
             <p
-              :if={!@reading.in_force or waits?(@reading)}
+              :if={!@reading.in_force and !waits?(@reading)}
               id="license-ehosctl"
               class="text-fg-secondary"
             >
@@ -147,7 +147,7 @@ defmodule EhosWeb.LicenseLive do
           <div
             :if={registration_shown?(@reading, @registered_again)}
             id="license-registration"
-            phx-hook=".ShowRegistration"
+            phx-hook={if(@registered_again, do: ".ShowRegistration")}
           >
             <%= case @reading.registration.state do %>
               <% :pending -> %>
@@ -212,8 +212,13 @@ defmodule EhosWeb.LicenseLive do
                     </.button>
                   </div>
                   <p class="text-fg-secondary">
-                    EHOS asks the license server for the license every few seconds, and this page
-                    shows the answer by itself. Check now asks at once.
+                    EHOS asks the license server for the license at the interval that the license
+                    server sets, and this page shows the answer by itself. Check now asks as soon
+                    as that interval has passed.
+                  </p>
+                  <p id="license-ehosctl-waiting" class="text-fg-secondary">
+                    In a terminal, <code class="font-mono">ehosctl license register</code>
+                    starts a new code, and the code above stops working.
                   </p>
                 </div>
               <% state -> %>
@@ -439,7 +444,7 @@ defmodule EhosWeb.LicenseLive do
          |> put_flash(
            :info,
            "The license server gave the code #{registration.user_code}. Select Open the " <>
-             "license server, and enter the code there."
+             "license server. Enter the code there."
          )}
 
       {:error, reason} ->
@@ -526,9 +531,7 @@ defmodule EhosWeb.LicenseLive do
   end
 
   defp rereads(%{assigns: %{reread: nil}} = socket) do
-    pending? = match?(%{state: :pending}, socket.assigns.reading.registration)
-
-    if pending? and connected?(socket),
+    if waits?(socket.assigns.reading) and connected?(socket),
       do: assign(socket, :reread, Process.send_after(self(), :reread, 5_000)),
       else: socket
   end
@@ -546,27 +549,47 @@ defmodule EhosWeb.LicenseLive do
   defp waits?(%{registration: %{state: :pending}}), do: true
   defp waits?(_reading), do: false
 
-  # What Check now did: while a registration waited, how the poll ended; else the report.
-  defp refreshed(%{registration: %{state: :pending}}, %{registration: %{state: :pending} = now}),
-    do:
-      "The license server still waits for the code #{now.user_code}. Enter it on the license " <>
-        "server, then confirm the link from the mail."
+  # What Check now did, from the reading after it: whether a report went, whether the code still
+  # waits, and how a registration that waited before ended.
+  defp refreshed(was, now) do
+    [
+      sent?(was, now) && "EHOS sent the report, and the license server answered.",
+      waits?(now) &&
+        "The license server has not sent the license for the code " <>
+          "#{now.registration.user_code} yet. EHOS asks it again at the interval that it sets.",
+      ended?(was, now) && registration(now.registration.state)
+    ]
+    |> Enum.filter(& &1)
+    |> said()
+  end
 
-  defp refreshed(%{registration: %{state: :pending}}, %{registration: %{state: state}}),
-    do: registration(state)
+  defp said([]), do: "The license server sent nothing new."
+  defp said(sentences), do: Enum.join(sentences, " ")
 
-  defp refreshed(_before, _after), do: "EHOS sent the report, and the license server answered."
+  defp sent?(%{report: %{last: nil}}, %{report: %{last: %{}}}), do: true
+
+  defp sent?(%{report: %{last: %{sent_at: was}}}, %{report: %{last: %{sent_at: sent_at}}}),
+    do: was != sent_at
+
+  defp sent?(_was, _now), do: false
+
+  # A registration that waited, or that the page did not know, and that ended with this check.
+  defp ended?(was, %{registration: %{state: state}}) when state != :pending,
+    do: waits?(was) or was.registration == nil
+
+  defp ended?(_was, _now), do: false
 
   defp restart(registration),
     do:
-      "Start again with a new code? The code #{registration.user_code} stops working, and the " <>
-        "license server refuses it. Keep the code if you entered it there already."
+      "Start again with a new code? EHOS stops asking about the code " <>
+        "#{registration.user_code}, so the installation does not register with it. If you " <>
+        "entered it on the license server already, select Cancel."
 
   defp register_again,
     do:
       "Register the installation again? Do this only if the license server no longer knows " <>
         "this installation, for example after EmpoweredHouse erased its data. The licenses " <>
-        "that the installation holds stay in force until the new registration brings its own."
+        "that the installation holds stay in force."
 
   defp registered(%{state: :registered}),
     do: "The installation is registered. Each report brings the licenses that it holds."

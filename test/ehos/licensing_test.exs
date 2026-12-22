@@ -346,6 +346,17 @@ defmodule Ehos.LicensingTest do
       assert outcomes(["license.refresh"]) == [{:allowed, nil}]
     end
 
+    test "a report now while a registration waits still says that the license allows no report",
+         c do
+      stub(ServerMock, :address, fn -> @server end)
+      claims = claims(c.sub, c.now, %{"report" => "none"})
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims))
+      mock_device_authorization()
+      assert {:ok, _registration} = Licensing.register(c.admin)
+
+      assert Licensing.refresh(c.admin) == {:error, :no_report}
+    end
+
     test "a report now that finds the registration's license keeps it, then reports", c do
       stub(ServerMock, :address, fn -> @server end)
       mock_device_authorization()

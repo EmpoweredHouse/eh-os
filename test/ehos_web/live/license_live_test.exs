@@ -117,7 +117,9 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-user-code", "KQTR-WMZB")
     assert has_element?(view, "#license-registration-identifier", c.sub)
     assert has_element?(view, "#license-registration-ends", "UTC")
-    assert has_element?(view, "#license-ehosctl", "ehosctl license register")
+    # While a code waits, ehosctl is named with what it does to that code.
+    refute has_element?(view, "#license-ehosctl")
+    assert has_element?(view, "#license-ehosctl-waiting", "the code above stops working")
 
     assert has_element?(
              view,
@@ -130,7 +132,7 @@ defmodule EhosWeb.LicenseLiveTest do
 
     assert has_element?(
              view,
-             ~s(#restart-registration[data-confirm*="The code KQTR-WMZB stops working"]),
+             ~s(#restart-registration[data-confirm*="EHOS stops asking about the code KQTR-WMZB"]),
              "Start again with a new code"
            )
 
@@ -152,8 +154,22 @@ defmodule EhosWeb.LicenseLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
     view |> element("#check-registration") |> render_click()
 
-    assert has_element?(view, "#flash-info", "still waits for the code KQTR-WMZB")
+    assert has_element?(view, "#flash-info", "has not sent the license for the code KQTR-WMZB")
     assert has_element?(view, "#license-waiting")
+  end
+
+  # The interval the license server sets holds for Check now too: before it passes, no call.
+  test "Check now before the interval has passed asks nothing, and says the code still waits",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    mock_device_authorization(1)
+    {:ok, _registration} = Licensing.register(Scope.for_person(c.administrator))
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    view |> element("#check-registration") |> render_click()
+
+    assert has_element?(view, "#flash-info", "has not sent the license for the code KQTR-WMZB")
+    refute has_element?(view, "#flash-info", "sent the report")
   end
 
   test "Check now while a registration waits shows the license that the server sent", c do
@@ -200,6 +216,17 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#flash-info", "KQTR-WMZB")
     assert has_element?(view, "#license-waiting")
     assert has_element?(view, "#license-user-code", "KQTR-WMZB")
+    assert has_element?(view, ~s(#license-registration[phx-hook$="ShowRegistration"]))
+
+    # Check now beside the code also sends the report, and says both.
+    mock_report(fn _server, _report, _opts ->
+      {:ok, %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}}
+    end)
+
+    view |> element("#check-registration") |> render_click()
+
+    assert has_element?(view, "#flash-info", "EHOS sent the report")
+    assert has_element?(view, "#flash-info", "has not sent the license for the code KQTR-WMZB")
   end
 
   test "with a license in force, says the registration is done, and how Register again ended",
