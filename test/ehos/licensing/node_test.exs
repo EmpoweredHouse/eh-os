@@ -239,6 +239,77 @@ defmodule Ehos.Licensing.NodeTest do
     end
   end
 
+  test "reads asked for behind a slow read of the version read nothing more", c do
+    advance(c.clock, 0, 5_000)
+    ref = make_ref()
+    test = self()
+    node = Process.whereis(:licensing_a)
+
+    # Each query of the node takes 6 seconds on its clock, longer than the 5 between two reads.
+    :ok =
+      :telemetry.attach(
+        "licensing-#{inspect(ref)}",
+        [:ehos, :repo, :query],
+        fn _event, _measurements, _metadata, _config ->
+          if self() == node do
+            advance(c.clock, 0, 6_000)
+            send(test, {ref, :query})
+          end
+        end,
+        nil
+      )
+
+    on_exit(fn -> :telemetry.detach("licensing-#{inspect(ref)}") end)
+    :ok = :sys.suspend(:licensing_a)
+    for _ <- 1..5, do: GenServer.cast(:licensing_a, :read)
+    :ok = :sys.resume(:licensing_a)
+    _state = :sys.get_state(:licensing_a)
+
+    assert_received {^ref, :query}
+    refute_received {^ref, :query}
+  end
+
+  test "a node that waits for a license holds one question's read at most while it is busy", c do
+    advance(c.clock, 0, 5_000)
+    :ok = :sys.suspend(:licensing_a)
+
+    try do
+      answers =
+        1..10
+        |> Task.async_stream(fn _ -> Node.in_force?(:licensing_a) end, timeout: :infinity)
+        |> Enum.map(fn {:ok, answer} -> answer end)
+
+      # Memory says off, and the read does not come in time: off, as memory says.
+      assert answers == List.duplicate(false, 10)
+
+      assert Process.info(Process.whereis(:licensing_a), :message_queue_len) ==
+               {:message_queue_len, 1}
+    after
+      :ok = :sys.resume(:licensing_a)
+    end
+  end
+
+  test "a read asked for after an answer keeps no question with memory saying off from waiting for one",
+       c do
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims(c.sub, @start)))
+    advance(c.clock, 0, 5_000)
+    assert Node.in_force?(:licensing_b)
+
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
+    advance(c.clock, 0, 5_000)
+
+    # Memory says a license is in force, and asks for a read after its answer, which waits; memory
+    # says sso is off, and that question still asks for a read, and waits for it.
+    node = Process.whereis(:licensing_b)
+    :ok = :sys.suspend(node)
+    assert Node.in_force?(:licensing_b)
+    question = Task.async(fn -> Node.enabled?("sso", :licensing_b) end)
+    :ok = wait_for_messages(node, 2)
+    :ok = :sys.resume(node)
+
+    assert Task.await(question) == true
+  end
+
   test "a revoked key reaches a node at its hourly check with no feature asked", c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)
@@ -381,4 +452,19 @@ defmodule Ehos.Licensing.NodeTest do
       end)
 
   defp mock_report(report), do: expect(ClientMock, :report, report)
+
+  # Waits up to a second for `pid` to hold `count` messages.
+  defp wait_for_messages(pid, count, tries \\ 100) do
+    case {Process.info(pid, :message_queue_len), tries} do
+      {{:message_queue_len, ^count}, _tries} ->
+        :ok
+
+      {_other, 0} ->
+        {:error, Process.info(pid, :message_queue_len)}
+
+      {_other, tries} ->
+        Process.sleep(10)
+        wait_for_messages(pid, count, tries - 1)
+    end
+  end
 end
