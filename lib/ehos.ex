@@ -57,6 +57,8 @@ defmodule Ehos do
       DeploymentIdentities.GitHubAccount,
       DeploymentIdentities.GitHubAccounts,
       Deployments,
+      DomainFeed,
+      DomainFeed.Renderer,
       EiReads,
       EiRecipients,
       EiRecipients.KeyFile,

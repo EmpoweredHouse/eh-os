@@ -4,7 +4,17 @@ defmodule Ehos.Deployments.Realisation do
   # The cluster's side of Ehos.Deployments: writing a decided deployment's objects, and moving it
   # as the operator's status says (D-55, D-65). Its callers name Ehos.Deployments.
 
-  alias Ehos.Deployments.{Calling, Cluster, Deployment, Granting, Locks, Reads, Serving}
+  alias Ehos.Deployments.{
+    Activations,
+    Calling,
+    Cluster,
+    Deployment,
+    Granting,
+    Locks,
+    Reads,
+    Serving
+  }
+
   alias Ehos.{Repo, Resources}
 
   import Ecto.Query, only: [from: 2]
@@ -401,21 +411,23 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   defp activated(deployment) do
-    {:ok, moved} =
+    {:ok, {moved, activation}} =
       Repo.transact(fn ->
         case moved(deployment, :activating, :active, nil) do
           nil ->
-            {:ok, []}
+            {:ok, {[], :none}}
 
           active ->
             :ok = data_ready(active)
             superseded = superseded_before(active)
             # D-105: a candidate superseded no longer is one, and its promotion is withdrawn.
             _withdrawn = Ehos.Deployments.withdraw_with_candidates(Enum.map(superseded, & &1.id))
-            {:ok, [active | superseded]}
+            # D-EI: after the rows it superseded, whose locks put the activations in commit order.
+            {:ok, {[active | superseded], Activations.activated(active)}}
         end
       end)
 
+    :ok = Activations.notify(activation)
     moved
   end
 

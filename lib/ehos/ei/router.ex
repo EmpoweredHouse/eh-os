@@ -1,7 +1,8 @@
 defmodule Ehos.Ei.Router do
   @moduledoc """
   Which call of the `ei` role a request is, from its method and path alone, before any token is
-  read: `GET /openapi.json`, `GET /v1/catalog` and `GET /v1/catalog/<environment>/<application>`.
+  read: `GET /openapi.json`, `GET /v1/catalog`, `GET /v1/catalog/<environment>/<application>`, and
+  `GET /v1/domain/<environment>/<application>/feed` and `…/current`.
   A name the role's API description does not allow is no path of the role (`:none`), so it costs
   the governance plane no call.
   """
@@ -13,7 +14,11 @@ defmodule Ehos.Ei.Router do
   @application ~r/\A[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
 
   @typedoc "A call of the role, or none."
-  @type route :: :openapi | {:catalog, Ehos.Ei.Governance.scope()} | :none
+  @type route ::
+          :openapi
+          | {:catalog, Ehos.Ei.Governance.scope()}
+          | {:feed | :current, {environment :: String.t(), application :: String.t()}}
+          | :none
 
   @doc "The call `method` and `path`, a `Plug.Conn`'s `path_info`, make."
   @spec route(String.t(), [String.t()]) :: route()
@@ -22,6 +27,12 @@ defmodule Ehos.Ei.Router do
 
   def route("GET", ["v1", "catalog", environment, application]),
     do: named({:catalog, {environment, application}}, environment, application)
+
+  def route("GET", ["v1", "domain", environment, application, "feed"]),
+    do: named({:feed, {environment, application}}, environment, application)
+
+  def route("GET", ["v1", "domain", environment, application, "current"]),
+    do: named({:current, {environment, application}}, environment, application)
 
   def route(_method, _path), do: :none
 

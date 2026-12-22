@@ -324,7 +324,8 @@ defmodule Ehos.Landscape do
           name: kept.name,
           domain: kept.domain,
           document: kept.document,
-          names_kept: true
+          names_kept: true,
+          schema_digest: Document.schema_digest()
         }
       end
 
@@ -437,6 +438,27 @@ defmodule Ehos.Landscape do
           domain: String.t(),
           module: String.t()
         }
+
+  @doc """
+  The ids of the documents `deployment_id` carried, each with the digest of the schema it was
+  pruned with, nil for one kept before EHOS recorded it, sorted by id: without reading any
+  document, so that two deployments carrying the same documents are known as such (D-EI).
+  """
+  @spec document_ids(Ecto.UUID.t()) :: [{Ecto.UUID.t(), String.t() | nil}]
+  def document_ids(deployment_id) do
+    for table <- [@domains, @parts],
+        row <-
+          Repo.all(
+            from c in table,
+              join: g in GraphDocument,
+              on: g.id == c.graph_document_id,
+              where: c.deployment_id == type(^deployment_id, :binary_id),
+              select: {g.id, g.schema_digest}
+          ) do
+      row
+    end
+    |> Enum.sort()
+  end
 
   @doc "Whether `deployment_id` carried a domain's graph document (D-134)."
   @spec carried?(Ecto.UUID.t()) :: boolean()

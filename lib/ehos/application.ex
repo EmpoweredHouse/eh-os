@@ -23,6 +23,8 @@ defmodule Ehos.Application do
   require Logger
 
   alias Ehos.Audit.NewerDatabaseLog
+  import Cachex.Spec, only: [hook: 1]
+
   alias Ehos.Deployments.Poller
   alias Ehos.EnvironmentLifecycle.Expirer
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
@@ -35,6 +37,7 @@ defmodule Ehos.Application do
   # pass itself. `*_flush`: a counter writes what it counted on its own timer.
   @starts [
     poller: true,
+    domain_feed: true,
     environment_expirer: true,
     build_expirer: true,
     role_binding_expirer: true,
@@ -51,6 +54,7 @@ defmodule Ehos.Application do
   @typedoc "Which of the optional processes a governance node starts."
   @type starts :: %{
           poller: boolean(),
+          domain_feed: boolean(),
           environment_expirer: boolean(),
           build_expirer: boolean(),
           role_binding_expirer: boolean(),
@@ -238,6 +242,9 @@ defmodule Ehos.Application do
       {Task.Supervisor, name: Ehos.Deployments.Rotations, max_children: 8},
       # D-163: what the log-in page asks for, after it answers (EhosWeb.LinkRequests).
       {Task.Supervisor, name: EhosWeb.LinkRequests, max_children: 32},
+      # D-EI: the domain feed's renders, each bounded, and the whole descriptions read last.
+      {Task.Supervisor, name: Ehos.DomainFeed.Tasks, max_children: 16},
+      domain_feed_cache(),
       # D-151: the mail a requested promotion sends to the people it waits for, after it commits.
       {Task.Supervisor, name: Ehos.Promotions.WaitingMail, max_children: 8},
       # #1033: the deployments and registrations each caller reads the parts of at once.
@@ -263,6 +270,10 @@ defmodule Ehos.Application do
       EhosWeb.Internal.children(Map.get(settings, :internal)) ++
       four_eyes_recorded(settings.server?) ++
       started_if(settings.starts.poller, Poller) ++
+      started_if(
+        settings.starts.domain_feed,
+        {Ehos.DomainFeed.Renderer, backfill: &Ehos.Deployments.backfill_activations/0}
+      ) ++
       started_if(settings.starts.environment_expirer, Expirer) ++
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
       started_if(settings.starts.role_binding_expirer, Ehos.RoleBindings.Expirer) ++
@@ -279,6 +290,19 @@ defmodule Ehos.Application do
   def children(%{role: :bus_proxy}), do: [Ehos.BusProxy]
   def children(%{role: :mcp}), do: [Ehos.Mcp]
   def children(%{role: :ei}), do: [Ehos.Ei]
+
+  # D-EI: the whole descriptions `Ehos.DomainFeed.current/2` rendered last, the oldest written
+  # dropped first.
+  defp domain_feed_cache do
+    Supervisor.child_spec(
+      {Cachex,
+       [
+         Ehos.DomainFeed.Current,
+         [hooks: [hook(module: Cachex.Limit.Evented, args: {32, []})]]
+       ]},
+      id: Ehos.DomainFeed.Current
+    )
+  end
 
   defp started_if(true, child), do: [child]
   defp started_if(false, _child), do: []

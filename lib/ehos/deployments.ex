@@ -26,6 +26,7 @@ defmodule Ehos.Deployments do
       Ehos.Clock,
       Ehos.Credentials,
       Ehos.DataAccess,
+      Ehos.DomainFeed,
       Ehos.Environments,
       Ehos.Images,
       Ehos.Installation,
@@ -181,6 +182,14 @@ defmodule Ehos.Deployments do
           room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }
+
+  @doc """
+  Records an activation in the domain feed (D-EI) for each deployment active in a production
+  environment that has none: one active before the feed was, or one a node of an older release
+  activated. Each is taken and checked still active first. Returns how many were recorded.
+  """
+  @spec backfill_activations() :: non_neg_integer()
+  defdelegate backfill_activations, to: Ehos.Deployments.Activations, as: :backfill
 
   @doc """
   What deploying `document`, an application manifest, to `environment` would do, for someone who
@@ -1265,6 +1274,15 @@ defmodule Ehos.Deployments do
           }
         ]
   defdelegate in_force_in_production(), to: Reads
+
+  @doc """
+  The application `application` and the production environment `environment`, not removed, by id,
+  when a deployment of the one is in force in the other: whose domain feed the `ei` role serves
+  (D-EI). Nil otherwise.
+  """
+  @spec in_production(String.t(), String.t()) ::
+          %{application_id: Ecto.UUID.t(), environment_id: Ecto.UUID.t()} | nil
+  defdelegate in_production(environment, application), to: Reads
 
   @doc """
   The public entries of each application's deployment in force in each production environment

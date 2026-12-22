@@ -140,7 +140,8 @@ config :ehos, Ehos.DNS, impl: Ehos.DNSMock
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
 config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatusMock
 
-# Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1), take ephemeral
+# Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1), render the domain
+# feed themselves (Ehos.DomainFeed.render_next/1), take ephemeral
 # environments down themselves (Ehos.EnvironmentLifecycle.expire_due/1), check the DNS records themselves
 # (Ehos.Installation.Domain.Checker.pass/0) and the mapped domains themselves
 # (Ehos.Domains.Checker.pass/0), prune ended sign-in sessions themselves
@@ -150,6 +151,7 @@ config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatus
 config :ehos, Ehos.Application,
   starts: [
     poller: false,
+    domain_feed: false,
     environment_expirer: false,
     build_expirer: false,
     role_binding_expirer: false,

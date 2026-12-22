@@ -618,6 +618,21 @@ defmodule Ehos.Deployments.Reads do
     |> Enum.sort_by(&{&1.application, &1.environment})
   end
 
+  @spec in_production(String.t(), String.t()) ::
+          %{application_id: Ecto.UUID.t(), environment_id: Ecto.UUID.t()} | nil
+  def in_production(environment, application) do
+    Repo.one(
+      from d in Deployment,
+        join: a in assoc(d, :application),
+        join: e in assoc(d, :environment),
+        where:
+          a.name == ^application and e.name == ^environment and e.type == :production and
+            is_nil(e.removed_at) and d.state in @in_force,
+        limit: 1,
+        select: %{application_id: d.application_id, environment_id: d.environment_id}
+    )
+  end
+
   defp only(query, :all), do: query
 
   defp only(query, {:application, application_id}),
