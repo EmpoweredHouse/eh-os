@@ -443,16 +443,14 @@ defmodule EhosWeb.PersonAuthTest do
     test "an open page closes on its own when its session ends", %{conn: conn, person: person} do
       token = Ehos.AccountsFixtures.person_session_token(person)
       ends_at = Accounts.session_ends_at(token)
-      # The clock runs, 200 milliseconds before the session's end.
-      offset = DateTime.diff(ends_at, DateTime.utc_now(), :millisecond) - 200
-
-      stub(Ehos.ClockMock, :utc_now, fn ->
-        DateTime.add(DateTime.utc_now(), offset, :millisecond)
-      end)
+      # The page opens 200 milliseconds before the session's end, and arms its timer for then.
+      mock_now(DateTime.add(ends_at, -200, :millisecond))
 
       {:ok, page, _html} =
         conn |> put_session(:person_token, token) |> live(~p"/account/profile/theme")
 
+      # When the timer fires, the session's end has passed; nothing but the timer reads it.
+      mock_now(DateTime.add(ends_at, 1, :second))
       assert_redirect(page, ~p"/people/log-in", 2_000)
     end
 

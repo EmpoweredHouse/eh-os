@@ -1711,18 +1711,29 @@ defmodule Ehos.Accounts do
   Reissues the live session that `token` is the token of: a new token with the session's person,
   the time of its sign-in, its factors and its sign-ins through EHOS (D-257). The old token is kept
   until the session ends, as a copy of an older cookie may still present it. `:error` when the
-  session is not live.
+  session is not live, or its sign-in has ended.
   """
   @spec reissue_person_session_token(binary()) :: {:ok, binary()} | :error
   def reissue_person_session_token(token) when is_binary(token) do
-    case live_session(token) do
-      {_person, row} ->
-        {new_token, reissued} = PersonToken.build_reissued_token(row)
-        Repo.insert!(reissued)
-        {:ok, new_token}
+    Repo.transact(fn -> reissue(live_session(token)) end)
+    |> case do
+      {:ok, new_token} -> {:ok, new_token}
+      {:error, :ended} -> :error
+    end
+  end
 
-      nil ->
-        :error
+  defp reissue(nil), do: {:error, :ended}
+
+  # A sign-out ends the sign-in (D-64) before it deletes its tokens, and `session_ended?/1` waits
+  # on the lock that ending holds, so a sign-out that meets this reissue either is seen here or
+  # deletes the reissued token after it.
+  defp reissue({_person, %PersonToken{} = row}) do
+    if SignInSessions.session_ended?(row.sign_in_sid) do
+      {:error, :ended}
+    else
+      {new_token, reissued} = PersonToken.build_reissued_token(row)
+      Repo.insert!(reissued)
+      {:ok, new_token}
     end
   end
 

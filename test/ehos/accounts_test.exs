@@ -263,6 +263,16 @@ defmodule Ehos.AccountsTest do
       assert Accounts.reissue_person_session_token("not a session") == :error
     end
 
+    test "a session whose sign-in a sign-out ended is not reissued, though its token is still there",
+         %{person: person} do
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      # A sign-out ends the sign-in first and deletes its tokens after: a reissue in between.
+      :ok = Ehos.SignInSessions.end_sessions([Accounts.session_sign_in_sid(token)])
+
+      assert Accounts.reissue_person_session_token(token) == :error
+      assert Repo.aggregate(PersonToken, :count) == 1
+    end
+
     @tag evidence: "D-257"
     test "a session from before EHOS recorded factors counts as one factor", %{person: person} do
       token = Ehos.AccountsFixtures.person_session_token(person)
