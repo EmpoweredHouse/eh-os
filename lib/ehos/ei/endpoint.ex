@@ -32,7 +32,19 @@ defmodule Ehos.Ei.Endpoint do
   require Logger
 
   alias Attesto.Plug.Authenticate
-  alias Ehos.Ei.{Governance, InFlight, Keys, OpenApi, Pseudonyms, Rate, Router, Settings, Views}
+
+  alias Ehos.Ei.{
+    Governance,
+    InFlight,
+    Keys,
+    OpenApi,
+    Pseudonyms,
+    Rate,
+    Router,
+    Settings,
+    ViewPage,
+    Views
+  }
 
   @max_token 8_192
 
@@ -100,7 +112,7 @@ defmodule Ehos.Ei.Endpoint do
       settings: %Settings{} = Keyword.fetch!(opts, :settings),
       rate: Keyword.fetch!(opts, :rate),
       in_flight: Keyword.fetch!(opts, :in_flight),
-      checks: Keyword.get(opts, :checks, Ehos.Ei.ViewPage.limits())
+      checks: Keyword.get(opts, :checks, ViewPage.limits())
     }
   end
 

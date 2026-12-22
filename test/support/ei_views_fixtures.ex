@@ -103,7 +103,7 @@ defmodule Ehos.Ei.ViewsFixtures do
   @doc "The row `row/1` gives, as the role answers it to the recipient in `generation`."
   @spec answered(integer(), pos_integer()) :: map()
   def answered(id, generation \\ 1) do
-    line = pseudonym(generation, "production/planning/untyped:id", id)
+    line = pseudonym(generation, "production/paper-mill/untyped:id", id)
 
     %{
       key: [line],
@@ -112,10 +112,10 @@ defmodule Ehos.Ei.ViewsFixtures do
         "planner_id" => pseudonym(generation, "ehos/person", "person-#{id}"),
         "due_on" => "2027-01-08",
         "rolls" => 12,
-        "machines" => [pseudonym(generation, "production/planning/machine", "corrugator-2")],
+        "machines" => [pseudonym(generation, "production/paper-mill/machine", "corrugator-2")],
         "parameters" => %{
           "width_mm" => 1_400,
-          "operator" => pseudonym(generation, "production/planning/operator", "op-7")
+          "operator" => pseudonym(generation, "production/paper-mill/operator", "op-7")
         }
       }
     }

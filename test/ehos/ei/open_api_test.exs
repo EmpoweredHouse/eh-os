@@ -156,7 +156,7 @@ defmodule Ehos.Ei.OpenApiTest do
         mock_view_read(governance)
         if application, do: expect(ApplicationsMock, :export, fn _, _, _ -> application end)
 
-        path = "/v1/views/production/planning/plan_lines?" <> query
+        path = "/v1/views/production/paper-mill/plan_lines?" <> query
 
         {conn, _log} = with_log(fn -> Endpoint.call(with_token(conn(:get, path)), c.opts) end)
         what = inspect({query, governance, application})
@@ -254,7 +254,7 @@ defmodule Ehos.Ei.OpenApiTest do
        %{
          recipient: @recipient,
          read: "read-1",
-         address: "https://planning.production.ehos.test",
+         address: "https://paper-mill.production.ehos.test",
          credential: "the-credential",
          jti: "jti-1",
          entry: ViewsFixtures.entry(),

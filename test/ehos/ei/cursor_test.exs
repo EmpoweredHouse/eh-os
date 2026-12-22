@@ -8,7 +8,7 @@ defmodule Ehos.Ei.CursorTest do
     recipient: "0f8e6c1a-5b7d-4e2f-9a31-6c2d8e4b7f10",
     generation: 1,
     environment: "production",
-    application: "planning",
+    application: "paper-mill",
     view: "plan_lines",
     kind: "rows",
     format: "sha256:5d0b8f0c",
@@ -57,7 +57,7 @@ defmodule Ehos.Ei.CursorTest do
   # `sealed` with one character of its middle changed, not a separator.
   defp changed(sealed) do
     at = Enum.find(div(byte_size(sealed), 2)..byte_size(sealed), &(:binary.at(sealed, &1) != ?.))
-    <<head::binary-size(at), char, rest::binary>> = sealed
+    <<head::binary-size(^at), char, rest::binary>> = sealed
     head <> if(char == ?A, do: "B", else: "A") <> rest
   end
 end

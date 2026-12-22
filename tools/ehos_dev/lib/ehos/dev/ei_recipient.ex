@@ -28,7 +28,9 @@ defmodule Ehos.Dev.EiRecipient do
     key_file |> created() |> added(key_file, opts)
   end
 
-  # Made before the cluster is asked, so a key is never added that the task cannot write.
+  # Made before the cluster is asked, so a key is never added that the task cannot write. The
+  # path is the one the person running the task named, on their own machine.
+  # sobelow_skip ["Traversal.FileModule"]
   defp created(path) do
     case File.open(path, [:write, :exclusive, :binary]) do
       {:ok, io} ->
@@ -88,6 +90,8 @@ defmodule Ehos.Dev.EiRecipient do
 
   defp kept({:ok, _message} = added, _path), do: added
 
+  # The empty file `created/1` made, at the path the person named.
+  # sobelow_skip ["Traversal.FileModule"]
   defp kept(error, path) do
     _ = File.rm(path)
     error

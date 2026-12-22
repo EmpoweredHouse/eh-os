@@ -1,7 +1,7 @@
 defmodule Ehos.Ei.ChildrenTest do
   use ExUnit.Case, async: true
 
-  alias Ehos.Ei.{KeysImpl, Settings}
+  alias Ehos.Ei.{KeysImpl, Settings, ViewPage}
 
   @settings %Settings{
     governance: "https://ehos-governance.ehos-system.svc:4444",
@@ -29,7 +29,7 @@ defmodule Ehos.Ei.ChildrenTest do
               settings: @settings,
               rate: [requests: 600],
               in_flight: Ehos.Ei.InFlight,
-              checks: Ehos.Ei.ViewPage.limits()}
+              checks: ViewPage.limits()}
   end
 
   test "the pool to EHOS holds 8 connections and uses none again after 1 second unused" do

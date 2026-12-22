@@ -8,6 +8,8 @@ defmodule Ehos.Ei.Formats do
 
   @behaviour JSV.FormatValidator
 
+  alias JSV.FormatValidator.Default
+
   @int64 -9_223_372_036_854_775_808..9_223_372_036_854_775_807
 
   @impl true
@@ -20,5 +22,5 @@ defmodule Ehos.Ei.Formats do
   @impl true
   def validate_cast("int64", number) when number in @int64, do: {:ok, number}
   def validate_cast("int64", _number), do: {:error, :out_of_range}
-  def validate_cast(format, data), do: JSV.FormatValidator.Default.validate_cast(format, data)
+  def validate_cast(format, data), do: Default.validate_cast(format, data)
 end

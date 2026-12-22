@@ -11,7 +11,7 @@ defmodule Ehos.Ei.ViewPageTest do
     changes: false,
     read_at: nil,
     environment: "production",
-    application: "planning",
+    application: "paper-mill",
     recipient: ViewsFixtures.recipient(),
     generation: 1,
     master: ViewsFixtures.master()

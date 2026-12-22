@@ -25,8 +25,8 @@ defmodule Ehos.Ei.ViewsTest do
 
   @cursor_key String.duplicate("c", 32)
   @recipient %{id: ViewsFixtures.recipient(), name: "EI", pseudonym_generation: 1}
-  @address "https://planning.production.ehos.test"
-  @path "/v1/views/production/planning/plan_lines"
+  @address "https://paper-mill.production.ehos.test"
+  @path "/v1/views/production/paper-mill/plan_lines"
   @read_at "2026-12-22T02:00:03.902114Z"
   @settings %Settings{
     governance: "https://ehos-governance.ehos-system.svc:4444",
@@ -248,7 +248,7 @@ defmodule Ehos.Ei.ViewsTest do
     log = capture_log(fn -> assert answer(get(c, @path)) == refusal(502, :invalid_value) end)
 
     assert log =~
-             "the ei role withheld a page of the view production/planning/plan_lines: a value " <>
+             "the ei role withheld a page of the view production/paper-mill/plan_lines: a value " <>
                "of the field due_on is not valid against its schema (read read-1, credential jti-1)"
 
     refute log =~ "2027-13-99"
@@ -398,7 +398,7 @@ defmodule Ehos.Ei.ViewsTest do
             recipient: @recipient.id,
             generation: 1,
             environment: "production",
-            application: "planning",
+            application: "paper-mill",
             view: "plan_lines",
             kind: "rows",
             format: ViewsFixtures.format(),
@@ -424,7 +424,10 @@ defmodule Ehos.Ei.ViewsTest do
     fingerprint = Pseudonyms.fingerprint(ViewsFixtures.master())
 
     asked =
-      Map.merge(%{environment: "production", application: "planning", view: "plan_lines"}, asked)
+      Map.merge(
+        %{environment: "production", application: "paper-mill", view: "plan_lines"},
+        asked
+      )
 
     expect(GovernanceMock, :read, fn @settings, "the-token", ^fingerprint, ^asked ->
       {:ok,

@@ -155,10 +155,8 @@ defmodule Ehos.Ei.GovernanceImpl do
            "generation" => generation
          }
        )
-       when is_binary(id) and is_binary(name) and is_integer(generation) and generation >= 1 and
-              is_binary(read) and is_binary(credential) and is_binary(jti) and is_list(dropped) and
-              is_binary(format) do
-    if Enum.all?(dropped, &is_binary/1),
+       when is_integer(generation) and generation >= 1 and is_list(dropped) do
+    if Enum.all?([id, name, read, credential, jti, format | dropped], &is_binary/1),
       do:
         {:ok,
          %{

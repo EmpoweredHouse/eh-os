@@ -41,7 +41,7 @@ defmodule Ehos.Ei.GovernanceImplTest do
     defp read("ok", _body), do: {200, grant([])}
     defp read("other generation", _body), do: {200, grant(generation: "2")}
     defp read("dropped", _body), do: {200, grant(dropped: "[1]")}
-    defp read("no address", _body), do: {200, grant(address: ~s("planning.ehos.test"))}
+    defp read("no address", _body), do: {200, grant(address: ~s("paper-mill.ehos.test"))}
     defp read(subject, body), do: answer(subject, body)
 
     defp grant(overrides) do
@@ -50,7 +50,7 @@ defmodule Ehos.Ei.GovernanceImplTest do
           [
             recipient: @recipient,
             read: ~s("read-1"),
-            address: ~s("https://planning.production.ehos.test"),
+            address: ~s("https://paper-mill.production.ehos.test"),
             credential: ~s("the-credential"),
             jti: ~s("jti-1"),
             entry: ~s({"name":"plan_lines"}),
@@ -172,7 +172,7 @@ defmodule Ehos.Ei.GovernanceImplTest do
   test "asks to read a page of a view, and reads the read the governance plane allowed", c do
     asked = %{
       environment: "production",
-      application: "planning",
+      application: "paper-mill",
       view: "plan_lines",
       first: true,
       since: "2026-12-21T02:00:04Z"
@@ -187,7 +187,7 @@ defmodule Ehos.Ei.GovernanceImplTest do
                   pseudonym_generation: 1
                 },
                 read: "read-1",
-                address: "https://planning.production.ehos.test",
+                address: "https://paper-mill.production.ehos.test",
                 credential: "the-credential",
                 jti: "jti-1",
                 entry: %{"name" => "plan_lines"},
@@ -203,7 +203,7 @@ defmodule Ehos.Ei.GovernanceImplTest do
              "keyFingerprint" => @fingerprint,
              "kind" => "rows",
              "environment" => "production",
-             "application" => "planning",
+             "application" => "paper-mill",
              "view" => "plan_lines",
              "first" => true,
              "since" => "2026-12-21T02:00:04Z"
@@ -217,7 +217,7 @@ defmodule Ehos.Ei.GovernanceImplTest do
   test "reads each refusal of a read, and a read it cannot use as unavailable", c do
     asked = %{
       environment: "production",
-      application: "planning",
+      application: "paper-mill",
       view: "plan_lines",
       first: true,
       since: nil
