@@ -515,7 +515,10 @@ defmodule Ehos.Accounts.EmailChangeTest do
       bind_role(c.person, "ehos.administrator")
 
       assert Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), code) ==
-               {:error, :invalid_code}
+               {:error, :platform_administrator}
+
+      assert [%Event{outcome: :refused, reason: "platform_administrator"}] =
+               events("person.email_change_confirm")
 
       assert %{old_confirmed?: false} = Accounts.email_change(c.scope)
 

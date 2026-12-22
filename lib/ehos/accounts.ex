@@ -1322,12 +1322,14 @@ defmodule Ehos.Accounts do
   who knows the password, is not it. It is recorded as `person.email_change_confirm` by `code`,
   never with the code. A code that is not one, was used, has expired or is another person's is
   refused as `:invalid_code`. When `change_id` is not the change that waits, or its old side is
-  confirmed already, `:no_change` keeps the code. A refusal is a row within the bound of
+  confirmed already, `:no_change` keeps the code. A person who became an administrator of the
+  platform after a people manager who is not one gave the code is refused as
+  `:platform_administrator`, and the code is kept. A refusal is a row within the bound of
   `Ehos.Audit.recordable_refusal?/3`, as the person can repeat it at will.
   """
   @spec confirm_email_change_with_code(Scope.t(), term(), term()) ::
           {:ok, {:waiting, EmailChange.shown()} | {:changed, Person.t()}}
-          | {:error, :invalid_code | :no_change | Ecto.Changeset.t()}
+          | {:error, :invalid_code | :no_change | :platform_administrator | Ecto.Changeset.t()}
   def confirm_email_change_with_code(
         %Scope{person: %Person{} = person} = scope,
         change_id,
@@ -1533,6 +1535,7 @@ defmodule Ehos.Accounts do
          :ok <- given_by_may_stand_in(given_by_id, person) do
       :ok
     else
+      {:error, :platform_administrator} = refused -> refused
       _not_used -> {:error, :invalid_code}
     end
   end

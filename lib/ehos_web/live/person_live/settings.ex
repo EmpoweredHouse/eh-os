@@ -262,6 +262,11 @@ defmodule EhosWeb.PersonLive.Settings do
       "EHOS did not accept the code. It is not valid, was used or has expired. Ask a people " <>
         "manager for a new code."
 
+  defp code_refusal(:platform_administrator),
+    do:
+      "EHOS did not accept the code. You administer the platform, so only another " <>
+        "administrator of the platform gives you a code."
+
   defp code_refusal(:no_change),
     do:
       "EHOS did not use the code. The change on this page no longer waits for it. If you " <>
