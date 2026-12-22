@@ -597,25 +597,15 @@ defmodule Ehos.Deployments.Reads do
     |> Enum.sort_by(&{&1.application.name, &1.environment.name})
   end
 
-  @type in_force_in_production :: %{
-          application: String.t(),
-          application_id: Ecto.UUID.t(),
-          environment: String.t(),
-          environment_id: Ecto.UUID.t(),
-          deployment: Ecto.UUID.t(),
-          image: String.t(),
-          ei_export_document_id: Ecto.UUID.t() | nil,
-          ei_export_refusal: [String.t()] | nil
-        }
-
-  @spec in_force_in_production() :: [in_force_in_production()]
+  @spec in_force_in_production() :: [Ehos.Deployments.in_force_in_production()]
   def in_force_in_production do
     in_force_in_production_query()
     |> Repo.all()
     |> Enum.sort_by(&{&1.application, &1.environment})
   end
 
-  @spec in_force_in_production(String.t(), String.t()) :: in_force_in_production() | nil
+  @spec in_force_in_production(String.t(), String.t()) ::
+          Ehos.Deployments.in_force_in_production() | nil
   def in_force_in_production(application, environment)
       when is_binary(application) and is_binary(environment) do
     Repo.one(

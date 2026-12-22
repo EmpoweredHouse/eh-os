@@ -10,8 +10,8 @@ defmodule Ehos.EiExport do
   the deployment keeps the reasons, and its export is paused. The export of an application in an
   environment is that of the deployment in force there (`export_state/1`).
 
-  The documents of an application are locked after its assistant documents
-  (`Ehos.Deployments.Locks`).
+  The documents of an application are locked after its assistant documents, the order the
+  deployments' locks write down.
   """
 
   use Boundary,

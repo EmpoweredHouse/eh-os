@@ -1331,20 +1331,32 @@ defmodule Ehos.Deployments do
   @spec in_force_by_environment(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
   defdelegate in_force_by_environment(application_id), to: Reads
 
+  @typedoc "A deployment in force in a production environment, as the `ei` role's reads take it."
+  @type in_force_in_production :: %{
+          application: String.t(),
+          application_id: Ecto.UUID.t(),
+          environment: String.t(),
+          environment_id: Ecto.UUID.t(),
+          deployment: Ecto.UUID.t(),
+          image: String.t(),
+          ei_export_document_id: Ecto.UUID.t() | nil,
+          ei_export_refusal: [String.t()] | nil
+        }
+
   @doc """
   The deployment in force of each application in each production environment not removed, with
   the application's and the environment's names and ids, the deployment's image, and the export
   document it carries or the reasons EHOS refused the one it brought, sorted by those names: what
   the `ei` role's catalog lists (D-EI). A utility service is left out: it exports nothing (D-175).
   """
-  @spec in_force_in_production() :: [Reads.in_force_in_production()]
+  @spec in_force_in_production() :: [in_force_in_production()]
   defdelegate in_force_in_production(), to: Reads
 
   @doc """
   The deployment in force of the application named `application` in the production environment
   named `environment`, as `in_force_in_production/0` gives each, or nil when there is none.
   """
-  @spec in_force_in_production(String.t(), String.t()) :: Reads.in_force_in_production() | nil
+  @spec in_force_in_production(String.t(), String.t()) :: in_force_in_production() | nil
   defdelegate in_force_in_production(application, environment), to: Reads
 
   @doc """
