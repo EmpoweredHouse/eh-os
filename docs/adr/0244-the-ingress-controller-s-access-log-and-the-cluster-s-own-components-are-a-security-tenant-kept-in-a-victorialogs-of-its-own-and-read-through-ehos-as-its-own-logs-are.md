@@ -101,8 +101,9 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   `telemetry.store.security.minFreeDiskSpace`, 4Gi by default. On k3s's own storage class that
   filesystem is the node's disk, so a flood stops there, before the disk that the other stores and
   EHOS's databases share is full. A volume with a disk of its own never has 4Gi free at the default
-  size, so the chart refuses a floor and a limit that together reach the volume's size on a named
-  class other than `local-path`; it cannot tell what the cluster's default class does.
+  size, so the chart refuses a floor and a limit that together reach the volume's size on a class
+  other than k3s's own, the cluster's default included. Rendered without the cluster, as by
+  `helm template`, it cannot see the default class.
 - **EHOS reads it as its own logs.** The collector marks each line of the tenant with the stream
   field `ehos.source: security`, which a reading is narrowed to beside the tenant. `Ehos.Telemetry`
   takes a third target, the security logs, with a right of its own,

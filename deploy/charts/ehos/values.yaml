@@ -988,8 +988,8 @@ telemetry:
       # node's disk. The store always keeps its last two days, so a flood of requests from the
       # internet stops here rather than fill the disk that EHOS's databases use. On a class that
       # gives the volume a disk of its own, set it below `storageSize` less `maxSize`, or the store
-      # takes no line: the chart refuses such values for a `storageClass` other than `local-path`,
-      # and cannot tell when the cluster's default class is one.
+      # takes no line: the chart refuses such values for a class other than k3s's own, the
+      # cluster's default included. Rendered without the cluster, it cannot see the default.
       minFreeDiskSpace: 4Gi
       # -- The size of the security store's volume, and its storage class; empty uses the cluster's
       # default. The volume is kept when the release is uninstalled.
