@@ -20,9 +20,14 @@ defmodule Ehos.DomainFeedFixtures do
 
   @doc """
   A feed: an application named `name`, submitted by `administrator`, in a production environment
-  of its own, as `Ehos.DomainFeed` takes it, with the manifest version its deployments run.
+  of its own named `environment`, as `Ehos.DomainFeed` takes it, with the manifest version its
+  deployments run.
   """
-  def feed(administrator, name \\ "feed#{System.unique_integer([:positive])}") do
+  def feed(
+        administrator,
+        name \\ "feed#{System.unique_integer([:positive])}",
+        environment \\ "prod-#{System.unique_integer([:positive])}"
+      ) do
     version =
       Ehos.AuthorityFixtures.submit_manifest!(
         administrator,
@@ -31,7 +36,7 @@ defmodule Ehos.DomainFeedFixtures do
 
     environment =
       Ehos.AuthorityFixtures.environment_fixture(%{
-        name: "prod-#{System.unique_integer([:positive])}",
+        name: environment,
         type: "production"
       })
 
@@ -120,7 +125,8 @@ defmodule Ehos.DomainFeedFixtures do
   end
 
   @doc "The name the feed gives the item of `activation`."
-  def item(feed, %Activation{deployment_id: id}), do: "#{feed.environment}/#{feed.application}/#{id}"
+  def item(feed, %Activation{deployment_id: id}),
+    do: "#{feed.environment}/#{feed.application}/#{id}"
 
   @doc """
   Fails unless `value`, as JSON, is what the `ei` role's API description's schema `name` allows.
