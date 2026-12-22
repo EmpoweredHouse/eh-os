@@ -37,8 +37,8 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   license ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **The report.** A registered installation reports to EmpoweredHouse as often as its license says,
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
-  revocations. It reports at once after a registration, and every 15 minutes while an
-  Enterprise request is open or for the hour after an administrator opens the page to ask, so the
+  revocations. It reports every 15 minutes for 2 days, then every hour, while an
+  Enterprise request is open, and for the hour after an administrator opens the page to ask, so the
   request's state and its license show in the console with no click. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
 - **The signing keys.** Five keys sign licenses ([D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)).

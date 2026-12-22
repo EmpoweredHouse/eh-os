@@ -335,6 +335,33 @@ defmodule EhosWeb.LicenseLiveTest do
       assert has_element?(view, "#enterprise-state", "Licensed")
     end
 
+    test "an hour after the page opened, the panel no longer waits for a request", c do
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      render_hook(view, "open_enterprise_page", %{})
+      assert has_element?(view, "#enterprise-check")
+
+      send(view.pid, :asked)
+
+      refute has_element?(view, "#enterprise-check")
+    end
+
+    test "a return to the tab before the page opened here sends no report", c do
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+      render_hook(view, "enterprise_page_returned", %{})
+
+      assert Store.report().sent_at == nil
+      assert has_element?(view, "#request-enterprise")
+    end
+
+    test "a check that failed says so", c do
+      :ok = Store.enterprise_state_changed(request_state(c.now, :waiting), c.now)
+      :ok = Store.report_changed(body: "report", sent_at: c.now, result: "unreachable")
+
+      {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+      assert has_element?(view, "#enterprise-checked", "EHOS could not check at")
+    end
+
     test "with an open request, offers Check now with the time of the last check, and no request",
          c do
       :ok = Store.enterprise_state_changed(request_state(c.now, :accepted), c.now)

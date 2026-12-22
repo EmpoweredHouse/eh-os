@@ -392,6 +392,7 @@ defmodule EhosWeb.LicenseLive do
         {:noreply,
          socket
          |> assign(:reading, reading)
+         |> rereads()
          |> put_flash(:info, "EHOS sent the report, and the license server answered.")}
 
       {:error, reason} ->
@@ -406,7 +407,7 @@ defmodule EhosWeb.LicenseLive do
       {:ok, page} ->
         {:reply, %{url: page.url},
          socket
-         |> assign(:asking, true)
+         |> asking()
          |> rereads()
          |> put_flash(
            :info,
@@ -421,6 +422,9 @@ defmodule EhosWeb.LicenseLive do
 
   # #2750: the person came back from the license server's page. A request sent there shows at
   # once; a failed check says so, as Check now does.
+  def handle_event("enterprise_page_returned", _params, %{assigns: %{asking: false}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("enterprise_page_returned", _params, socket) do
     case Licensing.refresh(socket.assigns.current_scope) do
       {:ok, reading} -> {:noreply, socket |> assign(:reading, reading) |> rereads()}
@@ -476,6 +480,15 @@ defmodule EhosWeb.LicenseLive do
     end
   end
 
+  def handle_info(:asked, socket), do: {:noreply, assign(socket, :asking, false)}
+
+  # The installation reports more often for the hour after the page opens; so long, the panel
+  # waits for the request a person sends there.
+  defp asking(socket) do
+    if connected?(socket), do: Process.send_after(self(), :asked, :timer.hours(1))
+    assign(socket, :asking, true)
+  end
+
   defp rereads(%{assigns: %{reread: nil}} = socket) do
     case reread_ms(socket.assigns) do
       ms when is_integer(ms) and ms > 0 ->
@@ -506,14 +519,15 @@ defmodule EhosWeb.LicenseLive do
     <div id="enterprise-check" class="flex flex-wrap items-center gap-3">
       <.button id="enterprise-check-now" phx-click="refresh">Check now</.button>
       <span id="enterprise-checked" class="text-fg-secondary">
-        {checked(@report.last)} EHOS checks every 15 minutes while a request is open.
+        {checked(@report.last)} While a request is open, EHOS checks every 15 minutes for 2 days, then every hour.
       </span>
     </div>
     """
   end
 
   defp checked(nil), do: "EHOS has not checked yet."
-  defp checked(last), do: "EHOS checked at #{time(last.sent_at)} UTC."
+  defp checked(%{result: "ok"} = last), do: "EHOS checked at #{time(last.sent_at)} UTC."
+  defp checked(last), do: "EHOS could not check at #{time(last.sent_at)} UTC."
 
   # With a license in force, a registration shows while its code waits, and how it ended only
   # after Register again on this page: one that ended before the license came needs nothing more.

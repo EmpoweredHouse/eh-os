@@ -193,11 +193,25 @@ defmodule Ehos.Licensing.ReportTest do
     now = report("20-report-enterprise-waiting")
     assert Store.report().next_at == now + 15 * 60
 
+    # The accepted request was asked more than 2 days before.
     now = report("21-report-enterprise-accepted")
-    assert Store.report().next_at == now + 15 * 60
+    assert Store.report().next_at == now + 3600
 
     now = report("22-report-enterprise-licensed")
     assert Store.report().next_at == now + 7 * @day
+  end
+
+  test "2 days after its request, an open request is reported every hour" do
+    asked_at =
+      FakeServer.example("20-report-enterprise-waiting")["response"]["body"]["enterprise_request"][
+        "asked_at"
+      ]
+
+    now = report("20-report-enterprise-waiting", asked_at + 2 * @day - 1)
+    assert Store.report().next_at == now + 15 * 60
+
+    now = report("20-report-enterprise-waiting", asked_at + 2 * @day)
+    assert Store.report().next_at == now + 3600
   end
 
   test "the first report of an installation with an open request is due within 15 minutes" do

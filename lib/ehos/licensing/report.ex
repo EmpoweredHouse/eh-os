@@ -29,9 +29,13 @@ defmodule Ehos.Licensing.Report do
 
   @day 86_400
   @first_retry 300
-  # While a request is open, or a person may be sending one.
+  # While a request is open, or a person may be sending one. D-212 sets the interval; the fast
+  # one lasts 2 days after the request, then an hour while it stays open, so a request nobody
+  # decides costs the license server 24 reports a day at most.
   @asking 15 * 60
   @asking_for 3_600
+  @open_for 2 * 86_400
+  @open_later 3_600
 
   @typedoc """
   What a run did: sent the report, and how it ended (`:ok`, or a `t:Ehos.Licensing.Client.error/0`);
@@ -125,15 +129,24 @@ defmodule Ehos.Licensing.Report do
     :ok
   end
 
-  # How long until the next report, in seconds: the license's interval, or 15 minutes while the
-  # request is open or a person may be sending one. Read after the answer's state is kept.
+  # How long until the next report, in seconds, never past the license's interval: 15 minutes for
+  # 2 days after an open request was asked, and for the hour after a person opens the page; an
+  # hour while the request stays open after that.
   defp period(license, now) do
     request = Store.enterprise_request()
-
-    if request.state in [:waiting, :accepted] or asking?(request.page_opened_at, now),
-      do: min(@asking, license.report * @day),
-      else: license.report * @day
+    min(license.report * @day, open_period(request, now))
   end
+
+  defp open_period(request, now) do
+    cond do
+      asking?(request.page_opened_at, now) -> @asking
+      not open?(request) -> :infinity
+      is_nil(request.asked_at) or now < request.asked_at + @open_for -> @asking
+      true -> @open_later
+    end
+  end
+
+  defp open?(request), do: request.state in [:waiting, :accepted]
 
   defp asking?(nil = _opened_at, _now), do: false
   defp asking?(opened_at, now), do: now < opened_at + @asking_for

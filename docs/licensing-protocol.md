@@ -236,12 +236,11 @@ The installation sends a report at the interval that the `report` claim of its l
 sets. If `report` is `none`, the installation sends no report. If an administrator turns the full
 report off, the installation sends the minimal report.
 
-The installation sends a report more often in three cases, so that an administrator sees a change
+The installation sends a report more often in two cases, so that an administrator sees a change
 soon:
 
-- After a registration, the installation sends its first report at once.
 - While an Enterprise request waits for a decision or for its license, the installation sends a
-  report every 15 minutes.
+  report every 15 minutes for 2 days after the request, and then every hour.
 - For one hour after an administrator opens the page to ask for Enterprise, the installation sends
   a report every 15 minutes.
 
