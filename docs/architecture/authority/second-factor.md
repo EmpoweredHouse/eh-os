@@ -37,7 +37,8 @@ comes back. A second factor that is refused is recorded.
   them. To add the first, they also open a link sent to their mailbox. A new email address is
   confirmed from the old mailbox too, so a stolen password cannot move the mailbox first. Without
   mail, a person who manages people gives them a code.
-- **A person who manages people** can remove another person's factors, after a lost phone. Only an
+- **A person who manages people** can remove another person's factors, after a lost phone. The
+  person then sets a new password too, so an old one that was stolen opens nothing. Only an
   administrator of the whole platform can do so for another such administrator.
 - **An administrator of the platform** can require a second factor of everyone, from a date. This
   needs an Enterprise license to turn on, and stays in force when the license lapses. Everything else
