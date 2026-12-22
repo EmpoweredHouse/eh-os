@@ -35,6 +35,7 @@ defmodule Ehos.Accounts do
     PersonToken,
     Scope
   }
+
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
