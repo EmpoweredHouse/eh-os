@@ -104,7 +104,8 @@ defmodule EhosWeb.ApplicationLive do
   defp read_overview(socket), do: assign(socket, overview: nil, next_step: nil)
 
   # The newest build's next step, from the 5 newest builds that are not of a pull request and the
-  # overview, as the tab Promotions finds it from its list.
+  # overview. The tab Promotions finds it in its list of up to 50 builds of any ref, so after more
+  # than 50 builds of pull requests in a row only this page still shows it.
   defp assign_next_step(socket, builds) do
     %{current_scope: scope, application: application, overview: overview} = socket.assigns
 

@@ -66,23 +66,36 @@ defmodule EhosWeb.ApplicationLive.NextStep do
           {:in_production, environment} not in row.production
       end)
 
+    deployed? = row.lines != [] or row.production != []
+
+    if behind == [] and deployed?,
+      do: nil,
+      else: further(row, overview, behind, promotable) || first_deploy(row, deployed?, targets)
+  end
+
+  # The step of a build that runs somewhere: approved, waiting, to promote, a candidate, starting.
+  defp further(row, overview, behind, promotable) do
     candidates = for {:candidate, _name, candidate} <- row.lines, do: candidate
     starting = for {:deploying, name} <- row.lines, do: name
     approved = for {:approved, environment, _starting} <- row.production, do: environment
-    waits = waiting(overview, candidates, behind)
-    deployed? = row.lines != [] or row.production != []
 
     cond do
-      behind == [] and deployed? -> nil
       approved != [] -> {:approved, row, hd(approved)}
-      waits != nil -> Tuple.insert_at(waits, 1, row)
+      waits = waiting(overview, candidates, behind) -> Tuple.insert_at(waits, 1, row)
       promote = promotion(candidates, behind, promotable) -> Tuple.insert_at(promote, 1, row)
-      candidates != [] -> {:candidate, row, hd(candidates).environment.name}
-      starting != [] -> {:starting, row, hd(starting)}
-      not deployed? and deployable?(targets) -> {:deploy, row}
-      true -> nil
+      true -> trying(row, candidates, starting)
     end
   end
+
+  # A candidate the reader may not promote further, or a deployment that starts.
+  defp trying(row, [candidate | _], _starting), do: {:candidate, row, candidate.environment.name}
+  defp trying(row, [], [name | _]), do: {:starting, row, name}
+  defp trying(_row, [], []), do: nil
+
+  defp first_deploy(row, false = _deployed?, targets),
+    do: if(deployable?(targets), do: {:deploy, row})
+
+  defp first_deploy(_row, true = _deployed?, _targets), do: nil
 
   defp deployable?(targets) when is_function(targets, 0), do: deployable?(targets.())
   defp deployable?(targets), do: targets != :none
