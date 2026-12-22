@@ -891,7 +891,7 @@ defmodule EhosWeb.LicenseLive do
         text:
           if(decided,
             do:
-              "EmpoweredHouse accepted the request, and writes to the email you registered with about the terms.",
+              "EmpoweredHouse accepted the request, and writes to the email of the registration about the terms.",
             else:
               "EmpoweredHouse checks the legal name and the country, and accepts or closes the request."
           )
