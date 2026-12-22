@@ -1830,9 +1830,9 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
 
 4. Add 1024Mi to each of the two numbers. Compare each sum with `CAPACITY`, where 1Mi is 1024Ki.
 
-   **Do not continue if one of the sums is more than `CAPACITY`, or near it.** Use changes from
-   minute to minute. After the restart in step 6, all pods together can use at most the new
-   `ALLOCATABLE`:
+   **Do not continue if one of the sums is more than `CAPACITY`.** Leave about 800 MiB between the sum
+   for use and `CAPACITY`: in our measurement, an upgrade of EHOS used that much more than normal
+   traffic. After the restart in step 6, all pods together can use at most the new `ALLOCATABLE`:
 
    - If the pods request more, k3s stops running pods that do not fit, production's among them. A
      stopped pod starts again only when there is room for it.
@@ -1863,8 +1863,9 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
    If both sums fit, the pods continue to run, so the console and the applications stay up. The
    Kubernetes API does not answer for some seconds. In that time, EHOS cannot deploy.
 
-   If the command fails, delete `ehos-reserve.yaml` and run it again. `sudo journalctl -u k3s` gives
-   the reason.
+   If the command fails, or step 7 gets no answer after 2 minutes, delete
+   `/etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml` and restart k3s again.
+   `sudo journalctl -u k3s` gives the reason.
 
 7. Do step 1 again. `ALLOCATABLE` is now 1048576Ki less than `CAPACITY`.
 
