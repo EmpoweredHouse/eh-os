@@ -285,6 +285,13 @@ defmodule EhosWeb.PersonLive.Settings do
       {:error, :not_mailed} ->
         {:noreply, put_flash(socket, :error, "EHOS could not send the link. Try again later.")}
 
+      {:error, :too_many_links} ->
+        message =
+          "EHOS did not send the links. You asked to change your address 3 times in the last " <>
+            "hour. Try again later."
+
+        {:noreply, put_flash(socket, :error, message)}
+
       {:error, changeset} ->
         {:noreply, assign(socket, :email_form, to_form(changeset, action: :insert))}
     end

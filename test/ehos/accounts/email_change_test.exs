@@ -47,6 +47,21 @@ defmodule Ehos.Accounts.EmailChangeTest do
       assert body =~ "change your password"
     end
 
+    test "is refused past three requests an hour, and mails nothing", c do
+      key = "accounts:email_change_requests:#{c.person.id}"
+      Ehos.RateLimits.stub_hits(%{key => {:deny, 1000}})
+
+      assert Accounts.request_email_change(c.scope, %{"email" => unique_person_email()}, &url/1) ==
+               {:error, :too_many_links}
+
+      assert_received {:hit, ^key, 3_600_000, 3, 1}
+      refute_received {:email, _email}
+      assert Accounts.email_change(c.scope) == nil
+
+      assert [%Event{outcome: :refused, reason: "too_many_links"}] =
+               events("person.email_change_request")
+    end
+
     test "replaces a change asked for before, whose links then end", c do
       first = unique_person_email()
       {:ok, _person} = Accounts.request_email_change(c.scope, %{"email" => first}, &url/1)

@@ -1183,10 +1183,10 @@ defmodule Ehos.Accounts do
   The request is recorded, allowed or refused (D-46). Neither row keeps the address asked for,
   which is not the person's until both mailboxes confirm it. The links are mailed once the request
   has committed; a relay that refuses either returns `{:error, :not_mailed}`, and the person can
-  ask again.
+  ask again. Past three requests an hour for one person, it is refused as `:too_many_links`.
   """
   @spec request_email_change(Scope.t(), map(), (String.t() -> String.t())) ::
-          {:ok, Person.t()} | {:error, :not_mailed | Ecto.Changeset.t()}
+          {:ok, Person.t()} | {:error, :not_mailed | :too_many_links | Ecto.Changeset.t()}
   def request_email_change(
         %Scope{person: %Person{} = person} = scope,
         attrs,
@@ -1196,7 +1196,8 @@ defmodule Ehos.Accounts do
     decided =
       Audit.decide(scope, "person.email_change_request", [subject_id: person.id], fn ->
         with {:ok, changed} <-
-               person |> change_person_email(attrs) |> Ecto.Changeset.apply_action(:insert) do
+               person |> change_person_email(attrs) |> Ecto.Changeset.apply_action(:insert),
+             :ok <- email_change_hit(person) do
           {:ok, {changed, replace_email_change!(person, changed.email)}, []}
         end
       end)
@@ -1218,6 +1219,15 @@ defmodule Ehos.Accounts do
         )
 
       mailed(both_mailed(old, new), person)
+    end
+  end
+
+  # D-163: each request mails the present address, so its owner is not flooded, and the relay
+  # is not used as a mailer, by whoever holds the session.
+  defp email_change_hit(person) do
+    case link_hit("accounts:email_change_requests:#{person.id}") do
+      {:allow, _count} -> :ok
+      {:deny, _retry_after_ms} -> {:error, :too_many_links}
     end
   end
 

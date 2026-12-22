@@ -173,6 +173,24 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert Accounts.get_person_by_email(person.email)
     end
 
+    test "says when the person asked too often, and sends nothing", %{conn: conn, person: person} do
+      Ehos.RateLimits.stub_hits(%{
+        "accounts:email_change_requests:#{person.id}" => {:deny, 1000}
+      })
+
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
+
+      result =
+        lv
+        |> form("#email_form", %{"person" => %{"email" => unique_person_email()}})
+        |> render_submit()
+
+      assert result =~
+               "EHOS did not send the links. You asked to change your address 3 times in the last hour."
+
+      refute has_element?(lv, "#email-change-waiting")
+    end
+
     test "renders errors with invalid data (phx-change)", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
