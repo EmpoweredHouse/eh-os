@@ -230,9 +230,13 @@ gets an EE license.
   installation's signed token opens, they type a new address, and the license server mails a link
   to it. When the link is opened, the license server mails the old address, which can refuse the
   change with a link of its own for 7 days. If the old address does not refuse, the new address
-  takes the place of the old one after 7 days, and the server deletes the old one. While the change
-  waits, an issuer does not ask the new address for the identifier, and does not erase on its
-  request. No license is revoked, and an open request stays open.
+  takes the place of the old one after 7 days, and the server deletes the old one. A refusal keeps
+  the old address and deletes the new one. While the change waits, an issuer does not ask the new
+  address for the identifier, and does not erase on its request. No license is revoked, and an
+  open request stays open. A registration with no email on record has no address to tell, so the
+  page refuses the replacement there, and the administrator uses **Register again**, as for an
+  Enterprise request. **Register again** is also the way out when the old address refuses every
+  change.
 - A person named as a contact may ask to have that address erased. An issuer deletes it from the
   request, which revokes no license.
   *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* no request names a contact, so this erasure no longer
@@ -308,9 +312,10 @@ gets an EE license.
   this record does not say how an issuer then confirms the identifier.
   *Amended on 22 December 2026 ([#2774](https://github.com/EmpoweredHouse/eh-os/issues/2774)), chosen by the process owner:* both have a rule now. An
   issuer closes a request with no email on record, and the administrator registers again. An
-  administrator replaces the email with a link, and keeps the licenses. Until the license server
-  builds the replacement, the person who registered forwards the mail, and an erasure on their
-  request still revokes the licenses.
+  administrator replaces the email with a link, which takes effect after 7 days unless the old
+  address refuses, and keeps the licenses. Until the license server builds the replacement, the
+  person who registered forwards the mail. An erasure still revokes the licenses, before and after
+  the replacement exists.
 - *Amended on 22 December 2026 ([#2774](https://github.com/EmpoweredHouse/eh-os/issues/2774)), chosen by the process owner (not built yet, [ehos_license#129](https://github.com/EmpoweredHouse/ehos_license/issues/129)):* Bad,
   because whoever opens the Enterprise page can ask to replace the address that EmpoweredHouse
   writes to. The token in the page's address holds the installation's identifier, and the page
@@ -320,8 +325,10 @@ gets an EE license.
   Mitigation: the old address is told and can refuse for 7 days, and while the change waits an
   issuer neither asks the new address for the identifier nor erases on its request. If the person
   who registered left the company, nobody refuses, and the change takes effect after 7 days.
-  Accepted by the process owner: a thief whom nobody refuses in 7 days gets the address on record.
-  An issuer still agrees the terms only with an address tied to the legal name.
+  Accepted by the process owner: if nobody refuses the change within 7 days, a thief gets the
+  address on record. The thief can then answer the issuer's question about the identifier, and ask
+  for an erasure that revokes the installation's licenses, an EE license too. An issuer still agrees
+  the terms only with an address tied to the legal name.
 - *Amended on 22 December 2026 ([#2774](https://github.com/EmpoweredHouse/eh-os/issues/2774)), chosen by the process owner:* Bad, because an administrator who registers
   again to give an email starts a new registration, with a new link to confirm. Accepted by the
   process owner: it concerns only registrations from before the license server kept emails.
@@ -354,8 +361,11 @@ gets an EE license.
   [ehos_license#110](https://github.com/EmpoweredHouse/ehos_license/pull/110)).
 - *Amended on 22 December 2026 ([#2774](https://github.com/EmpoweredHouse/eh-os/issues/2774)):* tests to write in the license server ([ehos_license#129](https://github.com/EmpoweredHouse/ehos_license/issues/129)): the
   Enterprise page replaces the email only after the link to the new address is opened and 7 days
-  pass with no refusal from the old address; a refusal keeps the old address; the replacement
-  deletes the old address and revokes no license.
+  pass with no refusal from the old address. Opening that link mails the old address a link to
+  refuse, which works for 7 days and for that change only. A refusal keeps the old address and
+  deletes the new one. The replacement deletes the old address and revokes no license. While the
+  change waits, the back office treats the old address as the one on record. The page refuses a
+  replacement for a registration with no email on record.
 - Tests to write with the client: the installation sends a request with exactly the protocol's
   claims; it shows each state that an answer carries; it ignores an `enterprise_request` outside
   the protocol's bounds and keeps the rest of the answer; it reads an answer with no
@@ -443,7 +453,8 @@ the replacement of the email. The options it rejected:
 - for the replacement, an accepted risk with no way to replace the address: a company whose person
   leaves keeps an address of a person who left, or loses its license;
 - for the replacement, a change at once with only a notice to the old address: a person who steals
-  the page's address gets the address on record, and the company sees it only afterwards;
+  the page's address gets the address on record at once, and the person who registered can only
+  report it afterwards;
 - for the replacement, a change at once with no notice: the review of this amendment showed that a
   person who steals the page's address could then answer the issuer's question about the identifier
   and ask for an erasure.
