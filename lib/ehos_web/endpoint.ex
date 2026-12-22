@@ -40,7 +40,8 @@ defmodule EhosWeb.Endpoint do
   # larger than 250,000 bytes (the bound / 16) is decoded in a process of its own whose heap stops
   # at 4,000,000 words, 32 MB, and the socket closes past it. The costliest shapes of a 256 KiB
   # WebSocket message measured, a list of empty objects and deep nesting, need about 1,750,000
-  # words: the bound is twice that, room for a long-poll request that is one message of 512 KiB.
+  # words: the bound is twice that, and a long-poll message of up to 512 KiB that needs more closes
+  # its socket.
   # D-233: nor does a socket's connection, for the same reason as a request's.
   socket "/live", Phoenix.LiveView.Socket,
     websocket: [
