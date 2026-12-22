@@ -10,7 +10,7 @@ defmodule EhosWeb.PersonAuth do
   import Phoenix.Controller
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Authentication, PersonToken, Scope}
+  alias Ehos.Accounts.{Authentication, Scope}
   alias Ehos.Audit
 
   # Make the remember me cookie valid for 14 days. This should match
@@ -427,16 +427,17 @@ defmodule EhosWeb.PersonAuth do
   Disconnects the open pages of the given tokens' sessions: every page of each token's sign-in,
   and the pages named by the token itself.
   """
-  @spec disconnect_sessions([PersonToken.t()]) :: :ok
+  @spec disconnect_sessions([Ehos.Accounts.PersonToken.t()]) :: :ok
   def disconnect_sessions(tokens) do
     tokens |> Enum.flat_map(&topics/1) |> broadcast_disconnect()
   end
 
   # The topics a page of a session's token may listen on: its sign-in's, and its token's, as pages
   # opened before pages were named by their sign-in were named.
-  defp topics(%PersonToken{token: token, sign_in_sid: nil}), do: [token_topic(token)]
+  # Both keys are required: a row without its sign-in would miss that sign-in's pages.
+  defp topics(%{token: token, sign_in_sid: nil}), do: [token_topic(token)]
 
-  defp topics(%PersonToken{token: token, sign_in_sid: sign_in_sid}),
+  defp topics(%{token: token, sign_in_sid: sign_in_sid}),
     do: [token_topic(token), sign_in_topic(sign_in_sid)]
 
   defp broadcast_disconnect(topics) do
