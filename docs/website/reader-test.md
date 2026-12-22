@@ -25,7 +25,7 @@ compare the answers with the expected ones. A person or a new AI agent can be th
 | # | Question | Expected answer |
 | --- | --- | --- |
 | 12 | Which two parts of EHOS decide and act, and how do they differ? | The governance plane decides; the operator makes it in Kubernetes |
-| 13 | What does EHOS read of an application? | The application manifest and other declarations, not the code or the contract |
+| 13 | What does EHOS read of an application? | The application manifest and other descriptions, not the code |
 | 14 | Can a team deploy directly to production? | No, only a promotion of a candidate reaches production |
 | 15 | Who decides if a call to an application is allowed, and does it ask EHOS? | The application, from the credential, without a question to EHOS |
 | 16 | When does a removed right end? | Within about 10 minutes |

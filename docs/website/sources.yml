@@ -60,7 +60,7 @@ pages:
       - says: "EHOS deploys the version that people tried"
         source: docs/architecture/operation/promotion.md
         concepts: [promotion]
-      - says: "If a new version does not start, the last one that worked continues to run"
+      - says: "If a later version does not start, EHOS puts back the last version that worked, if both use the same database"
         source: docs/architecture/operation/deployment-lifecycle.md
         concepts: [deployment-lifecycle]
         note: "Only if both versions use the same database, or none."
@@ -182,7 +182,7 @@ pages:
       - says: "The licenses of the tools and libraries"
         source: docs/licensing.md
         concepts: []
-      - says: "What the application manifest is, and that EHOS reads neither code nor contract"
+      - says: "What the application manifest is, and that EHOS does not read the code"
         source: docs/architecture/agreement/application-manifest.md
         concepts: [application-manifest, generated-outputs]
       - says: "What EHOS gives an application"
@@ -262,7 +262,7 @@ pages:
         source: docs/architecture/operation/resources-and-schemas.md
         concepts: [resources-and-schemas]
         note: "Checked on Google Cloud SQL. Nobody has checked Amazon RDS."
-      - says: "The two records of an application, and the record of EHOS"
+      - says: "The three records of an application, and the record of EHOS"
         source: docs/architecture/evidence/what-is-recorded.md
         concepts: [what-is-recorded]
       - says: "A developer can compare the events with the contract"

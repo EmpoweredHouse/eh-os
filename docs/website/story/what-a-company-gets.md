@@ -18,7 +18,8 @@ that person in one place. The person then loses access to the applications withi
 ## Who decided this, and when?
 
 EHOS records its decisions about access, deployments and approvals, with the person who asked. Each
-application records what occurred in it, and which requests of these people it allowed or refused.
+application records what occurred in it, and which requests of the people
+who signed in it allowed or refused.
 
 ## Who agreed to this change?
 

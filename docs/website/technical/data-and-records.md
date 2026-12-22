@@ -21,8 +21,8 @@ The company chooses where the database is:
 | --- | --- | --- |
 | Use it for | Production | Trials, and the start of a project |
 | Who runs it | The provider, such as Google Cloud SQL | EHOS |
-| Backups | The provider, as the company sets them | The company arranges them |
-| Failover | The provider, as the company sets it | One instance by default; an installation can add more |
+| Backups | The provider, as the company sets them | Not made by EHOS. The company must arrange them |
+| Failover | The provider, as the company sets it | One instance by default. An installation can add more, on the same server |
 | Who makes the schema and the roles | EHOS | EHOS |
 
 For a database at a provider, EHOS connects with TLS and checks the certificate. EHOS checks each
