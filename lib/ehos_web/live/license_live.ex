@@ -2,15 +2,18 @@ defmodule EhosWeb.LicenseLive do
   @moduledoc """
   The installation's tab License, at `/installation/license` (D-212): the installation's
   identifier, its state, the license in force with its features and dates, then every license it
-  holds, with a form that installs a license from a file; the license server: "Register", which
-  shows the code to enter there, while no license is in force, and that the installation is
-  registered once one is; Enterprise (D-251), set apart as the next step under a Community license:
-  the state of the installation's request as a timeline, with the times EmpoweredHouse promises,
-  and, while no request is open, "Ask for Enterprise", which opens the license server's page in a
-  new tab with a token the installation signs. Last, closed under "Advanced", what
-  a person seldom needs: "Check now", which sends the report, "Register again", whether the full
-  report or its minimum is sent, which only `ehosctl license report` changes, and the last report
-  exactly as it was sent, with how it ended.
+  holds, with a form that installs a license from a file; the license server: "Register", while
+  no license is in force, and that the installation is registered once one is. While a
+  registration waits, the page says so, with the code, a button that opens the license server,
+  "Check now", and a new code only after a warning that EHOS stops asking about the one shown.
+  Enterprise (D-251), set apart as the next step under a Community license: the state of the
+  installation's request as a timeline, with no deadlines (D-254), and, while no request is open,
+  "Ask for Enterprise", which opens the license server's page in a new tab with a token the
+  installation signs; back on the console's tab, the page sends a report once, and while a
+  request is open it offers "Check now" and reads again every 30 seconds. Last, closed under "Advanced", what a person seldom needs: "Check now" and
+  "Register again", each with what it does; the facts of the report as a list: whether the full
+  report or its minimum is sent, which only `ehosctl license report` changes, the last report and
+  how it ended; then the content of the last report as JSON, and the signed report to copy.
 
   It needs `ehos.license.manage` at the platform, which only `ehos.administrator` holds. `GET` and
   `POST /api/v1/license`, and the `register`, `refresh` and `enterprise-page` routes under it, do
@@ -21,7 +24,9 @@ defmodule EhosWeb.LicenseLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, "ehos.license.manage"
 
+  import EhosWeb.CopyComponents, only: [copy_button: 1]
   import EhosWeb.InstallationComponents
+  import EhosWeb.JSONComponents, only: [json_block: 1]
 
   on_mount {EhosWeb.ObjectHooks, :installation}
 
@@ -55,6 +60,17 @@ defmodule EhosWeb.LicenseLive do
             <dt class="text-fg-tertiary">Report</dt>
             <dd id="license-report">{report(@reading.in_force.report)}</dd>
           <% end %>
+          <%!-- #2751: when Enterprise ends, counting the Enterprise licenses that follow it, and
+          from when it may be renewed. --%>
+          <%= if @reading.enterprise do %>
+            <%!-- Only when an Enterprise license that follows the one in force moves the end. --%>
+            <%= if chained?(@reading) do %>
+              <dt class="text-fg-tertiary">Enterprise until, UTC</dt>
+              <dd id="license-enterprise-until">{time(@reading.enterprise.ends_at)}</dd>
+            <% end %>
+            <dt class="text-fg-tertiary">Renewal</dt>
+            <dd id="license-renewal">{renewal(@reading.enterprise)}</dd>
+          <% end %>
         </dl>
 
         <.table_card id="licenses" title="Licenses" count={length(@reading.licenses)}>
@@ -72,19 +88,27 @@ defmodule EhosWeb.LicenseLive do
             </.button>
           </:actions>
           <:form>
-            <section id="install-license-form-section" class="hidden space-y-2">
+            <section id="install-license-form-section" class="hidden max-w-xl space-y-4">
               <p class="text-sm">
                 Choose the license file that EmpoweredHouse gave you. EHOS checks it before it
                 keeps it. A newer license takes over from an older one when its period starts.
               </p>
-              <.form for={%{}} id="install-license-form" phx-change="validate" phx-submit="install">
-                <label for={@uploads.license.ref} class="label">License file</label>
-                <.live_file_input upload={@uploads.license} class="file-input" />
-                <%= for entry <- @uploads.license.entries, error <- upload_errors(@uploads.license, entry) do %>
-                  <p id="license-upload-error" class="text-[13px] text-error-ink">
-                    {upload_error(error)}
-                  </p>
-                <% end %>
+              <.form
+                for={%{}}
+                id="install-license-form"
+                class="space-y-4"
+                phx-change="validate"
+                phx-submit="install"
+              >
+                <div class="fieldset">
+                  <label for={@uploads.license.ref} class="label mb-1">License file</label>
+                  <.live_file_input upload={@uploads.license} class="file-input w-full" />
+                  <%= for entry <- @uploads.license.entries, error <- upload_errors(@uploads.license, entry) do %>
+                    <p id="license-upload-error" class="mt-1 text-[13px] text-error-ink">
+                      {upload_error(error)}
+                    </p>
+                  <% end %>
+                </div>
                 <.button id="install-license-submit" variant="primary">Install license</.button>
               </.form>
             </section>
@@ -119,13 +143,22 @@ defmodule EhosWeb.LicenseLive do
               {registered(@reading.registration)}
             </p>
             <.button
-              :if={!@reading.in_force}
+              :if={!@reading.in_force and !waits?(@reading)}
               id="register-license"
               variant="primary"
               phx-click="register"
             >
               Register the installation
             </.button>
+            <p
+              :if={!@reading.in_force and !waits?(@reading)}
+              id="license-ehosctl"
+              class="text-fg-secondary"
+            >
+              You can also register from a terminal:
+              <code class="font-mono">ehosctl license register</code>
+              shows a code in the same way, and waits until the registration ends.
+            </p>
           <% else %>
             <p id="license-server-off">
               This installation makes no call to a license server. Install each license from its
@@ -133,31 +166,99 @@ defmodule EhosWeb.LicenseLive do
             </p>
           <% end %>
 
-          <div :if={registration_shown?(@reading, @registered_again)} id="license-registration">
+          <div
+            :if={registration_shown?(@reading, @registered_again)}
+            id="license-registration"
+            phx-hook=".ShowRegistration"
+          >
             <%= case @reading.registration.state do %>
               <% :pending -> %>
-                <p>
-                  Open
-                  <a
-                    id="license-verification"
-                    class="link"
-                    href={
-                      @reading.registration.verification_uri_complete ||
-                        @reading.registration.verification_uri
-                    }
-                    target="_blank"
-                    rel="noopener"
-                  >
-                    {@reading.registration.verification_uri}
-                  </a>
-                  and enter the code <strong id="license-user-code" class="font-mono">
-                    {@reading.registration.user_code}
-                  </strong>. Compare the installation identifier on that page with the one above.
-                  The code ends at {time(@reading.registration.expires_at)} UTC.
-                </p>
+                <div
+                  id="license-waiting"
+                  class="space-y-4 rounded-lg border border-line-faint bg-surface-1 p-4"
+                >
+                  <div class="flex items-center gap-2">
+                    <.icon
+                      name="hero-arrow-path"
+                      class="size-5 text-fg-tertiary motion-safe:animate-spin"
+                    />
+                    <h3 class="font-semibold">Waiting for the license server</h3>
+                  </div>
+                  <ol class="list-decimal space-y-1 pl-5">
+                    <li>Open the license server, and enter the code there.</li>
+                    <li>Compare the installation identifier on that page with this one.</li>
+                    <li>Confirm the link that the license server sends to your mail.</li>
+                  </ol>
+                  <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2">
+                    <dt class="text-fg-tertiary">Code</dt>
+                    <dd class="flex items-center gap-2">
+                      <strong id="license-user-code" class="font-mono text-lg tracking-wider">
+                        {@reading.registration.user_code}
+                      </strong>
+                      <.copy_button
+                        id="copy-license-user-code"
+                        value={@reading.registration.user_code}
+                        label="the code"
+                      />
+                    </dd>
+                    <dt class="text-fg-tertiary">Installation identifier</dt>
+                    <dd id="license-registration-identifier" class="font-mono break-all">
+                      {@reading.identifier}
+                    </dd>
+                    <dt class="text-fg-tertiary">The code ends</dt>
+                    <dd id="license-registration-ends">
+                      {time(@reading.registration.expires_at)} UTC
+                    </dd>
+                  </dl>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <.button
+                      id="license-verification"
+                      variant="primary"
+                      href={
+                        @reading.registration.verification_uri_complete ||
+                          @reading.registration.verification_uri
+                      }
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      Open the license server
+                      <.icon name="hero-arrow-top-right-on-square" class="size-4" />
+                    </.button>
+                    <.button id="check-registration" phx-click="refresh">Check now</.button>
+                    <.button
+                      id="restart-registration"
+                      phx-click="register"
+                      data-confirm={restart(@reading.registration)}
+                    >
+                      Start again with a new code
+                    </.button>
+                  </div>
+                  <p class="text-fg-secondary">
+                    EHOS asks the license server for the license at the interval that the license
+                    server sets. This page shows the answer by itself. If that interval has passed,
+                    Check now asks at once.
+                  </p>
+                  <p id="license-ehosctl-waiting" class="text-fg-secondary">
+                    In a terminal, <code class="font-mono">ehosctl license register</code>
+                    starts a new code. EHOS then stops asking about the code above.
+                  </p>
+                </div>
               <% state -> %>
                 <p id="license-registration-ended">{registration(state)}</p>
             <% end %>
+            <script :type={Phoenix.LiveView.ColocatedHook} name=".ShowRegistration">
+              // #2749: Register again is far below, under Advanced, so the code it brings is
+              // brought into view where the person can read it. The server asks for it after
+              // each Register again, also when the code replaces one already shown; on no
+              // other render.
+              export default {
+                mounted() {
+                  this.handleEvent("license:show-registration", () => {
+                    this.el.scrollIntoView({block: "nearest", behavior: "smooth"})
+                  })
+                }
+              }
+            </script>
           </div>
         </section>
 
@@ -172,8 +273,11 @@ defmodule EhosWeb.LicenseLive do
             <.badge :if={next_step?(@reading)} id="enterprise-next-step" kind={:accent}>
               Next step
             </.badge>
+            <.badge :if={enterprise_in_force?(@reading)} id="enterprise-in-force-badge" kind={:accent}>
+              In force
+            </.badge>
             <.badge
-              :if={@reading.enterprise_request}
+              :if={timeline?(@reading.enterprise_request)}
               id="enterprise-state"
               kind={badge_kind(@reading.enterprise_request.state)}
             >
@@ -181,15 +285,17 @@ defmodule EhosWeb.LicenseLive do
             </.badge>
           </div>
 
+          <%!-- #2751: the request's way shows while it is open, or closed; once licensed, the
+          panel says what is in force instead. --%>
           <ol
-            :if={@reading.enterprise_request}
+            :if={timeline?(@reading.enterprise_request)}
             id="enterprise-timeline"
             class="space-y-3"
           >
             <li
               :for={step <- timeline(@reading.enterprise_request)}
               id={"enterprise-step-#{step.id}"}
-              class="grid grid-cols-[1.5rem_1fr_auto] gap-3"
+              class="grid grid-cols-[1.5rem_1fr] gap-3"
             >
               <.icon
                 name={step_icon(step.done)}
@@ -199,7 +305,6 @@ defmodule EhosWeb.LicenseLive do
                 <p class="font-medium">{step.title}</p>
                 <p class="text-fg-secondary">{step.text}</p>
               </div>
-              <span class="font-mono text-xs text-fg-tertiary">{step.time}</span>
             </li>
           </ol>
 
@@ -212,34 +317,64 @@ defmodule EhosWeb.LicenseLive do
                 file instead.
               </p>
             <% not may_ask?(@reading.enterprise_request) -> %>
-              <p id="enterprise-open">
-                This installation has an open request. It can ask again when the request has an
-                Enterprise license or is closed.
-              </p>
+              <div id="enterprise-open" class="space-y-3">
+                <p>
+                  This installation has an open request. It can ask again when the request has an
+                  Enterprise license or is closed.
+                </p>
+                <.enterprise_check report={@reading.report} />
+              </div>
             <% is_nil(@reading.in_force) -> %>
               <p id="enterprise-unregistered">
                 Register the installation before you ask for Enterprise.
               </p>
+            <% enterprise_in_force?(@reading) -> %>
+              <div id="enterprise-in-force" class="space-y-3">
+                <p id="enterprise-until">
+                  Enterprise is in force until {day(@reading.enterprise.ends_at)}, UTC. {enterprise_features(
+                    @reading.in_force.features
+                  )}
+                </p>
+                <%= if @reading.enterprise.renewal_open do %>
+                  <div id="enterprise-renew" class="space-y-3">
+                    <p id="enterprise-next-period">
+                      Ask EmpoweredHouse for the next period before the license ends. The new
+                      license starts when the Enterprise licenses that the installation holds end.
+                      The button opens a page of the license server in a new tab.
+                    </p>
+                    <.enterprise_check :if={@asking} report={@reading.report} />
+                    <.button
+                      id="renew-enterprise"
+                      type="button"
+                      phx-hook=".EnterprisePage"
+                    >
+                      Renew Enterprise
+                    </.button>
+                  </div>
+                <% else %>
+                  <p id="enterprise-renewal-later" class="text-fg-secondary">
+                    You can renew Enterprise from {day(@reading.enterprise.renewal_from)}, {renewal_days()} days before it ends.
+                  </p>
+                <% end %>
+              </div>
             <% true -> %>
               <div id="enterprise-ask" class="space-y-3">
+                <p :if={lapsed?(@reading)} id="enterprise-lapsed">
+                  The Enterprise license ended on {day(@reading.enterprise.ends_at)}, UTC, and its
+                  features are off. Ask for a new Enterprise license to turn them on again.
+                </p>
                 <p>
                   Ask EmpoweredHouse for an Enterprise license. The button opens a page of the
                   license server in a new tab. On that page, check the name of the company, and
                   give the country, the address and the tax number for the invoice.
-                  EmpoweredHouse promises a decision within 2 days.
-                </p>
-                <p :if={enterprise_held?(@reading.in_force)} id="enterprise-next-period">
-                  This installation holds an Enterprise license in force, so the request asks for
-                  the next period. EmpoweredHouse issues the new license to start when the
-                  Enterprise licenses that the installation holds end.
                 </p>
                 <p class="text-xs text-fg-tertiary">
                   This installation signs the address of the page with its key, so the license
                   server knows which installation asks. The address works once, within 10
-                  minutes. After you send the request, select Check now under Advanced to see
-                  its state here. If the page opens nothing for a new address, the license server
-                  may not know this installation: register it again under Advanced.
+                  minutes. If the page opens nothing for a new address, the license server may
+                  not know this installation: register it again under Advanced.
                 </p>
+                <.enterprise_check :if={@asking} report={@reading.report} />
                 <.button
                   id="request-enterprise"
                   type="button"
@@ -248,78 +383,144 @@ defmodule EhosWeb.LicenseLive do
                 >
                   Ask for Enterprise
                 </.button>
-                <script :type={Phoenix.LiveView.ColocatedHook} name=".EnterprisePage">
-                  // D-251, amended on 20 December 2026 (#2710): the click opens an empty tab at
-                  // once, while the browser still counts it as the person's own act, so no
-                  // pop-up blocker stops it. EHOS then signs the page's address, and the tab goes
-                  // there with no way back to the console. If EHOS refuses, the tab closes and the
-                  // console says why. If the browser blocks the tab, EHOS signs nothing and the
-                  // console says what to do; the console itself stays. A form cannot do it: the
-                  // console's `form-action 'self'` refuses a redirect to the license server.
-                  export default {
-                    mounted() {
-                      this.el.addEventListener("click", () => {
-                        const tab = window.open("", "_blank")
-                        if (!tab) {
-                          this.pushEvent("enterprise_tab_blocked", {})
-                          return
-                        }
-                        this.pushEvent("open_enterprise_page", {}, (reply) => {
-                          if (reply.url) {
-                            tab.opener = null
-                            tab.location.replace(reply.url)
-                          } else {
-                            tab.close()
-                          }
-                        })
-                      })
-                    }
-                  }
-                </script>
               </div>
           <% end %>
+          <script :type={Phoenix.LiveView.ColocatedHook} name=".EnterprisePage">
+            // D-251, amended on 20 December 2026 (#2710): the click opens an empty tab at
+            // once, while the browser still counts it as the person's own act, so no
+            // pop-up blocker stops it. EHOS then signs the page's address, and the tab goes
+            // there with no way back to the console. If EHOS refuses, the tab closes and the
+            // console says why. If the browser blocks the tab, EHOS signs nothing and the
+            // console says what to do; the console itself stays. A form cannot do it: the
+            // console's `form-action 'self'` refuses a redirect to the license server.
+            // #2750: when the person comes back to the console's tab, EHOS checks with the
+            // license server once, so the request just sent shows at once.
+            export default {
+              mounted() {
+                this.opened = false
+                this.returned = () => {
+                  if (this.opened && document.visibilityState === "visible") {
+                    this.opened = false
+                    this.pushEvent("enterprise_page_returned", {})
+                  }
+                }
+                document.addEventListener("visibilitychange", this.returned)
+                this.el.addEventListener("click", () => {
+                  const tab = window.open("", "_blank")
+                  if (!tab) {
+                    this.pushEvent("enterprise_tab_blocked", {})
+                    return
+                  }
+                  this.pushEvent("open_enterprise_page", {}, (reply) => {
+                    if (reply.url) {
+                      tab.opener = null
+                      tab.location.replace(reply.url)
+                      this.opened = true
+                    } else {
+                      tab.close()
+                    }
+                  })
+                })
+              },
+              destroyed() {
+                document.removeEventListener("visibilitychange", this.returned)
+              }
+            }
+          </script>
         </section>
 
         <.disclosure id="license-advanced" title="Advanced: the report and the registration">
-          <div id="license-report-state" class="space-y-3 text-sm">
-            <div :if={@reading.server && @reading.in_force} class="space-y-2">
-              <p>
-                EHOS sends the report on its own. Check now sends it at once, and keeps the
-                licenses that the answer brings. Register again only if the license server no
-                longer knows this installation.
-              </p>
-              <div class="flex flex-wrap gap-2">
-                <.button id="check-license" phx-click="refresh">Check now</.button>
-                <.button id="register-again" phx-click="register">Register again</.button>
+          <div id="license-report-state" class="space-y-6 text-sm">
+            <div :if={@reading.server && @reading.in_force} id="license-actions" class="space-y-3">
+              <div class="grid gap-x-4 gap-y-1 sm:grid-cols-[9rem_1fr] sm:items-start">
+                <.button
+                  id="check-license"
+                  class="btn btn-secondary justify-self-start"
+                  phx-click="refresh"
+                >
+                  Check now
+                </.button>
+                <p id="check-license-explained" class="text-fg-secondary sm:pt-1.5">
+                  Send the report now, and get the answer: new licenses, revoked ones and the state
+                  of an Enterprise request. Use it after EmpoweredHouse issues or revokes a license.
+                </p>
+              </div>
+              <div class="grid gap-x-4 gap-y-1 sm:grid-cols-[9rem_1fr] sm:items-start">
+                <.button
+                  id="register-again"
+                  class="btn btn-secondary justify-self-start"
+                  phx-click="register"
+                  data-confirm={register_again(@reading)}
+                >
+                  Register again
+                </.button>
+                <p id="register-again-explained" class="text-fg-secondary sm:pt-1.5">
+                  Use it only in two cases: EmpoweredHouse asks for it on this page, or the license
+                  server forgets this installation. EmpoweredHouse asks in the reason of a closed
+                  Enterprise request. The license server forgets an installation when
+                  EmpoweredHouse erases its data. The licenses that the installation holds stay in
+                  force.
+                </p>
               </div>
             </div>
-            <p id="license-report-extent">{extent(@reading.report.full)}</p>
-            <p id="license-report-change" class="text-fg-secondary">
-              To change it, run <code class="font-mono">ehosctl license report off</code>
-              or <code class="font-mono">ehosctl license report on</code>.
-            </p>
-            <p :if={@reading.report.next_at} id="license-report-next">
-              The next report is due at {time(@reading.report.next_at)} UTC.
-            </p>
-            <%= if @reading.report.last do %>
-              <p id="license-report-last">
-                EHOS sent the last report at {time(@reading.report.last.sent_at)} UTC. {result(
-                  @reading.report.last.result
-                )}
-              </p>
-              <p>The last report, exactly as EHOS sent it:</p>
-              <pre
-                id="license-report-body"
-                class="whitespace-pre-wrap break-all rounded bg-bg-secondary p-2 font-mono text-xs"
-              >{@reading.report.last.body}</pre>
-              <p>Its content:</p>
-              <pre
-                id="license-report-claims"
-                class="whitespace-pre-wrap break-all rounded bg-bg-secondary p-2 font-mono text-xs"
-              >{claims(@reading.report.last.body)}</pre>
-            <% else %>
-              <p id="license-report-none">EHOS has sent no report.</p>
-            <% end %>
+
+            <div id="license-report-facts">
+              <.list>
+                <:item title="What EHOS sends">
+                  <span id="license-report-extent">{extent(@reading.report.full)}</span>
+                </:item>
+                <:item title="The last report">
+                  <span :if={@reading.report.last} id="license-report-last">
+                    EHOS sent it at {time(@reading.report.last.sent_at)} UTC. {result(
+                      @reading.report.last.result
+                    )}
+                  </span>
+                  <span :if={!@reading.report.last} id="license-report-none">
+                    EHOS has sent no report.
+                  </span>
+                </:item>
+                <:item :if={@reading.report.next_at} title="The next report">
+                  <span id="license-report-next">
+                    It is due at {time(@reading.report.next_at)} UTC.
+                  </span>
+                </:item>
+                <:item title="Change what EHOS sends">
+                  <div id="license-report-change">
+                    <p>
+                      To send only the minimum, run <code class="font-mono">ehosctl license report off</code>.
+                    </p>
+                    <p>
+                      To send the full report, run <code class="font-mono">ehosctl license report on</code>.
+                    </p>
+                  </div>
+                </:item>
+              </.list>
+            </div>
+
+            <div :if={@reading.report.last} id="license-report-content" class="space-y-3">
+              <h3 class="font-medium">The content of the last report</h3>
+              <%= case claims(@reading.report.last.body) do %>
+                <% nil -> %>
+                  <p id="license-report-unreadable">
+                    EHOS cannot read the content of this report. The copy button holds the report as EHOS sent it.
+                  </p>
+                <% claims -> %>
+                  <.json_block id="license-report-claims" value={claims} />
+              <% end %>
+              <div class="flex flex-wrap items-center gap-3">
+                <.copy_button
+                  id="copy-license-report"
+                  value={@reading.report.last.body}
+                  label="the signed report"
+                >
+                  Copy the signed report
+                </.copy_button>
+                <p class="text-fg-secondary">
+                  The installation signs each report with its key. Copy the signed report to check
+                  its signature.
+                </p>
+              </div>
+            </div>
           </div>
         </.disclosure>
       </section>
@@ -336,7 +537,9 @@ defmodule EhosWeb.LicenseLive do
          |> assign(
            reading: reading,
            reread: nil,
-           registered_again: false
+           registered_again: false,
+           asking: false,
+           asked: nil
          )
          |> rereads()
          |> allow_upload(:license,
@@ -354,14 +557,24 @@ defmodule EhosWeb.LicenseLive do
   def handle_event("validate", _params, socket), do: {:noreply, socket}
 
   def handle_event("register", _params, socket) do
-    case Licensing.register(socket.assigns.current_scope) do
-      {:ok, _registration} ->
+    seen = seen(socket.assigns.reading)
+
+    case Licensing.register(socket.assigns.current_scope, replaces: seen) do
+      {:ok, registration} ->
         {:noreply,
          socket
          |> reread()
          |> then(&assign(&1, :registered_again, &1.assigns.reading.in_force != nil))
+         |> shows_registration()
          |> rereads()
-         |> put_flash(:info, "Open the address of the license server and enter the code.")}
+         |> put_flash(
+           :info,
+           "The license server gave the code #{registration.user_code}. Select Open the " <>
+             "license server. Enter the code there."
+         )}
+
+      {:error, :replaced} ->
+        {:noreply, socket |> reread() |> rereads() |> put_flash(:error, refusal(:replaced))}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason))}
@@ -370,11 +583,12 @@ defmodule EhosWeb.LicenseLive do
 
   def handle_event("refresh", _params, socket) do
     case Licensing.refresh(socket.assigns.current_scope) do
-      {:ok, reading} ->
+      {:ok, reading, refreshed} ->
         {:noreply,
          socket
          |> assign(:reading, reading)
-         |> put_flash(:info, "EHOS sent the report, and the license server answered.")}
+         |> rereads()
+         |> put_flash(:info, refreshed(refreshed, reading))}
 
       {:error, reason} ->
         {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
@@ -387,15 +601,29 @@ defmodule EhosWeb.LicenseLive do
     case Licensing.enterprise_page(socket.assigns.current_scope) do
       {:ok, page} ->
         {:reply, %{url: page.url},
-         put_flash(
-           socket,
+         socket
+         |> asking()
+         |> rereads()
+         |> put_flash(
            :info,
            "EHOS opened the page of the license server. After you send the request there, " <>
-             "select Check now under Advanced to see its state."
+             "the request shows here."
          )}
 
       {:error, reason} ->
         {:reply, %{}, socket |> reread() |> put_flash(:error, refusal(reason))}
+    end
+  end
+
+  # #2750: the person came back from the license server's page. A request sent there shows at
+  # once; a failed check says so, as Check now does.
+  def handle_event("enterprise_page_returned", _params, %{assigns: %{asking: false}} = socket),
+    do: {:noreply, socket}
+
+  def handle_event("enterprise_page_returned", _params, socket) do
+    case Licensing.refresh(socket.assigns.current_scope) do
+      {:ok, reading, _refreshed} -> {:noreply, socket |> assign(:reading, reading) |> rereads()}
+      {:error, reason} -> {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
     end
   end
 
@@ -430,7 +658,9 @@ defmodule EhosWeb.LicenseLive do
   end
 
   # While a registration waits for its code, the page reads again every few seconds: the license
-  # may come through any node. One reread is scheduled at a time, however often a person clicks.
+  # may come through any node. While an Enterprise request is open, or after the page to ask for
+  # one opened here, it reads again every 30 seconds, so a report any node sends shows. One
+  # reread is scheduled at a time, however often a person clicks.
   # A person who lost `ehos.license.manage` meanwhile leaves the page, as on mount.
   @impl true
   def handle_info(:reread, socket) do
@@ -445,15 +675,59 @@ defmodule EhosWeb.LicenseLive do
     end
   end
 
-  defp rereads(%{assigns: %{reread: nil}} = socket) do
-    pending? = match?(%{state: :pending}, socket.assigns.reading.registration)
+  def handle_info({:asked, timer}, %{assigns: %{asked: timer}} = socket),
+    do: {:noreply, assign(socket, asking: false, asked: nil)}
 
-    if pending? and connected?(socket),
-      do: assign(socket, :reread, Process.send_after(self(), :reread, 5_000)),
-      else: socket
+  def handle_info({:asked, _earlier}, socket), do: {:noreply, socket}
+
+  # The installation reports more often for the hour after the page opens; so long, the panel
+  # waits for the request a person sends there.
+  # Each Ask starts its own hour: a timer from an earlier one ends nothing.
+  defp asking(socket) do
+    timer = make_ref()
+    _ref = Process.send_after(self(), {:asked, timer}, :timer.hours(1))
+    assign(socket, asking: true, asked: timer)
+  end
+
+  defp rereads(%{assigns: %{reread: nil}} = socket) do
+    case reread_ms(socket.assigns) do
+      ms when is_integer(ms) and ms > 0 ->
+        if connected?(socket),
+          do: assign(socket, :reread, Process.send_after(self(), :reread, ms)),
+          else: socket
+
+      nil ->
+        socket
+    end
   end
 
   defp rereads(socket), do: socket
+
+  defp reread_ms(%{reading: %{registration: %{state: :pending}}}), do: 5_000
+
+  defp reread_ms(%{reading: %{enterprise_request: %{state: state}}})
+       when state in [:waiting, :accepted], do: 30_000
+
+  defp reread_ms(%{asking: true}), do: 30_000
+  defp reread_ms(_assigns), do: nil
+
+  # #2750: while a request is open, the panel says when EHOS last checked, and checks now.
+  attr :report, :map, required: true
+
+  defp enterprise_check(assigns) do
+    ~H"""
+    <div id="enterprise-check" class="flex flex-wrap items-center gap-3">
+      <.button id="enterprise-check-now" phx-click="refresh">Check now</.button>
+      <span id="enterprise-checked" class="text-fg-secondary">
+        {checked(@report.last)} While a request is open, EHOS checks every 15 minutes for 2 days, then every hour.
+      </span>
+    </div>
+    """
+  end
+
+  defp checked(nil), do: "EHOS has not checked yet."
+  defp checked(%{result: "ok"} = last), do: "EHOS checked at #{time(last.sent_at)} UTC."
+  defp checked(last), do: "EHOS could not check at #{time(last.sent_at)} UTC."
 
   # With a license in force, a registration shows while its code waits, and how it ended only
   # after Register again on this page: one that ended before the license came needs nothing more.
@@ -463,14 +737,65 @@ defmodule EhosWeb.LicenseLive do
   defp registration_shown?(%{registration: %{state: :registered}}, _registered_again), do: false
   defp registration_shown?(_reading, registered_again), do: registered_again
 
+  defp waits?(%{registration: %{state: :pending}}), do: true
+  defp waits?(_reading), do: false
+
+  # The code that the page shows waiting, which a new code may replace; `nil` when none waits.
+  defp seen(%{registration: %{state: :pending, user_code: code}}), do: code
+  defp seen(_reading), do: nil
+
+  # What Check now did: whether the report went, and how the registration that waited stands. Its
+  # state is read after the check, as a code may end while the license server is asked.
+  defp refreshed(refreshed, reading) do
+    [
+      refreshed.report == :answered && "EHOS sent the report, and the license server answered.",
+      refreshed.registration && registration_now(reading.registration)
+    ]
+    |> Enum.filter(& &1)
+    |> said()
+  end
+
+  defp registration_now(%{state: :pending, user_code: code}),
+    do:
+      "The license server has not sent the license for the code #{code} yet. EHOS asks it " <>
+        "again at the interval that it sets."
+
+  defp registration_now(%{state: state}), do: registration(state)
+
+  defp said([]), do: "The license server sent nothing new."
+  defp said(sentences), do: Enum.join(sentences, " ")
+
+  defp restart(registration),
+    do:
+      "Start again with a new code? EHOS stops asking about the code " <>
+        "#{registration.user_code}, so the installation does not register with it. If you " <>
+        "entered it on the license server already, select Cancel."
+
+  defp register_again(reading) do
+    if waits?(reading),
+      do: restart(reading.registration),
+      else:
+        "Register the installation again? Do this in two cases only. EmpoweredHouse asks for " <>
+          "it in the reason of a closed Enterprise request on this page. Or the license " <>
+          "server forgets this installation, after EmpoweredHouse erases its data. The " <>
+          "licenses that the installation holds stay in force."
+  end
+
+  # Register again sits under Advanced, far from the code it brings.
+  defp shows_registration(%{assigns: %{registered_again: true}} = socket),
+    do: push_event(socket, "license:show-registration", %{})
+
+  defp shows_registration(socket), do: socket
+
   defp registered(%{state: :registered}),
     do: "The installation is registered. Each report brings the licenses that it holds."
 
   defp registered(_registration), do: "The installation holds a license in force."
 
-  # Enterprise is the next step under a Community license, until a request is open.
-  defp next_step?(%{in_force: %{edition: :ce, report: report}, enterprise_request: request}),
-    do: report != :none and may_ask?(request)
+  # Enterprise is the next step under a Community license that has no request: a request shows
+  # its own state instead, so the panel has one badge.
+  defp next_step?(%{in_force: %{edition: :ce, report: report}, enterprise_request: nil}),
+    do: report != :none
 
   defp next_step?(_reading), do: false
 
@@ -479,9 +804,40 @@ defmodule EhosWeb.LicenseLive do
   defp may_ask?(%{state: state}), do: state in [:licensed, :closed]
 
   # D-251, amended on 19 December 2026: while an EE license is in force, a request asks for the
-  # next period.
-  defp enterprise_held?(%{edition: :ee}), do: true
-  defp enterprise_held?(_in_force), do: false
+  # next period; #2751: from 60 days before its end.
+  defp enterprise_in_force?(%{enterprise: %{ended: false}}), do: true
+  defp enterprise_in_force?(_reading), do: false
+
+  defp lapsed?(%{state: :ee_lapsed, enterprise: %{ended: true}}), do: true
+  defp lapsed?(_reading), do: false
+
+  # Once licensed, the panel says what is in force, not the request's way.
+  defp timeline?(%{state: state}), do: state in [:waiting, :accepted, :closed]
+  defp timeline?(nil), do: false
+
+  defp renewal_days, do: Licensing.renewal_days()
+
+  defp chained?(%{enterprise: %{ended: false, ends_at: ends}, in_force: %{expires_at: expires}}),
+    do: DateTime.compare(ends, expires) != :eq
+
+  defp chained?(_reading), do: false
+
+  defp enterprise_features([]), do: "The license names no Enterprise feature."
+  defp enterprise_features(names), do: "The license turns on these features: #{features(names)}."
+
+  # Without a license server, or under a license that allows no report, the panel asks for
+  # nothing: the next license comes as a file.
+  defp renewal(%{ended: true, online: true}),
+    do: "Enterprise has ended. Ask for a new Enterprise license."
+
+  defp renewal(%{ended: true}),
+    do: "Enterprise has ended. Install a new Enterprise license from a file."
+
+  defp renewal(%{online: false}),
+    do: "Install the next Enterprise license from a file before Enterprise ends."
+
+  defp renewal(%{renewal_open: true}), do: "You can renew Enterprise now."
+  defp renewal(enterprise), do: "Opens on #{day(enterprise.renewal_from)}."
 
   defp request_state(:waiting), do: "Waiting for a decision"
   defp request_state(:accepted), do: "Accepted"
@@ -508,8 +864,7 @@ defmodule EhosWeb.LicenseLive do
       id: "asked",
       done: true,
       title: "Asked",
-      text: "This installation asked for Enterprise.",
-      time: "#{time(request.asked_at)} UTC"
+      text: "This installation asked for Enterprise on #{day(request.asked_at)}, UTC."
     }
   end
 
@@ -521,15 +876,14 @@ defmodule EhosWeb.LicenseLive do
         title: "Closed",
         text:
           "EmpoweredHouse closed the request with no license: #{request.reason} " <>
-            "You can ask again.",
-        time: ""
+            "You can ask again."
       }
     ]
   end
 
   defp later_steps(request) do
     decided = request.state != :waiting
-    agreed = request.license_by != nil
+    agreed = request.terms_agreed
     licensed = request.state == :licensed
 
     [
@@ -539,11 +893,11 @@ defmodule EhosWeb.LicenseLive do
         title: if(decided, do: "Accepted", else: "Decision"),
         text:
           if(decided,
-            do: "EmpoweredHouse accepted the request, and writes to the contact about the terms.",
+            do:
+              "EmpoweredHouse accepted the request, and writes to the email of the registration about the terms.",
             else:
               "EmpoweredHouse checks the legal name and the country, and accepts or closes the request."
-          ),
-        time: "by #{time(request.decide_by)} UTC"
+          )
       },
       %{
         id: "agreed",
@@ -553,8 +907,7 @@ defmodule EhosWeb.LicenseLive do
           if(agreed,
             do: "The company and EmpoweredHouse agreed the terms.",
             else: "The company and EmpoweredHouse agree the terms, such as a signed agreement."
-          ),
-        time: ""
+          )
       },
       %{
         id: "licensed",
@@ -563,10 +916,9 @@ defmodule EhosWeb.LicenseLive do
         text:
           if(licensed,
             do:
-              "EmpoweredHouse signed the Enterprise license #{request.license}. A report brings it.",
-            else: "A founder of EmpoweredHouse signs the Enterprise license. A report brings it."
-          ),
-        time: if(agreed, do: "by #{time(request.license_by)} UTC", else: "")
+              "EmpoweredHouse issued the Enterprise license #{request.license}. A report brings it.",
+            else: "EmpoweredHouse issues the Enterprise license. A report brings it."
+          )
       }
     ]
   end
@@ -596,11 +948,11 @@ defmodule EhosWeb.LicenseLive do
       "The license server refused the registration, or sent a license that EHOS refused. " <>
         "Register again."
 
-  # The report's claims, as the license server reads them; the body above is what was sent.
+  # The report's claims, as the license server reads them; the copy button holds what was sent.
   defp claims(body) do
-    body |> JOSE.JWS.peek_payload() |> Jason.decode!() |> Jason.encode!(pretty: true)
+    body |> JOSE.JWS.peek_payload() |> Jason.decode!()
   rescue
-    _ -> ""
+    _ -> nil
   end
 
   defp installed(socket, {:ok, license}) do
@@ -635,6 +987,9 @@ defmodule EhosWeb.LicenseLive do
   defp features([]), do: "None"
   defp features(features), do: Enum.join(features, ", ")
 
+  # A request's steps carry no time of their own in the protocol, so only the day it was asked shows.
+  defp day(time), do: Calendar.strftime(time, "%-d %B %Y")
+
   defp time(nil), do: "No end"
   defp time(time), do: Calendar.strftime(time, "%Y-%m-%d %H:%M")
 
@@ -655,6 +1010,11 @@ defmodule EhosWeb.LicenseLive do
     do:
       "Reading and installing a license needs ehos.license.manage. Ask an administrator of EHOS " <>
         "for the role ehos.administrator."
+
+  def refusal(:replaced),
+    do:
+      "Another person started a new code after this page showed the registration. EHOS kept " <>
+        "that code, and the page now shows it. Start again only if nobody uses that code."
 
   def refusal(:malformed),
     do: "This file is not a license. Choose the file that EmpoweredHouse gave you."
@@ -706,6 +1066,21 @@ defmodule EhosWeb.LicenseLive do
 
   def refusal(:jti_revoked),
     do: "EmpoweredHouse revoked this license. Ask EmpoweredHouse for a new license."
+
+  def refusal(:online_report_none),
+    do:
+      "The key that signed the license may not sign a license with no reports. Ask " <>
+        "EmpoweredHouse for a closed-network license."
+
+  def refusal(:online_lifetime),
+    do:
+      "The license holds for more than 15 months, which its key may not sign. Ask " <>
+        "EmpoweredHouse for a license of 15 months or less."
+
+  def refusal(:online_not_from_report),
+    do:
+      "EHOS takes this Enterprise license only from the license server, with the answer to a " <>
+        "report. Select Check now to send a report."
 
   def refusal(:off),
     do:

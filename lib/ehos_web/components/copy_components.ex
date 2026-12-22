@@ -1,8 +1,8 @@
 defmodule EhosWeb.CopyComponents do
   @moduledoc """
   A button that copies a value a person types or pastes elsewhere: a DNS record at the DNS
-  provider (`EhosWeb.DNSComponents`), or the MCP server's address in an AI assistant
-  (`EhosWeb.MyAssistantsLive`).
+  provider (`EhosWeb.DNSComponents`), the MCP server's address in an AI assistant
+  (`EhosWeb.MyAssistantsLive`), or the signed report on the License page, which has a label.
   """
 
   use Phoenix.Component
@@ -12,10 +12,11 @@ defmodule EhosWeb.CopyComponents do
   attr :id, :string, required: true
   attr :value, :string, required: true
   attr :label, :string, required: true, doc: "what the button copies, as its accessible name says"
+  slot :inner_block, doc: "the button's own words; without them, the button shows only its icon"
 
   @doc """
   A button that copies `value`, with the colocated `.Copy` hook, and says so on itself for 2
-  seconds.
+  seconds. With an inner block, it is a secondary button with the icon and those words.
   """
   @spec copy_button(map()) :: Phoenix.LiveView.Rendered.t()
   def copy_button(assigns) do
@@ -27,25 +28,58 @@ defmodule EhosWeb.CopyComponents do
       phx-update="ignore"
       data-value={@value}
       aria-label={"Copy #{@label}"}
-      title="Copy"
-      class="shrink-0 rounded-sm px-1 text-fg-tertiary transition-colors duration-200 ease-eh hover:text-fg"
+      title={if(@inner_block == [], do: "Copy")}
+      class={
+        if(@inner_block == [],
+          do:
+            "shrink-0 rounded-sm px-1 text-fg-tertiary transition-colors duration-200 ease-eh hover:text-fg",
+          else: "btn btn-secondary"
+        )
+      }
     >
-      <.icon name="hero-clipboard-document" class="size-4" />
+      <%!-- Both signs share one cell, so the button keeps its width. --%>
+      <span class="inline-grid">
+        <span data-copy="idle" class="inline-flex items-center gap-2 [grid-area:1/1]">
+          <.icon name="hero-clipboard-document" class="size-4" />
+          {render_slot(@inner_block)}
+        </span>
+        <span
+          data-copy="done"
+          aria-hidden="true"
+          class="invisible inline-flex items-center justify-center gap-2 [grid-area:1/1]"
+        >
+          <.icon name="hero-check" class="size-4" />
+          <span :if={@inner_block != []}>Copied</span>
+        </span>
+      </span>
     </button>
+    <span id={"#{@id}-copied"} role="status" class="sr-only" phx-update="ignore"></span>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".Copy">
-      // #1282, #1371: copies the value of the button, and says so on the button for 2 seconds.
+      // #1282, #1371, #2759: copies the value of the button, and says so for 2 seconds: on the
+      // button, a check mark and "Copied" in place of its icon and words; to a screen reader, the
+      // status beside it. Both live in elements that phx-update="ignore" keeps through a patch;
+      // LiveView would drop a data attribute that the server does not render.
       export default {
         mounted() {
+          const idle = this.el.querySelector("[data-copy=idle]")
+          const done = this.el.querySelector("[data-copy=done]")
+          const status = document.getElementById(`${this.el.id}-copied`)
           this.el.addEventListener("click", () => {
             navigator.clipboard.writeText(this.el.dataset.value).then(() => {
-              this.el.setAttribute("title", "Copied")
-              this.el.dataset.copied = "true"
-              setTimeout(() => {
-                this.el.setAttribute("title", "Copy")
-                delete this.el.dataset.copied
+              idle.classList.add("invisible")
+              done.classList.remove("invisible")
+              status.textContent = "Copied"
+              clearTimeout(this.timer)
+              this.timer = setTimeout(() => {
+                idle.classList.remove("invisible")
+                done.classList.add("invisible")
+                status.textContent = ""
               }, 2000)
             })
           })
+        },
+        destroyed() {
+          clearTimeout(this.timer)
         }
       }
     </script>

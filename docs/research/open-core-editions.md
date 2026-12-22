@@ -226,7 +226,7 @@ source does not say.
   is on by default and sends client counts to HashiCorp.
 - The community made two forks: [OpenTofu](https://opentofu.org/manifesto/) (Linux Foundation,
   then [CNCF](https://www.cncf.io/projects/opentofu/)) and
-  [OpenBao](https://www.theregister.com/2023/12/08/hashicorp_openbao_fork/) **(secondary)**.
+  [OpenBao](https://www.theregister.com/on-prem/2023/12/08/open-source-forkers-stick-an-openbao-in-the-oven/1020932) **(secondary)**.
 
 #### Elastic
 
@@ -337,7 +337,7 @@ source does not say.
 - The old [licence check](https://github.com/calcom/cal.diy/blob/a17f28e9ab44d34a24840cff70082470d775b9b1/packages/features/ee/common/server/LicenseKeyService.ts)
   was online and reported each booking and user.
 - [Discourse](https://blog.discourse.org/2026/04/discourse-is-not-going-closed-source) publicly
-  refused to follow. [The Register](https://www.theregister.com/2026/04/26/opinion_column/) reported
+  refused to follow. [The Register](https://www.theregister.com/security/2026/04/26/ais-not-going-to-kill-open-source-code-security/5220745) reported
   that developers doubted the reason **(secondary)**.
 
 #### Plausible
@@ -373,7 +373,7 @@ source does not say.
 - The [licence](https://github.com/strapi/strapi/blob/develop/LICENSE) is MIT outside `ee/`. Code in
   `ee/` is under the [Enterprise terms](https://strapi.io/enterprise-terms).
 - The free edition has unlimited admins and RBAC. Audit logs, review workflows and SSO are in
-  Enterprise, and SSO is a paid add-on in Growth ([pricing](https://strapi.io/pricing-self-hosted)).
+  Enterprise, and SSO is a paid add-on in Growth ([pricing, archived 10 December 2025](https://web.archive.org/web/20251210130349/https://strapi.io/pricing-self-hosted)).
 - The licence is checked online. The terms forbid turning off licence telemetry unless the customer
   pays for an offline licence.
 - A [feedback request](https://feedback.strapi.io/feature-requests/p/current-sso-implementation-too-restrictive)
@@ -567,7 +567,7 @@ sourced thesis). Keygen argues the opposite in
 | --- | --- | --- |
 | MongoDB | AGPL to SSPL, 2018 | The OSI did not approve SSPL ([withdrawal](https://opensource.org/blog/licensereview032019)). Linux distributions dropped MongoDB **(secondary)** |
 | Elastic | Apache-2.0 to SSPL and ELv2, 2021 | AWS forked OpenSearch, now under the [Linux Foundation](https://linuxfoundation.org/press/linux-foundation-announces-opensearch-software-foundation-to-foster-open-collaboration-in-search-and-analytics). Elastic added AGPL in 2024 |
-| Grafana | Apache-2.0 to AGPLv3, 2021 | Mild reaction ([The Register](https://www.theregister.com/2021/04/21/grafana_agplv3/), secondary). No fork of note found |
+| Grafana | Apache-2.0 to AGPLv3, 2021 | Mild reaction ([The Register](https://www.theregister.com/software/2021/04/21/someone-has-to-pay-to-keep-the-lights-so-data-viz-outfit-grafana-switches-licence-regime-to-agplv3/593410), secondary). No fork of note found |
 | HashiCorp | MPL 2.0 to BSL 1.1, 2023 | OpenTofu and OpenBao forks under foundations. OpenTofu reports more than 10 million downloads ([CNCF](https://www.cncf.io/blog/2026/10/02/kubecon-cloudnativecon-north-america-2026-join-the-cloud-native-community-at-opentofu-day/)) |
 | Sentry | BSL to FSL, 2023 | Critics call FSL source-available, not open source ([InfoQ](https://www.infoq.com/news/2023/12/functional-source-license)) |
 | Redis | BSD to RSAL and SSPL, 2024 | The [Valkey](https://www.linuxfoundation.org/press/linux-foundation-launches-open-source-valkey-community) fork. Redis [added AGPL](https://redis.io/blog/agplv3/) in 2025 and said the change had hurt its community |

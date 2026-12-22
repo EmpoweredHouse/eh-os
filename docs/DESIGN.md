@@ -1,6 +1,6 @@
 # How the console looks
 
-The console follows the conventions of Empowered Intelligence, formerly Shugyo
+The console follows the conventions of Empowered Intelligence
 ([REQ-14](REQUIREMENTS.md#req-14)), and is styled from the EmpoweredHouse design system, which
 Empowered Intelligence is built on. The design system is made in Claude Design,
 which most contributors cannot open. This page is what they need instead: where the pieces are, the

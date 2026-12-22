@@ -60,8 +60,10 @@ running, so a change reaches production only as the company allows, and every de
 
 ![EHOS runs beside the client's applications: the client's application, with the ehos_contract library inside it, beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath](architecture/img/context.svg)
 
-EHOS is one image that starts in one of two roles that decide and act, or in one of two that act
-for data sessions, beside a third part that only forwards ([D-26](adr/0026-one-image-two-roles.md)):
+The picture shows two of EHOS's roles. The text below names all of them.
+
+EHOS is one image that starts in eight roles. Two of them decide and act
+([D-26](adr/0026-one-image-two-roles.md)):
 
 - The **governance plane** serves the console and the API, signs people in, holds the governance
   database, and writes the desired state as EHOS's cluster objects. Through the cluster's API it
@@ -72,42 +74,54 @@ for data sessions, beside a third part that only forwards ([D-26](adr/0026-one-i
 - The **operator** reads those objects and makes the cluster's own: namespaces, workloads,
   addresses, network rules and secrets. It opens no port.
 
-A third role decides nothing: the **egress proxy**, Squid, through which the governance plane
-reaches the internet, admitting only the hosts it names
-([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
-The image's three other roles decide no session, though each reaches every instance's PostgreSQL:
-the **keeper** ends a data session's connections on each instance at the session's end, the
-**data gateway** carries a data session's connections to its instance, within bounds of its own,
-and the **data relay** carries them from the gateway into the instances' namespace, the only place
-an instance admits a session's role from
-([reaching an application's data](architecture/operation/data-sessions.md)). The **bus proxy**,
-which the operator runs for each application that uses events, is the one way an application
-publishes and receives events between applications ([what carries the events](architecture/system/event-bus.md)).
+The other six carry, limit or end connections. None of them decides who may do what:
 
-The client's applications run beside EHOS, not underneath it. Each is a **workload** of its own,
-with its own data, and carries the contract engine inside it. EHOS reaches its people, developers
-and installation administrators through components released from three repositories, each joined
-to the others by a named, versioned **interface**
+- An **egress proxy** carries connections to hosts outside, and admits only the hosts it is given. The
+  governance plane has one, and so does each application that names hosts outside
+  ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+- The **data gateway** carries the connections of a person's **data session** to the instance that
+  holds an application's database
+  ([reaching an application's data](architecture/operation/data-sessions.md)).
+- The **data relay** stands between the gateway and the instances. An instance admits a session's role
+  from the relay alone.
+- The **keeper** ends the connections of a data session at its end.
+- A **bus proxy** is the one way an application publishes and receives events between applications.
+  The operator runs one for each application that uses events
+  ([what carries the events](architecture/system/event-bus.md)).
+- The **MCP server** lets a person use applications from an AI assistant, with at most the rights they
+  have by hand ([reaching applications from an AI assistant](architecture/authority/assistants.md)).
+
+The client's applications run beside EHOS, not underneath it. Each is a **workload** of its own. A
+business application has its own data and carries the contract engine. A **utility service**, such
+as a converter, has neither ([kinds of workload](architecture/application/workload-kinds.md)). EHOS
+reaches its people, developers and installation administrators through components released from
+three repositories, each joined to the others by a named, versioned **interface**
 ([D-91](adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)):
 
 | Component | Repository | What it is |
 | --- | --- | --- |
-| `ehos` | eh-os | The platform: the governance plane and the operator, with the egress proxy, the keeper, the data gateway, the data relay and the bus proxy |
+| `ehos` | eh-os | The platform: the governance plane and the operator, with the egress proxy, the keeper, the data gateway, the data relay, the bus proxy and the MCP server |
 | `ehosctl` | ehos-tools | The command line, in two planes: the **governed plane** through EHOS's API, and the **platform plane** that makes a server and installs EHOS ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
 | `ehos_platform` | ehos-tools | The code that installs and upgrades an installation, the same for a laptop and a server ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)) |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with |
 | `ehos_design` | ehos-tools | The design system of the console and of every application ([D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)) |
-| `ehos_contract` and its packages | ehos_contract | The contract engine, the credential verifier and the application's routes, inside every application |
+| `ehos_contract` and its packages | ehos_contract | The contract engine, the credential verifier and the application's routes, inside every business application |
 
 [Platform and ecosystem](architecture/platform.md) says how they are released, installed and kept
 compatible.
+
+EHOS has two editions, Community and Enterprise, from the one image. A signed license is to turn on
+the features of Enterprise. No such feature exists yet, so nothing is withheld
+([editions and licenses](architecture/platform/editions-and-licenses.md),
+[D-212](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
 
 ## The life of a change
 
 ![How a change reaches production: a developer changes the contract and the code; CI builds an image pinned by its digest; EHOS decides a deployment to the application's ephemeral environment, where it runs as a candidate; someone who may deploy requests its promotion, the process owner approves it, and EHOS deploys the same digest to production](architecture/img/change.svg)
 
-A change is a commit to an application's repository. CI builds its image and pins it by digest, and
-from then on only that digest moves: the cluster refuses a deployment whose image is not pinned
+A change is a commit to an application's repository. CI builds its image and pins it by
+digest. The application template's pipeline also registers the build with EHOS.
+From then on only that digest moves: the cluster refuses a deployment whose image is not pinned
 ([D-28](adr/0028-cluster-api.md)).
 
 Nothing is tried in production first. Someone who may deploy the application deploys the image to an
@@ -122,8 +136,10 @@ and addresses are its own. There it runs as a **candidate**, and EHOS hands back
 Production is reached only by **promotion**
 ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)):
 the same digest and manifest as a candidate, requested by someone who may deploy and approved by the
-application's process owner, who by default may be neither the candidate's deployer nor its
-requester. Rolling back is promoting a candidate built from the earlier version. What runs trusts
+application's process owner. An installation can turn on four eyes. Then neither the candidate's
+deployer nor its requester may approve it
+([D-128](adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
+Rolling back is promoting a candidate built from the earlier version. What runs trusts
 the trial: nothing yet checks that the image serves what its manifest declares. A pipeline may
 deploy candidates as its application's **deployment identity**, with no stored secret
 ([D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)).
@@ -200,7 +216,7 @@ page on the properties says so.
 6. Asking for a permission is not having it, and an application's grant is for one environment.
 7. EHOS configures the path between applications and is not on it.
 8. A correlation identifier is attached from the first command, so one business process can be
-   followed across applications; inside one application only, so far.
+   followed. Events carry it to other applications; no part assembles the whole run yet.
 9. An unanswered question is never reported as a negative answer.
 
 [The properties](architecture/cross-cutting/properties.md) says where each is enforced and tested.

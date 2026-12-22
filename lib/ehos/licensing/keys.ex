@@ -5,19 +5,22 @@ defmodule Ehos.Licensing.Keys do
   stays in it for good, and a revoked EE license's `jti` stays until a day after its `exp`.
 
   The file is a JSON object: `keys`, a list of Ed25519 public keys as JWKs, each with its `kid`,
-  the key's RFC 7638 thumbprint; `edition`, `ce` or `ee`, the edition it is marked with, whose
-  licenses it may sign as `Ehos.Licensing.License` says (D-236); and `role`, `signing` for the key that signs that edition's licenses and `standby` for the
-  key EmpoweredHouse keeps apart from it to replace it (D-248), the only one that may sign a statement that a key of its
-  edition is revoked; `revoked_kids`, a list of `kid`s; `revoked_jtis`, a list of
-  `{"jti", "exp"}`. It is read once, as the governance plane starts, and kept in
-  `:persistent_term`; a file that does not read stops the node, since the release is broken.
+  the key's RFC 7638 thumbprint; its `role`, one of D-254's five, which fixes the edition whose
+  licenses it may sign as `Ehos.Licensing.License` says; and `online`, `true` for a key the
+  license server may hold, which `Ehos.Licensing.License` holds to the rules of a key marked
+  online; `revoked_kids`, a list of `kid`s; `revoked_jtis`, a list of `{"jti", "exp"}`. Besides
+  the revoked keys, the file holds exactly one recovery key of each edition, the only key that may
+  sign a statement that a key of its edition is revoked. Another role may have two keys, the old
+  and the new of a planned rotation, until a later release lists the old `kid` as revoked. It is
+  read once, as the governance plane starts, and kept in `:persistent_term`; a file that does not
+  read stops the node, since the release is broken.
   """
 
   @enforce_keys [:keys, :revoked_kids, :revoked_jtis]
   defstruct @enforce_keys
 
   @typedoc """
-  The trusted public keys, by `kid`, each with its edition and role; the revoked `kid`s; and the
+  The trusted public keys, by `kid`, each with its role, edition and mark; the revoked `kid`s; and the
   revoked `jti`s, each with the `exp` of its license.
   """
   @type t :: %__MODULE__{
@@ -26,8 +29,15 @@ defmodule Ehos.Licensing.Keys do
           revoked_jtis: %{optional(String.t()) => integer()}
         }
 
-  @typedoc "A trusted public key, the edition it is marked with, and its role."
-  @type key :: %{jwk: JOSE.JWK.t(), edition: :ce | :ee, role: :signing | :standby}
+  @typedoc """
+  A trusted public key: its role (D-254), the edition whose licenses the role signs, and whether
+  it is marked online.
+  """
+  @type key :: %{jwk: JOSE.JWK.t(), role: role(), edition: :ce | :ee, online: boolean()}
+
+  @typedoc "A key's role (D-254)."
+  @type role ::
+          :community | :enterprise | :closed_network | :community_recovery | :enterprise_recovery
 
   @doc "The file the release carries."
   @spec path() :: Path.t()
@@ -63,7 +73,9 @@ defmodule Ehos.Licensing.Keys do
 
   @doc """
   Reads the file's content. Refuses a key that is not an Ed25519 public key, holds private
-  material, or whose `kid` is not its thumbprint, and lists that are not of their shape.
+  material, has no known role or no `online` mark, or whose `kid` is not its thumbprint; lists
+  that are not of their shape; and a file without exactly one recovery key of each edition that is
+  not revoked.
   """
   @spec parse(binary()) :: {:ok, t()} | {:error, String.t()}
   def parse(content) do
@@ -71,7 +83,8 @@ defmodule Ehos.Licensing.Keys do
          when is_list(keys) and is_list(kids) and is_list(jtis) <- Jason.decode(content),
          {:ok, keys} <- public_keys(keys),
          {:ok, kids} <- strings(kids),
-         {:ok, jtis} <- revoked_jtis(jtis) do
+         {:ok, jtis} <- revoked_jtis(jtis),
+         :ok <- one_recovery_key_each(keys, kids) do
       {:ok, %__MODULE__{keys: keys, revoked_kids: MapSet.new(kids), revoked_jtis: jtis}}
     else
       {:error, reason} when is_binary(reason) -> {:error, reason}
@@ -80,24 +93,45 @@ defmodule Ehos.Licensing.Keys do
   end
 
   @doc """
-  A key set with `signing` keys alone, each a JOSE key with the edition whose licenses it signs,
-  and nothing revoked.
+  A key set of `keys`, each a JOSE key under its role, marked online as D-254's table marks the
+  role, with nothing revoked.
   """
-  @spec new([{:ce | :ee, JOSE.JWK.t()}]) :: t()
-  def new(signing) do
+  @spec new([{role(), JOSE.JWK.t()}]) :: t()
+  def new(keys) do
     %__MODULE__{
       keys:
-        Map.new(signing, fn {edition, jwk} ->
+        Map.new(keys, fn {role, jwk} ->
           {JOSE.JWK.thumbprint(jwk),
-           %{jwk: JOSE.JWK.to_public(jwk), edition: edition, role: :signing}}
+           trusted(JOSE.JWK.to_public(jwk), role, role != :closed_network)}
         end),
       revoked_kids: MapSet.new(),
       revoked_jtis: %{}
     }
   end
 
-  @editions %{"ce" => :ce, "ee" => :ee}
-  @roles %{"signing" => :signing, "standby" => :standby}
+  @doc "Whether `role` is a recovery key's, the only role that signs a key's revocation."
+  @spec recovery?(role()) :: boolean()
+  def recovery?(role), do: role in [:community_recovery, :enterprise_recovery]
+
+  # A fixed map, not String.to_existing_atom/1: the application reads the file as it starts,
+  # before the modules that name these atoms are loaded, outside a release.
+  @roles %{
+    "community" => :community,
+    "enterprise" => :enterprise,
+    "closed_network" => :closed_network,
+    "community_recovery" => :community_recovery,
+    "enterprise_recovery" => :enterprise_recovery
+  }
+  @editions %{
+    community: :ce,
+    community_recovery: :ce,
+    enterprise: :ee,
+    closed_network: :ee,
+    enterprise_recovery: :ee
+  }
+
+  defp trusted(jwk, role, online),
+    do: %{jwk: jwk, role: role, edition: Map.fetch!(@editions, role), online: online}
 
   defp public_keys(keys) do
     Enum.reduce_while(keys, {:ok, %{}}, fn key, {:ok, acc} ->
@@ -115,16 +149,14 @@ defmodule Ehos.Licensing.Keys do
            "crv" => "Ed25519",
            "x" => x,
            "kid" => kid,
-           "edition" => edition,
-           "role" => role
+           "role" => role,
+           "online" => online
          } = key
        )
-       when is_binary(x) and is_binary(kid) and is_map_key(@editions, edition) and
-              is_map_key(@roles, role) and not is_map_key(key, "d") do
+       when is_binary(x) and is_binary(kid) and is_map_key(@roles, role) and is_boolean(online) and
+              not is_map_key(key, "d") do
     jwk = JOSE.JWK.from_map(%{"kty" => "OKP", "crv" => "Ed25519", "x" => x})
-    # A fixed map, not String.to_existing_atom/1: the application reads the file as it starts,
-    # before the modules that name these atoms are loaded, outside a release.
-    trusted = %{jwk: jwk, edition: Map.fetch!(@editions, edition), role: Map.fetch!(@roles, role)}
+    trusted = trusted(jwk, Map.fetch!(@roles, role), online)
 
     if JOSE.JWK.thumbprint(jwk) == kid,
       do: {:ok, kid, trusted},
@@ -136,7 +168,21 @@ defmodule Ehos.Licensing.Keys do
   defp public_key(_key),
     do:
       {:error,
-       "a key is not an Ed25519 public key with its kid, its edition, ce or ee, and its role, signing or standby"}
+       "a key is not an Ed25519 public key with its kid, its role (community, enterprise, " <>
+         "closed_network, community_recovery or enterprise_recovery) and its online mark"}
+
+  # D-254: a statement that revokes a key is signed by the recovery key of its edition, so each
+  # edition has exactly one in force.
+  defp one_recovery_key_each(keys, revoked) do
+    counts =
+      for {kid, %{role: role}} <- keys, kid not in revoked, recovery?(role), reduce: %{} do
+        acc -> Map.update(acc, role, 1, &(&1 + 1))
+      end
+
+    if counts == %{community_recovery: 1, enterprise_recovery: 1},
+      do: :ok,
+      else: {:error, "the file does not hold exactly one recovery key of each edition"}
+  end
 
   defp strings(list) do
     if Enum.all?(list, &is_binary/1),

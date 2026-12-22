@@ -1,113 +1,134 @@
 defmodule Ehos.Licensing.KeyRevocationTest do
-  # D-212, D-236 (#2589): a statement that a key is revoked holds only with its own typ, signed by
-  # the standby key of the revoked key's edition, and naming a kid the release carries.
+  # D-212, D-254: a statement that a key is revoked holds only with its own typ, signed by the
+  # recovery key of the revoked key's edition, and naming a kid the release carries.
   use ExUnit.Case, async: true
 
   import Ehos.LicensingFixtures
 
-  alias Ehos.Licensing.KeyRevocation
+  alias Ehos.Licensing.{KeyRevocation, Keys}
 
-  @moduletag evidence: "D-236"
+  @moduletag evidence: "D-254"
 
   @iat 1_800_000_000
 
   setup do
-    keys = %{ce: new_key(), ce_standby: new_key(), ee: new_key(), ee_standby: new_key()}
+    keys = %{
+      community: new_key(),
+      community_recovery: new_key(),
+      enterprise: new_key(),
+      closed_network: new_key(),
+      enterprise_recovery: new_key()
+    }
 
-    trusted =
-      Map.new(keys, fn {name, jwk} ->
-        {edition, role} =
-          case name do
-            :ce -> {:ce, :signing}
-            :ce_standby -> {:ce, :standby}
-            :ee -> {:ee, :signing}
-            :ee_standby -> {:ee, :standby}
-          end
-
-        {JOSE.JWK.thumbprint(jwk), %{jwk: JOSE.JWK.to_public(jwk), edition: edition, role: role}}
-      end)
-
-    %{keys: keys, context: %{keys: trusted, revoked_kids: MapSet.new()}}
+    %{keys: keys, context: %{keys: Keys.new(Map.to_list(keys)).keys, revoked_kids: MapSet.new()}}
   end
 
-  test "the standby key of the edition revokes that edition's signing key", c do
-    ce = JOSE.JWK.thumbprint(c.keys.ce)
-    ee = JOSE.JWK.thumbprint(c.keys.ee)
+  test "the Enterprise recovery key revokes the Enterprise key and the closed-network key", c do
+    enterprise = JOSE.JWK.thumbprint(c.keys.enterprise)
+    closed_network = JOSE.JWK.thumbprint(c.keys.closed_network)
 
-    assert KeyRevocation.verify(statement(c.keys.ce_standby, ce), c.context) == {:ok, ce}
-    assert KeyRevocation.verify(statement(c.keys.ee_standby, ee), c.context) == {:ok, ee}
+    assert KeyRevocation.verify(statement(c.keys.enterprise_recovery, enterprise), c.context) ==
+             {:ok, enterprise}
+
+    assert KeyRevocation.verify(statement(c.keys.enterprise_recovery, closed_network), c.context) ==
+             {:ok, closed_network}
+  end
+
+  test "the Community recovery key revokes only the Community key", c do
+    community = JOSE.JWK.thumbprint(c.keys.community)
+
+    assert KeyRevocation.verify(statement(c.keys.community_recovery, community), c.context) ==
+             {:ok, community}
+
+    for key <- [:enterprise, :closed_network] do
+      kid = JOSE.JWK.thumbprint(c.keys[key])
+
+      assert KeyRevocation.verify(statement(c.keys.community_recovery, kid), c.context) ==
+               {:error, :revoked_kid}
+    end
   end
 
   test "a statement issued at any time revokes, so a clock that runs behind still drops the key",
        c do
-    ce = JOSE.JWK.thumbprint(c.keys.ce)
-    later = Map.put(claims(ce), "iat", @iat + 86_400 * 365)
+    community = JOSE.JWK.thumbprint(c.keys.community)
+    later = Map.put(claims(community), "iat", @iat + 86_400 * 365)
 
-    assert KeyRevocation.verify(signed(c.keys.ce_standby, later, %{}), c.context) == {:ok, ce}
+    assert KeyRevocation.verify(signed(c.keys.community_recovery, later, %{}), c.context) ==
+             {:ok, community}
   end
 
   describe "revokes nothing" do
-    test "when a key other than the standby of the edition signed it", c do
-      ce = JOSE.JWK.thumbprint(c.keys.ce)
+    test "when a key other than the recovery key of the edition signed it", c do
+      community = JOSE.JWK.thumbprint(c.keys.community)
 
-      assert KeyRevocation.verify(statement(c.keys.ee, ce), c.context) == {:error, :not_standby}
-      assert KeyRevocation.verify(statement(c.keys.ce, ce), c.context) == {:error, :not_standby}
+      for key <- [:community, :enterprise, :closed_network] do
+        assert KeyRevocation.verify(statement(c.keys[key], community), c.context) ==
+                 {:error, :not_recovery}
+      end
 
-      assert KeyRevocation.verify(statement(c.keys.ee_standby, ce), c.context) ==
+      assert KeyRevocation.verify(statement(c.keys.enterprise_recovery, community), c.context) ==
                {:error, :revoked_kid}
 
-      assert KeyRevocation.verify(statement(new_key(), ce), c.context) == {:error, :kid_unknown}
+      assert KeyRevocation.verify(statement(new_key(), community), c.context) ==
+               {:error, :kid_unknown}
     end
 
-    test "when it names a kid the release does not carry, or a standby key", c do
-      standby = JOSE.JWK.thumbprint(c.keys.ce_standby)
+    test "when it names a kid the release does not carry, or a recovery key", c do
+      recovery = JOSE.JWK.thumbprint(c.keys.community_recovery)
       later = JOSE.JWK.thumbprint(new_key())
 
-      assert KeyRevocation.verify(statement(c.keys.ce_standby, later), c.context) ==
+      assert KeyRevocation.verify(statement(c.keys.community_recovery, later), c.context) ==
                {:error, :revoked_kid}
 
-      assert KeyRevocation.verify(statement(c.keys.ce_standby, standby), c.context) ==
+      assert KeyRevocation.verify(statement(c.keys.community_recovery, recovery), c.context) ==
                {:error, :revoked_kid}
 
-      assert KeyRevocation.verify(statement(c.keys.ce_standby, 7), c.context) ==
+      assert KeyRevocation.verify(statement(c.keys.community_recovery, 7), c.context) ==
                {:error, :revoked_kid}
 
       second = new_key()
       second_kid = JOSE.JWK.thumbprint(second)
-      trusted = %{jwk: JOSE.JWK.to_public(second), edition: :ce, role: :standby}
+
+      trusted = %{
+        jwk: JOSE.JWK.to_public(second),
+        role: :community_recovery,
+        edition: :ce,
+        online: true
+      }
+
       context = %{c.context | keys: Map.put(c.context.keys, second_kid, trusted)}
 
-      assert KeyRevocation.verify(statement(c.keys.ce_standby, second_kid), context) ==
+      assert KeyRevocation.verify(statement(c.keys.community_recovery, second_kid), context) ==
                {:error, :revoked_kid}
     end
 
     test "with a license's typ, another alg or a key in its header", c do
-      ce = JOSE.JWK.thumbprint(c.keys.ce)
-      standby = c.keys.ce_standby
+      ce = JOSE.JWK.thumbprint(c.keys.community)
+      recovery = c.keys.community_recovery
 
       assert KeyRevocation.verify(
-               statement(standby, ce, %{"typ" => "ehos-license+jwt"}),
+               statement(recovery, ce, %{"typ" => "ehos-license+jwt"}),
                c.context
              ) ==
                {:error, :typ}
 
-      assert KeyRevocation.verify(statement(standby, ce, %{"typ" => :drop}), c.context) ==
+      assert KeyRevocation.verify(statement(recovery, ce, %{"typ" => :drop}), c.context) ==
                {:error, :typ}
 
-      assert KeyRevocation.verify(statement(standby, ce, %{"alg" => "EdDSA"}), c.context) ==
+      assert KeyRevocation.verify(statement(recovery, ce, %{"alg" => "EdDSA"}), c.context) ==
                {:error, :alg}
 
       assert KeyRevocation.verify(
-               statement(standby, ce, %{"jku" => "https://x.example"}),
+               statement(recovery, ce, %{"jku" => "https://x.example"}),
                c.context
              ) ==
                {:error, :key_in_header}
     end
 
     test "with a changed claim, another issuer or no token", c do
-      ce = JOSE.JWK.thumbprint(c.keys.ce)
-      ee = JOSE.JWK.thumbprint(c.keys.ee)
-      [header, _claims, signature] = String.split(statement(c.keys.ce_standby, ce), ".")
+      ce = JOSE.JWK.thumbprint(c.keys.community)
+      ee = JOSE.JWK.thumbprint(c.keys.enterprise)
+      [header, _claims, signature] = String.split(statement(c.keys.community_recovery, ce), ".")
       changed = Base.url_encode64(Jason.encode!(claims(ee)), padding: false)
 
       assert KeyRevocation.verify(Enum.join([header, changed, signature], "."), c.context) ==
@@ -115,7 +136,7 @@ defmodule Ehos.Licensing.KeyRevocationTest do
 
       other_iss = Map.put(claims(ce), "iss", "https://get-license.example")
 
-      assert KeyRevocation.verify(signed(c.keys.ce_standby, other_iss, %{}), c.context) ==
+      assert KeyRevocation.verify(signed(c.keys.community_recovery, other_iss, %{}), c.context) ==
                {:error, :iss}
 
       assert KeyRevocation.verify("not.a.token", c.context) == {:error, :malformed}
@@ -123,7 +144,7 @@ defmodule Ehos.Licensing.KeyRevocationTest do
     end
 
     test "when its iat is missing or not an integer", c do
-      ce = JOSE.JWK.thumbprint(c.keys.ce)
+      ce = JOSE.JWK.thumbprint(c.keys.community)
 
       for iat <- [:drop, "1800000000", 1.8e9] do
         claims =
@@ -131,17 +152,17 @@ defmodule Ehos.Licensing.KeyRevocationTest do
             do: Map.delete(claims(ce), "iat"),
             else: Map.put(claims(ce), "iat", iat)
 
-        assert KeyRevocation.verify(signed(c.keys.ce_standby, claims, %{}), c.context) ==
+        assert KeyRevocation.verify(signed(c.keys.community_recovery, claims, %{}), c.context) ==
                  {:error, :iat}
       end
     end
 
-    test "when the standby key is revoked", c do
-      ce = JOSE.JWK.thumbprint(c.keys.ce)
-      standby = JOSE.JWK.thumbprint(c.keys.ce_standby)
-      context = %{c.context | revoked_kids: MapSet.new([standby])}
+    test "when the recovery key is revoked", c do
+      ce = JOSE.JWK.thumbprint(c.keys.community)
+      recovery = JOSE.JWK.thumbprint(c.keys.community_recovery)
+      context = %{c.context | revoked_kids: MapSet.new([recovery])}
 
-      assert KeyRevocation.verify(statement(c.keys.ce_standby, ce), context) ==
+      assert KeyRevocation.verify(statement(c.keys.community_recovery, ce), context) ==
                {:error, :kid_revoked}
     end
   end

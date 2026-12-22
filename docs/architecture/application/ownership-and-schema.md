@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)
+**Records:** [D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)
 
 **Known gaps:** [G-23](../../ADR.md#g-23)
 
@@ -12,8 +12,10 @@
 
 An application owns its data and nothing else. In each environment it has a schema of its own on a
 database EHOS gives it, and everything it records lives there: its log of events, what became of each
-command, its decisions on calls, and its own tables. Nothing outside it reads that schema, EHOS
-included ([D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)).
+command, its decisions on calls, and its own tables. No other application reads that
+schema, and EHOS does not read it. On an instance EHOS runs, a person whom a role binding allows can
+read it, or write its rows, through a [data session](../operation/data-sessions.md)
+([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)).
 
 ## What it owns
 
@@ -22,6 +24,8 @@ included ([D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-an
   [resources and schemas](../operation/resources-and-schemas.md)).
 - **Two roles there**: an owner role, which may change the schema, and a runtime role, which may
   read and write rows but not change the schema. The running application uses the runtime role.
+  Two group roles, one to read and one to write rows, serve data sessions alone
+  ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)).
 - **Its migrations.** They run at every start of the workload, before it serves, from the
   application's own image, as the owner role.
 - **ehos_contract's tables**, made by those migrations: the application's log of events, its command
@@ -37,7 +41,7 @@ ephemeral environment drops them ([D-100](../../adr/0100-an-ephemeral-environmen
 | What | What stops it |
 | --- | --- |
 | Another application's schema | Its roles have no rights there; the database refuses |
-| EHOS's own database | A network rule on that database lets only the governance plane, the database's own instances and CloudNativePG's operator reach it ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)) |
+| EHOS's own database | When the chart runs that database, a network rule on it lets only the governance plane, the database's own instances and CloudNativePG's operator reach it ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)) |
 | The cluster | Its pods carry no credential for the cluster's API, and its network rules give no way to it |
 | Another environment | Its network rules deny it, but not public addresses, nor a database instance it shares with other environments, where only the roles' passwords stand; and its credentials name only its own environment |
 

@@ -124,11 +124,17 @@ EmpoweredHouse signs each license. The installation checks the signature against
 each release of EHOS carries. The installation makes no network call for this check. If the
 license server of EmpoweredHouse stops, the licenses that your installation holds stay in force.
 
-EmpoweredHouse signs the two editions with different keys:
+EmpoweredHouse signs licenses with different keys:
 
 - The license server signs a Community license when an administrator registers an installation.
-- The founders of EmpoweredHouse sign each Enterprise license on a computer with no network
-  connection.
+- The license server signs an Enterprise license when an issuer of EmpoweredHouse issues it. Such
+  a license has a limited period, and requires reports. EHOS takes it only from the
+  answer to a report, and refuses it as a file.
+- The founders of EmpoweredHouse sign a license that allows no report, for a closed network. They
+  read its key from a password vault on a laptop, and the key never goes to the license server.
+
+A release of EHOS can stop trusting a key. Then the installation refuses each license that the key
+signed, and an administrator registers the installation again from the **License** page.
 
 An administrator sees the license in force on the **License** page of the console, and with
 `ehosctl license show`.
@@ -163,15 +169,15 @@ An administrator can reduce the report to its minimum with `ehosctl license repo
 console shows how much the report sends, under **Advanced** on the License page, but does not
 change it. The minimum report contains only the identifier of the installation, the identifier of
 its license, the version of EHOS, and the digest and the commit of the image that runs. It also
-carries the time when the installation sent it. The administrator can see the last report exactly
-as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to work.
+carries the time when the installation sent it. The administrator can see the content of the
+last report, and copy the report exactly as EHOS sent it. If the installation cannot reach EmpoweredHouse, it continues to work.
 
-When an administrator asks for an Enterprise license, the installation sends the legal name of the
-company and its country. It also sends the email of a contact, if the administrator gives one.
+When an administrator asks for an Enterprise license, the installation sends no data of the
+company. The administrator types the data on the page of the license server.
 
 A license can also allow no report. EmpoweredHouse gives such a license to a company that allows
-no connection to EmpoweredHouse. The founders sign such a license offline, as they sign an
-Enterprise license. An installation with that license sends nothing.
+no connection to EmpoweredHouse. The founders sign such a license offline, and an administrator
+installs it from a file. An installation with that license sends nothing.
 
 ## How does my installation get a new license?
 
@@ -198,8 +204,7 @@ ended, select **Ask for Enterprise** again.
 
 After the administrator sends the request on that page, the next report brings its state. To see
 it at once, select **Check now** under **Advanced**. The License page and `GET /api/v1/license`
-then show the state of the request. EmpoweredHouse promises a decision within 2 days. After the company and
-EmpoweredHouse agree the terms, EmpoweredHouse promises the Enterprise license within 1 day. The
+then show the state of the request, and if the company and EmpoweredHouse agreed the terms. The
 license comes in the answer to a report.
 
 To renew an Enterprise license, ask for Enterprise again while the license is in force. The request
@@ -250,5 +255,5 @@ permission.
 
 - [Why eh-os is under ELv2, and what counts as work around EHOS](adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)
 - [How an installation gets and checks its licenses](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
-- [Which key signs each edition](adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
+- [Which key signs each license](adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
 - [The messages between an installation and the license server](licensing-protocol.md)

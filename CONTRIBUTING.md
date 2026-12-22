@@ -444,7 +444,7 @@ checks the workflows (`actionlint`, `zizmor`).
   has none ([From a step to `main`](#from-a-step-to-main)); the description follows the template
   every EHOS repository shares, from the problem in plain words to the review, with this
   repository's Changelog and Traceability sections. The `ehos-dev:pull-request` skill writes it;
-  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.22.1/plugins/ehos-dev/skills/pull-request/references/description.md)
+  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.22.2/plugins/ehos-dev/skills/pull-request/references/description.md)
   say how each section is written.
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main...HEAD` run in parallel, one for correctness and one for security and performance,
@@ -576,5 +576,8 @@ considers the others in the same session:
 - The same marketplace lists `diagram-design`, Cathryn Lavery's plugin, pinned to one commit, which
   `.claude/settings.json` also enables for the `ehos-dev:diagrams` skill. If you have it from its own
   marketplace as well, disable that copy, or a session may use another version.
+- `.claude/settings.json` turns off `ehos-app@ehos-tools`. The READMEs of eh-os and ehos-tools
+  install that plugin for the user, in every project. Four of its skills have the same names as
+  skills of `ehos-dev`: `pre-pr-review`, `pull-request`, `elixir` and `elixir-anti-patterns-review`.
 - Elixir and Erlang versions are pinned in `.tool-versions` and in CI, and dependencies are locked in
   `mix.lock`.

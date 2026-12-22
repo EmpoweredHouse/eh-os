@@ -42,7 +42,7 @@
       }
     }
   ],
-  "description": "An issuer accepted the request, and the terms are not agreed yet. The answer carries the request as accepted, with no time for the license until the terms are agreed.",
+  "description": "An issuer accepted the request, and the terms are not agreed yet. The answer carries the request as accepted, with terms_agreed false.",
   "name": "21-report-enterprise-accepted",
   "request": {
     "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiY29tbWl0IjoiOWIxZjNjN2QyZTRhNmI4YzBkMWUyZjNhNGI1YzZkN2U4ZjlhMGIxYyIsImVudmlyb25tZW50cyI6MiwiZmVhdHVyZXNfaW5fdXNlIjpbXSwiaWF0IjoxNzk4NjI0ODAwLCJpbWFnZSI6InNoYTI1Njo0ZTdhMWM5ZDBiM2Y1ZThhMmM2ZDFmMGI5ZThhN2M2ZDVlNGYzYTJiMWMwZDllOGY3YTZiNWM0ZDNlMmYxYTBiIiwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IxMiIsImxpY2Vuc2UiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJ1dGlsaXR5X3NlcnZpY2VzIjoxLCJ2ZXJzaW9uIjoiMS4wLjAifQ.qDEsGSNjymuv0_CnoDlS1kYL24iliy4KfnyMrKVaA5JLpFSCTJ0L1FcxJopmHZFHThrKrun_eMpEDlaT_YeEBQ",
@@ -59,7 +59,8 @@
         "asked_at": 1797933600,
         "decide_by": 1798106400,
         "id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01",
-        "state": "accepted"
+        "state": "accepted",
+        "terms_agreed": false
       },
       "licenses": [
         "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiMmZrQU0tLXZVRy1vbU9xUklydlc3b0RYcmR2bmljQmkwUFk2U0lqWmd4YyIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiY2UiLCJmZWF0dXJlcyI6W10sImlhdCI6MTc5NzQxNTI2MCwiaXNzIjoiaHR0cHM6Ly9nZXQtbGljZW5zZS5lbXBvd2VyZWQuaG91c2UiLCJqdGkiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJuYmYiOjE3OTc0MTUyNjAsIm9yZyI6IkV4YW1wbGUgQ29tcGFueSIsInJlcG9ydCI6Nywic3ViIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCJ9.1bO-5MMSBm4ezKh9yC7rwsH34s6BkFEcxBA1QK8M2AgUuoqxIG6bSzoNi-Q93c_g8VHJF_U-lGAgGOs8EFSXDg"

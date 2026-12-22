@@ -7,6 +7,10 @@ consulted: []
 
 # D-89 · `ehosctl` signs a person in as a public client of EHOS's provider, through a loopback redirect, and gets each credential by a renewal that names its audience
 
+*Amended by [D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) (accepted, 22 December 2026, not built yet):* where a person has a
+second factor, `ehosctl login` needs it after the password. A passkey used on EHOS's page for that
+request counts as the password and the second factor together. A mailed link still does not count.
+
 Extends [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md): EHOS's provider gains
 one client that is not a workload, the terminal. Amends
 [D-66](0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md)'s

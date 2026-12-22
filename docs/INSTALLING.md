@@ -412,15 +412,15 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     address, since a relay such as Google's publishes none of its own; the chart's
     `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known, and
     must name them for a server on a private address, which is not reached otherwise. Over HTTPS,
-    EHOS reaches only GitHub's token host outside the cluster, through a proxy of its own
+    EHOS reaches only named hosts outside the cluster, through a proxy of its own: GitHub's token
+    host, by default the hosts of the known AI assistants and the license server
     ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
     and `github.com` and `api.github.com` when the installation has a GitHub App (below).
 - `--github-app` registers a GitHub App for the installation, so that each developer links their
   own GitHub account by signing in with GitHub
   ([D-222](adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
   A run of GitHub Actions deploys for a person only through a linked account
-  ([Deploy an application](#6--deploy-an-application)). It comes with an `ehosctl` release after
-  EHOS's first release with the GitHub accounts page.
+  ([Deploy an application](#6--deploy-an-application)). It needs EHOS 0.41.0 or later.
   - `ehosctl` opens GitHub in the browser, and you confirm the app there. GitHub makes the app
     under your account, or under the organization that `--github-app-owner` names.
   - With `--github-app-owner` (`ehosctl` 0.72.0 and later), EHOS 0.42.0 and later allow the images
@@ -947,9 +947,12 @@ that alone, on the application in production. Until then, **For you** on **Home*
 promotion as waiting for them, nor are they mailed about it; the application's own promotions page still shows it, and its
 review says what is missing.
 
-**Hosts outside the installation.** An application reaches nothing outside the installation but
-the hosts its `ehos.yaml` names in `needs.egress` ([`ehos.yaml`](ehos-yaml.md#the-fields-of-ehosyamlv5)),
-each through a proxy of its own. A deployment that adds, removes or changes one needs
+**Hosts outside the installation.** An application is meant to reach only the
+hosts its `ehos.yaml` names in `needs.egress` ([`ehos.yaml`](ehos-yaml.md#the-fields-of-ehosyamlv5)),
+each through a proxy of its own, and a database outside the installation that it is bound to.
+Some ways out stay open: read
+[where what runs falls short](architecture/operation/hosts-outside.md#where-what-runs-falls-short)
+before you rely on this. A deployment that adds, removes or changes one needs
 `ehos.application.register` as well as `ehos.application.deploy` in its environment, so bind
 `ehos.registrar` on the application in the ephemeral environment too to whoever deploys there;
 a promotion that does needs it as above.
@@ -963,8 +966,9 @@ the Elastic IP on AWS, the static address on GCP and the floating IP on OVHcloud
 checked the other providers yet. A service that admits its callers by address, such as one that
 binds an API key to it, can be given it, with two cautions:
 
-- **It is the installation's address, not the application's.** Every application on the server
-  that names a host, and EHOS itself, leaves from it, so a service that admits it admits them all.
+- **It is the installation's address, not the application's.** Whatever leaves the server
+  leaves from it: every pod, EHOS's and the cluster's own included. A service that admits it admits
+  them all.
   Keep the key that service gives the application in that application's secrets alone, and take the
   address as a second check, never as the caller's identity.
 - **It goes with the server.** Note each service you give it to. Before `ehosctl server down`, which

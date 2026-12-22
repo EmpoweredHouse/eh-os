@@ -57,7 +57,7 @@
       },
       "header": {
         "alg": "Ed25519",
-        "kid": "5CkuPQu0zqWPfEoSakYdz9vqr8tZEFJLpwWcYehBCrY",
+        "kid": "UXVJcOHOQ8pkl39EkclaI4mxHB9SSjF0vE5w4FhMuz8",
         "typ": "ehos-license+jwt"
       }
     },
@@ -76,7 +76,7 @@
       }
     }
   ],
-  "description": "The CE key leaked, and the CE standby key replaced it. The answer revokes the CE key's kid with a statement signed by the CE standby key, and brings the CE license signed again by the CE standby key, with the same claims. The EE license keeps its signature by the EE key.",
+  "description": "The Community key leaked, and the Community recovery key replaced it. The answer revokes the Community key's kid with a statement signed by the Community recovery key, and brings the CE license signed again by the Community recovery key, with the same claims. The EE license keeps its signature by the Enterprise key.",
   "name": "11-report-revoked-key",
   "request": {
     "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiY29tbWl0IjoiOWIxZjNjN2QyZTRhNmI4YzBkMWUyZjNhNGI1YzZkN2U4ZjlhMGIxYyIsImVudmlyb25tZW50cyI6MiwiZmVhdHVyZXNfaW5fdXNlIjpbXSwiaWF0IjoxNzk4NjI0ODAwLCJpbWFnZSI6InNoYTI1Njo0ZTdhMWM5ZDBiM2Y1ZThhMmM2ZDFmMGI5ZThhN2M2ZDVlNGYzYTJiMWMwZDllOGY3YTZiNWM0ZDNlMmYxYTBiIiwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IwNSIsImxpY2Vuc2UiOiJiM2UyYThkNC02MWY3LTRmMGEtOGE4ZS01YzJkOWU0ZjFiMjIiLCJ1dGlsaXR5X3NlcnZpY2VzIjoxLCJ2ZXJzaW9uIjoiMS4wLjAifQ._pYvuVT9HOdx7lR7eZQ0X1Es8wRbzLxKQhbjAmavYBeGNNIdX7a7JB8fSaEmv3cEFuFnTq5XotSNnm2wB6lKBw",
@@ -92,7 +92,7 @@
       "enterprise_request": null,
       "licenses": [
         "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVzJvTHhYZllZRXVPRy1FejlFUURxVmNsVWJpaUxYa081NUR3bHpGb184SSIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiY2UiLCJmZWF0dXJlcyI6W10sImlhdCI6MTc5NzQxNTI2MCwiaXNzIjoiaHR0cHM6Ly9nZXQtbGljZW5zZS5lbXBvd2VyZWQuaG91c2UiLCJqdGkiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJuYmYiOjE3OTc0MTUyNjAsIm9yZyI6IkV4YW1wbGUgQ29tcGFueSIsInJlcG9ydCI6Nywic3ViIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCJ9.jfhi5G-A6rbA9clQVPLwtA7eqnAUYe01M3oxkWrg2s4eNu2ZMXoxyRt9BCznZwpxzx6rCGJepoBkWhNBVwgDAA",
-        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiNUNrdVBRdTB6cVdQZkVvU2FrWWR6OXZxcjh0WkVGSkxwd1djWWVoQkNyWSIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiZWUiLCJleHAiOjE4MDU0NTA0MDAsImZlYXR1cmVzIjpbXSwiaWF0IjoxNzk3Njc0NDAwLCJpc3MiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImp0aSI6ImIzZTJhOGQ0LTYxZjctNGYwYS04YThlLTVjMmQ5ZTRmMWIyMiIsIm5iZiI6MTc5NzY3NDQwMCwib3JnIjoiRXhhbXBsZSBDb21wYW55IiwicmVwb3J0Ijo3LCJzdWIiOiJVMU41d25ucV82N205VXJaS3lEc2N6ck05R3lkV20tcW9teUVhX0JoN3M4In0.TUNe03KS3XFuivYomrT2qyW1CWgmDBr-Gmrhw-JC9nZwnJpestgmC_Koer3-Dfb0AYgjI1yD5G18CSq2XgUWDg"
+        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVVhWSmNPSE9ROHBrbDM5RWtjbGFJNG14SEI5U1NqRjB2RTV3NEZoTXV6OCIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiZWUiLCJleHAiOjE4MDU0NTA0MDAsImZlYXR1cmVzIjpbXSwiaWF0IjoxNzk3Njc0NDAwLCJpc3MiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImp0aSI6ImIzZTJhOGQ0LTYxZjctNGYwYS04YThlLTVjMmQ5ZTRmMWIyMiIsIm5iZiI6MTc5NzY3NDQwMCwib3JnIjoiRXhhbXBsZSBDb21wYW55IiwicmVwb3J0Ijo3LCJzdWIiOiJVMU41d25ucV82N205VXJaS3lEc2N6ck05R3lkV20tcW9teUVhX0JoN3M4In0.lHg-eAoxObBp_OiZjFOKkZIGhy2KZJBXCwJgH_S4-I1kl46YxfeSEng-FRr3eb-dU3V5llS8tTKgUqiD0fQoAQ"
       ],
       "revoked_keys": [
         "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVzJvTHhYZllZRXVPRy1FejlFUURxVmNsVWJpaUxYa081NUR3bHpGb184SSIsInR5cCI6ImVob3Mta2V5LXJldm9jYXRpb24rand0In0.eyJpYXQiOjE3OTg1Mzg0MDAsImlzcyI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwianRpIjoiZTRhMWM5YjItN2QzZi00YTZlLTljOGItMWYyZTNkNGM1YjAxIiwicmV2b2tlZF9raWQiOiIyZmtBTS0tdlVHLW9tT3FSSXJ2VzdvRFhyZHZuaWNCaTBQWTZTSWpaZ3hjIn0.Njp8JslUSXj8QoYECTDUfEIGpFUHkG5oN60Jeo6vnAq3RGwewTt1apCR9K1DvkiGMBnOSF1dtPdPLXMffwOACg"

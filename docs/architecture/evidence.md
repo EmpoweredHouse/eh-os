@@ -9,7 +9,7 @@ it. EHOS records every decision it takes, about people, roles, deployments and s
 audit record. The comparison of what was agreed with what happened runs inside the application, on
 its own log. Whom a finding is for is declared with each process; delivering it is not built.
 
-![The process owner agrees a contract; inside the application each event is recorded in its log, and conformance compares the contract with it; the manifest made from the contract is all EHOS reads, and EHOS records its own decisions in its audit record](img/agreement.svg)
+![The process owner agrees a contract; inside the application each event is recorded in its log, and conformance compares the contract with it; EHOS reads what is made from the contract, never the contract or the log, and records its own decisions](img/agreement.svg)
 
 ## How it holds together
 
@@ -23,8 +23,8 @@ its own log. Whom a finding is for is declared with each process; delivering it 
   ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)). A credential EHOS's API refuses
   before any route decides, a workload's refused read of the people, and a person's refusals at
   secrets, at an environment template's role entries and people agreement, and at a data session,
-  and a refused tunnel to a data session, are rows up to 60 a minute, so a caller looping on a
-  refused call cannot fill the record
+  a refused tunnel to a data session, and some other refusals, are rows up to 60 a minute,
+  so a caller looping on a refused call cannot fill the record
   ([D-145](../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-195](../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)).
 - **The comparison reads the contract and the application's log, never the code** ([D-05](../ADR.md#d-05)). It keeps "never
   happened" apart from "not yet" and from "failing" ([D-13](../ADR.md#d-13)).

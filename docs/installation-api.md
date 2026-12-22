@@ -431,7 +431,7 @@ installation, with no connection to EmpoweredHouse.
 | `GET /api/v1/license` | 200, the reading below |
 | `POST /api/v1/license` | 201, the license that EHOS installed |
 | `POST /api/v1/license/register` | 201, the code to enter on the license server |
-| `POST /api/v1/license/refresh` | 200, the reading after the report |
+| `POST /api/v1/license/refresh` | 200, the reading after the poll and the report |
 | `PUT /api/v1/license/report` | 200, how the installation reports |
 | `POST /api/v1/license/enterprise-page` | 200, the address of the page to ask for Enterprise |
 
@@ -459,8 +459,10 @@ The reading:
              "last": {"body": "eyJhbGciOiJFZDI1NTE5Ii...", "sent_at": "2026-12-16T10:00:00Z",
                       "result": "ok"}},
   "enterprise_request": {"id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01", "state": "accepted",
-                         "asked_at": "2026-12-16T10:00:00Z", "decide_by": "2026-12-18T10:00:00Z",
-                         "license_by": null, "license": null, "reason": null}
+                         "asked_at": "2026-12-16T10:00:00Z", "terms_agreed": false,
+                         "decide_by": "2026-12-18T10:00:00Z", "license_by": null,
+                         "license": null, "reason": null},
+  "enterprise": null
 }
 ```
 
@@ -477,7 +479,9 @@ The reading:
   name a feature that is not in the list; the feature stays off.
 - `server` is the address of the license server, or `null`. If it is `null`, the installation makes
   no call to the license server, and an administrator installs each license from its file.
-- `registration` is the last registration that an administrator started, or `null`.
+- `registration` is the last registration that an administrator started, or `null`. If the
+  registration brought a license and no license is in force now, it is `null`: the installation
+  must register again.
 - `report` says how the installation reports. `full` is `false` when the installation sends only
   the minimum of the report. `next_at` is when the next report is due, or `null`. `last` is the
   last report, or `null`.
@@ -485,8 +489,28 @@ The reading:
 - `last.result` is `ok` when the license server answered. Otherwise it is the reason, such as
   `timeout`, `unreachable` or a code of the license server, such as `stale_report`.
 - `enterprise_request` is the state of the last Enterprise request, as the license server said it
-  in its last answer, or `null` if the installation did not ask. The section
+  in its last answer, or `null` if the installation did not ask. It is also `null` while no
+  license is in force, and once the Enterprise license of the request is revoked, has ended, or
+  is no longer held. The section
   [Ask for Enterprise](#ask-for-enterprise) describes it.
+- `enterprise` says when Enterprise ends, or `null` when no Enterprise license is in force and
+  none has ended. With an Enterprise license in force, it has these fields:
+  - `ends_at` is when the Enterprise licenses end. It counts each Enterprise license that the
+    installation holds, that starts before the one before it ends, and that names every feature
+    of the license in force.
+  - `days_left` is the number of days until `ends_at`, rounded up.
+  - `renewal_from` is 60 days before `ends_at`. From that time, an administrator can ask for the
+    next period.
+  - `renewal_open` is `true` from `renewal_from`.
+  - `ended` is `false`.
+  - `notice` is `ending` from 60 days before the end, `urgent` from 14 days before it, or `null`.
+    Home shows the notice to each person who opens the console.
+  - `online` is `true` when a license server is set and the license in force allows a report.
+    Then an administrator renews on the License page. If it is `false`, an administrator installs
+    the next license from a file.
+
+  After the last Enterprise license ended, and while a Community license is in force, `ended` is
+  `true`, `days_left` is `0`, `renewal_open` is `true` and `notice` is `lapsed`.
 
 ### Register the installation
 
@@ -507,12 +531,35 @@ page with `identifier`. EHOS then polls the license server, and keeps the Commun
 it receives. Read `GET /api/v1/license` to see the registration: its `state` changes from
 `pending` to `registered`, `denied`, `expired` or `failed`.
 
+If a code waits already, the new code replaces it, and EHOS stops asking about the old code. On
+the License page, **Start again with a new code** replaces only the code that the page shows. If
+another person started a code after the page showed its own, EHOS keeps that code.
+
 ### Send the report now
 
-`POST /api/v1/license/refresh` sends the report now, as **Check now** under **Advanced** on the License page does.
-It has no body. EHOS keeps the licenses and the revocations that the answer brings, and answers the
-reading. If the license server does not answer within 10 seconds, EHOS answers `502`. The licenses
-that the installation holds stay in force.
+`POST /api/v1/license/refresh` sends the report now, as **Check now** under **Advanced** on the
+License page does. It has no body. EHOS keeps the licenses and the revocations that the answer
+brings, and answers the reading. If the license server does not answer within 10 seconds, EHOS
+answers `502`. The licenses that the installation holds stay in force.
+
+While a registration waits, the same call first asks the license server for the license of the
+registration, as **Check now** beside the code does. EHOS asks only when the interval that the
+license server sets has passed. If the license server does not send the license, or does not
+answer, the `state` of `registration` stays `pending` until the code ends. Then EHOS sends the
+report, if a license in force allows one, as above. If no license in force allows a report, EHOS
+sends none, and answers `200` with the reading.
+
+The answer is the reading with one more field, `refreshed`, that says what this call did:
+
+```json
+"refreshed": {"registration": "pending", "report": "none"}
+```
+
+- `registration` is `null` if no registration waited, or if a new code replaced it during the
+  call. Otherwise it is the state of that registration after the call, as `registration.state`
+  shows it: `pending`, `registered`, `denied`, `expired` or `failed`.
+- `report` is `answered` if EHOS sent the report and the license server answered. It is `none` if
+  no license in force allows a report.
 
 ### Send the full report or only its minimum
 
@@ -524,8 +571,9 @@ The answer to the minimum report still brings licenses and revocations.
 ### Ask for Enterprise
 
 A person asks EmpoweredHouse for an Enterprise license on a page of the license server. The page
-asks for the legal name, the country, the address, the tax number and a contact. Get the address
-of the page with `POST /api/v1/license/enterprise-page`. It has no body. The answer:
+asks for the legal name, the country, the address and an optional tax number. EmpoweredHouse
+writes to the email of the registration. Get the address of the page with
+`POST /api/v1/license/enterprise-page`. It has no body. The answer:
 
 ```json
 {"url": "https://get-license.empowered.house/enterprise#eyJhbGciOiJFZDI1NTE5Ii...",
@@ -546,14 +594,14 @@ After the person sends the request on the page, each answer to a report brings i
 
 ```json
 {"id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01", "state": "waiting",
- "asked_at": "2026-12-16T10:00:00Z", "decide_by": "2026-12-18T10:00:00Z",
- "license_by": null, "license": null, "reason": null}
+ "asked_at": "2026-12-16T10:00:00Z", "terms_agreed": false,
+ "decide_by": "2026-12-18T10:00:00Z", "license_by": null, "license": null, "reason": null}
 ```
 
 - `state` is `waiting` for a decision, `accepted`, `licensed` or `closed`.
-- `decide_by` is the time by which EmpoweredHouse promises a decision.
-- `license_by` is the time by which EmpoweredHouse promises the Enterprise license. It is `null`
-  until the company and EmpoweredHouse agree the terms.
+- `terms_agreed` is `true` after the company and EmpoweredHouse agree the terms, else `false`.
+- `decide_by` and `license_by` are targets of EmpoweredHouse, not promises. They are in the
+  answer for earlier versions of `ehosctl`. Do not show them. Each can be `null`.
 - `license` is the `jti` of the Enterprise license when the state is `licensed`, or `null`.
 - `reason` is the sentence of EmpoweredHouse when the state is `closed`, or `null`. EHOS shows each
   control or format character in it as its code, such as `<U+202E>`. Show it as text.
@@ -581,6 +629,9 @@ page as `license.open_enterprise_page`.
 | 422 | `iat` | The license was issued after the time of the installation, by more than 60 seconds |
 | 422 | `expired` | The Enterprise license has ended |
 | 422 | `jti_revoked` | EmpoweredHouse revoked the license |
+| 422 | `online_report_none` | The key that signed the license is marked online, and may not sign a license with no reports |
+| 422 | `online_lifetime` | The key that signed the license is marked online, and may not sign a license that holds this long |
+| 422 | `online_not_from_report` | The key that signed the Enterprise license is marked online, so EHOS takes the license only from the answer to a report |
 | 422 | `superseded` | The installation holds a later license that replaces this one, so EHOS did not keep it |
 | 409 | `off` | The chart sets no address of the license server |
 | 409 | `unregistered` | The installation holds no license, so it sends no report |

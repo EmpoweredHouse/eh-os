@@ -33,9 +33,10 @@ defmodule Ehos.LicensingProtocolExamples do
   @ee_until 1_805_450_400
 
   # D-251: a person asks for Enterprise on the page 6 days after the registration, so the first
-  # report finds the request waiting. EmpoweredHouse decides within 2 days. The terms are agreed on
-  # 2 January 2027, 10:00 UTC, so the license is promised within 1 day; the EE license is signed
-  # 4 hours later and ends on 2 April 2027, 14:00 UTC.
+  # report finds the request waiting. EmpoweredHouse's internal targets are a decision within 2
+  # days and the license within 1 day of the terms (D-254: sent for earlier releases, shown
+  # nowhere). The terms are agreed on 2 January 2027, 10:00 UTC; the EE license is signed 4 hours
+  # later and ends on 2 April 2027, 14:00 UTC.
   @asked_at @t0 + 6 * @day
   @third_report @t0 + 21 * @day
   @agreed_at @t0 + 17 * @day
@@ -68,9 +69,10 @@ defmodule Ehos.LicensingProtocolExamples do
   def server, do: @server
 
   @doc """
-  The test keys, by role: `ce` signs CE licenses and `ee` signs EE licenses (D-236: one key for
-  each edition), `ce_standby` and `ee_standby` take over when the key of their edition is revoked,
-  and `installation` signs what the installation sends. Each with its private JOSE key, its
+  The test keys, by role (D-254): `community` signs CE licenses that report, `enterprise` EE
+  licenses that report, `closed_network` EE licenses and CE licenses with `report` `none`,
+  `community_recovery` and `enterprise_recovery` revoke and replace a key of their edition, and
+  `installation` signs what the installation sends. Each with its private JOSE key, its
   `kid` (the RFC 7638 thumbprint, SHA-256, base64url) and its public half as a JWK map.
   """
   @spec keys() :: %{String.t() => %{jwk: JOSE.JWK.t(), kid: String.t(), public: map()}}
@@ -120,8 +122,10 @@ defmodule Ehos.LicensingProtocolExamples do
         report_refused_signature(keys),
         report_wrong_edition_key(keys),
         report_wrong_edition_revocation(keys),
+        report_online_key_no_report(keys),
         report_enterprise_waiting(keys),
         report_enterprise_accepted(keys),
+        report_enterprise_terms_agreed(keys),
         report_enterprise_licensed(keys),
         report_enterprise_closed(keys),
         enterprise_page_opened(keys),
@@ -221,7 +225,7 @@ defmodule Ehos.LicensingProtocolExamples do
   end
 
   defp token_success(keys) do
-    ce = license(keys, "ce", ce_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
 
     poll(
       keys,
@@ -281,7 +285,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_nothing_new(keys) do
     report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b01", @ce_jti, :full)
-    ce = license(keys, "ce", ce_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
 
     example(
       "07-report-nothing-new",
@@ -297,7 +301,7 @@ defmodule Ehos.LicensingProtocolExamples do
     report =
       report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b02", @ce_jti, :minimal)
 
-    ce = license(keys, "ce", ce_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
 
     example(
       "08-report-minimal",
@@ -311,12 +315,12 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_new_license(keys) do
     report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b03", @ce_jti, :full)
-    ce = license(keys, "ce", ce_claims(keys))
-    ee = license(keys, "ee", ee_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
+    ee = license(keys, "enterprise", ee_claims(keys))
 
     example(
       "09-report-new-license",
-      "Staff of EmpoweredHouse issued an EE license for three months. The answer brings it beside the CE license, and the installation keeps both.",
+      "Staff of EmpoweredHouse issued an EE license for three months, and the license server signed it with the Enterprise key. The answer brings it beside the CE license, and the installation keeps both.",
       @first_report,
       report_request(report.token),
       response(200, answer([ce.token, ee.token], [], [])),
@@ -330,7 +334,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_revoked_license(keys) do
     report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b04", @ee_jti, :full)
-    ce = license(keys, "ce", ce_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
 
     example(
       "10-report-revoked-license",
@@ -344,25 +348,25 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_revoked_key(keys) do
     report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b05", @ee_jti, :full)
-    ce = license(keys, "ce_standby", ce_claims(keys))
-    ee = license(keys, "ee", ee_claims(keys))
+    ce = license(keys, "community_recovery", ce_claims(keys))
+    ee = license(keys, "enterprise", ee_claims(keys))
 
     statement =
       sign(
         keys,
-        "ce_standby",
-        %{"typ" => "ehos-key-revocation+jwt", "kid" => keys["ce_standby"].kid},
+        "community_recovery",
+        %{"typ" => "ehos-key-revocation+jwt", "kid" => keys["community_recovery"].kid},
         %{
           "iss" => @server,
           "iat" => @second_report - @day,
           "jti" => "e4a1c9b2-7d3f-4a6e-9c8b-1f2e3d4c5b01",
-          "revoked_kid" => keys["ce"].kid
+          "revoked_kid" => keys["community"].kid
         }
       )
 
     example(
       "11-report-revoked-key",
-      "The CE key leaked, and the CE standby key replaced it. The answer revokes the CE key's kid with a statement signed by the CE standby key, and brings the CE license signed again by the CE standby key, with the same claims. The EE license keeps its signature by the EE key.",
+      "The Community key leaked, and the Community recovery key replaced it. The answer revokes the Community key's kid with a statement signed by the Community recovery key, and brings the CE license signed again by the Community recovery key, with the same claims. The EE license keeps its signature by the Enterprise key.",
       @second_report,
       report_request(report.token),
       response(200, answer([ce.token, ee.token], [], [statement.token])),
@@ -413,13 +417,14 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_wrong_edition_key(keys) do
     report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b09", @ce_jti, :full)
-    ce = license(keys, "ce", ce_claims(keys))
-    # An EE license signed with the CE key, as one forged with a leaked CE key would be.
-    forged = license(keys, "ce", ee_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
+
+    # An EE license signed with the Community key, as one forged with a leaked Community key would be.
+    forged = license(keys, "community", ee_claims(keys))
 
     example(
       "16-report-wrong-edition-key",
-      "An answer that brings an EE license signed with the CE key. The installation keeps the CE license and refuses the EE one, because the CE key may sign only CE licenses.",
+      "An answer that brings an EE license signed with the Community key. The installation keeps the CE license and refuses the EE one, because the Community key may sign only CE licenses.",
       @first_report,
       report_request(report.token),
       response(200, answer([ce.token, forged.token], [], [])),
@@ -433,26 +438,27 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_wrong_edition_revocation(keys) do
     report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b10", @ee_jti, :full)
-    ce = license(keys, "ce", ce_claims(keys))
-    ee = license(keys, "ee", ee_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
+    ee = license(keys, "enterprise", ee_claims(keys))
 
-    # A statement as one forged with a leaked CE standby key would be: it names the EE key.
+    # A statement as one forged with a leaked Community recovery key would be: it names the
+    # Enterprise key.
     statement =
       sign(
         keys,
-        "ce_standby",
-        %{"typ" => "ehos-key-revocation+jwt", "kid" => keys["ce_standby"].kid},
+        "community_recovery",
+        %{"typ" => "ehos-key-revocation+jwt", "kid" => keys["community_recovery"].kid},
         %{
           "iss" => @server,
           "iat" => @second_report - @day,
           "jti" => "e4a1c9b2-7d3f-4a6e-9c8b-1f2e3d4c5b02",
-          "revoked_kid" => keys["ee"].kid
+          "revoked_kid" => keys["enterprise"].kid
         }
       )
 
     example(
       "17-report-wrong-edition-revocation",
-      "An answer with a statement in which the CE standby key revokes the EE key. Only the EE standby key may revoke the EE key, so the installation refuses the statement and keeps the EE license.",
+      "An answer with a statement in which the Community recovery key revokes the Enterprise key. Only the Enterprise recovery key may revoke the Enterprise key, so the installation refuses the statement and keeps the EE license.",
       @second_report,
       report_request(report.token),
       response(200, answer([ce.token, ee.token], [], [statement.token])),
@@ -461,6 +467,27 @@ defmodule Ehos.LicensingProtocolExamples do
         decoded("/response/body/licenses/0", ce),
         decoded("/response/body/licenses/1", ee),
         decoded("/response/body/revoked_keys/0", statement)
+      ]
+    )
+  end
+
+  defp report_online_key_no_report(keys) do
+    report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b15", @ce_jti, :full)
+    ce = license(keys, "community", ce_claims(keys))
+    # An EE license with report none signed with the Enterprise key, as one signed with a copy of
+    # the key would be: it would stop the call that brings a revocation.
+    forged = license(keys, "enterprise", Map.put(ee_claims(keys), "report", "none"))
+
+    example(
+      "18-report-online-key-no-report",
+      "An answer that brings an EE license with report none, signed with the Enterprise key. The installation keeps the CE license and refuses the EE one, because a key marked online may not sign a license with no reports. Only the closed-network key signs one.",
+      @first_report,
+      report_request(report.token),
+      response(200, answer([ce.token, forged.token], [], [])),
+      [
+        decoded("/request/body", report),
+        decoded("/response/body/licenses/0", ce),
+        decoded("/response/body/licenses/1", forged)
       ]
     )
   end
@@ -483,11 +510,11 @@ defmodule Ehos.LicensingProtocolExamples do
   end
 
   defp report_refused_signature(keys) do
-    # Claims of the installation, signed with another key: the EE key stands in for any key that
-    # is not the one the installation registered.
+    # Claims of the installation, signed with another key: the closed-network key stands in for
+    # any key that is not the one the installation registered.
     report =
       report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b08", @ce_jti, :full,
-        signer: "ee"
+        signer: "closed_network"
       )
 
     example(
@@ -562,7 +589,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_enterprise_waiting(keys) do
     report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b11", @ce_jti, :full)
-    ce = license(keys, "ce", ce_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
 
     example(
       "20-report-enterprise-waiting",
@@ -576,11 +603,11 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_enterprise_accepted(keys) do
     report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b12", @ce_jti, :full)
-    ce = license(keys, "ce", ce_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
 
     example(
       "21-report-enterprise-accepted",
-      "An issuer accepted the request, and the terms are not agreed yet. The answer carries the request as accepted, with no time for the license until the terms are agreed.",
+      "An issuer accepted the request, and the terms are not agreed yet. The answer carries the request as accepted, with terms_agreed false.",
       @second_report,
       report_request(report.token),
       response(200, answer([ce.token], [], [], request_state(:accepted))),
@@ -588,14 +615,30 @@ defmodule Ehos.LicensingProtocolExamples do
     )
   end
 
+  defp report_enterprise_terms_agreed(keys) do
+    report =
+      report(keys, @agreed_at + 3_600, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b16", @ce_jti, :full)
+
+    ce = license(keys, "community", ce_claims(keys))
+
+    example(
+      "24-report-enterprise-terms-agreed",
+      "The company and EmpoweredHouse agreed the terms, and an issuer marked them agreed. The answer carries the request as accepted, with terms_agreed true; the license comes with a later answer.",
+      @agreed_at + 3_600,
+      report_request(report.token),
+      response(200, answer([ce.token], [], [], request_state(:agreed))),
+      [decoded("/request/body", report), decoded("/response/body/licenses/0", ce)]
+    )
+  end
+
   defp report_enterprise_licensed(keys) do
     report = report(keys, @third_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b13", @ce_jti, :full)
-    ce = license(keys, "ce", ce_claims(keys))
-    ee = license(keys, "ee", requested_ee_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
+    ee = license(keys, "enterprise", requested_ee_claims(keys))
 
     example(
       "22-report-enterprise-licensed",
-      "The terms were agreed, and a founder signed the EE license within the day promised, with the legal name the issuer checked as its org. The answer brings it beside the CE license, and the request names its jti.",
+      "The terms were agreed, and an issuer issued the EE license, with the legal name the issuer checked as its org. The license server signed it with the Enterprise key. The answer brings it beside the CE license, and the request names its jti.",
       @third_report,
       report_request(report.token),
       response(200, answer([ce.token, ee.token], [], [], request_state(:licensed))),
@@ -609,7 +652,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_enterprise_closed(keys) do
     report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b14", @ce_jti, :full)
-    ce = license(keys, "ce", ce_claims(keys))
+    ce = license(keys, "community", ce_claims(keys))
 
     example(
       "23-report-enterprise-closed",
@@ -701,19 +744,24 @@ defmodule Ehos.LicensingProtocolExamples do
     %{"status" => status, "headers" => headers, "body" => nil}
   end
 
-  # The state of the request as the server tells it: the decision is promised from when the request
-  # arrived, the license from when the terms were agreed.
+  # The state of the request as the server tells it, with whether the terms are agreed (D-254).
+  # The server still sends its internal targets, which an earlier release needs: the decision from
+  # when the request arrived, the license from when the terms were agreed.
   defp request_state(state) do
     base = %{
       "id" => @request_id,
       "state" => Atom.to_string(state),
       "asked_at" => @asked_at,
+      "terms_agreed" => state in [:agreed, :licensed],
       "decide_by" => @asked_at + 2 * @day
     }
 
     case state do
       :licensed ->
         Map.merge(base, %{"license_by" => @agreed_at + @day, "license" => @requested_ee_jti})
+
+      :agreed ->
+        Map.merge(base, %{"state" => "accepted", "license_by" => @agreed_at + @day})
 
       :closed ->
         Map.put(

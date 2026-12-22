@@ -10,15 +10,18 @@ defmodule Ehos.Licensing.EnterpriseRequest do
   """
 
   @typedoc """
-  The state of a request: its identifier, where it is, when it arrived, when a decision is
-  promised by, when the EE license is promised by once the terms are agreed, the EE license's
-  `jti` once there is one, and the issuer's reason when it is closed. Times are Unix seconds.
+  The state of a request: its identifier, where it is, when it arrived, whether the company and
+  EmpoweredHouse agreed the terms, the EE license's `jti` once there is one, and the issuer's
+  reason when it is closed. Times are Unix seconds. `decide_by` and `license_by` are
+  EmpoweredHouse's internal targets, which the server sends for earlier releases (D-254): kept as
+  they come, `nil` when missing, and shown nowhere.
   """
   @type state :: %{
           id: String.t(),
           state: :waiting | :accepted | :licensed | :closed,
           asked_at: non_neg_integer(),
-          decide_by: non_neg_integer(),
+          terms_agreed: boolean(),
+          decide_by: non_neg_integer() | nil,
           license_by: non_neg_integer() | nil,
           license: String.t() | nil,
           reason: String.t() | nil
@@ -41,20 +44,31 @@ defmodule Ehos.Licensing.EnterpriseRequest do
   @doc """
   The state `object` as an answer carries it: `{:ok, nil}` when the installation did not ask, as
   `null` or a missing field says; `{:ok, state}` within the protocol's bounds; `:out_of_bounds`
-  otherwise, an unknown `state` included. A field the protocol does not name is left out.
+  otherwise, an unknown `state` included. A field the protocol does not name is left out. A state
+  without `terms_agreed` is read as agreed when it has `license_by` (D-254).
   """
   @spec state(term()) :: {:ok, state() | nil} | :out_of_bounds
   def state(nil), do: {:ok, nil}
 
-  def state(
-        %{"state" => name, "id" => id, "asked_at" => asked_at, "decide_by" => decide_by} = object
-      )
+  def state(%{"state" => name, "id" => id, "asked_at" => asked_at} = object)
       when is_map_key(@states, name) do
     state = Map.fetch!(@states, name)
+    decide_by = object["decide_by"]
 
-    with true <- identifier?(id) and time?(asked_at) and time?(decide_by),
+    with true <- identifier?(id) and time?(asked_at) and optional_time?(decide_by),
+         {:ok, terms_agreed} <- terms_agreed(object),
          {:ok, extra} <- extra(state, object) do
-      {:ok, Map.merge(%{id: id, state: state, asked_at: asked_at, decide_by: decide_by}, extra)}
+      {:ok,
+       Map.merge(
+         %{
+           id: id,
+           state: state,
+           asked_at: asked_at,
+           terms_agreed: terms_agreed,
+           decide_by: decide_by
+         },
+         extra
+       )}
     else
       _out_of_bounds -> :out_of_bounds
     end
@@ -69,13 +83,15 @@ defmodule Ehos.Licensing.EnterpriseRequest do
   defp extra(:accepted, object) do
     license_by = object["license_by"]
 
-    if is_nil(license_by) or time?(license_by),
+    if optional_time?(license_by),
       do: only(object, %{license_by: license_by, license: nil, reason: nil}, ["license_by"]),
       else: :out_of_bounds
   end
 
-  defp extra(:licensed, %{"license_by" => license_by, "license" => license} = object) do
-    if time?(license_by) and identifier?(license),
+  defp extra(:licensed, %{"license" => license} = object) do
+    license_by = object["license_by"]
+
+    if optional_time?(license_by) and identifier?(license),
       do:
         only(object, %{license_by: license_by, license: license, reason: nil}, [
           "license_by",
@@ -100,6 +116,16 @@ defmodule Ehos.Licensing.EnterpriseRequest do
       do: {:ok, extra},
       else: :out_of_bounds
   end
+
+  defp terms_agreed(%{"terms_agreed" => agreed}) when is_boolean(agreed), do: {:ok, agreed}
+
+  defp terms_agreed(%{"terms_agreed" => nil} = object),
+    do: {:ok, not is_nil(object["license_by"])}
+
+  defp terms_agreed(%{"terms_agreed" => _other}), do: :out_of_bounds
+  defp terms_agreed(object), do: {:ok, not is_nil(object["license_by"])}
+
+  defp optional_time?(value), do: is_nil(value) or time?(value)
 
   defp identifier?(value), do: is_binary(value) and Regex.match?(@identifier, value)
   defp time?(value), do: is_integer(value) and value in 0..@max_time

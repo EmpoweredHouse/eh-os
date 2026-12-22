@@ -17,7 +17,7 @@ An installation uses the protocol for four things:
 - It opens the page where a person asks for Enterprise, and learns the state of the request in
   the answers to its reports.
 - It learns that a signing key of the license server is revoked. It receives the licenses of that
-  key signed again by the standby key of the same edition.
+  key signed again by the recovery key of the same edition.
 
 The installation checks each license without a call to the license server. If the license server
 does not answer, the licenses that the installation holds stay in force.
@@ -32,7 +32,7 @@ does not answer, the licenses that the installation holds stay in force.
 | Bounds of an answer | The installation refuses an answer as malformed past these bounds: `expires_in` at most 3600 seconds, `interval` from 1 to 60 seconds, a `device_code` of at most 2048 bytes, a `user_code` of at most 32 bytes, an `https` address to open of at most 2048 bytes with no user name in it, at most 32 licenses, 256 revoked licenses with a `jti` of at most 128 bytes each, 8 statements that revoke a key, and an `error` code of 1 to 64 lowercase letters, digits or `_`, which is not `ok`, `timeout`, `too_large`, `unreachable` or `malformed` and does not start with `status_`: the installation keeps these words for how a call ended. No string holds a NUL. A license or a statement that is longer than 16000 bytes is refused alone. The bounds of an Enterprise request's state are in [its own section](#the-state-of-an-enterprise-request). |
 | Signatures | JWTs (RFC 7519) signed with Ed25519 (`alg` `Ed25519`, RFC 9864) |
 | Identifier of the installation | The RFC 7638 thumbprint of the public key of the installation: SHA-256, base64url |
-| Signing keys | A CE key signs CE licenses whose `report` is from 1 to 30. An EE key signs EE licenses, and CE licenses whose `report` is `none`. Each of the two keys has a standby key of its edition. |
+| Signing keys | Five keys, each with one role. The [file of keys](#the-file-of-keys) lists them. |
 | Identifier of a signing key (`kid`) | The RFC 7638 thumbprint of the public key |
 | Registration | The OAuth 2.0 device authorization grant (RFC 8628) |
 | Time | Seconds since 1 January 1970 UTC |
@@ -45,14 +45,65 @@ The address of the license server is the same string in three places:
   page;
 - the `iss` of each statement that revokes a key.
 
-The release of EHOS carries each public key one time, under its `kid`. Each key has one edition,
-`ce` or `ee`, and one role: signing key or standby key. If a standby key starts to sign licenses, the
-next release carries it as a signing key, with a new standby key.
+### The file of keys
 
-A release never removes a `kid`. To revoke a key, a release marks its `kid` as revoked. For each
-edition, a release carries exactly one standby key that is not revoked. If the file of keys lists
-a `kid` two times, or has an unknown edition or role, the governance plane does not start. So it
-trusts no key of that file.
+A release of EHOS carries a public key in each of five roles, each key one time, under its
+`kid`. Each key has one role, and the role sets the edition of the licenses that the key may sign.
+The `online` mark says whether the license server may hold the key.
+
+| `role` | Name | Edition | `online` | What the key signs |
+| --- | --- | --- | --- | --- |
+| `community` | Community key | `ce` | `true` | CE licenses whose `report` is from 1 to 30 |
+| `enterprise` | Enterprise key | `ee` | `true` | EE licenses whose `report` is from 1 to 30, for 15 months at most |
+| `closed_network` | Closed-network key | `ee` | `false` | EE licenses, and CE licenses whose `report` is `none` |
+| `community_recovery` | Community recovery key | `ce` | `true` | The statement that revokes the Community key, and then the licenses of the Community key |
+| `enterprise_recovery` | Enterprise recovery key | `ee` | `true` | The statement that revokes the Enterprise key or the closed-network key, and then the licenses of the Enterprise key |
+
+The license server holds the Community key and the Enterprise key. The founders keep the
+closed-network key and the two recovery keys outside the license server. A recovery key goes into
+the license server only after the key that it replaces leaks. If a recovery key replaces a key,
+the next release carries it in the role of that key, with a new recovery key.
+
+Each key in the file of keys has the fields `kty` (`OKP`), `crv` (`Ed25519`), `x`, `kid`, `role`
+and `online` (`true` or `false`), and no `edition`. A release never removes a `kid`: the `kid`
+stays in `keys`, or moves to `revoked_kids`. To revoke a key, a release lists its `kid` in
+`revoked_kids`. The governance plane does not start, and so trusts no key of the file, if one of
+these is true:
+
+- The file lists a `kid` two times.
+- A key has an unknown `role`, such as `signing` or `standby`.
+- A key has no `online` mark, or a mark that is not `true` or `false`.
+- The file does not have exactly one recovery key of each edition that is not revoked.
+
+### Replace a key that did not leak
+
+EmpoweredHouse can replace the Community key or the Enterprise key when the key did not leak. An
+installation that reports keeps its licenses, and no statement revokes the old key.
+
+1. A release carries the new key beside the old key, with the same role. The installation trusts a
+   license that either key signed.
+2. When no supported release lacks the new key, EmpoweredHouse changes the secret of the license
+   server to the new key. At the next answer to a report, the license server signs each license
+   again with the new key. EmpoweredHouse then deletes the old private key.
+3. A later release lists the `kid` of the old key in `revoked_kids`, at least 30 days after
+   step 2. That is the longest time between two reports that a license sets. An installation on
+   that release refuses a license that the old key signed.
+
+If an installation took no license of the new key after step 2, the release of step 3 drops its
+licenses of the old key. If it then holds no license, it registers again from its License page.
+Its EE license comes back in the answer to its first report after that.
+
+The closed-network key signs licenses that make no report, so the license server cannot sign
+them again. A founder signs the licenses of each closed network again with the new key, and the
+closed network installs them as files. The CE license with `report` `none` of a closed network
+never ends. So the old closed-network key stays in `keys` until each closed network has the
+licenses of the new key. Then a later release lists the old `kid` in `revoked_kids`, and a founder
+deletes the old private key.
+
+A recovery key has no second key beside it. The file has exactly one recovery key of each edition
+that is not revoked.
+
+### Keys in signed tokens
 
 No header of a signed token carries a key (`jwk`, `jku`, `x5u` or `x5c`). The receiver refuses a
 token whose header has one.
@@ -68,18 +119,28 @@ the license. The administrator does these steps on the page of the license serve
 3. Type the name of the company and an email, and accept the terms.
 4. Compare the identifier of the installation that the page shows with the identifier in the
    console.
-5. Open the link that the license server sends to the email, in the same browser.
+5. Open the link that the license server sends to the email.
 
-The link holds for 15 minutes and for one use, and never after the code expires. It counts only
-in the browser that filled the page. When the administrator opens it, the license server approves
-the registration, and the next poll receives the CE license. If the code expired first, the page
-says so, and the administrator starts the registration again.
+The link holds for 15 minutes and for one use, and never after the code expires. After the
+approval, the next poll receives the CE license. If the code expired first, the page says so, and
+the administrator starts the registration again.
+
+In the browser that filled the page, the link approves the registration in one click. In another
+browser, the first press of **Confirm the registration** approves nothing. The page then shows the
+identifier of the installation and the name of the company. It asks the person to compare the
+identifier with the one that the installation shows. **Confirm the registration** then approves
+the registration. **This was not me** refuses the code.
 
 The mail shows the identifier of the installation and the name of the company, as data that the
 person typed. A person who receives a link for a code that a stranger sent sees an identifier, but
 cannot compare it without the console of that installation. So the registration does not prove
 that the person runs the installation. Before an issuer accepts an Enterprise request, they ask the email of the
 registration to read the identifier from the console.
+
+A stranger can type the email of another person on the page, with the code of the stranger. The
+license server then sends that person a link. If the person confirms it in another browser with
+no comparison, the license server registers the installation of the stranger. That installation then has the
+email of the person on record.
 
 The name of the company is the `org` of the CE license, as the administrator typed it: from 1 to
 200 bytes, with no control or format characters. No account confirms it. A CE license turns on no
@@ -185,6 +246,17 @@ The installation sends a report at the interval that the `report` claim of its l
 sets. If `report` is `none`, the installation sends no report. If an administrator turns the full
 report off, the installation sends the minimal report.
 
+The installation sends a report more often in two cases, so that an administrator sees a change
+soon:
+
+- While an Enterprise request waits for a decision or for its license, the installation sends a
+  report every 15 minutes for 2 days after the request, and then every hour.
+- For one hour after an administrator opens the page to ask for Enterprise, the installation sends
+  a report every 15 minutes.
+
+An administrator can also send a report at any time with **Check now** or
+`ehosctl license refresh`.
+
 `POST /api/v1/reports`, with the header `content-type: application/jwt`. The body is the report: a
 JWT in compact form, which the installation signs with its private key. The License page shows
 these bytes, and the license server keeps their SHA-256.
@@ -246,7 +318,7 @@ Each field is in each answer, also when it is empty.
 | --- | --- |
 | `licenses` | Each license of the installation that did not end, as a JWT |
 | `revoked_licenses` | Each revoked license of the installation, as `{"jti", "exp"}`. A revoked CE license has no `exp`. |
-| `revoked_keys` | Each statement that a signing key is revoked, as a JWT |
+| `revoked_keys` | Each statement that a key is revoked, as a JWT |
 | `enterprise_request` | The [state](#the-state-of-an-enterprise-request) of the last Enterprise request of the installation, or `null` if the installation did not ask |
 
 The license server does not sign the answer. The installation trusts it because it comes over the
@@ -259,18 +331,21 @@ When the installation receives an answer, it does these steps in this order:
 2. It deletes each revoked license, and keeps its `jti`. It keeps an EE `jti` until 1 day after
    `exp`, and a CE `jti` with no end.
 3. It checks each license against the revoked keys and `jti`s, and keeps each license that passes
-   the checks.
+   the checks. It keeps with each license that it came in the answer to a report. If the address
+   of the license server in the chart is not the `iss` of the license, it does not keep this.
 
 | Case | The answer | Example |
 | --- | --- | --- |
 | Nothing is new | The licenses that the installation holds | [07](../test/support/fixtures/licensing/protocol/07-report-nothing-new.json) |
 | A new license | The CE license and a new EE license | [09](../test/support/fixtures/licensing/protocol/09-report-new-license.json) |
 | A revoked license | The CE license, and the EE license in `revoked_licenses` | [10](../test/support/fixtures/licensing/protocol/10-report-revoked-license.json) |
-| A revoked key | A statement signed by the CE standby key, and the CE license signed again by it | [11](../test/support/fixtures/licensing/protocol/11-report-revoked-key.json) |
-| A license signed by the key of the other edition | The CE license, and an EE license that the CE key signed. The installation refuses the EE license. | [16](../test/support/fixtures/licensing/protocol/16-report-wrong-edition-key.json) |
-| A statement from the standby key of the other edition | The CE and EE licenses, and a statement in which the CE standby key revokes the EE key. The installation refuses the statement. | [17](../test/support/fixtures/licensing/protocol/17-report-wrong-edition-revocation.json) |
+| A revoked key | A statement signed by the Community recovery key, and the CE license signed again by it | [11](../test/support/fixtures/licensing/protocol/11-report-revoked-key.json) |
+| A license signed by a key of the other edition | The CE license, and an EE license that the Community key signed. The installation refuses the EE license. | [16](../test/support/fixtures/licensing/protocol/16-report-wrong-edition-key.json) |
+| A statement from the recovery key of the other edition | The CE and EE licenses, and a statement in which the Community recovery key revokes the Enterprise key. The installation refuses the statement. | [17](../test/support/fixtures/licensing/protocol/17-report-wrong-edition-revocation.json) |
+| A license with no reports from a key marked online | The CE license, and an EE license whose `report` is `none`, signed by the Enterprise key. The installation refuses the EE license. | [18](../test/support/fixtures/licensing/protocol/18-report-online-key-no-report.json) |
 | An Enterprise request waits for a decision | The CE license, and the request as `waiting` | [20](../test/support/fixtures/licensing/protocol/20-report-enterprise-waiting.json) |
 | An issuer accepted the request | The CE license, and the request as `accepted` | [21](../test/support/fixtures/licensing/protocol/21-report-enterprise-accepted.json) |
+| The terms are agreed | The CE license, and the request as `accepted` with `terms_agreed` `true` | [24](../test/support/fixtures/licensing/protocol/24-report-enterprise-terms-agreed.json) |
 | The request has a license | The CE license, the new EE license, and the request as `licensed` with the `jti` of the EE license | [22](../test/support/fixtures/licensing/protocol/22-report-enterprise-licensed.json) |
 | The issuer closed the request | The CE license, and the request as `closed` with a reason | [23](../test/support/fixtures/licensing/protocol/23-report-enterprise-closed.json) |
 
@@ -286,6 +361,16 @@ license server keeps nothing from a refused report.
 | `stale_report` | The `iat` of the report is more than 300 seconds old, or more than 60 seconds ahead. | It records the refusal. An administrator checks the clock of the installation. | [14](../test/support/fixtures/licensing/protocol/14-report-refused-stale.json) |
 | `invalid_signature` | The signature does not hold with the key of the installation, or the header is not correct. | It records the refusal, and the License page shows it. | [15](../test/support/fixtures/licensing/protocol/15-report-refused-signature.json) |
 | `unknown_installation` | No installation registered with this identifier. | It records the refusal. An administrator registers the installation again. | none |
+
+### When the license server cannot sign
+
+If the license server cannot sign a license that the answer must hold, it answers `503`, with the
+error code `temporarily_unavailable`. The license server keeps the report, but the answer holds
+no license, no revocation and no state of a request, for either edition.
+
+The installation records the report as `status_503` and keeps the licenses that it holds. It sends
+the report again after 5 minutes. After each failure in a row it waits two times longer, to at
+most 1 day.
 
 ## Ask for Enterprise
 
@@ -308,12 +393,13 @@ and no `Referer` header carries the token.
 1. The page reads the token from the fragment, and posts it to the license server.
 2. The license server checks the token, and opens the page for the installation for 30 minutes
    in the session of the browser.
-3. The page shows the identifier of the installation. The administrator compares it with the
-   identifier in the console.
-4. The administrator checks the legal name, and types the country, the address, an optional tax
-   number and an optional contact.
-5. The administrator sends the request. The page shows the time by which EmpoweredHouse promises
-   a decision.
+3. The administrator checks the legal name, and types the country, the address and an optional
+   tax number. The page asks for no contact: it says that EmpoweredHouse writes to the email of
+   the registration.
+4. The administrator sends the request. The page says what comes next, with no date.
+
+The page does not show the identifier of the installation. The token proves the installation, so
+the administrator has nothing to compare.
 
 These steps are not part of the protocol. The installation sees only the state of the request in
 the answers to its reports. The page refuses a request while the installation has an open
@@ -384,8 +470,9 @@ Each answer to a report carries the state of the last request of the installatio
 | `id` | The identifier of the request: from 1 to 128 letters, digits, `.`, `_` or `-` |
 | `state` | `waiting`, `accepted`, `licensed` or `closed` |
 | `asked_at` | The time when the license server received the request |
-| `decide_by` | The time by which EmpoweredHouse promises a decision: `asked_at` and 2 days |
-| `license_by` | Only in `accepted` and `licensed`, after the company and EmpoweredHouse agree the terms. The time by which EmpoweredHouse promises the EE license: the agreement and 1 day, after `asked_at`. |
+| `terms_agreed` | `true` after the company and EmpoweredHouse agree the terms, else `false` |
+| `decide_by` | A target of EmpoweredHouse for a decision, for earlier releases. It can be missing. |
+| `license_by` | Only in `accepted` and `licensed`, after the terms are agreed. A target of EmpoweredHouse for the EE license, for earlier releases. It can be missing. |
 | `license` | Only in `licensed`. The `jti` of the EE license: from 1 to 128 letters, digits, `.`, `_` or `-`. |
 | `reason` | Only in `closed`. A sentence for the administrator that the issuer wrote, from 1 to 1000 bytes of UTF-8. |
 
@@ -394,12 +481,18 @@ Each time is an integer from 0 to 253402300799, the last second of the year 9999
 | `state` | What it means |
 | --- | --- |
 | `waiting` | The license server received the request. An issuer did not decide yet. |
-| `accepted` | An issuer accepted the request. Until the terms are agreed, the state has no `license_by`. If the terms are not agreed within 30 days of the decision, the issuer closes the request. |
-| `licensed` | A founder signed an EE license for the request, with the legal name that the issuer checked as its `org`. The license comes in `licenses` while it has not ended. |
+| `accepted` | An issuer accepted the request. If the terms are not agreed within 30 days of the decision, the issuer closes the request. |
+| `licensed` | An issuer issued an EE license for the request, with the legal name that the issuer checked as its `org`. The license comes in `licenses` while it has not ended. |
 | `closed` | The issuer closed the request with no license. |
 
-A promise is a time that EmpoweredHouse keeps. The license server does not change the state when a
-promise passes, and the installation does not refuse a state with a passed promise.
+`decide_by` and `license_by` are targets of EmpoweredHouse, not promises to the company. The
+installation, `ehosctl` and the page of the license server do not show them. An earlier release
+shows them as promises on its License page until it upgrades. An earlier release of EHOS also does
+not show a request whose `decide_by`, or whose `license_by` in `licensed`, is missing or empty. So the license server sends both, with real times, while a supported release needs them.
+The installation accepts a state without them.
+
+If a state has no `terms_agreed`, the installation reads `terms_agreed` as `true` when the state
+has `license_by`, and as `false` when it does not.
 
 The state only informs the administrator. It does not turn a feature on or off: only a license does.
 So if the object is not in these bounds, the installation ignores it, and keeps the rest of the
@@ -418,7 +511,7 @@ call.
 | --- | --- |
 | `alg` | `Ed25519` |
 | `typ` | `ehos-license+jwt` |
-| `kid` | The identifier of a key that the release of EHOS carries, marked with the edition that may sign this license |
+| `kid` | The identifier of a key that the release of EHOS carries, whose role may sign this license |
 
 | Claim | Value |
 | --- | --- |
@@ -455,9 +548,9 @@ The installation refuses a license if one of these is true:
 - The release does not carry the `kid`.
 - The `kid` is revoked, by a statement or by a mark of the release.
 - `edition` is not `ce` and not `ee`.
-- The key is not marked with the edition that may sign the license. An EE license needs a key
-  marked `ee`. A CE license whose `report` is from 1 to 30 needs a key marked `ce`. A CE license
-  whose `report` is `none` needs a key marked `ee`.
+- The role of the key does not sign the edition of the license. An EE license needs a key of
+  edition `ee`. A CE license whose `report` is from 1 to 30 needs a key of edition `ce`. A CE
+  license whose `report` is `none` needs a key of edition `ee`.
 - The header carries a key.
 - The signature does not hold.
 - `iss` is not the address of the license server, or `sub` is not the identifier of the
@@ -469,6 +562,24 @@ The installation refuses a license if one of these is true:
 - `report` is not from 1 to 30 and not `none`.
 - The `jti` is revoked.
 
+### The rules for a key marked online
+
+The installation also refuses a license that a key marked `online` signed, if one of these is
+true:
+
+- `report` is `none`.
+- The license has an `exp` more than 39571200 seconds after its `iat`.
+- The license is an EE license, and it did not come in the answer to a report from the address
+  that its `iss` names. So the License page and EHOS's API refuse it as a file.
+
+39571200 seconds is 458 days: 12 months of 366 days, and up to 92 days to issue the next license.
+A CE license has no `exp`, so the second rule does not apply to it. The license server refuses to
+issue a license that these rules refuse. An EE license from the closed-network key is still
+installed as a file. The installation checks the rules again each time it loads a license, so it
+keeps where each license came from.
+
+### Which license is in force
+
 A license that passes the checks is not in force before its `nbf`. Of the EE licenses whose `nbf`
 has passed and whose `exp` has not, the one with the latest `iat` is in force. If two have the same
 `iat`, the one whose `jti` sorts last is in force. If no EE license is in force, the CE license with
@@ -476,15 +587,15 @@ the latest `iat` whose `nbf` has passed is in force.
 
 ## The statement that a key is revoked
 
-If a signing key of the license server leaks, the standby key of the same edition replaces it. The
-license server signs a statement with that standby key. The statement says that the old key is
-revoked.
+If a key leaks, the recovery key of the same edition signs a statement that the key is revoked.
+The Community recovery key revokes the Community key. The Enterprise recovery key revokes the
+Enterprise key or the closed-network key. No statement revokes a recovery key.
 
 | Header | Value |
 | --- | --- |
 | `alg` | `Ed25519` |
 | `typ` | `ehos-key-revocation+jwt` |
-| `kid` | The identifier of the standby key of the edition of the revoked key |
+| `kid` | The identifier of the recovery key of the edition of the revoked key |
 
 | Claim | Value |
 | --- | --- |
@@ -496,27 +607,35 @@ revoked.
 The installation accepts a statement only if each of these is true:
 
 - The header has `typ` `ehos-key-revocation+jwt` and `alg` `Ed25519`, and carries no key.
-- `revoked_kid` names a signing key that the release carries, not a standby key.
-- The `kid` of the header is the key that the release marks as the standby key of the edition of
-  `revoked_kid`.
-- The standby key is not revoked.
+- `revoked_kid` names a key that the release carries, not a recovery key.
+- The `kid` of the header is the recovery key of the edition of `revoked_kid`.
+- The recovery key is not revoked.
 - `iat` is a time. The installation does not compare it with its clock. A clock that is late must
   not keep a revoked key in use, and a statement can only revoke.
-- The signature holds with the standby key.
+- The signature holds with the recovery key.
 - `iss` is the address of the license server.
 - The statement came in the answer to a report.
 
-The installation keeps the revoked `kid` with no end. Only a standby key can sign a statement, and
-no statement revokes a standby key. So a person who holds a leaked signing key cannot revoke a
-standby key. Only a new release revokes a standby key. A standby key of one edition cannot revoke
-a key of the other edition. So a statement signed with a leaked CE key cannot revoke the EE key.
+The installation keeps the revoked `kid` with no end. Only a recovery key can sign a statement,
+and no statement revokes a recovery key. So a person who holds a leaked key cannot revoke a
+recovery key. Only a new release revokes a recovery key. A recovery key of one edition cannot
+revoke a key of the other edition. So a statement signed with a leaked Community recovery key
+cannot revoke the Enterprise key.
 
 Example of a refusal: [17-report-wrong-edition-revocation.json](../test/support/fixtures/licensing/protocol/17-report-wrong-edition-revocation.json).
 
 The same answer carries each license of the revoked key that did not end, signed again by the
-standby key. The licenses of other keys keep their signatures. Each license that is signed again
+recovery key. The licenses of other keys keep their signatures. Each license that is signed again
 keeps its claims, `jti` and `iat` included. Only the `kid` and the signature change, so the
 license in force stays the same.
+
+The Enterprise recovery key is marked `online`, so it cannot sign a license whose `report` is
+`none`. It can revoke the closed-network key, but it cannot replace it. Only a release replaces
+the closed-network key. So the answer that revokes the closed-network key carries no licenses of
+that key signed again.
+
+The license server can change its secret to a recovery key. While it does, it sends the statement
+only in an answer with no license of the key that the statement revokes.
 
 Example: [11-report-revoked-key.json](../test/support/fixtures/licensing/protocol/11-report-revoked-key.json).
 
@@ -535,10 +654,10 @@ file holds one exchange:
 | `response` | `status`, `headers` and `body`. The Enterprise page answers a browser, so its `body` is `null`. |
 | `decoded` | Each signed token in the file: `at`, its JSON Pointer (RFC 6901), with its `header` and `claims` |
 
-The file `test_keys.json` holds the five test keys, each with its `kid`:
+The file `test_keys.json` holds six test keys, each with its `kid`:
 
-- `ce` and `ee`, which sign the licenses of their edition;
-- `ce_standby` and `ee_standby`, the standby keys;
+- `community`, `enterprise` and `closed_network`, which sign the licenses of their role;
+- `community_recovery` and `enterprise_recovery`, the recovery keys;
 - `installation`, which signs what the installation sends, and the token that opens the
   Enterprise page.
 
@@ -559,7 +678,7 @@ the files. A change to the files goes to the license server in a pull request.
 ## Background
 
 - [The decision on licenses, registration and the report](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
-- [The decision on the signing keys: one for each edition](adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
+- [The decision on five signing keys and Enterprise licenses signed online](adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
 - [The decision on registration with no account, and on the Enterprise request](adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)
 - [The licensing plan](plans/licensing.md), decision 5: why the two sides share examples
 - [The decisions on the wire format](https://github.com/EmpoweredHouse/eh-os/issues/2588#issuecomment-7753666257)

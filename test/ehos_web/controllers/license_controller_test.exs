@@ -70,7 +70,17 @@ defmodule EhosWeb.LicenseControllerTest do
              "server" => nil,
              "registration" => nil,
              "report" => %{"full" => true, "next_at" => nil, "last" => nil},
-             "enterprise_request" => nil
+             "enterprise_request" => nil,
+             # #2751: when Enterprise ends, and from when it may be renewed.
+             "enterprise" => %{
+               "ends_at" => iso(c.now + 30 * @day),
+               "days_left" => 30,
+               "renewal_from" => iso(c.now - 30 * @day),
+               "renewal_open" => true,
+               "ended" => false,
+               "notice" => "ending",
+               "online" => false
+             }
            }
   end
 
@@ -154,6 +164,24 @@ defmodule EhosWeb.LicenseControllerTest do
                  "error" => "license_server",
                  "message" => EhosWeb.LicenseLive.refusal({:license_server, :timeout})
                }
+    end
+
+    test "a report now answers what it did beside the reading", c do
+      assert {:ok, _license} =
+               Licensing.install(
+                 Scope.for_person(c.administrator),
+                 sign(c.key, claims(c.sub, c.now))
+               )
+
+      mock_report(
+        {:ok, %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}}
+      )
+
+      assert %{"state" => "ce", "refreshed" => %{"registration" => nil, "report" => "answered"}} =
+               c.conn
+               |> as(c.administrator)
+               |> post(~p"/api/v1/license/refresh")
+               |> json_response(200)
     end
 
     test "turns the full report off and on", c do
@@ -255,6 +283,9 @@ defmodule EhosWeb.LicenseControllerTest do
 
     @tag evidence: "D-251"
     test "the reading shows the state of the request that a report brought", c do
+      {:ok, _license} =
+        Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims(c.sub, c.now)))
+
       :ok = Store.enterprise_state_changed(waiting(c.now), c.now)
 
       assert c.conn
@@ -270,6 +301,7 @@ defmodule EhosWeb.LicenseControllerTest do
       id: "request-1",
       state: :waiting,
       asked_at: now,
+      terms_agreed: false,
       decide_by: now + 2 * @day,
       license_by: nil,
       license: nil,
@@ -282,6 +314,7 @@ defmodule EhosWeb.LicenseControllerTest do
       "id" => "request-1",
       "state" => "waiting",
       "asked_at" => iso(now),
+      "terms_agreed" => false,
       "decide_by" => iso(now + 2 * @day),
       "license_by" => nil,
       "license" => nil,

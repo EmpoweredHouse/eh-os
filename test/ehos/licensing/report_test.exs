@@ -8,7 +8,7 @@ defmodule Ehos.Licensing.ReportTest do
 
   import Hammox
 
-  alias Ehos.Licensing.{Answer, ClientImpl, ClientMock, ReleaseMock, Report, Store}
+  alias Ehos.Licensing.{Answer, ClientImpl, ClientMock, ReleaseMock, Report, Store, StoredLicense}
   alias Ehos.LicensingFakeServer, as: FakeServer
   alias Ehos.LicensingProtocolExamples, as: Examples
   alias Ehos.Repo
@@ -119,12 +119,44 @@ defmodule Ehos.Licensing.ReportTest do
     assert length(jtis()) == 2
   end
 
+  # D-254: an EE license of the Enterprise key, marked online, holds only as it came with the
+  # answer to a report from the license server its iss names, now and when a node loads it again.
+  test "an EE license of the Enterprise key is kept only from the answer of the server its iss names" do
+    example = FakeServer.example("22-report-enterprise-licensed")
+    now = example["time"]
+
+    answer = %{
+      licenses: example["response"]["body"]["licenses"],
+      revoked_licenses: [],
+      revoked_keys: [],
+      enterprise_request: nil
+    }
+
+    assert %{refused: 1} = Answer.keep(answer, "https://license.example", now, now)
+    assert {:ok, %{edition: :ce}} = Report.reporting(now)
+
+    assert %{refused: 0} = Answer.keep(answer, @server, now, now)
+    assert {:ok, %{edition: :ee}} = Report.reporting(now)
+
+    [ee] = Enum.filter(Store.licenses(), &(&1.edition == "ee"))
+    assert ee.from_report
+
+    # A row that says it came from no report's answer, as a file, is not held when loaded again.
+    {2, _rows} = Repo.update_all(StoredLicense, set: [from_report: false])
+    assert {:ok, %{edition: :ce}} = Report.reporting(now)
+
+    # The same token in the next answer from that server marks the row as from it, so it holds.
+    assert %{refused: 0} = Answer.keep(answer, @server, now, now)
+    assert {:ok, %{edition: :ee}} = Report.reporting(now)
+  end
+
   # D-251: the License page and `ehosctl license show` show the state each answer carries.
   test "each answer keeps the state of the Enterprise request it carries, and null clears it" do
-    for {name, state, license_by, license} <- [
-          {"20-report-enterprise-waiting", :waiting, nil, nil},
-          {"21-report-enterprise-accepted", :accepted, nil, nil},
-          {"22-report-enterprise-licensed", :licensed, 1_798_970_400,
+    for {name, state, terms_agreed, license_by, license} <- [
+          {"20-report-enterprise-waiting", :waiting, false, nil, nil},
+          {"21-report-enterprise-accepted", :accepted, false, nil, nil},
+          {"24-report-enterprise-terms-agreed", :accepted, true, 1_798_970_400, nil},
+          {"22-report-enterprise-licensed", :licensed, true, 1_798_970_400,
            "d4b8f2c6-3e1a-4c7d-b9e5-0a2f1c3d4e33"}
         ] do
       _now = report(name)
@@ -133,6 +165,7 @@ defmodule Ehos.Licensing.ReportTest do
                request_id: "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01",
                state: ^state,
                asked_at: 1_797_933_600,
+               terms_agreed: ^terms_agreed,
                decide_by: 1_798_106_400,
                license_by: ^license_by,
                license: ^license,
@@ -152,6 +185,56 @@ defmodule Ehos.Licensing.ReportTest do
 
     _now = report("07-report-nothing-new", licensed + 2)
     assert %{request_id: nil, state: nil, reason: nil} = Store.enterprise_request()
+  end
+
+  # #2750: while a request waits for a decision or for its license, its state shows within 15
+  # minutes, with no click.
+  test "with an open request, the next report is due within 15 minutes, and after it the license's interval" do
+    now = report("20-report-enterprise-waiting")
+    assert Store.report().next_at == now + 15 * 60
+
+    # The accepted request was asked more than 2 days before.
+    now = report("21-report-enterprise-accepted")
+    assert Store.report().next_at == now + 3600
+
+    now = report("22-report-enterprise-licensed")
+    assert Store.report().next_at == now + 7 * @day
+  end
+
+  test "2 days after its request, an open request is reported every hour" do
+    asked_at =
+      FakeServer.example("20-report-enterprise-waiting")["response"]["body"]["enterprise_request"][
+        "asked_at"
+      ]
+
+    now = report("20-report-enterprise-waiting", asked_at + 2 * @day - 1)
+    assert Store.report().next_at == now + 15 * 60
+
+    now = report("20-report-enterprise-waiting", asked_at + 2 * @day)
+    assert Store.report().next_at == now + 3600
+  end
+
+  test "the first report of an installation with an open request is due within 15 minutes" do
+    sent = report("20-report-enterprise-waiting")
+    :ok = Store.report_changed(next_at: nil)
+
+    assert Report.run(@server, sent + 1) == :not_due
+    assert Store.report().next_at in (sent + 2)..(sent + 1 + 15 * 60)
+  end
+
+  test "after the page to ask for Enterprise opens, the reports come every 15 minutes for an hour" do
+    now = report("07-report-nothing-new")
+    assert Store.report().next_at == now + 7 * @day
+
+    :ok = Report.enterprise_page_opened(now + 60)
+    assert Store.report().next_at == now + 60 + 15 * 60
+
+    # No request yet: the next report keeps the short interval while the hour lasts.
+    _now = report("07-report-nothing-new", now + 120)
+    assert Store.report().next_at == now + 120 + 15 * 60
+
+    _now = report("07-report-nothing-new", now + 60 + 3600)
+    assert Store.report().next_at == now + 60 + 3600 + 7 * @day
   end
 
   test "an answer to a report sent before the one that set the Enterprise state leaves it" do
@@ -193,17 +276,17 @@ defmodule Ehos.Licensing.ReportTest do
     assert MapSet.member?(Store.revocations().jtis, @ee_jti)
   end
 
-  test "an answer that revokes the CE key keeps the CE license signed again by its standby" do
+  test "an answer that revokes the Community key keeps the CE license signed again by its recovery key" do
     _now = report("09-report-new-license")
     now = report("11-report-revoked-key")
 
-    assert MapSet.member?(Store.revocations().kids, Examples.kid("ce"))
+    assert MapSet.member?(Store.revocations().kids, Examples.kid("community"))
     assert jtis() == Enum.sort([@ce_jti, @ee_jti])
 
     [ce] = Enum.filter(Store.licenses(), &(&1.jti == @ce_jti))
 
     assert ce.token |> JOSE.JWS.peek_protected() |> Jason.decode!() |> Map.fetch!("kid") ==
-             Examples.kid("ce_standby")
+             Examples.kid("community_recovery")
 
     assert {:ok, %{jti: @ee_jti}} = Report.reporting(now)
   end
@@ -215,7 +298,7 @@ defmodule Ehos.Licensing.ReportTest do
     assert {:ok, %{jti: @ce_jti, edition: :ce}} = Report.reporting(now)
   end
 
-  test "a statement from the standby key of the other edition revokes nothing" do
+  test "a statement from the recovery key of the other edition revokes nothing" do
     now = report("17-report-wrong-edition-revocation")
 
     assert Store.revocations().kids == MapSet.new()
@@ -367,7 +450,7 @@ defmodule Ehos.Licensing.ReportTest do
     {:ok, _summary} =
       Repo.transact(fn ->
         :ok = Store.lock()
-        {:ok, Answer.licenses(tokens, nil, now)}
+        {:ok, Answer.licenses(tokens, nil, now, true)}
       end)
   end
 
@@ -394,6 +477,7 @@ defmodule Ehos.Licensing.ReportTest do
       id: stored.request_id,
       state: stored.state,
       asked_at: stored.asked_at,
+      terms_agreed: stored.terms_agreed,
       decide_by: stored.decide_by,
       license_by: stored.license_by,
       license: stored.license,

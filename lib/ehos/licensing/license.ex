@@ -6,8 +6,9 @@ defmodule Ehos.Licensing.License do
   holds.
 
   `verify/2` is the whole check: it takes what it checks against, the trusted keys, the revoked
-  keys and licenses, the installation's identifier and the time, and reads nothing else, so the
-  same check runs when a license is installed and when a node loads it again.
+  keys and licenses, the installation's identifier, the time and where the license came from, and
+  reads nothing else, so the same check runs when a license is installed and when a node loads it
+  again. A key marked online is held to D-254's three rules.
   """
 
   @enforce_keys [:jti, :edition, :org, :features, :report, :iat, :nbf, :exp, :kid, :token]
@@ -34,9 +35,11 @@ defmodule Ehos.Licensing.License do
   What a license is checked against: `keys`, the public keys the release trusts, by `kid`, each
   with the edition it may sign;
   `revoked_kids` and `revoked_jtis`, what the release and the installation's answers revoked;
-  `sub`, the installation's identifier; `now`, in seconds since the Unix epoch; and `margin`, how
+  `sub`, the installation's identifier; `now`, in seconds since the Unix epoch; `margin`, how
   many seconds past its `exp` an EE license is still held: none when it is installed, a day when
-  it is loaded again, so a clock that jumped ahead does not lose it.
+  it is loaded again, so a clock that jumped ahead does not lose it; and `from_report`, `true`
+  when the license came in the answer to a report from the address its `iss` names, the only way
+  an EE license from a key marked online is taken (D-254).
   """
   @type context :: %{
           keys: %{optional(String.t()) => Ehos.Licensing.Keys.key()},
@@ -44,7 +47,8 @@ defmodule Ehos.Licensing.License do
           revoked_jtis: MapSet.t(String.t()),
           sub: String.t(),
           now: integer(),
-          margin: non_neg_integer()
+          margin: non_neg_integer(),
+          from_report: boolean()
         }
 
   @typedoc """
@@ -57,9 +61,9 @@ defmodule Ehos.Licensing.License do
     * `:kid_unknown` — no key the release carries has the header's `kid`;
     * `:kid_revoked` — the key that signed it is revoked;
     * `:signature` — the signature does not hold;
-    * `:kid_edition` — the key that signed it may not sign it: a key marked `ce` signs only a CE
-      license that reports, and a key marked `ee` signs an EE license or a CE license with
-      `report` `none` (D-236);
+    * `:kid_edition` — the key that signed it may not sign it: a key whose role is of edition
+      `ce` signs only a CE license that reports, and one of edition `ee` signs an EE license or a
+      CE license with `report` `none` (D-254);
     * `:iss` — not issued by `https://get-license.empowered.house`;
     * `:sub` — issued to another installation;
     * `:claims` — a claim missing, or not of its type (`org`, `jti`, `iat`, `nbf`);
@@ -69,7 +73,12 @@ defmodule Ehos.Licensing.License do
     * `:iat` — issued ahead of the installation's clock by more than 60 seconds;
     * `:exp` — an EE license with no `exp`, or one not after its `nbf`, a CE license with one;
     * `:expired` — an EE license whose `exp` has passed;
-    * `:jti_revoked` — the license itself is revoked.
+    * `:jti_revoked` — the license itself is revoked;
+    * `:online_report_none` — a key marked online signed it with `report` `none` (D-254);
+    * `:online_lifetime` — a key marked online signed it with an `exp` more than 458 days after
+      its `iat`;
+    * `:online_not_from_report` — a key marked online signed it as an EE license, and it did not
+      come in the answer to a report from the address its `iss` names, as a file does not.
   """
   @type refusal ::
           :malformed
@@ -90,6 +99,9 @@ defmodule Ehos.Licensing.License do
           | :exp
           | :expired
           | :jti_revoked
+          | :online_report_none
+          | :online_lifetime
+          | :online_not_from_report
 
   @typ "ehos-license+jwt"
   @alg "Ed25519"
@@ -98,6 +110,9 @@ defmodule Ehos.Licensing.License do
   @skew 60
   @header_keys ["jwk", "jku", "x5u", "x5c"]
   @max_length 16_000
+  # D-254: the longest license a key marked online signs, from its `iat`: 458 days, 12 months of
+  # 366 days and 92 days in which the next one is issued.
+  @online_lifetime 458 * 86_400
 
   @doc "The issuer every license names."
   @spec issuer() :: String.t()
@@ -106,6 +121,10 @@ defmodule Ehos.Licensing.License do
   @doc "The header's `typ` every license carries."
   @spec typ() :: String.t()
   def typ, do: @typ
+
+  @doc "The most seconds from its `iat` to its `exp` of a license a key marked online signs."
+  @spec online_lifetime() :: pos_integer()
+  def online_lifetime, do: @online_lifetime
 
   @doc "The longest token the installation keeps, in bytes."
   @spec max_length() :: pos_integer()
@@ -121,8 +140,11 @@ defmodule Ehos.Licensing.License do
          {:ok, license} <- license(claims, kid, token),
          :ok <- edition_signed(license, key),
          :ok <- issued(claims, context),
-         :ok <- in_time(license, context) do
-      not_revoked(license, context)
+         :ok <- in_time(license, context),
+         {:ok, license} <- not_revoked(license, context),
+         # D-254's rules last: a license that ended or is revoked is refused as such, for good.
+         :ok <- online_signed(license, key, context) do
+      {:ok, license}
     end
   end
 
@@ -195,12 +217,32 @@ defmodule Ehos.Licensing.License do
     end
   end
 
-  # D-236: a key marked `ce` signs only a CE license that reports; `report` `none` stops the
-  # call that brings revocations, so only a key marked `ee` signs a license that has it.
+  # D-254: a key of edition `ce` signs only a CE license that reports; `report` `none` stops the
+  # call that brings revocations, so only a key of edition `ee` signs a license that has it.
   defp edition_signed(%__MODULE__{edition: :ce, report: :none}, %{edition: :ee}), do: :ok
   defp edition_signed(%__MODULE__{edition: :ce, report: :none}, _key), do: {:error, :kid_edition}
   defp edition_signed(%__MODULE__{edition: edition}, %{edition: edition}), do: :ok
   defp edition_signed(_license, _key), do: {:error, :kid_edition}
+
+  # D-254: a key the license server may hold signs no license that stops the call, none that holds
+  # longer than 458 days from its signing, and its EE license comes only with a report's answer
+  # from EmpoweredHouse's license server, so a batch signed with a copy reaches no installation
+  # as a file.
+  defp online_signed(_license, %{online: false}, _context), do: :ok
+
+  defp online_signed(%__MODULE__{report: :none}, _key, _context),
+    do: {:error, :online_report_none}
+
+  defp online_signed(%__MODULE__{exp: exp, iat: iat}, _key, _context)
+       when is_integer(exp) and exp - iat > @online_lifetime,
+       do: {:error, :online_lifetime}
+
+  defp online_signed(%__MODULE__{edition: :ee}, _key, %{from_report: true}), do: :ok
+
+  defp online_signed(%__MODULE__{edition: :ee}, _key, _context),
+    do: {:error, :online_not_from_report}
+
+  defp online_signed(_license, _key, _context), do: :ok
 
   defp claims_typed(%{"org" => org, "jti" => jti, "iat" => iat, "nbf" => nbf})
        when is_binary(org) and is_binary(jti) and jti != "" and is_integer(iat) and

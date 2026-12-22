@@ -110,7 +110,9 @@ defmodule EhosWeb.CoreComponents do
   as signing out is in the account menu. With a variant, `class` adds to it, a size say; without
   one, it is the whole class.
   """
-  attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
+  attr :rest, :global,
+    include: ~w(href navigate patch method download name value disabled target rel)
+
   attr :class, :any, default: nil
   attr :variant, :string, values: ~w(primary danger)
   slot :inner_block, required: true
@@ -868,6 +870,144 @@ defmodule EhosWeb.CoreComponents do
       <div class="border-t border-line-faint px-4 py-4">{render_slot(@inner_block)}</div>
     </details>
     """
+  end
+
+  @doc ~S"""
+  Renders one "Actions" button that opens a menu of a row's actions, for a row that would
+  otherwise hold several buttons. The menu is a native popover, opened in the page's top layer so
+  that the table does not clip it. Each item is a link or a button with `menu_item_class/0`; a
+  button closes the menu with `popovertarget="<id>-menu"` and `popovertargetaction="hide"`. Give
+  the menu only the actions that change something for the row's state.
+
+  ## Examples
+
+      <.actions_menu id={"actions-#{row.id}"}>
+        <button type="button" popovertarget={"actions-#{row.id}-menu"} popovertargetaction="hide"
+          phx-click="withdraw" class={menu_item_class()}>Withdraw</button>
+      </.actions_menu>
+  """
+  attr :id, :string, required: true, doc: "the button's id; the menu's is `<id>-menu`"
+  attr :label, :string, default: "Actions"
+  slot :inner_block, required: true
+
+  @spec actions_menu(map()) :: Phoenix.LiveView.Rendered.t()
+  def actions_menu(assigns) do
+    ~H"""
+    <div id={"#{@id}-place"} phx-hook=".RowMenu" class="flex justify-end">
+      <button
+        type="button"
+        id={@id}
+        popovertarget={"#{@id}-menu"}
+        class="btn btn-secondary whitespace-nowrap"
+      >
+        {@label} <.icon name="hero-chevron-down" class="size-3.5" />
+      </button>
+      <div
+        id={"#{@id}-menu"}
+        popover
+        class="fixed inset-auto m-0 min-w-44 rounded-md border border-line-soft bg-surface-2 p-1.25 text-left"
+      >
+        {render_slot(@inner_block)}
+      </div>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".RowMenu">
+        // A row's menu opens in the page's top layer, out of the table that would clip it. CSS
+        // anchor positioning is not in every browser the console supports, so it is placed under
+        // its button each time it opens, and again when the page changes it while open. A scroll
+        // or a resize closes it, since it would stay where it was.
+        export default {
+          mounted() {
+            this.menu = this.el.querySelector("[popover]")
+            this.button = this.el.querySelector("button[popovertarget]")
+            this.close = () => this.menu.hidePopover()
+            // Measured once it is shown, since a hidden menu has no height.
+            this.menu.addEventListener("toggle", (event) => {
+              if (event.newState === "open") this.place()
+            })
+            this.menu.addEventListener("beforetoggle", (event) => {
+              if (event.newState === "open") {
+                this.place()
+                window.addEventListener("scroll", this.close, {capture: true, once: true})
+                window.addEventListener("resize", this.close, {once: true})
+              } else {
+                window.removeEventListener("scroll", this.close, {capture: true})
+                window.removeEventListener("resize", this.close)
+              }
+            })
+          },
+          updated() {
+            if (this.menu.matches(":popover-open")) this.place()
+          },
+          destroyed() {
+            window.removeEventListener("scroll", this.close, {capture: true})
+            window.removeEventListener("resize", this.close)
+          },
+          // Under the button, or above it where the window has no room below.
+          place() {
+            const button = this.button.getBoundingClientRect()
+            const below = button.bottom + 4
+            const height = this.menu.offsetHeight
+            const above = button.top - 4 - height
+            const top = below + height <= window.innerHeight ? below : Math.max(4, above)
+            this.menu.style.top = `${top}px`
+            this.menu.style.right = `${document.documentElement.clientWidth - button.right}px`
+          }
+        }
+      </script>
+    </div>
+    """
+  end
+
+  @doc "The classes of an item in `actions_menu/1`."
+  @spec menu_item_class() :: String.t()
+  def menu_item_class,
+    do:
+      "flex w-full items-center gap-2.5 whitespace-nowrap rounded-sm px-2.25 py-2 text-[13px] " <>
+        "text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
+
+  @doc """
+  Renders how long ago something happened, such as `3h ago`, with the time to the minute, in UTC,
+  in its tooltip and in its `datetime`. A time 30 days ago or more is its date. `now` is for a
+  test; a page leaves it out.
+
+  ## Examples
+
+      <.time_ago at={deployment.inserted_at} />
+  """
+  attr :at, DateTime, required: true
+  attr :now, DateTime, default: nil
+  attr :rest, :global
+
+  @spec time_ago(map()) :: Phoenix.LiveView.Rendered.t()
+  def time_ago(assigns) do
+    assigns = assign(assigns, :said, ago(assigns.at, assigns.now || DateTime.utc_now()))
+
+    ~H"""
+    <time
+      datetime={DateTime.to_iso8601(@at)}
+      title={Calendar.strftime(@at, "%Y-%m-%d %H:%M UTC")}
+      class="whitespace-nowrap"
+      {@rest}
+    >
+      {@said}
+    </time>
+    """
+  end
+
+  @doc """
+  How long before `now` the time `at` was, as `time_ago/1` writes it: `just now`, then minutes,
+  hours and days, and from 30 days the date.
+  """
+  @spec ago(DateTime.t(), DateTime.t()) :: String.t()
+  def ago(%DateTime{} = at, %DateTime{} = now) do
+    seconds = max(DateTime.diff(now, at), 0)
+
+    cond do
+      seconds < 60 -> "just now"
+      seconds < 3600 -> "#{div(seconds, 60)}m ago"
+      seconds < 86_400 -> "#{div(seconds, 3600)}h ago"
+      seconds < 30 * 86_400 -> "#{div(seconds, 86_400)}d ago"
+      true -> Calendar.strftime(at, "%Y-%m-%d")
+    end
   end
 
   @doc """

@@ -1,26 +1,57 @@
-# Building EHOS
+# How EHOS is built
 
-Let's study how Stripe Buzz was created.
+This page is for a person who wants to change EHOS. It says which documents decide what EHOS is,
+and the principles that the people and the AI agents who build EHOS follow.
+[CONTRIBUTING.md](../CONTRIBUTING.md) gives the rules for code, tests and decision records.
 
-CEO delivers VISION.md, REQUIREMENTS.md. vision.md explains the product and its users; requirements.md defines the obligations and evidence needed to deliver it.
-CTO delivers ARCHITECTURE.md, TESTING.md and ROADMAP.md.
+## Which documents decide what EHOS is?
 
-The architecture is described top-down, from ARCHITECTURE.md to an area and a concept, each marked with how real it is ([D-106](adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)); a component in another repository keeps its own documentation there.
+The documentation in this repository is the source of truth for the product and for its
+engineering. A change in behaviour updates the document that describes it in the same pull request.
 
-## Principles for building EHOS
+| Document | What it decides |
+| --- | --- |
+| [VISION.md](VISION.md) | What EHOS is, and for whom |
+| [REQUIREMENTS.md](REQUIREMENTS.md) | What EHOS must do, and the evidence that shows it |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The parts of EHOS and how real each part is |
+| [TESTING.md](TESTING.md) | What counts as proof |
+| [ROADMAP.md](ROADMAP.md) | The stages, their order, and the current stage |
+| [The decision records](adr/README.md) | Why each costly or disputable choice was made |
 
-1. This repository documentation is a source of truth for the product and engineering.
-2. We work with the end vision in mind. Design top-down.
-3. We use short loop between deciding, building, using, and correcting the product.
-4. We build the core of the product, by using it in our products we develop EHOS based on conversations and feedback.
-5. Preserve purpose, decisions, and evidence across people and agent sessions.
+The architecture is described from the top down: from ARCHITECTURE.md to an area, then to a concept.
+Each part shows how real it is. A component in another repository keeps its own documentation there.
 
-## Principles for Agent-Assisted Product Development
+## Principles for the product
 
-1. **Start with observed friction**. Ground the build in a real workflow problem.
-2. **Make context shared and persistent**. Preserve purpose, decisions, and evidence across people and agent sessions.
-3. **Keep human judgment close to execution**. Humans own outcomes and trade-offs; agents investigate and implement.
-4. **Design through working increments**. Use functioning software to test assumptions and refine the experience.
-5. **Establish boundaries before adding parallel agents**. Define contracts, ownership, and integration checks.
-6. **Require evidence of the result**. Verify actual behavior and challenge assumptions.
-7. **Turn repeated corrections into reusable guidance**. Improve instructions, examples, and checks when misunderstandings recur.
+1. Keep the documentation in this repository as the source of truth.
+2. Design from the top down, with the target of the product in mind.
+3. Work in short loops: decide, build, use and correct.
+4. Use EHOS in our own products, and change it from what their users say.
+5. Keep the purpose, the decisions and the evidence in the repository. Each person and each agent
+   session then continues from the same context.
+6. End each stage with working software and with evidence from the build that was tested. Keep each
+   failed, blocked or skipped check visible. Do not lower a threshold so that a build passes.
+
+## Principles for work with AI agents
+
+1. **Start from a real problem.** Base each piece of work on a problem in a real process.
+2. **Keep the context shared.** Write the purpose, the decisions and the evidence where the next
+   person or agent reads them.
+3. **Keep human judgment near the work.** People own the outcomes and the trade-offs. Agents
+   investigate and implement.
+4. **Design with working software.** Test each assumption with a working increment.
+5. **Set the boundaries before you add parallel agents.** Define the contracts, the owners and the
+   checks between the parts.
+6. **Ask for evidence of the result.** Verify what the software does, and question each assumption.
+7. **Turn a repeated correction into guidance.** When the same mistake occurs again, improve the
+   instructions, the examples or the checks.
+
+## Next steps
+
+- [CONTRIBUTING.md](../CONTRIBUTING.md): the rules for code, tests, commits and pull requests.
+- [DEVELOPMENT.md](DEVELOPMENT.md): how to run EHOS and its tests on your machine.
+
+## Background
+
+- [The architecture is described in three levels](adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)
+- [One repository for the specification and the code](adr/0025-one-repository-for-specification-and-code.md)

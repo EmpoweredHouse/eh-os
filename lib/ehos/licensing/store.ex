@@ -26,15 +26,15 @@ defmodule Ehos.Licensing.Store do
 
   @doc """
   The installation's key pair, made the first time it is asked for. Nodes that ask together make
-  one: the first insert wins, and every node reads it.
+  one: the first insert wins, and every node reads it. `opts` go to each query, as `timeout:`.
   """
-  @spec identity() :: identity()
-  def identity do
-    key = Repo.get(InstallationKey, true) || inserted_key()
+  @spec identity(keyword()) :: identity()
+  def identity(opts \\ []) do
+    key = Repo.get(InstallationKey, true, opts) || inserted_key(opts)
     %{kid: key.kid, jwk: JOSE.JWK.from_map(key.private_jwk)}
   end
 
-  defp inserted_key do
+  defp inserted_key(opts) do
     jwk = JOSE.JWK.generate_key({:okp, :Ed25519})
     {_modules, private} = JOSE.JWK.to_map(jwk)
 
@@ -43,20 +43,30 @@ defmodule Ehos.Licensing.Store do
       Repo.insert_all(
         InstallationKey,
         [%{id: true, kid: JOSE.JWK.thumbprint(jwk), private_jwk: private}],
-        on_conflict: :nothing,
-        conflict_target: [:id]
+        Keyword.merge(opts, on_conflict: :nothing, conflict_target: [:id])
       )
 
-    Repo.get!(InstallationKey, true)
+    Repo.get!(InstallationKey, true, opts)
   end
 
-  @doc "The version, which every write of licenses or revocations raises."
-  @spec version() :: non_neg_integer()
-  def version, do: Repo.one!(from v in "licensing_version", select: v.version)
+  @doc """
+  The version, which every write of licenses or revocations raises. `opts` go to the query, as
+  `timeout:`.
+  """
+  @spec version(keyword()) :: non_neg_integer()
+  def version(opts \\ []), do: Repo.one!(from(v in "licensing_version", select: v.version), opts)
+
+  @doc """
+  `version/1` and `ee_exp/1` in one query, from the one row that holds both: a node that reloads
+  reads the end of Enterprise with no query of its own that could fail.
+  """
+  @spec version_and_ee_exp(keyword()) :: {non_neg_integer(), integer() | nil}
+  def version_and_ee_exp(opts \\ []),
+    do: Repo.one!(from(v in "licensing_version", select: {v.version, v.ee_exp}), opts)
 
   @doc "The latest `exp` of an EE license the installation ever held, or `nil`."
   @spec ee_exp() :: integer() | nil
-  def ee_exp, do: Repo.one!(from v in "licensing_version", select: v.ee_exp)
+  def ee_exp, do: Repo.one!(from(v in "licensing_version", select: v.ee_exp))
 
   @doc """
   Locks the version's row until the transaction ends, so two installs decide one after the other
@@ -68,14 +78,20 @@ defmodule Ehos.Licensing.Store do
     :ok
   end
 
-  @doc "The licenses the installation holds, as they were stored."
-  @spec licenses() :: [StoredLicense.t()]
-  def licenses, do: Repo.all(from l in StoredLicense, order_by: l.jti)
+  @doc """
+  The licenses the installation holds, as they were stored. `opts` go to the query, as
+  `timeout:`.
+  """
+  @spec licenses(keyword()) :: [StoredLicense.t()]
+  def licenses(opts \\ []), do: Repo.all(from(l in StoredLicense, order_by: l.jti), opts)
 
-  @doc "The `kid`s and `jti`s the installation's answers revoked."
-  @spec revocations() :: %{kids: MapSet.t(String.t()), jtis: MapSet.t(String.t())}
-  def revocations do
-    rows = Repo.all(from r in Revocation, select: {r.kind, r.value})
+  @doc """
+  The `kid`s and `jti`s the installation's answers revoked. `opts` go to the query, as
+  `timeout:`.
+  """
+  @spec revocations(keyword()) :: %{kids: MapSet.t(String.t()), jtis: MapSet.t(String.t())}
+  def revocations(opts \\ []) do
+    rows = Repo.all(from(r in Revocation, select: {r.kind, r.value}), opts)
 
     %{
       kids: for({"kid", kid} <- rows, into: MapSet.new(), do: kid),
@@ -84,13 +100,14 @@ defmodule Ehos.Licensing.Store do
   end
 
   @doc """
-  Keeps `license`, installed by the principal `installed_by` (`nil` for one a report's answer
-  brought), drops the stored licenses whose
+  Keeps `license`, installed by the principal `installed_by` (`nil` for one the license server
+  sent), and whether `from_report`, in the answer to a report from the address its `iss` names
+  (D-254); drops the stored licenses whose
   `jti`s are in `dropped`, and raises the version. Run in the transaction of the decision, after
   `lock/0`. A license stored already under the same `jti` takes the new token.
   """
-  @spec put(License.t(), [String.t()], Ecto.UUID.t() | nil) :: :ok
-  def put(%License{} = license, dropped, installed_by) do
+  @spec put(License.t(), [String.t()], Ecto.UUID.t() | nil, boolean()) :: :ok
+  def put(%License{} = license, dropped, installed_by, from_report) do
     {_count, _rows} =
       Repo.insert_all(
         StoredLicense,
@@ -102,12 +119,13 @@ defmodule Ehos.Licensing.Store do
             iat: license.iat,
             nbf: license.nbf,
             exp: license.exp,
-            installed_by_id: installed_by
+            installed_by_id: installed_by,
+            from_report: from_report
           }
         ],
-        # The same license signed again, by the standby key after a key is revoked, keeps its
-        # jti and its claims and replaces the token signed before.
-        on_conflict: {:replace, [:token]},
+        # The same license signed again, by a recovery key after a key is revoked, keeps its
+        # jti and its claims and replaces the token signed before, and where it came from.
+        on_conflict: {:replace, [:token, :from_report]},
         conflict_target: [:jti]
       )
 
@@ -207,6 +225,21 @@ defmodule Ehos.Licensing.Store do
   end
 
   @doc """
+  Sets `state`, how the registration whose code is `device_code` ended with the license server's
+  answer, also when another node found the code past its end meanwhile. A registration replaced
+  meanwhile is left as it is.
+  """
+  @spec registration_answered(String.t(), :registered | :failed) :: :ok
+  def registration_answered(device_code, state) do
+    {_count, _rows} =
+      Repo.update_all(from(r in PendingRegistration, where: r.device_code == ^device_code),
+        set: [state: state]
+      )
+
+    :ok
+  end
+
+  @doc """
   Takes, until the transaction ends, the report's own lock: one node at a time decides whether a
   report or a poll is due. Never D-47's lock, which every grant takes.
   """
@@ -247,6 +280,7 @@ defmodule Ehos.Licensing.Store do
       request_id: nil,
       state: nil,
       asked_at: nil,
+      terms_agreed: nil,
       decide_by: nil,
       license_by: nil,
       license: nil,
@@ -260,12 +294,17 @@ defmodule Ehos.Licensing.Store do
       request_id: state.id,
       state: state.state,
       asked_at: state.asked_at,
+      terms_agreed: state.terms_agreed,
       decide_by: state.decide_by,
       license_by: state.license_by,
       license: state.license,
       reason: state.reason
     )
   end
+
+  @doc "Keeps when a person last opened the license server's page to ask for Enterprise."
+  @spec enterprise_page_opened(integer()) :: :ok
+  def enterprise_page_opened(at), do: enterprise_request_changed(page_opened_at: at)
 
   defp enterprise_request_changed(changes) do
     {1, _rows} = Repo.update_all(StoredEnterpriseRequest, set: changes)

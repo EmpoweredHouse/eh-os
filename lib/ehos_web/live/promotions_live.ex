@@ -49,10 +49,10 @@ defmodule EhosWeb.PromotionsLive do
   import EhosWeb.SourceComponents
 
   alias Ehos.Applications.EhosYaml.Compute
-  alias Ehos.Authority
   alias Ehos.Builds
   alias Ehos.Deployments
   alias Ehos.Promotions
+  alias EhosWeb.ApplicationLive.NextStep
   alias EhosWeb.ApplicationLive.Tabs
   alias EhosWeb.ApplicationLive.Versions
   alias EhosWeb.EnvironmentRemoval
@@ -88,13 +88,29 @@ defmodule EhosWeb.PromotionsLive do
 
       <%!-- #764: the list only lists; a promotion is reviewed and decided on its own page. --%>
       <div :if={@live_action == :index} class="space-y-6">
-        <%!-- D-235: one sentence for each production environment, and one row for each version,
-             with its step and its action. --%>
-        <.production
-          application={@application}
-          overview={@overview}
-          review_path={&review_path(@application, &1)}
-        />
+        <%!-- The newest build's next step first; then D-235: one row for each production
+             environment, and one row for each version, with its step and its action. --%>
+        <NextStep.card application={@application} step={@next_step} promote={:request} />
+
+        <.table_card
+          id="production-card"
+          title="Production environments"
+          count={length(@overview.production)}
+        >
+          <:description>
+            The version that runs in each production environment now. Only a promotion brings a
+            new version there.
+          </:description>
+          <:empty>
+            No production environment. A production environment shows here when an administrator
+            makes one.
+          </:empty>
+          <.production
+            application={@application}
+            overview={@overview}
+            review_path={&review_path(@application, &1)}
+          />
+        </.table_card>
 
         <.versions
           application={@application}
@@ -832,6 +848,7 @@ defmodule EhosWeb.PromotionsLive do
      # with the list, not for a promotion's page.
      |> assign(tabs: [], builds?: false, by_hand?: false, previews?: false)
      |> assign(builds: [], rows: [], build_refs: [], build_ref: nil, build_targets: :none)
+     |> assign(:next_step, nil)
      |> assign(build_removable: MapSet.new(), build_removable_of: nil)
      |> assign(removing: nil, removing_id: nil, removal_refused: nil)}
   end
@@ -918,21 +935,19 @@ defmodule EhosWeb.PromotionsLive do
         overview: socket.assigns.overview
       )
 
-    assign(socket, :rows, rows)
+    next_step =
+      NextStep.step(rows, socket.assigns.overview,
+        targets: socket.assigns.build_targets,
+        promotable: socket.assigns.promotable
+      )
+
+    assign(socket, rows: rows, next_step: next_step)
   end
 
   defp loaded(socket, overview) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    promotable =
-      Enum.filter(
-        overview.production,
-        &Authority.allowed?(
-          scope.person,
-          "ehos.application.deploy",
-          {:application, application.id, &1.id}
-        )
-      )
+    promotable = NextStep.promotable(scope, application, overview)
 
     # A notice about a request that no longer waits would offer to replace nothing.
     {socket, replacing} =

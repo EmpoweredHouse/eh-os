@@ -57,12 +57,12 @@
       },
       "header": {
         "alg": "Ed25519",
-        "kid": "5CkuPQu0zqWPfEoSakYdz9vqr8tZEFJLpwWcYehBCrY",
+        "kid": "UXVJcOHOQ8pkl39EkclaI4mxHB9SSjF0vE5w4FhMuz8",
         "typ": "ehos-license+jwt"
       }
     }
   ],
-  "description": "Staff of EmpoweredHouse issued an EE license for three months. The answer brings it beside the CE license, and the installation keeps both.",
+  "description": "Staff of EmpoweredHouse issued an EE license for three months, and the license server signed it with the Enterprise key. The answer brings it beside the CE license, and the installation keeps both.",
   "name": "09-report-new-license",
   "request": {
     "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiY29tbWl0IjoiOWIxZjNjN2QyZTRhNmI4YzBkMWUyZjNhNGI1YzZkN2U4ZjlhMGIxYyIsImVudmlyb25tZW50cyI6MiwiZmVhdHVyZXNfaW5fdXNlIjpbXSwiaWF0IjoxNzk4MDIwMDAwLCJpbWFnZSI6InNoYTI1Njo0ZTdhMWM5ZDBiM2Y1ZThhMmM2ZDFmMGI5ZThhN2M2ZDVlNGYzYTJiMWMwZDllOGY3YTZiNWM0ZDNlMmYxYTBiIiwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IwMyIsImxpY2Vuc2UiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJ1dGlsaXR5X3NlcnZpY2VzIjoxLCJ2ZXJzaW9uIjoiMS4wLjAifQ.IzdT9b5NVeCs7XH3iCWhX2J7vNpCAfTbKUkjHUDGy-5gzwjsjwmrmtF5jkg52RP7myz1qotwtS3tJHCmPJtBBQ",
@@ -78,7 +78,7 @@
       "enterprise_request": null,
       "licenses": [
         "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiMmZrQU0tLXZVRy1vbU9xUklydlc3b0RYcmR2bmljQmkwUFk2U0lqWmd4YyIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiY2UiLCJmZWF0dXJlcyI6W10sImlhdCI6MTc5NzQxNTI2MCwiaXNzIjoiaHR0cHM6Ly9nZXQtbGljZW5zZS5lbXBvd2VyZWQuaG91c2UiLCJqdGkiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJuYmYiOjE3OTc0MTUyNjAsIm9yZyI6IkV4YW1wbGUgQ29tcGFueSIsInJlcG9ydCI6Nywic3ViIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCJ9.1bO-5MMSBm4ezKh9yC7rwsH34s6BkFEcxBA1QK8M2AgUuoqxIG6bSzoNi-Q93c_g8VHJF_U-lGAgGOs8EFSXDg",
-        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiNUNrdVBRdTB6cVdQZkVvU2FrWWR6OXZxcjh0WkVGSkxwd1djWWVoQkNyWSIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiZWUiLCJleHAiOjE4MDU0NTA0MDAsImZlYXR1cmVzIjpbXSwiaWF0IjoxNzk3Njc0NDAwLCJpc3MiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImp0aSI6ImIzZTJhOGQ0LTYxZjctNGYwYS04YThlLTVjMmQ5ZTRmMWIyMiIsIm5iZiI6MTc5NzY3NDQwMCwib3JnIjoiRXhhbXBsZSBDb21wYW55IiwicmVwb3J0Ijo3LCJzdWIiOiJVMU41d25ucV82N205VXJaS3lEc2N6ck05R3lkV20tcW9teUVhX0JoN3M4In0.TUNe03KS3XFuivYomrT2qyW1CWgmDBr-Gmrhw-JC9nZwnJpestgmC_Koer3-Dfb0AYgjI1yD5G18CSq2XgUWDg"
+        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVVhWSmNPSE9ROHBrbDM5RWtjbGFJNG14SEI5U1NqRjB2RTV3NEZoTXV6OCIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiZWUiLCJleHAiOjE4MDU0NTA0MDAsImZlYXR1cmVzIjpbXSwiaWF0IjoxNzk3Njc0NDAwLCJpc3MiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImp0aSI6ImIzZTJhOGQ0LTYxZjctNGYwYS04YThlLTVjMmQ5ZTRmMWIyMiIsIm5iZiI6MTc5NzY3NDQwMCwib3JnIjoiRXhhbXBsZSBDb21wYW55IiwicmVwb3J0Ijo3LCJzdWIiOiJVMU41d25ucV82N205VXJaS3lEc2N6ck05R3lkV20tcW9teUVhX0JoN3M4In0.lHg-eAoxObBp_OiZjFOKkZIGhy2KZJBXCwJgH_S4-I1kl46YxfeSEng-FRr3eb-dU3V5llS8tTKgUqiD0fQoAQ"
       ],
       "revoked_keys": [],
       "revoked_licenses": []

@@ -38,12 +38,12 @@ their issues.
 | 4 · The warnings before an EE license ends | ☐ | |
 | 5 · `ehos_license` reads the list of features | ☐ | |
 | 6 · The record on the image's digest in the report | ☑ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2672](https://github.com/EmpoweredHouse/eh-os/pull/2672) (D-249, accepted) |
-| 7 · The digest in the report, if phase 6's record says so | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662) |
+| 7 · The digest in the report, if phase 6's record says so | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2701](https://github.com/EmpoweredHouse/eh-os/pull/2701), [ehos-tools#1711](https://github.com/EmpoweredHouse/ehos-tools/pull/1711); the license server's part is [ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55) |
 | 8 · The judge, and the architecture | ☐ | |
 
-**Current:** phases 0, 1 and 6 are done: the release holds an empty list of Enterprise features, the one way to check one, and the generated list of places that check one. Phase 7 has started: it sends the digest and the commit in the report (20 December 2026).
+**Current:** phases 0, 1 and 6 are done: the release holds an empty list of Enterprise features, the one way to check one, and the generated list of places that check one. Phase 7's report carries the digest and the commit, also in its minimum, while the license server does not yet read them (20 December 2026).
 
-**Next:** phase 2. [#2702](https://github.com/EmpoweredHouse/eh-os/issues/2702), the forms the Credo rule does not read yet, is best closed before its first feature. Phase 7 runs beside it.
+**Next:** phase 2. [#2702](https://github.com/EmpoweredHouse/eh-os/issues/2702), the forms the Credo rule does not read yet, is best closed before its first feature. Phase 7 closes once the license server flags a build that no release has, in ehos_license#55.
 
 Phase 0 blocks nothing and runs at any time. Phase 2 needs phase 1. Phases 3 and 4 need phase 2,
 touch different files and run beside each other; phase 4 owns the License page's sentence for a

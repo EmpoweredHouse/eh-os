@@ -120,6 +120,14 @@ defmodule EhosWeb.BodyLimitsTest do
     end
   end
 
+  test "a multipart body is too large past 64 KiB of fields, or with a file, whoever sends it" do
+    field = ~s(Content-Disposition: form-data; name="padding"\r\n\r\n)
+    file = ~s(Content-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\n)
+
+    assert_error_sent 413, fn -> send_part(field <> @past_default) end
+    assert_error_sent 413, fn -> send_part(file <> "x") end
+  end
+
   test "one credential holds one place at a time, so it cannot hold every place",
        %{token: token} do
     {:ok, %{"sub" => sub, "jti" => jti}} = Credentials.verify(token, "ehos")
@@ -204,6 +212,12 @@ defmodule EhosWeb.BodyLimitsTest do
     build_conn()
     |> put_req_header("authorization", "Bearer #{token}")
     |> post_json(body)
+  end
+
+  defp send_part(part) do
+    build_conn()
+    |> put_req_header("content-type", "multipart/form-data; boundary=edge")
+    |> post("/people/log-in", "--edge\r\n#{part}\r\n--edge--\r\n")
   end
 
   defp post_json(conn, body) do

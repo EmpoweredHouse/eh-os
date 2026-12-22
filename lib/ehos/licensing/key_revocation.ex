@@ -1,10 +1,11 @@
 defmodule Ehos.Licensing.KeyRevocation do
   @moduledoc """
-  Checks a statement that a signing key is revoked, as the answer to a report brings it once the
-  standby key replaced a leaked one (D-212, D-236). It is a JWT with a `typ` of its own, so it is
-  never taken for a license, signed by the key the release marks as the standby of the revoked
-  key's edition, and it names a `kid` the release carries, so no statement revokes a standby key or
-  a key that a later release brings.
+  Checks a statement that a key is revoked, as the answer to a report brings it once a recovery
+  key replaced a leaked one (D-212, D-254). It is a JWT with a `typ` of its own, so it is never
+  taken for a license, signed by the recovery key of the revoked key's edition, and it names a
+  `kid` the release carries, so no statement revokes a recovery key or a key that a later release
+  brings. So the Community recovery key revokes the Community key, and the Enterprise recovery key
+  the Enterprise key or the closed-network key.
   """
 
   alias Ehos.Licensing.{Keys, License}
@@ -14,8 +15,8 @@ defmodule Ehos.Licensing.KeyRevocation do
   @header_keys ["jwk", "jku", "x5u", "x5c"]
 
   @typedoc """
-  What a statement is checked against: the keys the release carries, by `kid`, with the edition
-  and role of each, and the `kid`s already revoked.
+  What a statement is checked against: the keys the release carries, by `kid`, with the role and
+  edition of each, and the `kid`s already revoked.
   """
   @type context :: %{
           keys: %{optional(String.t()) => Keys.key()},
@@ -31,11 +32,12 @@ defmodule Ehos.Licensing.KeyRevocation do
     * `:key_in_header` — the header carries a key of its own (`jwk`, `jku`, `x5u`, `x5c`);
     * `:kid_unknown` — no key the release carries has the header's `kid`;
     * `:kid_revoked` — the key that signed it is revoked;
-    * `:not_standby` — the key that signed it is not a standby key;
+    * `:not_recovery` — the key that signed it is not a recovery key;
     * `:signature` — the signature does not hold;
     * `:iss` — not issued by `https://get-license.empowered.house`;
     * `:iat` — no `iat`, or an `iat` that is not a time in seconds;
-    * `:revoked_kid` — it names no signing key the release carries of the standby key's edition.
+    * `:revoked_kid` — it names no key the release carries, other than a recovery key, of the
+      recovery key's edition.
   """
   @type refusal ::
           :malformed
@@ -44,7 +46,7 @@ defmodule Ehos.Licensing.KeyRevocation do
           | :key_in_header
           | :kid_unknown
           | :kid_revoked
-          | :not_standby
+          | :not_recovery
           | :signature
           | :iss
           | :iat
@@ -60,11 +62,11 @@ defmodule Ehos.Licensing.KeyRevocation do
     with :ok <- short(token),
          {:ok, header} <- header(token),
          :ok <- header_holds(header),
-         {:ok, standby_kid, standby} <- standby(header, context),
-         {:ok, claims} <- signed_claims(standby.jwk, token),
+         {:ok, recovery_kid, recovery} <- recovery(header, context),
+         {:ok, claims} <- signed_claims(recovery.jwk, token),
          :ok <- issued(claims),
          :ok <- issued_at(claims) do
-      revoked_kid(claims, standby_kid, standby, context)
+      revoked_kid(claims, recovery_kid, recovery, context)
     end
   end
 
@@ -93,16 +95,16 @@ defmodule Ehos.Licensing.KeyRevocation do
   defp header_holds(%{"typ" => @typ}), do: {:error, :alg}
   defp header_holds(_header), do: {:error, :typ}
 
-  defp standby(%{"kid" => kid}, context) when is_binary(kid) do
+  defp recovery(%{"kid" => kid}, context) when is_binary(kid) do
     cond do
       MapSet.member?(context.revoked_kids, kid) -> {:error, :kid_revoked}
       not Map.has_key?(context.keys, kid) -> {:error, :kid_unknown}
-      context.keys[kid].role != :standby -> {:error, :not_standby}
+      not Keys.recovery?(context.keys[kid].role) -> {:error, :not_recovery}
       true -> {:ok, kid, Map.fetch!(context.keys, kid)}
     end
   end
 
-  defp standby(_header, _context), do: {:error, :kid_unknown}
+  defp recovery(_header, _context), do: {:error, :kid_unknown}
 
   defp signed_claims(jwk, token) do
     case JOSE.JWS.verify_strict(jwk, [@alg], token) do
@@ -126,18 +128,21 @@ defmodule Ehos.Licensing.KeyRevocation do
 
   defp issued(_claims), do: {:error, :iss}
 
-  # A statement only revokes, and only the standby key signs one, so its `iat` is not held to the
+  # A statement only revokes, and only a recovery key signs one, so its `iat` is not held to the
   # clock: an installation whose clock runs behind still drops a leaked key.
   defp issued_at(%{"iat" => iat}) when is_integer(iat), do: :ok
   defp issued_at(_claims), do: {:error, :iat}
 
-  defp revoked_kid(%{"revoked_kid" => kid}, standby_kid, standby, context)
-       when is_binary(kid) and kid != standby_kid do
-    case context.keys do
-      %{^kid => %{edition: edition, role: :signing}} when edition == standby.edition -> {:ok, kid}
+  defp revoked_kid(%{"revoked_kid" => kid}, recovery_kid, recovery, context)
+       when is_binary(kid) and kid != recovery_kid do
+    with %{^kid => %{edition: edition, role: role}} when edition == recovery.edition <-
+           context.keys,
+         false <- Keys.recovery?(role) do
+      {:ok, kid}
+    else
       _other -> {:error, :revoked_kid}
     end
   end
 
-  defp revoked_kid(_claims, _standby_kid, _standby, _context), do: {:error, :revoked_kid}
+  defp revoked_kid(_claims, _recovery_kid, _recovery, _context), do: {:error, :revoked_kid}
 end
