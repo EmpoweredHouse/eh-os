@@ -28,8 +28,8 @@ one. A phase gets its issue from the "Stage step" template when it starts.
 | Phase | State | Needs | Issue and pull requests |
 | --- | --- | --- | --- |
 | 1 · The demo installations run the newest release | ☐ | the user's access to both servers | |
-| 2 · A long-poll request is bounded before it is read | ☐ | | |
-| 3 · EHOS runs on a corrected Erlang | ◐ | | [#2800](https://github.com/EmpoweredHouse/eh-os/issues/2800) |
+| 2 · A long-poll request is bounded before it is read | ◐ | | [#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799), [#2810](https://github.com/EmpoweredHouse/eh-os/pull/2810) |
+| 3 · EHOS runs on a corrected Erlang | ◐ | | [#2800](https://github.com/EmpoweredHouse/eh-os/issues/2800), [#2811](https://github.com/EmpoweredHouse/eh-os/pull/2811) |
 | 4 · The applications take the corrected libraries | ☐ | | |
 | 5 · A release with phases 2 and 3, on every installation | ☐ | 2, 3 | |
 | 6 · Limits, an alert and headers for callers without an account | ☐ | 5 | |
@@ -175,9 +175,11 @@ holds the reason of Macgraf's restarts, or says that the cluster no longer has i
 
 ## Phase 2: a long-poll request is bounded before it is read
 
-A request to the long-poll path that says more than 256 KiB, or does not say its length, is
-answered 413 and its connection closes. The bound is that of the WebSocket. Phoenix has no option
-for it, so it wraps the endpoint, as `EhosWeb.Plugs.CloseAfterLargeBody` does. A browser whose
+A request to the long-poll path that says more than 512 KiB, or does not say its length, is
+answered 413 and its connection closes. The bound is two of the WebSocket's largest messages: the
+browser joins messages into one request, and
+[#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799) shows that 256 KiB would refuse a click
+on a page of the console. Phoenix has no option for it, so it wraps the endpoint, as `EhosWeb.Plugs.CloseAfterLargeBody` does. A browser whose
 WebSocket is blocked keeps the console: the reason D-46 gives to keep long-poll.
 
 Done when: a test holds the bound; a measurement on EHOS itself, not on a bare endpoint, shows that
