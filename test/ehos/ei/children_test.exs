@@ -28,6 +28,15 @@ defmodule Ehos.Ei.ChildrenTest do
               settings: @settings, rate: [requests: 600], in_flight: Ehos.Ei.InFlight}
   end
 
+  test "the pool to EHOS holds 8 connections and uses none again after 1 second unused" do
+    [pool | _] = Ehos.Ei.children(settings: @settings)
+    {Finch, :start_link, [options]} = pool.start
+
+    assert options[:pools].default[:size] == 8
+    assert options[:pools].default[:count] == 1
+    assert options[:pools].default[:conn_max_idle_time] == 1_000
+  end
+
   test "the listener takes the rate limit and the registry of open requests as start options" do
     [_pool, in_flight, _counter, _probes, {Bandit, listener}] =
       Ehos.Ei.children(settings: @settings, rate: [requests: 5], in_flight: :ei_open_requests)

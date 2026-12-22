@@ -31,6 +31,9 @@ defmodule Ehos.Ei do
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway and the
   # `mcp` role share.
   @governance_connections 8
+  # A connection unused for 1 second is not used again: the role opens a new one, so it never sends
+  # a request on a connection the listener is closing.
+  @governance_idle 1_000
   # As the `mcp` role's listener (`Ehos.Mcp`): at most 8 connections, on one acceptor, the next in
   # line kept 5 seconds, one closed after 2 seconds without a request. One recipient holds at most
   # 4 of them (`Ehos.Ei.InFlight`). The bound of memory under them is measured once the role reads
@@ -113,9 +116,10 @@ defmodule Ehos.Ei do
 
   @doc """
   The connections to the governance plane's internal listener (`Ehos.Ei.GovernanceImpl`): at most
-  #{@governance_connections} from each replica, certified by the CA the settings name. The listener
-  also serves the data gateway and the `mcp` role, so a flood of tokens the role must ask EHOS
-  about waits for these few connections and is refused, rather than taking the listener's.
+  #{@governance_connections} from each replica, certified by the CA the settings name, and none
+  used again after #{@governance_idle} ms unused. The listener also serves the data gateway and
+  the `mcp` role, so a flood of tokens the role must ask EHOS about waits for these few
+  connections and is refused, rather than taking the listener's.
   """
   @spec governance_pool(Settings.t()) :: Supervisor.child_spec()
   def governance_pool(%Settings{} = settings) do
@@ -125,6 +129,7 @@ defmodule Ehos.Ei do
        default: [
          size: @governance_connections,
          count: 1,
+         conn_max_idle_time: @governance_idle,
          conn_opts: [
            transport_opts: [
              cacertfile: settings.governance_ca,
