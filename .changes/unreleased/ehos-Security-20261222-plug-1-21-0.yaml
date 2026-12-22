@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: EHOS takes Plug 1.21.0, which corrects CVE-2026-155471. With the earlier Plug, another user of the same machine could read a file while a person uploaded it to the console. In an installation from the chart, each pod has a directory for uploads of its own, so no other user could reach it. A multipart form that holds a file is refused with 413 outside the routes that take one. No limit on the size of a request rises.
-time: 2026-12-22T13:20:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2780
