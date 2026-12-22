@@ -187,6 +187,29 @@ defmodule Ehos.Licensing.NodeTest do
     end
   end
 
+  test "a question that finds a message waiting asks for nothing, and the message reads the revocation",
+       c do
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
+    advance(c.clock, 0, 5_000)
+    assert Node.enabled?("sso", :licensing_a)
+    :ok = Store.revoke(:kid, kid(c.key, :ee))
+    advance(c.clock, 0, 5_000)
+    :ok = :sys.suspend(:licensing_a)
+
+    try do
+      send(:licensing_a, :check)
+      assert Node.enabled?("sso", :licensing_a)
+
+      assert Process.info(Process.whereis(:licensing_a), :message_queue_len) ==
+               {:message_queue_len, 1}
+    after
+      :ok = :sys.resume(:licensing_a)
+    end
+
+    _state = :sys.get_state(:licensing_a)
+    refute Node.enabled?("sso", :licensing_a)
+  end
+
   test "a read asked for and lost is asked for again at the next read due", c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)

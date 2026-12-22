@@ -119,11 +119,13 @@ defmodule Ehos.Licensing.Node do
 
   # A read is asked for at most once every 5 seconds, by the caller that marks it with the time,
   # and only of a process with nothing waiting: a process slow to take it, as behind a slow
-  # database, holds one such message, not one for each question or each 5 seconds. A caller
-  # stopped before its message went leaves the mailbox empty, so it costs 5 seconds, not the hour.
+  # database, holds one such message, not one for each question or each 5 seconds. A message
+  # waiting reads by itself, so the caller that finds one asks for nothing. A caller stopped before
+  # its message went leaves the mailbox empty, so it costs 5 seconds, not the hour. The mark comes
+  # first, so one caller in 5 seconds looks at the mailbox.
   defp ask_once(name, asked, last, now) when now - last >= @read_ms do
-    with true <- idle?(name),
-         :ok <- :atomics.compare_exchange(asked, 1, last, now) do
+    with :ok <- :atomics.compare_exchange(asked, 1, last, now),
+         true <- idle?(name) do
       GenServer.cast(name, :read)
     else
       _not_asked -> :ok
