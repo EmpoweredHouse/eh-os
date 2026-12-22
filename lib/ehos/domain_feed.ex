@@ -531,12 +531,14 @@ defmodule Ehos.DomainFeed do
     end
   end
 
-  # The render goes on past the reader's wait, and keeps what it rendered for the next read.
+  # The render goes on past the reader's wait, and keeps what it rendered for the next read. The
+  # documents are read by the reader, whose connection may be in a transaction, so the task needs
+  # none.
   defp rendering(key, activation, render, opts) do
+    documents = documents(activation)
+
     task =
       Task.Supervisor.async_nolink(Keyword.get(opts, :tasks, Ehos.DomainFeed.Tasks), fn ->
-        documents = documents(activation)
-
         with {:ok, parts} <- bounded(fn -> render.document(documents, @budget) end, opts) do
           {:ok, true} = Cachex.put(Ehos.DomainFeed.Current, key, parts)
           {:ok, parts}
