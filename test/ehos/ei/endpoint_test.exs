@@ -55,7 +55,12 @@ defmodule Ehos.Ei.EndpointTest do
             {:get, "/v1/catalog/-production/planning"},
             {:get, "/v1/catalog/#{String.duplicate("e", 55)}/planning"},
             {:get, "/v1/catalog/production/#{String.duplicate("a", 64)}"},
-            {:get, "/v1/views/production/planning/lines"},
+            {:get, "/v1/views/production/planning"},
+            {:get, "/v1/views/production/planning/1lines"},
+            {:get, "/v1/views/production/planning/plan-lines"},
+            {:get, "/v1/views/production/planning/#{String.duplicate("v", 64)}"},
+            {:get, "/v1/views/Production/planning/lines"},
+            {:post, "/v1/views/production/planning/lines"},
             {:post, "/v1/catalog"},
             {:put, "/v1/catalog"},
             {:delete, "/openapi.json"}

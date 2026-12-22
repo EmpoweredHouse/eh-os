@@ -12,11 +12,12 @@ defmodule Ehos.Ei.ChildrenTest do
     cursor_key_file: "/etc/ehos/ei-cursor/key"
   }
 
-  test "starts its pool to EHOS, the registry of open requests, its rate limit's counter, its probes and its listener" do
-    assert [pool, in_flight, counter, {Bandit, probes}, {Bandit, listener}] =
+  test "starts its pools to EHOS and to the applications, the registry of open requests, its rate limit's counter, its probes and its listener" do
+    assert [pool, applications, in_flight, counter, {Bandit, probes}, {Bandit, listener}] =
              Ehos.Ei.children(settings: @settings)
 
     assert pool.id == Ehos.Ei.GovernancePool
+    assert applications.id == Ehos.Ei.ApplicationsPool
     assert in_flight.id == Ehos.Ei.InFlight
     assert counter == {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)}
     assert probes[:plug] == Ehos.Ei.Health
@@ -25,7 +26,10 @@ defmodule Ehos.Ei.ChildrenTest do
 
     assert listener[:plug] ==
              {Ehos.Ei.Endpoint,
-              settings: @settings, rate: [requests: 600], in_flight: Ehos.Ei.InFlight}
+              settings: @settings,
+              rate: [requests: 600],
+              in_flight: Ehos.Ei.InFlight,
+              checks: Ehos.Ei.ViewPage.limits()}
   end
 
   test "the pool to EHOS holds 8 connections and uses none again after 1 second unused" do
@@ -37,19 +41,48 @@ defmodule Ehos.Ei.ChildrenTest do
     assert options[:pools].default[:conn_max_idle_time] == 1_000
   end
 
-  test "the listener takes the rate limit and the registry of open requests as start options" do
-    [_pool, in_flight, _counter, _probes, {Bandit, listener}] =
-      Ehos.Ei.children(settings: @settings, rate: [requests: 5], in_flight: :ei_open_requests)
+  test "the pool to the applications holds 8 connections, and trusts the applications' CA where the settings name one" do
+    [_pool, applications | _] = Ehos.Ei.children(settings: @settings)
+    {Finch, :start_link, [options]} = applications.start
+
+    assert options[:name] == Ehos.Ei.ApplicationsPool
+    assert options[:pools].default[:size] == 8
+    assert options[:pools].default[:conn_opts] == [transport_opts: [timeout: 15_000]]
+
+    settings = %{@settings | applications_ca: "/etc/ehos/applications-ca/ca.crt"}
+    [_pool, applications | _] = Ehos.Ei.children(settings: settings)
+    {Finch, :start_link, [options]} = applications.start
+
+    assert options[:pools].default[:conn_opts] ==
+             [
+               transport_opts: [
+                 timeout: 15_000,
+                 cacertfile: "/etc/ehos/applications-ca/ca.crt"
+               ]
+             ]
+  end
+
+  test "the listener takes the rate limit, the registry of open requests and the limits of a page's check as start options" do
+    [_pool, _applications, in_flight, _counter, _probes, {Bandit, listener}] =
+      Ehos.Ei.children(
+        settings: @settings,
+        rate: [requests: 5],
+        in_flight: :ei_open_requests,
+        checks: [milliseconds: 100, reductions: 1_000]
+      )
 
     assert in_flight.id == :ei_open_requests
 
     assert listener[:plug] ==
              {Ehos.Ei.Endpoint,
-              settings: @settings, rate: [requests: 5], in_flight: :ei_open_requests}
+              settings: @settings,
+              rate: [requests: 5],
+              in_flight: :ei_open_requests,
+              checks: [milliseconds: 100, reductions: 1_000]}
   end
 
   test "the listener holds at most 8 connections at once, each over HTTP/1.1, closes one after 2 seconds without a request, and keeps the next in line for 5 seconds" do
-    [_pool, _in_flight, _counter, _probes, {Bandit, listener}] =
+    [_pool, _applications, _in_flight, _counter, _probes, {Bandit, listener}] =
       Ehos.Ei.children(settings: @settings)
 
     assert listener[:thousand_island_options] ==

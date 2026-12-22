@@ -10,11 +10,17 @@ defmodule Ehos.Ei.Settings do
       pseudonyms are derived (`Ehos.Ei.Pseudonyms`);
     * `cursorKeyFile` — the file of the key, at least 32 bytes, that seals the cursors the role
       gives;
-    * optionally `port` (8080) and `healthPort` (4001), as the `mcp` role's (D-214).
+    * optionally `applicationsCa`, the file of the CA that certified the applications' addresses,
+      where a public one does not, and `port` (8080) and `healthPort` (4001), as the `mcp` role's
+      (D-214).
   """
 
   # Each key `EHOS_EI` may leave out, and the field it sets.
-  @optional [{"port", :port}, {"healthPort", :health_port}]
+  @optional [
+    {"applicationsCa", :applications_ca},
+    {"port", :port},
+    {"healthPort", :health_port}
+  ]
 
   @enforce_keys [
     :governance,
@@ -31,6 +37,7 @@ defmodule Ehos.Ei.Settings do
     :issuer,
     :pseudonym_key_file,
     :cursor_key_file,
+    :applications_ca,
     port: 8080,
     health_port: 4001
   ]
@@ -42,6 +49,7 @@ defmodule Ehos.Ei.Settings do
           issuer: String.t(),
           pseudonym_key_file: Path.t(),
           cursor_key_file: Path.t(),
+          applications_ca: Path.t() | nil,
           port: :inet.port_number(),
           health_port: :inet.port_number()
         }
@@ -99,7 +107,10 @@ defmodule Ehos.Ei.Settings do
 
     if valid?(settings),
       do: {:ok, settings},
-      else: {:error, "EHOS_EI: issuer is https://<host> alone, and port and healthPort are ports"}
+      else:
+        {:error,
+         "EHOS_EI: issuer is https://<host> alone, applicationsCa a file, and port and " <>
+           "healthPort ports"}
   end
 
   defp settings(_given) do
@@ -108,8 +119,11 @@ defmodule Ehos.Ei.Settings do
        "pseudonymKeyFile and cursorKeyFile"}
   end
 
-  defp valid?(settings),
-    do: issuer?(settings.issuer) and port?(settings.port) and port?(settings.health_port)
+  defp valid?(settings) do
+    issuer?(settings.issuer) and
+      (is_nil(settings.applications_ca) or is_binary(settings.applications_ca)) and
+      port?(settings.port) and port?(settings.health_port)
+  end
 
   defp issuer?(issuer) do
     match?(
