@@ -289,7 +289,8 @@ defmodule EhosWeb.LicenseLiveTest do
     assert_redirect(view, ~p"/")
   end
 
-  test "Check now shows the last report exactly as sent, and a failure leaves the license", c do
+  test "Check now shows the content of the last report, copies it as sent, and a failure leaves the license",
+       c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     admin = Scope.for_person(c.administrator)
     assert {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
@@ -305,8 +306,26 @@ defmodule EhosWeb.LicenseLiveTest do
 
     assert_received {:report, report}
     assert has_element?(view, "#flash-error", "EHOS could not connect to the license server.")
-    assert has_element?(view, "#license-report-body", report)
+    # The signed report is copied, not shown; its content is shown as JSON in a frame.
+    assert has_element?(
+             view,
+             ~s(#copy-license-report[data-value="#{report}"]),
+             "Copy the signed report"
+           )
+
+    refute has_element?(view, "#license-report-body")
+    refute view |> element("#license-report-state") |> render() |> page_text() =~ report
+    assert has_element?(view, "#license-report-claims .json-key", ~s("license"))
+
+    assert has_element?(
+             view,
+             "#license-report-claims .json-string",
+             ~s("https://get-license.empowered.house")
+           )
+
     assert has_element?(view, "#license-report-last", "EHOS could not connect")
+    assert has_element?(view, "#check-license-explained", "Send the report now")
+    assert has_element?(view, "#register-again-explained", "no longer knows this installation")
     assert has_element?(view, "#license-state", "Community")
   end
 
@@ -599,6 +618,8 @@ defmodule EhosWeb.LicenseLiveTest do
   end
 
   defp mock_report(report), do: expect(ClientMock, :report, report)
+
+  defp page_text(html), do: html |> LazyHTML.from_fragment() |> LazyHTML.text()
 
   defp mock_token(result), do: expect(ClientMock, :token, fn _server, _form, _opts -> result end)
 
