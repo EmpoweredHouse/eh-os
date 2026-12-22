@@ -88,7 +88,7 @@ defmodule EhosWeb.ApplicationLive.NextStepTest do
              {:waits, newest, waiting, @production}
 
     stale = %{waiting | stale: true}
-    assert {:promote, ^newest, ^try, @staging} = step([newest], overview(waiting: [stale]))
+    assert step([newest], overview(waiting: [stale])) == {:promote, newest, try, @staging}
   end
 
   test "an approved promotion says where it starts" do

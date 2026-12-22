@@ -571,7 +571,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
       assert has_element?(
                view,
-               "#waiting-candidate-#{c.candidate.id}-promotions[href^='/applications/ledger/promotions#']"
+               "#waiting-candidate-#{c.candidate.id}-promotions[href='/applications/ledger/promotions#candidate-#{c.candidate.id}']"
              )
 
       promotion = promoted(c, build_conn())

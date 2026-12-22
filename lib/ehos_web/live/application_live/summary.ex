@@ -135,7 +135,7 @@ defmodule EhosWeb.ApplicationLive.Summary do
                 id={"waiting-promotion-#{request.promotion.id}-review"}
                 navigate={~p"/applications/#{@application.name}/promotions/#{request.promotion.id}"}
               >
-                Review
+                Review the promotion
               </.button>
             <% {:candidate, candidate} -> %>
               <.button

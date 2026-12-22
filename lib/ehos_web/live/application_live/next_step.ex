@@ -14,7 +14,7 @@ defmodule EhosWeb.ApplicationLive.NextStep do
 
   use EhosWeb, :html
 
-  import EhosWeb.SourceComponents, only: [build_title: 1, build_line: 1]
+  import EhosWeb.SourceComponents, only: [build_title: 1, build_line: 1, pull_request?: 1]
 
   @typedoc "Where the newest build is, and what takes it further."
   @type t ::
@@ -108,9 +108,6 @@ defmodule EhosWeb.ApplicationLive.NextStep do
   end
 
   defp promotion([], _behind, _promotable), do: nil
-
-  defp pull_request?("refs/pull/" <> _rest), do: true
-  defp pull_request?(_ref), do: false
 
   attr :application, :map, required: true
   attr :step, :any, required: true, doc: "what `step/3` gives"
