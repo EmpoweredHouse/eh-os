@@ -37,31 +37,43 @@ defmodule EhosWeb.CopyComponents do
         )
       }
     >
-      <span data-copy="idle" class="inline-flex items-center gap-2">
-        <.icon name="hero-clipboard-document" class="size-4" />
-        {render_slot(@inner_block)}
-      </span>
-      <span data-copy="done" role="status" hidden class="inline-flex items-center gap-1">
-        <.icon name="hero-check" class="size-4" />
-        <span class={if(@inner_block == [], do: "text-xs")}>Copied</span>
+      <%!-- Both signs share one cell, so the button keeps its width. --%>
+      <span class="inline-grid">
+        <span data-copy="idle" class="inline-flex items-center gap-2 [grid-area:1/1]">
+          <.icon name="hero-clipboard-document" class="size-4" />
+          {render_slot(@inner_block)}
+        </span>
+        <span
+          data-copy="done"
+          aria-hidden="true"
+          class="invisible inline-flex items-center justify-center gap-2 [grid-area:1/1]"
+        >
+          <.icon name="hero-check" class="size-4" />
+          <span :if={@inner_block != []}>Copied</span>
+        </span>
       </span>
     </button>
+    <span id={"#{@id}-copied"} role="status" class="sr-only" phx-update="ignore"></span>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".Copy">
-      // #1282, #1371, #2759: copies the value of the button, and says "Copied" on it for 2
-      // seconds. The sign is in the button's children, which phx-update="ignore" keeps through a
-      // patch; LiveView would drop a data attribute that the server does not render.
+      // #1282, #1371, #2759: copies the value of the button, and says so for 2 seconds: on the
+      // button, a check mark and "Copied" in place of its icon and words; to a screen reader, the
+      // status beside it. Both live in elements that phx-update="ignore" keeps through a patch;
+      // LiveView would drop a data attribute that the server does not render.
       export default {
         mounted() {
           const idle = this.el.querySelector("[data-copy=idle]")
           const done = this.el.querySelector("[data-copy=done]")
+          const status = document.getElementById(`${this.el.id}-copied`)
           this.el.addEventListener("click", () => {
             navigator.clipboard.writeText(this.el.dataset.value).then(() => {
-              idle.hidden = true
-              done.hidden = false
+              idle.classList.add("invisible")
+              done.classList.remove("invisible")
+              status.textContent = "Copied"
               clearTimeout(this.timer)
               this.timer = setTimeout(() => {
-                idle.hidden = false
-                done.hidden = true
+                idle.classList.remove("invisible")
+                done.classList.add("invisible")
+                status.textContent = ""
               }, 2000)
             })
           })

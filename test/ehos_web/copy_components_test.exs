@@ -5,7 +5,7 @@ defmodule EhosWeb.CopyComponentsTest do
 
   alias EhosWeb.CopyComponents
 
-  test "a copy button holds its sign of a copy, hidden until the hook shows it" do
+  test "a copy button holds its sign of a copy, unseen until the hook shows it" do
     html =
       render_component(&CopyComponents.copy_button/1,
         id: "copy-record",
@@ -19,15 +19,18 @@ defmodule EhosWeb.CopyComponentsTest do
              1
 
     assert document
-           |> LazyHTML.query("#copy-record [data-copy=idle]:not([hidden])")
+           |> LazyHTML.query("#copy-record [data-copy=idle]:not(.invisible)")
            |> Enum.count() ==
              1
 
+    # An icon alone turns into a check mark; the status beside it says "Copied" to a screen reader.
     assert document
-           |> LazyHTML.query("#copy-record [data-copy=done][hidden]")
-           |> LazyHTML.text()
-           |> String.trim() ==
-             "Copied"
+           |> LazyHTML.query("#copy-record [data-copy=done].invisible .hero-check")
+           |> Enum.count() == 1
+
+    assert document
+           |> LazyHTML.query("#copy-record-copied[role=status][phx-update=ignore]")
+           |> Enum.count() == 1
   end
 
   test "a copy button with words shows them, and the same sign of a copy" do
@@ -47,7 +50,7 @@ defmodule EhosWeb.CopyComponentsTest do
              "Copy the signed report"
 
     assert document
-           |> LazyHTML.query("#copy-report [data-copy=done][hidden]")
+           |> LazyHTML.query("#copy-report [data-copy=done].invisible")
            |> LazyHTML.text()
            |> String.trim() ==
              "Copied"
