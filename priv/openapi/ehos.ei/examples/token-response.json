@@ -1,0 +1,5 @@
+{
+  "access_token": "eyJhbGciOiJFZERTQSIsImtpZCI6IjNmOWMifQ.eyJhdWQiOiJodHRwczovL2VpLmVob3MubG9jYWxob3N0LyJ9.c2lnbmF0dXJl",
+  "token_type": "Bearer",
+  "expires_in": 600
+}

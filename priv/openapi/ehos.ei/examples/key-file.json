@@ -1,0 +1,18 @@
+{
+  "format": "ehos.ei_key/v1",
+  "recipient": {
+    "id": "0f8e6c1a-5b7d-4e2f-9a31-6c2d8e4b7f10",
+    "name": "EI"
+  },
+  "clientId": "recipient:0f8e6c1a-5b7d-4e2f-9a31-6c2d8e4b7f10",
+  "tokenEndpoint": "https://ehos.localhost/oauth/token",
+  "roleAddress": "https://ei.ehos.localhost/",
+  "notAfter": "2027-12-22T10:00:00Z",
+  "privateJwk": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "kid": "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k",
+    "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "d": "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"
+  }
+}
