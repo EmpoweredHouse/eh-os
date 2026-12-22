@@ -1,4 +1,4 @@
-defmodule Ehos.EiViews do
+defmodule Ehos.Ei.ViewsFixtures do
   @moduledoc """
   A synthetic view for the `ei` role's tests of a read of rows: its entry in an export document,
   as the governance plane gives it, and the pages an application answers for it. Its fields have

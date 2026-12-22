@@ -1,10 +1,10 @@
 defmodule Ehos.Ei.ViewPageTest do
   # What the role makes of a page of rows the application answered: the checks of a read, of the
-  # view's fields and of each value, and the pseudonyms, on a synthetic view (`Ehos.EiViews`).
+  # view's fields and of each value, and the pseudonyms, on a synthetic view (`Ehos.Ei.ViewsFixtures`).
   use ExUnit.Case, async: true
 
   alias Ehos.Ei.ViewPage
-  alias Ehos.EiViews
+  alias Ehos.Ei.ViewsFixtures
 
   @whole %{
     first: true,
@@ -12,26 +12,29 @@ defmodule Ehos.Ei.ViewPageTest do
     read_at: nil,
     environment: "production",
     application: "planning",
-    recipient: EiViews.recipient(),
+    recipient: ViewsFixtures.recipient(),
     generation: 1,
-    master: EiViews.master()
+    master: ViewsFixtures.master()
   }
   @changes %{@whole | changes: true}
   @read_at "2026-12-22T02:00:03.902114Z"
 
   setup do
-    {:ok, entry} = ViewPage.entry(EiViews.entry(), EiViews.dropped(), EiViews.format())
+    {:ok, entry} =
+      ViewPage.entry(ViewsFixtures.entry(), ViewsFixtures.dropped(), ViewsFixtures.format())
+
     %{entry: entry}
   end
 
   test "gives each row without its dropped field, a pseudonym in place of each marked leaf, and its key from them",
        c do
-    page = EiViews.page([EiViews.row(1), EiViews.row(2)], %{"next" => "app-cursor"})
+    page =
+      ViewsFixtures.page([ViewsFixtures.row(1), ViewsFixtures.row(2)], %{"next" => "app-cursor"})
 
     assert ViewPage.page(c.entry, @whole, page, ViewPage.limits()) ==
              {:ok,
               %{
-                rows: [EiViews.answered(1), EiViews.answered(2)],
+                rows: [ViewsFixtures.answered(1), ViewsFixtures.answered(2)],
                 removed: [],
                 read_at: @read_at,
                 next: "app-cursor"
@@ -40,18 +43,18 @@ defmodule Ehos.Ei.ViewPageTest do
 
   test "gives a removed key the pseudonym its row's key had, and takes changed rows and removed keys in one page",
        c do
-    page = EiViews.page([EiViews.row(1)], %{"removed" => [[2]]})
+    page = ViewsFixtures.page([ViewsFixtures.row(1)], %{"removed" => [[2]]})
 
     assert {:ok, %{rows: [row], removed: [removed], read_at: @read_at}} =
              ViewPage.page(c.entry, @changes, page, ViewPage.limits())
 
-    assert row == EiViews.answered(1)
-    assert removed == EiViews.answered(2).key
+    assert row == ViewsFixtures.answered(1)
+    assert removed == ViewsFixtures.answered(2).key
   end
 
   test "a pseudonym differs between recipients and generations, and one EHOS person is one pseudonym in every application",
        c do
-    page = EiViews.page([EiViews.row(1)])
+    page = ViewsFixtures.page([ViewsFixtures.row(1)])
 
     {:ok, %{rows: [first]}} = ViewPage.page(c.entry, @whole, page, ViewPage.limits())
 
@@ -69,7 +72,7 @@ defmodule Ehos.Ei.ViewPageTest do
     {:ok, %{rows: [elsewhere]}} =
       ViewPage.page(c.entry, %{@whole | application: "billing"}, page, ViewPage.limits())
 
-    assert renewed == EiViews.answered(1, 2)
+    assert renewed == ViewsFixtures.answered(1, 2)
     assert first.key != other.key
     assert first.values["planner_id"] != other.values["planner_id"]
     assert elsewhere.values["planner_id"] == first.values["planner_id"]
@@ -78,7 +81,12 @@ defmodule Ehos.Ei.ViewPageTest do
 
   test "an integer id leaves as a pseudonym string, the same in the key and in the values", c do
     {:ok, %{rows: [row]}} =
-      ViewPage.page(c.entry, @whole, EiViews.page([EiViews.row(42)]), ViewPage.limits())
+      ViewPage.page(
+        c.entry,
+        @whole,
+        ViewsFixtures.page([ViewsFixtures.row(42)]),
+        ViewPage.limits()
+      )
 
     assert [line] = row.key
     assert line == row.values["line_id"]
@@ -86,10 +94,10 @@ defmodule Ehos.Ei.ViewPageTest do
   end
 
   test "a null in place of an id stays null", c do
-    row = put_in(EiViews.row(1), ["values", "planner_id"], nil)
+    row = put_in(ViewsFixtures.row(1), ["values", "planner_id"], nil)
 
     {:ok, %{rows: [answered]}} =
-      ViewPage.page(c.entry, @whole, EiViews.page([row]), ViewPage.limits())
+      ViewPage.page(c.entry, @whole, ViewsFixtures.page([row]), ViewPage.limits())
 
     assert answered.values["planner_id"] == nil
   end
@@ -106,7 +114,7 @@ defmodule Ehos.Ei.ViewPageTest do
           {%{later | read_at: nil}, %{"read_at" => nil}, {:ok, nil}},
           {%{later | changes: true}, %{}, {:ok, @read_at}}
         ] do
-      page = Map.merge(EiViews.page([EiViews.row(1)]), members)
+      page = Map.merge(ViewsFixtures.page([ViewsFixtures.row(1)]), members)
 
       assert (case ViewPage.page(c.entry, read, page, ViewPage.limits()) do
                 {:ok, answered} -> {:ok, answered.read_at}
@@ -115,7 +123,7 @@ defmodule Ehos.Ei.ViewPageTest do
              inspect({read, members})
     end
 
-    no_removed = Map.delete(EiViews.page([EiViews.row(1)]), "removed")
+    no_removed = Map.delete(ViewsFixtures.page([ViewsFixtures.row(1)]), "removed")
 
     assert {:ok, %{removed: []}} = ViewPage.page(c.entry, @whole, no_removed, ViewPage.limits())
   end
@@ -134,26 +142,26 @@ defmodule Ehos.Ei.ViewPageTest do
           {@whole, %{"read_at" => "yesterday"}, "read_at is not an RFC 3339 instant"},
           {@whole, %{"read_at" => 7}, "read_at is not a date"}
         ] do
-      page = Map.merge(EiViews.page([EiViews.row(1)]), members)
+      page = Map.merge(ViewsFixtures.page([ViewsFixtures.row(1)]), members)
 
       assert ViewPage.page(c.entry, read, page, ViewPage.limits()) ==
                {:error, {:invalid_value, why}},
              why
     end
 
-    no_removed = Map.delete(EiViews.page([EiViews.row(1)]), "removed")
+    no_removed = Map.delete(ViewsFixtures.page([ViewsFixtures.row(1)]), "removed")
 
     assert ViewPage.page(c.entry, @changes, no_removed, ViewPage.limits()) ==
              {:error, {:invalid_value, "a page of a read by changes has no removed"}}
   end
 
   test "a page of another format is a format changed", c do
-    page = EiViews.page([EiViews.row(1)], %{"format" => "sha256:another"})
+    page = ViewsFixtures.page([ViewsFixtures.row(1)], %{"format" => "sha256:another"})
     assert ViewPage.page(c.entry, @whole, page, ViewPage.limits()) == {:error, :format_changed}
   end
 
   test "withholds the whole page for one row the view does not allow", c do
-    row = EiViews.row(1)
+    row = ViewsFixtures.row(1)
 
     for {bad, why} <- [
           {put_in(row, ["values", "rolls"], -1),
@@ -173,7 +181,7 @@ defmodule Ehos.Ei.ViewPageTest do
           {update_in(row, ["values"], &Map.delete(&1, "rolls")), "a row has no field rolls"},
           {%{"key" => [1]}, "a row is not a key and its values"}
         ] do
-      page = EiViews.page([EiViews.row(2), bad])
+      page = ViewsFixtures.page([ViewsFixtures.row(2), bad])
 
       assert ViewPage.page(c.entry, @whole, page, ViewPage.limits()) ==
                {:error, {:invalid_value, why}},
@@ -187,7 +195,7 @@ defmodule Ehos.Ei.ViewPageTest do
           {[[1, 2]], "a removed key does not have one part for each key field"},
           {[1], "a removed key is not a list"}
         ] do
-      page = EiViews.page([], %{"removed" => [[3] | removed]})
+      page = ViewsFixtures.page([], %{"removed" => [[3] | removed]})
 
       assert ViewPage.page(c.entry, @changes, page, ViewPage.limits()) ==
                {:error, {:invalid_value, why}},
@@ -196,7 +204,7 @@ defmodule Ehos.Ei.ViewPageTest do
   end
 
   test "withholds an answer that is not a page of rows", c do
-    for answer <- [[], %{"rows" => []}, Map.delete(EiViews.page([]), "next"), "page"] do
+    for answer <- [[], %{"rows" => []}, Map.delete(ViewsFixtures.page([]), "next"), "page"] do
       assert ViewPage.page(c.entry, @whole, answer, ViewPage.limits()) ==
                {:error,
                 {:invalid_value, "the answer is not a page of rows with a format and a next"}}
@@ -205,24 +213,27 @@ defmodule Ehos.Ei.ViewPageTest do
 
   test "withholds a page whose marked leaf holds neither a string nor an integer" do
     view =
-      put_in(EiViews.entry(), ["fields", Access.at(0), "schema", "type"], ["integer", "number"])
+      put_in(ViewsFixtures.entry(), ["fields", Access.at(0), "schema", "type"], [
+        "integer",
+        "number"
+      ])
 
-    {:ok, entry} = ViewPage.entry(view, EiViews.dropped(), EiViews.format())
-    row = %{EiViews.row(1) | "key" => [1.5]} |> put_in(["values", "line_id"], 1.5)
+    {:ok, entry} = ViewPage.entry(view, ViewsFixtures.dropped(), ViewsFixtures.format())
+    row = %{ViewsFixtures.row(1) | "key" => [1.5]} |> put_in(["values", "line_id"], 1.5)
 
-    assert ViewPage.page(entry, @whole, EiViews.page([row]), ViewPage.limits()) ==
+    assert ViewPage.page(entry, @whole, ViewsFixtures.page([row]), ViewPage.limits()) ==
              {:error, {:invalid_value, "the page could not be checked (ArgumentError)"}}
   end
 
   test "stops the check of a page past its limits", c do
-    page = EiViews.page(Enum.map(1..10_000, &EiViews.row/1))
+    page = ViewsFixtures.page(Enum.map(1..10_000, &ViewsFixtures.row/1))
 
     assert ViewPage.page(c.entry, @whole, page, reductions: 1, milliseconds: 5_000) ==
              {:error, :too_long}
   end
 
   test "checks a page of 1,000 rows well within its limits", c do
-    page = EiViews.page(Enum.map(1..1_000, &EiViews.row/1))
+    page = ViewsFixtures.page(Enum.map(1..1_000, &ViewsFixtures.row/1))
 
     {time, {:ok, %{rows: rows}}} =
       :timer.tc(ViewPage, :page, [c.entry, @whole, page, ViewPage.limits()])
@@ -232,7 +243,7 @@ defmodule Ehos.Ei.ViewPageTest do
   end
 
   test "refuses an entry it cannot read with, and says why" do
-    view = EiViews.entry()
+    view = ViewsFixtures.entry()
     oneof = %{"oneOf" => [%{"type" => "string", "x-ehos-pseudonym" => "machine"}]}
 
     for {entry, why} <- [
@@ -247,7 +258,7 @@ defmodule Ehos.Ei.ViewPageTest do
           {put_in(view, ["fields", Access.at(2)], %{"name" => "due_on"}),
            "a field has no name or no schema"}
         ] do
-      assert ViewPage.entry(entry, [], EiViews.format()) == {:error, why}, why
+      assert ViewPage.entry(entry, [], ViewsFixtures.format()) == {:error, why}, why
     end
   end
 end
