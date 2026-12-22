@@ -1433,7 +1433,7 @@ defmodule Ehos.Accounts do
       with :ok <- authorize_manager(scope),
            :ok <- not_self(scope, person),
            :ok <- mail_enabled(),
-           {:ok, current} <- enabled_now(person.id),
+           {:ok, current} <- enabled_now_locked(person.id),
            :ok <- may_stand_in_for(scope, current),
            do: {:ok, mailbox_code!(scope, current, purpose), []}
     end)
@@ -1442,6 +1442,15 @@ defmodule Ehos.Accounts do
   @doc "What a code from `give_mailbox_code/3` may stand in for a mailbox for."
   @spec mailbox_code_purposes() :: [MailboxCode.purpose()]
   def mailbox_code_purposes, do: MailboxCode.purposes()
+
+  # Locked, so that two codes given at once leave one.
+  defp enabled_now_locked(person_id) do
+    case lock_person(person_id) do
+      %Person{disabled_at: nil} = person -> {:ok, person}
+      %Person{} -> {:error, :disabled}
+      nil -> {:error, :not_found}
+    end
+  end
 
   # D-257: the codes of an administrator of the platform come from another one only.
   defp may_stand_in_for(scope, person) do
