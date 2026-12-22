@@ -17,7 +17,8 @@ defmodule Ehos.Licensing do
     revocations the release carries (`Ehos.Licensing.Release`) and those the installation keeps.
   - `enabled?/1` asks the node's process (`Ehos.Licensing.Node`), which holds the licenses in
     memory: the caller reads no database and checks no signature, and the process reads the
-    version at most every 5 seconds, so a write through another node reaches it within seconds.
+    version at most every 5 seconds when asked, so a write through another node reaches it at the
+    first question with a read due, or the questions after the read that question has made.
   - `register/1`, `refresh/1` and `set_report/2` reach the license server, or say how the
     installation reports to it, and `enterprise_page/1` signs the token that opens the license
     server's page to ask for Enterprise, under the same capability; each is a decision in the
@@ -520,7 +521,8 @@ defmodule Ehos.Licensing do
   (`Ehos.Licensing.Node.in_force?/1`). It says nothing about the licenses themselves, so any
   person who opens the console may be told. The caller reads no database, so a page can ask it on
   each request; a license revoked or dropped through this node counts no more once the writer has
-  told the node, and through another node a few seconds after the write, as for `enabled?/1`. An installation with
+  told the node, and through another node once a question with a read due has had the version
+  read, as for `enabled?/1`. An installation with
   no license server holds its licenses from files by choice, so it waits for nothing.
   """
   @spec waits_for_license?(atom()) :: boolean()

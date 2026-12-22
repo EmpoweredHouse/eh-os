@@ -13,7 +13,7 @@ defmodule Ehos.Licensing.Node do
     Memory saying off waits for that read, so the question that makes it sees a license installed
     through another node. Memory saying on answers at once and has the read made after it, so no
     caller waits on the database while memory says on, and a license revoked or dropped through
-    another node is gone a few seconds after the write.
+    another node is gone for the questions after that read.
   - Every hour it reads and checks everything again, so that a node nobody asks holds no license
     revoked since.
 
@@ -67,8 +67,8 @@ defmodule Ehos.Licensing.Node do
   @doc """
   Whether a license is in force, as the process `name` holds the licenses, read as `enabled?/2`
   reads them: a license that came through another node is seen at the first question with a read
-  due, and one that went, a few seconds after the write. With no such process, as in a node that
-  has not started it, none is.
+  due, and one that went, at the questions after the read that question has made. With no such
+  process, as in a node that has not started it, none is.
   """
   @spec in_force?(atom()) :: boolean()
   def in_force?(name \\ __MODULE__) do
