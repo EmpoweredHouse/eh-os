@@ -2,7 +2,7 @@
 
 <!-- generated: concept second-factor -->
 
-**Maturity:** [Decided](../../adr/0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/a-second-factor-at-sign-in.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-257](../../adr/0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md)
 
@@ -12,8 +12,11 @@ A person who has a second factor proves who they are with two things, so that a 
 stolen mailbox alone does not sign anyone in as them. EHOS signs people in to every application, so
 one second factor protects them all, and no application changes for it.
 
-None of this runs today. A password or a mailed link alone signs a person in, and a console session
-that is used is renewed without end.
+No second factor runs today. A password or a mailed link alone signs a person in, and a console
+session that is used is renewed without end. One part runs: a change of email address waits for a
+link from the old mailbox and a link from the new one
+([`email_change_test.exs`](../../../test/ehos/accounts/email_change_test.exs)). So a stolen
+password cannot move the mailbox first.
 
 ## What counts as one
 
@@ -35,8 +38,10 @@ comes back. A second factor that is refused is recorded.
 
 - **The person** adds their own factor, and nobody else can, since whoever adds one could sign in as
   them. To add the first, they also open a link sent to their mailbox. A new email address is
-  confirmed from the old mailbox too, so a stolen password cannot move the mailbox first. Without
-  mail, a person who manages people gives them a code.
+  confirmed from the old mailbox too, so a stolen password cannot move the mailbox first. A person
+  who lost the old mailbox gets a code from a person who manages people instead. Without mail, the
+  same kind of code stands in for the mailbox when they add the first factor. Nobody gives such a
+  code to themselves.
 - **A person who manages people** can remove another person's factors, after a lost phone. The
   person then sets a new password too, so an old one that was stolen opens nothing. Only an
   administrator of the whole platform can do so for another such administrator.

@@ -27,7 +27,8 @@ rotation, is recorded under no principal, and so is what the installation admini
 the server; a pipeline's acts name the pipeline and the person it acted for.
 
 Reads are recorded when they are refused, and reading logs is recorded either way. Text a caller
-sent is cut to a short length, and a row keeps no address from an email change or a sign-in, though
+sent is cut to a short length, and a row keeps no address from an email change or a sign-in, and no code a people manager gives
+in place of a mailbox, though
 an invitation's row keeps the address invited; a row is shown with the current address of each
 person it names ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)).
 Where refusals could come in a flood, from a pipeline's token exchanges for example, each governance

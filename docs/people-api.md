@@ -77,6 +77,7 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 | `POST /api/v1/people/:id/enable` | `ehos.people.manage` | 200 `{"person": ...}` |
 | `POST /api/v1/people/:id/password-reset` | `ehos.people.manage` | 202 `{"person": ..., "delivery": "mailed"}` |
 | `POST /api/v1/people/:id/invitation-resend` | `ehos.people.manage` | 202 `{"person": ..., "delivery": "mailed"}` |
+| `POST /api/v1/people/:id/mailbox-codes` | `ehos.people.manage` | 201 `{"person": ..., "purpose": ..., "code": ..., "expires_at": ...}` |
 | `DELETE /api/v1/people/:id/terminals` | `ehos.people.manage` | 200 `{"signed_out": <count>}` |
 
 Both capabilities are held at the whole platform. Without the one a call needs, it is answered 403,
@@ -116,7 +117,7 @@ invitation of the application again instead.
 ### Changing a name
 
 The body is `{"name": "…"}`, and nothing else: an email is changed only by its owner, confirmed
-from the new address, so a request naming any other field is answered 422. `null` or a blank
+from the old address and the new address, so a request naming any other field is answered 422. `null` or a blank
 name removes it. A name is one line of at most 256 characters with no control, format, separator or private-use
 character. It also has no character that Unicode marks as default ignorable, such as a variation
 selector, other than one U+FE0F right after a character that is not a space (D-75,
@@ -152,12 +153,39 @@ EHOS also refuses it in these cases:
 
 - The person has joined (409, `joined`).
 - The person is disabled (409, `person_disabled`).
+- No change of address waits for the person's old mailbox (409, `no_change`). Ask the person to ask
+  for the change first.
 - No application invited the person, or a later invitation ended its link (409,
   `no_application_invitation`). Invite the person, or ask the application to give them their role
   again.
 - People managers sent it 3 times in the last hour (429, `too_many_links`).
 
 If the mail server does not take the mail, the answer is 502, `not_mailed`.
+
+### Giving a code in place of a mailbox
+
+A person who changes their email address confirms the change from the old address and from the new
+address. If the person cannot open the old mailbox, a people manager gives them a code instead. The
+person enters the code on their profile page in the console. The person asks for the change first:
+a code confirms only a change that waits, and a new request ends a code given before it.
+
+The body is `{"purpose": "email_change"}`. `email_change` is the only purpose today.
+
+The answer holds the code, as `XXXXX-XXXXX`. EHOS shows it only in this answer and keeps only a
+hash of it. Tell the code to the person yourself, for example by telephone, after you made sure it
+is them. The code works one time, until `expires_at`, 1 hour after it was given. A new code for the
+same person and purpose ends the code before it.
+
+EHOS refuses the code in these cases:
+
+- The caller names themselves (409, `self`). Another people manager gives it.
+- The person administers the platform, and the caller does not (403, `platform_administrator`).
+- The person is disabled (409, `person_disabled`).
+- No change of address waits for the person's old mailbox (409, `no_change`). Ask the person to ask
+  for the change first.
+- The installation does not send email (409, `mail_required`). The new address must still confirm
+  the change.
+- The purpose is not one EHOS knows (422, `invalid`).
 
 ### Signing out their terminals
 
@@ -175,7 +203,8 @@ is a decision about whoever the id was meant to name, as the rest of this call i
 ## What is recorded
 
 Every invitation, rename, disabling and enabling, every reset of a password
-(`person.password_reset`), every invitation sent again (`person.invitation_resend`), and every
+(`person.password_reset`), every invitation sent again (`person.invitation_resend`), every code
+given in place of a mailbox (`person.mailbox_code`, with its purpose and never the code), and every
 signing out of their terminals
 (`sign_in.revoke`), allowed or refused, and every refused read, with `via: api`. An allowed read is
 not recorded. A request that is not well formed is answered 422 and recorded nowhere.

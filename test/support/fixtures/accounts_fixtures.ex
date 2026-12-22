@@ -67,14 +67,6 @@ defmodule Ehos.AccountsFixtures do
 
   # A link that changes the person's address to `email`, as the settings page mails it, made
   # without mailing or recording anything.
-  def generate_email_change_token(person, email) do
-    {encoded_token, person_token} =
-      Accounts.PersonToken.build_email_token(%{person | email: email}, "change:#{person.email}")
-
-    Ehos.Repo.insert!(person_token)
-    {encoded_token, person_token.token}
-  end
-
   def override_token_authenticated_at(token, authenticated_at) when is_binary(token) do
     Ehos.Repo.update_all(
       from(t in Accounts.PersonToken,

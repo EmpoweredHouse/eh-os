@@ -281,6 +281,71 @@ defmodule EhosWeb.PeopleLiveTest do
     end
   end
 
+  describe "a code in place of a person's mailbox" do
+    @describetag evidence: "D-257"
+
+    test "is shown once to the people manager, and stands in for the person's old mailbox", c do
+      person = person_fixture()
+      scope = Scope.for_person(person)
+
+      {:ok, _person} =
+        Accounts.request_email_change(
+          scope,
+          %{"email" => unique_person_email()},
+          &"https://x/#{&1}"
+        )
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+
+      html = view |> element("#give-mailbox-code-#{person.id}") |> render_click()
+      [_, code] = Regex.run(~r/([A-Z2-9]{5}-[A-Z2-9]{5})/, html)
+      assert has_element?(view, "#mailbox-code", code)
+
+      assert {:ok, {:waiting, %{old_confirmed?: true}}} =
+               Accounts.confirm_email_change_with_code(
+                 scope,
+                 Accounts.email_change(scope).id,
+                 code
+               )
+
+      # A patch away from the page forgets it.
+      view |> render_patch(~p"/people?edit=#{person.id}")
+      refute has_element?(view, "#mailbox-code")
+    end
+
+    test "is no longer shown once the person is disabled, which ends it", c do
+      person = person_fixture()
+
+      {:ok, _person} =
+        Accounts.request_email_change(
+          Scope.for_person(person),
+          %{"email" => unique_person_email()},
+          &"https://x/#{&1}"
+        )
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+      view |> element("#give-mailbox-code-#{person.id}") |> render_click()
+      assert has_element?(view, "#mailbox-code")
+
+      view |> element("#disable-#{person.id}") |> render_click()
+
+      refute has_element?(view, "#mailbox-code")
+    end
+
+    test "is not offered without mail, nor to a person who has not joined", c do
+      invited = unconfirmed_person_fixture()
+      {view, _administrator} = administer(c.conn)
+      refute view |> edit(invited) |> has_element?("#give-mailbox-code-#{invited.id}")
+
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      person = person_fixture()
+      {view, _administrator} = administer(c.conn)
+      refute view |> edit(person) |> has_element?("#give-mailbox-code-#{person.id}")
+    end
+  end
+
   describe "disabling" do
     test "ends the person's sessions and shows them as disabled", %{conn: conn} do
       {view, _administrator} = administer(conn)

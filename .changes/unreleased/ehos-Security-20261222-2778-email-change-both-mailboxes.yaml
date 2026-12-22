@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: "A change of a person's email address now needs a confirmation from the old address and from the new address, so a stolen password alone no longer moves an account to another mailbox. A person who lost the old mailbox gets a one-time code from a people manager, in the console, through `POST /api/v1/people/:id/mailbox-codes` or with `ehosctl people mailbox-code`. A change of password ends a change that waits, and a person can ask for a change 3 times an hour. A link to confirm a change that was mailed before the upgrade no longer works: ask for the change again."
+time: 2026-12-22T16:00:00.000000+01:00
+custom:
+  Breaking: "Yes"
+  Issue: EmpoweredHouse/eh-os#2778

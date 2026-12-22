@@ -29,7 +29,7 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · A change of email address is confirmed from both mailboxes | ☐ | [#2778](https://github.com/EmpoweredHouse/eh-os/issues/2778) |
+| 1 · A change of email address is confirmed from both mailboxes | ◐ | [#2778](https://github.com/EmpoweredHouse/eh-os/issues/2778) |
 | 2 · A session knows how the person signed in, and ends | ☐ | closes [#1386](https://github.com/EmpoweredHouse/eh-os/issues/1386) too |
 | 3 · Codes from an app: the key, the tables and the check | ☐ | |
 | 4 · Every way in asks for the second factor | ☐ | |

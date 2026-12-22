@@ -79,12 +79,23 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   @doc """
-  Mails `person`, who holds the address they asked for, the link `url` that makes it theirs.
+  Mails `person`, who holds the address they asked for, the link `url` that confirms it from the
+  new mailbox (D-257).
   """
   @spec deliver_update_email_instructions(Person.t(), String.t()) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_update_email_instructions(%Person{} = person, url) do
     deliver(person.email, address_change(person, url))
+  end
+
+  @doc """
+  Mails `person`, at their present address, that a change of it to `new_email` was asked for, with
+  the link `url` that confirms it from this mailbox (D-257). Whoever did not ask learns of it here.
+  """
+  @spec deliver_email_change_to_old_address(Person.t(), String.t(), String.t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_email_change_to_old_address(%Person{} = person, new_email, url) do
+    deliver(person.email, old_address_change(person, new_email, url))
   end
 
   @doc """
@@ -253,12 +264,41 @@ defmodule Ehos.Accounts.PersonNotifier do
         {:paragraph,
          "Someone who signs in to #{installation} asked to sign in as #{person.email} from now on."},
         {:paragraph,
-         "If it was you, open the link below while signed in to #{installation}. Nothing changes until you do."},
+         "If it was you, open the link below while signed in to #{installation}, and confirm. " <>
+           "EHOS also sent a link to your present address. Nothing changes until you confirm both."},
         action("Confirm my new address", url),
         {:notice,
          [
            "This link works once, within #{days} days. Do not forward it.",
            "If you did not ask for this change, ignore this message: no account changes."
+         ]}
+      ]
+    })
+  end
+
+  # D-257: sent to the address in use, whose owner may not have asked: a thief who has the password
+  # cannot move the account without this mailbox.
+  @spec old_address_change(Person.t(), String.t(), String.t()) :: Message.t()
+  defp old_address_change(person, new_email, url) do
+    {%{context: installation} = base, _console} = base()
+    days = PersonToken.change_email_validity_in_days()
+
+    Map.merge(base, %{
+      subject: "Someone asked to change your address for #{installation}",
+      preview: "Nothing changes until this address confirms it.",
+      label: "Address change",
+      heading: "Confirm the change of your address",
+      body: [
+        {:paragraph,
+         "Someone who signed in to #{installation} as #{person.email} asked to change the address to #{new_email}."},
+        {:paragraph,
+         "If it was you, open the link below while signed in to #{installation}, and confirm. " <>
+           "EHOS also sent a link to the new address. Nothing changes until you confirm both."},
+        action("Confirm the change", url),
+        {:notice,
+         [
+           "This link works within #{days} days. Do not forward it.",
+           "If you did not ask for this change, do not open the link, and change your password: someone may know it."
          ]}
       ]
     })
