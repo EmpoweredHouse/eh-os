@@ -113,6 +113,9 @@ pages:
         source: docs/architecture/operation/resources-and-schemas.md
         concepts: [installation-and-upgrade, resources-and-schemas]
         note: "Checked on Google Cloud SQL. Nobody has checked Amazon RDS. EHOS makes no backup of a database on its own server, and does not check the backups or the encryption of a provider. That a provider encrypts comes from the user, not from a page."
+      - says: "EmpoweredHouse has a team that builds business processes on EHOS and leads Event Storming workshops"
+        source: docs/website/README.md
+        concepts: []
   story/what-ehos-does-today.md:
     statements:
       - says: "Applications in production use run on EHOS"
@@ -167,6 +170,9 @@ pages:
       - says: "Installation"
         source: docs/architecture/platform/installation-and-upgrade.md
         concepts: [installation-and-upgrade]
+      - says: "An error in the library or the tools goes to an issue, a question to the discussions"
+        source: docs/website/README.md
+        concepts: []
   story/license-and-support.md:
     statements:
       - says: "A company may use EHOS in production without payment, for any number of applications, and change its code"
@@ -187,6 +193,12 @@ pages:
         concepts: []
       - says: "The people who build EHOS answer when they have time, with no promised time"
         source: SUPPORT.md
+        concepts: []
+      - says: "An error goes to an issue; EmpoweredHouse tries to correct it as soon as possible, with no promised time"
+        source: docs/website/README.md
+        concepts: []
+      - says: "EmpoweredHouse has a team that builds business processes on EHOS and leads Event Storming workshops"
+        source: docs/website/README.md
         concepts: []
       - says: "How to report a security problem, and the 3 and 10 working days"
         source: SECURITY.md

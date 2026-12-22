@@ -59,6 +59,17 @@ Then do these steps:
 3. Link the page from [What does EHOS do today?](story/what-ehos-does-today.md) and from
    [Which parts does EHOS have?](technical/the-parts.md). Until then, no other page links it.
 
+## What EmpoweredHouse offers
+
+EmpoweredHouse decided these points on 22 December 2026. The pages follow them:
+
+- **Support:** there is no paid support for EHOS. A person reports an error as an issue, or asks in the
+  discussions. EmpoweredHouse tries to correct an error as soon as possible, and promises no time.
+- **Work for a client:** EmpoweredHouse has a team that builds a business process on EHOS. This
+  includes Event Storming workshops.
+- **Clients:** the pages name no client. A reference from a client goes on
+  [empowered.house](https://empowered.house), not on these pages.
+
 ## What the pages do not say
 
 The pages say only what EHOS does today. Do not add these promises, because they are not true today:
@@ -74,13 +85,14 @@ The pages say only what EHOS does today. Do not add these promises, because they
 - A record of EHOS or of an application cannot be changed.
 - EHOS has a catalogue of ready applications.
 - EmpoweredHouse answers a question or repairs an error within a promised time.
+- EmpoweredHouse sells support for EHOS.
 - An Enterprise license adds a function today. The edition exists, but no function is in it yet.
 
 Do not publish these things:
 
 - weak points of security, the threat model, or the results of a security test;
 - links to issues, pull requests or decision records of eh-os, and paths or code from it;
-- the names of clients and their applications: use an example that is not real;
+- the names of clients and their applications, also when a client agrees: use an example that is not real;
 - prices and dates;
 - the names of the parts that hold secrets and keys.
 

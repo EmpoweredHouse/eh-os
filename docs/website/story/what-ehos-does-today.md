@@ -35,3 +35,7 @@ needs, and for its technical partner. Applications in production use run on EHOS
   contracts.
 - [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) has the command line and the template
   for a new application.
+- To report an error in one of these two, open an issue in its repository. To ask a question, use its
+  discussions.
+- [Who can build an application for us?](what-a-company-gets.md#who-can-build-an-application-for-us)
+  says who can do this work for a company.

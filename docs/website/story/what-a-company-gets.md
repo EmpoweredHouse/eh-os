@@ -51,6 +51,14 @@ can be in a database that the company has at a cloud provider, such as Google Cl
 then encrypts the data and makes the backups, as the company sets both. The code of an application
 is in a repository of the company.
 
+## Who can build an application for us?
+
+The developers of the company can build it, or a partner can. EmpoweredHouse, the company that makes
+EHOS, has a team that builds business processes as applications on EHOS. The team can also lead
+Event Storming workshops. In such a workshop, the people who know the process put its events in
+order on a wall, and agree how the process works. To start, use the contact on
+[empowered.house](https://empowered.house).
+
 ## Next steps
 
 - [What does EHOS do today?](what-ehos-does-today.md) gives the full list of functions.

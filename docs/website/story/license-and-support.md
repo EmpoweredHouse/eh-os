@@ -46,13 +46,21 @@ agreement with EmpoweredHouse if one of these is true, also on the server of the
 
 ## Who helps with a question or a problem?
 
-The people who build EHOS read the questions and the reports of errors, and answer when they have time.
-They do not promise a time to answer. A company can also pay a partner for help, as the section above
-says.
+A person reports an error as an issue on GitHub, and asks a question in the discussions there. The
+people who build EHOS read both, and answer when they have time. They try to correct an error as soon
+as possible. They do not promise a time to answer or to correct. A company can also pay a partner for
+help, as the section above says.
 
 A person who finds a security problem reports it privately to <security@empowered.house>. EmpoweredHouse
 confirms within 3 working days that it received the report. It gives an assessment within 10 working
 days.
+
+## Who can build an application for us?
+
+EmpoweredHouse has a team that builds business processes as applications on EHOS. The team can also
+lead Event Storming workshops. In such a workshop, the people who know the process put its events in
+order on a wall, and agree how the process works. To start, use the contact on
+[empowered.house](https://empowered.house).
 
 ## How does a company get corrections?
 
