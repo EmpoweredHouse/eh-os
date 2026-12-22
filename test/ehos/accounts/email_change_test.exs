@@ -466,6 +466,28 @@ defmodule Ehos.Accounts.EmailChangeTest do
              )
     end
 
+    test "is refused once the person became an administrator of the platform, if another person gave it",
+         c do
+      # A people manager who is not an administrator of the platform gave it before the binding.
+      manager = person_fixture()
+
+      {code, row} =
+        Ehos.Accounts.MailboxCode.build(c.person, :email_change, manager.id, DateTime.utc_now())
+
+      Repo.insert!(row)
+      bind_role(c.person, "ehos.administrator")
+
+      assert Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), code) ==
+               {:error, :invalid_code}
+
+      assert %{old_confirmed?: false} = Accounts.email_change(c.scope)
+
+      refute Repo.exists?(
+               from m in Ehos.Accounts.MailboxCode,
+                 where: m.person_id == ^c.person.id and not is_nil(m.used_at)
+             )
+    end
+
     test "keeps the code when the person has no change waiting", c do
       {:ok, {code, _expires_at}} =
         Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)

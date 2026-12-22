@@ -1501,18 +1501,29 @@ defmodule Ehos.Accounts do
     now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
 
     with {:ok, hash} <- MailboxCode.typed_hash(typed),
-         {1, _rows} <-
+         {1, [given_by_id]} <-
            Repo.update_all(
              from(c in MailboxCode,
                where: c.person_id == ^person.id and c.purpose == ^purpose,
-               where: c.code_hash == ^hash and is_nil(c.used_at) and c.expires_at > ^now
+               where: c.code_hash == ^hash and is_nil(c.used_at) and c.expires_at > ^now,
+               select: c.given_by_id
              ),
              set: [used_at: now]
-           ) do
+           ),
+         :ok <- given_by_may_stand_in(given_by_id, person) do
       :ok
     else
       _not_used -> {:error, :invalid_code}
     end
+  end
+
+  # D-257 holds when the code is used too: a person who became an administrator of the platform
+  # after the code was given uses only one that another administrator gave. The refusal rolls the
+  # use back with the decision.
+  defp given_by_may_stand_in(given_by_id, person) do
+    if platform_administrator?(person.id) and not platform_administrator?(given_by_id),
+      do: {:error, :platform_administrator},
+      else: :ok
   end
 
   @doc """
