@@ -1,7 +1,9 @@
 defmodule EhosWeb.HomeEnterpriseNoticeTest do
   # #2751: from 60 days before the Enterprise license ends, and after it ended until a new one is
-  # in force, Home says so to everyone, and leads whoever may open the License page there.
-  use EhosWeb.ConnCase, async: true, group: :licensing
+  # in force, Home says so to everyone, and leads whoever may open the License page there. Home
+  # reads the licenses the node holds in memory, so each test starts the node under its own
+  # name, which Home reads: the tests run one at a time.
+  use EhosWeb.ConnCase, async: false
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -11,7 +13,7 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
   alias Ehos.Accounts.Scope
   alias Ehos.ExampleFeature
   alias Ehos.Licensing
-  alias Ehos.Licensing.ReleaseMock
+  alias Ehos.Licensing.{Node, ReleaseMock}
 
   @moduletag evidence: "D-212"
 
@@ -25,6 +27,9 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
     stub(ReleaseMock, :features, fn -> [ExampleFeature.feature("sso")] end)
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
+
+    _pid =
+      start_supervised!({Node, keys: trusted([key]), features: [ExampleFeature.feature("sso")]})
 
     %{
       administrator: administrator,
@@ -96,9 +101,13 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
     assert home |> LazyHTML.query("#enterprise-notice") |> Enum.empty?()
   end
 
+  # The node reads everything again, as it does each hour.
   defp install(c, claims) do
     assert {:ok, _reading} =
              Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims))
+
+    send(Node, :check)
+    _state = :sys.get_state(Node)
   end
 
   defp text(home, selector), do: home |> LazyHTML.query(selector) |> LazyHTML.text()

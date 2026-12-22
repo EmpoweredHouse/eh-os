@@ -322,18 +322,18 @@ defmodule Ehos.Licensing do
   def renewal_days, do: EnterpriseTerm.renewal_days()
 
   @doc """
-  What Home says to every person about the end of the Enterprise license: the term
-  (`t:term_reading/0`) from 60 days before the end and after a lapse, or `nil`. It says when the
-  license ends and nothing else of it, so any person who opens the console may be told. It reads
-  the licenses held and checks them, as the License page does.
+  What Home says to every person about the end of the Enterprise license: its term while a
+  notice applies (`EnterpriseTerm`), else `nil`. It reads what the node `node` holds in memory,
+  so a page can ask it on each request: no database is read and no license is checked again.
   """
-  @spec enterprise_notice() :: term_reading() | nil
-  def enterprise_notice do
-    now = Clock.unix_now()
-
-    case EnterpriseTerm.of(verified(identifier(), now), now, Store.ee_exp()) do
-      %{notice: nil} -> nil
-      term -> term_reading(term)
+  @spec enterprise_notice(atom()) :: term_reading() | nil
+  def enterprise_notice(node \\ Node) do
+    with {licenses, ee_exp} <- Node.held_licenses(node),
+         %{notice: notice} = term when notice != nil <-
+           EnterpriseTerm.of(licenses, Clock.unix_now(), ee_exp) do
+      term_reading(term)
+    else
+      _none -> nil
     end
   end
 

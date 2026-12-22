@@ -61,7 +61,7 @@ defmodule EhosWeb.LicenseLive do
           from when it may be renewed. --%>
           <%= if @reading.enterprise do %>
             <%!-- Only when an Enterprise license that follows the one in force moves the end. --%>
-            <%= if @reading.enterprise.ends_at != @reading.in_force.expires_at do %>
+            <%= if chained?(@reading) do %>
               <dt class="text-fg-tertiary">Enterprise until, UTC</dt>
               <dd id="license-enterprise-until">{time(@reading.enterprise.ends_at)}</dd>
             <% end %>
@@ -617,11 +617,16 @@ defmodule EhosWeb.LicenseLive do
 
   defp renewal_days, do: Licensing.renewal_days()
 
+  defp chained?(%{enterprise: %{ended: false, ends_at: ends}, in_force: %{expires_at: expires}}),
+    do: DateTime.compare(ends, expires) != :eq
+
+  defp chained?(_reading), do: false
+
   defp enterprise_features([]), do: "The license names no Enterprise feature."
   defp enterprise_features(names), do: "The license turns on these features: #{features(names)}."
 
   defp renewal(%{ended: true}), do: "Enterprise has ended. Ask for a new Enterprise license."
-  defp renewal(%{renewal_open: true}), do: "Open now."
+  defp renewal(%{renewal_open: true}), do: "You can renew Enterprise now."
   defp renewal(enterprise), do: "Opens on #{day(enterprise.renewal_from)}."
 
   defp request_state(:waiting), do: "Waiting for a decision"

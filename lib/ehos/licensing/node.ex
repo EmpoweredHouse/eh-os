@@ -77,6 +77,25 @@ defmodule Ehos.Licensing.Node do
     ArgumentError -> false
   end
 
+  @doc """
+  The licenses the process `name` holds, checked, and the latest `exp` of an EE license the
+  installation ever held, as it last read them: no database is read. `nil` with no such process,
+  or before its first read.
+  """
+  @spec held_licenses(atom()) :: {[License.t()], integer() | nil} | nil
+  def held_licenses(name \\ __MODULE__) do
+    with table when table != :undefined <- :ets.whereis(name),
+         [{:licenses, licenses}] <- :ets.lookup(table, :licenses),
+         [{:ee_exp, ee_exp}] <- :ets.lookup(table, :ee_exp) do
+      {licenses, ee_exp}
+    else
+      _none -> nil
+    end
+  rescue
+    # The table went with its process between the lookups.
+    ArgumentError -> nil
+  end
+
   defp held_in_force?(table) do
     case :ets.lookup(table, :licenses) do
       [{:licenses, licenses}] -> Queue.in_force(licenses, Clock.unix_now()) != nil
@@ -173,7 +192,7 @@ defmodule Ehos.Licensing.Node do
       try do
         version = Store.version()
         context = context(state.keys, Store.identity().kid, Store.revocations(), Clock.unix_now())
-        true = :ets.insert(state.table, {:licenses, held(context)})
+        true = :ets.insert(state.table, [{:licenses, held(context)}, {:ee_exp, Store.ee_exp()}])
         {%{state | version: version}, next_ms}
       rescue
         exception ->

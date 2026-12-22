@@ -495,8 +495,9 @@ The reading:
   [Ask for Enterprise](#ask-for-enterprise) describes it.
 - `enterprise` says when Enterprise ends, or `null` when no Enterprise license is in force and
   none has ended. With an Enterprise license in force, it has these fields:
-  - `ends_at` is when the Enterprise licenses end, with each Enterprise license that the
-    installation holds and that starts before the one before it ends.
+  - `ends_at` is when the Enterprise licenses end. It counts each Enterprise license that the
+    installation holds, that starts before the one before it ends, and that names every feature
+    of the license in force.
   - `days_left` is the number of days until `ends_at`, rounded up.
   - `renewal_from` is 60 days before `ends_at`. From that time, an administrator can ask for the
     next period.

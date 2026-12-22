@@ -47,18 +47,24 @@ defmodule Ehos.Licensing.EnterpriseTerm do
   @spec of([License.t()], integer(), integer() | nil) :: t() | nil
   def of(licenses, now, ee_exp) do
     case Queue.in_force(licenses, now) do
-      %License{edition: :ee, exp: exp} -> in_force(chained(licenses, exp), now)
+      %License{edition: :ee} = ee -> in_force(chained(licenses, ee.exp, ee.features), now)
       %License{edition: :ce} when is_integer(ee_exp) and ee_exp <= now -> lapsed(ee_exp)
       _ce_or_none -> nil
     end
   end
 
-  # An EE license that starts by the time the ones before end carries Enterprise on.
-  defp chained(licenses, ends) do
-    case Enum.filter(licenses, &(&1.edition == :ee and &1.nbf <= ends and &1.exp > ends)) do
+  # An EE license that starts by the time the ones before end, and names every feature of the
+  # one in force, carries Enterprise on: one that drops a feature ends that feature's cover.
+  defp chained(licenses, ends, features) do
+    case Enum.filter(licenses, &carries?(&1, ends, features)) do
       [] -> ends
-      next -> chained(licenses, next |> Enum.map(& &1.exp) |> Enum.max())
+      next -> chained(licenses, next |> Enum.map(& &1.exp) |> Enum.max(), features)
     end
+  end
+
+  defp carries?(license, ends, features) do
+    license.edition == :ee and license.nbf <= ends and license.exp > ends and
+      Enum.all?(features, &(&1 in license.features))
   end
 
   defp in_force(ends, now) do

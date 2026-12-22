@@ -47,6 +47,25 @@ defmodule Ehos.Licensing.EnterpriseTermTest do
     assert ends == @now + 375 * @day
   end
 
+  test "a renewal that drops a feature of the license in force does not move the end" do
+    licenses = [
+      ce(),
+      %{ee(@now - 300 * @day, @now + 10 * @day) | features: ["sso", "audit-export"]},
+      %{ee(@now + 10 * @day, @now + 375 * @day) | features: ["sso"]}
+    ]
+
+    assert %{ends_at: ends} = EnterpriseTerm.of(licenses, @now, nil)
+    assert ends == @now + 10 * @day
+  end
+
+  test "exactly 60 days before the end, the renewal opens; exactly 14, the notice is stronger" do
+    assert %{days_left: 60, renewal_open: true, notice: :ending} =
+             EnterpriseTerm.of([ce(), ee(@now - 30 * @day, @now + 60 * @day)], @now, nil)
+
+    assert %{days_left: 14, notice: :urgent} =
+             EnterpriseTerm.of([ce(), ee(@now - 30 * @day, @now + 14 * @day)], @now, nil)
+  end
+
   test "a renewal that starts after a gap does not move the end" do
     licenses = [
       ce(),
