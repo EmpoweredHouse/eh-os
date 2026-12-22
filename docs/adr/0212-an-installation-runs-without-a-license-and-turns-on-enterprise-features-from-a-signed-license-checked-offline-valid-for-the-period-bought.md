@@ -464,12 +464,14 @@ so every hour, in case a message was lost. *Amended on 22 December 2026
 ([#2753](https://github.com/EmpoweredHouse/eh-os/issues/2753)):* governance nodes are not
 clustered, and no node tells another. The node that installs a license, or keeps an answer of the
 license server, reloads its memory once the write commits. If that reload takes longer than
-2 seconds or fails, the license changes when a later reload succeeds. Each write of licenses or
+2 seconds, the writer goes on and the license changes when the reload ends. If the reload fails,
+the license changes when a later reload succeeds. Each write of licenses or
 revocations raises a version. Every other node reads it when a feature or the license in force is
 asked, at most once every 5 seconds, and reloads when it changed. A question that
 finds memory saying on gets its answer from memory, and the read comes after it. A question that
 finds memory saying off waits for the read, so a new license turns a feature on at the first
-question with a read due. The
+question with a read due, if that read succeeds. If it fails, the feature stays off until a later
+read succeeds. The
 hourly check stays, for a node that nobody asks. The caller of a question still reads no database;
 the node's process reads one row ([#2743](https://github.com/EmpoweredHouse/eh-os/issues/2743)).
 `get-license.empowered.house` is an application EmpoweredHouse runs on its own installation of
