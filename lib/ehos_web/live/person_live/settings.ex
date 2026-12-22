@@ -307,6 +307,13 @@ defmodule EhosWeb.PersonLive.Settings do
       {:error, :not_mailed} ->
         {:noreply, put_flash(socket, :error, "EHOS could not send the link. Try again later.")}
 
+      {:error, :disabled} ->
+        message =
+          "EHOS did not change your address. Your account is disabled. Ask a people manager " <>
+            "to enable it."
+
+        {:noreply, put_flash(socket, :error, message)}
+
       {:error, :too_many_links} ->
         message =
           "EHOS did not send the links. You asked to change your address 3 times in the last " <>

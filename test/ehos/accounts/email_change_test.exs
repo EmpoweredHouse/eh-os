@@ -325,6 +325,20 @@ defmodule Ehos.Accounts.EmailChangeTest do
     end
   end
 
+  describe "request_email_change/3, for a disabled person" do
+    test "is refused, so a page left open leaves no change behind the disabling", c do
+      {:ok, {_disabled, _tokens}} = Accounts.disable_person(admin_scope(c), c.person)
+
+      assert Accounts.request_email_change(c.scope, %{"email" => unique_person_email()}, &url/1) ==
+               {:error, :disabled}
+
+      assert Accounts.email_change(c.scope) == nil
+
+      assert [%Event{outcome: :refused, reason: "disabled"}] =
+               events("person.email_change_request")
+    end
+  end
+
   describe "confirm_email_change/2, refused" do
     test "records a refusal only within the bound, as the person can repeat it", c do
       bound = "person.email_change_confirm_refused_in_decision:principal:#{c.person.id}"
