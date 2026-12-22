@@ -15,6 +15,13 @@ earlier release keeps showing them on its License page as times EmpoweredHouse p
 upgrades; the state of a request gains `terms_agreed`, and keeps `decide_by` and `license_by` while
 a supported release needs them.
 
+*Amended on 22 December 2026 ([#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764)), chosen by the process owner in [ehos_license#115](https://github.com/EmpoweredHouse/ehos_license/issues/115):* the registration
+link no longer counts only in the browser that filled the page. In another browser, it first shows
+the installation's identifier and the company's name, and asks the person to compare the identifier
+before they confirm or refuse. A stranger who types a victim's email on the page is now held back
+only by that comparison, which the person can skip: harder, not impossible. "Registration",
+"Consequences" and "More information" say what a stranger gets, and what was rejected.
+
 ## In short
 
 Today a person must make an account on EmpoweredHouse's web site before an installation of EHOS
@@ -90,6 +97,12 @@ gets an EE license.
 - The link holds for 15 minutes and once, never after the code expires, and counts only in the
   browser that filled the page. Its click approves the registration, and the next poll of the
   installation receives a CE license, with no step by EmpoweredHouse's staff.
+  *Amended on 22 December 2026 ([#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764)):* the link counts in any browser. In the browser that
+  filled the page, its click approves the registration, as before. In another browser, the
+  link's first press uses nothing: it shows the installation's identifier and the company's name,
+  and asks the person to confirm only if the identifier is the one their installation shows and
+  they started the registration. Then **Confirm the registration** approves it, and **This was not
+  me** uses the link and refuses the code. A used or expired link says so in any browser.
 - The company's name is the license's `org`, as the person declared it: from 1 to 200 bytes, with
   no control or format characters, and quoted in the mail as data. The license server's staff
   see it marked "declared, not verified". Nothing links two registrations: a company may register
@@ -103,6 +116,17 @@ gets an EE license.
   registration does not prove that the person who approved it runs the installation. Before an
   issuer accepts an Enterprise request, they ask the registration's email to read the
   installation's identifier from its console, and do not accept an answer of yes or no.
+- *Amended on 22 December 2026 ([#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764)):* a stranger can also fill the page with the stranger's
+  code and a victim's email. The license server then sends the victim a real mail, with no lure
+  from the stranger. The link's binding to the browser stopped this attack, since the victim's
+  browser did not fill the page. The comparison in another browser only makes it harder, as
+  RFC 8628, section 5.4, recommends. A victim can press **Confirm the registration** without a
+  comparison, and a mail scanner that presses it twice approves with no person at all. The stranger then
+  gets a CE license for the stranger's installation, under a company name the stranger typed,
+  with the victim's email as the installation's address on record. That is the address an erasure
+  is asked from, and the one an issuer writes to for an Enterprise request with no contact. An EE
+  license still needs an issuer, who confirms the contact first. The victim can choose **This was
+  not me**, and the limits per email bound how many such mails one address gets.
 
 ### Asking for Enterprise
 
@@ -198,6 +222,17 @@ gets an EE license.
   page's address within its 10 minutes can open the page for the installation. Mitigation: the
   token works once, the address is shown only to an administrator, and the page shows the
   installation's identifier to compare with the console.
+- *Amended on 22 December 2026 ([#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764)):* Bad, because a stranger who types another person's email
+  becomes harder to stop rather than blocked: a stranger can have the license server mail any address, a person can confirm
+  that link in another browser without a comparison, and the stranger's installation then has the
+  person's email on record. A mail scanner that presses **This was not me** rather than the second
+  **Confirm the registration** refuses an
+  administrator's own code, and the administrator starts again. Accepted by the process
+  owner ([ehos_license#115](https://github.com/EmpoweredHouse/ehos_license/issues/115)): mail often opens a link in another browser or on a phone, and the binding
+  refused people who did each step right ([ehos_license#96](https://github.com/EmpoweredHouse/ehos_license/issues/96)). Mitigation: another browser shows the
+  installation's identifier and the company's name and offers **This was not me**, the limits per
+  email bound the mails to one address, a CE license turns nothing on, and an issuer confirms the contact before an EE
+  license.
 - Neutral: the License page gains "Ask for Enterprise", EHOS's API its route and `ehosctl` its
   command `license request-enterprise`, each with its row in [ehosctl.md](../ehosctl.md), in the
   step that builds them.
@@ -212,6 +247,9 @@ gets an EE license.
   device authorization grant change.
 - The license server replays the same examples against its routes, and its tests show the page,
   the link, its binding to the browser and the limits (its plan, judges 1 and 2).
+  *Amended on 22 December 2026 ([#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764)):* instead of the binding, its tests show the link's one
+  click in the browser that filled the page, and in another browser the comparison, **Confirm the
+  registration** and **This was not me** (`test/ehos_license_web/registration_test.exs`, [ehos_license#105](https://github.com/EmpoweredHouse/ehos_license/pull/105)).
 - *Amended on 20 December 2026 ([#2710](https://github.com/EmpoweredHouse/eh-os/issues/2710)),
   accepted by Emil:* the examples hold the page's token, one the license server accepts and ones it
   refuses, instead of the request and its refusals. A test of the License page and of
@@ -266,6 +304,17 @@ rejected: a link mailed to the registration's email, which proves the email and 
 installation; the request message kept with the invoice's fields, which makes two places to type
 the same data; a form that the console posts to the license server, which `ehosctl` cannot print
 and the console's `form-action 'self'` refuses.
+
+The amendment of 22 December 2026 was decided under [#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764), from [ehos_license#115](https://github.com/EmpoweredHouse/ehos_license/issues/115), which the process
+owner chose after [ehos_license#96](https://github.com/EmpoweredHouse/ehos_license/issues/96) reported people refused in another browser; [ehos_license#105](https://github.com/EmpoweredHouse/ehos_license/pull/105) builds it. The options
+it rejected:
+
+- the binding, with a page that shows the link to copy: moving a long link from a phone to a
+  computer is still hard;
+- a code in the mail, typed in the browser that filled the page: one more step for every person;
+- registration at once, with the mail only as a notice: it changes when the license is issued, a
+  change to the contract;
+- no binding and no comparison: a forwarded mail approves with no question.
 
 Revisit if registrations under another company's name become common, if the license server needs
 to know which installations belong to one company, or if an installation with no internet access
