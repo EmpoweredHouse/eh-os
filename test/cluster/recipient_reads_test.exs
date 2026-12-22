@@ -1,0 +1,86 @@
+defmodule Ehos.Cluster.RecipientReadsTest do
+  # D-EI, steps 1 and 2: a recipient of the role `ei`, added as the platform's administrator adds
+  # one, gets an access token at EHOS's token endpoint with the key EHOS generated for it, and reads
+  # the catalog through the role at `https://ei.<host>/`, which `mix ehos.cluster up` and `deploy`
+  # turn on. Removing its key stops the token it already holds at the next read.
+  #
+  # Each test adds a recipient of its own and removes it, so the order ExUnit runs them in does not
+  # matter.
+  use Ehos.ClusterCase, async: false
+
+  alias Ehos.ClusterEi
+
+  @moduletag timeout: :timer.minutes(10)
+
+  setup_all do
+    # The role and its address answer once the chart's Deployment and Ingress are ready.
+    await("#{ClusterEi.host()} did not answer", 180, fn ->
+      match?(%Req.Response{status: 200}, ClusterEi.get(nil, "/openapi.json"))
+    end)
+
+    :ok
+  end
+
+  setup do
+    key_file = ClusterEi.add_recipient!("cluster-ei-#{System.unique_integer([:positive])}")
+    on_exit(fn -> ClusterEi.remove_recipient!(key_file) end)
+    %{key_file: key_file}
+  end
+
+  @tag evidence: "D-EI"
+  test "a recipient reads the catalog with a credential got with the key EHOS generated", %{
+    key_file: key_file
+  } do
+    assert %{"format" => "ehos.ei_key/v1", "roleAddress" => address} = key_file
+    assert address == "https://#{ClusterEi.host()}/"
+
+    token = ClusterEi.token!(key_file)
+
+    assert %Req.Response{status: 200, body: catalog} = ClusterEi.get(token, "/v1/catalog")
+    assert catalog["recipient"]["id"] == key_file["recipient"]["id"]
+    assert catalog["recipient"]["pseudonymGeneration"] == 1
+    assert is_list(catalog["applications"])
+
+    # No export document reaches production before step 4, so every export is `none`.
+    for application <- catalog["applications"], environment <- application["environments"] do
+      assert environment["export"] == %{"state" => "none", "reasons" => []}
+    end
+  end
+
+  test "the role refuses a request with no credential, and names no error in its challenge" do
+    assert %Req.Response{status: 401, body: %{"error" => "invalid_token"}} =
+             response = ClusterEi.get(nil, "/v1/catalog")
+
+    assert Req.Response.get_header(response, "www-authenticate") == [~s(Bearer realm="ehos")]
+  end
+
+  test "the token endpoint takes the role's address as resource, and refuses any other", %{
+    key_file: key_file
+  } do
+    assert {200, %{"access_token" => _token}} =
+             ClusterEi.token(key_file, %{"resource" => key_file["roleAddress"]})
+
+    without_slash = String.trim_trailing(key_file["roleAddress"], "/")
+
+    assert {400, %{"error" => "invalid_target"}} =
+             ClusterEi.token(key_file, %{"resource" => without_slash})
+  end
+
+  test "a removed key is refused at the token endpoint, and its token at the next read", %{
+    key_file: key_file
+  } do
+    token = ClusterEi.token!(key_file)
+    assert %Req.Response{status: 200} = ClusterEi.get(token, "/v1/catalog")
+
+    %{"removed" => true} = ClusterEi.remove_key!(key_file)
+
+    assert %Req.Response{status: 401, body: %{"error" => "invalid_token"}} =
+             response = ClusterEi.get(token, "/v1/catalog")
+
+    assert Req.Response.get_header(response, "www-authenticate") == [
+             ~s(Bearer realm="ehos", error="invalid_token")
+           ]
+
+    assert {401, %{"error" => "invalid_client"}} = ClusterEi.token(key_file)
+  end
+end
