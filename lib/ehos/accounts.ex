@@ -15,16 +15,26 @@ defmodule Ehos.Accounts do
       Ehos.Mailer,
       Ehos.RateLimit,
       Ehos.Repo,
+      Ehos.SignIn.Settings,
       Ehos.SignInSessions,
       Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Person, PersonNotifier, PersonToken, Scope]
+    exports: [Authentication, Factors, Person, PersonNotifier, PersonToken, Scope]
 
   import Ecto.Query, warn: false
   alias Ehos.Repo
 
-  alias Ehos.Accounts.{EmailChange, MailboxCode, Person, PersonNotifier, PersonToken, Scope}
+  alias Ehos.Accounts.{
+    Authentication,
+    EmailChange,
+    Factors,
+    MailboxCode,
+    Person,
+    PersonNotifier,
+    PersonToken,
+    Scope
+  }
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
@@ -1573,32 +1583,66 @@ defmodule Ehos.Accounts do
   Returns the updated person with the tokens deleted, so the caller can disconnect their live
   sessions. It is recorded, allowed or refused (D-46).
 
+  With `session: token`, the token of the live session the change is made in, the change also
+  reissues that session (D-257): the new session keeps the time of the old one's sign-in and its
+  factors, so it is no new sign-in, and its token is returned third. Only what it signs in to
+  through EHOS starts again, as the change ends all of it. A session that is not the person's, or
+  is no longer live, refuses the change as `:signed_out`.
+
   ## Examples
 
       iex> update_person_password(scope, %{password: ...})
       {:ok, {%Person{}, [...]}}
 
+      iex> update_person_password(scope, %{password: ...}, session: token)
+      {:ok, {%Person{}, [...], token}}
+
       iex> update_person_password(scope, %{password: "too short"})
       {:error, %Ecto.Changeset{}}
 
   """
-  @spec update_person_password(Scope.t(), map()) ::
-          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, :disabled | Ecto.Changeset.t()}
-  def update_person_password(%Scope{person: %Person{} = person} = scope, attrs) do
+  @spec update_person_password(Scope.t(), map(), keyword()) ::
+          {:ok, {Person.t(), [PersonToken.t()]}}
+          | {:ok, {Person.t(), [PersonToken.t()], binary()}}
+          | {:error, :disabled | :signed_out | Ecto.Changeset.t()}
+  def update_person_password(%Scope{person: %Person{} = person} = scope, attrs, opts \\ []) do
     # Validated and hashed before the transaction, so no lock waits on bcrypt.
     changeset = Person.password_changeset(person, attrs)
+    session = Keyword.fetch(opts, :session)
 
     Audit.decide(scope, "person.password_change", [subject_id: person.id], fn ->
       with {:ok, %Person{hashed_password: hashed}} <-
              Ecto.Changeset.apply_action(changeset, :update),
            {:ok, current} <- enabled_locked(person.id),
+           {:ok, live} <- session_to_reissue(session, person),
            {:ok, changed} <-
              current
              |> Ecto.Changeset.change(hashed_password: hashed)
              |> update_and_expire_tokens() do
-        {:ok, changed, []}
+        {:ok, reissued(changed, live), []}
       end
     end)
+  end
+
+  # Read before the change ends it, under the person's lock, which a sign-out does not take: a
+  # session signed out meanwhile is gone from the row read here, or is deleted with the rest.
+  defp session_to_reissue(:error, _person), do: {:ok, nil}
+
+  defp session_to_reissue({:ok, token}, %Person{id: person_id}) when is_binary(token) do
+    case live_session(token) do
+      {%Person{id: ^person_id}, row} -> {:ok, row}
+      _other -> {:error, :signed_out}
+    end
+  end
+
+  defp session_to_reissue({:ok, _none}, _person), do: {:error, :signed_out}
+
+  defp reissued(changed, nil), do: changed
+
+  defp reissued({person, expired}, %PersonToken{} = live) do
+    {token, row} = PersonToken.build_reissued_token(live, PersonToken.new_sign_in_sid())
+    Repo.insert!(row)
+    {person, expired, token}
   end
 
   # The scope's copy of the person is from before the request, so their row is read again, locked
@@ -1628,15 +1672,80 @@ defmodule Ehos.Accounts do
   ## Session
 
   @doc """
-  Generates a session token. A token reissued for the same session passes the session's
-  `sign_in_sid`, so that its sign-ins through EHOS stay its own (D-64); a new session gets one of
-  its own.
+  The proof of a sign-in by `person` just now, with the first factor `first` (D-257). Call it only
+  once a check of that factor passed: a password, or a link that EHOS mailed.
   """
-  @spec generate_person_session_token(Person.t(), String.t() | nil) :: binary()
-  def generate_person_session_token(person, sign_in_sid \\ nil) do
-    {token, person_token} = PersonToken.build_session_token(person, sign_in_sid)
+  @spec authenticated(Person.t(), Factors.first()) :: Authentication.t()
+  def authenticated(%Person{} = person, first) do
+    %Authentication{
+      person: person,
+      factors: Factors.first_only(first),
+      at: DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+    }
+  end
+
+  @doc """
+  Starts a session for `authentication`, a sign-in just made, and returns its token (D-257). A
+  person who signs in again over their own session passes its `sign_in_sid`, so that its sign-ins
+  through EHOS stay its own (D-64); a new session gets one of its own.
+  """
+  @spec generate_person_session_token(Authentication.t(), String.t() | nil) :: binary()
+  def generate_person_session_token(%Authentication{} = authentication, sign_in_sid \\ nil) do
+    {token, person_token} = PersonToken.build_session_token(authentication, sign_in_sid)
     Repo.insert!(person_token)
     token
+  end
+
+  @doc """
+  Reissues the live session that `token` is the token of: a new token with the session's person,
+  the time of its sign-in, its factors and its sign-ins through EHOS (D-257). The old token is kept
+  until the session ends, as a copy of an older cookie may still present it. `:error` when the
+  session is not live.
+  """
+  @spec reissue_person_session_token(binary()) :: {:ok, binary()} | :error
+  def reissue_person_session_token(token) when is_binary(token) do
+    case live_session(token) do
+      {_person, row} ->
+        {new_token, reissued} = PersonToken.build_reissued_token(row)
+        Repo.insert!(reissued)
+        {:ok, new_token}
+
+      nil ->
+        :error
+    end
+  end
+
+  @doc """
+  How long a console session lives from its sign-in, in seconds (D-257): 14 days, or the
+  installation's absolute limit for a sign-in to an application when that is longer (D-113).
+  """
+  @spec console_session_seconds() :: pos_integer()
+  def console_session_seconds do
+    days = PersonToken.session_validity_in_days() * 24 * 60 * 60
+    max(days, Ehos.SignIn.Settings.current().workload_limits().absolute)
+  end
+
+  @doc """
+  When the live session that `token` is the token of ends (D-257), or nil when it is not live: an
+  open page of the console closes then.
+  """
+  @spec session_ends_at(binary() | nil) :: DateTime.t() | nil
+  def session_ends_at(token) when is_binary(token) do
+    case live_session(token) do
+      {_person, row} -> PersonToken.session_ends_at(row, console_session_seconds())
+      nil -> nil
+    end
+  end
+
+  def session_ends_at(_none), do: nil
+
+  defp live_session(token) do
+    token
+    |> PersonToken.verify_session_token_query(
+      Ehos.Clock.current().utc_now(),
+      console_session_seconds()
+    )
+    |> Repo.one()
   end
 
   @doc """
@@ -1691,14 +1800,19 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  Gets the person with the given signed token.
-
-  If the token is valid `{person, token_inserted_at}` is returned, otherwise `nil` is returned.
+  The person of the live session that `token` is the token of, with the time of its sign-in and
+  its factors (D-257), and when the token was issued; nil when the session is not live.
   """
   @spec get_person_by_session_token(binary()) :: {Person.t(), DateTime.t()} | nil
   def get_person_by_session_token(token) do
-    {:ok, query} = PersonToken.verify_session_token_query(token)
-    Repo.one(query)
+    case live_session(token) do
+      {person, row} ->
+        {%{person | authenticated_at: row.authenticated_at, factors: PersonToken.factors(row)},
+         row.inserted_at}
+
+      nil ->
+        nil
+    end
   end
 
   @doc "How long a sign-in link works: minutes after it was made."

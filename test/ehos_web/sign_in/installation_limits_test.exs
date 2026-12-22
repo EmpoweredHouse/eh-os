@@ -86,10 +86,12 @@ defmodule EhosWeb.SignIn.InstallationLimitsTest do
     assert %{"code" => _code} = authorize(context, ago(29 * 86_400))
   end
 
+  # D-257: the console's session lasts as long as that limit when it is longer than 14 days, so it
+  # has ended too, and nobody is signed in.
   test "a sign-in past the installation's absolute limit signs the person in again", context do
     assert authorize(context, ago(30 * 86_400 + 60)) == %{
              "error" => "login_required",
-             "error_description" => "sign in again",
+             "error_description" => "nobody is signed in",
              "iss" => "https://ehos.test",
              "state" => "the-state"
            }

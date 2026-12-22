@@ -12,11 +12,13 @@ A person who has a second factor proves who they are with two things, so that a 
 stolen mailbox alone does not sign anyone in as them. EHOS signs people in to every application, so
 one second factor protects them all, and no application changes for it.
 
-No second factor runs today. A password or a mailed link alone signs a person in, and a console
-session that is used is renewed without end. One part runs: a change of email address waits for a
-link from the old mailbox and a link from the new one
-([`email_change_test.exs`](../../../test/ehos/accounts/email_change_test.exs)). So a stolen
-password cannot move the mailbox first.
+No second factor runs today: a password or a mailed link alone signs a person in. Two parts run. A
+change of email address waits for a link from the old mailbox and a link from the new one
+([`email_change_test.exs`](../../../test/ehos/accounts/email_change_test.exs)), so a stolen
+password cannot move the mailbox first. A console session keeps which first factor the person gave,
+and a code or a renewal for an application or a terminal carries the same. The session ends a fixed
+time after its sign-in, whatever its reissues, and its open pages close then
+([`person_auth_test.exs`](../../../test/ehos_web/person_auth_test.exs), "the end of a session").
 
 ## What counts as one
 

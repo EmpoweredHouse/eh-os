@@ -20,9 +20,11 @@ defmodule Ehos do
   """
 
   use Boundary,
-    deps: [Ehos.Cluster, Ehos.ChannelBinding],
+    deps: [Ehos.Cluster, Ehos.ChannelBinding, Ehos.SignIn.Settings],
     exports: [
       Accounts,
+      Accounts.Authentication,
+      Accounts.Factors,
       Accounts.Person,
       Accounts.Scope,
       Agents,

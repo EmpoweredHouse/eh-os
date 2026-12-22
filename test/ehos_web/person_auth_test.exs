@@ -7,6 +7,8 @@ defmodule EhosWeb.PersonAuthTest do
   alias Phoenix.LiveView
 
   import Ehos.AccountsFixtures
+  import Hammox, only: [stub: 3]
+  import Phoenix.LiveViewTest
 
   @remember_me_cookie "_ehos_web_person_remember_me"
   @remember_me_cookie_max_age 60 * 60 * 24 * 14
@@ -22,7 +24,7 @@ defmodule EhosWeb.PersonAuthTest do
 
   describe "logging a person in" do
     test "stores the person token in the session", %{conn: conn, person: person} do
-      conn = PersonAuth.log_in_person(conn, person)
+      conn = PersonAuth.log_in_person(conn, Accounts.authenticated(person, :password))
       assert token = get_session(conn, :person_token)
       assert get_session(conn, :live_socket_id) == "people_sessions:#{Base.url_encode64(token)}"
       assert redirected_to(conn) == ~p"/"
@@ -30,7 +32,11 @@ defmodule EhosWeb.PersonAuthTest do
     end
 
     test "clears everything previously stored in the session", %{conn: conn, person: person} do
-      conn = conn |> put_session(:to_be_removed, "value") |> PersonAuth.log_in_person(person)
+      conn =
+        conn
+        |> put_session(:to_be_removed, "value")
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
+
       refute get_session(conn, :to_be_removed)
     end
 
@@ -39,7 +45,7 @@ defmodule EhosWeb.PersonAuthTest do
         conn
         |> assign(:current_scope, Scope.for_person(person))
         |> put_session(:to_be_removed, "value")
-        |> PersonAuth.log_in_person(person)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
 
       assert get_session(conn, :to_be_removed)
     end
@@ -54,13 +60,17 @@ defmodule EhosWeb.PersonAuthTest do
         conn
         |> assign(:current_scope, Scope.for_person(other_person))
         |> put_session(:to_be_removed, "value")
-        |> PersonAuth.log_in_person(person)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
 
       refute get_session(conn, :to_be_removed)
     end
 
     test "redirects to the configured path", %{conn: conn, person: person} do
-      conn = conn |> put_session(:person_return_to, "/hello") |> PersonAuth.log_in_person(person)
+      conn =
+        conn
+        |> put_session(:person_return_to, "/hello")
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
+
       assert redirected_to(conn) == "/hello"
     end
 
@@ -76,7 +86,7 @@ defmodule EhosWeb.PersonAuthTest do
         conn
         |> put_session(:person_return_to, return_to)
         |> put_session(:sign_in, %{"client_id" => "a/b", "why" => "again", "at" => at})
-        |> PersonAuth.log_in_person(person)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
         |> redirected_to()
       end
 
@@ -87,7 +97,7 @@ defmodule EhosWeb.PersonAuthTest do
       without =
         conn
         |> put_session(:person_return_to, return_to)
-        |> PersonAuth.log_in_person(person)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
 
       assert redirected_to(without) == ~p"/"
     end
@@ -102,7 +112,7 @@ defmodule EhosWeb.PersonAuthTest do
         |> put_session(:person_return_to, "/hello")
         |> put_session(:sign_in, %{"client_id" => "a/b", "why" => "again", "at" => 0})
         |> put_session(:sign_in_why, "again")
-        |> PersonAuth.log_in_person(person)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
 
       assert redirected_to(conn) == "/hello"
       refute get_session(conn, :person_return_to)
@@ -112,7 +122,11 @@ defmodule EhosWeb.PersonAuthTest do
 
     test "writes a cookie if remember_me is configured", %{conn: conn, person: person} do
       conn =
-        conn |> fetch_cookies() |> PersonAuth.log_in_person(person, %{"remember_me" => "true"})
+        conn
+        |> fetch_cookies()
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password), %{
+          "remember_me" => "true"
+        })
 
       assert get_session(conn, :person_token) == conn.cookies[@remember_me_cookie]
       assert get_session(conn, :person_remember_me) == true
@@ -129,7 +143,11 @@ defmodule EhosWeb.PersonAuthTest do
       person: person
     } do
       conn =
-        conn |> fetch_cookies() |> PersonAuth.log_in_person(person, %{"remember_me" => "true"})
+        conn
+        |> fetch_cookies()
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password), %{
+          "remember_me" => "true"
+        })
 
       assert [@remember_me_cookie] =
                conn.resp_cookies |> Map.keys() |> Enum.filter(&(&1 =~ "remember_me"))
@@ -142,7 +160,7 @@ defmodule EhosWeb.PersonAuthTest do
       conn =
         conn
         |> assign(:current_scope, Scope.for_person(person))
-        |> PersonAuth.log_in_person(person)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
 
       assert redirected_to(conn) == ~p"/account/profile"
     end
@@ -152,7 +170,7 @@ defmodule EhosWeb.PersonAuthTest do
       conn =
         conn
         |> assign(:current_scope, Scope.for_person(person_fixture()))
-        |> PersonAuth.log_in_person(person)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
 
       assert redirected_to(conn) == ~p"/"
     end
@@ -160,7 +178,7 @@ defmodule EhosWeb.PersonAuthTest do
     # #832: "stay logged in" was the previous person's choice.
     test "keeps no remember_me of someone else's session", %{conn: conn, person: person} do
       previous = person_fixture()
-      previous_token = Accounts.generate_person_session_token(previous)
+      previous_token = Ehos.AccountsFixtures.person_session_token(previous)
 
       conn =
         conn
@@ -168,7 +186,7 @@ defmodule EhosWeb.PersonAuthTest do
         |> put_session(:person_remember_me, true)
         |> assign(:current_scope, Scope.for_person(previous))
         |> fetch_cookies()
-        |> PersonAuth.log_in_person(person)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
 
       refute get_session(conn, :person_remember_me)
       assert %{max_age: 0} = conn.resp_cookies[@remember_me_cookie]
@@ -181,7 +199,7 @@ defmodule EhosWeb.PersonAuthTest do
         |> put_session(:person_remember_me, true)
         |> assign(:current_scope, nil)
         |> fetch_cookies()
-        |> PersonAuth.log_in_person(person)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password))
 
       refute get_session(conn, :person_remember_me)
     end
@@ -191,7 +209,11 @@ defmodule EhosWeb.PersonAuthTest do
       person: person
     } do
       conn =
-        conn |> fetch_cookies() |> PersonAuth.log_in_person(person, %{"remember_me" => "true"})
+        conn
+        |> fetch_cookies()
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password), %{
+          "remember_me" => "true"
+        })
 
       assert get_session(conn, :person_token) == conn.cookies[@remember_me_cookie]
       assert get_session(conn, :person_remember_me) == true
@@ -210,7 +232,7 @@ defmodule EhosWeb.PersonAuthTest do
       conn =
         conn
         |> assign(:current_scope, Scope.for_person(person))
-        |> PersonAuth.log_in_person(person, %{})
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password), %{})
 
       assert %{value: signed_token, max_age: max_age} = conn.resp_cookies[@remember_me_cookie]
       assert signed_token != get_session(conn, :person_token)
@@ -221,7 +243,7 @@ defmodule EhosWeb.PersonAuthTest do
 
   describe "logging a person out" do
     test "erases session and cookies", %{conn: conn, person: person} do
-      person_token = Accounts.generate_person_session_token(person)
+      person_token = Ehos.AccountsFixtures.person_session_token(person)
 
       conn =
         conn
@@ -258,7 +280,7 @@ defmodule EhosWeb.PersonAuthTest do
 
   describe "finding the person of a request" do
     test "authenticates person from session", %{conn: conn, person: person} do
-      person_token = Accounts.generate_person_session_token(person)
+      person_token = Ehos.AccountsFixtures.person_session_token(person)
 
       conn =
         conn
@@ -272,7 +294,11 @@ defmodule EhosWeb.PersonAuthTest do
 
     test "authenticates person from cookies", %{conn: conn, person: person} do
       logged_in_conn =
-        conn |> fetch_cookies() |> PersonAuth.log_in_person(person, %{"remember_me" => "true"})
+        conn
+        |> fetch_cookies()
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password), %{
+          "remember_me" => "true"
+        })
 
       person_token = logged_in_conn.cookies[@remember_me_cookie]
       %{value: signed_token} = logged_in_conn.resp_cookies[@remember_me_cookie]
@@ -292,7 +318,7 @@ defmodule EhosWeb.PersonAuthTest do
     end
 
     test "does not authenticate if data is missing", %{conn: conn, person: person} do
-      _ = Accounts.generate_person_session_token(person)
+      _ = Ehos.AccountsFixtures.person_session_token(person)
       conn = PersonAuth.fetch_current_scope_for_person(conn, [])
       refute get_session(conn, :person_token)
       refute conn.assigns.current_scope
@@ -303,7 +329,11 @@ defmodule EhosWeb.PersonAuthTest do
       person: person
     } do
       logged_in_conn =
-        conn |> fetch_cookies() |> PersonAuth.log_in_person(person, %{"remember_me" => "true"})
+        conn
+        |> fetch_cookies()
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :password), %{
+          "remember_me" => "true"
+        })
 
       token = logged_in_conn.cookies[@remember_me_cookie]
       %{value: signed_token} = logged_in_conn.resp_cookies[@remember_me_cookie]
@@ -328,13 +358,86 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
+  describe "the end of a session" do
+    @describetag evidence: "D-257"
+
+    test "a session reissued on day 8 is refused on day 15, and its open page closes", %{
+      person: person
+    } do
+      signed_in = DateTime.add(DateTime.utc_now(:second), -30, :day)
+      mock_now(signed_in)
+
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      browser = log_in_with(token)
+
+      mock_now(DateTime.add(signed_in, 8, :day))
+      on_day_8 = get(browser, ~p"/account/profile/theme")
+      assert html_response(on_day_8, 200)
+      reissued = get_session(on_day_8, :person_token)
+      assert reissued != token
+
+      {:ok, page, _html} = on_day_8 |> recycle() |> live(~p"/account/profile/theme")
+
+      mock_now(DateTime.add(signed_in, 15, :day))
+      on_day_15 = on_day_8 |> recycle() |> get(~p"/account/profile/theme")
+      assert redirected_to(on_day_15) == ~p"/people/log-in"
+
+      # The page's timer for its session's end, which fires on day 14.
+      send(page.pid, {PersonAuth, :session_end, reissued})
+      assert_redirect(page, ~p"/people/log-in")
+    end
+
+    test "an open page closes on its own when its session ends", %{conn: conn, person: person} do
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      ends_at = Accounts.session_ends_at(token)
+      # The clock runs, 200 milliseconds before the session's end.
+      offset = DateTime.diff(ends_at, DateTime.utc_now(), :millisecond) - 200
+
+      stub(Ehos.ClockMock, :utc_now, fn ->
+        DateTime.add(DateTime.utc_now(), offset, :millisecond)
+      end)
+
+      {:ok, page, _html} =
+        conn |> put_session(:person_token, token) |> live(~p"/account/profile/theme")
+
+      assert_redirect(page, ~p"/people/log-in", 2_000)
+    end
+
+    test "an open page stays while its session lasts", %{conn: conn, person: person} do
+      token = Ehos.AccountsFixtures.person_session_token(person)
+
+      {:ok, page, _html} =
+        conn |> put_session(:person_token, token) |> live(~p"/account/profile/theme")
+
+      send(page.pid, {PersonAuth, :session_end, token})
+
+      assert render(page) =~ person.email
+    end
+
+    test "a reissue keeps how the person signed in", %{person: person} do
+      signed_in = DateTime.add(DateTime.utc_now(:second), -30, :day)
+      mock_now(signed_in)
+
+      browser = person |> Ehos.AccountsFixtures.person_session_token(:mailbox) |> log_in_with()
+
+      mock_now(DateTime.add(signed_in, 8, :day))
+      on_day_8 = get(browser, ~p"/account/profile/theme")
+
+      assert {reissued, _inserted_at} =
+               on_day_8 |> get_session(:person_token) |> Accounts.get_person_by_session_token()
+
+      assert {reissued.authenticated_at, reissued.factors} ==
+               {signed_in, Ehos.Accounts.Factors.first_only(:mailbox)}
+    end
+  end
+
   describe "a live page that reads the person" do
     setup %{conn: conn} do
       %{conn: PersonAuth.fetch_current_scope_for_person(conn, [])}
     end
 
     test "assigns current_scope based on a valid person_token", %{conn: conn, person: person} do
-      person_token = Accounts.generate_person_session_token(person)
+      person_token = Ehos.AccountsFixtures.person_session_token(person)
       session = conn |> put_session(:person_token, person_token) |> get_session()
 
       {:cont, updated_socket} =
@@ -368,7 +471,7 @@ defmodule EhosWeb.PersonAuthTest do
       conn: conn,
       person: person
     } do
-      person_token = Accounts.generate_person_session_token(person)
+      person_token = Ehos.AccountsFixtures.person_session_token(person)
       session = conn |> put_session(:person_token, person_token) |> get_session()
 
       {:cont, updated_socket} =
@@ -408,7 +511,7 @@ defmodule EhosWeb.PersonAuthTest do
       conn: conn,
       person: person
     } do
-      person_token = Accounts.generate_person_session_token(person)
+      person_token = Ehos.AccountsFixtures.person_session_token(person)
       session = conn |> put_session(:person_token, person_token) |> get_session()
 
       socket = %LiveView.Socket{
@@ -422,8 +525,13 @@ defmodule EhosWeb.PersonAuthTest do
 
     test "redirects when authentication is too old", %{conn: conn, person: person} do
       eleven_minutes_ago = DateTime.utc_now(:second) |> DateTime.add(-11, :minute)
-      person = %{person | authenticated_at: eleven_minutes_ago}
-      person_token = Accounts.generate_person_session_token(person)
+
+      person_token =
+        Accounts.generate_person_session_token(%{
+          Accounts.authenticated(person, :password)
+          | at: eleven_minutes_ago
+        })
+
       {person, token_inserted_at} = Accounts.get_person_by_session_token(person_token)
       assert DateTime.compare(token_inserted_at, person.authenticated_at) == :gt
       session = conn |> put_session(:person_token, person_token) |> get_session()
@@ -538,4 +646,13 @@ defmodule EhosWeb.PersonAuthTest do
       }
     end
   end
+
+  # A browser whose session holds `token`, of someone who may open the console (D-131).
+  defp log_in_with(token) do
+    {person, _inserted_at} = Accounts.get_person_by_session_token(token)
+    _ = Ehos.Authority.bind_member(person)
+    init_test_session(build_conn(), %{person_token: token})
+  end
+
+  defp mock_now(now), do: stub(Ehos.ClockMock, :utc_now, fn -> now end)
 end

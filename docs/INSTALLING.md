@@ -381,9 +381,10 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   few times a month takes longer ones, such as `--sign-in-absolute 30d --sign-in-idle 14d`.
   - Disabling a person, or removing their last role in an application, still ends their sign-in to
     it at its next renewal, within ten minutes.
-  - The absolute limit counts from the sign-in at EHOS, and the console keeps a person signed in
-    while they use it: a console left signed in on a shared computer signs whoever uses it in to
-    every application, without the password, for as long as the absolute limit.
+  - The absolute limit counts from the sign-in at EHOS. A session of the console ends 14 days
+    after its sign-in, or at the absolute limit when that is longer, and its open pages close then.
+    Until then, a console left signed in on a shared computer signs whoever uses it in to every
+    application, without the password.
   - Raise them only once every application runs `eh_os_contract_auth` 0.4.0 or later, or any
     `ehos_contract_auth`. Both ask EHOS for no sign-in older than their own limit. An earlier
     version, past twelve hours, sends the person between itself and EHOS without end.
