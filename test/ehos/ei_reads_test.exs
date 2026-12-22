@@ -92,6 +92,39 @@ defmodule Ehos.EiReadsTest do
       assert event.details == %{"kind" => "catalog", "pinned" => @fingerprint}
     end
 
+    @tag evidence: "D-EI"
+    test "shows each environment's export from the document its deployment in force carries", c do
+      [exporting, paused, none] = for _ <- 1..3, do: production()
+      ledger = submitted(c)
+      {:ok, kept} = Ehos.EiExport.read(Ehos.EiExportFixtures.export_bytes(), "ledger")
+      document_id = Ehos.EiExport.keep(ledger.version.application_id, kept)
+      in_exporting = deployed(c, ledger, exporting, ei_export_document_id: document_id)
+      in_paused = deployed(c, ledger, paused, ei_export_refusal: ["export document: refused"])
+      in_none = deployed(c, ledger, none)
+
+      assert {:ok, read} = EiReads.catalog(params(c))
+
+      assert %{environments: environments} =
+               Enum.find(read.answer.applications, &(&1.name == ledger.name))
+
+      assert environments ==
+               Enum.sort_by(
+                 [
+                   %{
+                     shown(exporting, in_exporting)
+                     | export: %{state: "exported", reasons: []},
+                       views: 2
+                   },
+                   %{
+                     shown(paused, in_paused)
+                     | export: %{state: "paused", reasons: ["export document: refused"]}
+                   },
+                   shown(none, in_none)
+                 ],
+                 & &1.name
+               )
+    end
+
     test "names the recipient's own generation and nothing of other recipients", c do
       other = ei_recipient_fixture(c.admin)
       assert {:ok, %{recipient: %{id: id}}} = EiReads.catalog(params(c, credential(other)))
@@ -229,8 +262,10 @@ defmodule Ehos.EiReadsTest do
     %{name: name, version: version}
   end
 
-  defp deployed(c, application, environment) do
+  defp deployed(c, application, environment, export \\ []) do
     Repo.insert!(%Deployment{
+      ei_export_document_id: export[:ei_export_document_id],
+      ei_export_refusal: export[:ei_export_refusal],
       application_id: application.version.application_id,
       environment_id: environment.id,
       manifest_version_id: application.version.id,

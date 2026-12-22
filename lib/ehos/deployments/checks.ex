@@ -15,6 +15,7 @@ defmodule Ehos.Deployments.Checks do
   alias Ehos.Authority
   alias Ehos.Credentials
   alias Ehos.Deployments.{Addresses, Cluster, Deployment, Reads}
+  alias Ehos.EiExport
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.Resources
@@ -362,6 +363,20 @@ defmodule Ehos.Deployments.Checks do
     case Secrets.resolve(application, environment, declared, lock: true) do
       {:ok, secrets} -> {:ok, secrets}
       {:error, names} -> {:error, :secret_unresolved, details: %{"secrets" => names}}
+    end
+  end
+
+  # D-EI: an application's export document, read as the deployment reads it: one EHOS refuses
+  # does not refuse the deployment, which keeps the reasons. D-175 gives a utility service no
+  # contract and no export query, so its part refuses the deployment, as its assistant document
+  # does.
+  @spec read_ei_export(Manifest.parsed(), binary()) ::
+          {:ok, {:ok, EiExport.Document.kept()} | {:error, [String.t(), ...]}}
+          | {:error, [String.t(), ...]}
+  def read_ei_export(parsed, bytes) do
+    case Manifest.kind(parsed.manifest) do
+      :application -> {:ok, EiExport.read(bytes, parsed.manifest.application)}
+      :service -> {:error, ["export document: a utility service carries none"]}
     end
   end
 

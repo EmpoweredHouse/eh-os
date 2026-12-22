@@ -13,8 +13,9 @@ defmodule Ehos.EiReads do
        and the key it was issued for, both still live, so a removal stops the next read;
     3. the recipient's bound, 600 reads a minute, apart from the role's own limit;
     4. the pseudonym key: its fingerprint must be the one pinned, and the first read pins it;
-    5. what is read: the catalog of the applications in force in production environments, or one
-       application's export, which no application has before export documents exist.
+    5. what is read: the catalog of the applications in force in production environments, each
+       with its export there, from the export document its deployment in force carries, or one
+       application's export, which is not read yet.
 
   Every request decided after its credential is verified is recorded as `ei.read`, as the
   recipient's, refusals within D-145's bound.
@@ -26,6 +27,7 @@ defmodule Ehos.EiReads do
       Ehos.Audit,
       Ehos.Credentials,
       Ehos.Deployments,
+      Ehos.EiExport,
       Ehos.EiRecipients,
       Ehos.RateLimit,
       Ehos.Repo
@@ -38,6 +40,7 @@ defmodule Ehos.EiReads do
   alias Ehos.Audit
   alias Ehos.Credentials
   alias Ehos.Deployments
+  alias Ehos.EiExport
   alias Ehos.EiReads.PseudonymFingerprint
   alias Ehos.EiRecipients
   alias Ehos.EiRecipients.Settings
@@ -218,31 +221,49 @@ defmodule Ehos.EiReads do
     do: {:error, :pseudonym_key_changed, details: %{"offered" => offered}}
 
   defp answer(recipient, :catalog) do
+    in_force = Deployments.in_force_in_production()
+
+    documents =
+      in_force
+      |> Enum.map(& &1.ei_export_document_id)
+      |> Enum.reject(&is_nil/1)
+      |> EiExport.documents()
+
     applications =
-      Deployments.in_force_in_production()
+      in_force
       |> Enum.chunk_by(& &1.application)
-      |> Enum.map(&application/1)
+      |> Enum.map(&application(&1, documents))
 
     {:ok, %{recipient: shown(recipient), applications: applications}}
   end
 
-  # D-EI: no application exports anything before its export document exists.
+  # D-EI: one application's export is read through ei/read, not yet here.
   defp answer(_recipient, {_environment, _application}), do: {:error, :not_exported}
 
-  defp application([%{application: name} | _] = in_force) do
-    %{name: name, label: name, environments: Enum.map(in_force, &environment/1)}
+  defp application([%{application: name} | _] = in_force, documents) do
+    %{name: name, label: name, environments: Enum.map(in_force, &environment(&1, documents))}
   end
 
-  defp environment(in_force) do
+  defp environment(in_force, documents) do
+    {export, views} = export(EiExport.export_state(in_force), documents)
+
     %{
       name: in_force.environment,
       deployment: in_force.deployment,
       version: version(in_force.image),
-      export: %{state: "none", reasons: []},
-      views: 0,
+      export: export,
+      views: views,
       domain: nil
     }
   end
+
+  # The export there and how many views leave: those of the document the deployment in force
+  # carries; none while it is paused, or when it brought none.
+  defp export({:exported, id}, documents),
+    do: {%{state: "exported", reasons: []}, EiExport.Document.exported_views(documents[id])}
+
+  defp export({:paused, reasons}, _documents), do: {%{state: "paused", reasons: reasons}, 0}
+  defp export(:none, _documents), do: {%{state: "none", reasons: []}, 0}
 
   # The image as the console shows a version: its digest, cut to 12 hex digits.
   defp version(image) do

@@ -17,7 +17,10 @@ defmodule EhosWeb.DeploymentController do
   After the documents, a part named `assistant` may follow, the application's assistant document
   (D-214), read under its own limit and as `Ehos.Assistants.read/2` reads it: refused, it refuses
   the deployment as a graph document does; without it, the deployment opens nothing to an
-  assistant.
+  assistant. After it, a part named `ei_export` may follow, the application's export document
+  (D-EI), read under its own limit and as `Ehos.EiExport.read/2` reads it: refused, it does not
+  refuse the deployment, which keeps its reasons, and the application's export from it is paused;
+  a utility service's refuses the deployment. A preview does not read it.
 
   `POST /api/v1/deployments?environment=<name>&application=<name>&build=<id | commit | latest>`,
   with `ref=` for `latest` and `repository=<owner/name>` where builds of more than one match, and no
@@ -91,8 +94,12 @@ defmodule EhosWeb.DeploymentController do
     document: Ehos.Landscape.max_document_bytes(),
     total: Ehos.Landscape.max_total_bytes(),
     most: Ehos.Landscape.max_documents(),
-    # D-214: the application's assistant document, after the graph documents.
-    trailing: [{"assistant", Ehos.Assistants.max_bytes()}]
+    # D-214: the application's assistant document, after the graph documents; D-EI: its export
+    # document, after that.
+    trailing: [
+      {"assistant", Ehos.Assistants.max_bytes()},
+      {"ei_export", Ehos.EiExport.max_bytes()}
+    ]
   ]
 
   # #786: the parameters, the environment, and whether the caller may deploy anywhere that reaches
@@ -144,7 +151,8 @@ defmodule EhosWeb.DeploymentController do
           credential_jti: conn.assigns[:credential_jti],
           stated: stated,
           documents: Map.get(conn.private, :ehos_graph_documents, []),
-          assistant: Map.get(conn.private, :ehos_trailing_parts, %{})["assistant"]
+          assistant: Map.get(conn.private, :ehos_trailing_parts, %{})["assistant"],
+          ei_export: Map.get(conn.private, :ehos_trailing_parts, %{})["ei_export"]
         )
         |> respond(conn, environment)
 
