@@ -178,6 +178,33 @@ defmodule Ehos.Licensing.NodeTest do
     end
   end
 
+  test "a read asked for and lost is asked for again at the next read due", c do
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
+    advance(c.clock, 0, 5_000)
+    assert Node.enabled?("sso", :licensing_a)
+    advance(c.clock, 0, 5_000)
+
+    # A caller stopped after it marked the read as asked for, and before its message went.
+    [{:read_asked_at, asked}] = :ets.lookup(:licensing_a, :read_asked_at)
+    :ok = :atomics.put(asked, 1, 10_000)
+    :ok = :sys.suspend(:licensing_a)
+
+    try do
+      assert Node.enabled?("sso", :licensing_a)
+
+      assert Process.info(Process.whereis(:licensing_a), :message_queue_len) ==
+               {:message_queue_len, 0}
+
+      advance(c.clock, 0, 5_000)
+      assert Node.enabled?("sso", :licensing_a)
+
+      assert Process.info(Process.whereis(:licensing_a), :message_queue_len) ==
+               {:message_queue_len, 1}
+    after
+      :ok = :sys.resume(:licensing_a)
+    end
+  end
+
   test "a revoked key reaches a node at its hourly check with no feature asked", c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)

@@ -7,7 +7,8 @@ defmodule Ehos.Licensing.Node do
   - At start it makes the installation's key pair if there is none, then reads and checks every
     license, and keeps those held.
   - A write of licenses or revocations tells its own node once it commits (`changed/1`), which
-    reads and checks everything again before the writer goes on.
+    reads and checks everything again before the writer goes on, or after it when the reload
+    takes longer than 2 seconds.
   - When a feature or the license in force is asked, it reads the version every write raises, at
     most once every 5 seconds, and reads and checks everything again when the version changed.
     Memory saying off waits for that read, so the question that makes it sees a license installed
@@ -111,19 +112,22 @@ defmodule Ehos.Licensing.Node do
   end
 
   defp read_after(name, table) do
-    [{:pending_read, pending}] = :ets.lookup(table, :pending_read)
-    :ok = cast_once(name, pending)
+    [{:read_asked_at, asked}] = :ets.lookup(table, :read_asked_at)
+    :ok = ask_once(name, asked, :atomics.get(asked, 1), Clock.current().monotonic_ms())
     true
   end
 
-  # One read asked for and not started is enough: a process slow to take it, as behind a slow
-  # database, holds one more message, not one for each question.
-  defp cast_once(name, pending) do
-    case :atomics.compare_exchange(pending, 1, 0, 1) do
+  # A read is asked for at most once every 5 seconds, by the caller that marks it with the time:
+  # a process slow to take it, as behind a slow database, holds one message per 5 seconds, not one
+  # for each question. A caller stopped before its message went costs 5 seconds, not the hour.
+  defp ask_once(name, asked, last, now) when now - last >= @read_ms do
+    case :atomics.compare_exchange(asked, 1, last, now) do
       :ok -> GenServer.cast(name, :read)
-      _asked -> :ok
+      _other -> :ok
     end
   end
+
+  defp ask_once(_name, _asked, _last, _now), do: :ok
 
   defp held_on?(table, feature) do
     case :ets.lookup(table, :licenses) do
@@ -174,15 +178,16 @@ defmodule Ehos.Licensing.Node do
     # The monotonic clock can start below zero, so the first read is due from now, not from 0.
     due = Clock.current().monotonic_ms()
     known = MapSet.new(features, &Feature.name/1)
-    # Set by a caller that asks for a read after its answer, cleared when the read starts; the
-    # table is the process's alone to write, so the flag is an atomic that every caller can set.
-    pending = :atomics.new(1, signed: false)
+    # When a caller last asked for a read after its answer, on the monotonic clock: the table is
+    # the process's alone to write, so the mark is an atomic that every caller can set. It starts
+    # 5 seconds back, so the first read due can be asked for.
+    asked = :atomics.new(1, signed: true)
+    :ok = :atomics.put(asked, 1, due - @read_ms)
 
     true =
-      :ets.insert(table, [{:features, known}, {:next_read_at, due}, {:pending_read, pending}])
+      :ets.insert(table, [{:features, known}, {:next_read_at, due}, {:read_asked_at, asked}])
 
-    {:ok, %{table: table, keys: keys, version: nil, timer: nil, pending: pending},
-     {:continue, :load}}
+    {:ok, %{table: table, keys: keys, version: nil, timer: nil}, {:continue, :load}}
   end
 
   @impl true
@@ -194,10 +199,7 @@ defmodule Ehos.Licensing.Node do
   def handle_call(:read, _from, state), do: {:reply, :ok, read(state)}
 
   @impl true
-  def handle_cast(:read, state) do
-    :ok = :atomics.put(state.pending, 1, 0)
-    {:noreply, read(state)}
-  end
+  def handle_cast(:read, state), do: {:noreply, read(state)}
 
   @impl true
   def handle_info(:check, state), do: {:noreply, loaded(state, @check_ms)}
