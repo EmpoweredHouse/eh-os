@@ -576,7 +576,7 @@ defmodule EhosWeb.LicenseLive do
 
   def handle_event("enterprise_page_returned", _params, socket) do
     case Licensing.refresh(socket.assigns.current_scope) do
-      {:ok, reading} -> {:noreply, socket |> assign(:reading, reading) |> rereads()}
+      {:ok, reading, _refreshed} -> {:noreply, socket |> assign(:reading, reading) |> rereads()}
       {:error, reason} -> {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
     end
   end
