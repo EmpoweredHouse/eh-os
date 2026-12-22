@@ -36,6 +36,9 @@ roles do not decide who may do what.
 | `ehos_design` | Gives the console and the applications the same look | Apache 2.0 |
 | `ehos_contract` | The library in each business application: the language of contracts and the engine that obeys them | Apache 2.0 |
 
+EHOS itself is under the Elastic License 2.0. [What may a company do with EHOS, and who
+helps?](../story/license-and-support.md) says what this license allows.
+
 ## What passes between an application and EHOS
 
 An application gives EHOS its image and its **application manifest**. The manifest is a file that

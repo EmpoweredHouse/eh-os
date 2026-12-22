@@ -167,6 +167,30 @@ pages:
       - says: "Installation"
         source: docs/architecture/platform/installation-and-upgrade.md
         concepts: [installation-and-upgrade]
+  story/license-and-support.md:
+    statements:
+      - says: "A company may use EHOS in production without payment, for any number of applications, and change its code"
+        source: docs/licensing.md
+        concepts: [editions-and-licenses]
+        note: "Building: Community works today. No Enterprise function exists yet, so the page does not name the edition. A lawyer has not yet confirmed the text about the license."
+      - says: "The Elastic License 2.0, and its two most important limits"
+        source: docs/licensing.md
+        concepts: []
+      - says: "The tools are under the Apache License 2.0, and the code that they put into an application is free to use"
+        source: docs/licensing.md
+        concepts: []
+      - says: "What a partner may do for pay, and when the partner needs an agreement"
+        source: docs/licensing.md
+        concepts: []
+      - says: "The people who build EHOS answer when they have time, with no promised time"
+        source: SUPPORT.md
+        concepts: []
+      - says: "How to report a security problem, and the 3 and 10 working days"
+        source: SECURITY.md
+        concepts: []
+      - says: "Only the latest release gets corrections"
+        source: SECURITY.md
+        concepts: []
   technical/the-parts.md:
     images: [docs/architecture/img/platform.svg]
     statements:

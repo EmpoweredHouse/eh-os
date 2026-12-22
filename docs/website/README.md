@@ -8,7 +8,7 @@ or the other files at the top of this folder.
 
 | Part | For whom | Publish it? |
 | --- | --- | --- |
-| [`story/`](story/the-problem.md): 5 pages, read in the order below | A person who owns or manages a company | Yes |
+| [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes |
 | [`technical/`](technical/the-parts.md): 6 short pages | A technical partner of that company | Yes |
 | The pictures that the pages show, in [`docs/architecture/img/`](../architecture/img/) | The same readers | Yes, only those that a page shows |
 | [`sources.yml`](sources.yml): the source of each statement | The people who keep the package correct | No |
@@ -21,6 +21,7 @@ The order of the story:
 3. [How does one process pass through EHOS?](story/one-process.md)
 4. [What does a company get from EHOS?](story/what-a-company-gets.md)
 5. [What does EHOS do today?](story/what-ehos-does-today.md)
+6. [What may a company do with EHOS, and who helps?](story/license-and-support.md)
 
 The order of the technical pages:
 
@@ -41,6 +42,13 @@ The order of the technical pages:
 - You can change the style and the length. If you change what a sentence says about EHOS, ask for a
   check of the new sentence.
 
+## Before you publish the page about the license
+
+Do not publish [the page about the license](story/license-and-support.md) before the team of EHOS
+approves it. A lawyer has not yet
+confirmed the text about the license, and the code of EHOS is not yet public. When the code is public,
+add the links to the license, to the discussions and to the form for errors.
+
 ## What the pages do not say
 
 The pages say only what EHOS does today. Do not add these promises, because they are not true today:
@@ -55,6 +63,8 @@ The pages say only what EHOS does today. Do not add these promises, because they
 - EHOS certifies an application, or makes a company comply with a standard.
 - A record of EHOS or of an application cannot be changed.
 - EHOS has a catalogue of ready applications.
+- EmpoweredHouse answers a question or repairs an error within a promised time.
+- An Enterprise license adds a function today. The edition exists, but no function is in it yet.
 
 Do not publish these things:
 
