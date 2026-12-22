@@ -354,7 +354,8 @@ defmodule EhosWeb.LicenseLive do
            reading: reading,
            reread: nil,
            registered_again: false,
-           asking: false
+           asking: false,
+           asked: nil
          )
          |> rereads()
          |> allow_upload(:license,
@@ -480,13 +481,18 @@ defmodule EhosWeb.LicenseLive do
     end
   end
 
-  def handle_info(:asked, socket), do: {:noreply, assign(socket, :asking, false)}
+  def handle_info({:asked, timer}, %{assigns: %{asked: timer}} = socket),
+    do: {:noreply, assign(socket, asking: false, asked: nil)}
+
+  def handle_info({:asked, _earlier}, socket), do: {:noreply, socket}
 
   # The installation reports more often for the hour after the page opens; so long, the panel
   # waits for the request a person sends there.
+  # Each Ask starts its own hour: a timer from an earlier one ends nothing.
   defp asking(socket) do
-    if connected?(socket), do: Process.send_after(self(), :asked, :timer.hours(1))
-    assign(socket, :asking, true)
+    timer = make_ref()
+    _ref = Process.send_after(self(), {:asked, timer}, :timer.hours(1))
+    assign(socket, asking: true, asked: timer)
   end
 
   defp rereads(%{assigns: %{reread: nil}} = socket) do

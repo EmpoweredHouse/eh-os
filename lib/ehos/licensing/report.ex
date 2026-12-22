@@ -7,9 +7,10 @@ defmodule Ehos.Licensing.Report do
     within that period, by one node: `run/3` takes the calls' own lock, claims the report by
     moving its next time ahead and commits, then calls, then records the body sent and how it
     ended. Another node that runs meanwhile finds it not due.
-  - While an Enterprise request waits for a decision or for its license, and for an hour after a
-    person opens the license server's page to ask for one, a report is due every 15 minutes, so
-    the request's state and its license show in the console with no click.
+  - While an Enterprise request waits for a decision or for its license, a report is due every
+    15 minutes for 2 days after the request, then every hour; and every 15 minutes for an hour
+    after a person opens the license server's page to ask for one. The request's state and its
+    license show in the console with no click.
   - A failed report is tried again after a delay that grows with each failure, up to a day, with
     jitter. Whatever it ends in, the licenses the installation holds stay in force.
   - An installation sends none while it holds no license, or while the license in force says
@@ -141,12 +142,17 @@ defmodule Ehos.Licensing.Report do
     cond do
       asking?(request.page_opened_at, now) -> @asking
       not open?(request) -> :infinity
-      is_nil(request.asked_at) or now < request.asked_at + @open_for -> @asking
+      now < asked(request, now) + @open_for -> @asking
       true -> @open_later
     end
   end
 
   defp open?(request), do: request.state in [:waiting, :accepted]
+
+  # The license server says when the request was asked; the 2 days never count from later than
+  # the report whose answer first said it, so a time in the future buys no more reports.
+  defp asked(%{asked_at: asked_at, state_known_at: known_at}, now),
+    do: Enum.min([asked_at || now, known_at || now, now])
 
   defp asking?(nil = _opened_at, _now), do: false
   defp asking?(opened_at, now), do: now < opened_at + @asking_for

@@ -338,10 +338,15 @@ defmodule EhosWeb.LicenseLiveTest do
     test "an hour after the page opened, the panel no longer waits for a request", c do
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       render_hook(view, "open_enterprise_page", %{})
+      %{asked: first} = :sys.get_state(view.pid).socket.assigns
+      render_hook(view, "open_enterprise_page", %{})
+      %{asked: second} = :sys.get_state(view.pid).socket.assigns
+
+      # The hour of the first Ask ends nothing: a second Ask started its own.
+      send(view.pid, {:asked, first})
       assert has_element?(view, "#enterprise-check")
 
-      send(view.pid, :asked)
-
+      send(view.pid, {:asked, second})
       refute has_element?(view, "#enterprise-check")
     end
 
