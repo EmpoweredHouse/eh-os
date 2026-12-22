@@ -162,11 +162,6 @@ D-105 names how what runs departs from the target, which is D-16's build stage (
   has no lifecycle of its own yet ([G-17](../../ADR.md#g-17)).
 - **A rollback takes the full path**, through an ephemeral environment and an approval.
 
-## Where what runs falls short
-
-- **`ehosctl` cannot request or approve a promotion yet**; the console and EHOS's API do
-  ([EmpoweredHouse/ehos-tools#246](https://github.com/EmpoweredHouse/ehos-tools/issues/246)).
-
 ## Where the detail is
 
 The calls, their states and refusals: [promotions-api.md](../../promotions-api.md). Who holds which

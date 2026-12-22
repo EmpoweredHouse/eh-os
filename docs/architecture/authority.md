@@ -13,6 +13,8 @@ an account of that application instead
 
 ![Who acts, on the left: a person, a deployment identity and a workload principal; EHOS's governance plane in the middle, with its OpenID Connect provider issuing credentials, the role bindings, and its console and API; an application on the right, whose ehos_contract_auth checks the credential; numbered connectors for what each one presents to which](img/authority.svg)
 
+The picture leaves out agents, AI assistants and the mail an application sends.
+
 ## How it holds together
 
 - **Authority comes from role bindings, never from the caller.** A request never says what it may
@@ -51,8 +53,11 @@ and so can whoever reads that key from the cluster. The installation administrat
 cluster's own access, can do the same, and can sign in from the server as any person not disabled.
 Only the invitation is recorded, under no principal; what they then do is recorded as that person
 ([who can act](authority/principals.md)).
-Nothing on the network refuses one application calling another; the call is decided where it
-arrives. [Where a permission stops something](authority/enforcement-points.md) lists each place a
+The network does not refuse one business application calling another; the call is decided where it
+arrives. A [utility service](application/workload-kinds.md) checks no credential. Only a
+network rule guards it, and admits the applications whose service agreement holds
+([D-175](../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
+`test/cluster/utility_service_test.exs`). [Where a permission stops something](authority/enforcement-points.md) lists each place a
 refusal happens and what none of them covers.
 
 ## Concepts

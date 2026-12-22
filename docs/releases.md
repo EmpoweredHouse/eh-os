@@ -273,7 +273,8 @@ documents already are, `<name>/v<N>`:
 | `ehos.manifest` | An application's manifest ([manifest.md](manifest.md)) | `ehos_contract` | `ehos` |
 | `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `ehos_contract_auth` |
 | `ehos_contract.api` | An application's routes, `/api/commands\|records\|queries/<app>.<name>` | `ehos_contract` | `ehosctl call` |
-| `ehos_contract.graph` | A contract's, a process module's or a domain's graph of what it declares, the `graph.v1` document (`mix ehos_contract.graph`) | `ehos_contract` | `ehos_contract_graph`; `ehos`, a domain's, with a deployment, decided, not built yet ([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)) |
+| `ehos_contract.graph` | A contract's, a process module's or a domain's graph of what it declares, the `graph.v1` document (`mix ehos_contract.graph`) | `ehos_contract` | `ehos_contract_graph`; `ehos`, with a deployment or a build ([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)) |
+| `ehos.assistant` | The capabilities an application opens to AI assistants, the assistant document | `ehos_contract` | `ehos`, with a deployment or a build ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)) |
 
 A document's version is in the document (`schema:`), and the API's in its URL, `/api/v1`. Before
 1.0 `ehos.api/v1` may still change in a minor release, with a **Breaking:** line; `/api/v2` opens

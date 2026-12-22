@@ -6,8 +6,6 @@
 
 **Records:** [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)
 
-**Known gaps:** [G-1](../../ADR.md#g-1)
-
 <!-- /generated -->
 
 A **secret** is a value an application needs that a person supplies, an SMTP password for example.
@@ -97,9 +95,6 @@ applications' lines do not fill; what writes to EHOS's own logs can still push t
 
 ## Where what runs falls short
 
-- **A secret for a system outside the installation is given to a workload that cannot reach it.**
-  Outbound traffic is denied by default, and no governed way lets a declared outside dependency
-  through ([G-1](../../ADR.md#g-1)).
 - **Nothing bounds the total size** of a workload's secrets, and the operator's own check accepts any
   of the application's environment template defaults ([#509](https://github.com/EmpoweredHouse/eh-os/issues/509)).
 - **Only signed images should be given secrets**, which would narrow what a compromised governance

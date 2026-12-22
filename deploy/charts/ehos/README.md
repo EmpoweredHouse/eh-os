@@ -528,8 +528,8 @@ logs.
 
 `helm uninstall` keeps what holds data, and the keys to it: the definitions of EHOS's objects, and
 so every environment; the governance database, with the audit record, every person and every role
-binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's volume and the
-log store's; the data CA's certificate and key; the secrets the chart generated once; and the
+binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's volume, the
+log store's and the NATS server's; the data CA's certificate and key; the secrets the chart generated once; and the
 three `PriorityClass`es, `<release>-platform`, `-production` and `-ephemeral`, which the kept
 databases and every environment's workloads name, and which Kubernetes would refuse to make again
 without them (D-143). Everything

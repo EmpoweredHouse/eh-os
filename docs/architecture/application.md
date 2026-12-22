@@ -14,8 +14,9 @@ what it logs, and never reads its database or decides its calls.
 
 ## How it holds together
 
-- **It owns its data.** Its schema is its own, and nothing outside it reads it, EHOS included
-  ([D-02](../ADR.md#d-02), [D-54](../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)).
+- **It owns its data.** Its schema is its own. No other application reads it, and EHOS does not read
+  it. A person whom a role binding allows can read it, or write its rows, through a
+  [data session](operation/data-sessions.md) ([D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-02](../ADR.md#d-02), [D-54](../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)).
 - **It decides alone.** Every call is decided in the application, by the engine, from the credential:
   who may, then what the rules allow ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
 - **What happened is written with the change.** The events a command records and the change are one

@@ -180,8 +180,9 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 A person opens a session with `ehosctl db connect`, which starts `psql` on it, or `db tunnel`,
 which serves it at a local port for another client ([`docs/ehosctl.md`](../../ehosctl.md)). Both
 run as a person does in `test/cluster/data_sessions_closing_test.exs`, with the released
-`ehosctl` ([the evidence](../../evidence/stage-14.md)). `db connect` sets no search path, so a
-statement names the schema of each table ([#1656](https://github.com/EmpoweredHouse/eh-os/issues/1656)).
+`ehosctl` ([the evidence](../../evidence/stage-14.md)). EHOS's answer names the
+application's schema, and `db connect` sets it as the search path
+([#1656](https://github.com/EmpoweredHouse/eh-os/issues/1656)).
 
 The data gateway carries a session's connections
 (`deploy/charts/ehos/templates/gateway.yaml`, `Ehos.Gateway`). It answers at its own address on
