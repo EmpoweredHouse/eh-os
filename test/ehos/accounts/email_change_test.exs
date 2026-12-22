@@ -62,6 +62,22 @@ defmodule Ehos.Accounts.EmailChangeTest do
                events("person.email_change_request")
     end
 
+    test "reads the person's address again, not the copy the scope holds", c do
+      first = unique_person_email()
+      {:ok, _person} = Accounts.request_email_change(c.scope, %{"email" => first}, &url/1)
+      {old_link, new_link} = links(c.person.email, first)
+      {:ok, _waiting} = Accounts.confirm_email_change(c.scope, old_link)
+      {:ok, {:changed, _person}} = Accounts.confirm_email_change(c.scope, new_link)
+
+      # Another tab still holds the old address in its scope.
+      second = unique_person_email()
+      {:ok, _person} = Accounts.request_email_change(c.scope, %{"email" => second}, &url/1)
+
+      assert_received {:email, %Swoosh.Email{to: [{"", ^first}]}}
+      fresh = Scope.for_person(Repo.get!(Person, c.person.id))
+      assert %{old_email: ^first, new_email: ^second} = Accounts.email_change(fresh)
+    end
+
     test "replaces a change asked for before, whose links then end", c do
       first = unique_person_email()
       {:ok, _person} = Accounts.request_email_change(c.scope, %{"email" => first}, &url/1)

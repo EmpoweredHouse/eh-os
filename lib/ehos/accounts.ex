@@ -1195,14 +1195,18 @@ defmodule Ehos.Accounts do
       when is_function(update_email_url_fun, 1) do
     decided =
       Audit.decide(scope, "person.email_change_request", [subject_id: person.id], fn ->
+        # Locked, so two requests at once leave one change, and read again, as the scope's copy
+        # may hold an address changed since in another tab.
+        current = lock_person!(person.id)
+
         with {:ok, changed} <-
-               person |> change_person_email(attrs) |> Ecto.Changeset.apply_action(:insert),
-             :ok <- email_change_hit(person) do
-          {:ok, {changed, replace_email_change!(person, changed.email)}, []}
+               current |> change_person_email(attrs) |> Ecto.Changeset.apply_action(:insert),
+             :ok <- email_change_hit(current) do
+          {:ok, {current, changed, replace_email_change!(current, changed.email)}, []}
         end
       end)
 
-    with {:ok, {changed, tokens}} <- decided do
+    with {:ok, {person, changed, tokens}} <- decided do
       # The old mailbox first: whoever owns it learns of the request even when the new one is
       # refused.
       old =
@@ -1235,9 +1239,8 @@ defmodule Ehos.Accounts do
   defp both_mailed({:error, _reason} = refused, _new), do: refused
   defp both_mailed(_old, refused), do: refused
 
-  # Under the person's lock, so two requests at once leave one change.
+  # Under the person's lock.
   defp replace_email_change!(person, new_email) do
-    _person = lock_person!(person.id)
     Repo.delete_all(from c in EmailChange, where: c.person_id == ^person.id)
     # A code was given for the change the person had then.
     end_mailbox_codes!(person, :email_change)
