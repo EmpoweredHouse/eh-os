@@ -25,7 +25,6 @@ defmodule Ehos.EiExport.DocumentTest do
   end
 
   # An application's name may hold a hyphen, as ehos.yaml's does, and its contracts' names with it.
-  @tag :pending_schema
   test "keeps a document of an application whose name holds a hyphen" do
     document =
       export_document(%{

@@ -125,7 +125,6 @@ defmodule Ehos.EiReadsTest do
                )
     end
 
-    @tag :pending_schema
     @tag evidence: "D-EI"
     test "shows the export of an application whose name holds a hyphen", c do
       exporting = production()
