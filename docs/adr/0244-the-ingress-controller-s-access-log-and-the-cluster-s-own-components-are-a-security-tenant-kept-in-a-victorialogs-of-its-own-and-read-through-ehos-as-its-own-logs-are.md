@@ -146,7 +146,8 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
 - Bad, because the console's own requests over HTTPS are not in the access log where the governance
   plane ends its TLS (`governance.ingress.tls.secretName`), as `ehosctl` installs it. That TLS
   passes through Traefik on a TCP router to the governance plane (D-117), Traefik writes an access
-  line only for an HTTP request, such as one over plain HTTP, which it redirects, and since D-233 the console logs a request at `:debug`. Mitigation: the follow-up
+  line only for an HTTP request, such as one over plain HTTP, which the governance plane redirects,
+  and since D-233 the console logs a request at `:debug`. Mitigation: the follow-up
   [#2639](https://github.com/EmpoweredHouse/eh-os/issues/2639); EHOS's audit record names
   every decision the console makes, with its principal.
 - Bad, because a path can still hold a token, such as a link with a token in its path, and

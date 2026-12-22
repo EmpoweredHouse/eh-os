@@ -1156,18 +1156,18 @@ defmodule Ehos.Cluster.TelemetryTest do
           ~w(-n ehos-ingress logs -l app.kubernetes.io/name=traefik --tail=20 --prefix=false)
         )
 
-      {access, other} =
-        output |> String.split("\n", trim: true) |> Enum.split_with(&access_line?/1)
-
-      refusal = if status == 0, do: "", else: ": " <> Enum.join(other, " ")
+      lines = String.split(output, "\n", trim: true)
+      access = Enum.filter(lines, &access_line?/1)
+      errors = Enum.filter(lines, &String.starts_with?(&1, ["error:", "Error from server"]))
 
       message =
         Enum.join(
           [
             error.message,
             "the ingress controller's last lines hold #{length(access)} access lines, this " <>
-              "request's among them: #{Enum.any?(access, &String.contains?(&1, marker))} " <>
-              "(kubectl logs ended with #{status}#{refusal})",
+              "request's among them: #{Enum.any?(access, &String.contains?(&1, marker))}, " <>
+              "where false is expected if a pod wrote the line " <>
+              "(kubectl logs ended with #{status} #{Enum.join(errors, " ")})",
             Ehos.ClusterTelemetryStores.state()
           ],
           "\n"

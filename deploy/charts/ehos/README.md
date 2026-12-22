@@ -433,9 +433,10 @@ The security store always keeps its last two days, so its data can pass its limi
 filesystem of its volume has less free space than `telemetry.store.security.minFreeDiskSpace`, 4Gi
 by default, it takes no new line. On k3s's own storage class that is the node's disk, so a flood of
 requests stops there and does not fill the disk that EHOS's databases use. On a storage class that
-gives the volume a disk of its own, raise `storageSize` past the two together, or set it below
-`storageSize` less `maxSize`. The chart asks the cluster for the storage class, for which Helm needs
-to list storage classes, and stops the installation or the upgrade otherwise.
+gives the volume a disk of its own, raise `storageSize` past `maxSize` and `minFreeDiskSpace`
+together, or lower `minFreeDiskSpace` below `storageSize` less `maxSize`. The chart stops the
+installation or the upgrade when the values do not fit. To know the storage class, Helm needs the
+right to list storage classes.
 
 The ingress controller writes its access log from the version of `ehosctl server install` that
 sets it. On a server installed by an older version, run `ehosctl server install` again.
