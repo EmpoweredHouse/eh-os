@@ -22,6 +22,13 @@ before they confirm or refuse. A stranger who types a victim's email on the page
 only by that comparison, which the person can skip: harder, not impossible. "Registration",
 "Consequences" and "More information" say what a stranger gets, and what was rejected.
 
+*Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)), chosen by the process owner in [ehos_license#97](https://github.com/EmpoweredHouse/ehos_license/issues/97):* the
+Enterprise page asks for no contact. An issuer writes to the email of the registration that the
+request was asked under, to which the registration link was sent. The license server keeps no
+contact, so it has less personal data to keep and to erase. "Decision drivers", "Registration",
+"Asking for Enterprise", "Personal data", "Consequences", "Confirmation" and "More information"
+say what changes.
+
 ## In short
 
 Today a person must make an account on EmpoweredHouse's web site before an installation of EHOS
@@ -70,6 +77,8 @@ before the server builds it.
   not make EmpoweredHouse break it, and a company that is ready is not kept waiting.
 - The installation sends as little as it can about the company's people: at most one contact
   email, when a person asks for Enterprise.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* no contact email: a request for Enterprise adds no
+  personal data to the registration's.
 
 ## Considered options
 
@@ -127,6 +136,9 @@ gets an EE license.
   is asked from, and the one an issuer writes to for an Enterprise request with no contact. An EE
   license still needs an issuer, who confirms the contact first. The victim can choose **This was
   not me**, and the limits per email bound how many such mails one address gets.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* an Enterprise request names no contact, so an issuer
+  always writes to that address, and asks it for the installation's identifier before an EE
+  license.
 
 ### Asking for Enterprise
 
@@ -150,6 +162,11 @@ gets an EE license.
   signed request message, its refusals and the fields EHOS kept of the last request it sent go.
   The state of the request still comes in each answer to a report, unchanged. The token is in the
   fragment of the address, so no log and no `Referer` carries it.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)), chosen by the process owner in [ehos_license#97](https://github.com/EmpoweredHouse/ehos_license/issues/97):* the page
+  asks for no contact. It says that EmpoweredHouse writes to the registration's email, and shows
+  that address masked when one is on record. An issuer writes to that address, and agrees the terms only with an address
+  they have tied to the legal name. If another person of the company handles the terms, the person
+  who registered forwards the mail. The license server keeps no contact.
 - The license server answers with the state of the request, and every answer to a report carries
   it, so the License page and `ehosctl license show` show it. The EE license arrives in the answer
   to a report, as every license does.
@@ -160,6 +177,9 @@ gets an EE license.
   agree the terms, such as a signed agreement or a payment, EmpoweredHouse promises the EE license
   within 1 day. Signing it takes a founder one command; the days go to the check and the terms,
   which depend on the company too.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* there is no contact to confirm. An issuer asks the
+  registration's email for the installation's identifier, as "Registration" says; a click on the
+  link does not prove who runs the installation.
 - An issuer closes an accepted request whose terms are not agreed within 30 days of the decision,
   and any request still open 30 days after its last promise passed. This is not a promise to the
   company, so the state carries no time for it.
@@ -182,12 +202,16 @@ gets an EE license.
 - The license server keeps personal data per registration of an installation, not per person or
   company: the email, the company name and the Enterprise request's contact, and it links each
   report to the registration.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* the email and the company name; an Enterprise
+  request keeps no contact.
 - Only an issuer erases a registration, on a request from the email on record or confirmed from
   it. The page warns when the installation holds an EE license. Erasure revokes the installation's
   licenses and deletes what the server keeps of that registration. The installation can register
   again.
 - A person named as a contact may ask to have that address erased. An issuer deletes it from the
   request, which revokes no license.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* no request names a contact, so this erasure no longer
+  exists. The registration's email is erased with the registration.
 
 ### Consequences
 
@@ -212,6 +236,7 @@ gets an EE license.
   sends, and which nobody checks when it arrives. Mitigation: it is optional, an issuer confirms it
   with its owner before EmpoweredHouse uses it, the license server keeps it with the registration
   and erases it with it or on its owner's request, and no report carries it.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* this no longer holds: the request carries no contact.
 - Bad, because the state of a request carries a sentence that an issuer wrote, which reaches the
   console and a terminal. Mitigation: the protocol bounds it, and the installation shows each
   control or format character as a code.
@@ -233,6 +258,23 @@ gets an EE license.
   installation's identifier and the company's name and offers **This was not me**, the limits per
   email bound the mails to one address, a CE license turns nothing on, and an issuer confirms the contact before an EE
   license.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* there is no contact: an issuer asks the registration's
+  email for the installation's identifier before an EE license.
+- *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)), chosen by the process owner in [ehos_license#97](https://github.com/EmpoweredHouse/ehos_license/issues/97):* Good,
+  because the license server keeps and erases less personal data: the registration's email, to
+  which the registration link was sent, is the only address on record. Good, because a person fills one field less, and
+  an issuer does not confirm a second address before they write.
+- *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)), chosen by the process owner in [ehos_license#97](https://github.com/EmpoweredHouse/ehos_license/issues/97):* Bad,
+  because an issuer can write only to the address of the person who registered, who may not handle
+  the terms. Accepted by the process owner. Mitigation: the page shows that address masked before
+  the request is sent, and the person who registered forwards the mail.
+- *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* Bad,
+  because the registration's email is now the only address that EmpoweredHouse writes to, and it
+  is erased only with the registration, which revokes the installation's licenses, an EE license
+  too. If the person who registered leaves the company, the company loses its address for the
+  terms; if that person asks for erasure, it loses the license too. This record gives no way to replace the address. Bad,
+  because a registration from before the license server kept emails has no address on record, and
+  this record does not say how an issuer then confirms the identifier.
 - Neutral: the License page gains "Ask for Enterprise", EHOS's API its route and `ehosctl` its
   command `license request-enterprise`, each with its row in [ehosctl.md](../ehosctl.md), in the
   step that builds them.
@@ -255,6 +297,11 @@ gets an EE license.
   refuses, instead of the request and its refusals. A test of the License page and of
   `POST /api/v1/license/enterprise-page` checks that EHOS gives the page's address, with a token of
   exactly the protocol's header and claims, only to a person who holds `ehos.license.manage`.
+- *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* the license server's tests show that the
+  page asks for no contact and names where EmpoweredHouse writes, also for a registration with no
+  email on record (`test/ehos_license_web/enterprise_page_test.exs`), and that the approval page
+  names the registration's email (`test/ehos_license_web/approval_live_test.exs`,
+  [ehos_license#110](https://github.com/EmpoweredHouse/ehos_license/pull/110)).
 - Tests to write with the client: the installation sends a request with exactly the protocol's
   claims; it shows each state that an answer carries; it ignores an `enterprise_request` outside
   the protocol's bounds and keeps the rest of the answer; it reads an answer with no
@@ -315,6 +362,17 @@ it rejected:
 - registration at once, with the mail only as a notice: it changes when the license is issued, a
   change to the contract;
 - no binding and no comparison: a forwarded mail approves with no question.
+
+The amendment of 22 December 2026 under [#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767) and [#2754](https://github.com/EmpoweredHouse/eh-os/issues/2754) records what the process owner
+chose in [ehos_license#97](https://github.com/EmpoweredHouse/ehos_license/issues/97), which [ehos_license#110](https://github.com/EmpoweredHouse/ehos_license/pull/110) builds and [ehos_license#116](https://github.com/EmpoweredHouse/ehos_license/pull/116) completes
+when it drops the table of contacts. A founder who tested the page typed a name into the optional
+contact, and an address the page accepted was wrong. The options it rejected:
+
+- an optional contact, checked as the registration's email is: a second address that nobody
+  proved, which an issuer confirms by hand before they write, and which the license server keeps
+  and erases;
+- a contact that the person proves with a link, as the registration's email: one more mail and
+  step for each request, for an address the registration already has.
 
 Revisit if registrations under another company's name become common, if the license server needs
 to know which installations belong to one company, or if an installation with no internet access

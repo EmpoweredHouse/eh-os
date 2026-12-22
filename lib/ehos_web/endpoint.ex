@@ -143,8 +143,12 @@ defmodule EhosWeb.Endpoint do
       {EhosWeb.Plugs.Parsers,
        parsers: [
          {:urlencoded, length: BodyReader.default_bytes()},
+         # Plug 1.21 limits the files of a multipart body by `:file_length`, apart from
+         # `:length`; both stay at the limit of every other body.
          {:multipart,
-          length: BodyReader.default_bytes(), read_length: BodyReader.default_bytes()},
+          length: BodyReader.default_bytes(),
+          file_length: BodyReader.default_bytes(),
+          read_length: BodyReader.default_bytes()},
          {:json, length: BodyReader.api_bytes()}
        ],
        pass: ["*/*"],
