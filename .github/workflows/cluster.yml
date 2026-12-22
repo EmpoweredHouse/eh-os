@@ -34,9 +34,9 @@ env:
   # The commit of ehos-ledger Stage 7's closing test runs `ehosctl verify` on (below), whose
   # locked packages pass the `mix hex.audit` that verify runs from ehosctl 0.29.0 on
   # (EmpoweredHouse/ehos-ledger#13, #14, #15, #16, #17, #18, #19, #21, #24, #25, #26, #27,
-  # #28, #29). From #20 on it is built on ehos_contract 0.16.0, whose tasks `verify` runs
+  # #28, #29, #30). From #20 on it is built on ehos_contract 0.16.0, whose tasks `verify` runs
   # from ehosctl 0.49.0 on.
-  EHOS_LEDGER_COMMIT: 6de5f85898c01d810c4a05762b61f4d895aab1a3
+  EHOS_LEDGER_COMMIT: 6728944bb821d292961cb4e22143b2d041b6a8ce
 
 jobs:
   # D-183: the core is `mix test --only cluster` split by file into partitions; the full run adds a
