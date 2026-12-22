@@ -552,7 +552,7 @@ defmodule Ehos.DomainFeed do
   end
 
   defp rendering_on(task) do
-    :ok = Task.ignore(task)
+    _running = Task.ignore(task)
     {:error, :rendering}
   end
 
