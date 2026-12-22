@@ -230,12 +230,12 @@ defmodule EhosWeb.LicenseLiveTest do
 
     assert has_element?(
              view,
-             ~s(#register-again[data-confirm*="when the license server no longer knows"])
+             ~s(#register-again[data-confirm*="the license server forgets this installation"])
            )
 
     assert has_element?(
              view,
-             ~s(#register-again[data-confirm*="only when EmpoweredHouse asks you to on this page"])
+             ~s(#register-again[data-confirm*="the reason of a closed Enterprise request on this page"])
            )
 
     view |> element("#license-advanced #register-again") |> render_click()
@@ -361,8 +361,8 @@ defmodule EhosWeb.LicenseLiveTest do
 
     assert has_element?(view, "#license-report-last", "EHOS could not connect")
     assert has_element?(view, "#check-license-explained", "Send the report now")
-    assert has_element?(view, "#register-again-explained", "no longer knows this installation")
-    assert has_element?(view, "#register-again-explained", "asks you to on this page")
+    assert has_element?(view, "#register-again-explained", "server forgets this installation")
+    assert has_element?(view, "#register-again-explained", "asks for it on this page")
 
     assert has_element?(
              view,
