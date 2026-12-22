@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: An application's Overview and Promotions tab open with its newest build and the one action that takes it further. Production environments, what waits for a decision and past deployments are rows, times say how long ago, a row of Installation › Mail has one Actions menu, the deploy preview keeps its actions in view, and buttons and badges keep their words on one line.
-time: 2026-12-22T03:00:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2779
