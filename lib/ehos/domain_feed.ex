@@ -119,7 +119,11 @@ defmodule Ehos.DomainFeed do
 
   @doc "Tells every node's renderer that an activation was recorded, after its commit."
   @spec notify() :: :ok
-  def notify, do: Phoenix.PubSub.broadcast(Ehos.PubSub, @topic, {__MODULE__, :activated})
+  def notify do
+    # A renderer that misses it renders on its own timer.
+    _sent = Phoenix.PubSub.broadcast(Ehos.PubSub, @topic, {__MODULE__, :activated})
+    :ok
+  end
 
   @doc "Subscribes the calling process to `notify/0`'s message, `{Ehos.DomainFeed, :activated}`."
   @spec subscribe() :: :ok | {:error, term()}
