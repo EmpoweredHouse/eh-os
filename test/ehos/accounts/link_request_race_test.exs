@@ -57,6 +57,21 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     assert_link_never_signs_in(scope, person)
   end
 
+  # The log-in page asks for a link for anyone's address: a change of password must not wait for
+  # its token, which takes only a key share on the person's row.
+  test "a password change does not wait for a link being asked for", %{person: person} do
+    holder = hold(fn -> {:ok, _} = request_link(person) end)
+
+    assert {:ok, {_changed, _ended}} =
+             Unboxed.run(fn ->
+               Accounts.update_person_password(Scope.for_person(person), %{
+                 password: "a new password of some length"
+               })
+             end)
+
+    commit(holder)
+  end
+
   test "two re-enablings at once re-enable the person once", %{scope: scope, person: person} do
     {:ok, _disabled} = Unboxed.run(fn -> Accounts.disable_person(scope, person) end)
     disabled = Unboxed.run(fn -> Accounts.get_person!(person.id) end)
@@ -90,7 +105,7 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
 
     holder =
       hold(fn ->
-        {:ok, token} = Accounts.generate_person_session_token(checked)
+        {:ok, token} = Accounts.generate_person_session_token(checked, nil, "magic_link")
         send(test, {:session, token})
       end)
 
@@ -123,7 +138,9 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
           })
       end)
 
-    {starting, backend} = Unboxed.async(fn -> Accounts.generate_person_session_token(checked) end)
+    {starting, backend} =
+      Unboxed.async(fn -> Accounts.generate_person_session_token(checked, nil, "password") end)
+
     await_waiting_on_lock(starting, backend, "transactionid")
     commit(holder)
 

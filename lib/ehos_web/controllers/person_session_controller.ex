@@ -2,14 +2,13 @@ defmodule EhosWeb.PersonSessionController do
   @moduledoc """
   Signs a person in to the console and out of it: by a sign-in link, an invitation, a reset link
   or a password, each the form that
-  `EhosWeb.PersonLive.Login`, `EhosWeb.PersonLive.Confirmation` or `EhosWeb.PersonLive.Settings` posts (D-163), and records each
-  sign-in.
+  `EhosWeb.PersonLive.Login`, `EhosWeb.PersonLive.Confirmation` or `EhosWeb.PersonLive.Settings` posts (D-163). The session's start
+  records each sign-in.
   """
   use EhosWeb, :controller
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
-  alias Ehos.Audit
   alias Ehos.SignIn.{AssistantClients, Client}
   alias EhosWeb.PersonAuth
   alias EhosWeb.SignInController
@@ -52,11 +51,12 @@ defmodule EhosWeb.PersonSessionController do
     case Accounts.reset_password(token, password) do
       {:ok, {person, tokens_to_disconnect}} ->
         PersonAuth.disconnect_sessions(tokens_to_disconnect)
-        _ = signed_in!(person, "reset")
 
         conn
         |> put_flash(:info, switched(conn, person, "You set a new password and signed in."))
-        |> PersonAuth.log_in_person(Accounts.authenticated(person, :mailbox), person_params)
+        |> PersonAuth.log_in_person(Accounts.authenticated(person, :mailbox), person_params,
+          method: "reset"
+        )
 
       {:error, %Ecto.Changeset{}} ->
         conn
@@ -82,7 +82,6 @@ defmodule EhosWeb.PersonSessionController do
     case Accounts.login_person_by_magic_link(token) do
       {:ok, {person, tokens_to_disconnect}} ->
         PersonAuth.disconnect_sessions(tokens_to_disconnect)
-        _ = signed_in!(person, "magic_link")
 
         conn
         |> put_flash(:info, switched(conn, person, info))
@@ -103,8 +102,6 @@ defmodule EhosWeb.PersonSessionController do
 
     case Accounts.log_in_by_password(email, password, client(conn)) do
       {:ok, person} ->
-        _ = signed_in!(person, "password")
-
         # D-89: only a password typed on EHOS's page, which names the client, counts for the
         # terminal.
         conn
@@ -161,12 +158,12 @@ defmodule EhosWeb.PersonSessionController do
   # The landing is the application environment the invitation was made for (D-163).
   defp joined(conn, {person, tokens_to_disconnect, target}, person_params) do
     PersonAuth.disconnect_sessions(tokens_to_disconnect)
-    _ = signed_in!(person, "invitation")
 
     conn
     |> put_flash(:info, switched(conn, person, "You created your account and signed in."))
     |> PersonAuth.log_in_person(Accounts.authenticated(person, :mailbox), person_params,
-      landing: target
+      landing: target,
+      method: "invitation"
     )
   end
 
@@ -288,11 +285,5 @@ defmodule EhosWeb.PersonSessionController do
       replaced ->
         "#{info} EHOS signed out #{replaced.email}. You are #{person.email} now."
     end
-  end
-
-  # D-39: the row is written before the session exists, so there is no session without one.
-  defp signed_in!(person, method) do
-    _ =
-      Audit.allowed!(Scope.for_person(person), "session.sign_in", details: %{"method" => method})
   end
 end

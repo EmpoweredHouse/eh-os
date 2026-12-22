@@ -78,11 +78,16 @@ defmodule Ehos.AccountsFixtures do
 
   @doc """
   The token of a new session for `person`, signed in just now with the first factor `first`, as
-  they are now: a copy of the person from before a change of password still signs them in.
+  they are now. It records no sign-in, which `Ehos.Accounts.generate_person_session_token/3`
+  does, so a test reads only the rows of what it does.
   """
   def person_session_token(person, first \\ :password) do
     current = Accounts.get_person!(person.id)
-    {:ok, token} = Accounts.generate_person_session_token(Accounts.authenticated(current, first))
+
+    {token, row} =
+      Accounts.PersonToken.build_session_token(Accounts.authenticated(current, first))
+
+    Ehos.Repo.insert!(row)
     token
   end
 

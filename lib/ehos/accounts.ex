@@ -1700,20 +1700,46 @@ defmodule Ehos.Accounts do
   person who signs in again over their own session passes its `sign_in_sid`, so that its sign-ins
   through EHOS stay its own (D-64); a new session gets one of its own.
 
-  It refuses as `:changed`, and starts nothing, when the person's password changed since the
-  sign-in checked it, or the person was disabled or removed meanwhile.
+  It records the sign-in, made by `method` (`"password"`, `"magic_link"`, `"reset"` or
+  `"invitation"`), in the same transaction (D-39). It refuses as `:changed`, starts nothing and
+  records the refusal, when the person's password changed since the sign-in checked it, or the
+  person was disabled or removed meanwhile.
   """
-  @spec generate_person_session_token(Authentication.t(), String.t() | nil) ::
+  @spec generate_person_session_token(Authentication.t(), String.t() | nil, String.t()) ::
           {:ok, binary()} | {:error, :changed}
-  def generate_person_session_token(%Authentication{} = authentication, sign_in_sid \\ nil) do
+  def generate_person_session_token(
+        %Authentication{person: person} = authentication,
+        sign_in_sid,
+        method
+      ) do
     Repo.transact(fn ->
       with :ok <- unchanged_since(authentication) do
+        # D-39: the row commits with the session, so there is no session without one, and no
+        # row for a session that did not start.
+        _ =
+          Audit.allowed!(Scope.for_person(person), "session.sign_in",
+            details: %{"method" => method}
+          )
+
         {token, person_token} = PersonToken.build_session_token(authentication, sign_in_sid)
         Repo.insert!(person_token)
         {:ok, token}
       end
     end)
+    |> session_refused(person, method)
   end
+
+  defp session_refused({:error, :changed} = refused, person, method) do
+    _ =
+      Audit.refused(nil, "session.sign_in", :changed,
+        subject_id: person.id,
+        details: %{"method" => method}
+      )
+
+    refused
+  end
+
+  defp session_refused(started, _person, _method), do: started
 
   # #2823: under the lock a change of password, a reset and a disabling take, so that one of them
   # either sees this session's token and ends it, or comes first and is seen here. A token's insert
@@ -1837,16 +1863,20 @@ defmodule Ehos.Accounts do
 
   @doc """
   Deletes every session token of the session `sign_in_sid`: the current one, and those it was
-  reissued from, which a copy of an older cookie could still present.
+  reissued from, which a copy of an older cookie could still present. Returns the rows it deleted,
+  so the caller can disconnect the pages each one opened.
   """
-  @spec delete_session_tokens(String.t()) :: :ok
+  @spec delete_session_tokens(String.t()) :: [PersonToken.t()]
   def delete_session_tokens(sign_in_sid) when is_binary(sign_in_sid) do
-    _ =
+    {_count, deleted} =
       Repo.delete_all(
-        from t in PersonToken, where: t.sign_in_sid == ^sign_in_sid and t.context == "session"
+        from(t in PersonToken,
+          where: t.sign_in_sid == ^sign_in_sid and t.context == "session",
+          select: t
+        )
       )
 
-    :ok
+    deleted
   end
 
   @doc """

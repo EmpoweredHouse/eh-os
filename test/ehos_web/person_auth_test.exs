@@ -2,7 +2,7 @@ defmodule EhosWeb.PersonAuthTest do
   use EhosWeb.ConnCase, async: true
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Factors, Scope}
+  alias Ehos.Accounts.{Factors, PersonToken, Scope}
   alias EhosWeb.PersonAuth
   alias Phoenix.LiveView
 
@@ -247,7 +247,8 @@ defmodule EhosWeb.PersonAuthTest do
       checked = Accounts.authenticated(set_password(person), :password)
       _changed = set_password(person)
 
-      assert Accounts.generate_person_session_token(checked) == {:error, :changed}
+      assert Accounts.generate_person_session_token(checked, nil, "password") ==
+               {:error, :changed}
 
       conn = PersonAuth.log_in_person(conn, checked)
 
@@ -256,6 +257,12 @@ defmodule EhosWeb.PersonAuthTest do
 
       assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
                "EHOS did not sign you in. Your account changed meanwhile. Sign in again."
+
+      # D-39: each refusal is recorded, and no sign-in that did not start.
+      rows = Ehos.Repo.all_by(Ehos.Audit.Event, action: "session.sign_in")
+
+      assert Enum.map(rows, &{&1.outcome, &1.reason, &1.subject_id}) ==
+               [{:refused, "changed", person.id}, {:refused, "changed", person.id}]
     end
 
     test "a person disabled after the check gets no session", %{person: person} do
@@ -266,13 +273,14 @@ defmodule EhosWeb.PersonAuthTest do
         |> Ecto.Changeset.change(disabled_at: DateTime.utc_now(:second))
         |> Ehos.Repo.update!()
 
-      assert Accounts.generate_person_session_token(checked) == {:error, :changed}
+      assert Accounts.generate_person_session_token(checked, nil, "password") ==
+               {:error, :changed}
     end
 
     test "a sign-in with the password as it is starts a session", %{person: person} do
       checked = Accounts.authenticated(set_password(person), :password)
 
-      assert {:ok, token} = Accounts.generate_person_session_token(checked)
+      assert {:ok, token} = Accounts.generate_person_session_token(checked, nil, "password")
       assert {%{id: id}, _inserted_at} = Accounts.get_person_by_session_token(token)
       assert id == person.id
     end
@@ -285,6 +293,11 @@ defmodule EhosWeb.PersonAuthTest do
       conn = PersonAuth.log_in_person(conn, Accounts.authenticated(person, :password))
       first_page = get_session(conn, :live_socket_id)
       EhosWeb.Endpoint.subscribe(first_page)
+      # A page opened before pages were named by their sign-in listens on its token's topic.
+      before_pages_had_names =
+        "people_sessions:#{Base.url_encode64(get_session(conn, :person_token))}"
+
+      EhosWeb.Endpoint.subscribe(before_pages_had_names)
 
       mock_now(DateTime.add(signed_in, 8, :day))
       {:ok, reissued} = Accounts.reissue_person_session_token(get_session(conn, :person_token))
@@ -295,12 +308,17 @@ defmodule EhosWeb.PersonAuthTest do
       |> PersonAuth.log_out_person()
 
       assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^first_page}
+
+      assert_receive %Phoenix.Socket.Broadcast{
+        event: "disconnect",
+        topic: ^before_pages_had_names
+      }
     end
 
     test "disconnects the pages of each token's sign-in" do
       EhosWeb.Endpoint.subscribe("people_sessions:sign_in:a-sign-in")
 
-      PersonAuth.disconnect_sessions([%{token: "token1", sign_in_sid: "a-sign-in"}])
+      PersonAuth.disconnect_sessions([%PersonToken{token: "token1", sign_in_sid: "a-sign-in"}])
 
       assert_receive %Phoenix.Socket.Broadcast{
         event: "disconnect",
@@ -500,7 +518,8 @@ defmodule EhosWeb.PersonAuthTest do
       {:ok, _again} =
         Accounts.generate_person_session_token(
           Accounts.authenticated(person, :password),
-          previous
+          previous,
+          "password"
         )
 
       mock_now(DateTime.add(signed_in, 14, :day))
@@ -646,10 +665,11 @@ defmodule EhosWeb.PersonAuthTest do
       eleven_minutes_ago = DateTime.utc_now(:second) |> DateTime.add(-11, :minute)
 
       {:ok, person_token} =
-        Accounts.generate_person_session_token(%{
-          Accounts.authenticated(person, :password)
-          | at: eleven_minutes_ago
-        })
+        Accounts.generate_person_session_token(
+          %{Accounts.authenticated(person, :password) | at: eleven_minutes_ago},
+          nil,
+          "password"
+        )
 
       {person, token_inserted_at} = Accounts.get_person_by_session_token(person_token)
       assert DateTime.compare(token_inserted_at, person.authenticated_at) == :gt
@@ -746,7 +766,7 @@ defmodule EhosWeb.PersonAuthTest do
 
   describe "ending the live sessions of tokens" do
     test "broadcasts disconnect messages for each token" do
-      tokens = [%{token: "token1"}, %{token: "token2"}]
+      tokens = [%PersonToken{token: "token1"}, %PersonToken{token: "token2"}]
 
       for %{token: token} <- tokens do
         EhosWeb.Endpoint.subscribe("people_sessions:#{Base.url_encode64(token)}")
