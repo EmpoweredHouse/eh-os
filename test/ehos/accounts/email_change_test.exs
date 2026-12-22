@@ -327,7 +327,7 @@ defmodule Ehos.Accounts.EmailChangeTest do
     end
 
     test "refuses text that cannot be a code without looking it up", c do
-      for typed <- [nil, 42, "short", String.duplicate("A", 65)] do
+      for typed <- [nil, 42, "short", String.duplicate("A", 65), <<0xFF, "AAAAA-AAAA">>] do
         assert Accounts.confirm_email_change_with_code(c.scope, change_id(c.scope), typed) ==
                  {:error, :invalid_code}
       end

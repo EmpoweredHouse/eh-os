@@ -67,9 +67,13 @@ defmodule Ehos.Accounts.MailboxCode do
   """
   @spec typed_hash(term()) :: {:ok, binary()} | :error
   def typed_hash(typed) when is_binary(typed) and byte_size(typed) <= 64 do
-    code = typed |> String.upcase() |> String.replace(~r/[\s-]/u, "")
+    # Bytes, not characters: text that is not UTF-8 is refused like any other, never raised on.
+    code =
+      for <<byte <- String.upcase(typed, :ascii)>>, byte not in ~c"\s\t\r\n-",
+        into: "",
+        do: <<byte>>
 
-    if String.length(code) == @length and Enum.all?(String.to_charlist(code), &(&1 in @alphabet)),
+    if byte_size(code) == @length and Enum.all?(:binary.bin_to_list(code), &(&1 in @alphabet)),
       do: {:ok, hash(code)},
       else: :error
   end
