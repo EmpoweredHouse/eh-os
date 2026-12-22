@@ -33,6 +33,7 @@ defmodule Ehos.Dev.ClusterTest do
     Process.put({__MODULE__, :ca_file}, Path.join(dir, "k3d/ca.crt"))
     Process.put({__MODULE__, :values_file}, Path.join(dir, "k3d/values.json"))
     Process.put({__MODULE__, :outside_dir}, Path.join(dir, "k3d/outside-database"))
+    Process.put({__MODULE__, :ei_dir}, Path.join(dir, "k3d/ei"))
     :ok
   end
 
@@ -246,6 +247,19 @@ defmodule Ehos.Dev.ClusterTest do
                   "{{.State.Running}}",
                   "ehos-outside-database"
                 ]},
+               # D-EI: the role ei's pseudonym key, which the chart names and never makes.
+               {"kubectl",
+                [
+                  "--context",
+                  "k3d-ehos",
+                  "apply",
+                  "--server-side",
+                  "--force-conflicts",
+                  "-f",
+                  _ei_key
+                ]},
+               {"kubectl",
+                ["--context", "k3d-ehos", "annotate", "secret", "ehos-ei-pseudonym-key" | _]},
                # #1976: whether the NATS server's claim template is one a release can upgrade.
                {"kubectl",
                 [
@@ -900,6 +914,94 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "deploy/1 and the role ei" do
+    test "turns the role on, with a pseudonym key it makes once and writes into ehos-system before the chart" do
+      calls = mock_programs_recording(exists: true)
+
+      assert deploy() == running(ca_file())
+
+      key_file = Path.join(ei_dir(), "pseudonym-key")
+      key = File.read!(key_file)
+      assert byte_size(Base.decode64!(key)) == 32
+      assert File.stat!(key_file).mode |> Bitwise.band(0o777) == 0o600
+
+      assert applied_secrets() == [
+               %{
+                 "apiVersion" => "v1",
+                 "kind" => "Secret",
+                 "type" => "Opaque",
+                 "metadata" => %{"name" => "ehos-ei-pseudonym-key", "namespace" => "ehos-system"},
+                 "data" => %{"key" => Base.encode64(key)}
+               }
+             ]
+
+      calls = calls.()
+
+      assert Enum.find_index(
+               calls,
+               &match?({"kubectl", [_, _, "apply", "--server-side" | _]}, &1)
+             ) <
+               Enum.find_index(calls, &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+
+      # The key is in a file only this user reads, never an argument of a program.
+      refute Enum.any?(calls, fn {_program, args} -> Enum.any?(args, &(&1 =~ key)) end)
+
+      values = values_file() |> File.read!() |> Jason.decode!()
+
+      assert values["ei"] == %{
+               "enabled" => true,
+               "pseudonymKey" => %{"existingSecret" => "ehos-ei-pseudonym-key"}
+             }
+    end
+
+    test "keeps the key it made, which the governance plane pinned at the role's first read" do
+      kept = Base.encode64(String.duplicate("k", 32))
+      File.mkdir_p!(ei_dir())
+      File.write!(Path.join(ei_dir(), "pseudonym-key"), kept)
+      mock_programs_recording(exists: true)
+
+      assert deploy() == running(ca_file())
+      assert deploy() == running(ca_file())
+
+      assert File.read!(Path.join(ei_dir(), "pseudonym-key")) == kept
+      secret = %{"key" => Base.encode64(kept)}
+      assert Enum.map(applied_secrets(), & &1["data"]) == [secret, secret]
+    end
+
+    test "stops before the chart when the key cannot be read, and says where it is" do
+      key_file = Path.join(ei_dir(), "pseudonym-key")
+      File.mkdir_p!(key_file)
+      calls = mock_programs_recording(exists: true)
+
+      assert deploy() ==
+               {:error,
+                "Could not read the role ei's pseudonym key, #{key_file}: illegal operation on a " <>
+                  "directory"}
+
+      assert applied_secrets() == []
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
+    test "gives a release it installs first the same key, which a chart without the role ignores" do
+      mock_latest_release()
+      calls = mock_programs_recording(exists: false)
+
+      assert from_release() == running(ca_file())
+
+      # The release's install, then the build's, each write the one key.
+      assert [ei_key, ei_key] =
+               for(
+                 %{"metadata" => %{"name" => "ehos-ei-pseudonym-key"}} = s <- applied_secrets(),
+                 do: s
+               )
+
+      [release_install, _build_install] =
+        for {"helm", ["upgrade", "--install", "ehos", _package | args]} <- calls.(), do: args
+
+      assert value_of(release_install, "-f") == values_file()
+    end
+  end
+
   describe "deploy/1" do
     test "gives environments the pull credential the developer made in ehos-system (D-55)", %{
       tmp_dir: dir
@@ -988,7 +1090,7 @@ defmodule Ehos.Dev.ClusterTest do
       calls = mock_programs_recording(exists: true, pull_credential: :unreachable)
 
       assert {:error, message} =
-               Cluster.deploy(runner: CommandRunnerMock, ca_file: ca_file())
+               Cluster.deploy(runner: CommandRunnerMock, ca_file: ca_file(), ei_dir: ei_dir())
 
       assert message =~ "kubectl could not say whether ehos-system holds the pull credential"
       refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
@@ -1372,7 +1474,8 @@ defmodule Ehos.Dev.ClusterTest do
           runner: CommandRunnerMock,
           ca_file: ca_file(),
           values_file: values_file(),
-          outside_database_dir: outside_dir()
+          outside_database_dir: outside_dir(),
+          ei_dir: ei_dir()
         ],
         opts
       )
@@ -1386,7 +1489,8 @@ defmodule Ehos.Dev.ClusterTest do
           runner: CommandRunnerMock,
           ca_file: ca_file(),
           values_file: values_file(),
-          outside_database_dir: outside_dir()
+          outside_database_dir: outside_dir(),
+          ei_dir: ei_dir()
         ],
         opts
       )
@@ -1401,7 +1505,8 @@ defmodule Ehos.Dev.ClusterTest do
           port_free?: fn _port -> true end,
           ca_file: ca_file(),
           values_file: values_file(),
-          outside_database_dir: outside_dir()
+          outside_database_dir: outside_dir(),
+          ei_dir: ei_dir()
         ],
         opts
       )
@@ -1499,6 +1604,16 @@ defmodule Ehos.Dev.ClusterTest do
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
   end
+
+  # Keeps what a Secret's server-side apply was given, read before `EhosPlatform.Install` removes
+  # its file, for `applied_secrets/0`.
+  defp apply_secret(path) do
+    %{"items" => [_namespace, secret]} = path |> File.read!() |> Jason.decode!()
+    Process.put({__MODULE__, :applied}, applied_secrets() ++ [secret])
+    {"", 0}
+  end
+
+  defp applied_secrets, do: Process.get({__MODULE__, :applied}, [])
 
   defp other_answer(program, args, exists?, push_output, opts) do
     start_answer(program, args, exists?) ||
@@ -1692,6 +1807,15 @@ defmodule Ehos.Dev.ClusterTest do
   defp answer("kubectl", [_, _, "-n", _, "get", "statefulset", "ehos-nats" | _], _, _, _),
     do: {Process.get({__MODULE__, :nats_version}), 0}
 
+  defp answer(
+         "kubectl",
+         [_, _, "apply", "--server-side", "--force-conflicts", "-f", path],
+         _,
+         _,
+         _
+       ),
+       do: apply_secret(path)
+
   defp answer(_program, _args, _exists?, _push, _installed?), do: {"", 0}
 
   # What `k3d cluster get --output json` prints, trimmed to what is read, after a line on stderr.
@@ -1722,6 +1846,9 @@ defmodule Ehos.Dev.ClusterTest do
   # Where this test's deploys write the chart values for `shared`.
   defp values_file, do: Process.get({__MODULE__, :values_file})
   defp outside_dir, do: Process.get({__MODULE__, :outside_dir})
+
+  # Where this test's deploys keep the role ei's pseudonym key, not the developer's _build/k3d/ei.
+  defp ei_dir, do: Process.get({__MODULE__, :ei_dir})
 
   # What `up` and `deploy` say once the build runs, its certificate's CA written to `ca_file`.
   defp running(ca_file) do
