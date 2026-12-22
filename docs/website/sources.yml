@@ -179,6 +179,9 @@ pages:
       - says: "The tools are under the Apache License 2.0, and the code that they put into an application is free to use"
         source: docs/licensing.md
         concepts: []
+      - says: "The company owns its applications, and the license of EHOS does not cover them"
+        source: docs/adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md
+        concepts: []
       - says: "What a partner may do for pay, and when the partner needs an agreement"
         source: docs/licensing.md
         concepts: []

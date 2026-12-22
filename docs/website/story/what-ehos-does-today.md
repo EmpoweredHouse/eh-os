@@ -31,7 +31,6 @@ needs, and for its technical partner. Applications in production use run on EHOS
 ## Next steps
 
 - [How does one process pass through EHOS?](one-process.md) shows these functions in one example.
-- [What may a company do with EHOS, and who helps?](license-and-support.md) tells about the license.
 - [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) is the open source library for
   contracts.
 - [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) has the command line and the template

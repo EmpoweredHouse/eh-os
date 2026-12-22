@@ -18,13 +18,15 @@ any number of applications on it, and it may change the code of EHOS.
 EHOS is under the [Elastic License 2.0](https://www.elastic.co/licensing/elastic-license). The code is
 available to read and to change. This is not an open source license. Its most important limits are:
 
-- No one may offer EHOS to others as a hosted or managed service without an agreement with
+- No one may offer EHOS, with a substantial set of its functions, to others as a hosted or managed
+  service without an agreement with
   EmpoweredHouse, the company that makes EHOS.
-- No one may remove or disable the part of EHOS that checks licenses.
+- No one may remove, change, disable or work around the part of EHOS that checks licenses, or remove a
+  function that this part protects.
 
 ## Who owns the applications?
 
-The license of EHOS does not cover the applications of a company. The command line, the application
+The company owns the applications that it builds. The license of EHOS does not cover them. The command line, the application
 template and the library for contracts are open source, under the Apache License 2.0. The company may use
 the code that these tools put into an application as it wants.
 
@@ -37,8 +39,11 @@ Yes, without an agreement. A partner may do these things for a client, for pay:
 - train people and give advice;
 - support and maintain EHOS, when the client asks for each piece of work.
 
-In this case the client runs EHOS and is responsible for its operation. If the partner runs EHOS for the
-client, the partner needs an agreement with EmpoweredHouse.
+In these cases the client administers EHOS and is responsible for its operation. The partner needs an
+agreement with EmpoweredHouse if one of these is true, also on the server of the client:
+
+- the partner, not the client, administers EHOS from day to day;
+- the partner is responsible for the operation of EHOS, for example with a promise of availability.
 
 ## Who helps with a question or a problem?
 
@@ -47,7 +52,8 @@ They do not promise a time to answer. A company can also pay a partner for help,
 says.
 
 A person who finds a security problem reports it privately to <security@empowered.house>. EmpoweredHouse
-confirms the report within 3 working days, and gives an assessment within 10.
+confirms within 3 working days that it received the report. It gives an assessment within 10 working
+days.
 
 ## How does a company get corrections?
 

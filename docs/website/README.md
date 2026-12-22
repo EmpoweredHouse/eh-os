@@ -8,7 +8,7 @@ or the other files at the top of this folder.
 
 | Part | For whom | Publish it? |
 | --- | --- | --- |
-| [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes |
+| [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes, except [the page about the license](#before-you-publish-the-page-about-the-license) |
 | [`technical/`](technical/the-parts.md): 6 short pages | A technical partner of that company | Yes |
 | The pictures that the pages show, in [`docs/architecture/img/`](../architecture/img/) | The same readers | Yes, only those that a page shows |
 | [`sources.yml`](sources.yml): the source of each statement | The people who keep the package correct | No |
@@ -44,10 +44,18 @@ The order of the technical pages:
 
 ## Before you publish the page about the license
 
-Do not publish [the page about the license](story/license-and-support.md) before the team of EHOS
-approves it. A lawyer has not yet
-confirmed the text about the license, and the code of EHOS is not yet public. When the code is public,
-add the links to the license, to the discussions and to the form for errors.
+Do not publish [the page about the license](story/license-and-support.md) before all of these are true:
+
+- a lawyer has confirmed the text about the license;
+- the code of EHOS is public, because the page says that a person can read it and ask questions;
+- the team of EHOS has approved the page.
+
+Then do these steps:
+
+1. Add the links to the license, to the discussions, to the form for errors and to the private form for
+   security problems.
+2. Link the page from [What does EHOS do today?](story/what-ehos-does-today.md) and from
+   [Which parts does EHOS have?](technical/the-parts.md). Until then, no other page links it.
 
 ## What the pages do not say
 

@@ -55,7 +55,7 @@ and then tries to accept it. The application refuses, because her role does not 
 manager accepts the order, and the application checks the rules first.
 
 People can also work from an AI assistant, such as Claude. The assistant acts as the person who
-signed in. It can do only what the contract opens to assistants and what that person may do.
+signed in. It can do only what the application opens to assistants and what that person may do.
 
 ## 7. The application records what occurred
 

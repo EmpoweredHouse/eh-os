@@ -24,8 +24,8 @@ who signed in it allowed or refused.
 ## Who agreed to this change?
 
 A new version first runs in an ephemeral environment, a temporary place where people can try it. It
-reaches production only after an approval. The person who approves sees which version it is. If the
-company turns on a stricter rule, the person who asked cannot approve.
+reaches production only after an approval. The person who approves sees which version it is. If the company turns on a stricter rule, neither the person who asked nor the person who started that
+version can approve.
 
 ## Do our applications work together?
 
