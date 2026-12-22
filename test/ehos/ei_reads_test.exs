@@ -7,6 +7,7 @@ defmodule Ehos.EiReadsTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.DomainFeedFixtures, only: [activated: 2, feed: 1, graph: 2, item: 2]
   import Ehos.EiRecipientsFixtures
   import Ehos.RateLimits
   import Hammox
@@ -585,6 +586,74 @@ defmodule Ehos.EiReadsTest do
       assert EiReads.catalog(params(c)) == {:error, {:rate_limited, 2}}
       assert_received {:hit, ^key, 60_000, 600, 1}
       assert [%Event{reason: "rate_limited"}] = rows(:refused)
+    end
+  end
+
+  describe "the domain feed" do
+    setup c do
+      feed = feed(c.administrator)
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert Ehos.DomainFeed.render_next() == {:rendered, :item}
+
+      named =
+        Map.merge(params(c), %{
+          "environment" => feed.environment,
+          "application" => feed.application
+        })
+
+      %{feed: feed, item: item(feed, first), named: named}
+    end
+
+    test "is read page by page, and each read recorded with what it asked", c do
+      asked = Map.merge(c.named, %{"after" => nil, "limit" => 10})
+
+      assert {:ok, %{answer: %{items: [%{item: item}], next: item}}} = EiReads.feed(asked)
+      assert item == c.item
+
+      assert {:ok, %{answer: %{items: [], next: ^item}}} =
+               EiReads.feed(%{asked | "after" => item})
+
+      assert Enum.map(rows(:allowed), & &1.details) == [
+               %{
+                 "kind" => "feed",
+                 "environment" => c.feed.environment,
+                 "application" => c.feed.application,
+                 "after" => nil,
+                 "limit" => 10,
+                 "pinned" => @fingerprint
+               },
+               %{
+                 "kind" => "feed",
+                 "environment" => c.feed.environment,
+                 "application" => c.feed.application,
+                 "after" => item,
+                 "limit" => 10
+               }
+             ]
+    end
+
+    test "names its newest item in the catalog, and its whole description is read", c do
+      assert {:ok, %{answer: catalog}} = EiReads.catalog(params(c))
+      [application] = Enum.filter(catalog.applications, &(&1.name == c.feed.application))
+      assert [%{domain: %{currentItem: item}}] = application.environments
+      assert item == c.item
+
+      assert {:ok, %{answer: %{item: ^item}}} = EiReads.current(c.named)
+      assert [_catalog, %Event{details: %{"kind" => "current"}}] = rows(:allowed)
+    end
+
+    test "refuses a request it does not read, and an application not in production", c do
+      assert EiReads.feed(Map.merge(c.named, %{"after" => nil, "limit" => 0})) ==
+               {:error, :invalid_request}
+
+      assert EiReads.feed(Map.merge(c.named, %{"after" => "a/b", "limit" => 10})) ==
+               {:error, :invalid_request}
+
+      assert EiReads.current(Map.put(c.named, "limit", 10)) == {:error, :invalid_request}
+      assert EiReads.current(%{c.named | "environment" => "staging"}) == {:error, :not_exported}
+
+      assert EiReads.feed(Map.merge(c.named, %{"after" => "#{c.item}0", "limit" => 10})) ==
+               {:error, :invalid_request}
     end
   end
 

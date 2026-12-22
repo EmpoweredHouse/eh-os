@@ -66,6 +66,12 @@ defmodule Ehos.Repo.RuntimeRoleTest do
       # D-216: a decided request about a parked message is never changed, and removed once the
       # cluster takes it (#2129).
       "parked_requests" -> @removed_whole
+      # D-EI: an activation in production, what the domain feed made of it, and the item and the
+      # parts it wrote, are never changed or removed.
+      "domain_activations" -> @append_only
+      "domain_feed_outcomes" -> @append_only
+      "domain_feed_items" -> @append_only
+      "domain_feed_parts" -> @append_only
       "schema_migrations" -> @read_only
       "installed_versions" -> @read_only
       _table -> @writable

@@ -30,6 +30,7 @@ defmodule Ehos.EiReads do
       Ehos.Audit,
       Ehos.Credentials,
       Ehos.Deployments,
+      Ehos.DomainFeed,
       Ehos.EiExport,
       Ehos.EiRecipients,
       Ehos.RateLimit,
@@ -43,6 +44,7 @@ defmodule Ehos.EiReads do
   alias Ehos.Audit
   alias Ehos.Credentials
   alias Ehos.Deployments
+  alias Ehos.DomainFeed
   alias Ehos.EiExport
   alias Ehos.EiReads.PseudonymFingerprint
   alias Ehos.EiRecipients
@@ -50,6 +52,8 @@ defmodule Ehos.EiReads do
   alias Ehos.Repo
 
   @fingerprint ~r/\A[0-9a-f]{64}\z/
+  # The role's `ItemName`: an environment's name, an application's, and a deployment's id.
+  @item ~r/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z]([-a-z0-9]{0,61}[a-z0-9])?\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
 
   # D-EI, "The catalog's `schema`": a pseudonymised leaf is a string of this form, in place of its
   # own type, format and bounds.
@@ -79,6 +83,10 @@ defmodule Ehos.EiReads do
           | {:rate_limited, pos_integer()}
           | :pseudonym_key_changed
           | :not_exported
+          | :unknown_item
+          | :no_document
+          | :rendering
+          | :unavailable
 
   @typedoc "A recipient as the role shows it."
   @type recipient :: %{id: Ecto.UUID.t(), name: String.t(), pseudonymGeneration: pos_integer()}
@@ -133,6 +141,60 @@ defmodule Ehos.EiReads do
         decide(recipient, Map.put(asked, :expires, expires))
       end
     end)
+  end
+
+  @doc """
+  Decides a recipient's request for a page of an application's domain feed in a production
+  environment (`Ehos.DomainFeed.page/3`), from `params`: `subjectToken`, `keyFingerprint`,
+  `environment`, `application`, `after`, an item's name or nil, and `limit`, 1 to 50. Checks as
+  `catalog/2` does; the feed is `:not_exported` only when no such application is in force in such
+  an environment, and an `after` it does not hold is `:unknown_item`.
+  """
+  @spec feed(map(), keyword()) ::
+          {:ok, %{recipient: recipient(), answer: map()}} | {:error, refusal()}
+  def feed(params, opts \\ []) when is_map(params), do: domain_read(:feed, params, opts)
+
+  @doc """
+  Decides a recipient's request for the whole domain description of an application in a production
+  environment (`Ehos.DomainFeed.current/2`), from `params`: `subjectToken`, `keyFingerprint`,
+  `environment` and `application`. Checks as `feed/2` does; `:no_document` before the feed has an
+  item, `:rendering` while it is rendered.
+  """
+  @spec current(map(), keyword()) ::
+          {:ok, %{recipient: recipient(), answer: map()}} | {:error, refusal()}
+  def current(params, opts \\ []) when is_map(params), do: domain_read(:current, params, opts)
+
+  defp domain_read(kind, params, opts) do
+    Repo.on_pool(Keyword.get(opts, :repo), fn ->
+      with {:ok, asked} <- asked(params),
+           {:ok, target} <- domain_target(kind, params),
+           {:ok, recipient, _expires} <- recipient(asked.token) do
+        decide(recipient, %{asked | target: target})
+      end
+    end)
+  end
+
+  defp domain_target(kind, %{"environment" => environment, "application" => application} = params)
+       when is_binary(environment) and is_binary(application) do
+    case {kind, params["after"], params["limit"]} do
+      {:current, nil, nil} ->
+        {:ok, {:current, environment, application}}
+
+      {:feed, after_item, limit}
+      when (is_nil(after_item) or is_binary(after_item)) and is_integer(limit) and limit in 1..50 ->
+        feed_target(environment, application, after_item, limit)
+
+      _malformed ->
+        {:error, :invalid_request}
+    end
+  end
+
+  defp domain_target(_kind, _params), do: {:error, :invalid_request}
+
+  defp feed_target(environment, application, after_item, limit) do
+    if is_nil(after_item) or Regex.match?(@item, after_item),
+      do: {:ok, {:feed, environment, application, after_item, limit}},
+      else: {:error, :invalid_request}
   end
 
   @doc "The fingerprint pinned of the role's pseudonym key, or nil before the role's first read."
@@ -254,6 +316,22 @@ defmodule Ehos.EiReads do
 
   defp details(%{target: :catalog}), do: %{"kind" => "catalog"}
 
+  defp details(%{target: {:feed, environment, application, after_item, limit}}),
+    do: %{
+      "kind" => "feed",
+      "environment" => Audit.given(environment),
+      "application" => Audit.given(application),
+      "after" => after_item && Audit.given(after_item),
+      "limit" => limit
+    }
+
+  defp details(%{target: {:current, environment, application}}),
+    do: %{
+      "kind" => "current",
+      "environment" => Audit.given(environment),
+      "application" => Audit.given(application)
+    }
+
   defp details(%{target: {environment, application}}),
     do: %{
       "kind" => "catalog",
@@ -324,13 +402,31 @@ defmodule Ehos.EiReads do
       |> Enum.reject(&is_nil/1)
       |> EiExport.documents()
 
+    current = DomainFeed.current_items(Enum.map(in_force, & &1.deployment))
+
     applications =
       in_force
       |> Enum.chunk_by(& &1.application)
-      |> Enum.map(&application(&1, documents))
+      |> Enum.map(&application(&1, documents, current))
 
     answer = %{recipient: shown(recipient), applications: applications}
     {:ok, %{recipient: shown(recipient), answer: answer}, []}
+  end
+
+  # D-EI: the domain feed does not depend on the export: only no such application in force in such
+  # an environment is `not_exported`.
+  defp answer(recipient, %{target: {:feed, environment, application, after_item, limit}}, _id) do
+    with {:ok, feed} <- domain_feed(environment, application),
+         {:ok, page} <- DomainFeed.page(feed, after_item, limit) do
+      {:ok, %{recipient: shown(recipient), answer: page}, scope: scope(feed)}
+    end
+  end
+
+  defp answer(recipient, %{target: {:current, environment, application}}, _id) do
+    with {:ok, feed} <- domain_feed(environment, application),
+         {:ok, current} <- DomainFeed.current(feed) do
+      {:ok, %{recipient: shown(recipient), answer: current}, scope: scope(feed)}
+    end
   end
 
   defp answer(recipient, %{target: {environment, application}}, _id) do
@@ -375,6 +471,19 @@ defmodule Ehos.EiReads do
     else
       {:error, :expired} -> {:error, :invalid_token}
       _not_exported -> {:error, :not_exported}
+    end
+  end
+
+  defp domain_feed(environment, application) do
+    case Deployments.in_force_in_production(application, environment) do
+      nil ->
+        {:error, :not_exported}
+
+      in_force ->
+        {:ok,
+         in_force
+         |> Map.take([:application_id, :environment_id])
+         |> Map.merge(%{environment: environment, application: application})}
     end
   end
 
@@ -450,11 +559,15 @@ defmodule Ehos.EiReads do
   defp nullable?(types) when is_list(types), do: "null" in types
   defp nullable?(_type), do: false
 
-  defp application([%{application: name} | _] = in_force, documents) do
-    %{name: name, label: name, environments: Enum.map(in_force, &environment(&1, documents))}
+  defp application([%{application: name} | _] = in_force, documents, current) do
+    %{
+      name: name,
+      label: name,
+      environments: Enum.map(in_force, &environment(&1, documents, current))
+    }
   end
 
-  defp environment(in_force, documents) do
+  defp environment(in_force, documents, current) do
     {export, views} = export(EiExport.export_state(in_force), documents)
 
     %{
@@ -463,7 +576,7 @@ defmodule Ehos.EiReads do
       version: version(in_force.image),
       export: export,
       views: views,
-      domain: nil
+      domain: domain(in_force, current[in_force.deployment])
     }
   end
 
@@ -474,6 +587,12 @@ defmodule Ehos.EiReads do
 
   defp export({:paused, reasons}, _documents), do: {%{state: "paused", reasons: reasons}, 0}
   defp export(:none, _documents), do: {%{state: "none", reasons: []}, 0}
+
+  # D-EI: the newest item of the application's domain feed there, as the feed names it.
+  defp domain(_in_force, nil), do: nil
+
+  defp domain(in_force, deployment),
+    do: %{currentItem: "#{in_force.environment}/#{in_force.application}/#{deployment}"}
 
   # The image as the console shows a version: its digest, cut to 12 hex digits.
   defp version(image) do

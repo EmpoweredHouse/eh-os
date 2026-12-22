@@ -36,6 +36,9 @@ defmodule Ehos.Ei.Governance do
           | {:rate_limited, pos_integer()}
           | :invalid_request
           | :unavailable
+          | :unknown_item
+          | :no_document
+          | :rendering
 
   @typedoc """
   A page of a view's rows the role asks to read: where, whether it is the read's first page, and
@@ -73,6 +76,31 @@ defmodule Ehos.Ei.Governance do
   """
   @callback catalog(Settings.t(), token :: String.t(), fingerprint :: String.t(), scope()) ::
               {:ok, recipient(), answer :: map()} | {:error, refusal()}
+
+  @doc """
+  A page of the domain feed of an application in a production environment, after the item
+  `after_item` (nil: from the first), of at most `limit` items, with the recipient. Refused
+  `:unknown_item` when the feed does not hold `after_item`.
+  """
+  @callback feed(
+              Settings.t(),
+              token :: String.t(),
+              fingerprint :: String.t(),
+              {environment :: String.t(), application :: String.t()},
+              after_item :: String.t() | nil,
+              limit :: 1..50
+            ) :: {:ok, recipient(), answer :: map()} | {:error, refusal()}
+
+  @doc """
+  The whole domain description the newest item of the feed names, with the recipient. Refused
+  `:no_document` before the feed has an item, and `:rendering` while it is rendered.
+  """
+  @callback current(
+              Settings.t(),
+              token :: String.t(),
+              fingerprint :: String.t(),
+              {environment :: String.t(), application :: String.t()}
+            ) :: {:ok, recipient(), answer :: map()} | {:error, refusal()}
 
   @doc """
   A read of a page of a view's rows for the recipient `token` names, as the governance plane
@@ -117,6 +145,37 @@ defmodule Ehos.Ei.GovernanceImpl do
         refused(other)
     end
   end
+
+  @impl true
+  def feed(settings, token, fingerprint, {environment, application}, after_item, limit) do
+    settings
+    |> post("/internal/v1/ei/feed", %{
+      subjectToken: token,
+      keyFingerprint: fingerprint,
+      environment: environment,
+      application: application,
+      after: after_item,
+      limit: limit
+    })
+    |> answered()
+  end
+
+  @impl true
+  def current(settings, token, fingerprint, {environment, application}) do
+    settings
+    |> post("/internal/v1/ei/current", %{
+      subjectToken: token,
+      keyFingerprint: fingerprint,
+      environment: environment,
+      application: application
+    })
+    |> answered()
+  end
+
+  defp answered({:ok, 200, %{"recipient" => recipient, "answer" => %{} = answer}}),
+    do: with_recipient(recipient, answer)
+
+  defp answered(other), do: refused(other)
 
   @impl true
   def read(settings, token, fingerprint, request) do
@@ -189,6 +248,10 @@ defmodule Ehos.Ei.GovernanceImpl do
   defp refused({:ok, 400, %{"error" => "invalid_request"}}), do: {:error, :invalid_request}
   defp refused({:ok, 401, %{"error" => "invalid_token"}}), do: {:error, :invalid_token}
   defp refused({:ok, 404, %{"error" => "not_exported"}}), do: {:error, :not_exported}
+
+  defp refused({:ok, 409, %{"error" => "unknown_item"}}), do: {:error, :unknown_item}
+  defp refused({:ok, 404, %{"error" => "no_document"}}), do: {:error, :no_document}
+  defp refused({:ok, 503, %{"error" => "rendering"}}), do: {:error, :rendering}
 
   defp refused({:ok, 409, %{"error" => "pseudonym_key_changed"}}),
     do: {:error, :pseudonym_key_changed}

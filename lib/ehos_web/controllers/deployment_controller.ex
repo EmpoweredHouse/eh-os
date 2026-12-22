@@ -80,6 +80,7 @@ defmodule EhosWeb.DeploymentController do
   alias Ehos.Applications
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
+  alias Ehos.DomainFeed
   alias Ehos.Environments
   alias Ehos.Review
   alias Ehos.Services.Agreements
@@ -211,14 +212,16 @@ defmodule EhosWeb.DeploymentController do
   defp read_history(conn, name, environment, limit) do
     case Deployments.history_named(conn.assigns.current_scope, name, environment, limit: limit) do
       {:ok, history} ->
+        feed = domain_feed([history.in_force | history.before], name, environment)
+
         json(conn, %{
           application: name,
           environment: environment,
-          in_force: history.in_force && past(history.in_force),
+          in_force: history.in_force && past(history.in_force, feed),
           addresses: history.addresses,
           # D-175: the hosts outside it reaches through each utility service it calls there.
           services_hosts: services_hosts(history.in_force, environment),
-          before: Enum.map(history.before, &past/1)
+          before: Enum.map(history.before, &past(&1, feed))
         })
 
       # The page never refuses it: it shows the tab only to whoever may read it.
@@ -254,7 +257,18 @@ defmodule EhosWeb.DeploymentController do
   defp services_hosts(_in_force, _environment_name), do: []
 
   # A deployment or a refusal as the application page lists it (`t:Ehos.Deployments.past/0`).
-  defp past(%{kind: :deployment, deployment: deployment, by: by, at: at} = past) do
+  # D-EI: what the domain feed made of each deployment activated in a production environment, and
+  # the item it wrote, named as the `ei` role names it.
+  defp domain_feed(pasts, name, environment) do
+    ids = for %{kind: :deployment, deployment: deployment} <- pasts, do: deployment.id
+
+    Map.new(DomainFeed.states(ids), fn {id, state} ->
+      item = if state.outcome == "item", do: "#{environment}/#{name}/#{id}"
+      {id, Map.put(state, :item, item)}
+    end)
+  end
+
+  defp past(%{kind: :deployment, deployment: deployment, by: by, at: at} = past, feed) do
     %{
       kind: :deployment,
       id: deployment.id,
@@ -267,12 +281,14 @@ defmodule EhosWeb.DeploymentController do
       # #802: the promotion that brought it to production, and the deployment decided next.
       promotion: deployment.promotion && deployment.promotion.id,
       next: next(past[:next]),
+      # Null for a deployment that did not become active in a production environment.
+      domain_feed: feed[deployment.id],
       by: by,
       at: at
     }
   end
 
-  defp past(%{kind: :refused} = refused),
+  defp past(%{kind: :refused} = refused, _feed),
     do: Map.take(refused, [:kind, :id, :image, :digest, :by, :why, :at])
 
   defp next(nil), do: nil

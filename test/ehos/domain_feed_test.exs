@@ -1,0 +1,375 @@
+defmodule Ehos.DomainFeedTest do
+  # The domain feed (D-EI): what the renderer makes of each activation in a production
+  # environment, and what a recipient of the `ei` role reads of it. A renderer process and the
+  # renders' tasks call the mocked renderer, so the mocks are global.
+  use Ehos.DataCase, async: false
+  use ExUnitProperties
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.DomainFeedFixtures
+  import ExUnit.CaptureLog
+  import Hammox
+
+  alias Ehos.DomainFeed
+  alias Ehos.DomainFeed.{Activation, Renderer, RenderImpl, RenderMock}
+  alias Ehos.Landscape.GraphDocument
+
+  @moduletag evidence: "D-EI"
+
+  setup :set_mox_global
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    %{feed: feed(administrator)}
+  end
+
+  describe "rendering" do
+    test "the first activation is a full item, and the next the change from it", %{feed: feed} do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      second = activated(feed, [graph(feed, "Accounts")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      assert DomainFeed.render_next() == :none
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+      assert_described(page, "FeedPage")
+
+      assert summary(page) == [
+               {item(feed, first), "full", nil, version(first), nil},
+               {item(feed, second), "change", version(first), version(second), nil}
+             ]
+
+      assert page.next == item(feed, second)
+      assert [%{scope: "domain", heading: "Overview"} | _parts] = hd(page.items).parts
+    end
+
+    test "a change is counted from the last activation the feed described, since it", %{
+      feed: feed
+    } do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      _none = activated(feed, [])
+      third = activated(feed, [graph(feed, "Accounts")])
+
+      assert rendered_all() == [:item, :no_documents, :item]
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+
+      assert summary(page) == [
+               {item(feed, first), "full", nil, version(first), nil},
+               {item(feed, third), "change", version(first), version(third), version(first)}
+             ]
+    end
+
+    test "a change that is none for the business makes no item", %{feed: feed} do
+      _first = activated(feed, [graph(feed, "Bookkeeping")])
+      _same = activated(feed, [graph(feed, "Bookkeeping", &Map.put(&1, "version", "9.9.9"))])
+
+      assert rendered_all() == [:item, :no_change]
+      assert {:ok, %{items: [%{kind: "full"}]}} = DomainFeed.page(feed, nil, 10)
+    end
+
+    test "an activation carrying the same documents as the last is not read", %{feed: feed} do
+      documents = [graph(feed, "Bookkeeping")]
+      _first = activated(feed, documents)
+      _again = activated(feed, documents)
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+      expect(RenderMock, :document, 1, &RenderImpl.document/2)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :no_change}
+    end
+
+    test "A, B, A and B again give an item for each B", %{feed: feed} do
+      a = graph(feed, "Bookkeeping")
+      b = graph(feed, "Accounts")
+      activations = for documents <- [a, b, a, b], do: activated(feed, [documents])
+
+      assert rendered_all() == [:item, :item, :item, :item]
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+      assert Enum.map(page.items, & &1.item) == Enum.map(activations, &item(feed, &1))
+      assert Enum.map(page.items, & &1.kind) == ["full", "change", "change", "change"]
+    end
+
+    test "two renderers of one activation write one item", %{feed: feed} do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      test = self()
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      stub(RenderMock, :document, fn documents, budget ->
+        send(test, {:rendering, self()})
+        assert_receive :go, 5_000
+        RenderImpl.document(documents, budget)
+      end)
+
+      renders =
+        for _node <- 1..2, do: Task.async(fn -> DomainFeed.render_next(render: RenderMock) end)
+
+      assert_receive {:rendering, one}, 5_000
+      assert_receive {:rendering, other}, 5_000
+      for render <- [one, other], do: send(render, :go)
+
+      assert Enum.sort(Task.await_many(renders)) == [{:rendered, :already}, {:rendered, :item}]
+      assert {:ok, %{items: [%{item: item}]}} = DomainFeed.page(feed, nil, 10)
+      assert item == item(feed, first)
+    end
+
+    test "an activation not described yet holds back the items after it", %{feed: feed} do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      last = activated(feed, [graph(feed, "Ledger")])
+      later = activated_as(feed, [graph(feed, "Accounts")], last.id + 1_000)
+      assert DomainFeed.render_next() == {:rendered, :item}
+      assert DomainFeed.render_next() == {:rendered, :item}
+      # One that committed after the later one was rendered, numbered before it.
+      _late = activated_as(feed, [graph(feed, "Books")], last.id + 500)
+
+      assert {:ok, %{items: items}} = DomainFeed.page(feed, nil, 10)
+      assert Enum.map(items, & &1.item) == [item(feed, first), item(feed, last)]
+
+      assert DomainFeed.render_next() == {:rendered, :item}
+      assert {:ok, %{items: items}} = DomainFeed.page(feed, nil, 10)
+      assert length(items) == 4
+      assert List.last(items).item == item(feed, later)
+    end
+
+    test "documents kept under another schema give a full item, since the last", %{feed: feed} do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      # Kept before EHOS recorded the schema each document was pruned with.
+      {1, _} = Repo.update_all(GraphDocument, set: [schema_digest: nil])
+      second = activated(feed, [graph(feed, "Accounts")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+
+      assert summary(page) == [
+               {item(feed, first), "full", nil, version(first), nil},
+               {item(feed, second), "full", nil, version(second), version(first)}
+             ]
+    end
+  end
+
+  describe "a render that fails" do
+    test "ends failed after three attempts on any node, and the next item is since it", %{
+      feed: feed
+    } do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      _failing = activated(feed, [graph(feed, "Accounts")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+      stub(RenderMock, :diff, fn _before, _after, _budget -> raise ArgumentError, "no" end)
+
+      capture_log(fn ->
+        assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+        other_node = Task.async(fn -> DomainFeed.render_next(render: RenderMock) end)
+        assert Task.await(other_node) == {:retry, "error"}
+        assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
+      end)
+
+      third = activated(feed, [graph(feed, "Ledger")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+
+      assert summary(page) == [
+               {item(feed, first), "full", nil, version(first), nil},
+               {item(feed, third), "change", version(first), version(third), version(first)}
+             ]
+    end
+
+    test "a render that raises or runs past its bound fails, and the renderer goes on", %{
+      feed: feed
+    } do
+      raising = activated(feed, [graph(feed, "Bookkeeping")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      stub(RenderMock, :document, fn _documents, _budget ->
+        if :persistent_term.get({__MODULE__, :slow}, false), do: Process.sleep(1_000)
+        raise ArgumentError, "the renderer failed"
+      end)
+
+      capture_log(fn ->
+        renderer =
+          start_supervised!(
+            {Renderer, name: :renderer_under_test, interval: 20, render: RenderMock, timeout: 100}
+          )
+
+        failed = %{raising.deployment_id => %{outcome: "failed", reason: "error"}}
+
+        assert eventually(fn -> DomainFeed.states([raising.deployment_id]) end, &(&1 == failed)) ==
+                 failed
+
+        :persistent_term.put({__MODULE__, :slow}, true)
+        slow = activated(feed, [graph(feed, "Accounts")])
+        :ok = DomainFeed.notify()
+
+        timed_out = %{slow.deployment_id => %{outcome: "failed", reason: "timeout"}}
+
+        assert eventually(fn -> DomainFeed.states([slow.deployment_id]) end, &(&1 == timed_out)) ==
+                 timed_out
+
+        assert Process.alive?(renderer)
+        :persistent_term.erase({__MODULE__, :slow})
+      end)
+    end
+
+    test "an item larger than the role may answer fails at once", %{feed: feed} do
+      large = activated(feed, [graph(feed, "Bookkeeping")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      stub(RenderMock, :document, fn documents, budget ->
+        [part | _rest] = RenderImpl.document(documents, budget)
+        markdown = String.duplicate("a", DomainFeed.max_answer_bytes())
+        [%{part | markdown: markdown, bytes: byte_size(markdown)}]
+      end)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
+
+      assert DomainFeed.states([large.deployment_id]) ==
+               %{large.deployment_id => %{outcome: "failed", reason: "too_large"}}
+    end
+  end
+
+  describe "reading" do
+    test "a page with no item names the item it was asked after as next", %{feed: feed} do
+      assert DomainFeed.page(feed, nil, 10) == {:ok, %{items: [], next: nil}}
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert {:ok, page} = DomainFeed.page(feed, item(feed, first), 10)
+      assert page == %{items: [], next: item(feed, first)}
+      assert_described(page, "FeedPage")
+    end
+
+    test "a page holds at most the items asked for", %{feed: feed} do
+      activations = for label <- ~w(One Two Three), do: activated(feed, [graph(feed, label)])
+      assert rendered_all() == [:item, :item, :item]
+
+      assert {:ok, %{items: [_one, two], next: next}} = DomainFeed.page(feed, nil, 2)
+      assert next == two.item
+      assert {:ok, %{items: [three], next: last}} = DomainFeed.page(feed, next, 2)
+      assert three.item == last
+      assert last == item(feed, List.last(activations))
+    end
+
+    test "an item the feed does not hold is unknown, and current names the item to go on after",
+         %{feed: feed} do
+      _first = activated(feed, [graph(feed, "Bookkeeping")])
+      second = activated(feed, [graph(feed, "Accounts")])
+      assert rendered_all() == [:item, :item]
+      restored = "#{feed.environment}/#{feed.application}/#{Ecto.UUID.generate()}"
+
+      assert DomainFeed.page(feed, restored, 10) == {:error, :unknown_item}
+      assert {:ok, current} = DomainFeed.current(feed)
+      assert current.item == item(feed, second)
+      assert DomainFeed.page(feed, current.item, 10) == {:ok, %{items: [], next: current.item}}
+    end
+
+    test "current names the newest item while a later activation is pending, and is kept", %{
+      feed: feed
+    } do
+      assert DomainFeed.current(feed) == {:error, :no_document}
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      _pending = activated(feed, [graph(feed, "Accounts")])
+      digest = "sha256:" <> String.duplicate("c", 64)
+      stub(RenderMock, :digest, fn -> digest end)
+      expect(RenderMock, :document, 1, &RenderImpl.document/2)
+
+      assert {:ok, current} = DomainFeed.current(feed, render: RenderMock)
+      assert_described(current, "CurrentDocument")
+      assert current.item == item(feed, first)
+      assert current.version == version(first)
+      assert current.renderer == digest
+      assert DomainFeed.current(feed, render: RenderMock) == {:ok, current}
+    end
+
+    test "current answers rendering while its render runs past the wait", %{feed: feed} do
+      _first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      stub(RenderMock, :digest, fn -> "sha256:" <> String.duplicate("d", 64) end)
+
+      stub(RenderMock, :document, fn documents, budget ->
+        Process.sleep(300)
+        RenderImpl.document(documents, budget)
+      end)
+
+      assert DomainFeed.current(feed, render: RenderMock, wait: 50) == {:error, :rendering}
+      read = fn -> DomainFeed.current(feed, render: RenderMock, wait: 50) end
+      assert {:ok, _current} = eventually(read, &match?({:ok, _current}, &1))
+    end
+  end
+
+  property "items are served in the order of their activations, each that changed the business",
+           %{feed: %{administrator: administrator}} do
+    check all labels <- list_of(member_of([nil, "One", "Two", "Three"]), max_length: 6),
+              max_runs: 8 do
+      feed = feed(administrator)
+
+      activations =
+        for label <- labels,
+            do: {label, activated(feed, if(label, do: [graph(feed, label)], else: []))}
+
+      _outcomes = rendered_all()
+      assert {:ok, %{items: items}} = DomainFeed.page(feed, nil, 50)
+
+      assert Enum.map(items, &{&1.item, &1.kind}) ==
+               activations |> changed() |> Enum.map(&item(feed, &1)) |> kinds()
+    end
+  end
+
+  # The activations that change the description: one with documents other than the last described.
+  defp changed(activations) do
+    {changed, _last} =
+      Enum.flat_map_reduce(activations, nil, fn
+        {nil, _activation}, last -> {[], last}
+        {last, _activation}, last -> {[], last}
+        {label, activation}, _last -> {[activation], label}
+      end)
+
+    changed
+  end
+
+  defp kinds([]), do: []
+  defp kinds([first | rest]), do: [{first, "full"} | Enum.map(rest, &{&1, "change"})]
+
+  defp summary(page),
+    do: Enum.map(page.items, &{&1.item, &1.kind, &1.fromVersion, &1.toVersion, &1.since})
+
+  defp rendered_all(outcomes \\ []) do
+    case DomainFeed.render_next() do
+      :none -> Enum.reverse(outcomes)
+      {:rendered, outcome} -> rendered_all([outcome | outcomes])
+    end
+  end
+
+  # An activation numbered `id`, as one that committed later than its number says.
+  defp activated_as(feed, documents, id) do
+    deployment = deployment(feed, documents)
+
+    Repo.insert!(%Activation{
+      id: id,
+      deployment_id: deployment.id,
+      application_id: feed.application_id,
+      environment_id: feed.environment_id,
+      image: deployment.image,
+      graph: true,
+      activated_at: DateTime.utc_now()
+    })
+  end
+
+  # What `fun` answers once `done?` holds of it, or after 5 seconds.
+  defp eventually(fun, done?, attempts \\ 250) do
+    result = fun.()
+
+    if done?.(result) or attempts == 0 do
+      result
+    else
+      Process.sleep(20)
+      eventually(fun, done?, attempts - 1)
+    end
+  end
+end

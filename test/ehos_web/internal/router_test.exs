@@ -12,6 +12,7 @@ defmodule EhosWeb.Internal.RouterTest do
   alias Ehos.Credentials
   alias Ehos.DataAccess.{ClusterMock, ServiceAccountTokens, Session}
   alias Ehos.DataAccessFixtures
+  alias Ehos.DomainFeedFixtures
   alias Ehos.EiRecipientsFixtures
   alias Ehos.Repo
   alias EhosWeb.Internal.Router
@@ -324,6 +325,55 @@ defmodule EhosWeb.Internal.RouterTest do
                 }}
     end
 
+    test "the feed and the whole description answer the recipient, each refusal with its status",
+         c do
+      mock_review_token(@ei, 1)
+      {administrator, body} = recipient_body()
+      feed = DomainFeedFixtures.feed(administrator)
+      first = DomainFeedFixtures.activated(feed, [DomainFeedFixtures.graph(feed, "Bookkeeping")])
+      assert Ehos.DomainFeed.render_next() == {:rendered, :item}
+      item = DomainFeedFixtures.item(feed, first)
+      named = Map.merge(body, %{environment: feed.environment, application: feed.application})
+
+      conn = call(c, "/internal/v1/ei/feed", Map.merge(named, %{after: nil, limit: 10}))
+      assert conn.status == 200
+
+      assert %{"answer" => %{"items" => [%{"item" => ^item}]} = page} =
+               JSON.decode!(conn.resp_body)
+
+      DomainFeedFixtures.assert_described(page, "FeedPage")
+
+      conn = call(c, "/internal/v1/ei/current", named)
+      assert conn.status == 200
+      assert %{"answer" => %{"item" => ^item} = current} = JSON.decode!(conn.resp_body)
+      DomainFeedFixtures.assert_described(current, "CurrentDocument")
+
+      restored = "#{feed.environment}/#{feed.application}/#{Ecto.UUID.generate()}"
+
+      for {path, asked, refused} <- [
+            {"feed", %{after: restored, limit: 10}, {409, "unknown_item"}},
+            {"feed", %{after: nil, limit: 51}, {400, "invalid_request"}},
+            {"feed", %{after: "not/an/item", limit: 10}, {400, "invalid_request"}},
+            {"feed", %{environment: "staging", after: nil, limit: 10}, {404, "not_exported"}},
+            {"current", %{application: "nothing"}, {404, "not_exported"}}
+          ] do
+        conn = call(c, "/internal/v1/ei/" <> path, Map.merge(named, asked))
+        assert {conn.status, JSON.decode!(conn.resp_body)["error"]} == refused, inspect(asked)
+      end
+
+      unrendered = DomainFeedFixtures.feed(administrator)
+      _active = DomainFeedFixtures.deployment(unrendered, [])
+
+      conn =
+        call(c, "/internal/v1/ei/current", %{
+          named
+          | environment: unrendered.environment,
+            application: unrendered.application
+        })
+
+      assert {conn.status, JSON.decode!(conn.resp_body)["error"]} == {404, "no_document"}
+    end
+
     test "with no ei account named, it admits no one", c do
       mock_review_token(@ei, 1)
       c = %{c | opts: Router.init(Keyword.delete(c.opts, :ei_account))}
@@ -331,6 +381,24 @@ defmodule EhosWeb.Internal.RouterTest do
       conn = call(c, "/internal/v1/ei/catalog", %{})
       assert conn.status == 401
     end
+  end
+
+  # An administrator, and the body of a read by a recipient whose credential EHOS issued.
+  defp recipient_body do
+    EiRecipientsFixtures.stub_ei_address()
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator", :platform)
+    file = EiRecipientsFixtures.ei_recipient_fixture(Scope.for_person(administrator))
+
+    {:ok, issued} =
+      Credentials.issue_for_recipient(
+        %{id: file.recipient_id},
+        "recipient:" <> file.recipient_id,
+        file.private_jwk["kid"],
+        EiRecipientsFixtures.ei_address()
+      )
+
+    {administrator, %{subjectToken: issued.token, keyFingerprint: String.duplicate("c3", 32)}}
   end
 
   defp call(c, path, body) do

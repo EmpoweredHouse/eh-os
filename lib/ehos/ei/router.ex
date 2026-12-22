@@ -1,8 +1,9 @@
 defmodule Ehos.Ei.Router do
   @moduledoc """
   Which call of the `ei` role a request is, from its method and path alone, before any token is
-  read: `GET /openapi.json`, `GET /v1/catalog`, `GET /v1/catalog/<environment>/<application>` and
-  `GET /v1/views/<environment>/<application>/<view>`.
+  read: `GET /openapi.json`, `GET /v1/catalog`, `GET /v1/catalog/<environment>/<application>`,
+  `GET /v1/views/<environment>/<application>/<view>`, and
+  `GET /v1/domain/<environment>/<application>/feed` and `…/current`.
   A name the role's API description does not allow is no path of the role (`:none`), so it costs
   the governance plane no call.
   """
@@ -19,6 +20,7 @@ defmodule Ehos.Ei.Router do
   @type route ::
           :openapi
           | {:catalog, Ehos.Ei.Governance.scope()}
+          | {:feed | :current, {environment :: String.t(), application :: String.t()}}
           | {:views, Ehos.Ei.Views.names()}
           | :none
 
@@ -29,6 +31,12 @@ defmodule Ehos.Ei.Router do
 
   def route("GET", ["v1", "catalog", environment, application]),
     do: named({:catalog, {environment, application}}, environment, application)
+
+  def route("GET", ["v1", "domain", environment, application, "feed"]),
+    do: named({:feed, {environment, application}}, environment, application)
+
+  def route("GET", ["v1", "domain", environment, application, "current"]),
+    do: named({:current, {environment, application}}, environment, application)
 
   def route("GET", ["v1", "views", environment, application, view]) do
     if byte_size(view) <= @max_view and Regex.match?(@view, view),

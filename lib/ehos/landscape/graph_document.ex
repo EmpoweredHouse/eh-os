@@ -28,6 +28,10 @@ defmodule Ehos.Landscape.GraphDocument do
     # D-132: whether its names are kept beside it; false for one an older EHOS kept during an
     # upgrade, whose names are read from it.
     field :names_kept, :boolean, default: true
+
+    # D-EI: the digest of the schema it was pruned with (`Ehos.Landscape.Document.schema_digest/0`);
+    # nil for one kept before EHOS recorded it.
+    field :schema_digest, :string
     field :inserted_at, :utc_datetime_usec, read_after_writes: true
   end
 end

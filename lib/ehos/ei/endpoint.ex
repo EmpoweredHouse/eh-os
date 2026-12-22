@@ -7,6 +7,10 @@ defmodule Ehos.Ei.Endpoint do
     * `GET /v1/catalog` and `GET /v1/catalog/<environment>/<application>`: what the governance
       plane answers for the recipient whose access token the request carries
       (`Ehos.Ei.Governance`), sent on as it is.
+    * `GET /v1/domain/<environment>/<application>/feed?after=&limit=` and `…/current`: the
+      application's domain feed and its whole description, likewise. A `limit` other than a
+      whole number from 1 to 50, or an `after` that is no item's name, is 400 `invalid_request`
+      before any token is read.
     * `GET /v1/views/<environment>/<application>/<view>`: a page of the view's rows, which the
       governance plane allows and the role reads from the application (`Ehos.Ei.Views`).
 
@@ -62,6 +66,17 @@ defmodule Ehos.Ei.Endpoint do
     busy:
       "This recipient has #{InFlight.limit()} requests open on this server. Wait for one to end.",
     unavailable: "EHOS cannot decide the read now. Try again later.",
+    no_such_application:
+      "No production environment or application of that name. Read the catalog again.",
+    unknown_item:
+      "The feed has no item of that name. Read /current as on a first load, then read the feed " <>
+        "after its item.",
+    no_document: "The feed has no item for this application yet.",
+    rendering: "EHOS is rendering this document now. Try again in a few seconds.",
+    invalid_limit: "The limit must be a whole number from 1 to 50.",
+    invalid_after:
+      "The after parameter must be the name of an item the feed gave: " <>
+        "<environment>/<application>/<deployment id>.",
     view_not_exported:
       "No production environment, application or view of that name is exported, or its export " <>
         "is paused. Read the catalog again.",
@@ -106,6 +121,11 @@ defmodule Ehos.Ei.Endpoint do
     unavailable: 503
   }
 
+  # The role's `ItemName`: an environment's name, an application's, and a deployment's id.
+  @item ~r/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\/[a-z]([-a-z0-9]{0,61}[a-z0-9])?\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
+  @max_item 160
+  @default_limit 10
+
   @impl true
   def init(opts) do
     %{
@@ -132,22 +152,71 @@ defmodule Ehos.Ei.Endpoint do
   defp answer(conn, :none, _state), do: refuse(conn, 404, "not_found", message(:not_found))
   defp answer(conn, :openapi, _state), do: json(conn, 200, OpenApi.document())
 
-  defp answer(conn, {:catalog, scope}, state),
-    do: conn |> bearer() |> read(conn, state, scope)
+  defp answer(conn, {:catalog, _scope} = route, state),
+    do: conn |> bearer() |> read(conn, state, route)
+
+  defp answer(conn, {:current, _scope} = route, state),
+    do: conn |> bearer() |> read(conn, state, route)
 
   defp answer(conn, {:views, names}, state),
     do: conn |> bearer() |> view(conn, state, names)
 
-  defp read(:none, conn, _state, _scope), do: unauthorized(conn, :none)
-  defp read(:invalid, conn, _state, _scope), do: unauthorized(conn, :invalid)
+  defp answer(conn, {:feed, scope}, state) do
+    conn = fetch_query_params(conn)
 
-  defp read({:ok, token}, conn, state, scope) do
+    with {:ok, after_item} <- after_item(conn.query_params["after"]),
+         {:ok, limit} <- limit(conn.query_params["limit"]) do
+      conn |> bearer() |> read(conn, state, {:feed, scope, after_item, limit})
+    else
+      {:error, code} -> refuse(conn, 400, "invalid_request", message(code))
+    end
+  end
+
+  defp after_item(nil), do: {:ok, nil}
+
+  defp after_item(item) when is_binary(item) and byte_size(item) <= @max_item do
+    if Regex.match?(@item, item), do: {:ok, item}, else: {:error, :invalid_after}
+  end
+
+  defp after_item(_item), do: {:error, :invalid_after}
+
+  defp limit(nil), do: {:ok, @default_limit}
+
+  defp limit(limit) when is_binary(limit) do
+    case Integer.parse(limit) do
+      {limit, ""} when limit in 1..50 -> {:ok, limit}
+      _other -> {:error, :invalid_limit}
+    end
+  end
+
+  defp limit(_limit), do: {:error, :invalid_limit}
+
+  defp read(:none, conn, _state, _route), do: unauthorized(conn, :none)
+  defp read(:invalid, conn, _state, _route), do: unauthorized(conn, :invalid)
+
+  defp read({:ok, token}, conn, state, route) do
     fingerprint = Pseudonyms.fingerprint(Keys.current().pseudonym())
 
-    state.settings
-    |> Governance.current().catalog(token, fingerprint, scope)
+    route
+    |> called(state.settings, token, fingerprint)
+    |> domain_refusal(route)
     |> decided(conn, state)
   end
+
+  defp called({:catalog, scope}, settings, token, fingerprint),
+    do: Governance.current().catalog(settings, token, fingerprint, scope)
+
+  defp called({:feed, scope, after_item, limit}, settings, token, fingerprint),
+    do: Governance.current().feed(settings, token, fingerprint, scope, after_item, limit)
+
+  defp called({:current, scope}, settings, token, fingerprint),
+    do: Governance.current().current(settings, token, fingerprint, scope)
+
+  # The domain description does not depend on the export: its `not_exported` says only that no
+  # such application is in force in such an environment.
+  defp domain_refusal({:error, :not_exported}, {:catalog, _scope}), do: {:error, :not_exported}
+  defp domain_refusal({:error, :not_exported}, _domain), do: {:error, :no_such_application}
+  defp domain_refusal(decided, _route), do: decided
 
   defp decided({:ok, recipient, answer}, conn, state),
     do: counted(conn, state, recipient, fn -> sent(conn, answer) end)
@@ -156,6 +225,18 @@ defmodule Ehos.Ei.Endpoint do
 
   defp decided({:error, :not_exported}, conn, _state),
     do: refuse(conn, 404, "not_exported", message(:not_exported))
+
+  defp decided({:error, :no_such_application}, conn, _state),
+    do: refuse(conn, 404, "not_exported", message(:no_such_application))
+
+  defp decided({:error, :unknown_item}, conn, _state),
+    do: refuse(conn, 409, "unknown_item", message(:unknown_item))
+
+  defp decided({:error, :no_document}, conn, _state),
+    do: refuse(conn, 404, "no_document", message(:no_document))
+
+  defp decided({:error, :rendering}, conn, _state),
+    do: refuse(conn, 503, "rendering", message(:rendering))
 
   defp decided({:error, {:rate_limited, seconds}}, conn, _state),
     do: rate_limited(conn, seconds, message(:governance_rate))

@@ -594,6 +594,28 @@ defmodule EhosWeb.DeploymentControllerTest do
       assert read_refusals() == []
     end
 
+    @tag evidence: "D-EI"
+    test "says what the domain feed made of each deployment activated in production", c do
+      feed = Ehos.DomainFeedFixtures.feed(c.administrator)
+      graph = [Ehos.DomainFeedFixtures.graph(feed, "Bookkeeping")]
+      first = Ehos.DomainFeedFixtures.activated(feed, graph)
+      assert Ehos.DomainFeed.render_next() == {:rendered, :item}
+      _pending = Ehos.DomainFeedFixtures.activated(feed, graph)
+
+      assert %{"in_force" => in_force, "before" => [before]} =
+               c.conn
+               |> history(c.administrator, feed.application, feed.environment)
+               |> json_response(200)
+
+      assert in_force["domain_feed"] == %{"outcome" => "pending", "item" => nil, "reason" => nil}
+
+      assert before["domain_feed"] == %{
+               "outcome" => "item",
+               "item" => Ehos.DomainFeedFixtures.item(feed, first),
+               "reason" => nil
+             }
+    end
+
     # #802: the deployment decided next, and what it changed.
     test "names for each deployment before the one decided next, and what it changed", c do
       {_first, failed} = deployed(c)

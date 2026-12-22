@@ -2,7 +2,7 @@ defmodule EhosWeb.Internal.Router do
   @moduledoc """
   The calls of the internal listener (D-149, D-214, D-EI, `EhosWeb.Internal`), each with its
   caller's projected service-account token as a bearer token. The data gateway's account reaches
-  its two calls, the `mcp` role's account its two, and the `ei` role's its one, each never
+  its two calls, the `mcp` role's account its two, and the `ei` role's its three, each never
   another's:
 
     * `POST /internal/v1/tunnels`, the gateway's, resolves a tunnel a client opens, `{"session",
@@ -26,6 +26,15 @@ defmodule EhosWeb.Internal.Router do
       neither (`Ehos.EiReads`): 200 with the `recipient` and the role's `answer`, or `{"error",
       "message"}`, 400 `invalid_request`, 401 `invalid_token`, 404 `not_exported`, 409
       `pseudonym_key_changed`, or 429 `rate_limited` with `retryAfter`, in seconds.
+    * `POST /internal/v1/ei/feed`, the `ei` role's, decides a read of an application's domain
+      feed in a production environment, `{"subjectToken", "keyFingerprint", "environment",
+      "application", "after", "limit"}` (`Ehos.EiReads.feed/2`): 200 as the catalog's, or a refusal
+      as the catalog's, and 409 `unknown_item` for an `after` the feed does not hold.
+    * `POST /internal/v1/ei/current`, the `ei` role's, decides a read of the whole domain
+      description the newest item names, `{"subjectToken", "keyFingerprint", "environment",
+      "application"}` (`Ehos.EiReads.current/2`): 200 as the catalog's, or a refusal as the
+      catalog's, 404 `no_document` before the feed has an item, 503 `rendering` while it is
+      rendered, or 503 `unavailable` when it cannot be.
     * `POST /internal/v1/ei/read`, the `ei` role's, decides a recipient's read of a page of one
       view's rows, `{"subjectToken", "keyFingerprint", "kind", "environment", "application",
       "view", "first", "since"}` (`Ehos.EiReads.read/2`): 200 with the `recipient` and the grant,
@@ -51,6 +60,8 @@ defmodule EhosWeb.Internal.Router do
     ["internal", "v1", "assistants", "exchange"] => :mcp,
     ["internal", "v1", "assistants", "view"] => :mcp,
     ["internal", "v1", "ei", "catalog"] => :ei,
+    ["internal", "v1", "ei", "feed"] => :ei,
+    ["internal", "v1", "ei", "current"] => :ei,
     ["internal", "v1", "ei", "read"] => :ei
   }
 
@@ -125,6 +136,20 @@ defmodule EhosWeb.Internal.Router do
 
   post "/internal/v1/ei/catalog" do
     case EiReads.catalog(conn.body_params, ei_on(conn)) do
+      {:ok, read} -> json(conn, 200, read)
+      {:error, refusal} -> ei_refused(conn, refusal)
+    end
+  end
+
+  post "/internal/v1/ei/feed" do
+    case EiReads.feed(conn.body_params, ei_on(conn)) do
+      {:ok, read} -> json(conn, 200, read)
+      {:error, refusal} -> ei_refused(conn, refusal)
+    end
+  end
+
+  post "/internal/v1/ei/current" do
+    case EiReads.current(conn.body_params, ei_on(conn)) do
       {:ok, read} -> json(conn, 200, read)
       {:error, refusal} -> ei_refused(conn, refusal)
     end
@@ -225,6 +250,36 @@ defmodule EhosWeb.Internal.Router do
         message:
           "The pseudonym key of the ei role is not the one EHOS pinned. An administrator must " <>
             "pin the new key before the role answers again."
+      })
+
+  defp ei_refused(conn, :unknown_item),
+    do:
+      json(conn, 409, %{
+        error: :unknown_item,
+        message:
+          "The feed has no item of that name. Read /current as on a first load, then read the " <>
+            "feed after its item."
+      })
+
+  defp ei_refused(conn, :no_document),
+    do:
+      json(conn, 404, %{
+        error: :no_document,
+        message: "The feed has no item for this application yet."
+      })
+
+  defp ei_refused(conn, :rendering),
+    do:
+      json(conn, 503, %{
+        error: :rendering,
+        message: "EHOS is rendering this document now. Try again in a few seconds."
+      })
+
+  defp ei_refused(conn, :unavailable),
+    do:
+      json(conn, 503, %{
+        error: :unavailable,
+        message: "EHOS could not render this document. Try again later."
       })
 
   # D-149: when the request arrived, before its token is reviewed: a check applied after a later

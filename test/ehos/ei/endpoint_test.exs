@@ -164,6 +164,83 @@ defmodule Ehos.Ei.EndpointTest do
     end
   end
 
+  describe "the domain feed" do
+    @item "production/planning/3b1f2c4d-8e9a-4b7c-9d0e-1f2a3b4c5d6e"
+
+    test "sends on a page of the feed EHOS answers, after the item and of the limit asked", c do
+      page = example("FeedPage")
+      mock_pseudonym_key()
+      mock_feed(@item, 2, {:ok, @recipient, page})
+      mock_hit(:allow)
+
+      conn = request(c, :get, "/v1/domain/production/planning/feed?after=#{@item}&limit=2")
+
+      assert {conn.status, body(conn)} == {200, page}
+    end
+
+    test "asks for 10 items from the first when the request names neither", c do
+      mock_pseudonym_key()
+      mock_feed(nil, 10, {:ok, @recipient, example("FeedPageEnd")})
+      mock_hit(:allow)
+
+      assert request(c, :get, "/v1/domain/production/planning/feed").status == 200
+    end
+
+    test "answers 400 to a limit or an after it does not take, before it reads a token", c do
+      for {query, code} <- [
+            {"limit=0", :invalid_limit},
+            {"limit=51", :invalid_limit},
+            {"limit=ten", :invalid_limit},
+            {"limit=1.5", :invalid_limit},
+            {"after=production/planning", :invalid_after},
+            {"after=Production/planning/3b1f2c4d-8e9a-4b7c-9d0e-1f2a3b4c5d6e", :invalid_after}
+          ] do
+        conn = request(c, :get, "/v1/domain/production/planning/feed?" <> query, [])
+
+        assert {conn.status, body(conn)} ==
+                 {400, %{"error" => "invalid_request", "message" => Endpoint.message(code)}},
+               query
+      end
+    end
+
+    test "answers each refusal of the feed with its status and the role's own message", c do
+      for {refusal, status, code, message} <- [
+            {:not_exported, 404, "not_exported", :no_such_application},
+            {:unknown_item, 409, "unknown_item", :unknown_item}
+          ] do
+        mock_pseudonym_key()
+        mock_feed(nil, 10, {:error, refusal})
+        conn = request(c, :get, "/v1/domain/production/planning/feed")
+
+        assert {conn.status, body(conn)} ==
+                 {status, %{"error" => code, "message" => Endpoint.message(message)}}
+      end
+    end
+
+    test "sends on the whole description, and answers its refusals", c do
+      current = example("CurrentDocument")
+      mock_pseudonym_key()
+      mock_current({:ok, @recipient, current})
+      mock_hit(:allow)
+
+      conn = request(c, :get, "/v1/domain/production/planning/current")
+      assert {conn.status, body(conn)} == {200, current}
+
+      for {refusal, status, code, message} <- [
+            {:not_exported, 404, "not_exported", :no_such_application},
+            {:no_document, 404, "no_document", :no_document},
+            {:rendering, 503, "rendering", :rendering}
+          ] do
+        mock_pseudonym_key()
+        mock_current({:error, refusal})
+        conn = request(c, :get, "/v1/domain/production/planning/current")
+
+        assert {conn.status, body(conn)} ==
+                 {status, %{"error" => code, "message" => Endpoint.message(message)}}
+      end
+    end
+  end
+
   describe "the bounds" do
     test "answers 429 with Retry-After when EHOS allows the recipient no more reads", c do
       mock_pseudonym_key()
@@ -295,6 +372,30 @@ defmodule Ehos.Ei.EndpointTest do
     fingerprint = Pseudonyms.fingerprint(@key)
 
     expect(GovernanceMock, :catalog, fn @settings, "the-token", ^fingerprint, ^scope ->
+      answer
+    end)
+  end
+
+  defp mock_feed(after_item, limit, answer) do
+    fingerprint = Pseudonyms.fingerprint(@key)
+
+    expect(GovernanceMock, :feed, fn @settings,
+                                     "the-token",
+                                     ^fingerprint,
+                                     {"production", "planning"},
+                                     ^after_item,
+                                     ^limit ->
+      answer
+    end)
+  end
+
+  defp mock_current(answer) do
+    fingerprint = Pseudonyms.fingerprint(@key)
+
+    expect(GovernanceMock, :current, fn @settings,
+                                        "the-token",
+                                        ^fingerprint,
+                                        {"production", "planning"} ->
       answer
     end)
   end

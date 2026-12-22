@@ -109,6 +109,49 @@ defmodule Ehos.Ei.OpenApiTest do
       end
     end
 
+    test "each answer and refusal of the domain feed is what the description says of its path and status",
+         c do
+      feed = "/v1/domain/{environment}/{application}/feed"
+      current = "/v1/domain/{environment}/{application}/current"
+
+      for {path, template, mocked} <- [
+            {"/v1/domain/production/planning/feed", feed, {:ok, @recipient, example("FeedPage")}},
+            {"/v1/domain/production/planning/feed", feed,
+             {:ok, @recipient, example("FeedPageEnd")}},
+            {"/v1/domain/production/planning/feed", feed, {:error, :unknown_item}},
+            {"/v1/domain/staging/planning/feed", feed, {:error, :not_exported}},
+            {"/v1/domain/production/planning/feed", feed, {:error, :unavailable}},
+            {"/v1/domain/production/planning/current", current,
+             {:ok, @recipient, example("CurrentDocument")}},
+            {"/v1/domain/production/planning/current", current, {:error, :no_document}},
+            {"/v1/domain/production/planning/current", current, {:error, :rendering}},
+            {"/v1/domain/production/planning/current", current, {:error, :invalid_token}}
+          ] do
+        expect(KeysMock, :pseudonym, fn -> String.duplicate("k", 32) end)
+
+        if String.ends_with?(path, "feed"),
+          do:
+            expect(GovernanceMock, :feed, fn _settings, _token, _fp, _scope, _after, _limit ->
+              mocked
+            end),
+          else: expect(GovernanceMock, :current, fn _settings, _token, _fp, _scope -> mocked end)
+
+        if match?({:ok, _recipient, _answer}, mocked),
+          do: expect(Ehos.RateLimitMock, :hit, fn _key, _window, _limit, 1 -> {:allow, 1} end)
+
+        conn = Endpoint.call(with_token(conn(:get, path)), c.opts)
+        assert_described(conn, template, inspect(mocked))
+      end
+
+      conn =
+        Endpoint.call(
+          with_token(conn(:get, "/v1/domain/production/planning/feed?limit=0")),
+          c.opts
+        )
+
+      assert_described(conn, feed, "limit 0")
+    end
+
     test "a request without a token, and the role's own rate, are what the description says", c do
       conn = Endpoint.call(conn(:get, "/v1/catalog"), c.opts)
       assert_described(conn, "/v1/catalog", "no token")
@@ -189,6 +232,14 @@ defmodule Ehos.Ei.OpenApiTest do
              name
 
       assert Router.route("GET", ["v1", "catalog", "production", name]) != :none ==
+               valid?(name, application),
+             name
+
+      assert Router.route("GET", ["v1", "domain", name, "planning", "feed"]) != :none ==
+               valid?(name, environment),
+             name
+
+      assert Router.route("GET", ["v1", "domain", "production", name, "current"]) != :none ==
                valid?(name, application),
              name
 
