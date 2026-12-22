@@ -18,9 +18,8 @@ any number of applications on it, and it may change the code of EHOS.
 EHOS is under the [Elastic License 2.0](https://www.elastic.co/licensing/elastic-license). The code is
 available to read and to change. This is not an open source license. Its most important limits are:
 
-- No one may offer EHOS, with a substantial set of its functions, to others as a hosted or managed
-  service without an agreement with
-  EmpoweredHouse, the company that makes EHOS.
+- No one may offer a substantial set of the functions of EHOS to others as a hosted or managed service.
+  This needs an agreement with EmpoweredHouse, the company that makes EHOS.
 - No one may remove, change, disable or work around the part of EHOS that checks licenses, or remove a
   function that this part protects.
 

@@ -52,8 +52,8 @@ Do not publish [the page about the license](story/license-and-support.md) before
 
 Then do these steps:
 
-1. Add the links to the license, to the discussions, to the form for errors and to the private form for
-   security problems.
+1. Add the links to the license and to the discussions. Add the links to the form for errors and to the
+   private form for security problems.
 2. Link the page from [What does EHOS do today?](story/what-ehos-does-today.md) and from
    [Which parts does EHOS have?](technical/the-parts.md). Until then, no other page links it.
 
