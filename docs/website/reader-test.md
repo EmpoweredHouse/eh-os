@@ -15,7 +15,7 @@ compare the answers with the expected ones. A person or a new AI agent can be th
 | 5 | Who can approve? | The process owner, or an administrator of EHOS; new permissions, as in a first version, also need the right to accept them |
 | 6 | Is the version in production a new build? | No, it is the version that people tried |
 | 7 | How does the invoice start after an order is accepted? | EHOS carries the event to the application for invoices, which was allowed to get it |
-| 8 | What can an AI assistant do? | What the contract opens to assistants and the person may do |
+| 8 | What can an AI assistant do? | What the application opens to assistants and the person may do |
 | 9 | Does EHOS tell the company by itself that an application does not follow its contract? | The pages do not say so; a developer makes the comparison in the application |
 | 10 | Where do the applications and their data live, and who owns them? | The applications on a server of the company, the production data there or in the company's database at a cloud provider; the company owns them |
 | 11 | What occurs when a new version stops an event that another application uses? | EHOS refuses it, unless a person who may decide for both applications breaks it with a reason |
@@ -33,3 +33,12 @@ compare the answers with the expected ones. A person or a new AI agent can be th
 | 18 | Who makes the backups of a production database? | The cloud provider, as the company sets them; EHOS makes none |
 | 19 | What continues when the governance plane stops, and what waits? | The applications serve people who are signed in until the credentials expire; sign-in and changes wait |
 | 20 | On which cloud providers was a server tried? | Oracle Cloud and Google Cloud |
+
+## The page about the license and support
+
+| # | Question | Expected answer |
+| --- | --- | --- |
+| 21 | Does a company pay to use EHOS in production? | No |
+| 22 | Is EHOS open source? | No, its code is available under the Elastic License 2.0, with limits; the tools are open source |
+| 23 | When does a partner need an agreement with EmpoweredHouse? | When the partner administers EHOS for the client or is responsible for its operation, or offers it as a service |
+| 24 | How fast does someone answer a question? | No time is promised, except for a report of a security problem |

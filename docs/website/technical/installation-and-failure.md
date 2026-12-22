@@ -20,15 +20,15 @@ workstation:
 2. `ehosctl` installs EHOS on the server.
 3. The installation administrator invites the first people and connects a database.
 
-The same tool brings a later release of EHOS to the server. The image, the chart and the server
-modules of a release are named by their digest or checksum. The tool refuses one that differs.
+The same tool brings a later release of EHOS to the server. The image, the chart (the description of the installation for Kubernetes) and the server modules of a
+release are named by their digest or checksum. The tool refuses one that differs.
 
 EHOS runs on one server. An installation needs at least 2 CPUs.
 
 ## What continues when a part stops
 
-The calls to an application do not pass through the governance plane. So an application continues to
-run when the governance plane stops, and only what needs a new decision waits.
+The calls to an application do not pass through the governance plane. So an application continues to run when the governance plane stops. People who are signed in can work
+until their credentials expire, and everything that needs a new decision waits.
 
 | What stops | What continues | What waits |
 | --- | --- | --- |

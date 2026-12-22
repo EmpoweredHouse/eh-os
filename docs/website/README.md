@@ -8,7 +8,7 @@ or the other files at the top of this folder.
 
 | Part | For whom | Publish it? |
 | --- | --- | --- |
-| [`story/`](story/the-problem.md): 5 pages, read in the order below | A person who owns or manages a company | Yes |
+| [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes, except [the page about the license](#before-you-publish-the-page-about-the-license) |
 | [`technical/`](technical/the-parts.md): 6 short pages | A technical partner of that company | Yes |
 | The pictures that the pages show, in [`docs/architecture/img/`](../architecture/img/) | The same readers | Yes, only those that a page shows |
 | [`sources.yml`](sources.yml): the source of each statement | The people who keep the package correct | No |
@@ -21,6 +21,7 @@ The order of the story:
 3. [How does one process pass through EHOS?](story/one-process.md)
 4. [What does a company get from EHOS?](story/what-a-company-gets.md)
 5. [What does EHOS do today?](story/what-ehos-does-today.md)
+6. [What may a company do with EHOS, and who helps?](story/license-and-support.md)
 
 The order of the technical pages:
 
@@ -33,13 +34,30 @@ The order of the technical pages:
 
 ## Use the pages
 
-- Each page is Markdown. Its front matter has a title, a description and `visibility: public`.
+- Each page is Markdown. Its front matter has a title, a description and `visibility`. Publish only a
+  page with `visibility: public`.
 - Each picture is one SVG file with its fonts inside. It follows the light or the dark theme of the
   reader's device. Copy the picture with the page, and correct its path.
 - Delete the comment at the start of each SVG file before you publish it. It names internal files.
 - The fonts in the pictures have a license. Copy the two files `OFL-*.txt` with the pictures.
 - You can change the style and the length. If you change what a sentence says about EHOS, ask for a
   check of the new sentence.
+
+## Before you publish the page about the license
+
+Do not publish [the page about the license](story/license-and-support.md) before all of these are true:
+
+- a lawyer has confirmed the text about the license;
+- the code of EHOS is public, because the page says that a person can read it and ask questions;
+- the team of EHOS has approved the page.
+
+Then do these steps:
+
+1. Change `visibility` in the page from `hold` to `public`.
+2. Add the links to the license and to the discussions. Add the links to the form for errors and to the
+   private form for security problems.
+3. Link the page from [What does EHOS do today?](story/what-ehos-does-today.md) and from
+   [Which parts does EHOS have?](technical/the-parts.md). Until then, no other page links it.
 
 ## What the pages do not say
 
@@ -55,6 +73,8 @@ The pages say only what EHOS does today. Do not add these promises, because they
 - EHOS certifies an application, or makes a company comply with a standard.
 - A record of EHOS or of an application cannot be changed.
 - EHOS has a catalogue of ready applications.
+- EmpoweredHouse answers a question or repairs an error within a promised time.
+- An Enterprise license adds a function today. The edition exists, but no function is in it yet.
 
 Do not publish these things:
 

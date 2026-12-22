@@ -1,0 +1,67 @@
+---
+title: What may a company do with EHOS, and who helps?
+description: The license of EHOS in plain words, what a partner may do for pay, and where a company gets help.
+visibility: hold
+---
+
+# What may a company do with EHOS, and who helps?
+
+This page is for the owner of a company and for the technical partner of that company. It says what the
+license of EHOS allows, and where to get help. The page does not change the licenses. If this page and
+a license differ, the license is correct.
+
+## May a company use EHOS without payment?
+
+Yes. A company may install EHOS on its own server or cloud account and use it in production. It may run
+any number of applications on it, and it may change the code of EHOS.
+
+EHOS is under the [Elastic License 2.0](https://www.elastic.co/licensing/elastic-license). The code is
+available to read and to change. This is not an open source license. Its most important limits are:
+
+- No one may offer a substantial set of the functions of EHOS to others as a hosted or managed service.
+  This needs an agreement with EmpoweredHouse, the company that makes EHOS.
+- No one may remove, change, disable or work around the part of EHOS that checks licenses, or remove a
+  function that this part protects.
+
+## Who owns the applications?
+
+The company owns the applications that it builds. The license of EHOS does not cover them. The command line, the application
+template and the library for contracts are open source, under the Apache License 2.0. The company may use
+the code that these tools put into an application as it wants.
+
+## May a partner do paid work with EHOS?
+
+Yes, without an agreement. A partner may do these things for a client, for pay:
+
+- build applications on EHOS;
+- install EHOS and change it;
+- train people and give advice;
+- support and maintain EHOS, when the client asks for each piece of work.
+
+In these cases the client administers EHOS and is responsible for its operation. The partner needs an
+agreement with EmpoweredHouse if one of these is true, also on the server of the client:
+
+- the partner, not the client, administers EHOS from day to day;
+- the partner is responsible for the operation of EHOS, for example with a promise of availability.
+
+## Who helps with a question or a problem?
+
+The people who build EHOS read the questions and the reports of errors, and answer when they have time.
+They do not promise a time to answer. A company can also pay a partner for help, as the section above
+says.
+
+A person who finds a security problem reports it privately to <security@empowered.house>. EmpoweredHouse
+confirms within 3 working days that it received the report. It gives an assessment within 10 working
+days.
+
+## How does a company get corrections?
+
+The corrections come in the next release of EHOS. Only the latest release gets them, so a company
+updates its installation to get a correction. One tool does the update.
+
+## Next steps
+
+- [What does EHOS do today?](what-ehos-does-today.md)
+- [How is EHOS installed, and what occurs when it stops?](../technical/installation-and-failure.md)
+- To ask about a case that this page does not answer, use the contact on
+  [empowered.house](https://empowered.house).
