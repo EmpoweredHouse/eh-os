@@ -102,8 +102,8 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   filesystem is the node's disk, so a flood stops there, before the disk that the other stores and
   EHOS's databases share is full. A volume with a disk of its own never has 4Gi free at the default
   size, so the chart refuses a floor and a limit that together reach the volume's size on a class
-  other than k3s's own: the one its claim has, or else the one named or the cluster's default. Rendered without the cluster, as by
-  `helm template`, it cannot see the default class.
+  other than k3s's own: the one its claim has, or else the one named or the cluster's default.
+  Rendered without the cluster, as by `helm template`, it cannot see the default class.
 - **EHOS reads it as its own logs.** The collector marks each line of the tenant with the stream
   field `ehos.source: security`, which a reading is narrowed to beside the tenant. `Ehos.Telemetry`
   takes a third target, the security logs, with a right of its own,
@@ -173,6 +173,17 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   before then, which no version kept before; no line of the other tenants is touched. A Service that
   selects only the new vmauth would close the gap, for one rollout of each installation: not worth
   a part that stays.
+- Bad, because a rollback to a version before the security tenant can lose security lines the
+  collector had read and not yet sent. The older vmauth refuses tenant `3` for good while the newer
+  collector still sends, and the older collector has no exporter for what is left in the queue. The
+  lines the store took stay on its kept volume, and no line of the other tenants is touched.
+  Mitigation: roll back while the store is up and has taken every batch, so that the queue holds only
+  the last lines, as D-246 says of an upgrade.
+- Bad, because the two collectors share the store's password, which D-246 accepted for EHOS's own
+  lines, so a compromised applications' collector, the one that workloads reach, can also write false
+  security lines or push the true ones out. It can read none, and change or delete none. Mitigation:
+  the follow-up [#2809](https://github.com/EmpoweredHouse/eh-os/issues/2809) gives each collector a user
+  of its own at vmauth, limited to its tenants.
 - Bad, because `kube-system` writes its own lines into it, k3s's CoreDNS and metrics server among
   them, which take part of the security store's limit.
 - Neutral: the platform store and the applications' store are unchanged.
