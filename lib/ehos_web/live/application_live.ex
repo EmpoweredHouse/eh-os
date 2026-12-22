@@ -21,7 +21,7 @@ defmodule EhosWeb.ApplicationLive do
   on_mount {EhosWeb.ObjectHooks, :application}
 
   import EhosWeb.ApplicationLive.Frame
-  import EhosWeb.ApplicationLive.Builds, only: [build_targets: 1, builds_running: 1]
+  import EhosWeb.ApplicationLive.Builds, only: [build_targets: 1, running: 2]
 
   alias Ehos.Builds
   alias Ehos.Deployments
@@ -108,7 +108,9 @@ defmodule EhosWeb.ApplicationLive do
   defp assign_next_step(socket, builds) do
     %{current_scope: scope, application: application, overview: overview} = socket.assigns
 
-    rows = Versions.rows(builds, ref: nil, running: builds_running(socket), overview: overview)
+    # What runs in each preview comes from the places the page has read already.
+    running = running(socket.assigns.places, application)
+    rows = Versions.rows(builds, ref: nil, running: running, overview: overview)
 
     assign(
       socket,
