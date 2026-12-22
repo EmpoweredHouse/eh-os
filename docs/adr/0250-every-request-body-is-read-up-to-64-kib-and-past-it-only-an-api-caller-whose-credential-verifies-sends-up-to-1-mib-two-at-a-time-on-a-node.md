@@ -113,6 +113,9 @@ costs and how many large bodies a node holds, with no route losing a body it tak
   before the endpoint's plugs run, which Phoenix offers no option to lower
   ([D-46](0046-audit-records-own-account-links-and-api-refusals.md)). This decision does not
   reach it; the threat model names it.
+  *Amended on 22 December 2026 ([#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799)):*
+  a long-poll request past 512 KiB, or one that does not say its length, is refused 413 before its
+  body is read (`EhosWeb.Plugs.LongPollBody`).
 - Bad, because two credentials can hold both places by sending slowly, for 60
   seconds and the time their calls take, and other large API bodies on that node are refused 429
   meanwhile. Each refusal is logged with the holders. Large API bodies are rare: a secret near its limit, a manifest past 64 KiB.

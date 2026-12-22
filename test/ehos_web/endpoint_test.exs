@@ -123,10 +123,11 @@ defmodule EhosWeb.EndpointTest do
             {"/people/log-in", 200},
             {"/live/longpoll", 200}
           ] do
-        # A POST with no token, so the long-poll answers without starting a session.
+        # A POST with no token, so the long-poll answers without starting a session; as a
+        # browser's does, it says the length of its body (EhosWeb.Plugs.LongPollBody).
         conn =
           if path == "/live/longpoll",
-            do: post(build_conn(), path),
+            do: build_conn() |> put_req_header("content-length", "0") |> post(path),
             else: get(build_conn(), path)
 
         assert conn.status == status, path
