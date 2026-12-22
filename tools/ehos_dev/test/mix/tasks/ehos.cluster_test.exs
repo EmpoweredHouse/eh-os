@@ -14,7 +14,14 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
           ["deploy", "--from-release", "newest"],
           ["down", "--from-release", "newest"],
           ["up", "--yes"],
-          ["status", "--yes"]
+          ["status", "--yes"],
+          ["up", "--key-file", "ei-key.json"],
+          ["status", "--key-file", "ei-key.json"],
+          ["ei-recipient"],
+          ["ei-recipient", "EI"],
+          ["ei-recipient", "", "--key-file", "ei-key.json"],
+          ["ei-recipient", "EI", "more", "--key-file", "ei-key.json"],
+          ["ei-recipient", "EI", "--key-file", "ei-key.json", "--yes"]
         ] do
       # Through command/2, which runs nothing, so a word that becomes a command starts nothing.
       {options, args} = OptionParser.parse!(args, strict: Cluster.switches())
@@ -22,10 +29,21 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
 
       assert error.message ==
                "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-                 "start | down [--yes] | ledger | outside-database"
+                 "start | down [--yes] | ledger | outside-database | " <>
+                 "ei-recipient NAME --key-file PATH"
     end
 
     assert_raise OptionParser.ParseError, fn -> Cluster.run(["up", "--from"]) end
+  end
+
+  test "adds a recipient of the role ei with the name and the key file it is given" do
+    {options, args} =
+      OptionParser.parse!(["ei-recipient", "EI", "--key-file", "ei-key.json"],
+        strict: Cluster.switches()
+      )
+
+    assert Cluster.command(args, options) ==
+             {{Ehos.Dev.EiRecipient, :add}, [name: "EI", key_file: "ei-key.json"]}
   end
 
   test "raises with what a failed program printed, after the sentence that says it failed" do

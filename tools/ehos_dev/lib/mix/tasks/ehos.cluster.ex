@@ -13,11 +13,17 @@ defmodule Mix.Tasks.Ehos.Cluster do
       $ mix ehos.cluster down --yes   # the same, without asking, as CI does
       $ mix ehos.cluster ledger   # build and deploy test/apps/ledger beside EHOS
       $ mix ehos.cluster outside-database   # a PostgreSQL beside the cluster, listed as a database outside it
+      $ mix ehos.cluster ei-recipient 'EI' --key-file ei-key.json   # a recipient of the role ei, and its key file
 
   When `up` or `deploy` finishes, EHOS answers on https://ehos.localhost, with a certificate
   signed by the cluster's own CA, whose certificate is in `_build/k3d/ca.crt` (D-45). The cluster
   is described by `deploy/k3d/ehos.yaml`; see `Ehos.Dev.Cluster` for what each command does, and
-  `Ehos.Dev.Ledger` for `ledger`, and `Ehos.Dev.OutsideDatabase` for `outside-database`.
+  `Ehos.Dev.Ledger` for `ledger`, `Ehos.Dev.OutsideDatabase` for `outside-database`, and
+  `Ehos.Dev.EiRecipient` for `ei-recipient`.
+
+  `ei-recipient` adds a recipient of the role `ei` with that name, on a cluster where the role is
+  on, and writes its key file, which holds its private key, to a file that does not exist yet,
+  readable by you alone. It prints only the recipient's id and the key's `kid`.
 
   `--from-release` (`newest` or a version from `0.17.0` on, such as `0.18.0`) installs that EHOS release, from GHCR by
   digest, into the new cluster before the build, so the build's deploy is an upgrade and its
@@ -35,6 +41,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   use Boundary, classify_to: Ehos.Dev
 
   alias Ehos.Dev.Cluster
+  alias Ehos.Dev.EiRecipient
   alias Ehos.Dev.Ledger
   alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.Progress
@@ -62,7 +69,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   # The switches the task takes. Public for its test.
   @doc false
   @spec switches() :: keyword()
-  def switches, do: [from_release: :string, yes: :boolean]
+  def switches, do: [from_release: :string, yes: :boolean, key_file: :string]
 
   # A failed program's error is an `EhosPlatform.Failure`, which `Mix.raise/1` takes as its text.
   # Public for its test.
@@ -71,13 +78,17 @@ defmodule Mix.Tasks.Ehos.Cluster do
   def outcome({:ok, message}), do: Mix.shell().info(message)
   def outcome({:error, message}), do: Mix.raise(to_string(message))
 
-  # --from-release is up's alone, --yes down's alone. Public for its test.
+  # --from-release is up's alone, --yes down's alone, --key-file ei-recipient's alone. Public for
+  # its test.
   @doc false
   @spec command([String.t()], keyword()) :: {{module(), atom()}, keyword()}
   def command(["up"], options) do
-    if Keyword.has_key?(options, :yes), do: usage()
+    if Keyword.keys(options) -- [:from_release] != [], do: usage()
     {Map.fetch!(@commands, "up"), options}
   end
+
+  def command(["ei-recipient", name], key_file: key_file) when name != "",
+    do: {{EiRecipient, :add}, [name: name, key_file: key_file]}
 
   def command(["down"], yes: true),
     do: {Map.fetch!(@commands, "down"), [confirm: fn _ -> true end]}
@@ -92,7 +103,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   defp usage do
     Mix.raise(
       "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-        "start | down [--yes] | ledger | outside-database"
+        "start | down [--yes] | ledger | outside-database | ei-recipient NAME --key-file PATH"
     )
   end
 
