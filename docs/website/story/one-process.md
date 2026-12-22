@@ -9,7 +9,7 @@ visibility: public
 This page follows one process through all of EHOS. A company sells office furniture. It wants its
 own application for orders, and it already has one for invoices. The company is an example.
 
-![A process becomes a contract, the application built around it is tried and approved, EHOS runs it, and its events continue the process in a second application](../../architecture/img/process.svg)
+![A process becomes a contract, the application built around it runs as a candidate, a person approves it, and its events continue the process in a second application](../../architecture/img/process.svg)
 
 The numbers in the picture are the numbers of the sections below.
 
@@ -36,13 +36,16 @@ of real customers are in another place, so the trial does not touch them.
 
 A person asks EHOS to move the version to production, the place of the real work. This move is a
 **promotion**. The process owner sees the request and approves it or refuses it. An administrator of
-EHOS can also do this. EHOS records who asked and who decided. It accepts only a version that runs
-in an ephemeral environment of that application, so that people can try it before they decide.
+EHOS can also do this. The first version brings new permissions, so the person who approves it also
+needs the right to accept them. EHOS records who asked and who decided. It accepts only a version
+that runs in an ephemeral environment of that application, so that people can try it before they
+decide.
 
 ## 5. EHOS puts the same version into production
 
 EHOS deploys exactly the version from the ephemeral environment. The team does not make it again. If
-the new version does not start, the last version that worked continues to run.
+a later version does not start, EHOS puts back the last version that worked, if both use the same
+database.
 
 ## 6. People do their daily work
 

@@ -2646,7 +2646,8 @@ Each is an issue, and none of it is needed for a trial:
   certificates](#move-an-installation-to-public-certificates)).
 - **Backups** of the databases that EHOS runs on its server (#249), and of OpenBao's snapshots, which are
   taken by hand above. A [database outside the
-  installation](#use-a-database-outside-the-installation) gets its backups from its provider.
+  installation](#use-a-database-outside-the-installation) gets its backups from its provider, as
+  you set them.
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
 - **`ehosctl` on Windows**: it has no Windows build.
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).

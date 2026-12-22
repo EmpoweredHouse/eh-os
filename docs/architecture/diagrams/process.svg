@@ -1,5 +1,5 @@
 <!-- title: How one process passes through EHOS -->
-<!-- desc: A process becomes a contract, the application built around it is tried and approved, EHOS runs it, and its events continue the process in a second application. -->
+<!-- desc: A process becomes a contract, the application built around it runs as a candidate, a person approves it, and its events continue the process in a second application. -->
 <!-- words: contract, application, candidate, promotion, deployment, command, event -->
 <!-- parts: contract = contract-declarations, application = application-template, candidate = ephemeral-environments, approved = promotion, production = promotion, command = how-a-command-runs, event = what-is-recorded, receiver = event-delivery -->
 <svg viewBox="0 0 1160 486" xmlns="http://www.w3.org/2000/svg">
@@ -91,7 +91,7 @@
   <text class="keyt" x="60" y="406">EHOS runs it in an ephemeral environment, where people try it with sample data.</text>
   <circle class="badge" cx="46" cy="424" r="6"/>
   <text class="badget" x="46" y="427" text-anchor="middle">4</text>
-  <text class="keyt" x="60" y="428">The process owner approves the promotion of the version that people tried.</text>
+  <text class="keyt" x="60" y="428">The process owner approves the promotion of the version that runs there.</text>
   <circle class="badge" cx="606" cy="358" r="6"/>
   <text class="badget" x="606" y="361" text-anchor="middle">5</text>
   <text class="keyt" x="620" y="362">EHOS deploys the same version to production.</text>

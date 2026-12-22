@@ -33,7 +33,8 @@ The contract does work in the application:
 
 - It gives the list of permissions. Nobody writes that list by hand.
 - It gives tests from the examples, which show if the code follows them.
-- It gives the words in which the application records what occurs.
+- It gives the words in which the application records what occurs. A developer can then compare the
+  record with the contract.
 
 ## EHOS does the common work one time
 
@@ -42,7 +43,7 @@ to production. On EHOS, each application uses the same ones. The company builds 
 is specific to its business.
 
 EHOS runs on a server of the company. The applications run beside EHOS, and each one keeps its own
-data. EHOS does not read the code of an application. It reads a list that comes with the
+data. EHOS does not read the code of an application. It reads descriptions that come with the
 application: its permissions, its roles, what it needs, and what it exchanges with other
 applications.
 

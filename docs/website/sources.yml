@@ -63,7 +63,7 @@ pages:
       - says: "If a new version does not start, the last one that worked continues to run"
         source: docs/architecture/operation/deployment-lifecycle.md
         concepts: [deployment-lifecycle]
-        note: "Not when the database of the application changed in the same deployment."
+        note: "Only if both versions use the same database, or none."
       - says: "People sign in through EHOS"
         source: docs/architecture/authority/application-sign-in.md
         concepts: [application-sign-in]
@@ -112,7 +112,7 @@ pages:
       - says: "The applications are on a server of the company; the production data can be in its database at a cloud provider, which makes the backups"
         source: docs/architecture/operation/resources-and-schemas.md
         concepts: [installation-and-upgrade, resources-and-schemas]
-        note: "Checked on Google Cloud SQL. Nobody has checked Amazon RDS. EHOS makes no backup of a database on its own server."
+        note: "Checked on Google Cloud SQL. Nobody has checked Amazon RDS. EHOS makes no backup of a database on its own server, and does not check the backups or the encryption of a provider. That a provider encrypts comes from the user, not from a page."
   story/what-ehos-does-today.md:
     statements:
       - says: "Applications in production use run on EHOS"

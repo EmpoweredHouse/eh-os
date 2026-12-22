@@ -11,15 +11,14 @@ The [example of an order and its invoice](one-process.md) shows where each resul
 
 ## Who can do what in our software?
 
-An administrator gives each person a role in each application, in one console. The roles come from
-the contract, so they use the words of the business. When a person leaves, the administrator
-disables that person in one place. The person then loses access to the applications within about 10
-minutes.
+An administrator gives each person a role in each application, in one console. The roles come with
+the application and use the words of the business. When a person leaves, the administrator disables
+that person in one place. The person then loses access to the applications within about 10 minutes.
 
 ## Who decided this, and when?
 
-EHOS records each change to access, each deployment and each approval, with the person who did it.
-Each application records what occurred in it, and which requests it allowed or refused.
+EHOS records its decisions about access, deployments and approvals, with the person who asked. Each
+application records what occurred in it, and which requests of these people it allowed or refused.
 
 ## Who agreed to this change?
 
@@ -35,8 +34,9 @@ that their contracts name. The team sees which application uses the events of wh
 ## Can we use AI assistants with our data?
 
 A person can use the applications from Claude or ChatGPT. The assistant acts as that person, with
-the same rights or fewer. The company chooses which assistants it allows. Each contract says what is
-open to assistants.
+the same rights or fewer. The company chooses which assistants it allows. The team says, in each
+application, what is open to assistants. What the assistant reads goes to the company that provides
+the assistant.
 
 ## Does a second application cost as much as the first?
 
@@ -45,10 +45,10 @@ and the same records as the first. The team writes only what is new for the busi
 
 ## Who owns the applications and the data?
 
-The company does. EHOS and the applications run on a server of the company. The data for production can
-be in a database that the company has at a cloud provider, such as Google Cloud. The provider then keeps
-the data encrypted and makes the backups, as the company sets them. The code of an
-application is in a repository of the company.
+The company does. EHOS and the applications run on a server of the company. The data for production
+can be in a database that the company has at a cloud provider, such as Google Cloud. The provider
+then encrypts the data and makes the backups, as the company sets both. The code of an application
+is in a repository of the company.
 
 ## Next steps
 

@@ -14,7 +14,7 @@ assistants through MCP.
 
 > [!IMPORTANT]
 > **EHOS is before version 1.0.** Applications in production use run on it. A database at
-> a cloud provider gets its backups from the provider; EHOS does not yet back up a database that it runs
+> a cloud provider gets its backups from the provider, as the company sets them; EHOS does not yet back up a database that it runs
 > on its own server. A server on AWS or OVHcloud is not yet proven.
 > [What it does not do yet](docs/INSTALLING.md#what-it-does-not-do-yet) has the full list.
 

@@ -36,6 +36,7 @@ The order of the technical pages:
 - Each page is Markdown. Its front matter has a title, a description and `visibility: public`.
 - Each picture is one SVG file with its fonts inside. It follows the light or the dark theme of the
   reader's device. Copy the picture with the page, and correct its path.
+- Delete the comment at the start of each SVG file before you publish it. It names internal files.
 - The fonts in the pictures have a license. Copy the two files `OFL-*.txt` with the pictures.
 - You can change the style and the length. If you change what a sentence says about EHOS, ask for a
   check of the new sentence.

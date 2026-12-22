@@ -26,7 +26,7 @@ For a small application, this work can cost more than the code.
 ## A bought product moves the cost to another place
 
 Because of this work, many companies buy a finished product and pay for it each month. That choice
-has its own costs:
+often has its own costs:
 
 - The company pays for each person who uses the product.
 - The company pays for functions that it does not use.
@@ -49,5 +49,5 @@ can compare the two.
 
 ## Next steps
 
-- [What is EHOS?](the-idea.md) gives the answer to these two problems.
+- [What is EHOS?](the-idea.md) says how EHOS works on these two problems.
 - [How does one process pass through EHOS?](one-process.md) shows all the parts at work.

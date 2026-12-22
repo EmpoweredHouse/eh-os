@@ -54,8 +54,9 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   reach as far](cross-cutting/governance-plane-trust.md#others-who-reach-as-far)).
 - **Losing the server.** Nothing backs up a database that EHOS runs, its own or an application's, and
   OpenBao only by hand. An application's data on a [database outside the
-  installation](operation/resources-and-schemas.md#a-database-outside-the-installation) is not on the
-  server, and its provider backs it up; an uninstall keeps all three, and deleting them after it is a deliberate act
+  installation](operation/resources-and-schemas.md#a-database-outside-the-installation) is not on the server, and its provider backs it up, as the company
+  sets it. An uninstall keeps EHOS's database, the databases of applications that EHOS runs and
+  OpenBao; deleting them after it is a deliberate act
   ([where the state lives](cross-cutting/where-state-lives.md#what-is-lost-with-what)).
 - **A property claimed but not tried.** Most of the nine are tested more narrowly than the test plan
   says, and two hold only in part

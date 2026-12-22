@@ -43,7 +43,7 @@ running, so a change reaches production only as the company allows, and every de
 
 ## One process, from the agreement to the daily work
 
-![A process becomes a contract, the application built around it is tried and approved, EHOS runs it, and its events continue the process in a second application](architecture/img/process.svg)
+![A process becomes a contract, the application built around it runs as a candidate, a person approves it, and its events continue the process in a second application](architecture/img/process.svg)
 
 The picture follows one process through all the parts. The process owner and a developer describe
 it as a contract, and an application is built around that contract. EHOS runs the application in an
