@@ -1144,9 +1144,9 @@ defmodule Ehos.Cluster.TelemetryTest do
     pod
   end
 
-  # A failure says which part dropped the access line: whether the ingress controller wrote it, and the stores' and both collectors' state. Neither an access line, whose
-  # path can hold a token, nor the store's own log, which can carry the store's key
-  # (Ehos.ClusterTelemetryStores), is printed.
+  # A failure says which part dropped the access line: whether the ingress controller wrote it, and
+  # the stores' and both collectors' state. Neither an access line, whose path can hold a token, nor
+  # the store's own log, which can carry the store's key (Ehos.ClusterTelemetryStores), is printed.
   defp await_security_line(marker) do
     await_lines(@security, marker)
   rescue
