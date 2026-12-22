@@ -149,7 +149,6 @@ defmodule EhosWeb.LicenseLive do
             :if={registration_shown?(@reading, @registered_again)}
             id="license-registration"
             phx-hook=".ShowRegistration"
-            data-scroll={to_string(@registered_again)}
           >
             <%= case @reading.registration.state do %>
               <% :pending -> %>
@@ -228,12 +227,14 @@ defmodule EhosWeb.LicenseLive do
             <% end %>
             <script :type={Phoenix.LiveView.ColocatedHook} name=".ShowRegistration">
               // #2749: Register again is far below, under Advanced, so the code it brings is
-              // brought into view where the person can read it; on no other render.
+              // brought into view where the person can read it. The server asks for it after
+              // each Register again, also when the code replaces one already shown; on no
+              // other render.
               export default {
                 mounted() {
-                  if (this.el.dataset.scroll === "true") {
+                  this.handleEvent("license:show-registration", () => {
                     this.el.scrollIntoView({block: "nearest", behavior: "smooth"})
-                  }
+                  })
                 }
               }
             </script>
@@ -371,7 +372,7 @@ defmodule EhosWeb.LicenseLive do
                 <.button
                   id="register-again"
                   phx-click="register"
-                  data-confirm={register_again()}
+                  data-confirm={register_again(@reading)}
                 >
                   Register again
                 </.button>
@@ -444,6 +445,7 @@ defmodule EhosWeb.LicenseLive do
          socket
          |> reread()
          |> then(&assign(&1, :registered_again, &1.assigns.reading.in_force != nil))
+         |> shows_registration()
          |> rereads()
          |> put_flash(
            :info,
@@ -586,11 +588,20 @@ defmodule EhosWeb.LicenseLive do
         "#{registration.user_code}, so the installation does not register with it. If you " <>
         "entered it on the license server already, select Cancel."
 
-  defp register_again,
-    do:
-      "Register the installation again? Do this only if the license server no longer knows " <>
-        "this installation, for example after EmpoweredHouse erased its data. The licenses " <>
-        "that the installation holds stay in force."
+  defp register_again(reading) do
+    if waits?(reading),
+      do: restart(reading.registration),
+      else:
+        "Register the installation again? Do this only if the license server no longer " <>
+          "knows this installation, for example after EmpoweredHouse erased its data. The " <>
+          "licenses that the installation holds stay in force."
+  end
+
+  # Register again sits under Advanced, far from the code it brings.
+  defp shows_registration(%{assigns: %{registered_again: true}} = socket),
+    do: push_event(socket, "license:show-registration", %{})
+
+  defp shows_registration(socket), do: socket
 
   defp registered(%{state: :registered}),
     do: "The installation is registered. Each report brings the licenses that it holds."

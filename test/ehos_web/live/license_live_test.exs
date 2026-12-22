@@ -120,7 +120,7 @@ defmodule EhosWeb.LicenseLiveTest do
     # While a code waits, ehosctl is named with what it does to that code.
     refute has_element?(view, "#license-ehosctl")
     assert has_element?(view, "#license-ehosctl-waiting", "stops asking about the code above")
-    assert has_element?(view, ~s(#license-registration[data-scroll="false"]))
+    refute_push_event(view, "license:show-registration", %{})
 
     assert has_element?(
              view,
@@ -197,7 +197,7 @@ defmodule EhosWeb.LicenseLiveTest do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     admin = Scope.for_person(c.administrator)
     {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
-    mock_device_authorization(1)
+    mock_device_authorization(2)
 
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
 
@@ -218,7 +218,17 @@ defmodule EhosWeb.LicenseLiveTest do
     assert has_element?(view, "#license-waiting")
     assert has_element?(view, "#license-user-code", "KQTR-WMZB")
     # The page scrolls to the code only after Register again, not on any render.
-    assert has_element?(view, ~s(#license-registration[data-scroll="true"]))
+    assert_push_event(view, "license:show-registration", %{})
+
+    # While its code waits, Register again says that EHOS stops asking about that code.
+    assert has_element?(
+             view,
+             ~s(#register-again[data-confirm*="stops asking about the code KQTR-WMZB"])
+           )
+
+    # A second Register again replaces the code already shown, and scrolls to it again.
+    view |> element("#license-advanced #register-again") |> render_click()
+    assert_push_event(view, "license:show-registration", %{})
 
     # Check now beside the code also sends the report, and says both.
     mock_report(fn _server, _report, _opts ->

@@ -346,6 +346,20 @@ defmodule Ehos.LicensingTest do
       assert outcomes(["license.refresh"]) == [{:allowed, nil}]
     end
 
+    test "a report now whose poll fails after the code ends shows the code as ended", c do
+      stub(ServerMock, :address, fn -> @server end)
+      mock_device_authorization()
+      assert {:ok, _registration} = Licensing.register(c.admin)
+      :ok = Store.registration_changed("device-code", next_poll_at: c.now - 1)
+
+      expect(ClientMock, :token, fn @server, _form, _opts ->
+        stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now + 901) end)
+        {:error, :unreachable}
+      end)
+
+      assert {:ok, %{registration: %{state: :expired}}} = Licensing.refresh(c.admin)
+    end
+
     test "a report now while a registration waits answers the reading under a license with no report",
          c do
       stub(ServerMock, :address, fn -> @server end)

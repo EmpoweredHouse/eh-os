@@ -375,7 +375,8 @@ defmodule Ehos.Licensing do
          now = Clock.unix_now(),
          _poll = Registration.poll(server, now, opts),
          :ok <- reported(Report.reporting(now), server, now, opts) do
-      {:ok, reading(now)}
+      # The calls take time: a code that ended meanwhile shows as ended.
+      {:ok, reading(Clock.unix_now())}
     end
   end
 
