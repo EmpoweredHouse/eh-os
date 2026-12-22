@@ -57,6 +57,17 @@ defmodule EhosWeb.LicenseLive do
             <dt class="text-fg-tertiary">Report</dt>
             <dd id="license-report">{report(@reading.in_force.report)}</dd>
           <% end %>
+          <%!-- #2751: when Enterprise ends, counting the Enterprise licenses that follow it, and
+          from when it may be renewed. --%>
+          <%= if @reading.enterprise do %>
+            <%!-- Only when an Enterprise license that follows the one in force moves the end. --%>
+            <%= if @reading.enterprise.ends_at != @reading.in_force.expires_at do %>
+              <dt class="text-fg-tertiary">Enterprise until, UTC</dt>
+              <dd id="license-enterprise-until">{time(@reading.enterprise.ends_at)}</dd>
+            <% end %>
+            <dt class="text-fg-tertiary">Renewal</dt>
+            <dd id="license-renewal">{renewal(@reading.enterprise)}</dd>
+          <% end %>
         </dl>
 
         <.table_card id="licenses" title="Licenses" count={length(@reading.licenses)}>
@@ -174,8 +185,11 @@ defmodule EhosWeb.LicenseLive do
             <.badge :if={next_step?(@reading)} id="enterprise-next-step" kind={:accent}>
               Next step
             </.badge>
+            <.badge :if={enterprise_in_force?(@reading)} id="enterprise-in-force-badge" kind={:accent}>
+              In force
+            </.badge>
             <.badge
-              :if={@reading.enterprise_request}
+              :if={timeline?(@reading.enterprise_request)}
               id="enterprise-state"
               kind={badge_kind(@reading.enterprise_request.state)}
             >
@@ -183,8 +197,10 @@ defmodule EhosWeb.LicenseLive do
             </.badge>
           </div>
 
+          <%!-- #2751: the request's way shows while it is open, or closed; once licensed, the
+          panel says what is in force instead. --%>
           <ol
-            :if={@reading.enterprise_request}
+            :if={timeline?(@reading.enterprise_request)}
             id="enterprise-timeline"
             class="space-y-3"
           >
@@ -224,17 +240,45 @@ defmodule EhosWeb.LicenseLive do
               <p id="enterprise-unregistered">
                 Register the installation before you ask for Enterprise.
               </p>
+            <% enterprise_in_force?(@reading) -> %>
+              <div id="enterprise-in-force" class="space-y-3">
+                <p id="enterprise-until">
+                  Enterprise is in force until {day(@reading.enterprise.ends_at)}, UTC. {enterprise_features(
+                    @reading.in_force.features
+                  )}
+                </p>
+                <%= if @reading.enterprise.renewal_open do %>
+                  <div id="enterprise-renew" class="space-y-3">
+                    <p id="enterprise-next-period">
+                      Ask EmpoweredHouse for the next period before the license ends. The new
+                      license starts when the Enterprise licenses that the installation holds end.
+                      The button opens a page of the license server in a new tab.
+                    </p>
+                    <.enterprise_check :if={@asking} report={@reading.report} />
+                    <.button
+                      id="renew-enterprise"
+                      type="button"
+                      phx-hook=".EnterprisePage"
+                    >
+                      Renew Enterprise
+                    </.button>
+                  </div>
+                <% else %>
+                  <p id="enterprise-renewal-later" class="text-fg-secondary">
+                    You can renew Enterprise from {day(@reading.enterprise.renewal_from)}, {renewal_days()} days before it ends.
+                  </p>
+                <% end %>
+              </div>
             <% true -> %>
               <div id="enterprise-ask" class="space-y-3">
+                <p :if={lapsed?(@reading)} id="enterprise-lapsed">
+                  The Enterprise license ended on {day(@reading.enterprise.ends_at)}, UTC, and its
+                  features are off. Ask for a new Enterprise license to turn them on again.
+                </p>
                 <p>
                   Ask EmpoweredHouse for an Enterprise license. The button opens a page of the
                   license server in a new tab. On that page, check the name of the company, and
                   give the country, the address and the tax number for the invoice.
-                </p>
-                <p :if={enterprise_held?(@reading.in_force)} id="enterprise-next-period">
-                  This installation holds an Enterprise license in force, so the request asks for
-                  the next period. EmpoweredHouse issues the new license to start when the
-                  Enterprise licenses that the installation holds end.
                 </p>
                 <p class="text-xs text-fg-tertiary">
                   This installation signs the address of the page with its key, so the license
@@ -251,50 +295,50 @@ defmodule EhosWeb.LicenseLive do
                 >
                   Ask for Enterprise
                 </.button>
-                <script :type={Phoenix.LiveView.ColocatedHook} name=".EnterprisePage">
-                  // D-251, amended on 20 December 2026 (#2710): the click opens an empty tab at
-                  // once, while the browser still counts it as the person's own act, so no
-                  // pop-up blocker stops it. EHOS then signs the page's address, and the tab goes
-                  // there with no way back to the console. If EHOS refuses, the tab closes and the
-                  // console says why. If the browser blocks the tab, EHOS signs nothing and the
-                  // console says what to do; the console itself stays. A form cannot do it: the
-                  // console's `form-action 'self'` refuses a redirect to the license server.
-                  // #2750: when the person comes back to the console's tab, EHOS checks with the
-                  // license server once, so the request just sent shows at once.
-                  export default {
-                    mounted() {
-                      this.opened = false
-                      this.returned = () => {
-                        if (this.opened && document.visibilityState === "visible") {
-                          this.opened = false
-                          this.pushEvent("enterprise_page_returned", {})
-                        }
-                      }
-                      document.addEventListener("visibilitychange", this.returned)
-                      this.el.addEventListener("click", () => {
-                        const tab = window.open("", "_blank")
-                        if (!tab) {
-                          this.pushEvent("enterprise_tab_blocked", {})
-                          return
-                        }
-                        this.pushEvent("open_enterprise_page", {}, (reply) => {
-                          if (reply.url) {
-                            tab.opener = null
-                            tab.location.replace(reply.url)
-                            this.opened = true
-                          } else {
-                            tab.close()
-                          }
-                        })
-                      })
-                    },
-                    destroyed() {
-                      document.removeEventListener("visibilitychange", this.returned)
-                    }
-                  }
-                </script>
               </div>
           <% end %>
+          <script :type={Phoenix.LiveView.ColocatedHook} name=".EnterprisePage">
+            // D-251, amended on 20 December 2026 (#2710): the click opens an empty tab at
+            // once, while the browser still counts it as the person's own act, so no
+            // pop-up blocker stops it. EHOS then signs the page's address, and the tab goes
+            // there with no way back to the console. If EHOS refuses, the tab closes and the
+            // console says why. If the browser blocks the tab, EHOS signs nothing and the
+            // console says what to do; the console itself stays. A form cannot do it: the
+            // console's `form-action 'self'` refuses a redirect to the license server.
+            // #2750: when the person comes back to the console's tab, EHOS checks with the
+            // license server once, so the request just sent shows at once.
+            export default {
+              mounted() {
+                this.opened = false
+                this.returned = () => {
+                  if (this.opened && document.visibilityState === "visible") {
+                    this.opened = false
+                    this.pushEvent("enterprise_page_returned", {})
+                  }
+                }
+                document.addEventListener("visibilitychange", this.returned)
+                this.el.addEventListener("click", () => {
+                  const tab = window.open("", "_blank")
+                  if (!tab) {
+                    this.pushEvent("enterprise_tab_blocked", {})
+                    return
+                  }
+                  this.pushEvent("open_enterprise_page", {}, (reply) => {
+                    if (reply.url) {
+                      tab.opener = null
+                      tab.location.replace(reply.url)
+                      this.opened = true
+                    } else {
+                      tab.close()
+                    }
+                  })
+                })
+              },
+              destroyed() {
+                document.removeEventListener("visibilitychange", this.returned)
+              }
+            }
+          </script>
         </section>
 
         <.disclosure id="license-advanced" title="Advanced: the report and the registration">
@@ -560,9 +604,25 @@ defmodule EhosWeb.LicenseLive do
   defp may_ask?(%{state: state}), do: state in [:licensed, :closed]
 
   # D-251, amended on 19 December 2026: while an EE license is in force, a request asks for the
-  # next period.
-  defp enterprise_held?(%{edition: :ee}), do: true
-  defp enterprise_held?(_in_force), do: false
+  # next period; #2751: from 60 days before its end.
+  defp enterprise_in_force?(%{enterprise: %{ended: false}}), do: true
+  defp enterprise_in_force?(_reading), do: false
+
+  defp lapsed?(%{state: :ee_lapsed, enterprise: %{ended: true}}), do: true
+  defp lapsed?(_reading), do: false
+
+  # Once licensed, the panel says what is in force, not the request's way.
+  defp timeline?(%{state: state}), do: state in [:waiting, :accepted, :closed]
+  defp timeline?(nil), do: false
+
+  defp renewal_days, do: Licensing.renewal_days()
+
+  defp enterprise_features([]), do: "The license names no Enterprise feature."
+  defp enterprise_features(names), do: "The license turns on these features: #{features(names)}."
+
+  defp renewal(%{ended: true}), do: "Enterprise has ended. Ask for a new Enterprise license."
+  defp renewal(%{renewal_open: true}), do: "Open now."
+  defp renewal(enterprise), do: "Opens on #{day(enterprise.renewal_from)}."
 
   defp request_state(:waiting), do: "Waiting for a decision"
   defp request_state(:accepted), do: "Accepted"
@@ -618,7 +678,8 @@ defmodule EhosWeb.LicenseLive do
         title: if(decided, do: "Accepted", else: "Decision"),
         text:
           if(decided,
-            do: "EmpoweredHouse accepted the request, and writes to the contact about the terms.",
+            do:
+              "EmpoweredHouse accepted the request, and writes to the email you registered with about the terms.",
             else:
               "EmpoweredHouse checks the legal name and the country, and accepts or closes the request."
           )

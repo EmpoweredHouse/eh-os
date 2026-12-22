@@ -56,6 +56,7 @@ defmodule Ehos.Licensing do
     Caller,
     Client,
     EnterpriseRequest,
+    EnterpriseTerm,
     Feature,
     Keys,
     License,
@@ -99,7 +100,25 @@ defmodule Ehos.Licensing do
           server: String.t() | nil,
           registration: registration_reading() | nil,
           report: report_reading(),
-          enterprise_request: enterprise_reading() | nil
+          enterprise_request: enterprise_reading() | nil,
+          enterprise: term_reading() | nil
+        }
+
+  @typedoc """
+  When the installation's Enterprise licenses end (`Ehos.Licensing.EnterpriseTerm`), `nil` while
+  no Enterprise license is in force and none lapsed: `ends_at`, the end of the Enterprise
+  licenses held back to back from the one in force, or when the last one ended; `ended`;
+  `days_left`; `renewal_from`, from when a request asks for the next period, 60 days before the
+  end; `renewal_open`; and `notice`, what the console says to everyone: `nil`, `ending` from 60
+  days before, `urgent` from 14 days before, or `lapsed` after the end. The times are UTC.
+  """
+  @type term_reading :: %{
+          ends_at: DateTime.t(),
+          ended: boolean(),
+          days_left: non_neg_integer(),
+          renewal_from: DateTime.t(),
+          renewal_open: boolean(),
+          notice: nil | :ending | :urgent | :lapsed
         }
 
   @typedoc """
@@ -268,10 +287,11 @@ defmodule Ehos.Licensing do
     sub = identifier()
     licenses = verified(sub, now)
     in_force = Queue.in_force(licenses, now)
+    ee_exp = Store.ee_exp()
 
     %{
       identifier: sub,
-      state: Queue.state(licenses, now, Store.ee_exp()),
+      state: Queue.state(licenses, now, ee_exp),
       in_force: in_force && license_reading(in_force, in_force),
       licenses:
         licenses
@@ -282,8 +302,39 @@ defmodule Ehos.Licensing do
       registration:
         current_registration(registration_reading(Store.registration(), now), in_force),
       report: report_reading(Store.report()),
-      enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now)
+      enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now),
+      enterprise: term_reading(EnterpriseTerm.of(licenses, now, ee_exp))
     }
+  end
+
+  defp term_reading(nil), do: nil
+
+  defp term_reading(term) do
+    %{
+      term
+      | ends_at: DateTime.from_unix!(term.ends_at),
+        renewal_from: DateTime.from_unix!(term.renewal_from)
+    }
+  end
+
+  @doc "How many days before the end of the Enterprise license a renewal opens."
+  @spec renewal_days() :: pos_integer()
+  def renewal_days, do: EnterpriseTerm.renewal_days()
+
+  @doc """
+  What Home says to every person about the end of the Enterprise license: the term
+  (`t:term_reading/0`) from 60 days before the end and after a lapse, or `nil`. It says when the
+  license ends and nothing else of it, so any person who opens the console may be told. It reads
+  the licenses held and checks them, as the License page does.
+  """
+  @spec enterprise_notice() :: term_reading() | nil
+  def enterprise_notice do
+    now = Clock.unix_now()
+
+    case EnterpriseTerm.of(verified(identifier(), now), now, Store.ee_exp()) do
+      %{notice: nil} -> nil
+      term -> term_reading(term)
+    end
   end
 
   # A registration that brought a license ended when no license is in force any more, as after

@@ -461,7 +461,8 @@ The reading:
   "enterprise_request": {"id": "c7f3e9a1-4b2d-4e8f-a6c5-9d1e0f2b3a01", "state": "accepted",
                          "asked_at": "2026-12-16T10:00:00Z", "terms_agreed": false,
                          "decide_by": "2026-12-18T10:00:00Z", "license_by": null,
-                         "license": null, "reason": null}
+                         "license": null, "reason": null},
+  "enterprise": null
 }
 ```
 
@@ -492,6 +493,20 @@ The reading:
   license is in force, and once the Enterprise license of the request is revoked, has ended, or
   is no longer held. The section
   [Ask for Enterprise](#ask-for-enterprise) describes it.
+- `enterprise` says when Enterprise ends, or `null` when no Enterprise license is in force and
+  none has ended. With an Enterprise license in force, it has these fields:
+  - `ends_at` is when the Enterprise licenses end, with each Enterprise license that the
+    installation holds and that starts before the one before it ends.
+  - `days_left` is the number of days until `ends_at`, rounded up.
+  - `renewal_from` is 60 days before `ends_at`. From that time, an administrator can ask for the
+    next period.
+  - `renewal_open` is `true` from `renewal_from`.
+  - `ended` is `false`.
+  - `notice` is `ending` from 60 days before the end, `urgent` from 14 days before it, or `null`.
+    Home shows the notice to each person who opens the console.
+
+  After the last Enterprise license ended, and while a Community license is in force, `ended` is
+  `true`, `days_left` is `0`, `renewal_open` is `true` and `notice` is `lapsed`.
 
 ### Register the installation
 
