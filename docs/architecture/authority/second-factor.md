@@ -19,6 +19,11 @@ password cannot move the mailbox first. A console session keeps which first fact
 and a code or a renewal for an application or a terminal carries the same. The session ends a fixed
 time after its sign-in, whatever its reissues, and its open pages close then
 ([`person_auth_test.exs`](../../../test/ehos_web/person_auth_test.exs), "the end of a session").
+EHOS can also keep the secret of a phone, encrypted with a key of its own, and check its codes:
+a code is accepted once, on every node, wrong codes are limited, and a recovery code works once
+([`second_factor_test.exs`](../../../test/ehos/accounts/second_factor_test.exs)). No sign-in asks
+for a code yet, and no page lets a person add a phone
+([the plan](../../plans/a-second-factor-at-sign-in.md)).
 
 ## What counts as one
 
@@ -27,6 +32,11 @@ A person chooses between a code from an app on their phone and a passkey, and ma
 A passkey stands for the password as well, and the browser offers it only at the console's own
 address, so a false page cannot use it. A code from an app can be passed on by a false page.
 Recovery codes stand in when a phone is lost.
+
+EHOS must read the secret of a phone back to check a code, so it cannot keep only a hash of it. It
+keeps the secret encrypted with a key of its own, which only the governance plane's server is
+given. A copy of EHOS's database alone then gives nobody the codes, and a restore without the key
+refuses them all. EHOS keeps only the hashes of recovery codes, which do not depend on that key.
 
 ## Where it is asked
 

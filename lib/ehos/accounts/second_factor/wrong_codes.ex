@@ -7,13 +7,15 @@ defmodule Ehos.Accounts.SecondFactor.WrongCodes do
 
   use Ecto.Schema
 
+  alias Ehos.Accounts.Factors
+
   @type t :: %__MODULE__{}
 
   @primary_key false
   @foreign_key_type :binary_id
   schema "second_factor_wrong_codes" do
     belongs_to :person, Ehos.Accounts.Person, primary_key: true
-    field :first_factor, Ecto.Enum, values: Ehos.Accounts.Factors.firsts(), primary_key: true
+    field :first_factor, Ecto.Enum, values: Factors.firsts(), primary_key: true
     field :count, :integer
 
     timestamps(type: :utc_datetime, inserted_at: false)
