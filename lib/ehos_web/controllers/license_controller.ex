@@ -10,9 +10,10 @@ defmodule EhosWeb.LicenseController do
   license is `jti`; `edition`, `ce` or `ee`; `org`; `features`; `report`, a number of days or
   `none`; `issued_at`, `not_before` and `expires_at`, ISO 8601, the last `null` for a license with
   no end; and `in_force`. The reading also says `server`, the license server's address or
-  `null`; `registration`, the last one started or `null`; `report`, how the installation
-  reports and the last report it sent, its body exactly as sent; `enterprise_request`, the state
-  of the last Enterprise request as the license server last said it, or `null` (D-251).
+  `null`; `registration`, the last one started, or `null`, also once the license it brought is
+  gone; `report`, how the installation reports and the last report it sent, its body exactly as
+  sent; `enterprise_request`, the state of the last Enterprise request as the license server last
+  said it, or `null`, also while no license is in force or once its EE license is gone (D-251).
   """
 
   use EhosWeb, :controller

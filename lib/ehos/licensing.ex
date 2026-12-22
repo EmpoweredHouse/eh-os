@@ -279,14 +279,29 @@ defmodule Ehos.Licensing do
         |> Enum.map(&license_reading(&1, in_force)),
       known_features: Enum.map(Release.current().features(), &Feature.name/1),
       server: Server.current().address(),
-      registration: registration_reading(Store.registration(), now),
-      report: report_reading(Store.report())
+      registration:
+        current_registration(registration_reading(Store.registration(), now), in_force),
+      report: report_reading(Store.report()),
+      enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses)
     }
-    |> Map.put(:enterprise_request, enterprise_request(Store.enterprise_request()))
   end
 
-  defp enterprise_request(stored),
-    do: stored.state && enterprise_reading(stored_state(stored))
+  # A registration that brought a license ended when no license is in force any more, as after
+  # the license server erased the installation: the installation must register again.
+  defp current_registration(%{state: :registered}, nil = _in_force), do: nil
+  defp current_registration(registration, _in_force), do: registration
+
+  # The request stands on the licenses the installation holds: with none in force, or once the
+  # Enterprise license it brought is no longer held, revoked or ended, it is no longer current.
+  defp enterprise_request(_stored, nil = _in_force, _licenses), do: nil
+  defp enterprise_request(%{state: nil}, _in_force, _licenses), do: nil
+
+  defp enterprise_request(%{state: :licensed, license: jti} = stored, _in_force, licenses) do
+    if jti in jtis(licenses), do: enterprise_reading(stored_state(stored))
+  end
+
+  defp enterprise_request(stored, _in_force, _licenses),
+    do: enterprise_reading(stored_state(stored))
 
   defp stored_state(stored) do
     %{

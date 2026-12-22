@@ -189,7 +189,7 @@ defmodule EhosWeb.LicenseLive do
             <li
               :for={step <- timeline(@reading.enterprise_request)}
               id={"enterprise-step-#{step.id}"}
-              class="grid grid-cols-[1.5rem_1fr_auto] gap-3"
+              class="grid grid-cols-[1.5rem_1fr] gap-3"
             >
               <.icon
                 name={step_icon(step.done)}
@@ -199,7 +199,6 @@ defmodule EhosWeb.LicenseLive do
                 <p class="font-medium">{step.title}</p>
                 <p class="text-fg-secondary">{step.text}</p>
               </div>
-              <span class="font-mono text-xs text-fg-tertiary">{step.time}</span>
             </li>
           </ol>
 
@@ -467,9 +466,10 @@ defmodule EhosWeb.LicenseLive do
 
   defp registered(_registration), do: "The installation holds a license in force."
 
-  # Enterprise is the next step under a Community license, until a request is open.
-  defp next_step?(%{in_force: %{edition: :ce, report: report}, enterprise_request: request}),
-    do: report != :none and may_ask?(request)
+  # Enterprise is the next step under a Community license that has no request: a request shows
+  # its own state instead, so the panel has one badge.
+  defp next_step?(%{in_force: %{edition: :ce, report: report}, enterprise_request: nil}),
+    do: report != :none
 
   defp next_step?(_reading), do: false
 
@@ -507,8 +507,7 @@ defmodule EhosWeb.LicenseLive do
       id: "asked",
       done: true,
       title: "Asked",
-      text: "This installation asked for Enterprise.",
-      time: "#{time(request.asked_at)} UTC"
+      text: "This installation asked for Enterprise on #{day(request.asked_at)}."
     }
   end
 
@@ -520,8 +519,7 @@ defmodule EhosWeb.LicenseLive do
         title: "Closed",
         text:
           "EmpoweredHouse closed the request with no license: #{request.reason} " <>
-            "You can ask again.",
-        time: ""
+            "You can ask again."
       }
     ]
   end
@@ -541,8 +539,7 @@ defmodule EhosWeb.LicenseLive do
             do: "EmpoweredHouse accepted the request, and writes to the contact about the terms.",
             else:
               "EmpoweredHouse checks the legal name and the country, and accepts or closes the request."
-          ),
-        time: ""
+          )
       },
       %{
         id: "agreed",
@@ -552,8 +549,7 @@ defmodule EhosWeb.LicenseLive do
           if(agreed,
             do: "The company and EmpoweredHouse agreed the terms.",
             else: "The company and EmpoweredHouse agree the terms, such as a signed agreement."
-          ),
-        time: ""
+          )
       },
       %{
         id: "licensed",
@@ -564,8 +560,7 @@ defmodule EhosWeb.LicenseLive do
             do:
               "EmpoweredHouse issued the Enterprise license #{request.license}. A report brings it.",
             else: "EmpoweredHouse issues the Enterprise license. A report brings it."
-          ),
-        time: ""
+          )
       }
     ]
   end
@@ -633,6 +628,9 @@ defmodule EhosWeb.LicenseLive do
 
   defp features([]), do: "None"
   defp features(features), do: Enum.join(features, ", ")
+
+  # A request's steps carry no time of their own in the protocol, so only the day it was asked shows.
+  defp day(time), do: Calendar.strftime(time, "%-d %B %Y")
 
   defp time(nil), do: "No end"
   defp time(time), do: Calendar.strftime(time, "%Y-%m-%d %H:%M")
