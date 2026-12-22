@@ -7,6 +7,10 @@ consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
+*Amended by [D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) (accepted, 22 December 2026, not built yet):* it draws the line for
+multi-factor authentication. A person's own second factor is in CE. The requirement that everyone
+has one is the EE feature `required_second_factor`, and it stays in force after a lapse.
+
 *Amended by [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md) (accepted, 16 December 2026, not built yet):* each license is signed
 by the key of its edition, except a CE license whose `report` is `none`, which needs the EE key. A
 CE license is signed by a key that is a secret of the license server's
