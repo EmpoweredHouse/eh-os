@@ -50,7 +50,6 @@ defmodule Ehos.Deployments do
   alias Ehos.Applications
   alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion}
   alias Ehos.Assistants
-  alias Ehos.EiExport
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Builds
@@ -79,6 +78,7 @@ defmodule Ehos.Deployments do
     Teardown
   }
 
+  alias Ehos.EiExport
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Images
