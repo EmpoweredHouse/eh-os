@@ -564,9 +564,13 @@ defmodule EhosWeb.ApplicationLive.Versions do
     |> elem(0)
   end
 
-  # What makes two running versions the same: their build, or else their image.
+  # What makes two running versions the same: their build, or else their image and manifest, as
+  # the rows of versions deployed by hand are told apart.
   defp running_version(%{running: %{build_id: id}}) when is_binary(id), do: {:build, id}
-  defp running_version(%{running: %{image_digest: digest}}), do: {:image, digest}
+
+  defp running_version(%{running: %{image_digest: image, manifest_digest: manifest}}),
+    do: {:image, image, manifest}
+
   defp running_version(_way), do: nil
 
   attr :application, :map, required: true
