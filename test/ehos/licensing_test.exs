@@ -341,8 +341,8 @@ defmodule Ehos.LicensingTest do
       :ok = Store.registration_changed("device-code", next_poll_at: c.now - 1)
       mock_token({:error, {:refused, "authorization_pending"}})
 
-      assert {:ok, %{state: :unregistered, registration: %{state: :pending}}} =
-               Licensing.refresh(c.admin)
+      assert {:ok, %{state: :unregistered, registration: %{state: :pending}},
+              %{registration: :pending, report: :none}} = Licensing.refresh(c.admin)
 
       assert outcomes(["license.refresh"]) == [{:allowed, nil}]
     end
@@ -358,7 +358,8 @@ defmodule Ehos.LicensingTest do
         {:error, :unreachable}
       end)
 
-      assert {:ok, %{registration: %{state: :expired}}} = Licensing.refresh(c.admin)
+      assert {:ok, %{registration: %{state: :expired}}, %{registration: :expired}} =
+               Licensing.refresh(c.admin)
     end
 
     test "a report now while a registration waits answers the reading under a license with no report",
@@ -369,8 +370,8 @@ defmodule Ehos.LicensingTest do
       mock_device_authorization()
       assert {:ok, _registration} = Licensing.register(c.admin)
 
-      assert {:ok, %{in_force: %{report: :none}, registration: %{state: :pending}}} =
-               Licensing.refresh(c.admin)
+      assert {:ok, %{in_force: %{report: :none}, registration: %{state: :pending}},
+              %{registration: :pending, report: :none}} = Licensing.refresh(c.admin)
     end
 
     test "a report now that finds the registration's license keeps it, then reports", c do
@@ -385,8 +386,24 @@ defmodule Ehos.LicensingTest do
       )
 
       assert {:ok,
-              %{state: :ce, registration: %{state: :registered}, report: %{last: %{result: "ok"}}}} =
-               Licensing.refresh(c.admin)
+              %{
+                state: :ce,
+                registration: %{state: :registered},
+                report: %{last: %{result: "ok"}}
+              }, %{registration: :registered, report: :answered}} = Licensing.refresh(c.admin)
+    end
+
+    test "a new code from a page that saw another code waiting is refused, and that code stays",
+         c do
+      stub(ServerMock, :address, fn -> @server end)
+      mock_device_authorization()
+      assert {:ok, %{user_code: "KQTR-WMZB"}} = Licensing.register(c.admin)
+      mock_device_authorization()
+
+      assert Licensing.register(c.admin, replaces: nil) == {:error, :replaced}
+
+      assert {:ok, %{registration: %{user_code: "KQTR-WMZB", state: :pending}}} =
+               Licensing.show(c.admin)
     end
 
     test "a failed report now says so, records it, and leaves the license in force", c do

@@ -225,6 +225,21 @@ defmodule Ehos.Licensing.Store do
   end
 
   @doc """
+  Sets `state`, how the registration whose code is `device_code` ended with the license server's
+  answer, also when another node found the code past its end meanwhile. A registration replaced
+  meanwhile is left as it is.
+  """
+  @spec registration_answered(String.t(), :registered | :failed) :: :ok
+  def registration_answered(device_code, state) do
+    {_count, _rows} =
+      Repo.update_all(from(r in PendingRegistration, where: r.device_code == ^device_code),
+        set: [state: state]
+      )
+
+    :ok
+  end
+
+  @doc """
   Takes, until the transaction ends, the report's own lock: one node at a time decides whether a
   report or a poll is due. Never D-47's lock, which every grant takes.
   """

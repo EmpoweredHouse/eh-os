@@ -555,7 +555,9 @@ defmodule EhosWeb.LicenseLive do
   def handle_event("validate", _params, socket), do: {:noreply, socket}
 
   def handle_event("register", _params, socket) do
-    case Licensing.register(socket.assigns.current_scope) do
+    seen = seen(socket.assigns.reading)
+
+    case Licensing.register(socket.assigns.current_scope, replaces: seen) do
       {:ok, registration} ->
         {:noreply,
          socket
@@ -569,6 +571,9 @@ defmodule EhosWeb.LicenseLive do
              "license server. Enter the code there."
          )}
 
+      {:error, :replaced} ->
+        {:noreply, socket |> reread() |> rereads() |> put_flash(:error, refusal(:replaced))}
+
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason))}
     end
@@ -576,12 +581,12 @@ defmodule EhosWeb.LicenseLive do
 
   def handle_event("refresh", _params, socket) do
     case Licensing.refresh(socket.assigns.current_scope) do
-      {:ok, reading} ->
+      {:ok, reading, refreshed} ->
         {:noreply,
          socket
          |> assign(:reading, reading)
          |> rereads()
-         |> put_flash(:info, refreshed(socket.assigns.reading, reading))}
+         |> put_flash(:info, refreshed(refreshed, reading))}
 
       {:error, reason} ->
         {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
@@ -615,7 +620,7 @@ defmodule EhosWeb.LicenseLive do
 
   def handle_event("enterprise_page_returned", _params, socket) do
     case Licensing.refresh(socket.assigns.current_scope) do
-      {:ok, reading} -> {:noreply, socket |> assign(:reading, reading) |> rereads()}
+      {:ok, reading, _refreshed} -> {:noreply, socket |> assign(:reading, reading) |> rereads()}
       {:error, reason} -> {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
     end
   end
@@ -733,32 +738,30 @@ defmodule EhosWeb.LicenseLive do
   defp waits?(%{registration: %{state: :pending}}), do: true
   defp waits?(_reading), do: false
 
-  # What Check now did, from the reading after it: whether a report went, whether the code still
-  # waits, and how a registration that waited before ended.
-  defp refreshed(was, now) do
+  # The code that the page shows waiting, which a new code may replace; `nil` when none waits.
+  defp seen(%{registration: %{state: :pending, user_code: code}}), do: code
+  defp seen(_reading), do: nil
+
+  # What Check now did: whether the report went, and how the registration that waited stands. Its
+  # state is read after the check, as a code may end while the license server is asked.
+  defp refreshed(refreshed, reading) do
     [
-      sent?(now) && "EHOS sent the report, and the license server answered.",
-      waits?(now) &&
-        "The license server has not sent the license for the code " <>
-          "#{now.registration.user_code} yet. EHOS asks it again at the interval that it sets.",
-      ended?(was, now) && registration(now.registration.state)
+      refreshed.report == :answered && "EHOS sent the report, and the license server answered.",
+      refreshed.registration && registration_now(reading.registration)
     ]
     |> Enum.filter(& &1)
     |> said()
   end
 
+  defp registration_now(%{state: :pending, user_code: code}),
+    do:
+      "The license server has not sent the license for the code #{code} yet. EHOS asks it " <>
+        "again at the interval that it sets."
+
+  defp registration_now(%{state: state}), do: registration(state)
+
   defp said([]), do: "The license server sent nothing new."
   defp said(sentences), do: Enum.join(sentences, " ")
-
-  # A refresh that answers with a license in force that allows a report sent one.
-  defp sent?(%{in_force: %{report: report}}) when report != :none, do: true
-  defp sent?(_reading), do: false
-
-  # A registration that waited, or that the page did not know, and that ended with this check.
-  defp ended?(was, %{registration: %{state: state}}) when state != :pending,
-    do: waits?(was) or was.registration == nil
-
-  defp ended?(_was, _now), do: false
 
   defp restart(registration),
     do:
@@ -1004,6 +1007,11 @@ defmodule EhosWeb.LicenseLive do
     do:
       "Reading and installing a license needs ehos.license.manage. Ask an administrator of EHOS " <>
         "for the role ehos.administrator."
+
+  def refusal(:replaced),
+    do:
+      "Another person started a new code after this page showed the registration. EHOS kept " <>
+        "that code, and the page now shows it. Start again only if nobody uses that code."
 
   def refusal(:malformed),
     do: "This file is not a license. Choose the file that EmpoweredHouse gave you."

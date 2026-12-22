@@ -73,6 +73,9 @@ how.
 the one that filled the page. Another browser shows the installation's identifier and the
 company's name first, and asks the person to compare the identifier. D-251 says what this costs.
 
+*Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* an Enterprise request names no contact. EmpoweredHouse
+writes to the registration's email, and the license server keeps no contact. D-251 says why.
+
 ## In short
 
 EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.
@@ -382,6 +385,8 @@ from two places. *Amended on 21 December 2026 ([#2741](https://github.com/Empowe
   answer to a report carries the request's state, which the License page and `ehosctl license
   show` show. EmpoweredHouse promises a decision within 2 days of the request, and the EE license
   within 1 day of the agreed terms. An installation has at most one open request.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* the request names no contact; EmpoweredHouse writes to
+  the registration's email (D-251).
 - **Moving to EE, or back**, changes nothing in the installation: EmpoweredHouse issues or changes
   the license at `get-license.empowered.house`, and the next report, or "Check now" in the
   console (`ehosctl license refresh`), brings it.
@@ -428,12 +433,15 @@ from two places. *Amended on 21 December 2026 ([#2741](https://github.com/Empowe
   why and for how long on the registration page, before anyone registers. It keeps only an
   installation's latest list of features in use, since that list says which controls a company
   has, and the SHA-256 of the body of its last report (D-236). An Enterprise request's contact is
-  kept with the registration, and no report carries it.
+  kept with the registration, and no report carries it. *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):*
+  an Enterprise request keeps no contact (D-251).
 - Only an issuer of EmpoweredHouse erases a registration, on a request from the email on record or
   confirmed from it; the page warns when the installation holds an EE license. Erasure revokes the
   installation's licenses and deletes what the server keeps
   of that registration; the installation can register again. A person named as an Enterprise
   request's contact may have that address erased, which revokes no license (D-251).
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* no request names a contact, so this erasure no longer
+  exists (D-251).
 - An unregistered installation sends nothing, since nobody has accepted the terms that registration
   shows.
 - The call goes through the governance plane's egress proxy: `get-license.empowered.house` joins

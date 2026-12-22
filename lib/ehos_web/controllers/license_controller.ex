@@ -61,12 +61,12 @@ defmodule EhosWeb.LicenseController do
   @doc """
   `POST /api/v1/license/refresh`: while a registration waits, asks for its license; then sends
   the report now, while a license in force allows one, and keeps what the answers bring; `200`
-  with the reading after it.
+  with the reading after it, and `refreshed`, what this call did (`t:Ehos.Licensing.refreshed/0`).
   """
   @spec refresh(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def refresh(conn, _params) do
     case Licensing.refresh(conn.assigns.current_scope) do
-      {:ok, reading} -> json(conn, reading)
+      {:ok, reading, refreshed} -> json(conn, Map.put(reading, :refreshed, refreshed))
       {:error, reason} -> refused(conn, reason)
     end
   end

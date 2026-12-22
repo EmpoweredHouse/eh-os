@@ -166,6 +166,24 @@ defmodule EhosWeb.LicenseControllerTest do
                }
     end
 
+    test "a report now answers what it did beside the reading", c do
+      assert {:ok, _license} =
+               Licensing.install(
+                 Scope.for_person(c.administrator),
+                 sign(c.key, claims(c.sub, c.now))
+               )
+
+      mock_report(
+        {:ok, %{licenses: [], revoked_licenses: [], revoked_keys: [], enterprise_request: nil}}
+      )
+
+      assert %{"state" => "ce", "refreshed" => %{"registration" => nil, "report" => "answered"}} =
+               c.conn
+               |> as(c.administrator)
+               |> post(~p"/api/v1/license/refresh")
+               |> json_response(200)
+    end
+
     test "turns the full report off and on", c do
       conn = as(c.conn, c.administrator)
 

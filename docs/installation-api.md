@@ -531,6 +531,10 @@ page with `identifier`. EHOS then polls the license server, and keeps the Commun
 it receives. Read `GET /api/v1/license` to see the registration: its `state` changes from
 `pending` to `registered`, `denied`, `expired` or `failed`.
 
+If a code waits already, the new code replaces it, and EHOS stops asking about the old code. On
+the License page, **Start again with a new code** replaces only the code that the page shows. If
+another person started a code after the page showed its own, EHOS keeps that code.
+
 ### Send the report now
 
 `POST /api/v1/license/refresh` sends the report now, as **Check now** under **Advanced** on the
@@ -545,6 +549,18 @@ answer, the `state` of `registration` stays `pending` until the code ends. Then 
 report, if a license in force allows one, as above. If no license in force allows a report, EHOS
 sends none, and answers `200` with the reading.
 
+The answer is the reading with one more field, `refreshed`, that says what this call did:
+
+```json
+"refreshed": {"registration": "pending", "report": "none"}
+```
+
+- `registration` is `null` if no registration waited, or if a new code replaced it during the
+  call. Otherwise it is the state of that registration after the call, as `registration.state`
+  shows it: `pending`, `registered`, `denied`, `expired` or `failed`.
+- `report` is `answered` if EHOS sent the report and the license server answered. It is `none` if
+  no license in force allows a report.
+
 ### Send the full report or only its minimum
 
 `PUT /api/v1/license/report` with `{"report": "on"}` sends the full report from now on. With
@@ -555,8 +571,9 @@ The answer to the minimum report still brings licenses and revocations.
 ### Ask for Enterprise
 
 A person asks EmpoweredHouse for an Enterprise license on a page of the license server. The page
-asks for the legal name, the country, the address, the tax number and a contact. Get the address
-of the page with `POST /api/v1/license/enterprise-page`. It has no body. The answer:
+asks for the legal name, the country, the address and an optional tax number. EmpoweredHouse
+writes to the email of the registration. Get the address of the page with
+`POST /api/v1/license/enterprise-page`. It has no body. The answer:
 
 ```json
 {"url": "https://get-license.empowered.house/enterprise#eyJhbGciOiJFZDI1NTE5Ii...",
