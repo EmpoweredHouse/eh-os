@@ -344,7 +344,9 @@ sends each line with its tenant, and the proxy in front of the stores sends it t
 that tenant (D-233). So an application that writes a lot cannot push EHOS's lines out of their
 store.
 
-Each node runs two collectors (D-246). One reads only the files of EHOS's namespace. The other
+Each node runs two collectors (D-246). One, EHOS's own, reads the files of EHOS's namespace, and
+those of the security logs. The two share its process, memory and CPU, so a flood of requests can
+delay EHOS's lines; each has queues of its own, so it pushes none of them out. The other collector
 reads only the files of the environments, and takes what their workloads send. Each collector has
 its own process, memory limit and queues. So an application that writes or sends a lot shares none
 of them with EHOS's lines. It can still slow their collector through the node's CPU and disk, which
@@ -408,8 +410,15 @@ security store:
 
 The ingress controller writes one line for each HTTP request to an application: the address of
 the client, the time, the method, the path and the status. The line has no header, cookie or query
-string. The collector removes a query string that a line still holds. A request to the console
-writes no line: the console's TLS passes through the ingress controller unread.
+string. The collector removes a query string that a line still holds. With
+`governance.ingress.tls.secretName`, a request to the console writes no line: the console's TLS
+passes through the ingress controller unread. Without it, a proxy in front ends TLS, the ingress
+controller reads each request to the console, and writes a line for it as for an application's.
+
+The first upgrade to a version with the security logs can lose their first lines. Until the new
+proxy in front of the stores is ready, the old one refuses them, and the collector does not send
+them again. The lines that the node's files still held from before the upgrade can be among them.
+The upgrade loses no line that EHOS kept before.
 
 The security store keeps its lines for `telemetry.store.security.retention`, 7 days by default.
 An access line holds the address of a person, so do not keep it longer than your rules allow.
@@ -421,9 +430,11 @@ A person who holds `ehos.security_telemetry.read` reads the security logs: in th
 administrator's role holds it: a path can hold the token of a link that an application sent, so the
 platform operator, who reads EHOS's own logs, does not read these.
 
-The security store always keeps its last two days. While the node's disk has less free space than
-`telemetry.store.security.minFreeDiskSpace`, 4Gi by default, it takes no new line, so a flood of
-requests stops there and does not fill the disk that EHOS's databases use.
+The security store always keeps its last two days, so its data can pass its limit. While the
+filesystem of its volume has less free space than `telemetry.store.security.minFreeDiskSpace`, 4Gi
+by default, it takes no new line. On k3s's own storage class that is the node's disk, so a flood of
+requests stops there and does not fill the disk that EHOS's databases use. On a storage class that
+gives the volume a disk of its own, set it below `storageSize` less `maxSize`.
 
 The ingress controller writes its access log from the version of `ehosctl server install` that
 sets it. On a server installed by an older version, run `ehosctl server install` again.

@@ -342,7 +342,9 @@ sends each line with its tenant, and the proxy in front of the stores sends it t
 that tenant (D-233). So an application that writes a lot cannot push EHOS's lines out of their
 store.
 
-Each node runs two collectors (D-246). One reads only the files of EHOS's namespace. The other
+Each node runs two collectors (D-246). One, EHOS's own, reads the files of EHOS's namespace, and
+those of the security logs. The two share its process, memory and CPU, so a flood of requests can
+delay EHOS's lines; each has queues of its own, so it pushes none of them out. The other collector
 reads only the files of the environments, and takes what their workloads send. Each collector has
 its own process, memory limit and queues. So an application that writes or sends a lot shares none
 of them with EHOS's lines. It can still slow their collector through the node's CPU and disk, which
@@ -406,8 +408,15 @@ security store:
 
 The ingress controller writes one line for each HTTP request to an application: the address of
 the client, the time, the method, the path and the status. The line has no header, cookie or query
-string. The collector removes a query string that a line still holds. A request to the console
-writes no line: the console's TLS passes through the ingress controller unread.
+string. The collector removes a query string that a line still holds. With
+`governance.ingress.tls.secretName`, a request to the console writes no line: the console's TLS
+passes through the ingress controller unread. Without it, a proxy in front ends TLS, the ingress
+controller reads each request to the console, and writes a line for it as for an application's.
+
+The first upgrade to a version with the security logs can lose their first lines. Until the new
+proxy in front of the stores is ready, the old one refuses them, and the collector does not send
+them again. The lines that the node's files still held from before the upgrade can be among them.
+The upgrade loses no line that EHOS kept before.
 
 The security store keeps its lines for `telemetry.store.security.retention`, 7 days by default.
 An access line holds the address of a person, so do not keep it longer than your rules allow.
@@ -419,9 +428,11 @@ A person who holds `ehos.security_telemetry.read` reads the security logs: in th
 administrator's role holds it: a path can hold the token of a link that an application sent, so the
 platform operator, who reads EHOS's own logs, does not read these.
 
-The security store always keeps its last two days. While the node's disk has less free space than
-`telemetry.store.security.minFreeDiskSpace`, 4Gi by default, it takes no new line, so a flood of
-requests stops there and does not fill the disk that EHOS's databases use.
+The security store always keeps its last two days, so its data can pass its limit. While the
+filesystem of its volume has less free space than `telemetry.store.security.minFreeDiskSpace`, 4Gi
+by default, it takes no new line. On k3s's own storage class that is the node's disk, so a flood of
+requests stops there and does not fill the disk that EHOS's databases use. On a storage class that
+gives the volume a disk of its own, set it below `storageSize` less `maxSize`.
 
 The ingress controller writes its access log from the version of `ehosctl server install` that
 sets it. On a server installed by an older version, run `ehosctl server install` again.
@@ -788,7 +799,7 @@ Kubernetes: `>=1.33.0-0`
 | telemetry.store.resources | object | `{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the store's container. The memory request is at least its peak on the reference installation. VictoriaLogs sizes its caches from the limit, so its memory grows toward it with the data it holds and the queries it answers: the limit is kept from before the measurement, above D-241's rule, until its worst case is worked out (#952). No CPU limit (D-241). Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs (#586). |
 | telemetry.store.retention | string | `"7d"` | How long logs are kept, at least a day: `7d`, `4w`, `48h`. |
 | telemetry.store.security.maxSize | string | `"2Gi"` | Once the data of the security store passes this size, a whole number of `Mi`, `Gi` or `Ti`, its oldest days are dropped, except the last two. Keep it below `storageSize`. |
-| telemetry.store.security.minFreeDiskSpace | string | `"4Gi"` | The security store takes no new line while the node's disk has less free than this, a whole number of `Mi`, `Gi` or `Ti`. It always keeps its last two days, so a flood of requests from the internet stops here rather than fill the disk that EHOS's databases use. The store counts the free space of its volume's filesystem: on a storage class that gives the volume a disk of its own, set it below `storageSize` less `maxSize`, or the store takes no line. |
+| telemetry.store.security.minFreeDiskSpace | string | `"4Gi"` | The security store takes no new line while its volume's filesystem has less free than this, a whole number of `Mi`, `Gi` or `Ti`. On k3s's own storage class that filesystem is the node's disk. The store always keeps its last two days, so a flood of requests from the internet stops here rather than fill the disk that EHOS's databases use. On a class that gives the volume a disk of its own, set it below `storageSize` less `maxSize`, or the store takes no line: the chart refuses such values for a `storageClass` other than `local-path`, and cannot tell when the cluster's default class is one. |
 | telemetry.store.security.resources | object | `{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the security store's container, as the applications' store's, which held every line when the reference installation was measured. No CPU limit (D-241). Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs. |
 | telemetry.store.security.retention | string | `"7d"` | How long the security lines are kept, at least a day: `7d`, `4w`, `48h`. |
 | telemetry.store.security.storageSize | string | `"3Gi"` | The size of the security store's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |

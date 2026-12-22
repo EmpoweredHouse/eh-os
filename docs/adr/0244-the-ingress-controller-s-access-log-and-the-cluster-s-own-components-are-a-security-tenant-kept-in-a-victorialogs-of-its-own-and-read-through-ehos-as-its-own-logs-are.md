@@ -97,9 +97,12 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   of their store.
 - **The security store stops before the disk is full.** VictoriaLogs keeps its last two days
   whatever its limit, so within them a flood is bounded by nothing but the disk. The store takes
-  no new line while the node's disk has less free than `telemetry.store.security.minFreeDiskSpace`,
-  4Gi by default, so a flood stops there, before the disk that the other stores and EHOS's
-  databases share is full.
+  no new line while its volume's filesystem has less free than
+  `telemetry.store.security.minFreeDiskSpace`, 4Gi by default. On k3s's own storage class that
+  filesystem is the node's disk, so a flood stops there, before the disk that the other stores and
+  EHOS's databases share is full. A volume with a disk of its own never has 4Gi free at the default
+  size, so the chart refuses a floor and a limit that together reach the volume's size on a named
+  class other than `local-path`; it cannot tell what the cluster's default class does.
 - **EHOS reads it as its own logs.** The collector marks each line of the tenant with the stream
   field `ehos.source: security`, which a reading is narrowed to beside the tenant. `Ehos.Telemetry`
   takes a third target, the security logs, with a right of its own,
@@ -139,8 +142,9 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   container log, about 1 KB a line, which the kubelet rotates at a fixed size. If the collector
   falls behind, the flood can rotate the lines of a break-in away before they are read. Mitigation:
   D-229 bounds the connections; the collector reads a rotated file until it is compressed (#430).
-- Bad, because the console's own requests are not in the access log. Its TLS passes through Traefik
-  on a TCP router to the governance plane (D-117), Traefik writes an access line only for an HTTP
+- Bad, because the console's own requests are not in the access log where the governance plane ends
+  its TLS (`governance.ingress.tls.secretName`), as `ehosctl` installs it. That TLS passes through
+  Traefik on a TCP router to the governance plane (D-117), Traefik writes an access line only for an HTTP
   request, and since D-233 the console logs a request at `:debug`. Mitigation: the follow-up
   [#2639](https://github.com/EmpoweredHouse/eh-os/issues/2639); EHOS's audit record names
   every decision the console makes, with its principal.
@@ -161,6 +165,12 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
 - Bad, because the access log needs a newer `ehos_platform`: an installation gets it with the
   `ehosctl` that ships it, and has an empty security tenant, but for the cluster's own components,
   until then.
+- Bad, because the first upgrade to the security tenant can lose its first lines. EHOS's collector
+  and vmauth roll out side by side, and until the new vmauth is ready the old one answers 400 for
+  tenant `3`, which the collector does not send again. What it loses is what the components wrote
+  before then, which no version kept before; no line of the other tenants is touched. A Service that
+  selects only the new vmauth would close the gap, for one rollout of each installation: not worth
+  a part that stays.
 - Bad, because `kube-system` writes its own lines into it, k3s's CoreDNS and metrics server among
   them, which take part of the security store's limit.
 - Neutral: the platform store and the applications' store are unchanged.

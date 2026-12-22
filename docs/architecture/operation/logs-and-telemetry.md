@@ -62,9 +62,9 @@ lines nor a stranger's requests push EHOS's lines out. The console writes no lin
 such requests do not fill the platform store either.
 
 The database instances that hold applications' data are not collected. An access line keeps the
-request's path without its query string, where a sign-in's code would be, and no header, cookie or
-credential; the ingress controller leaves them out and the collector drops a query string a later
-version would keep ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)). Traces are kept only by the destination the installation binds, when it binds one; the log store
+request's path, and no query string, where a sign-in's code would be, header or cookie; the ingress
+controller leaves them out and the collector drops a query string a later version would keep. A
+credential inside the path itself stays ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)). Traces are kept only by the destination the installation binds, when it binds one; the log store
 keeps none.
 
 ## Read
@@ -117,10 +117,11 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   line with each request, so a flood of requests pushes the oldest access lines and the cluster's
   lines out of that store, and rotates the node's files of the ingress controller's output faster
   than the collector may read them. The store keeps its last two days whatever its limit, so it
-  stops taking lines while the node's disk has less than a set amount free, before the disk the
-  databases share is full; then no new access line is kept ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
-- **The console's own requests are not in the access log.** The ingress controller passes them to
-  the governance plane without reading them, so it writes no line for them
+  stops taking lines while its volume's filesystem, the node's disk on k3s's own storage class, has
+  less than a set amount free, before the disk the databases share is full; then no new access line is kept ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
+- **The console's own requests are not in the access log** where the governance plane ends the
+  console's TLS. The ingress controller passes them on without reading them, so it writes no line for
+  them; where a proxy in front ends TLS, it does
   ([#2639](https://github.com/EmpoweredHouse/eh-os/issues/2639)).
 - **A token in a path is kept.** A link that carries a token in its path, not in its query string,
   keeps it in the security store for as long as the store keeps the line, and sends it to the

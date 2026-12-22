@@ -13,6 +13,15 @@ it, its administrative paths take the key in the stores' Secret, and it reaches 
 {{- $bytes := include "ehos.telemetryStoreBytes" (dict "name" "telemetry.store.security.maxSize" "value" $security.maxSize) -}}
 {{- $retention := include "ehos.telemetryStoreRetention" (dict "name" "telemetry.store.security.retention" "value" $security.retention) -}}
 {{- $minFree := include "ehos.telemetryStoreBytes" (dict "name" "telemetry.store.security.minFreeDiskSpace" "value" $security.minFreeDiskSpace) -}}
+{{- /* The store counts the free space of its volume's filesystem. The cluster's default class, and k3s's
+own by name, share the node's disk; another class usually gives the volume a disk of its own, which
+never has the floor free unless the size leaves room for it: the store would take no line. */ -}}
+{{- $volume := include "ehos.telemetryVolumeBytes" $security.storageSize -}}
+{{- if and $volume (not (has (toString (default "" $security.storageClass)) (list "" "local-path"))) -}}
+{{- if ge (add (atoi $minFree) (atoi $bytes)) (atoi $volume) -}}
+{{- fail (printf "telemetry.store.security.minFreeDiskSpace and maxSize must be less than telemetry.store.security.storageSize, %s, together, on the storage class %s: on a disk of its own, the volume would never have that much free, and the store would take no line" (toString $security.storageSize) $security.storageClass) -}}
+{{- end -}}
+{{- end -}}
 {{ include "ehos.telemetryStoreObjects" (dict
   "context" .
   "name" (include "ehos.telemetrySecurityStore" .)

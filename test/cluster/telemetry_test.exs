@@ -1144,29 +1144,36 @@ defmodule Ehos.Cluster.TelemetryTest do
     pod
   end
 
-  # A failure says which part dropped the access line: the ingress controller's own lines and the
-  # stores' and both collectors' state. The store's own log is not printed: it can carry the store's
-  # key (Ehos.ClusterTelemetryStores).
+  # A failure says which part dropped the access line: how many of the ingress controller's last
+  # lines are access lines, and the stores' and both collectors' state. Neither an access line, whose
+  # path can hold a token, nor the store's own log, which can carry the store's key
+  # (Ehos.ClusterTelemetryStores), is printed.
   defp await_security_line(marker) do
     await_lines(@security, marker)
   rescue
     error in ExUnit.AssertionError ->
-      args = ["-n", "ehos-ingress", "logs", "-l", "app.kubernetes.io/name=traefik", "--tail=20"]
-      {ingress, _status} = kubectl(args)
+      {output, status} =
+        kubectl(
+          ~w(-n ehos-ingress logs -l app.kubernetes.io/name=traefik --tail=20 --prefix=false)
+        )
+
+      written = output |> String.split("\n", trim: true) |> Enum.count(&access_line?/1)
 
       message =
         Enum.join(
           [
             error.message,
-            Ehos.ClusterTelemetryStores.state(),
-            "$ kubectl #{Enum.join(args, " ")}",
-            ingress
+            "the ingress controller's last lines hold #{written} access lines (kubectl logs " <>
+              "ended with #{status})",
+            Ehos.ClusterTelemetryStores.state()
           ],
           "\n"
         )
 
       reraise %{error | message: message}, __STACKTRACE__
   end
+
+  defp access_line?(line), do: match?({:ok, %{"RequestPath" => _path}}, Jason.decode(line))
 
   # The one line holding `marker` in the applications' tenant, or a failure with the stores' and
   # the collectors' state. The store's own log, which says what it refused, is not printed: it can

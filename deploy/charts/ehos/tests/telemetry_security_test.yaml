@@ -233,6 +233,7 @@ tests:
       value: PersistentVolumeClaim
     set:
       telemetry.store.security.storageClass: fast
+      telemetry.store.security.minFreeDiskSpace: 512Mi
     asserts:
       - equal:
           path: metadata.annotations["helm.sh/resource-policy"]
@@ -295,3 +296,39 @@ tests:
                 app.kubernetes.io/name: ehos
                 app.kubernetes.io/instance: ehos
                 app.kubernetes.io/component: telemetry-security-store
+
+  # A class of its own usually gives the volume a disk of its own, whose free space never reaches
+  # the default floor: the store would take no line at all.
+  - it: refuses a floor the security volume can never have free on a storage class of its own
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.storageClass: fast-ssd
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.security.minFreeDiskSpace and maxSize must be less than telemetry.store.security.storageSize, 3Gi, together"
+
+  - it: takes a floor below what the volume leaves on a storage class of its own
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.storageClass: fast-ssd
+      telemetry.store.security.storageSize: 4Gi
+      telemetry.store.security.minFreeDiskSpace: 1Gi
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -storage.minFreeDiskSpaceBytes=1073741824
+
+  - it: takes the default floor on k3s's own storage class, whose volumes share the node's disk
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.storageClass: local-path
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -storage.minFreeDiskSpaceBytes=4294967296
