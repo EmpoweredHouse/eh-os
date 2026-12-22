@@ -91,7 +91,8 @@ defmodule EhosWeb.PersonAuth do
     do: "EHOS did not sign you in. Your account changed meanwhile. Sign in again."
 
   defp not_started_message(:second_factor_required),
-    do: "EHOS did not sign you in. Your account has a second factor. Sign in again, and enter your code."
+    do:
+      "EHOS did not sign you in. Your account has a second factor. Sign in again, and enter your code."
 
   # D-163: a log-in that lands on the home page marks the session, so that the home page takes a
   # person who may not open the console on to an application: the one an invitation was made for,

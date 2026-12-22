@@ -33,9 +33,15 @@ defmodule EhosWeb.PersonSessionController do
     password = Map.take(person_params, ["password", "password_confirmation"])
 
     case Accounts.accept_invitation(token, password, person_params["code"]) do
-      {:ok, accepted} -> joined(conn, accepted, person_params)
-      {:error, %Ecto.Changeset{}} -> not_joined(conn, token, :password)
-      {:error, :not_found} -> refused_invitation(conn, token)
+      {:ok, accepted} ->
+        joined(conn, accepted, person_params)
+
+      {:error, %Ecto.Changeset{}} ->
+        not_joined(conn, token, :password)
+
+      {:error, :not_found} ->
+        refused_invitation(conn, token)
+
       {:error, refusal} when second_factor_refusal?(refusal) ->
         second_factor_refused(conn, refusal, ~p"/people/log-in/#{token}")
     end
@@ -47,10 +53,18 @@ defmodule EhosWeb.PersonSessionController do
       })
       when is_binary(token) do
     case Accounts.accept_invitation(token, :no_password, person_params["code"]) do
-      {:ok, accepted} -> joined(conn, accepted, person_params)
-      {:error, :password_required} -> not_joined(conn, token, :password_required)
-      {:error, %Ecto.Changeset{}} -> not_joined(conn, token, :failed)
-      {:error, :not_found} -> refused_invitation(conn, token)
+      {:ok, accepted} ->
+        joined(conn, accepted, person_params)
+
+      {:error, :password_required} ->
+        not_joined(conn, token, :password_required)
+
+      {:error, %Ecto.Changeset{}} ->
+        not_joined(conn, token, :failed)
+
+      {:error, :not_found} ->
+        refused_invitation(conn, token)
+
       {:error, refusal} when second_factor_refusal?(refusal) ->
         second_factor_refused(conn, refusal, ~p"/people/log-in/#{token}")
     end

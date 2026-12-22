@@ -1,0 +1,323 @@
+defmodule EhosWeb.SecondFactorPathsTest do
+  # D-257: every way in asks a person who has a second factor for it, before any session exists:
+  # a password, the page that asks a signed-in person to sign in again, a sign-in link, a reset
+  # link, an invitation link, and the sign-in of an application, a terminal and an assistant. Each
+  # path is shown twice: refused without the code, and signed in with it.
+  use EhosWeb.ConnCase, async: true, group: :office_application
+
+  import Ehos.AccountsFixtures
+  import Ehos.AssistantClientsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.SecondFactorFixtures
+  import Hammox
+  import Phoenix.LiveViewTest
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Factors, PersonToken, Scope}
+  alias Ehos.Repo
+  alias Ehos.SignIn.{Client, ClientDocumentMock, ClientsMock, SettingsMock}
+
+  @moduletag evidence: "D-257"
+
+  @verifier String.duplicate("q", 43)
+  # D-215: an ephemeral environment of this name, which the assistant's sign-in consents for; no
+  # other module names it.
+  @environment "second-factor-paths"
+
+  setup do
+    person = person_fixture() |> set_password()
+    %{secret: secret, recovery_codes: recovery_codes} = second_factor_fixture(person)
+    %{person: person, secret: secret, recovery_codes: recovery_codes}
+  end
+
+  describe "a password on the log-in page" do
+    test "leaves only a mark, and the question starts the session", c do
+      asked = post_password(build_conn(), c.person)
+
+      assert redirected_to(asked) == ~p"/people/second-factor"
+      refute get_session(asked, :person_token)
+
+      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
+      assert has_element?(lv, "#second_factor_form input[name='person[code]']")
+      refute has_element?(lv, "#second-factor-new-password")
+
+      signed_in = answer(asked, app_code(c.secret))
+
+      assert redirected_to(signed_in) == ~p"/"
+      assert factors(signed_in) == {:password, :totp}
+    end
+
+    test "is refused with a wrong code, and starts nothing", c do
+      refused = c.person |> then(&post_password(build_conn(), &1)) |> answer("000000")
+
+      assert redirected_to(refused) == ~p"/people/second-factor"
+      refute get_session(refused, :person_token)
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "The code is not correct"
+    end
+
+    test "is signed in with a recovery code instead of the code", c do
+      signed_in = build_conn() |> post_password(c.person) |> answer(hd(c.recovery_codes))
+
+      assert factors(signed_in) == {:password, :recovery_code}
+    end
+
+    test "with nobody's mark, the question sends the browser to the log-in page" do
+      assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
+               live(build_conn(), ~p"/people/second-factor")
+
+      refused = answer(build_conn(), "123456")
+      assert redirected_to(refused) == ~p"/people/log-in"
+      refute get_session(refused, :person_token)
+    end
+  end
+
+  describe "the page that asks a signed-in person to sign in again" do
+    test "asks for the code too, and keeps the person's session until then", c do
+      conn = log_in_person(build_conn(), c.person)
+      before = get_session(conn, :person_token)
+
+      asked =
+        post(conn, ~p"/people/log-in", %{
+          "from" => "reauthenticate",
+          "person" => %{"email" => c.person.email, "password" => valid_person_password()}
+        })
+
+      assert redirected_to(asked) == ~p"/people/second-factor"
+      assert get_session(asked, :person_token) == before
+
+      signed_in = answer(asked, app_code(c.secret))
+      assert get_session(signed_in, :person_token) != before
+      assert factors(signed_in) == {:password, :totp}
+    end
+  end
+
+  describe "a sign-in link" do
+    test "asks for the code on its page, and is used only once the code is accepted", c do
+      {token, _hashed} = generate_person_magic_link_token(c.person)
+
+      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
+      assert has_element?(lv, "#login_form #login_code")
+
+      refused = post(build_conn(), ~p"/people/log-in", %{"person" => %{"token" => token}})
+      assert redirected_to(refused) == ~p"/people/log-in/#{token}"
+      refute get_session(refused, :person_token)
+      assert Accounts.get_person_by_magic_link_token(token)
+
+      signed_in =
+        post(build_conn(), ~p"/people/log-in", %{
+          "person" => %{"token" => token, "code" => app_code(c.secret)}
+        })
+
+      assert factors(signed_in) == {:mailbox, :totp}
+      refute Accounts.get_person_by_magic_link_token(token)
+    end
+  end
+
+  describe "a reset link" do
+    test "sets the new password only with the code", c do
+      token = reset_token(c.person)
+      new = %{"password" => "a new password!", "password_confirmation" => "a new password!"}
+
+      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
+      assert has_element?(lv, "#invitation_form #invitation_code")
+
+      refused = post_link(token, "reset", Map.put(new, "code", "000000"))
+      assert redirected_to(refused) == ~p"/people/log-in/#{token}"
+      refute get_session(refused, :person_token)
+      assert Accounts.get_person_by_email_and_password(c.person.email, valid_person_password())
+
+      signed_in = post_link(token, "reset", Map.put(new, "code", app_code(c.secret)))
+      assert factors(signed_in) == {:mailbox, :totp}
+      assert Accounts.get_person_by_email_and_password(c.person.email, "a new password!")
+    end
+  end
+
+  describe "an invitation link" do
+    test "with a password, signs in only with the code" do
+      c = invited_with_second_factor()
+      token = invitation_token(c.person)
+      new = %{"password" => "a new password!", "password_confirmation" => "a new password!"}
+
+      refused = post_link(token, "joined", new)
+      assert redirected_to(refused) == ~p"/people/log-in/#{token}"
+      refute get_session(refused, :person_token)
+
+      signed_in = post_link(token, "joined", Map.put(new, "code", app_code(c.secret)))
+      assert factors(signed_in) == {:mailbox, :totp}
+    end
+
+    test "without a password, signs in only with the code, and its page hides that choice" do
+      c = invited_with_second_factor()
+      _ = Ehos.Authority.bind_member(c.person)
+      token = invitation_token(c.person)
+
+      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
+      refute has_element?(lv, "#without_password_form")
+
+      refused = post_link(token, "joined_without_password", %{})
+      assert redirected_to(refused) == ~p"/people/log-in/#{token}"
+      refute get_session(refused, :person_token)
+
+      signed_in = post_link(token, "joined_without_password", %{"code" => app_code(c.secret)})
+      assert factors(signed_in) == {:mailbox, :totp}
+    end
+  end
+
+  describe "the sign-in of" do
+    test "an application returns to it after the code", c do
+      client = %Client{
+        client_id: "office/production",
+        redirect_uri: "https://office.production.ehos.test/auth/ehos/callback",
+        post_logout_redirect_uri: "https://office.production.ehos.test/",
+        jwks: %{"keys" => []},
+        own: "office/production",
+        resources: %{}
+      }
+
+      stub(ClientsMock, :fetch, &Map.fetch(%{client.client_id => client}, &1))
+
+      sent = authorize(build_conn(), client.client_id, client.redirect_uri, "openid")
+      assert redirected_to(sent) == ~p"/people/log-in"
+      return_to = get_session(sent, :person_return_to)
+
+      asked = sent |> recycle() |> post_password(c.person)
+      assert redirected_to(asked) == ~p"/people/second-factor"
+
+      signed_in = answer(asked, app_code(c.secret))
+      assert redirected_to(signed_in) == return_to
+      assert factors(signed_in) == {:password, :totp}
+    end
+
+    test "a terminal counts the password with its code, typed for its request", c do
+      stub(ClientsMock, :fetch, fn _client_id -> :error end)
+
+      sent = authorize(build_conn(), "ehosctl", "http://127.0.0.1:53682/callback", "openid")
+      assert redirected_to(sent) == ~p"/people/log-in"
+
+      asked = sent |> recycle() |> post_password(c.person)
+      refute get_session(asked, :signed_in_for)
+
+      signed_in = answer(asked, app_code(c.secret))
+      assert %{"client_id" => "ehosctl"} = get_session(signed_in, :signed_in_for)
+      assert factors(signed_in) == {:password, :totp}
+    end
+
+    test "an assistant counts the password with its code, typed for its request", c do
+      stub(SettingsMock, :mcp_inspector?, fn -> false end)
+      stub(SettingsMock, :assistant_client_hosts, fn -> ["assistant.example"] end)
+      client = listed_client_fixture()
+      redirect = "https://assistant.example/oauth/callback"
+      document = %{"client_id" => client.url, "redirect_uris" => [redirect], "client_name" => "A"}
+      stub(ClientDocumentMock, :fetch, fn _url, _opts -> {:ok, document, :timer.hours(1)} end)
+
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      environment = environment_fixture(%{name: @environment})
+      version = submit_manifest!(administrator)
+      {:ok, _} = put_in_force(Scope.for_person(administrator), version, environment)
+
+      sent =
+        authorize(build_conn(), client.url, redirect, "ehos.mcp.read ehos.mcp.write",
+          resource: "https://mcp.ehos.test/#{@environment}"
+        )
+
+      assert redirected_to(sent) == ~p"/people/log-in"
+
+      asked = sent |> recycle() |> post_password(c.person)
+      refute get_session(asked, :signed_in_for)
+
+      signed_in = answer(asked, app_code(c.secret))
+      assert get_session(signed_in, :signed_in_for)["client_id"] == client.url
+      assert factors(signed_in) == {:password, :totp}
+    end
+  end
+
+  # A new way in that does not ask fails here: the session's start refuses a proof without the
+  # second factor of a person who has one, whichever page made it.
+  describe "a way in that does not ask" do
+    test "starts no session", c do
+      conn =
+        build_conn()
+        |> Phoenix.ConnTest.init_test_session(%{})
+        |> fetch_flash()
+        |> assign(:current_scope, nil)
+        |> EhosWeb.PersonAuth.log_in_person(Accounts.authenticated(c.person, :password))
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+      refute get_session(conn, :person_token)
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Your account has a second factor"
+    end
+  end
+
+  ## Helpers
+
+  defp post_password(conn, person) do
+    post(conn, ~p"/people/log-in", %{
+      "person" => %{"email" => person.email, "password" => valid_person_password()}
+    })
+  end
+
+  defp answer(conn, code) do
+    conn
+    |> recycle()
+    |> post(~p"/people/log-in", %{"_action" => "second_factor", "person" => %{"code" => code}})
+  end
+
+  defp post_link(token, action, fields) do
+    post(build_conn(), ~p"/people/log-in", %{
+      "_action" => action,
+      "person" => Map.put(fields, "token", token)
+    })
+  end
+
+  # The first and second factor of the session the response started.
+  defp factors(conn) do
+    token = get_session(conn, :person_token)
+    assert is_binary(token), "no session started"
+    %Factors{first: first, second: second} = token |> session_row() |> PersonToken.factors()
+    {first, second}
+  end
+
+  defp session_row(token) do
+    Repo.get_by!(PersonToken, token: token, context: "session")
+  end
+
+  defp reset_token(person) do
+    {token, row} = PersonToken.build_email_token(person, "reset")
+    Repo.insert!(row)
+    token
+  end
+
+  # Nobody who has not joined can add a factor today; the path still asks, whoever it lets in.
+  defp invited_with_second_factor do
+    person = unconfirmed_person_fixture()
+    Map.put(second_factor_fixture(person), :person, person)
+  end
+
+  defp invitation_token(person) do
+    {token, row} = PersonToken.build_invitation_token(person, nil)
+    Repo.insert!(row)
+    token
+  end
+
+  defp authorize(conn, client_id, redirect, scope, extra \\ []) do
+    challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
+
+    query =
+      URI.encode_query(
+        %{
+          "response_type" => "code",
+          "client_id" => client_id,
+          "redirect_uri" => redirect,
+          "scope" => scope,
+          "state" => "the-state",
+          "nonce" => "the-nonce",
+          "code_challenge" => challenge,
+          "code_challenge_method" => "S256"
+        }
+        |> Map.merge(Map.new(extra, fn {key, value} -> {Atom.to_string(key), value} end))
+      )
+
+    get(conn, "/oauth/authorize?" <> query)
+  end
+end
