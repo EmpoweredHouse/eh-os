@@ -93,7 +93,8 @@ defmodule EhosWeb.ApplicationLive do
 
     # The cards show no promotion of the history, so none is read.
     with {:ok, overview} <- Promotions.overview(scope, application.name, limit: 0),
-         {:ok, builds} <- Builds.list(scope, application.name, commits: false, limit: 5) do
+         {:ok, builds} <-
+           Builds.list(scope, application.name, commits: false, pull_requests: false, limit: 5) do
       socket |> assign(:overview, overview) |> assign_next_step(builds)
     else
       {:error, _not_theirs} -> assign(socket, builds?: false, overview: nil, next_step: nil)
@@ -102,8 +103,8 @@ defmodule EhosWeb.ApplicationLive do
 
   defp read_overview(socket), do: assign(socket, overview: nil, next_step: nil)
 
-  # The newest build's next step, from the 5 newest builds and the overview, as the tab Promotions
-  # finds it from its list.
+  # The newest build's next step, from the 5 newest builds that are not of a pull request and the
+  # overview, as the tab Promotions finds it from its list.
   defp assign_next_step(socket, builds) do
     %{current_scope: scope, application: application, overview: overview} = socket.assigns
 
