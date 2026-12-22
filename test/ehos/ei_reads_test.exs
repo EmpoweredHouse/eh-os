@@ -187,6 +187,12 @@ defmodule Ehos.EiReadsTest do
 
       assert {:ok, %{answer: answer}} = EiReads.catalog(Map.merge(params(c), asked))
 
+      assert {:ok, _valid} =
+               answer
+               |> Jason.encode!()
+               |> Jason.decode!()
+               |> JSV.validate(described("ApplicationExport"))
+
       assert Map.delete(answer, :views) == %{
                environment: environment.name,
                application: application.name,
@@ -606,6 +612,18 @@ defmodule Ehos.EiReadsTest do
         "first" => true
       })
       |> Map.merge(more)
+
+  # A schema of the role's API description, as the role answers it.
+  defp described(name) do
+    document = "priv/openapi/ehos.ei/v1.json" |> File.read!() |> Jason.decode!()
+
+    %{"$defs" => document["components"]["schemas"], "$ref" => "#/$defs/" <> name}
+    |> Jason.encode!()
+    |> String.replace("#/components/schemas/", "#/$defs/")
+    |> Jason.decode!()
+    |> Ehos.JsonSchema.ecma()
+    |> JSV.build!(formats: true)
+  end
 
   defp kept(application, document) do
     {:ok, kept} = EiExport.read(EiExportFixtures.export_bytes(document), application.name)
