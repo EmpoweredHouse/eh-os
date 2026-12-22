@@ -274,9 +274,11 @@ defmodule Ehos.Audit do
 
   @typedoc """
   What a row says beyond who, what and the outcome: the capability checked, the scope decided on,
-  the principal it was about, and anything else as `details`.
+  the principal it was about, and anything else as `details`; and `id`, the row's own, for a
+  decision whose answer names its row before it is written, as a read of the `ei` role does.
   """
   @type entry :: [
+          id: Ecto.UUID.t(),
           capability: String.t(),
           scope: Authority.scope(),
           subject_id: Ecto.UUID.t() | nil,
@@ -519,6 +521,7 @@ defmodule Ehos.Audit do
     entry = acting_for(scope, entry)
 
     %Event{
+      id: Keyword.get(entry, :id),
       actor_id: Actor.actor_id(scope),
       via: Actor.via(scope),
       action: action,

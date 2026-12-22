@@ -597,34 +597,53 @@ defmodule Ehos.Deployments.Reads do
     |> Enum.sort_by(&{&1.application.name, &1.environment.name})
   end
 
-  @spec in_force_in_production() :: [
-          %{
-            application: String.t(),
-            environment: String.t(),
-            deployment: Ecto.UUID.t(),
-            image: String.t(),
-            ei_export_document_id: Ecto.UUID.t() | nil,
-            ei_export_refusal: [String.t()] | nil
-          }
-        ]
-  def in_force_in_production do
-    Repo.all(
-      from d in Deployment,
-        join: a in assoc(d, :application),
-        join: e in assoc(d, :environment),
-        where: d.state in @in_force and e.type == :production and is_nil(e.removed_at),
-        distinct: [d.application_id, d.environment_id],
-        order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
-        select: %{
-          application: a.name,
-          environment: e.name,
-          deployment: d.id,
-          image: d.image,
-          ei_export_document_id: d.ei_export_document_id,
-          ei_export_refusal: d.ei_export_refusal
+  @type in_force_in_production :: %{
+          application: String.t(),
+          application_id: Ecto.UUID.t(),
+          environment: String.t(),
+          environment_id: Ecto.UUID.t(),
+          deployment: Ecto.UUID.t(),
+          image: String.t(),
+          ei_export_document_id: Ecto.UUID.t() | nil,
+          ei_export_refusal: [String.t()] | nil
         }
-    )
+
+  @spec in_force_in_production() :: [in_force_in_production()]
+  def in_force_in_production do
+    in_force_in_production_query()
+    |> Repo.all()
     |> Enum.sort_by(&{&1.application, &1.environment})
+  end
+
+  @spec in_force_in_production(String.t(), String.t()) :: in_force_in_production() | nil
+  def in_force_in_production(application, environment)
+      when is_binary(application) and is_binary(environment) do
+    Repo.one(
+      from [d, a, e] in in_force_in_production_query(),
+        where: a.name == ^application and e.name == ^environment
+    )
+  end
+
+  # D-EI: applications alone; a utility service exports nothing (D-175).
+  defp in_force_in_production_query do
+    from d in Deployment,
+      join: a in assoc(d, :application),
+      join: e in assoc(d, :environment),
+      where:
+        d.state in @in_force and e.type == :production and is_nil(e.removed_at) and
+          a.kind == :application,
+      distinct: [d.application_id, d.environment_id],
+      order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
+      select: %{
+        application: a.name,
+        application_id: a.id,
+        environment: e.name,
+        environment_id: e.id,
+        deployment: d.id,
+        image: d.image,
+        ei_export_document_id: d.ei_export_document_id,
+        ei_export_refusal: d.ei_export_refusal
+      }
   end
 
   defp only(query, :all), do: query

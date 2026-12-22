@@ -26,6 +26,11 @@ defmodule EhosWeb.Internal.Router do
       neither (`Ehos.EiReads`): 200 with the `recipient` and the role's `answer`, or `{"error",
       "message"}`, 400 `invalid_request`, 401 `invalid_token`, 404 `not_exported`, 409
       `pseudonym_key_changed`, or 429 `rate_limited` with `retryAfter`, in seconds.
+    * `POST /internal/v1/ei/read`, the `ei` role's, decides a recipient's read of a page of one
+      view's rows, `{"subjectToken", "keyFingerprint", "kind", "environment", "application",
+      "view", "first", "since"}` (`Ehos.EiReads.read/2`): 200 with the `recipient` and the grant,
+      the address, system credential and entry the role reads the page with, or a refusal as the
+      catalog's.
 
   A request whose token is neither caller's, or another caller's than its route's, or that names
   no route, is answered 401 before any work; a route asked with another method, 404.
@@ -45,7 +50,8 @@ defmodule EhosWeb.Internal.Router do
     ["internal", "v1", "checks"] => :gateway,
     ["internal", "v1", "assistants", "exchange"] => :mcp,
     ["internal", "v1", "assistants", "view"] => :mcp,
-    ["internal", "v1", "ei", "catalog"] => :ei
+    ["internal", "v1", "ei", "catalog"] => :ei,
+    ["internal", "v1", "ei", "read"] => :ei
   }
 
   plug :received
@@ -120,6 +126,13 @@ defmodule EhosWeb.Internal.Router do
   post "/internal/v1/ei/catalog" do
     case EiReads.catalog(conn.body_params, ei_on(conn)) do
       {:ok, read} -> json(conn, 200, read)
+      {:error, refusal} -> ei_refused(conn, refusal)
+    end
+  end
+
+  post "/internal/v1/ei/read" do
+    case EiReads.read(conn.body_params, ei_on(conn)) do
+      {:ok, grant} -> json(conn, 200, grant)
       {:error, refusal} -> ei_refused(conn, refusal)
     end
   end
@@ -200,8 +213,9 @@ defmodule EhosWeb.Internal.Router do
       json(conn, 404, %{
         error: :not_exported,
         message:
-          "This application exports nothing in this environment. Read the catalog to see what " <>
-            "is exported."
+          "EHOS does not export this here: the application is not in force in a production " <>
+            "environment of this name, its export is paused, or it does not export this view. " <>
+            "Read the catalog to see what is exported."
       })
 
   defp ei_refused(conn, :pseudonym_key_changed),
