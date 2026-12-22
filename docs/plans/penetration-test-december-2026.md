@@ -28,7 +28,7 @@ one. A phase gets its issue from the "Stage step" template when it starts.
 | Phase | State | Needs | Issue and pull requests |
 | --- | --- | --- | --- |
 | 1 · The demo installations run the newest release | ☐ | the user's access to both servers | |
-| 2 · A long-poll request is bounded before it is read | ◐ | | [#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799), [#2810](https://github.com/EmpoweredHouse/eh-os/pull/2810) |
+| 2 · A long-poll request is bounded before it is read | ☑ | | [#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799), [#2810](https://github.com/EmpoweredHouse/eh-os/pull/2810) |
 | 3 · EHOS runs on a corrected Erlang | ☐ | | |
 | 4 · The applications take the corrected libraries | ☐ | | |
 | 5 · A release with phases 2 and 3, on every installation | ☐ | 2, 3 | |
@@ -37,9 +37,9 @@ one. A phase gets its issue from the "Stage step" template when it starts.
 | 8 · The other repositories, the storage and the domain | ☐ | the user's access to GCP, DNS and mail | |
 | 9 · The retest and the report | ☐ | all the others | |
 
-**Current:** nothing is repaired yet.
+**Current:** phase 2 is merged (#2810): a long-poll request past 512 KiB, or one that does not say its length, is refused before EHOS reads it. The remaining long-poll memory, from the number of sessions, is #2808, routed to phase 6.
 
-**Next:** phase 1. Phases 2, 3, 4 and 8 touch different files and can run beside it.
+**Next:** phase 1. Phases 3, 4 and 8 touch different files and can run beside it.
 
 ## Outcome
 
