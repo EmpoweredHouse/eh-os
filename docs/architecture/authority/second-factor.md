@@ -55,7 +55,8 @@ same page. A session keeps which factors were given, and what an application or 
 from it carries the same. The console's session ends a fixed time after the sign-in, so the question
 comes back. A second factor that is refused is recorded, with the person and never the code. At the
 limit of wrong codes, EHOS mails the person. Someone else may know the password after more than 10
-wrong codes since the last sign-in: then the person sets a new password with the correct code.
+wrong codes since a correct code or a new password: then the person sets a new password with the
+correct code.
 
 ## Who decides
 
