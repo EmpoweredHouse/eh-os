@@ -70,7 +70,17 @@ defmodule EhosWeb.LicenseControllerTest do
              "server" => nil,
              "registration" => nil,
              "report" => %{"full" => true, "next_at" => nil, "last" => nil},
-             "enterprise_request" => nil
+             "enterprise_request" => nil,
+             # #2751: when Enterprise ends, and from when it may be renewed.
+             "enterprise" => %{
+               "ends_at" => iso(c.now + 30 * @day),
+               "days_left" => 30,
+               "renewal_from" => iso(c.now - 30 * @day),
+               "renewal_open" => true,
+               "ended" => false,
+               "notice" => "ending",
+               "online" => false
+             }
            }
   end
 
