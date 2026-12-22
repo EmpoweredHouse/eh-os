@@ -46,8 +46,9 @@ defmodule Ehos.EiExport do
   `ei_export_refusal` (`t:state/0`).
   """
   @spec export_state(%{
-          ei_export_document_id: Ecto.UUID.t() | nil,
-          ei_export_refusal: [String.t()] | nil
+          required(:ei_export_document_id) => Ecto.UUID.t() | nil,
+          required(:ei_export_refusal) => [String.t()] | nil,
+          optional(atom()) => term()
         }) :: state()
   def export_state(%{ei_export_document_id: id}) when is_binary(id), do: {:exported, id}
   def export_state(%{ei_export_refusal: [_ | _] = reasons}), do: {:paused, reasons}
