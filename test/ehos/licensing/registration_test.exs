@@ -27,6 +27,7 @@ defmodule Ehos.Licensing.RegistrationTest do
   test "registration asks for a code, polls until the license comes, slows down, and keeps it" do
     # The node the poll runs on, told of the license it keeps.
     start_supervised!({Node, keys: FakeServer.keys(), features: []})
+
     server =
       FakeServer.start([
         "01-device-authorization",

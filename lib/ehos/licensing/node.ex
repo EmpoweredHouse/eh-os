@@ -12,7 +12,7 @@ defmodule Ehos.Licensing.Node do
     most once every 5 seconds, and reads and checks everything again when the version changed.
     Memory saying off waits for that read, so the question that makes it sees a license installed
     through another node. Memory saying on answers at once and has the read made after it, so no
-    caller waits on the database while a license holds, and a license revoked or dropped through
+    caller waits on the database while memory says on, and a license revoked or dropped through
     another node is gone a few seconds after the write.
   - Every hour it reads and checks everything again, so that a node nobody asks holds no license
     revoked since.
@@ -66,8 +66,9 @@ defmodule Ehos.Licensing.Node do
 
   @doc """
   Whether a license is in force, as the process `name` holds the licenses, read as `enabled?/2`
-  reads them: a license that came or went through another node is seen within 5 seconds. With no
-  such process, as in a node that has not started it, none is.
+  reads them: a license that came through another node is seen at the first question with a read
+  due, and one that went, a few seconds after the write. With no such process, as in a node that
+  has not started it, none is.
   """
   @spec in_force?(atom()) :: boolean()
   def in_force?(name \\ __MODULE__) do
@@ -100,7 +101,7 @@ defmodule Ehos.Licensing.Node do
 
   # Memory answers. When a read of the version is due, memory saying off waits for it, and memory
   # saying on has it made after the answer: a license gone is seen at the next question, and no
-  # caller waits on a slow database while a license holds.
+  # caller waits on a slow database while memory says on.
   defp answered(name, table, held?), do: answered(name, table, held?, read_due?(table))
 
   defp answered(_name, table, held?, false = _due), do: held?.(table)
@@ -204,8 +205,8 @@ defmodule Ehos.Licensing.Node do
       false
   end
 
-  # Reads the version first: a write between the two reads raises it again, and the next refused
-  # check reads everything once more.
+  # Reads the version first: a write between the two reads raises it again, and the next read of
+  # the version reads everything once more.
   defp loaded(state, next_ms) do
     _ = if state.timer, do: Process.cancel_timer(state.timer)
 

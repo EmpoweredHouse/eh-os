@@ -125,7 +125,7 @@ defmodule Ehos.Licensing.NodeTest do
     assert Node.enabled?("sso", Node)
   end
 
-  test "a license revoked through another node is gone from memory within 5 seconds of a question",
+  test "a license revoked through another node is gone after the read the first question with a read due makes",
        c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)
