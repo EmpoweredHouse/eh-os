@@ -12,6 +12,8 @@ defmodule Ehos.Dev.Ehosctl do
   # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
   # OpenTofu, Helm or kubectl moves .tool-versions and the ehos_platform pin with it
   # (tools/ehos_dev/test/ehos/dev/pins_test.exs).
+  # Its template's Erlang and Elixir (`Ehosctl.Template` in ehos-tools) are TEMPLATE_ERLANG and
+  # TEMPLATE_ELIXIR in tools/ehos_dev/priv/events/init.Dockerfile, which no test compares.
   @version "0.68.0"
 
   # The SHA-256 of each binary of that release, as the release's SHA256SUMS lists them

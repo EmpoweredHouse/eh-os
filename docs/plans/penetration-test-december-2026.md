@@ -29,7 +29,7 @@ one. A phase gets its issue from the "Stage step" template when it starts.
 | --- | --- | --- | --- |
 | 1 · The demo installations run the newest release | ☐ | the user's access to both servers | |
 | 2 · A long-poll request is bounded before it is read | ☑ | | [#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799), [#2810](https://github.com/EmpoweredHouse/eh-os/pull/2810) |
-| 3 · EHOS runs on a corrected Erlang | ☐ | | |
+| 3 · EHOS runs on a corrected Erlang | ◐ | | [#2800](https://github.com/EmpoweredHouse/eh-os/issues/2800), [#2811](https://github.com/EmpoweredHouse/eh-os/pull/2811) |
 | 4 · The applications take the corrected libraries | ☐ | | |
 | 5 · A release with phases 2 and 3, on every installation | ☐ | 2, 3 | |
 | 6 · Limits, an alert and headers for callers without an account | ☐ | 5 | |

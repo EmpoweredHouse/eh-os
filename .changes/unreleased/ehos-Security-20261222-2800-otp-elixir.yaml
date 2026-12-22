@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'EHOS runs on Erlang/OTP 28.5.0.11, from 28.5.0.7, and Elixir 1.20.5, from 1.20.4, which correct their security advisories. CVE-2026-124286 (critical): on a TLS 1.2 connection that EHOS opened, for example to a mail server, an attacker in between could pass for the server without a certificate. CVE-2026-129343 (critical): a certificate authority limited to some names, below another limited one, could sign for names outside its limit. CVE-2026-123639 (high): a caller without an account could keep the processors of the data gateway busy.'
+time: 2026-12-22T15:15:16.991911+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2800
