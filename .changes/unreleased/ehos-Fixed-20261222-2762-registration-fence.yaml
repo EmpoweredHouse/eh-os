@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: On the License page, a new code replaces only the code that the page shows, and an answer for a replaced code changes no license. Check now, and `POST /api/v1/license/refresh` in its new field `refreshed`, say what the check did.
-time: 2026-12-22T12:00:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2762

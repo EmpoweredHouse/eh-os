@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: The console refuses a long-poll request past 512 KiB, or one that does not say its length, with 413 before it reads the body. Before, a caller without an account could stop the console with 64 unfinished requests of 8 MB. A browser whose WebSocket is blocked still uses the console, with file uploads.
-time: 2026-12-22T15:18:17.536831+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2799

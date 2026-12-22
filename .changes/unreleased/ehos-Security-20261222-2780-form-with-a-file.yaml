@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: A multipart form that holds a file is refused with 413 outside the routes that take one, so that a body from a caller without a credential stays within 64 KiB with Plug 1.21.0.
-time: 2026-12-22T13:20:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2780

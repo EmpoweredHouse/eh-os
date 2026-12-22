@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: While a registration waits, the License page says so, with the code, a button that opens the license server, the installation identifier to compare and Check now. A new code, and Register again, ask first. Check now, and `ehosctl license refresh`, ask the license server for the license of a waiting registration.
-time: 2026-12-22T01:40:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2749

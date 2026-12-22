@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: When EmpoweredHouse accepts an Enterprise request, the License page says that EmpoweredHouse writes about the terms to the email of the registration.
-time: 2026-12-22T12:36:56.857203+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2772

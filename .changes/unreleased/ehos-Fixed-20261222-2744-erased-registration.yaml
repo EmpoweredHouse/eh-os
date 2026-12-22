@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: After the license server revokes the licenses of an installation, as an erasure does, the License page and `ehosctl license show` no longer show the old registration and Enterprise request as current, and lead the administrator to register again. The Enterprise timeline says the day of the request, with no time beside a step.
-time: 2026-12-22T01:30:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2744
