@@ -668,6 +668,8 @@ defmodule Ehos.RoleBindings do
   defp bindable(%Principal{kind: :workload}), do: {:error, :unknown_principal}
   # D-110: a deployment identity's reach is fixed by its kind; no administrator widens it.
   defp bindable(%Principal{kind: :deployment_identity}), do: {:error, :unknown_principal}
+  # D-EI: what a recipient of the `ei` role reads is fixed by the export documents in force.
+  defp bindable(%Principal{kind: :recipient}), do: {:error, :unknown_principal}
 
   # #714: a disabled person holds nothing, and is bound nothing that would come into force once
   # they are enabled again; refused as no one, with no refusal of its own.

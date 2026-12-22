@@ -1,0 +1,301 @@
+defmodule Ehos.EiRecipientsTest do
+  # D-EI: the installation administrator adds and removes the recipients of the `ei` role and their
+  # keys; a key file is answered once, its private half kept nowhere, and every change is recorded.
+  use Ehos.DataCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.EiRecipientsFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Authority.Principal
+  alias Ehos.Credentials
+  alias Ehos.EiRecipients
+  alias Ehos.EiRecipients.{Key, KeyFile, Recipient}
+  alias Ehos.Principals
+  alias Ehos.RoleBindings
+
+  doctest Ehos.EiRecipients.Settings
+
+  @moduletag evidence: "D-EI"
+
+  setup :verify_on_exit!
+
+  setup do
+    stub_ei_address()
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    %{admin: Scope.for_person(administrator), administrator: administrator}
+  end
+
+  describe "adding a recipient" do
+    test "answers its key file once, with the private half, and keeps only the public one", c do
+      name = unique_recipient_name()
+      before = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      assert {:ok, %KeyFile{} = file} = EiRecipients.add(c.admin, %{"name" => name})
+
+      document = KeyFile.document(file)
+      %{"privateJwk" => private} = document
+      kid = private["kid"]
+      public = private |> JOSE.JWK.from_map() |> JOSE.JWK.to_public()
+
+      assert Map.delete(document, "notAfter") == %{
+               "format" => "ehos.ei_key/v1",
+               "recipient" => %{"id" => file.recipient_id, "name" => name},
+               "clientId" => "recipient:" <> file.recipient_id,
+               "tokenEndpoint" => Credentials.issuer() <> "/oauth/token",
+               "roleAddress" => ei_address(),
+               "privateJwk" => private
+             }
+
+      assert Map.keys(private) |> Enum.sort() == ["crv", "d", "kid", "kty", "x"]
+      assert {private["kty"], private["crv"]} == {"OKP", "Ed25519"}
+      assert kid == JOSE.JWK.thumbprint(public)
+      assert file.recipient_id == String.downcase(file.recipient_id)
+
+      {:ok, not_after, 0} = DateTime.from_iso8601(document["notAfter"])
+      assert DateTime.diff(not_after, before, :day) in 364..365
+
+      key = Repo.get!(Key, kid)
+      refute Map.has_key?(key.public_jwk, "d")
+      assert key.public_jwk["x"] == private["x"]
+      assert Repo.get!(Principal, file.recipient_id).kind == :recipient
+
+      assert {:ok, [listed]} = only(EiRecipients.list(c.admin), file.recipient_id)
+
+      assert listed == %{
+               id: file.recipient_id,
+               name: name,
+               client_id: "recipient:" <> file.recipient_id,
+               address: ei_address(),
+               pseudonym_generation: 1,
+               keys: [%{kid: kid, not_after: not_after, added_at: key.inserted_at}]
+             }
+
+      assert [%Event{outcome: :allowed} = event] = rows("ei_recipient.add", file.recipient_id)
+      assert event.details == %{"name" => name, "kid" => kid, "not_after" => document["notAfter"]}
+      assert {event.actor_id, event.via} == {c.administrator.id, :console}
+    end
+
+    test "leaves the private half out of what is shown of the key file", c do
+      file = ei_recipient_fixture(c.admin)
+
+      refute inspect(file) =~ file.private_jwk["d"]
+      refute inspect(Repo.all(Event)) =~ file.private_jwk["d"]
+      refute inspect(Repo.all(Key)) =~ file.private_jwk["d"]
+    end
+
+    test "takes a key's life in days, from 1 to 365, and refuses any other, recorded", c do
+      file = ei_recipient_fixture(c.admin, %{"expiresInDays" => 1})
+      assert DateTime.diff(file.not_after, DateTime.utc_now(), :hour) in 23..24
+
+      for days <- [0, 366, "30", 1.5] do
+        assert EiRecipients.add(c.admin, %{
+                 "name" => unique_recipient_name(),
+                 "expiresInDays" => days
+               }) ==
+                 {:error, :invalid_expiry}
+      end
+
+      assert length(refused("ei_recipient.add", "invalid_expiry")) == 4
+    end
+
+    test "refuses a name that is empty, not a label, or a live recipient's; a removed one's is free",
+         c do
+      name = unique_recipient_name()
+      file = ei_recipient_fixture(c.admin, %{"name" => name})
+
+      assert EiRecipients.add(c.admin, %{"name" => name}) == {:error, :taken}
+      assert EiRecipients.add(c.admin, %{"name" => ""}) == {:error, :invalid_name}
+      assert EiRecipients.add(c.admin, %{"name" => "line\nbreak"}) == {:error, :invalid_name}
+      assert EiRecipients.add(c.admin, %{}) == {:error, :invalid_name}
+
+      assert [_taken] = refused("ei_recipient.add", "taken")
+      assert length(refused("ei_recipient.add", "invalid_name")) == 3
+
+      {:ok, _removed} = EiRecipients.remove(c.admin, file.recipient_id)
+      again = ei_recipient_fixture(c.admin, %{"name" => name})
+      assert again.recipient_id != file.recipient_id
+    end
+
+    test "is refused while the installation runs no ei role, recorded", c do
+      stub_ei_address(nil)
+
+      assert EiRecipients.add(c.admin, %{"name" => unique_recipient_name()}) ==
+               {:error, :not_enabled}
+
+      assert [_refused] = refused("ei_recipient.add", "not_enabled")
+      assert Repo.aggregate(from(p in Principal, where: p.kind == :recipient), :count) == 0
+    end
+  end
+
+  describe "who may manage recipients" do
+    test "only the installation administrator; anyone else is refused, each recorded", c do
+      file = ei_recipient_fixture(c.admin)
+      kid = file.private_jwk["kid"]
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      for scope <- [Scope.for_person(person_fixture()), Scope.for_person(operator), nil] do
+        assert EiRecipients.list(scope) == {:error, :forbidden}
+
+        assert EiRecipients.add(scope, %{"name" => unique_recipient_name()}) ==
+                 {:error, :forbidden}
+
+        assert EiRecipients.add_key(scope, file.recipient_id, %{}) == {:error, :forbidden}
+        assert EiRecipients.remove_key(scope, file.recipient_id, kid) == {:error, :forbidden}
+        assert EiRecipients.remove(scope, file.recipient_id) == {:error, :forbidden}
+        refute EiRecipients.manages?(scope)
+      end
+
+      assert EiRecipients.manages?(c.admin)
+
+      assert length(refused("ei_recipient.read", "missing_capability")) == 3
+
+      for action <- ~w(ei_recipient.add ei_recipient_key.add ei_recipient_key.remove
+                       ei_recipient.remove) do
+        assert length(refused(action, "forbidden")) == 3, action
+      end
+
+      assert {:ok, %{recipient: %{id: _}}} = EiRecipients.client(file.recipient_id)
+    end
+  end
+
+  describe "a recipient's keys" do
+    test "a second key is added; a third is refused while two are live; removing one frees room",
+         c do
+      first = ei_recipient_fixture(c.admin)
+      id = first.recipient_id
+
+      assert {:ok, %KeyFile{recipient_id: ^id} = second} =
+               EiRecipients.add_key(c.admin, id, %{"expiresInDays" => 30})
+
+      assert second.private_jwk["kid"] != first.private_jwk["kid"]
+      assert EiRecipients.add_key(c.admin, id, %{}) == {:error, :two_keys}
+
+      assert {:ok, %{kid: kid}} = EiRecipients.remove_key(c.admin, id, first.private_jwk["kid"])
+      assert kid == first.private_jwk["kid"]
+      assert {:ok, %KeyFile{}} = EiRecipients.add_key(c.admin, id, %{})
+
+      assert [_two_keys] = refused("ei_recipient_key.add", "two_keys")
+      assert length(rows("ei_recipient_key.add", id)) == 2
+      assert [%Event{outcome: :allowed}] = rows("ei_recipient_key.remove", id)
+    end
+
+    test "a key removed, or one of another recipient, is not found, recorded", c do
+      first = ei_recipient_fixture(c.admin)
+      other = ei_recipient_fixture(c.admin)
+      kid = first.private_jwk["kid"]
+
+      {:ok, _} = EiRecipients.remove_key(c.admin, first.recipient_id, kid)
+
+      assert EiRecipients.remove_key(c.admin, first.recipient_id, kid) == {:error, :not_found}
+
+      assert EiRecipients.remove_key(c.admin, first.recipient_id, other.private_jwk["kid"]) ==
+               {:error, :not_found}
+
+      assert EiRecipients.add_key(c.admin, Ecto.UUID.generate(), %{}) == {:error, :not_found}
+      assert EiRecipients.add_key(c.admin, "not-an-id", %{}) == {:error, :not_found}
+    end
+
+    test "a key is live until it is removed or its end comes", c do
+      file = ei_recipient_fixture(c.admin, %{"expiresInDays" => 1})
+      kid = file.private_jwk["kid"]
+      id = file.recipient_id
+      name = file.recipient_name
+
+      assert EiRecipients.live(id, kid) == {:ok, %{id: id, name: name, pseudonym_generation: 1}}
+      assert {:ok, %{jwks: [%{"kid" => ^kid}]}} = EiRecipients.client(id)
+      assert EiRecipients.live(id, "another") == :error
+
+      later = DateTime.add(DateTime.utc_now(), 2, :day)
+      stub(Ehos.ClockMock, :utc_now, fn -> later end)
+
+      assert EiRecipients.live(id, kid) == :error
+      assert EiRecipients.client(id) == :error
+    end
+
+    test "removing a recipient refuses every key it has at once, and keeps its principal", c do
+      file = ei_recipient_fixture(c.admin)
+      {:ok, second} = EiRecipients.add_key(c.admin, file.recipient_id, %{})
+
+      assert {:ok, %{id: id, keys: keys}} = EiRecipients.remove(c.admin, file.recipient_id)
+      assert id == file.recipient_id
+      assert length(keys) == 2
+
+      for kid <- [file.private_jwk["kid"], second.private_jwk["kid"]] do
+        assert EiRecipients.live(id, kid) == :error
+      end
+
+      assert EiRecipients.client(id) == :error
+      assert EiRecipients.remove(c.admin, id) == {:error, :not_found}
+      assert {:ok, listed} = EiRecipients.list(c.admin)
+      refute Enum.any?(listed, &(&1.id == id))
+      assert %Recipient{removed_at: %DateTime{}} = Repo.get!(Recipient, id)
+      assert Repo.get!(Principal, id).kind == :recipient
+      assert [%Event{outcome: :allowed}] = rows("ei_recipient.remove", id)
+    end
+  end
+
+  describe "a recipient as a principal" do
+    test "is labelled by its name in the audit record", c do
+      file = ei_recipient_fixture(c.admin)
+
+      assert Principals.labels([file.recipient_id]) == %{
+               file.recipient_id => %{kind: :recipient, label: "Recipient #{file.recipient_name}"}
+             }
+    end
+
+    test "is bound no role, refused as no one", c do
+      file = ei_recipient_fixture(c.admin)
+
+      assert RoleBindings.bind(c.admin, file.recipient_id, "ehos.log_reader", :platform) ==
+               {:error, :unknown_principal}
+    end
+  end
+
+  describe "a refused token request" do
+    test "is counted against the recipient it names, or one bucket for an id EHOS does not know",
+         c do
+      Ehos.RateLimits.stub_hits()
+      file = ei_recipient_fixture(c.admin)
+      client_id = "recipient:" <> file.recipient_id
+      unknown = "recipient:" <> Ecto.UUID.generate()
+
+      assert EiRecipients.token_refused(client_id, :invalid_client) == :ok
+      assert EiRecipients.token_refused(unknown, :invalid_client) == :ok
+
+      known_key = "credential.issue_refused:recipient:" <> file.recipient_id
+      assert_received {:hit, ^known_key, 60_000, 60, 1}
+      assert_received {:hit, "credential.issue_refused:recipient:", 60_000, 60, 1}
+
+      rows = refused("credential.issue", "invalid_client")
+      assert Enum.map(rows, & &1.actor_id) |> Enum.sort() == Enum.sort([file.recipient_id, nil])
+      assert Enum.all?(rows, &(&1.via == :ei))
+
+      assert Enum.map(rows, & &1.details["client_id"]) |> Enum.sort() ==
+               Enum.sort([client_id, unknown])
+    end
+  end
+
+  defp only({:ok, listed}, id), do: {:ok, Enum.filter(listed, &(&1.id == id))}
+
+  defp rows(action, subject_id),
+    do:
+      Repo.all(
+        from e in Event,
+          where: e.action == ^action and e.subject_id == ^subject_id,
+          order_by: e.occurred_at
+      )
+
+  defp refused(action, reason),
+    do:
+      Repo.all(
+        from e in Event,
+          where: e.action == ^action and e.outcome == :refused and e.reason == ^reason
+      )
+end

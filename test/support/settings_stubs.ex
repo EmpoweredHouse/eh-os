@@ -29,6 +29,7 @@ defmodule Ehos.SettingsStubs do
     Hammox.stub_with(Ehos.Mailer.DeliveryMock, Ehos.Mailer.DeliveryImpl)
     Hammox.stub_with(Ehos.Environments.SettingsMock, Ehos.Environments.SettingsImpl)
     Hammox.stub_with(Ehos.SignIn.SettingsMock, Ehos.SignIn.SettingsImpl)
+    Hammox.stub_with(Ehos.EiRecipients.SettingsMock, Ehos.EiRecipients.SettingsImpl)
     Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
     Hammox.stub_with(Ehos.Licensing.ReleaseMock, Ehos.Licensing.ReleaseImpl)
     Hammox.stub_with(Ehos.Licensing.ServerMock, Ehos.Licensing.ServerImpl)

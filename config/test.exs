@@ -46,6 +46,8 @@ config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsMock
 
 # D-160: the sign-in limits are a mock, which Ehos.DataCase stubs with the real ones.
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsMock
+# D-160, D-EI: the ei role's address is a mock too; a test that needs the role on stubs one.
+config :ehos, Ehos.EiRecipients.Settings, impl: Ehos.EiRecipients.SettingsMock
 config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentMock
 
 # D-222: GitHub, and the installation's GitHub App, are mocks; a test of linking says what each answers.

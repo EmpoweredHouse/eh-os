@@ -171,6 +171,15 @@ defmodule Ehos.Authority do
       description: "Read the installation's licenses and install one.",
       stage: 16
     },
+    # D-EI: who may give a reader outside the installation, such as EI, the key with which it reads
+    # what every production application exports. Only the administrator holds it.
+    %{
+      name: "ehos.ei_recipient.manage",
+      description:
+        "Add and remove the recipients that read what production applications export, and " <>
+          "their keys. A recipient reads that data outside the installation.",
+      stage: 16
+    },
     # D-131: the console itself, which a person a process brought in through an application never
     # opens. Every other capability implies it.
     %{

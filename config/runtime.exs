@@ -181,6 +181,8 @@ Ehos.ProcessEnvironment.read!(fn ->
 
   # D-149: the governance plane's internal listener for the data gateway, where the chart runs one.
   config :ehos, :internal_listener, EhosWeb.Internal.from_env!(env)
+  # D-EI: the ei role's address, where the chart runs the role; none otherwise.
+  config :ehos, Ehos.EiRecipients, Ehos.EiRecipients.Settings.from_env!(env)
   # D-91: the commit the image was built from, which its build gives it.
   config :ehos, Ehos.Version, Ehos.Version.from_env!(env)
 end)

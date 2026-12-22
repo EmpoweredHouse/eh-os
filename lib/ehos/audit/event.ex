@@ -17,7 +17,7 @@ defmodule Ehos.Audit.Event do
   schema "audit_events" do
     field :occurred_at, :utc_datetime_usec, read_after_writes: true
     belongs_to :actor, Principal
-    field :via, Ecto.Enum, values: [:console, :release, :api, :governance]
+    field :via, Ecto.Enum, values: [:console, :release, :api, :governance, :ei]
     field :action, :string
     field :capability, :string
     field :outcome, Ecto.Enum, values: [:allowed, :refused]
