@@ -822,6 +822,22 @@ defmodule EhosWeb.LicenseLiveTest do
     refute has_element?(view, "#renew-enterprise")
   end
 
+  test "after Enterprise lapsed with no license server, the summary says to install a file", c do
+    stub(ServerMock, :address, fn -> nil end)
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now - 3 * @day) end)
+    install(c, ee_claims(c.sub, c.now - 30 * @day, exp: c.now - 2 * @day))
+    install(c, claims(c.sub, c.now - 30 * @day))
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now) end)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(
+             view,
+             "#license-renewal",
+             "Enterprise has ended. Install a new Enterprise license from a file."
+           )
+  end
+
   test "after Enterprise lapsed, the panel says when it ended and offers to ask again", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
     stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now - 3 * @day) end)

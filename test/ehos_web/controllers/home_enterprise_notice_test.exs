@@ -65,6 +65,20 @@ defmodule EhosWeb.HomeEnterpriseNoticeTest do
              "Install the next Enterprise license from a file on the License page."
   end
 
+  test "after Enterprise lapsed with no license server, Home leads to install a file", c do
+    stub(ServerMock, :address, fn -> nil end)
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now - 3 * @day) end)
+    install(c, ee_claims(c.sub, c.now - 30 * @day, exp: c.now - 2 * @day))
+    install(c, claims(c.sub, c.now - 30 * @day))
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now) end)
+    node!(c)
+
+    home = c.conn |> log_in_person(c.administrator) |> home()
+
+    assert text(home, "#enterprise-notice-how") =~
+             "Install a new Enterprise license from a file on the License page."
+  end
+
   test "61 days before Enterprise ends, Home says nothing of it", c do
     install(c, ee_claims(c.sub, c.now, exp: c.now + 61 * @day))
     node!(c)
