@@ -301,6 +301,18 @@ defmodule Ehos.Accounts.EmailChangeTest do
     end
   end
 
+  describe "confirm_email_change/2, refused" do
+    test "records a refusal only within the bound, as the person can repeat it", c do
+      bound = "person.email_change_confirm_refused_in_decision:principal:#{c.person.id}"
+      Ehos.RateLimits.stub_hits(%{bound => {:deny, 0}})
+
+      assert Accounts.confirm_email_change(c.scope, "not-a-link") == {:error, :invalid_link}
+
+      assert_received {:hit, ^bound, _window, _limit, 1}
+      assert events("person.email_change_confirm") == []
+    end
+  end
+
   describe "confirm_email_change_with_code/3" do
     setup c do
       new_email = unique_person_email()

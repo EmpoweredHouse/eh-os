@@ -1290,18 +1290,26 @@ defmodule Ehos.Accounts do
   Each confirmation is recorded as `person.email_change_confirm`, with the mailbox it came from,
   and the change itself as `person.email_change`; neither keeps an address or a link. A link that is
   not one, has expired, is another person's or was replaced is refused as `:invalid_link`, and an
-  address someone has taken since as invalid.
+  address someone has taken since as invalid. A refusal is a row within the bound of
+  `Ehos.Audit.recordable_refusal?/3`.
   """
   @spec confirm_email_change(Scope.t(), term()) ::
           {:ok, {:waiting, EmailChange.shown()} | {:changed, Person.t()}}
           | {:error, :invalid_link | Ecto.Changeset.t()}
   def confirm_email_change(%Scope{person: %Person{} = person} = scope, token) do
-    Audit.decide(scope, "person.email_change_confirm", [subject_id: person.id], fn ->
-      current = lock_person!(person.id)
+    Audit.decide(
+      scope,
+      "person.email_change_confirm",
+      [subject_id: person.id],
+      fn ->
+        current = lock_person!(person.id)
 
-      with {:ok, change, mailbox} <- change_by_link(current, token),
-           do: confirm_side(scope, current, change, mailbox, "#{mailbox}_mailbox")
-    end)
+        with {:ok, change, mailbox} <- change_by_link(current, token),
+             do: confirm_side(scope, current, change, mailbox, "#{mailbox}_mailbox")
+      end,
+      # The person can submit a link that no longer works again and again.
+      bounded: true
+    )
   end
 
   @doc """
