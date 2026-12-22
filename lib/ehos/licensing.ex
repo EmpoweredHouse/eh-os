@@ -167,7 +167,8 @@ defmodule Ehos.Licensing do
   Why a call to the license server was refused or failed: `:forbidden`, as above; `:off`, the
   chart sets no address of the license server; `:unregistered`, no license is in force to report
   for; `:no_report`, the license in force says `none`; `:upgrade`, an upgrade rolls out and its
-  newer pods report; or `{:license_server, error}`, the call failed
+  newer pods report; `:replaced`, another person started a new code since the page showed what
+  waits, and that code stays; or `{:license_server, error}`, the call failed
   (`t:Ehos.Licensing.Client.error/0`), and the licenses held stay in force.
   """
   @type call_refusal ::
@@ -176,7 +177,19 @@ defmodule Ehos.Licensing do
           | :unregistered
           | :no_report
           | :upgrade
+          | :replaced
           | {:license_server, Client.error()}
+
+  @typedoc """
+  What one "Check now" did: `registration`, the state of the registration that waited, as the
+  reading after the poll shows it (`:pending` while it still waits, also when its interval had
+  not passed), or `nil` when none waited or a new code replaced it during the poll; `report`, `:answered` when EHOS sent the report and the license server answered,
+  or `:none` when no license in force allows one.
+  """
+  @type refreshed :: %{
+          registration: nil | :pending | :registered | :denied | :expired | :failed,
+          report: :answered | :none
+        }
 
   @doc """
   Whether the Enterprise feature `feature` is on, from this node's memory and the clock. Called
@@ -378,7 +391,9 @@ defmodule Ehos.Licensing do
   @doc """
   Starts the installation's registration, as a decision of `scope`: asks the license server for a
   code, keeps it, and polls for the license on this node at the interval the server gives. Answers
-  the code to enter at the address. `opts` go to `Ehos.Licensing.Client`.
+  the code to enter at the address. With `replaces:`, the user code that the person saw waiting
+  or `nil`, a code that another person started since stays, and the start answers `:replaced`
+  (`Ehos.Licensing.Registration.start/4`). The other `opts` go to `Ehos.Licensing.Client`.
   """
   @spec register(Scope.t() | nil, keyword()) ::
           {:ok, registration_reading()} | {:error, call_refusal()}
@@ -394,20 +409,28 @@ defmodule Ehos.Licensing do
   @doc """
   What "Check now" asks, as a decision of `scope`: first, while a registration waits, a poll for
   its license once its interval has passed; then, while a license in force allows a report, the
-  report now. Keeps what the answers bring, and answers the reading after them. While a
-  registration waits, no refusal for the report is answered: the reading says what is in force.
-  A poll that fails leaves the registration waiting. `opts` go to `Ehos.Licensing.Client`.
+  report now. Keeps what the answers bring, and answers the reading after them, with what this
+  check did. While a registration waits, no refusal for the report is answered: the reading says
+  what is in force. A poll that fails leaves the registration waiting. `opts` go to
+  `Ehos.Licensing.Client`.
   """
-  @spec refresh(Scope.t() | nil, keyword()) :: {:ok, reading()} | {:error, call_refusal()}
+  @spec refresh(Scope.t() | nil, keyword()) ::
+          {:ok, reading(), refreshed()} | {:error, call_refusal()}
   def refresh(scope, opts \\ []) do
     with {:ok, server} <- decided(scope, "license.refresh", &refreshes/0),
          now = Clock.unix_now(),
-         _poll = Registration.poll(server, now, opts),
-         :ok <- reported(Report.reporting(now), server, now, opts) do
+         poll = Registration.poll(server, now, opts),
+         {:ok, report} <- reported(Report.reporting(now), server, now, opts) do
       # The calls take time: a code that ended meanwhile shows as ended.
-      {:ok, reading(Clock.unix_now())}
+      reading = reading(Clock.unix_now())
+      {:ok, reading, %{registration: polled(poll, reading.registration), report: report}}
     end
   end
+
+  # The registration's state as the reading shows it, so the two agree.
+  defp polled(:idle, _registration), do: nil
+  defp polled(_waited, %{state: state}), do: state
+  defp polled(_waited, nil), do: nil
 
   defp refreshes do
     case Store.registration() do
@@ -425,10 +448,12 @@ defmodule Ehos.Licensing do
 
   # With no license in force that allows a report, only the poll was asked for: the decision
   # above refused the rest while no registration waited.
-  defp reported({:ok, _license}, server, now, opts),
-    do: refreshed(Report.run(server, now, Keyword.put(opts, :force, true)))
+  defp reported({:ok, _license}, server, now, opts) do
+    with :ok <- refreshed(Report.run(server, now, Keyword.put(opts, :force, true))),
+         do: {:ok, :answered}
+  end
 
-  defp reported({:error, _reason}, _server, _now, _opts), do: :ok
+  defp reported({:error, _reason}, _server, _now, _opts), do: {:ok, :none}
 
   @doc """
   The address of the license server's page to ask for Enterprise, as a decision of `scope`
@@ -481,6 +506,7 @@ defmodule Ehos.Licensing do
   defp refreshed(reason), do: {:error, reason}
 
   defp called({:ok, value}), do: {:ok, value}
+  defp called({:error, :replaced}), do: {:error, :replaced}
   defp called({:error, error}), do: {:error, {:license_server, error}}
 
   # The decision to call: the capability, an address to call, and what `check` adds. The call is

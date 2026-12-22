@@ -144,6 +144,27 @@ defmodule EhosWeb.LicenseLiveTest do
     assert :sys.get_state(view.pid).socket.assigns.reread == reread
   end
 
+  # #2762: a person who starts again replaces only the code that the page showed.
+  test "Start again keeps a code that another person started after the page showed its own", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    mock_device_authorization(2)
+    {:ok, _registration} = Licensing.register(Scope.for_person(c.administrator))
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    assert has_element?(view, "#license-user-code", "KQTR-WMZB")
+
+    # Meanwhile, another administrator starts a new code, as `ehosctl license register` does.
+    %{} =
+      Store.start_registration(
+        %{Store.registration() | user_code: "BCDF-GHJK"}
+        |> Map.from_struct()
+      )
+
+    view |> element("#restart-registration") |> render_click()
+
+    assert has_element?(view, "#flash-error", "Another person started a new code")
+    assert has_element?(view, "#license-user-code", "BCDF-GHJK")
+  end
+
   test "Check now while a registration waits asks the license server, and says it still waits",
        c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
