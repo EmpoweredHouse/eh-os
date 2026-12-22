@@ -42,6 +42,9 @@ read here at v1.0.8. Hermes keeps its conversations in SQLite, its schedules in 
 and its sign-ins to AI providers in files, all under one directory, `HERMES_HOME`. Its
 documentation says never to run two gateways
 [against the same data directory](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/user-guide/docker.md).
+Today all of it goes each time the pod is replaced. The internal pilot of EH-Envoy needs a sign-in
+that lasts, a thread and a nightly schedule, so it cannot start before this change is built, in the
+format and in the operator both. This is the longest path to that pilot.
 
 **What EHOS does today**, each read in the code at `1fbc6ba8e`:
 
@@ -88,8 +91,9 @@ its provider ([D-170](0170-a-postgresql-database-outside-the-installation-is-a-r
 
 Proposed option: **"1. EHOS gives a utility service storage"**, because it is the only one that keeps
 what an existing program writes without a change to that program, and that EHOS can hold to one
-writer. Option 2 serves part of the need and can come first; [the assessment](#2-the-service-stays-without-state)
-says which part.
+writer. Option 2 is rejected because the application would build again the scheduler, the sessions
+and the connectors that Hermes has. [Its assessment](#2-the-service-stays-without-state) says what
+it would give.
 
 ### 1. The declaration
 
@@ -267,54 +271,89 @@ at night too. That is why this record proposes the return.
 
 ### 5. Copies and a restore
 
-**A copy is made with the service stopped**, by the same Job as above. SQLite in its write-ahead mode
-keeps one state in several files, and Hermes's schedules are in yet another, so copying a running
-service can give a mixture.
+Two kinds of copy, by purpose:
 
-- **When.** Before each change of version, everywhere. In production also once a day, at an hour that
-  a person sets for that environment, and by hand before a risky step.
-- **Where.** On the same server, as volumes of the same environment. EHOS keeps 3 daily copies, and
-  one made by hand takes the place of the oldest. They protect against a bad version, damaged files
-  and a mistake. They do not protect against the loss of the server, or against the deletion of the
-  namespace.
-- **Keys.** These copies are not encrypted: the original is beside them, on the same disk. A copy
-  that leaves the server is encrypted to a public key that the installation holds. The private key is
-  in the company's recovery kit ([D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)),
-  so the server can write such copies and cannot read them.
-- **A restore is a deployment that names a copy.** It passes the same approval: in production, a
-  promotion ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
-  A copy carries the version that wrote it, so a person can return to an earlier version with data it
-  can read. The volume kept from the last change is such a copy too. The operator starts from a copy
-  of the copy, keeps the volume that was in use, and EHOS records who asked and which copy.
+| | The copy at a change of version | The copy once a day |
+| --- | --- | --- |
+| For | A new version that does not start, or that turns out wrong | Files damaged or deleted by mistake |
+| Made by | EHOS, for every service | The program, if it can. In the pilot, Hermes |
+| When | With the service stopped, between the two versions | While the service runs |
+| What EHOS assumes of the program | Nothing | Nothing. EHOS makes no daily copy in the pilot, and promises none |
+
+**The copy at a change of version stays EHOS's.** It is the way back when a version does not start, so
+it cannot depend on that version, or on a command that another program may not have. EHOS makes it with
+the service stopped: SQLite in its write-ahead mode keeps one state in several files, and Hermes's
+schedules are in yet another, so copying the files of a running service can give a mixture.
+
+**The daily copy is the program's own.** [`hermes backup`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/reference/cli-commands.md#hermes-backup)
+writes one archive with the conversations, the schedules, the settings and the sign-ins. It copies
+each database through SQLite's own backup, so it is safe while Hermes runs, and it says by its exit
+code when an archive is not whole. It keeps the newest 3 by default. Hermes can run it on its own
+schedule, as [a script with no call to a model](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/user-guide/features/cron.md).
+The archives go in the service's storage and count in its size.
+
+This makes the operator's work in the pilot smaller: no daily timer, no hour to set for each
+environment, no list of copies to keep and choose from, and 2 volumes for each storage instead of 5
+(the one in use, the one kept and 3 daily copies). The service is not stopped each night, when its schedules run. It does not remove the copy at
+a change of version, nor the proof before it.
+
+What it costs: a service whose program has no such command has only the volume kept from the last
+change. The archives are in the storage that they protect, so a program that deletes its whole
+directory deletes them too. And EHOS does not know whether last night's archive was made: Hermes
+does.
+
+**A restore**, in the pilot:
+
+- **Of the volume kept from the last change.** A deployment may ask to start from it, with the same
+  approval as any other: in production, a promotion
+  ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+  EHOS records which version wrote it, so a person can return to an earlier version with data it can
+  read. The volume in use then becomes the one kept, and nothing is copied. If that start fails, the
+  version in force returns to its own volume, as in section 4, and the older one has been written to.
+- **Of an archive of Hermes.** `hermes import` needs the gateway stopped, and in EHOS a stopped gateway
+  is a stopped pod. So the image of `hermes-runtime` imports an archive at its start, before the
+  gateway, when a person has marked one. That is work in that image, not in EHOS.
+
+**Where, and the keys.** Both kinds stay on the same server, in the same environment. They do not
+protect against the loss of the server, or against the deletion of the namespace. They are not
+encrypted: the original is beside them, on the same disk. A copy that leaves the server is encrypted
+to a public key that the installation holds. The private key is in the company's recovery kit
+([D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)),
+so the server can write such copies and cannot read them. That copy is EHOS's to make, for every
+service, with [#249](https://github.com/EmpoweredHouse/eh-os/issues/249). Whether it stops the
+service, or takes the archive of a program that says where it leaves one, is decided there.
 
 **With the application's database.** Both know the same tasks, and nothing copies them at one moment.
 The rule is one direction: *after a restore, the service's storage may be older than the
 application's database, never newer.* So a copy of the storage is taken first and the database's
-after it, and a database is never restored to a time before the storage's copy. The application is
-then the one that knows what was done. It keeps each result under its schedule and occurrence, and
-refuses a second one. Empty storage follows the rule too: a lost volume with a kept database costs
-threads and sign-ins, and repeats no work. A sign-in is never restored for certain, since the copy may
-hold a used refresh token.
+after it, and a database is never restored to a time before the storage's copy. Hermes keeps the
+schedules and decides when a task runs; the application is no second scheduler. It keeps only which
+occurrence already gave a result, and refuses a second one, because after a restore Hermes cannot
+know it. Empty storage follows the rule too: a lost volume with a kept database costs the threads, the
+schedules and the sign-ins, and repeats no work. A sign-in is never restored for certain, since the
+copy may hold a used refresh token.
 
 **What a restore trial shows.** In an ephemeral environment: sign a profile in, keep a thread and a
-schedule, take a copy, let one occurrence finish, damage the files, restore the copy. The thread
-and the schedule are back, the finished occurrence gives no second result, and a profile whose token
-was used meanwhile says that it needs a sign-in.
+schedule, make an archive, let one occurrence finish, damage the files, restore the archive. The
+thread and the schedule are back, the finished occurrence gives no second result, and a profile whose
+token was used meanwhile says that it needs a sign-in. Then the same with the volume kept from a
+change of version.
 
 **What must exist, and when.** The line is the one #249 already draws: before a client's data lives on
 a server, it needs copies elsewhere and a restore that was tried.
 
 | | An internal pilot: EmpoweredHouse's own installation, no client's data | Before the first client |
 | --- | --- | --- |
-| The service's storage | The copies above, on the same server | The daily copy also leaves the server, encrypted, at most 24 hours old |
+| The service's storage | The volume kept from the last change, and Hermes's archive once a day, on the same server | A daily copy made by EHOS also leaves the server, encrypted, at most 24 hours old |
 | The databases | None needed. The team accepts in writing that losing the server loses them | #249 built, for EHOS's database and the applications'. A database outside the installation meets it for that application |
-| The proof | The restore trial above has passed on that installation | A server made from nothing, with both restored in the order above, repeats no result |
-| What a person keeps outside | Each result is outside already, as a pull request; the schedules and the profiles' settings are written in a repository | The recovery kit holds the private key |
+| The proof | Both restore trials above have passed on that installation | A server made from nothing, with both restored in the order above, repeats no result |
+| What a person keeps outside | Each result is outside already, as a pull request; a list of the schedules and of the profiles' settings is in a repository | The recovery kit holds the private key |
 
 | Rejected | What it would give | What it costs |
 | --- | --- | --- |
-| The program makes its own copy on request | No interruption. Hermes can do it | EHOS trusts each program to make a whole one, and needs a way to ask |
-| A copy of the files while the service runs | No interruption | A mixture of two moments, seen only at the restore |
+| EHOS makes the daily copy in the pilot too | The same for every service, and EHOS knows that it was made | A stop each night, 5 volumes for each storage, a timer and a list to choose from, for what Hermes has already |
+| The program's own copy at a change of version too | No Job that copies a volume | EHOS asks the program for it, which the operator has no right to do in a pod today; what is written between the archive and the stop is lost; and the way back needs an import into files that the failed version changed |
+| A copy of the files while the service runs, made by EHOS | No interruption | A mixture of two moments, seen only at the restore |
 | Snapshots of the volume | Seconds, not minutes | `local-path` has none |
 | Copies off the server now, before #249 | The service survives the server | It then remembers tasks that no database knows, and against the rule above it is the newer one |
 
@@ -323,21 +362,21 @@ a server, it needs copies elsewhere and a restore that was tried.
 - **Size.** The quota of an environment counts storage as `requests.storage`, in the cluster and in
   EHOS's own check before a deployment
   ([D-143](0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
-  It counts 5 times the size asked in production: the volume in use, the one kept from the last
-  change, and 3 daily copies. Elsewhere it counts 3 times: a copy by hand, and no daily one. A new
-  size comes with a new version, which gets a new volume anyway. One smaller than the data fails the
-  copy, and so the deployment.
+  It counts twice the size asked: the volume in use, and the one kept from the last change. What the
+  program keeps for itself, Hermes's archives among it, is inside the size. A new size comes with a
+  new version, which gets a new volume anyway. One smaller than the data fails the copy, and so the
+  deployment.
 - **A full disk.** `local-path` [enforces no size](https://github.com/rancher/local-path-provisioner/blob/v0.0.37/README.md),
   and the volumes share the server's disk with every database. So EHOS measures: every 5 minutes a
   short Job mounts the volume read-only and reports what it holds. At 80% of the size EHOS warns, on
   the service's page and in `ehosctl`. Past the size it stops the service and says why. A version
   that asks for more, or a restore, starts it again. Between two measurements nothing holds the
   service.
-- **Retention.** The volume kept from a change goes at the next change. The oldest daily copy goes
-  before the next is made. Detached storage stays until a person deletes it, and counts in the quota.
+- **Retention.** The volume kept from a change goes at the next change. Hermes deletes its own older
+  archives. Detached storage stays until a person deletes it, and counts in the quota.
 - **Deletion.** In an ephemeral environment, the storage goes with the environment. In production a
   person deletes it: a decision of its own, recorded, with the service's name typed, for a holder of
-  `ehos.environment.remove_production`. It deletes the copies too and cannot be undone. EHOS refuses
+  `ehos.environment.remove_production`. It deletes the kept volume too and cannot be undone. EHOS refuses
   it while a version that asks for the storage is in force. It needs a path of its own because
   nothing withdraws an application from production today
   ([#537](https://github.com/EmpoweredHouse/eh-os/issues/537)). A production namespace whose object
@@ -360,10 +399,11 @@ a server, it needs copies elsewhere and a restore that was tried.
 ### 7. The smallest scope for the pilot, and what waits
 
 **In the pilot**, on one server: `needs.storage` with one application; the `StatefulSet` and the proof
-of the end; the copy at each change and the return; daily copies on the same server; the restore; the
-quota and the measurement; deletion by a person; empty storage in previews.
+of the end; the copy at each change and the return; a restore of the volume that was kept; the quota
+and the measurement; deletion by a person; empty storage in previews. The daily archive and its import
+are in the image of `hermes-runtime`.
 
-**Left for later, on purpose:** copies off the server, with
+**Left for later, on purpose:** daily copies made by EHOS, and copies off the server, with
 [#249](https://github.com/EmpoweredHouse/eh-os/issues/249); a second node
 ([#2546](https://github.com/EmpoweredHouse/eh-os/issues/2546)), where `local-path` ties a volume to
 its node; a hard limit on the disk; a copy without an interruption; several callers; storage that moves
@@ -376,12 +416,13 @@ between environments; reading the files through EHOS, as a data session reads a 
 - Good, because what a failed change does to the data is undone by the operator alone, with EHOS
   stopped.
 - Good, because a service without storage, and every file that exists, behaves as before.
-- Bad, because each change of version and each daily copy stops the service, for the time the
-  service takes to end and the copy takes to finish. Nobody measured it. A task that runs then is cut
-  off, so the daily hour is one with no schedule.
+- Bad, because each change of version stops the service, for the time the service takes to end and
+  the copy takes to finish. Nobody measured it. A task that runs then is cut off.
+- Bad, because in the pilot a service whose program makes no copy of its own has one copy only, from
+  the last change of version, however old that is.
 - Bad, because a lost server takes the service's data with it: neither it nor any database has a copy
   elsewhere until #249.
-- Bad, because production holds 5 times the size asked on the disk that the databases use.
+- Bad, because each storage holds twice the size asked on the disk that the databases use.
 - Bad, because a service that passes its size is stopped, and in production it starts again only with
   a promotion.
 - Bad, because an unproven end holds the service down until a person acts.
@@ -401,11 +442,14 @@ between environments; reading the files through EHOS, as a data session reads a 
 Each has the answer this record proposes.
 
 1. **May a utility service keep data at all**, for one application, with an interruption at each
-   change of version? Proposed: yes. Without it, a service like Hermes runs only as option 2 allows.
+   change of version? Proposed: yes. This answer is needed first: the format, the command line and
+   the operator all wait for it, and EH-Envoy's pilot waits for them.
 2. **May a pilot start without a copy off the server?** Proposed: yes for EmpoweredHouse's own
-   installation with no client's data, and no for the first client, by the table in section 5.
+   installation with no client's data, and no for the first client, by the table in section 5. This
+   one is needed before the pilot starts, and it moves #249 before or after it.
 3. **What happens when a new version does not start?** Proposed: the previous version returns by
    itself, on its own data, until the deployment has been active once. After that a person decides.
+   This one is needed before the operator's copy and return are written, not before the format.
 
 ### Confirmation
 
@@ -428,10 +472,10 @@ identifier. They extend [FM-23](../TESTING.md) (a preview never gets production'
   preview's copy of a service that has data in production.
 - A cluster test: a service that writes past its size is stopped, and EHOS's database keeps
   answering.
-- The restore trial of section 5, on the pilot's installation.
+- Both restore trials of section 5, on the pilot's installation.
 - Before the code of section 4 is written, one measurement on a k3s server: SQLite's locks on
-  `local-path`; the time to stop, copy and start with 2 GiB; and Hermes as the user 65534 in a
-  directory that `local-path` makes for root.
+  `local-path`; the time to stop, copy and start with 2 GiB; Hermes as the user 65534 in a directory
+  that `local-path` makes for root; and `hermes backup` there while Hermes works.
 
 ## Pros and cons of the options
 
@@ -444,33 +488,23 @@ identifier. They extend [FM-23](../TESTING.md) (a preview never gets production'
 
 ### 2. The service stays without state
 
-The application keeps threads, schedules and results in its own schema, and sends the service what it
-needs with each call. This was read in Hermes's documentation and code, not tried.
+Rejected. The application would keep the threads, the schedules and the results in its own schema, and
+send the service what it needs with each call. This was read in Hermes's documentation and code, not
+tried.
 
-| Need | Without storage |
-| --- | --- |
-| A conversation from the application's own pages | Works. The `conversation_history` of a run [wins over the stored session](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/user-guide/features/api-server.md). It carries text, not the results of tools |
-| A task at a set hour | Works, if the application holds the schedule and calls the service. Hermes's own scheduler does not: its file goes with the pod |
-| A model with an API key | Works, as a secret of the service |
-| The same request sent twice | The application must hold it. Hermes keeps its idempotency keys in its own files |
-| A sign-in with a subscription | Does not work. A renewed token replaces the used one in a file, and a secret of EHOS is read-only to the service |
-| A thread in Slack or Telegram | Loses its context at each change. Hermes holds it, and the application is not on that path |
-| Memory that Hermes builds over time | Does not work |
-
-- Good, because it needs nothing from the platform, and P-3's guard already covers the data.
-- Good, because the application's record of schedules and results is needed under option 1 too: it is
-  what stops a second result after a restore.
-- Bad, because the application rebuilds what the program has, and follows each change of it.
-- Bad, because what the table marks as not working stays out of reach.
-
-**How urgent option 1 is** follows from it, and depends on a choice of EH-Envoy's plan that is not
-made here:
-
-- If its first working stage uses an API key and holds the schedules in the application, that stage
-  does not need this change. The record is still useful now, since it fixes the format before
-  anybody writes one.
-- If that stage needs sign-ins that last, or threads that survive a change of version, it needs this
-  change first, in `ehosctl` and the operator both.
+- Good, because it needs nothing from the platform: no disk, no stop at a change of version, no new
+  right for the operator.
+- Good, because it would be enough for a conversation from the application's own pages, where the
+  history sent with a call
+  [wins over the stored session](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/apps/docs/content/en/user-guide/features/api-server.md),
+  and for a model with an API key.
+- Bad, because the application builds again what the program has: a scheduler with its catch-up, the
+  store of sessions, and a path of its own for each connector, such as Slack. It then follows each
+  change of Hermes. The reason to run Hermes is not to write these.
+- Bad, because a sign-in with a subscription does not last. A renewed token replaces the used one in a
+  file, and a secret of EHOS is read-only to the service.
+- Bad, because a thread in Slack loses its context at each change of version: Hermes holds it, and the
+  application is not on that path.
 
 ### 3. A database for a utility service
 
