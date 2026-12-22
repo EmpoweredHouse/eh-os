@@ -40,6 +40,11 @@ one label alone before the host. */ -}}
 {{- if include "ehos.mcpEnabled" . -}}
 {{- $mcp = printf "name == %s" (include "ehos.mcpHost" . | squote) -}}
 {{- end -}}
+{{- /* D-EI: the role ei's own name, `ei.<host>`, where it runs; added to the MCP server's
+condition, so each place that names one names both. */ -}}
+{{- if include "ehos.eiEnabled" . -}}
+{{- $mcp = printf "(%s || name == %s)" $mcp (include "ehos.eiHost" . | squote) -}}
+{{- end -}}
 {{- $cluster := dict "solver" "acme.cert-manager.io/http01-solver" }}
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -179,7 +184,8 @@ spec:
                {{ $mcp }} || {{ $mapped }})))
       message: >-
         A certificate from {{ $console }} names {{ $host }} alone, and one from {{ $issuer }}
-        names <label>.<label>.{{ $host }}, the MCP server's mcp.{{ $host }}, or a name under
+        names <label>.<label>.{{ $host }}, the MCP server's mcp.{{ $host }}, the role ei's
+        ei.{{ $host }} where it runs, or a name under
         environments.domains.allowed, never {{ $host }} or under it otherwise; each serves TLS
         only, and is no CA.
       reason: Forbidden
@@ -297,7 +303,8 @@ spec:
          object.spec.rules[0].http.paths[0].?backend.service.name.orValue('').startsWith('cm-acme-http-solver-'))
       message: >-
         An Ingress cert-manager makes in {{ $addresses }} is the HTTP-01 solver's: one host of the
-        form <label>.<label>.{{ $host }}, mcp.{{ $host }}, or under environments.domains.allowed,
+        form <label>.<label>.{{ $host }}, mcp.{{ $host }}, ei.{{ $host }} where the role ei runs, or
+        under environments.domains.allowed,
         never {{ $host }} or otherwise under it, one path under /.well-known/acme-challenge/ to the
         solver's Service, no TLS, and cert-manager's own annotations alone.
       reason: Forbidden
