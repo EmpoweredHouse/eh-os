@@ -18,6 +18,9 @@ defmodule Ehos.Licensing.Node do
     another node is gone for the questions after that read.
   - Every hour it reads and checks everything again, so that a node nobody asks holds no license
     revoked since.
+  - It also keeps the latest `exp` of an EE license ever held, for the end of Enterprise that
+    Home shows; while that end is near or past, Home's question waits for the read of the
+    version, as memory saying off does.
 
   A read of the version that fails, the database away or the query past 2 seconds, keeps what
   memory holds, and the first question 5 seconds after it ended tries again. A reload that fails
@@ -95,6 +98,45 @@ defmodule Ehos.Licensing.Node do
   rescue
     # The table went with its process between the lookups.
     ArgumentError -> false
+  end
+
+  @doc """
+  The licenses the process `name` holds, checked, and the latest `exp` of an EE license the
+  installation ever held. Memory answers; when `read?` says the held ones need a fresh look, as
+  while the end of Enterprise is near or past, it waits for a read of the version, at most once
+  every 5 seconds, so a renewal installed through any node shows within 5 seconds. `nil` with no such process, or
+  before its first read.
+  """
+  @spec held_licenses(atom(), ({[License.t()], integer() | nil} -> boolean())) ::
+          {[License.t()], integer() | nil} | nil
+  def held_licenses(name \\ __MODULE__, read? \\ fn _held -> false end) do
+    case :ets.whereis(name) do
+      :undefined -> nil
+      table -> fresh(name, table, read?)
+    end
+  rescue
+    # The table went with its process between the lookups.
+    ArgumentError -> nil
+  end
+
+  defp fresh(name, table, read?) do
+    held = held_pair(table)
+    if held && read?.(held) && read_due?(table), do: read_held(name, table), else: held
+  end
+
+  # As memory saying off does: the caller that claims the read waits for it.
+  defp read_held(name, table) do
+    _held? = read_then?(name, table, &(held_pair(&1) != nil))
+    held_pair(table)
+  end
+
+  defp held_pair(table) do
+    with [{:licenses, licenses}] <- :ets.lookup(table, :licenses),
+         [{:ee_exp, ee_exp}] <- :ets.lookup(table, :ee_exp) do
+      {licenses, ee_exp}
+    else
+      _none -> nil
+    end
   end
 
   defp held_in_force?(table) do
@@ -264,13 +306,18 @@ defmodule Ehos.Licensing.Node do
 
     {state, next} =
       try do
-        version = Store.version(timeout: @load_ms)
+        {version, ee_exp} = Store.version_and_ee_exp(timeout: @load_ms)
         kid = Store.identity(timeout: @load_ms).kid
 
         context =
           context(state.keys, kid, Store.revocations(timeout: @load_ms), Clock.unix_now())
 
-        true = :ets.insert(state.table, {:licenses, held(context, timeout: @load_ms)})
+        true =
+          :ets.insert(state.table, [
+            {:licenses, held(context, timeout: @load_ms)},
+            {:ee_exp, ee_exp}
+          ])
+
         {%{state | version: version}, next_ms}
       rescue
         exception ->
