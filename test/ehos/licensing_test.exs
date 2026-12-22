@@ -346,6 +346,72 @@ defmodule Ehos.LicensingTest do
       assert outcomes(["license.refresh"]) == [{:allowed, nil}]
     end
 
+    # #2744: after the license server erases the installation, its answer revokes the licenses
+    # that the registration and the Enterprise request brought.
+    test "a registration and an Enterprise request whose licenses are revoked read as ended", c do
+      stub(ServerMock, :address, fn -> @server end)
+      ce = claims(c.sub, c.now)
+      ee = ee_claims(c.sub, c.now)
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, ce))
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, ee))
+      registered(c.now)
+      :ok = Store.enterprise_state_changed(licensed_request(ee["jti"], c.now), c.now)
+
+      assert {:ok,
+              %{registration: %{state: :registered}, enterprise_request: %{state: :licensed}}} =
+               Licensing.show(c.admin)
+
+      :ok = Store.revoke(:jti, ce["jti"])
+      :ok = Store.revoke(:jti, ee["jti"], ee["exp"])
+
+      assert {:ok, reading} = Licensing.show(c.admin)
+
+      assert {reading.state, reading.registration, reading.enterprise_request} ==
+               {:unregistered, nil, nil}
+    end
+
+    test "a licensed request whose Enterprise license is gone reads as ended under a new license",
+         c do
+      stub(ServerMock, :address, fn -> @server end)
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
+      registered(c.now)
+      :ok = Store.enterprise_state_changed(licensed_request("revoked-ee", c.now), c.now)
+
+      assert {:ok, %{state: :ce, registration: %{state: :registered}, enterprise_request: nil}} =
+               Licensing.show(c.admin)
+    end
+
+    # The EE license is held for a day past its end, but the request it brought no longer reads
+    # as licensed: the installation is Community again.
+    test "a licensed request whose Enterprise license ended reads as ended within the day after",
+         c do
+      stub(ServerMock, :address, fn -> @server end)
+      ee = ee_claims(c.sub, c.now - 10 * @day, exp: c.now + 60)
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, ee))
+      :ok = Store.enterprise_state_changed(licensed_request(ee["jti"], c.now), c.now)
+
+      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now + 3600) end)
+
+      assert {:ok, %{state: :ee_lapsed, enterprise_request: nil} = reading} =
+               Licensing.show(c.admin)
+
+      assert ee["jti"] in Enum.map(reading.licenses, & &1.jti)
+    end
+
+    test "an open request stays shown while a license is in force", c do
+      stub(ServerMock, :address, fn -> @server end)
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
+
+      :ok =
+        Store.enterprise_state_changed(
+          %{licensed_request(nil, c.now) | state: :waiting, terms_agreed: false},
+          c.now
+        )
+
+      assert {:ok, %{enterprise_request: %{state: :waiting}}} = Licensing.show(c.admin)
+    end
+
     test "an administrator turns the full report off and on, each recorded", c do
       assert {:ok, %{full: false}} = Licensing.set_report(c.admin, false)
       assert {:ok, %{report: %{full: false}}} = Licensing.show(c.admin)
@@ -396,6 +462,34 @@ defmodule Ehos.LicensingTest do
          interval: 5
        }}
     end)
+  end
+
+  defp registered(now) do
+    _registration =
+      Store.start_registration(%{
+        device_code: "device-code",
+        user_code: "KQTR-WMZB",
+        verification_uri: "#{@server}/register",
+        interval: 5,
+        next_poll_at: now + 5,
+        expires_at: now + 900,
+        started_at: now
+      })
+
+    :ok = Store.registration_changed("device-code", state: :registered)
+  end
+
+  defp licensed_request(license, now) do
+    %{
+      id: "request-1",
+      state: :licensed,
+      asked_at: now,
+      terms_agreed: true,
+      decide_by: nil,
+      license_by: nil,
+      license: license,
+      reason: nil
+    }
   end
 
   defp now, do: DateTime.to_unix(DateTime.utc_now())

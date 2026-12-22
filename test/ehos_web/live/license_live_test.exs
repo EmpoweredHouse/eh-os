@@ -338,7 +338,7 @@ defmodule EhosWeb.LicenseLiveTest do
       assert has_element?(
                view,
                "#enterprise-step-asked",
-               "This installation asked for Enterprise."
+               "This installation asked for Enterprise on"
              )
 
       # D-254: the deadlines are EmpoweredHouse's internal targets, which the page does not show.
@@ -366,19 +366,22 @@ defmodule EhosWeb.LicenseLiveTest do
       assert has_element?(view, "#enterprise-step-agreed", "agreed the terms.")
       refute has_element?(view, "#enterprise-timeline", day(license_by))
 
+      ee = ee_claims(c.sub, c.now)
+      {:ok, _license} = Licensing.install(Scope.for_person(c.administrator), sign(c.key, ee))
+
       :ok =
         Store.enterprise_state_changed(
           %{
             request_state(c.now, :licensed)
             | license_by: license_by,
-              license: "ee-license-1"
+              license: ee["jti"]
           },
           c.now
         )
 
       {:ok, view, _html} = live(c.conn, ~p"/installation/license")
       assert has_element?(view, "#enterprise-state", "Licensed")
-      assert has_element?(view, "#enterprise-step-licensed", "ee-license-1")
+      assert has_element?(view, "#enterprise-step-licensed", ee["jti"])
       assert has_element?(view, "#enterprise-ask")
     end
 
@@ -405,6 +408,87 @@ defmodule EhosWeb.LicenseLiveTest do
       refute has_element?(view, "#enterprise-step-decided")
       assert has_element?(view, "#enterprise-ask")
     end
+  end
+
+  # #2744: the license server erased the installation, and its answer revoked both licenses.
+  @tag evidence: "D-251"
+  test "after its licenses are revoked, shows no registration and no request, and offers to register",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
+    ce = claims(c.sub, c.now)
+    ee = ee_claims(c.sub, c.now)
+    {:ok, _license} = Licensing.install(admin, sign(c.key, ce))
+    {:ok, _license} = Licensing.install(admin, sign(c.key, ee))
+    registered(c.now)
+
+    :ok =
+      Store.enterprise_state_changed(
+        %{request_state(c.now, :licensed) | license: ee["jti"]},
+        c.now
+      )
+
+    :ok = Store.revoke(:jti, ce["jti"])
+    :ok = Store.revoke(:jti, ee["jti"], ee["exp"])
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(view, "#license-state", "Unregistered")
+    assert has_element?(view, "#register-license")
+    refute has_element?(view, "#license-registration")
+    refute has_element?(view, "#enterprise-state")
+    refute has_element?(view, "#enterprise-timeline")
+    assert has_element?(view, "#enterprise-unregistered")
+  end
+
+  @tag evidence: "D-251"
+  test "registered again, shows one badge and offers Enterprise over a request whose license is gone",
+       c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+
+    {:ok, _license} =
+      Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims(c.sub, c.now)))
+
+    :ok =
+      Store.enterprise_state_changed(
+        %{request_state(c.now, :licensed) | license: "revoked-ee"},
+        c.now
+      )
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(view, "#enterprise-next-step")
+    refute has_element?(view, "#enterprise-state")
+    refute has_element?(view, "#enterprise-timeline")
+    assert has_element?(view, "#enterprise-ask")
+  end
+
+  # #2744: the steps after "Asked" carry no time in the protocol, so the timeline shows only the
+  # day of the request, in its text.
+  @tag evidence: "D-251"
+  test "the timeline says the day of the request, and no time beside a step", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+
+    {:ok, _license} =
+      Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims(c.sub, c.now)))
+
+    asked = ~U[2026-12-21 20:37:00Z]
+
+    :ok =
+      Store.enterprise_state_changed(
+        request_state(DateTime.to_unix(asked), :waiting),
+        c.now
+      )
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(
+             view,
+             "#enterprise-step-asked",
+             "asked for Enterprise on 21 December 2026, UTC."
+           )
+
+    refute has_element?(view, "#enterprise-timeline", "20:37")
   end
 
   @tag evidence: "D-251"
@@ -491,6 +575,21 @@ defmodule EhosWeb.LicenseLiveTest do
       license: nil,
       reason: nil
     }
+  end
+
+  defp registered(now) do
+    _registration =
+      Store.start_registration(%{
+        device_code: "device-code",
+        user_code: "KQTR-WMZB",
+        verification_uri: "https://get-license.empowered.house/register",
+        interval: 5,
+        next_poll_at: now + 5,
+        expires_at: now + 900,
+        started_at: now
+      })
+
+    :ok = Store.registration_changed("device-code", state: :registered)
   end
 
   defp day(unix), do: unix |> DateTime.from_unix!() |> Calendar.strftime("%Y-%m-%d %H:%M")

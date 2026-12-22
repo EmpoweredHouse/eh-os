@@ -478,7 +478,9 @@ The reading:
   name a feature that is not in the list; the feature stays off.
 - `server` is the address of the license server, or `null`. If it is `null`, the installation makes
   no call to the license server, and an administrator installs each license from its file.
-- `registration` is the last registration that an administrator started, or `null`.
+- `registration` is the last registration that an administrator started, or `null`. If the
+  registration brought a license and no license is in force now, it is `null`: the installation
+  must register again.
 - `report` says how the installation reports. `full` is `false` when the installation sends only
   the minimum of the report. `next_at` is when the next report is due, or `null`. `last` is the
   last report, or `null`.
@@ -486,7 +488,9 @@ The reading:
 - `last.result` is `ok` when the license server answered. Otherwise it is the reason, such as
   `timeout`, `unreachable` or a code of the license server, such as `stale_report`.
 - `enterprise_request` is the state of the last Enterprise request, as the license server said it
-  in its last answer, or `null` if the installation did not ask. The section
+  in its last answer, or `null` if the installation did not ask. It is also `null` while no
+  license is in force, and once the Enterprise license of the request is revoked, has ended, or
+  is no longer held. The section
   [Ask for Enterprise](#ask-for-enterprise) describes it.
 
 ### Register the installation

@@ -255,6 +255,9 @@ defmodule EhosWeb.LicenseControllerTest do
 
     @tag evidence: "D-251"
     test "the reading shows the state of the request that a report brought", c do
+      {:ok, _license} =
+        Licensing.install(Scope.for_person(c.administrator), sign(c.key, claims(c.sub, c.now)))
+
       :ok = Store.enterprise_state_changed(waiting(c.now), c.now)
 
       assert c.conn
