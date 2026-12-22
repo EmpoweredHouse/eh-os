@@ -146,40 +146,12 @@ defmodule EhosWeb.PersonLive.Settings do
       else: {:noreply, put_flash(socket, :error, no_mail_message())}
   end
 
-  def handle_event("confirm_email", _params, %{assigns: %{confirming: %{token: token}}} = socket) do
-    socket.assigns.current_scope
-    |> Accounts.confirm_email_change(token)
-    |> email_confirmed(socket)
-  end
-
-  # Only the page a link opened confirms; the event from any other changes nothing.
-  def handle_event("confirm_email", _params, socket), do: {:noreply, socket}
-
-  # D-257: a code from a people manager stands in for the old address.
-  def handle_event("confirm_email_code", params, socket) do
-    code = Map.get(params, "code")
-    change_id = Map.get(params, "change_id")
-
-    case Accounts.confirm_email_change_with_code(socket.assigns.current_scope, change_id, code) do
-      {:ok, {:waiting, change}} ->
-        {:noreply,
-         socket
-         |> assign(email_change: change, code_form: code_form())
-         |> put_flash(:info, waiting_message(change))}
-
-      {:ok, {:changed, _person}} = changed ->
-        email_confirmed(changed, socket)
-
-      # The page may show a change that was replaced or confirmed since: show the one that waits.
-      {:error, :no_change} ->
-        {:noreply,
-         socket
-         |> assign(:email_change, Accounts.email_change(socket.assigns.current_scope))
-         |> put_flash(:error, code_refusal(:no_change))}
-
-      {:error, reason} ->
-        {:noreply, put_flash(socket, :error, code_refusal(reason))}
-    end
+  # A confirmation changes the address, so it asks for a recent log-in when it is made, not only
+  # when the page opened.
+  def handle_event(event, params, socket) when event in ["confirm_email", "confirm_email_code"] do
+    if Accounts.sudo_mode?(socket.assigns.current_scope.person, -10),
+      do: confirm(event, params, socket),
+      else: {:noreply, reauthenticate(socket)}
   end
 
   def handle_event("validate_password", params, socket) do
@@ -206,6 +178,48 @@ defmodule EhosWeb.PersonLive.Settings do
       changeset ->
         {:noreply, assign(socket, password_form: to_form(changeset, action: :insert))}
     end
+  end
+
+  defp confirm("confirm_email", _params, %{assigns: %{confirming: %{token: token}}} = socket) do
+    socket.assigns.current_scope
+    |> Accounts.confirm_email_change(token)
+    |> email_confirmed(socket)
+  end
+
+  # Only the page a link opened confirms; the event from any other changes nothing.
+  defp confirm("confirm_email", _params, socket), do: {:noreply, socket}
+
+  # D-257: a code from a people manager stands in for the old address.
+  defp confirm("confirm_email_code", params, socket) do
+    code = Map.get(params, "code")
+    change_id = Map.get(params, "change_id")
+
+    case Accounts.confirm_email_change_with_code(socket.assigns.current_scope, change_id, code) do
+      {:ok, {:waiting, change}} ->
+        {:noreply,
+         socket
+         |> assign(email_change: change, code_form: code_form())
+         |> put_flash(:info, waiting_message(change))}
+
+      {:ok, {:changed, _person}} = changed ->
+        email_confirmed(changed, socket)
+
+      # The page may show a change that was replaced or confirmed since: show the one that waits.
+      {:error, :no_change} ->
+        {:noreply,
+         socket
+         |> assign(:email_change, Accounts.email_change(socket.assigns.current_scope))
+         |> put_flash(:error, code_refusal(:no_change))}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, code_refusal(reason))}
+    end
+  end
+
+  defp reauthenticate(socket) do
+    socket
+    |> put_flash(:error, "You must re-authenticate to access this page.")
+    |> redirect(to: ~p"/people/reauthenticate")
   end
 
   defp email_confirmed({:ok, {:changed, _person}}, socket) do

@@ -315,6 +315,18 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       }
     end
 
+    test "asks to log in again when the confirmation comes past the recent log-in", c do
+      {:ok, lv, _html} = live(c.conn, ~p"/account/profile/confirm-email/#{c.old_link}")
+
+      later = DateTime.add(DateTime.utc_now(), 15, :minute)
+      Hammox.stub(Ehos.ClockMock, :utc_now, fn -> later end)
+
+      assert {:error, {:redirect, %{to: "/people/reauthenticate"}}} =
+               lv |> element("#confirm-email-change-button") |> render_click()
+
+      assert %{old_confirmed?: false} = Accounts.email_change(Scope.for_person(c.person))
+    end
+
     test "the event to confirm, sent from a page no link opened, changes nothing", c do
       {:ok, lv, _html} = live(c.conn, ~p"/account/profile")
 
