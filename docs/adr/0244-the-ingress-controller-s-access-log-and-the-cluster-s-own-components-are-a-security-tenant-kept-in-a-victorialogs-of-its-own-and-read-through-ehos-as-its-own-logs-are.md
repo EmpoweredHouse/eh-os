@@ -102,7 +102,7 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   filesystem is the node's disk, so a flood stops there, before the disk that the other stores and
   EHOS's databases share is full. A volume with a disk of its own never has 4Gi free at the default
   size, so the chart refuses a floor and a limit that together reach the volume's size on a class
-  other than k3s's own, the cluster's default included. Rendered without the cluster, as by
+  other than k3s's own: the one its claim has, or else the one named or the cluster's default. Rendered without the cluster, as by
   `helm template`, it cannot see the default class.
 - **EHOS reads it as its own logs.** The collector marks each line of the tenant with the stream
   field `ehos.source: security`, which a reading is narrowed to beside the tenant. `Ehos.Telemetry`
@@ -143,10 +143,10 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   container log, about 1 KB a line, which the kubelet rotates at a fixed size. If the collector
   falls behind, the flood can rotate the lines of a break-in away before they are read. Mitigation:
   D-229 bounds the connections; the collector reads a rotated file until it is compressed (#430).
-- Bad, because the console's own requests are not in the access log where the governance plane ends
-  its TLS (`governance.ingress.tls.secretName`), as `ehosctl` installs it. That TLS passes through
-  Traefik on a TCP router to the governance plane (D-117), Traefik writes an access line only for an HTTP
-  request, and since D-233 the console logs a request at `:debug`. Mitigation: the follow-up
+- Bad, because the console's own requests over HTTPS are not in the access log where the governance
+  plane ends its TLS (`governance.ingress.tls.secretName`), as `ehosctl` installs it. That TLS
+  passes through Traefik on a TCP router to the governance plane (D-117), Traefik writes an access
+  line only for an HTTP request, such as one over plain HTTP, which it redirects, and since D-233 the console logs a request at `:debug`. Mitigation: the follow-up
   [#2639](https://github.com/EmpoweredHouse/eh-os/issues/2639); EHOS's audit record names
   every decision the console makes, with its principal.
 - Bad, because a path can still hold a token, such as a link with a token in its path, and

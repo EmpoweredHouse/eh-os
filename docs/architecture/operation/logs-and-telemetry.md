@@ -119,9 +119,10 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   than the collector may read them. The store keeps its last two days whatever its limit, so it
   stops taking lines while its volume's filesystem, the node's disk on k3s's own storage class, has
   less than a set amount free, before the disk the databases share is full; then no new access line is kept ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
-- **The console's own requests are not in the access log** where the governance plane ends the
-  console's TLS. The ingress controller passes them on without reading them, so it writes no line for
-  them; where a proxy in front ends TLS, it does
+- **The console's own requests over HTTPS are not in the access log** where the governance plane
+  ends the console's TLS. The ingress controller passes them on without reading them, so it writes no
+  line for them. It writes one for a request over plain HTTP, which is only redirected, and for each
+  request where a proxy in front ends TLS
   ([#2639](https://github.com/EmpoweredHouse/eh-os/issues/2639)).
 - **A token in a path is kept.** A link that carries a token in its path, not in its query string,
   keeps it in the security store for as long as the store keeps the line, and sends it to the

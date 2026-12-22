@@ -16,9 +16,11 @@ it, its administrative paths take the key in the stores' Secret, and it reaches 
 {{- /* The store counts the free space of its volume's filesystem. k3s's own storage class makes a
 volume a directory on the node's disk; another usually gives it a disk of its own, which never has
 the floor free unless the size leaves room for it: the store would take no line. The cluster says
-which class the volume gets, the newest of its defaults where none is named, and what makes its
-volumes. Rendered without a cluster, the class is known by its name alone. */ -}}
-{{- $className := toString (default "" $security.storageClass) -}}
+which class the volume has, written in its claim, or will get, the newest of the defaults where none
+is named, and what makes its volumes. Rendered without a cluster, the class is known by its name
+alone. */ -}}
+{{- $claim := lookup "v1" "PersistentVolumeClaim" (include "ehos.namespace" .) (include "ehos.telemetrySecurityStore" .) | default dict -}}
+{{- $className := toString (get ($claim.spec | default dict) "storageClassName" | default $security.storageClass | default "") -}}
 {{- $class := dict -}}
 {{- range ((lookup "storage.k8s.io/v1" "StorageClass" "" "").items | default list) -}}
 {{- if $className -}}
@@ -35,7 +37,7 @@ volumes. Rendered without a cluster, the class is known by its name alone. */ -}
 {{- $volume := include "ehos.telemetryVolumeBytes" $security.storageSize -}}
 {{- if and $volume (not $onNodeDisk) -}}
 {{- if ge (add (atoi $minFree) (atoi $bytes)) (atoi $volume) -}}
-{{- fail (printf "telemetry.store.security.minFreeDiskSpace and maxSize must be less than telemetry.store.security.storageSize, %s, together, on the storage class %s: on a disk of its own, the volume would never have that much free, and the store would take no line" (toString $security.storageSize) $className) -}}
+{{- fail (printf "telemetry.store.security.minFreeDiskSpace and maxSize must be less than telemetry.store.security.storageSize, %s, together, on the storage class %s: it can give the volume a disk of its own, which would never have that much free, and the store would take no line. Raise storageSize, or lower minFreeDiskSpace only if the volume does not share the node's disk" (toString $security.storageSize) $className) -}}
 {{- end -}}
 {{- end -}}
 {{ include "ehos.telemetryStoreObjects" (dict

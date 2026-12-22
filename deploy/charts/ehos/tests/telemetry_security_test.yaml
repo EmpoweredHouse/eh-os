@@ -354,7 +354,7 @@ tests:
           provisioner: ebs.csi.aws.com
     asserts:
       - failedTemplate:
-          errorPattern: "on the storage class gp3: on a disk of its own"
+          errorPattern: "on the storage class gp3: it can give the volume a disk of its own"
 
   - it: takes the default floor where the cluster's default storage class is k3s's own
     template: templates/telemetry-security-store.yaml
@@ -418,7 +418,7 @@ tests:
           provisioner: rancher.io/local-path
     asserts:
       - failedTemplate:
-          errorPattern: "on the storage class gp3: on a disk of its own"
+          errorPattern: "on the storage class gp3: it can give the volume a disk of its own"
 
   - it: knows k3s's own storage class by its provisioner, whatever its name
     template: templates/telemetry-security-store.yaml
@@ -446,3 +446,85 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: -storage.minFreeDiskSpaceBytes=4294967296
+
+  # Kubernetes writes the class into a claim when it makes it: a default changed later does not move
+  # the volume.
+  - it: judges the volume an upgrade finds by its own storage class, not today's default
+    template: templates/telemetry-security-store.yaml
+    kubernetesProvider:
+      scheme:
+        storage.k8s.io/v1/StorageClass:
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        v1/PersistentVolumeClaim:
+          gvr:
+            version: v1
+            resource: persistentvolumeclaims
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+          provisioner: rancher.io/local-path
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: ebs.csi.aws.com
+        - apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata:
+            name: ehos-telemetry-security-store
+            namespace: ehos-system
+          spec:
+            storageClassName: local-path
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -storage.minFreeDiskSpaceBytes=4294967296
+
+  - it: refuses the default floor for a volume with a disk of its own, whatever today's default
+    template: templates/telemetry-security-store.yaml
+    kubernetesProvider:
+      scheme:
+        storage.k8s.io/v1/StorageClass:
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        v1/PersistentVolumeClaim:
+          gvr:
+            version: v1
+            resource: persistentvolumeclaims
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+          provisioner: ebs.csi.aws.com
+        - apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata:
+            name: ehos-telemetry-security-store
+            namespace: ehos-system
+          spec:
+            storageClassName: gp3
+    asserts:
+      - failedTemplate:
+          errorPattern: "on the storage class gp3"

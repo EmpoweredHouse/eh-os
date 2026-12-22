@@ -409,8 +409,9 @@ security store:
 The ingress controller writes one line for each HTTP request to an application: the address of
 the client, the time, the method, the path and the status. The line has no header, cookie or query
 string. The collector removes a query string that a line still holds. With
-`governance.ingress.tls.secretName`, a request to the console writes no line: the console's TLS
-passes through the ingress controller unread. Without it, a proxy in front ends TLS, the ingress
+`governance.ingress.tls.secretName`, a request to the console over HTTPS writes no line: the
+console's TLS passes through the ingress controller unread. A request to it over plain HTTP, which
+is only redirected, does write one. Without that setting, a proxy in front ends TLS, the ingress
 controller reads each request to the console, and writes a line for it as for an application's.
 
 The first upgrade to a version with the security logs can lose their first lines. Until the new
@@ -432,7 +433,9 @@ The security store always keeps its last two days, so its data can pass its limi
 filesystem of its volume has less free space than `telemetry.store.security.minFreeDiskSpace`, 4Gi
 by default, it takes no new line. On k3s's own storage class that is the node's disk, so a flood of
 requests stops there and does not fill the disk that EHOS's databases use. On a storage class that
-gives the volume a disk of its own, set it below `storageSize` less `maxSize`.
+gives the volume a disk of its own, raise `storageSize` past the two together, or set it below
+`storageSize` less `maxSize`. The chart asks the cluster for the storage class, for which Helm needs
+to list storage classes, and stops the installation or the upgrade otherwise.
 
 The ingress controller writes its access log from the version of `ehosctl server install` that
 sets it. On a server installed by an older version, run `ehosctl server install` again.

@@ -1144,8 +1144,7 @@ defmodule Ehos.Cluster.TelemetryTest do
     pod
   end
 
-  # A failure says which part dropped the access line: how many of the ingress controller's last
-  # lines are access lines, and the stores' and both collectors' state. Neither an access line, whose
+  # A failure says which part dropped the access line: whether the ingress controller wrote it, and the stores' and both collectors' state. Neither an access line, whose
   # path can hold a token, nor the store's own log, which can carry the store's key
   # (Ehos.ClusterTelemetryStores), is printed.
   defp await_security_line(marker) do
@@ -1157,14 +1156,18 @@ defmodule Ehos.Cluster.TelemetryTest do
           ~w(-n ehos-ingress logs -l app.kubernetes.io/name=traefik --tail=20 --prefix=false)
         )
 
-      written = output |> String.split("\n", trim: true) |> Enum.count(&access_line?/1)
+      {access, other} =
+        output |> String.split("\n", trim: true) |> Enum.split_with(&access_line?/1)
+
+      refusal = if status == 0, do: "", else: ": " <> Enum.join(other, " ")
 
       message =
         Enum.join(
           [
             error.message,
-            "the ingress controller's last lines hold #{written} access lines (kubectl logs " <>
-              "ended with #{status})",
+            "the ingress controller's last lines hold #{length(access)} access lines, this " <>
+              "request's among them: #{Enum.any?(access, &String.contains?(&1, marker))} " <>
+              "(kubectl logs ended with #{status}#{refusal})",
             Ehos.ClusterTelemetryStores.state()
           ],
           "\n"
