@@ -11,7 +11,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
   alias Attesto.Secret
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Factors, Scope}
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Credentials
@@ -832,7 +832,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
              |> Map.fetch!(:data)
              |> Map.fetch!("claims")
              |> Map.get("factors")
-             |> Ehos.Accounts.Factors.from_claims() == Ehos.Accounts.Factors.before_recorded()
+             |> Factors.from_claims() == Factors.before_recorded()
     end
 
     test "signing the browser out does not end the terminal's sign-in", %{grace: grace} do

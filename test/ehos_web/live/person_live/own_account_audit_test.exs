@@ -6,7 +6,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{EmailChange, Scope}
+  alias Ehos.Accounts.{EmailChange, Factors, Scope}
   alias Ehos.Audit.Event
   alias Ehos.Repo
 
@@ -208,7 +208,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       {signed_in, _inserted_at} = Accounts.get_person_by_session_token(new_token)
 
       assert {signed_in.authenticated_at, signed_in.factors} ==
-               {nineteen_minutes_ago, Ehos.Accounts.Factors.first_only(:mailbox)}
+               {nineteen_minutes_ago, Factors.first_only(:mailbox)}
 
       # What the old session signed in to through EHOS ended with it.
       assert Accounts.session_sign_in_sid(new_token) != old_sid

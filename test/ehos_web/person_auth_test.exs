@@ -2,7 +2,7 @@ defmodule EhosWeb.PersonAuthTest do
   use EhosWeb.ConnCase, async: true
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Factors, Scope}
   alias EhosWeb.PersonAuth
   alias Phoenix.LiveView
 
@@ -427,7 +427,7 @@ defmodule EhosWeb.PersonAuthTest do
                on_day_8 |> get_session(:person_token) |> Accounts.get_person_by_session_token()
 
       assert {reissued.authenticated_at, reissued.factors} ==
-               {signed_in, Ehos.Accounts.Factors.first_only(:mailbox)}
+               {signed_in, Factors.first_only(:mailbox)}
     end
   end
 

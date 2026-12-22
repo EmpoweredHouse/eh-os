@@ -39,6 +39,7 @@ defmodule Ehos.Accounts do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
+  alias Ehos.SignIn.Settings
   alias Ehos.SignInSessions
 
   @manage "ehos.people.manage"
@@ -1723,7 +1724,7 @@ defmodule Ehos.Accounts do
   @spec console_session_seconds() :: pos_integer()
   def console_session_seconds do
     days = PersonToken.session_validity_in_days() * 24 * 60 * 60
-    max(days, Ehos.SignIn.Settings.current().workload_limits().absolute)
+    max(days, Settings.current().workload_limits().absolute)
   end
 
   @doc """
