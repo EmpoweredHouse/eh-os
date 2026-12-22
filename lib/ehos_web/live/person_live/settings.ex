@@ -309,8 +309,8 @@ defmodule EhosWeb.PersonLive.Settings do
 
       {:error, :disabled} ->
         message =
-          "EHOS did not change your address. Your account is disabled. Ask a people manager " <>
-            "to enable it."
+          "EHOS did not change your address. Your account is disabled. Ask someone who " <>
+            "manages people to enable it."
 
         {:noreply, put_flash(socket, :error, message)}
 

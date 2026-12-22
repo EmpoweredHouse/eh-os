@@ -1184,8 +1184,8 @@ defmodule Ehos.Accounts do
   which is not the person's until both mailboxes confirm it. The links are mailed once the request
   has committed; a relay that refuses either returns `{:error, :not_mailed}`, and the person can
   ask again. A disabled person is refused as `:disabled`. Past three requests an hour for one
-  person, it is refused as `:too_many_links`. A
-  refusal is a row within the bound of `Ehos.Audit.recordable_refusal?/3`.
+  person, it is refused as `:too_many_links`. A refusal is a row within the bound of
+  `Ehos.Audit.recordable_refusal?/3`.
   """
   @spec request_email_change(Scope.t(), map(), (String.t() -> String.t())) ::
           {:ok, Person.t()}
