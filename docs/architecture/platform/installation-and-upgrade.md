@@ -173,9 +173,11 @@ What runs today departs from this in places:
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
 - The chart and the operator's pods request what the measurement gives, with no CPU limits, and
   `mix ehos.chart.check` holds them to it. Where a pod's worst case is not worked out yet, its memory
-  limit is the one it had before the measurement. The rest of the measurement is not built yet: k3s
-  keeps no memory of its own, ehos_platform's controllers have no memory limit, and `ehosctl` warns
-  only below 2 CPUs and does not check the memory. The log store and the log collector of EHOS's own
+  limit is the one it had before the measurement. A new server leaves memory to
+  k3s; one made before does so only once its administrator
+  [adds the reserve by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs). The
+  rest of the measurement is not built yet: ehos_platform's controllers have no memory limit, and
+  `ehosctl` warns only below 2 CPUs and does not check the memory. The log store and the log collector of EHOS's own
   lines and the operator's bus and egress proxies were not measured, and are sized from what they
   replace, from their own earlier measurements or, for the collector, from an estimate that keeps
   EHOS's requests within the smallest server

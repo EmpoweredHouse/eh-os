@@ -286,12 +286,26 @@ without `--replace`. A resize the provider refuses after stopping the server, su
 zone does not offer, can leave it stopped: start it in the provider's console, or run `up` again
 with the size it had.
 
+**The smallest server** has 2 CPUs and 4952 MiB of memory
+([D-241](adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)).
+The memory is what the server reports, which is less than the size the provider sells: a server
+sold as 5 GB is too small. Every size that `up` takes by default is above this minimum. The number
+comes from a measurement of EHOS with one application, in production and in two ephemeral
+environments, with 30% added. EHOS does not reserve the 30%, so your applications can use it. For
+each ephemeral environment that you keep above two, add 220 MiB. For each application above one, add
+the memory that it requests in each environment.
+
+A new server reserves 1 GiB of its memory for k3s and the system, and the minimum includes it. The
+scheduler does not give this memory to pods. The reserve does not limit k3s, which can use more. To
+add it to a server that runs without it, see
+[Reserve memory for k3s on a server that runs](#reserve-memory-for-k3s-on-a-server-that-runs).
+
 **A second installation in the same account** takes another `--installation`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
 installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
-whole tenancy, which is one installation: EHOS's own pods request about one CPU, so on a server
-with 1 OCPU an application's grants Job and rollouts can wait for good, and `ehosctl install`
-warns of it (#892,
+whole tenancy, which is one installation, since each needs 2 CPUs: EHOS's own pods request about
+one CPU, so on a server with 1 OCPU an application's grants Job and rollouts can wait for good, and
+`ehosctl install` warns of it (#892,
 [D-138](adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
 A second installation is billed beyond the free tier on a Pay As You Go account. Two
 installations in one account have not been run yet (#253).
@@ -1782,6 +1796,55 @@ right to end connections.
   first boot still waits for the network. Past them its first boot has failed, and
   `up --replace` makes it again.
 
+### Reserve memory for k3s on a server that runs
+
+A server made before EHOS's modules had the reserve gives all of its memory to pods. If the pods
+fill it, k3s can run out of memory. `ehosctl` does not change k3s on a server that runs, so you add
+the reserve by hand, once.
+
+1. Open the tunnel (step 2), and read the memory of the node:
+
+   ```bash
+   KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes \
+     -o custom-columns=CAPACITY:.status.capacity.memory,ALLOCATABLE:.status.allocatable.memory
+   ```
+
+   If `ALLOCATABLE` is 1048576Ki (1 GiB) less than `CAPACITY`, the server has the reserve. Stop here.
+
+2. Read the memory that the pods request, in the line `memory` under *Allocated resources*:
+
+   ```bash
+   KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial describe nodes
+   ```
+
+3. Add 1024Mi to that number. Compare the sum with `CAPACITY`, where 1Mi is 1024Ki.
+
+   **Do not continue if the sum is more than `CAPACITY`.** k3s then stops running pods that no longer
+   fit, production's among them. A stopped pod starts again only when there is room for it. Give the
+   server more memory first ([Make the server](#1--make-the-server)), or remove ephemeral
+   environments.
+
+4. Sign in to the server with SSH, as the user `ubuntu`, and add the reserve:
+
+   ```bash
+   sudo mkdir -p /etc/rancher/k3s/config.yaml.d
+   printf 'kubelet-arg+:\n  - system-reserved=memory=1Gi\n' | sudo tee /etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml
+   ```
+
+5. Restart k3s on the server, at a time when no deployment runs:
+
+   ```bash
+   sudo systemctl restart k3s
+   ```
+
+   The pods that fit continue to run, so the console and the applications stay up. The Kubernetes
+   API does not answer for some seconds. In that time, EHOS cannot deploy.
+
+6. Do step 1 again. `ALLOCATABLE` is now 1048576Ki less than `CAPACITY`.
+
+From then on, all pods together can use at most `ALLOCATABLE`. If they need more, the kernel stops
+a process in a pod. To remove the reserve, delete the file and restart k3s again.
+
 ### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
 
 EHOS 0.24.0 to 0.28.0 made a database role, `ehos_sessions`, on each data instance with an
@@ -2512,7 +2575,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
-| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2 --memory-gb 12` on Oracle, since `up` keeps the memory it was given (D-138) |
+| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server, with at least the CPUs and memory of [the smallest server](#1--make-the-server). On Oracle, `ehosctl server up --ocpus 2 --memory-gb 12` gives the default size. Name both: `up` keeps the memory it was given (D-138) |
 | `install` refuses: Traefik's release *still has cluster-wide rights*, or Traefik's service account *may list the Secrets of every namespace* or *may read the Secrets in ehos-system* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed. A binding outside the release is not named: it is a ClusterRoleBinding, or a RoleBinding in `ehos-system`, whose subjects are `ehos-ingress`'s `traefik` or a group it is in (`system:serviceaccounts`, `system:serviceaccounts:ehos-ingress`, `system:authenticated`); `kubectl get clusterrolebinding -o wide` and `kubectl -n ehos-system get rolebinding -o wide` list them. Remove that one; the RoleBindings in `ehos-ingress` and `ehos-addresses` are Traefik's own, which it needs |
 | `This machine's network answers DNS itself` from `install`, or `The name server … gave no answer to check: it answered servfail` for each name server of the zone | The network of your machine can answer each question to a name server with its own resolver. The name servers can also fail to serve the zone | `dig example.com @198.51.100.53`: an answer shows that the network answers DNS, since no DNS server runs at that address. Then run `install` from another network, such as the hotspot of a phone |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
