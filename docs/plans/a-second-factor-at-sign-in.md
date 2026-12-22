@@ -30,7 +30,7 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 1 · A change of email address is confirmed from both mailboxes | ☑ | [#2778](https://github.com/EmpoweredHouse/eh-os/issues/2778): [#2805](https://github.com/EmpoweredHouse/eh-os/pull/2805), [#2815](https://github.com/EmpoweredHouse/eh-os/pull/2815), [ehos-tools#1762](https://github.com/EmpoweredHouse/ehos-tools/pull/1762), [ehos-tools#1763](https://github.com/EmpoweredHouse/ehos-tools/pull/1763) |
-| 2 · A session knows how the person signed in, and ends | ☐ | closes [#1386](https://github.com/EmpoweredHouse/eh-os/issues/1386) too |
+| 2 · A session knows how the person signed in, and ends | ◐ | [#2816](https://github.com/EmpoweredHouse/eh-os/issues/2816), closes [#1386](https://github.com/EmpoweredHouse/eh-os/issues/1386) too |
 | 3 · Codes from an app: the key, the tables and the check | ☐ | |
 | 4 · Every way in asks for the second factor | ☐ | |
 | 5 · A lost phone, and the page that adds a factor opens | ☐ | |
@@ -42,7 +42,7 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 **Current:** step 1 is merged: a change of email address needs both mailboxes, or the new one and
 a people manager's code.
 
-**Next:** step 2, once the user says to start it.
+**Next:** step 2 is under way in [#2816](https://github.com/EmpoweredHouse/eh-os/issues/2816).
 
 The steps run in order: nearly all of them change the same sign-in code. Step 8 also needs phases
 2, 3 and 4 of [enterprise-features-off.md](enterprise-features-off.md).
