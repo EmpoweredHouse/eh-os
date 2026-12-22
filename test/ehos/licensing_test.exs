@@ -381,6 +381,24 @@ defmodule Ehos.LicensingTest do
                Licensing.show(c.admin)
     end
 
+    # The EE license is held for a day past its end, but the request it brought no longer reads
+    # as licensed: the installation is Community again.
+    test "a licensed request whose Enterprise license ended reads as ended within the day after",
+         c do
+      stub(ServerMock, :address, fn -> @server end)
+      ee = ee_claims(c.sub, c.now - 10 * @day, exp: c.now + 60)
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, ee))
+      :ok = Store.enterprise_state_changed(licensed_request(ee["jti"], c.now), c.now)
+
+      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now + 3600) end)
+
+      assert {:ok, %{state: :ee_lapsed, enterprise_request: nil} = reading} =
+               Licensing.show(c.admin)
+
+      assert ee["jti"] in Enum.map(reading.licenses, & &1.jti)
+    end
+
     test "an open request stays shown while a license is in force", c do
       stub(ServerMock, :address, fn -> @server end)
       assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))

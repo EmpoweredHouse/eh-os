@@ -13,7 +13,8 @@ defmodule EhosWeb.LicenseController do
   `null`; `registration`, the last one started, or `null`, also once the license it brought is
   gone; `report`, how the installation reports and the last report it sent, its body exactly as
   sent; `enterprise_request`, the state of the last Enterprise request as the license server last
-  said it, or `null`, also while no license is in force or once its EE license is gone (D-251).
+  said it, or `null`, also while no license is in force or once its EE license has ended or
+  is gone (D-251).
   """
 
   use EhosWeb, :controller

@@ -489,7 +489,8 @@ The reading:
   `timeout`, `unreachable` or a code of the license server, such as `stale_report`.
 - `enterprise_request` is the state of the last Enterprise request, as the license server said it
   in its last answer, or `null` if the installation did not ask. It is also `null` while no
-  license is in force, and after the Enterprise license of the request is revoked or ended. The section
+  license is in force, and once the Enterprise license of the request is revoked, has ended, or
+  is no longer held. The section
   [Ask for Enterprise](#ask-for-enterprise) describes it.
 
 ### Register the installation

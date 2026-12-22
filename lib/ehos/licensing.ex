@@ -282,7 +282,7 @@ defmodule Ehos.Licensing do
       registration:
         current_registration(registration_reading(Store.registration(), now), in_force),
       report: report_reading(Store.report()),
-      enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses)
+      enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now)
     }
   end
 
@@ -292,15 +292,18 @@ defmodule Ehos.Licensing do
   defp current_registration(registration, _in_force), do: registration
 
   # The request stands on the licenses the installation holds: with none in force, or once the
-  # Enterprise license it brought is no longer held, revoked or ended, it is no longer current.
-  defp enterprise_request(_stored, nil = _in_force, _licenses), do: nil
-  defp enterprise_request(%{state: nil}, _in_force, _licenses), do: nil
+  # Enterprise license it brought is revoked, has ended, or is no longer held, it is no longer
+  # current. An EE license is held for a day past its end, but the request ends with it.
+  defp enterprise_request(_stored, nil = _in_force, _licenses, _now), do: nil
+  defp enterprise_request(%{state: nil}, _in_force, _licenses, _now), do: nil
 
-  defp enterprise_request(%{state: :licensed, license: jti} = stored, _in_force, licenses) do
-    if jti in jtis(licenses), do: enterprise_reading(stored_state(stored))
+  defp enterprise_request(%{state: :licensed, license: jti} = stored, _in_force, licenses, now) do
+    if Enum.any?(licenses, &(&1.jti == jti and &1.exp > now)),
+      do: enterprise_reading(stored_state(stored)),
+      else: nil
   end
 
-  defp enterprise_request(stored, _in_force, _licenses),
+  defp enterprise_request(stored, _in_force, _licenses, _now),
     do: enterprise_reading(stored_state(stored))
 
   defp stored_state(stored) do
