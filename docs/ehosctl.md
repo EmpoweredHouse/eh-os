@@ -140,7 +140,7 @@ words, starting with "None:".
 | POST | /api/v1/people/:id/enable | `ehosctl people enable` |
 | POST | /api/v1/people/:id/password-reset | `ehosctl people reset-password` (D-163, EmpoweredHouse/ehos-tools#844), which sends a person who has not joined a new invitation link (EmpoweredHouse/eh-os#2519) |
 | POST | /api/v1/people/:id/invitation-resend | `ehosctl people resend-invitation` (D-207, eh-os#1470) |
-| POST | /api/v1/people/:id/mailbox-codes | EmpoweredHouse/ehos-tools#NNNN, `ehosctl people mailbox-code` (D-257, eh-os#2778) |
+| POST | /api/v1/people/:id/mailbox-codes | EmpoweredHouse/ehos-tools#1762, `ehosctl people mailbox-code` (D-257, eh-os#2778) |
 | DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
 | GET | /api/v1/platform/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform --follow` |
