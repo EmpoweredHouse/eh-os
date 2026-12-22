@@ -359,6 +359,28 @@ defmodule Ehos.Accounts.EmailChangeTest do
       assert %{new_email: ^other_email, old_confirmed?: false} = Accounts.email_change(c.scope)
     end
 
+    test "a change of password ends the change and its code", c do
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)
+
+      # The new side was confirmed by someone who knew the old password.
+      {:ok, {:waiting, _change}} = Accounts.confirm_email_change(c.scope, c.new_link)
+      id = change_id(c.scope)
+
+      {:ok, {person, _expired}} =
+        Accounts.update_person_password(c.scope, %{password: "a new valid password"})
+
+      scope = Scope.for_person(person)
+      assert Accounts.email_change(scope) == nil
+      assert Accounts.confirm_email_change(scope, c.old_link) == {:error, :invalid_link}
+      assert Accounts.confirm_email_change_with_code(scope, id, code) == {:error, :no_change}
+
+      refute Repo.exists?(
+               from m in Ehos.Accounts.MailboxCode,
+                 where: m.person_id == ^c.person.id and is_nil(m.used_at)
+             )
+    end
+
     test "a new request ends a code given for the change before it", c do
       {:ok, {code, _expires_at}} =
         Accounts.give_mailbox_code(admin_scope(c), c.person, :email_change)

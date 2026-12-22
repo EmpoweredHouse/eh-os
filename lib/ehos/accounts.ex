@@ -1959,6 +1959,11 @@ defmodule Ehos.Accounts do
       # with the mark that sets.
       :ok = sign_out_terminals(person.id)
 
+      # D-257: a change of address someone asked for with the old password ends with it, as the
+      # mail to the old address tells its owner, and so do the codes given for it.
+      Repo.delete_all(from c in EmailChange, where: c.person_id == ^person.id)
+      end_mailbox_codes!(person, :email_change)
+
       {:ok, {Repo.reload!(person), tokens_to_expire}}
     end
   end
