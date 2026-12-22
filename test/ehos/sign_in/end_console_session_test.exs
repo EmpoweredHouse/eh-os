@@ -18,7 +18,8 @@ defmodule Ehos.SignIn.EndConsoleSessionTest do
     {:ok, reissued} = Accounts.reissue_person_session_token(token)
     other = Ehos.AccountsFixtures.person_session_token(person)
 
-    assert SignIn.end_console_session(reissued) == :ok
+    assert {:ok, ended} = SignIn.end_console_session(reissued)
+    assert ended |> Enum.map(& &1.token) |> Enum.sort() == Enum.sort([token, reissued])
 
     assert Accounts.get_person_by_session_token(token) == nil
     assert Accounts.get_person_by_session_token(reissued) == nil
@@ -40,13 +41,13 @@ defmodule Ehos.SignIn.EndConsoleSessionTest do
     assert id == person.id
     other = Ehos.AccountsFixtures.person_session_token(person)
 
-    assert SignIn.end_console_session(token) == :ok
+    assert SignIn.end_console_session(token) == {:ok, []}
 
     assert Accounts.get_person_by_session_token(token) == nil
     assert {%{id: ^id}, _inserted_at} = Accounts.get_person_by_session_token(other)
   end
 
   test "does nothing for a token of no session" do
-    assert SignIn.end_console_session(:crypto.strong_rand_bytes(32)) == :ok
+    assert SignIn.end_console_session(:crypto.strong_rand_bytes(32)) == {:ok, []}
   end
 end

@@ -91,7 +91,8 @@ defmodule Ehos.Accounts.SecondFactor do
   end
 
   defp locked_person(person) do
-    # NO KEY: rows that name the person, such as a sign-in's token, need not wait for it.
+    # NO KEY: rows that name the person, such as a sign-in link the log-in page makes for anyone,
+    # need not wait for it. A session's start takes the same lock (#2823), and waits.
     Repo.one!(
       from p in Person, where: p.id == ^person.id, lock: "FOR NO KEY UPDATE", select: p.id
     )

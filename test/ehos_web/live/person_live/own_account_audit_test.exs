@@ -218,7 +218,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       browser = log_in_person(build_conn(), person)
       token = get_session(browser, :person_token)
       scope = Scope.for_person(person)
-      :ok = Ehos.SignIn.end_console_session(token)
+      {:ok, _ended} = Ehos.SignIn.end_console_session(token)
 
       assert Accounts.update_person_password(scope, %{password: valid_person_password()},
                session: token

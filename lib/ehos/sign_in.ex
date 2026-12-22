@@ -427,17 +427,19 @@ defmodule Ehos.SignIn do
   @doc """
   Ends the console session that `token` belongs to (D-64): what it signed in to through EHOS, as
   `sign_out/1` does, then every token it was reissued as, since a session is its sign-in id. A
-  token of a session with no sign-in id is deleted alone.
+  token of a session with no sign-in id is deleted alone. Returns the tokens of the sign-in it
+  deleted, whose open pages the caller disconnects.
   """
-  @spec end_console_session(binary()) :: :ok
+  @spec end_console_session(binary()) :: {:ok, [Accounts.PersonToken.t()]}
   def end_console_session(token) when is_binary(token) do
     case Accounts.session_sign_in_sid(token) do
       nil ->
-        Accounts.delete_person_session_token(token)
+        :ok = Accounts.delete_person_session_token(token)
+        {:ok, []}
 
       sid ->
         :ok = sign_out(sid)
-        Accounts.delete_session_tokens(sid)
+        {:ok, Accounts.delete_session_tokens(sid)}
     end
   end
 

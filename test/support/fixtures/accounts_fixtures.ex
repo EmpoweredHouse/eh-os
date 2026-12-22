@@ -76,9 +76,20 @@ defmodule Ehos.AccountsFixtures do
     )
   end
 
-  @doc "The token of a new session for `person`, signed in just now with the first factor `first`."
-  def person_session_token(person, first \\ :password),
-    do: Accounts.generate_person_session_token(Accounts.authenticated(person, first))
+  @doc """
+  The token of a new session for `person`, signed in just now with the first factor `first`, as
+  they are now. It records no sign-in, which `Ehos.Accounts.generate_person_session_token/3`
+  does, so a test reads only the rows of what it does.
+  """
+  def person_session_token(person, first \\ :password) do
+    current = Accounts.get_person!(person.id)
+
+    {token, row} =
+      Accounts.PersonToken.build_session_token(Accounts.authenticated(current, first))
+
+    Ehos.Repo.insert!(row)
+    token
+  end
 
   def generate_person_magic_link_token(person) do
     {encoded_token, person_token} = Accounts.PersonToken.build_email_token(person, "login")
