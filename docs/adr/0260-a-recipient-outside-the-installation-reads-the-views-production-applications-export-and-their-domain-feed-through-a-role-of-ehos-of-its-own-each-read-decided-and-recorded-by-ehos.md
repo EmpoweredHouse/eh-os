@@ -236,11 +236,13 @@ and the part that faces the internet holds nothing that opens the database.
   the feed described. An activation that changes nothing for the business makes no item.
 - The renderer is ehos_contract_graph, in parts of at most 30 rules and 12,000 bytes; each part
   says how many words of the application it defines. Of five sizes EI tried, this one was the
-  best, and the only one with no joined or missing rule in six runs. In the live run of
-  23 December 2026, 4 of 85 statements were still wrong, and none was missing or joined. The four
-  came from clipped sentences and undefined trade words in the application's contract. Each item
-  names the digest of the renderer that wrote it. When the graph documents of the two activations were kept under different
-  schemas, the item is whole, so a moved pin is never read as a change of the business.
+  best. One language model graded all of them, and it was lenient: so the comparison of the sizes
+  holds, and the single grades do not. In the live run of 23 December 2026, two language models,
+  each alone, found 4 of 85 statements still wrong, and none missing or joined. Three of the four
+  came from clipped sentences and undefined trade words in the application's contract; the fourth
+  was a plain mistake of the model. Each item names the digest of the renderer that wrote it. When
+  the graph documents of the two activations were kept under different schemas, the item is
+  whole, so a moved pin is never read as a change of the business.
 - An activation the renderer fails three times in a row, on any node, or whose item would be
   larger than the role may answer, is marked failed. The next item names in `since` the version
   it counts from.
