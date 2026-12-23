@@ -647,7 +647,10 @@ defmodule Ehos.DomainFeed do
       from a in Activation,
         left_join: o in "domain_feed_outcomes",
         on: o.activation_id == a.id,
-        where: is_nil(o.activation_id),
+        where:
+          a.application_id in type(^applications, {:array, :binary_id}) and
+            a.environment_id in type(^environments, {:array, :binary_id}) and
+            is_nil(o.activation_id),
         group_by: [a.application_id, a.environment_id],
         select: %{
           application_id: a.application_id,

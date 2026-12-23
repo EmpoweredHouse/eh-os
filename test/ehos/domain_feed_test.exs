@@ -436,6 +436,36 @@ defmodule Ehos.DomainFeedTest do
       end
     end
 
+    # Every read of the catalog runs it, and the activations are never removed.
+    test "current_items reads the activations of the feeds it is asked for alone", %{feed: feed} do
+      test = self()
+      handler = "current-items-#{System.unique_integer([:positive])}"
+
+      :ok =
+        :telemetry.attach(
+          handler,
+          [:ehos, :repo, :query],
+          fn _event, _measured, meta, _config ->
+            if self() == test, do: send(test, {:query, meta.query, meta.params})
+          end,
+          nil
+        )
+
+      on_exit(fn -> :telemetry.detach(handler) end)
+      _items = DomainFeed.current_items([{feed.application_id, feed.environment_id}])
+      assert_received {:query, sql, params}
+
+      plan =
+        Ehos.Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
+        |> Enum.map(&hd/1)
+
+      scans = activation_scans(plan)
+      assert scans != [], Enum.join(plan, "\n")
+
+      for [_scan | conditions] <- scans,
+          do: assert(Enum.any?(conditions, &(&1 =~ "application_id")), Enum.join(plan, "\n"))
+    end
+
     test "current answers rendering when as many renders as allowed run, and starts none", %{
       feed: feed
     } do
@@ -537,6 +567,21 @@ defmodule Ehos.DomainFeedTest do
   end
 
   # What `fun` answers once `done?` holds of it, or after 5 seconds.
+  # Each node of `plan` that scans the activations: its first line, then its conditions.
+  defp activation_scans(plan) do
+    plan
+    |> Enum.chunk_while(
+      [],
+      fn line, node ->
+        if node != [] and line =~ "->",
+          do: {:cont, Enum.reverse(node), [line]},
+          else: {:cont, [line | node]}
+      end,
+      &{:cont, Enum.reverse(&1), []}
+    )
+    |> Enum.filter(fn [head | _conditions] -> head =~ ~r/Scan .*on domain_activations/ end)
+  end
+
   defp eventually(fun, done?, attempts \\ 250) do
     result = fun.()
 
