@@ -59,6 +59,7 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     "/ehos-yaml",
     "/account/profile",
     "/account/sign-ins",
+    "/account/second-factor",
     "/account/profile/theme",
     "/account/roles",
     "/account/profile/github",
