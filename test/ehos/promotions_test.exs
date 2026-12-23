@@ -1999,7 +1999,11 @@ defmodule Ehos.PromotionsTest do
       {:ok, %Promotion{deployment: first}} = Promotions.approve(c.owner, requested!(c).id)
       assert_received {:written, _spec}
       activated(first)
-      :ok
+
+      # A process owner who does not register there.
+      approver = person_fixture()
+      bind_role(approver, "ehos.process_owner", {:application, c.application.id})
+      %{approver: Scope.for_person(approver)}
     end
 
     defp exporting(c, bytes) do
@@ -2065,6 +2069,180 @@ defmodule Ehos.PromotionsTest do
 
       assert [%Event{details: %{"ei_export_document_changed" => true}}] =
                events("promotion.approve", :refused)
+
+      assert {:ok, %{ei_export: %{changed: true}, approvable?: false}} =
+               Promotions.review(c.owner, promotion.id)
+    end
+
+    # Promoted by the process owner, who registers there, and seen running.
+    defp exported_in_production(c, document) do
+      {:ok, promoted} =
+        request(c, nil, exporting(c, Ehos.EiExportFixtures.export_bytes(document)))
+
+      assert {:ok, %Promotion{state: :approved} = approved} =
+               Promotions.approve(c.owner, promoted.id)
+
+      assert_received {:written, _spec}
+      activated(approved.deployment)
+    end
+
+    defp with_email(personal, exit \\ "plain") do
+      marker = if exit == "pseudonym", do: %{"x-ehos-pseudonym" => "untyped:id"}, else: %{}
+
+      email =
+        Ehos.EiExportFixtures.field(
+          "email",
+          Ehos.EiExportFixtures.leaf("string", "string", marker),
+          exit,
+          %{"personal_allowed" => personal}
+        )
+
+      update_in(
+        Ehos.EiExportFixtures.export_document(),
+        ["views", Access.at(0), "fields"],
+        &(&1 ++ [email])
+      )
+    end
+
+    defp promoting(c, document) do
+      {:ok, promotion} =
+        request(c, nil, exporting(c, Ehos.EiExportFixtures.export_bytes(document)))
+
+      promotion
+    end
+
+    test "the review shows what the candidate starts and stops letting out, while it waits", c do
+      exported_in_production(c, Ehos.EiExportFixtures.export_document())
+
+      blocked =
+        update_in(
+          with_email(false),
+          ["views", Access.at(1)],
+          &%{&1 | "exportable" => false, "because" => "blocked", "fields" => []}
+        )
+
+      promotion = promoting(c, blocked)
+
+      assert {:ok, %{ei_export: ei_export, register: %{needed: false}} = review} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert review.approvable?
+
+      assert %{
+               from: %{state: "exported", reasons: []},
+               to: %{state: "exported", reasons: []},
+               changed: false,
+               widens: false
+             } = ei_export
+
+      assert [
+               %{
+                 view: "entries",
+                 change: "changes",
+                 fields: [%{field: "email", path: [], change: "starts", widens: false}]
+               },
+               %{
+                 view: "accounts",
+                 change: "stops",
+                 fields: [],
+                 document: %{from: true, to: false}
+               }
+             ] = ei_export.views
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.approver, promotion.id)
+      assert_received {:written, _spec}
+      assert {:ok, %{ei_export: nil}} = Promotions.review(c.approver, promotion.id)
+    end
+
+    test "the review shows a paused candidate, whose views each stop", c do
+      exported_in_production(c, Ehos.EiExportFixtures.export_document())
+
+      promotion =
+        promoting(c, Ehos.EiExportFixtures.export_document(%{"application" => "orders"}))
+
+      assert {:ok, %{ei_export: ei_export}} = Promotions.review(c.approver, promotion.id)
+      assert %{from: %{state: "exported"}, to: %{state: "paused", reasons: [_ | _]}} = ei_export
+
+      assert Enum.map(ei_export.views, &{&1.view, &1.change}) == [
+               {"entries", "stops"},
+               {"accounts", "stops"}
+             ]
+    end
+
+    test "one that starts to let out a field marked personal waits for an approver who also holds ehos.application.register",
+         c do
+      exported_in_production(c, Ehos.EiExportFixtures.export_document())
+      promotion = promoting(c, with_email(true))
+
+      assert {:ok, %{register: %{needed: true, held: false}, ei_export: %{widens: true}} = review} =
+               Promotions.review(c.approver, promotion.id)
+
+      refute review.approvable?
+      assert Promotions.approve(c.approver, promotion.id) == {:error, :forbidden}
+
+      assert [
+               %Event{
+                 details: %{
+                   "needs" => "ehos.application.register",
+                   "exports_personal" => ["entries.email"]
+                 }
+               }
+             ] = events("promotion.approve", :refused)
+
+      assert {:ok, %Promotion{state: :approved} = approved} =
+               Promotions.approve(c.owner, promotion.id)
+
+      assert_received {:written, _spec}
+
+      assert [%Event{details: %{"exports_personal" => ["entries.email"]}}] =
+               Enum.filter(
+                 events("promotion.approve", :allowed),
+                 &(&1.details["promotion_id"] == approved.id)
+               )
+    end
+
+    test "one that lets out as it is a personal value that production lets out as a pseudonym widens",
+         c do
+      exported_in_production(c, with_email(true, "pseudonym"))
+      promotion = promoting(c, with_email(true))
+
+      assert {:ok, %{register: %{needed: true}, ei_export: %{widens: true} = ei_export}} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert [%{fields: [%{field: "email", change: "exit", to: "plain", widens: true}]}] =
+               ei_export.views
+
+      assert Promotions.approve(c.approver, promotion.id) == {:error, :forbidden}
+
+      assert [%Event{details: %{"exports_personal" => ["entries.email"]}}] =
+               events("promotion.approve", :refused)
+    end
+
+    test "one that lets out the fields marked personal that production lets out needs no other right",
+         c do
+      exported_in_production(c, with_email(true))
+      promotion = promoting(c, with_email(true))
+
+      assert {:ok, %{register: %{needed: false}, ei_export: %{widens: false, views: []}}} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.approver, promotion.id)
+      assert_received {:written, _spec}
+    end
+
+    test "one that starts to let out a field marked personal where production's export is paused widens too",
+         c do
+      exported_in_production(
+        c,
+        Ehos.EiExportFixtures.export_document(%{"application" => "orders"})
+      )
+
+      promotion = promoting(c, with_email(true))
+
+      assert {:ok, %{ei_export: %{from: %{state: "paused"}, widens: true}}} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert Promotions.approve(c.approver, promotion.id) == {:error, :forbidden}
     end
   end
 

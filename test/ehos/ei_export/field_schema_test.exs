@@ -175,6 +175,26 @@ defmodule Ehos.EiExport.FieldSchemaTest do
     assert reasons(Map.put(member_id(), "x-ehos-pseudonym", "ehos.person"), "pseudonym") == []
   end
 
+  test "takes the mark of free text on a string leaf with no marker alone" do
+    assert reasons(Map.put(string_leaf(), "x-ehos-contract-text", true)) == []
+
+    assert reasons(leaf("integer", "integer", %{"x-ehos-contract-text" => true})) == [
+             {["schema", "x-ehos-contract-text"], "sits on a integer; only a string is free text"}
+           ]
+
+    assert reasons(Map.put(member_id(), "x-ehos-contract-text", true), "pseudonym") == [
+             {["schema", "x-ehos-contract-text"],
+              "sits on a leaf that leaves as a pseudonym; free text leaves as it is"}
+           ]
+
+    assert reasons(Map.put(object(%{"a" => string_leaf()}), "x-ehos-contract-text", true)) == [
+             {["schema", "x-ehos-contract-text"], "sits on a object; only a leaf carries it"}
+           ]
+
+    assert [{["schema", "x-ehos-contract-text"], _}] =
+             reasons(Map.put(string_leaf(), "x-ehos-contract-text", false))
+  end
+
   test "refuses a leaf that refers to a person and carries no marker, at any depth" do
     unmarked = Map.delete(member_id(), "x-ehos-pseudonym")
 

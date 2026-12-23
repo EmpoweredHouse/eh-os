@@ -54,7 +54,7 @@ utility service's OpenAPI file as it came, and refuses one in an application's b
 application's assistant document as a deployment's is, against the manifest, and keeps it with the
 build; it refuses one in a utility service's build. It reads an application's export document as a
 deployment's is, and keeps it with the build. If EHOS refuses the export document, it still keeps
-the build, with the reasons, and a deployment of the build exports nothing. It refuses an export
+the build, with the reasons, and no view of a deployment of the build leaves. It refuses an export
 document in a utility service's build.
 
 ### What GitHub's token names

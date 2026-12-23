@@ -10,7 +10,8 @@ defmodule Ehos.EiExport.FieldSchema do
   properties and closes them with `additionalProperties: false`, an array names its items, and a
   leaf is a scalar that carries `x-ehos-contract-type`. A marker sits only on a string or integer
   leaf; a leaf that refers to an entity that is a person carries one; and the field's `exit` is
-  `pseudonym` exactly when a leaf carries one.
+  `pseudonym` exactly when a leaf carries one. `x-ehos-contract-text`, the contract's mark of text
+  a person writes, sits only on a string leaf that carries no marker.
   """
 
   alias Ehos.Applications.EhosYaml.Schema
@@ -125,7 +126,12 @@ defmodule Ehos.EiExport.FieldSchema do
 
   # A marker or a contract type describes a value, which a container is not.
   defp on_container(node, path) do
-    for keyword <- ["x-ehos-pseudonym", "x-ehos-contract-type", "x-ehos-contract-refers-to"],
+    for keyword <- [
+          "x-ehos-pseudonym",
+          "x-ehos-contract-type",
+          "x-ehos-contract-refers-to",
+          "x-ehos-contract-text"
+        ],
         is_map_key(node, keyword),
         do: {path ++ [keyword], "sits on a #{base_type(node)}; only a leaf carries it"}
   end
@@ -145,6 +151,7 @@ defmodule Ehos.EiExport.FieldSchema do
         do: [{path ++ ["x-ehos-pseudonym"], "sits on a #{type}; only a string or an integer is"}],
         else: []
       ),
+      text_reasons(node, type, path),
       if(person?(node, persons) and not marker?(node),
         do: [
           {path,
@@ -155,6 +162,25 @@ defmodule Ehos.EiExport.FieldSchema do
       )
     ])
   end
+
+  # Text a person writes leaves as it is, so it is a string that no pseudonym covers.
+  defp text_reasons(%{"x-ehos-contract-text" => true} = node, type, path) do
+    cond do
+      type != "string" ->
+        [{path ++ ["x-ehos-contract-text"], "sits on a #{type}; only a string is free text"}]
+
+      marker?(node) ->
+        [
+          {path ++ ["x-ehos-contract-text"],
+           "sits on a leaf that leaves as a pseudonym; free text leaves as it is"}
+        ]
+
+      true ->
+        []
+    end
+  end
+
+  defp text_reasons(_node, _type, _path), do: []
 
   defp exit_reasons(%{"exit" => "pseudonym"}, schema, path) do
     if marked?(schema),

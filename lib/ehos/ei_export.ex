@@ -14,15 +14,20 @@ defmodule Ehos.EiExport do
   A deployment is never removed. A build that expires is, and with it each document it named that
   no deployment and no other build names (`remove_unkept/2`), under the application's export
   documents' lock, which `keep/2` takes shared.
+
+  A promotion's review shows what the candidate's document lets out that production's does not,
+  and what stops leaving, value by value (`changes/2`). One that starts to let out a personal value,
+  or lets one out as it is where it was a pseudonym, widens authority (`personal_started/2`,
+  D-119).
   """
 
   use Boundary,
     deps: [Ehos.Applications, Ehos.Landscape, Ehos.Repo, Ehos.Text],
-    exports: [Document, ExportDocument]
+    exports: [Changes, Document, ExportDocument]
 
   import Ecto.Query
 
-  alias Ehos.EiExport.{Document, ExportDocument}
+  alias Ehos.EiExport.{Changes, Document, ExportDocument}
   alias Ehos.Repo
 
   @typedoc """
@@ -55,6 +60,37 @@ defmodule Ehos.EiExport do
   def export_state(%{ei_export_document_id: id}) when is_binary(id), do: {:exported, id}
   def export_state(%{ei_export_refusal: [_ | _] = reasons}), do: {:paused, reasons}
   def export_state(_none), do: :none
+
+  @doc """
+  The export of a deployment or a build as EHOS's API and the console show it: `state`, one of
+  `exported`, `paused` and `none`, and the reasons of a refusal, else none; for no deployment,
+  `none`.
+  """
+  @spec shown(map() | nil) :: %{state: String.t(), reasons: [String.t()]}
+  def shown(nil), do: %{state: "none", reasons: []}
+
+  def shown(kept) do
+    case export_state(kept) do
+      {:exported, _id} -> %{state: "exported", reasons: []}
+      {:paused, reasons} -> %{state: "paused", reasons: reasons}
+      :none -> %{state: "none", reasons: []}
+    end
+  end
+
+  @doc """
+  What `to`, the candidate's export document, lets out that `from`, production's, does not, and
+  what stops leaving, each decoded as kept, or nil for none (`Ehos.EiExport.Changes.changes/2`).
+  """
+  @spec changes(map() | nil, map() | nil) :: Changes.t()
+  defdelegate changes(from, to), to: Changes
+
+  @doc """
+  The fields, as `view.field`, of the personal values that `to` starts to let out, or lets out as
+  they are where `from` let them out as pseudonyms (`Ehos.EiExport.Changes.personal_started/2`):
+  a promotion that does widens authority (D-119).
+  """
+  @spec personal_started(map() | nil, map() | nil) :: [String.t()]
+  defdelegate personal_started(from, to), to: Changes
 
   @doc """
   Keeps `kept` as the application `application_id`'s, inside the transaction that records the

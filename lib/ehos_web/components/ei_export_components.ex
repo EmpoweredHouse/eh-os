@@ -1,0 +1,124 @@
+defmodule EhosWeb.EiExportComponents do
+  @moduledoc """
+  Shows what a promotion lets out to recipients, the systems outside the installation that read
+  through the role `ei` (D-EI): the export on each side, and each view and value of the candidate's
+  export document that starts or stops leaving against production's, or changes, as
+  `Ehos.EiExport.changes/2` gives them. A personal value, a value a person writes and an
+  identifier whose owner nobody named are marked, for the approver to read before the rest. A
+  label is isolated in `<bdi>`, as a capability's is (D-75).
+  """
+
+  use Phoenix.Component
+
+  @doc """
+  The review's `ei_export` of a promotion to `environment`: why no view would leave, if so, and
+  what starts and stops leaving or changes; "none" when nothing does.
+  """
+  attr :export, :map, required: true, doc: "the review's `ei_export`"
+  attr :environment, :string, required: true, doc: "the name of the environment promoted to"
+  attr :id, :string, required: true
+
+  @spec ei_export_changes(map()) :: Phoenix.LiveView.Rendered.t()
+  def ei_export_changes(assigns) do
+    ~H"""
+    <span id={@id}>
+      <span
+        :if={@export.from && @export.from.state == "paused"}
+        id={"#{@id}-from-paused"}
+        class="mb-2 block"
+      >
+        EHOS refused the export document of the deployment in {@environment}. No view of the
+        application leaves {@environment} now.
+      </span>
+      <span :if={@export.to.state == "paused"} id={"#{@id}-paused"} class="mb-2 block">
+        EHOS refused the export document of the candidate. If you approve the promotion, no view of
+        the application leaves {@environment}. The reasons:
+        <span :for={reason <- @export.to.reasons} class="block font-mono text-xs">
+          {reason}
+        </span>
+      </span>
+      <span :if={@export.to.state == "none"} id={"#{@id}-none"} class="mb-2 block">
+        The candidate has no export document. If you approve the promotion, no view of the
+        application leaves {@environment}.
+      </span>
+      <%= if @export.views == [] do %>
+        none
+      <% else %>
+        <span
+          :for={view <- @export.views}
+          class="ei-export-view mt-2 block first:mt-0"
+          data-view={view.view}
+          data-change={view.change}
+        >
+          <span class="inline-flex flex-wrap items-center gap-x-2">
+            <bdi class="text-fg">{view.label || view.view}</bdi>
+            <span class="font-mono text-[11px] [overflow-wrap:anywhere] text-fg-tertiary">
+              {view.view}
+            </span>
+          </span>
+          <span class="block">{view_said(view)}</span>
+          <span :if={document_said(view.document)} class="block" data-mark="document">
+            {document_said(view.document)}
+          </span>
+          <span
+            :for={value <- view.fields}
+            class="ei-export-field block pl-4"
+            data-field={value.field}
+            data-path={Enum.join(value.path, ".")}
+            data-change={value.change}
+            data-personal={to_string(value.personal)}
+            data-free-text={to_string(value.free_text)}
+            data-untyped-id={to_string(value.untyped_id)}
+            data-widens={to_string(value.widens)}
+          >
+            <bdi class="text-fg">{value.label || value.field}</bdi>
+            <span class="font-mono text-[11px] [overflow-wrap:anywhere] text-fg-tertiary">
+              {Enum.join([value.field | value.path], ".")}
+            </span>
+            {value_said(value)}
+            <strong :if={value.personal and value.to != nil} class="block" data-mark="personal">
+              The contract marks this field personal. The team of the application lets it out.
+            </strong>
+            <strong :if={value.free_text and value.to != nil} class="block" data-mark="free-text">
+              A person writes this value, so it can hold any text, also personal data.
+            </strong>
+            <strong
+              :if={value.untyped_id and value.to == "plain"}
+              class="block"
+              data-mark="untyped-id"
+            >
+              This value is an identifier, and nobody said whose. It leaves as it is.
+            </strong>
+          </span>
+        </span>
+      <% end %>
+    </span>
+    """
+  end
+
+  defp view_said(%{change: "starts"}), do: "Starts to leave, with these values:"
+  defp view_said(%{change: "stops"}), do: "Stops leaving."
+  defp view_said(%{change: "changes", fields: []}), do: "Leaves on both sides."
+  defp view_said(%{change: "changes"}), do: "Leaves on both sides. These values change:"
+
+  # A recipient turns documents into statements with a language model, so this is said apart.
+  defp document_said(%{from: false, to: true}),
+    do: "Recipients also start to read this view as documents."
+
+  defp document_said(%{from: true, to: false}),
+    do: "Recipients stop reading this view as documents."
+
+  defp document_said(_same), do: nil
+
+  defp value_said(%{change: "starts", to: "pseudonym"}), do: "starts to leave as a pseudonym."
+  defp value_said(%{change: "starts"}), do: "starts to leave as it is."
+  defp value_said(%{change: "stops"}), do: "stops leaving."
+  defp value_said(%{change: "exit", to: "pseudonym"}), do: "leaves as a pseudonym, not as it is."
+  defp value_said(%{change: "exit"}), do: "leaves as it is, not as a pseudonym."
+
+  defp value_said(%{change: "personal", personal: true}),
+    do: "leaves as before, and the contract now marks its field personal."
+
+  defp value_said(%{change: "personal"}),
+    do: "leaves as before, and the contract no longer marks its field personal."
+end

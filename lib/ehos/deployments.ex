@@ -1119,6 +1119,7 @@ defmodule Ehos.Deployments do
              {parsed, assistant},
              at
            ),
+         {:ok, personal} <- ei_export_allowed(Keyword.get(opts, :approver, scope), opts, at),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(Checks.naming(environment, name, runtime)),
          :ok <- first_refusal(Checks.kept(environment, known, runtime)),
@@ -1172,7 +1173,8 @@ defmodule Ehos.Deployments do
            "activation" => opened_in(activation, opened),
            "data" => data && %{"resource" => data.resource, "schema" => data.schema}
          })
-         |> Map.merge(copies_record)}
+         |> Map.merge(copies_record)
+         |> Map.merge(exports_personal(personal))}
     end
   end
 
@@ -1465,7 +1467,9 @@ defmodule Ehos.Deployments do
   transaction: the decision `deploy/5` makes, under the same locks, of `image` with `parsed`, the
   candidate's manifest, for `requester`, who must still hold `ehos.application.deploy` there and is
   its deployer. `approver` is the one who must also hold `ehos.application.register` there when
-  the manifest's authority is not the one in force (D-52). `shown` is what production was when the
+  the manifest's authority is not the one in force (D-52), or when the candidate's export document
+  starts to let out a personal value, or lets one out as it is that production's lets out as a
+  pseudonym (D-EI, D-119); the decision records their fields as `exports_personal`. `shown` is what production was when the
   promotion was requested: `in_force:`, the digest of the version in force then, or nil, and
   `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214), and
   `in_force_deployment:`, the id of the deployment in force then, or nil. Another document in force
@@ -1792,6 +1796,43 @@ defmodule Ehos.Deployments do
       _same_or_unasked -> :ok
     end
   end
+
+  # D-EI: a promotion whose candidate starts to let out a personal value, or lets one out as it is
+  # that production's export document, as its review showed it, lets out as a pseudonym, widens
+  # authority (D-119): its approver also holds ehos.application.register there. The fields go with
+  # the decision's record, or with the refusal's.
+  defp ei_export_allowed(approver, opts, at) do
+    case personal_started(opts) do
+      [] -> {:ok, []}
+      personal -> personal_registered(approver, personal, at)
+    end
+  end
+
+  defp personal_registered(approver, personal, at) do
+    case allowed(approver, @register, at) do
+      :ok ->
+        {:ok, personal}
+
+      {:error, :forbidden, refusal} ->
+        {:error, :forbidden,
+         Keyword.update!(refusal, :details, &Map.merge(&1, exports_personal(personal)))}
+    end
+  end
+
+  # Only a promotion is bound to production's export document; its candidate's is the one it
+  # carries.
+  defp personal_started(opts) do
+    with {:ok, shown} <- Keyword.fetch(opts, :ei_export_in_force),
+         %Deployment{ei_export_document_id: id} when is_binary(id) <-
+           Keyword.get(opts, :carried_from) do
+      EiExport.personal_started(EiExport.document(shown), EiExport.document(id))
+    else
+      _none -> []
+    end
+  end
+
+  defp exports_personal([]), do: %{}
+  defp exports_personal(personal), do: %{"exports_personal" => personal}
 
   # FM-28: a need the environment cannot bind refuses the deployment before anything is written.
   defp bound(environment, application, runtime) do

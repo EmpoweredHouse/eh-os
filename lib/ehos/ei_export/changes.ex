@@ -1,0 +1,203 @@
+defmodule Ehos.EiExport.Changes do
+  @moduledoc """
+  What a promotion's review shows of the export (D-EI): of production's export document and the
+  candidate's, each value that starts or stops leaving for the `ei` role, or that leaves on both
+  sides another way (`changes/2`), and the fields of the values that widen authority
+  (`personal_started/2`, D-119): its approver also holds `ehos.application.register` there.
+
+  A view leaves when it is exportable, named by its table, and a field of it when its exit is one
+  EHOS knows, as the role is given them (`Ehos.EiExport.Document.entries/1`). No document, or one
+  EHOS refused, lets no view leave. A value is a leaf of the field's schema, at the `path` of the
+  properties that lead to it, as the document's `untyped_ids` names one: `[]` for a field of one
+  value, and an array adds nothing. It leaves as a pseudonym where it carries `x-ehos-pseudonym`,
+  and as it is otherwise, as the role puts pseudonyms in.
+
+  A value that leaves on both sides is listed when its exit changes (`exit`), or else when its
+  field's personal mark came or went (`personal`). A label that changes alone is not listed. A view
+  that leaves on both sides is listed when a value changes, or when whether it is also read as
+  documents does.
+  """
+
+  alias Ehos.EiExport.Document
+
+  @typedoc """
+  A value that starts or stops leaving, or that leaves on both sides with another exit or personal
+  mark: its field and the path to it in the field's value; its exit on each side, nil where it
+  does not leave; and, as it is on the side shown, the candidate's where it leaves: whether its
+  field is marked personal and let out though; whether a person writes it, as its leaf's
+  `x-ehos-contract-text` says; whether it is an identifier that leaves as it is though nobody said
+  whose it is; and whether it widens authority: it is personal, and starts to leave or now leaves
+  as it is.
+  """
+  @type value_change :: %{
+          field: String.t(),
+          path: [String.t()],
+          label: String.t() | nil,
+          change: String.t(),
+          from: String.t() | nil,
+          to: String.t() | nil,
+          personal: boolean(),
+          free_text: boolean(),
+          untyped_id: boolean(),
+          widens: boolean()
+        }
+
+  @typedoc """
+  A view that starts or stops leaving, or whose values or reading as documents change (`changes`):
+  whether it is read as documents on each side, false where it does not leave, and its values that
+  change, every one of a view that starts and none of one that stops.
+  """
+  @type view_change :: %{
+          view: String.t(),
+          label: String.t() | nil,
+          contract: String.t(),
+          read_model: String.t(),
+          change: String.t(),
+          document: %{from: boolean(), to: boolean()},
+          fields: [value_change()]
+        }
+
+  @type t :: %{views: [view_change()], widens: boolean()}
+
+  @doc """
+  What of `to`, the candidate's export document, leaves that `from`, production's, does not let
+  out, and what stops leaving (`t:t/0`), each decoded as kept, or nil for none; `widens` when a
+  value does. The views and values that start or change come in `to`'s order, then those that stop
+  in `from`'s; a field's values by their paths. A document compared with itself changes nothing.
+  """
+  @spec changes(map() | nil, map() | nil) :: t()
+  def changes(from, to) do
+    views = view_changes(leaving(from), leaving(to))
+    %{views: views, widens: Enum.any?(views, fn view -> Enum.any?(view.fields, & &1.widens) end)}
+  end
+
+  @doc """
+  The fields, as `view.field`, in `to`'s order, of the values that widen authority as
+  `changes/2` gives them: a promotion that starts to let one out widens authority (D-119).
+  """
+  @spec personal_started(map() | nil, map() | nil) :: [String.t()]
+  def personal_started(from, to) do
+    for %{view: view, fields: values} <- changes(from, to).views,
+        %{widens: true, field: field} <- values,
+        uniq: true,
+        do: view <> "." <> field
+  end
+
+  defp leaving(nil), do: []
+
+  defp leaving(document) do
+    untyped =
+      for %{"exit" => "plain", "view" => view, "field" => field, "path" => path} <-
+            Map.get(document, "untyped_ids", []),
+          into: MapSet.new(),
+          do: {view, field, path}
+
+    for %{entry: %{"exportable" => true, "name" => name} = view} <- Document.entries(document),
+        is_binary(name),
+        do: {name, %{view: view, values: values(view, untyped)}}
+  end
+
+  defp values(view, untyped) do
+    for field <- view["fields"], {path, leaf} <- leaves(field["schema"], []) do
+      %{
+        field: field["name"],
+        path: path,
+        label: field["label"],
+        exit: if(Map.has_key?(leaf, "x-ehos-pseudonym"), do: "pseudonym", else: "plain"),
+        personal: field["personal_allowed"] == true,
+        free_text: leaf["x-ehos-contract-text"] == true,
+        untyped_id: MapSet.member?(untyped, {view["name"], field["name"], path})
+      }
+    end
+  end
+
+  # Each leaf of a schema the meta-schema accepted, with the names of the properties that lead to
+  # it, in their order; an array's items add no name.
+  defp leaves(%{"properties" => properties}, path) do
+    properties
+    |> Enum.sort_by(fn {name, _node} -> name end)
+    |> Enum.flat_map(fn {name, node} -> leaves(node, path ++ [name]) end)
+  end
+
+  defp leaves(%{"items" => items}, path), do: leaves(items, path)
+  defp leaves(leaf, path), do: [{path, leaf}]
+
+  defp view_changes(before, now) do
+    by_name = Map.new(before)
+    names = MapSet.new(now, &elem(&1, 0))
+
+    Enum.flat_map(now, fn {name, side} -> view_change(Map.get(by_name, name), side) end) ++
+      for {name, side} <- before,
+          not MapSet.member?(names, name),
+          do: view_entry(side, nil, "stops", [])
+  end
+
+  defp view_change(nil, now),
+    do: [view_entry(nil, now, "starts", Enum.map(now.values, &value_entry("starts", nil, &1)))]
+
+  defp view_change(before, now) do
+    case {value_changes(before.values, now.values), document?(before) == document?(now)} do
+      {[], true} -> []
+      {values, _same} -> [view_entry(before, now, "changes", values)]
+    end
+  end
+
+  defp view_entry(before, now, change, values) do
+    view = (now || before).view
+
+    %{
+      view: view["name"],
+      label: view["label"],
+      contract: view["contract"],
+      read_model: view["read_model"],
+      change: change,
+      document: %{from: document?(before), to: document?(now)},
+      fields: values
+    }
+  end
+
+  defp document?(nil), do: false
+  defp document?(%{view: view}), do: view["document"] == true
+
+  defp value_changes(before, now) do
+    by_place = Map.new(before, &{{&1.field, &1.path}, &1})
+    places = MapSet.new(now, &{&1.field, &1.path})
+
+    Enum.flat_map(now, &value_change(Map.get(by_place, {&1.field, &1.path}), &1)) ++
+      for value <- before,
+          not MapSet.member?(places, {value.field, value.path}),
+          do: value_entry("stops", value, nil)
+  end
+
+  defp value_change(nil, now), do: [value_entry("starts", nil, now)]
+
+  defp value_change(%{exit: exit, personal: personal}, %{exit: exit, personal: personal}),
+    do: []
+
+  defp value_change(%{exit: exit} = before, %{exit: exit} = now),
+    do: [value_entry("personal", before, now)]
+
+  defp value_change(before, now), do: [value_entry("exit", before, now)]
+
+  defp value_entry(change, before, now) do
+    shown = now || before
+
+    %{
+      field: shown.field,
+      path: shown.path,
+      label: shown.label,
+      change: change,
+      from: before && before.exit,
+      to: now && now.exit,
+      personal: shown.personal,
+      free_text: shown.free_text,
+      untyped_id: shown.untyped_id,
+      widens: widens?(change, now)
+    }
+  end
+
+  # D-119: a personal value that starts to leave, or that leaves as it is where it was a pseudonym.
+  defp widens?("starts", %{personal: true}), do: true
+  defp widens?("exit", %{personal: true, exit: "plain"}), do: true
+  defp widens?(_change, _now), do: false
+end

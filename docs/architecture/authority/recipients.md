@@ -84,9 +84,10 @@ parts again.
 ## What it does not protect against
 
 - **What an application's team does not mark.** EHOS cannot tell health data, or any other kind
-  of data, from the rest. What leaves is what the export document says. The person who approves
-  the promotion approves the export document with it, but the review does not show yet what that
-  document lets out.
+  of data, from the rest. What leaves is what the export document says. The review of a promotion
+  shows what starts to leave, value by value, and marks the values that the contract marks
+  personal and the values that a person writes. The person who approves the promotion decides from what the review
+  shows.
 - **A compromised role `ei`.** It reads the identifiers in the clear before it puts in
   pseudonyms. It holds the pseudonym key, with which it can tell who is behind a pseudonym that a
   recipient holds. With the credentials of the recipients that call it, it reads what they
@@ -102,13 +103,13 @@ These run, and stay off until an administrator turns the role on:
 
 - the role, its chart and its network rule;
 - the recipients and their keys, through EHOS's API;
-- the export document, which EHOS takes with a build or a deployment;
+- the export document, which EHOS takes with a build or a deployment, and the review of what a
+  promotion starts to let out, with the stricter approval of a field marked personal;
 - the views, read whole or by changes;
 - the domain feed.
 
 These are not built yet:
 
-- The review of a promotion does not show what a candidate would let out.
 - A recipient reads no document of a view.
 - A pseudonym generation cannot be renewed, and the pseudonym key cannot be pinned again.
 - The console and `ehosctl` do not manage recipients.

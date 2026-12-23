@@ -353,6 +353,77 @@ defmodule EhosWeb.PromotionControllerTest do
     assert opened == ["ledger.record_entry"]
   end
 
+  # D-EI: a candidate's export document against production's, in the words of the review's JSON.
+  @tag evidence: "D-EI"
+  test "a review gives what the candidate starts to let out to recipients, and that it widens",
+       c do
+    email =
+      Ehos.EiExportFixtures.field(
+        "email",
+        Ehos.EiExportFixtures.leaf("string", "string", %{"x-ehos-contract-text" => true}),
+        "plain",
+        %{"personal_allowed" => true}
+      )
+
+    document =
+      Ehos.EiExportFixtures.export_document(%{
+        "views" => [Ehos.EiExportFixtures.view("entries", [email], ["email"])],
+        "untyped_ids" => [
+          %{"view" => "entries", "field" => "email", "path" => [], "exit" => "plain"}
+        ]
+      })
+
+    {:ok, candidate} =
+      Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @image, File.read!(@v2),
+        ei_export: Ehos.EiExportFixtures.export_bytes(document)
+      )
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+    %{"promotion" => %{"id" => id}} =
+      json_response(request(build_conn(), %{c | candidate: candidate}), 201)
+
+    review = build_conn() |> as(c.owner) |> get(~p"/api/v1/promotions/#{id}")
+
+    assert %{
+             "ei_export" => ei_export,
+             "register" => %{"needed" => true, "held" => false},
+             "approvable" => false
+           } = json_response(review, 200)
+
+    # No deployment was in force in production, so `from` is null.
+    assert ei_export == %{
+             "from" => nil,
+             "to" => %{"state" => "exported", "reasons" => []},
+             "changed" => false,
+             "widens" => true,
+             "views" => [
+               %{
+                 "view" => "entries",
+                 "label" => "Entries",
+                 "contract" => "ledger.entries",
+                 "read_model" => "entries",
+                 "document" => %{"from" => false, "to" => false},
+                 "change" => "starts",
+                 "fields" => [
+                   %{
+                     "field" => "email",
+                     "path" => [],
+                     "label" => "Email",
+                     "change" => "starts",
+                     "from" => nil,
+                     "to" => "plain",
+                     "personal" => true,
+                     "free_text" => true,
+                     "untyped_id" => true,
+                     "widens" => true
+                   }
+                 ]
+               }
+             ]
+           }
+  end
+
   # D-146 (#1012): production's side says what it would take to compare the candidate with it.
   @tag evidence: "D-146"
   test "a review gives the comparison with production, or what is missing for it", c do

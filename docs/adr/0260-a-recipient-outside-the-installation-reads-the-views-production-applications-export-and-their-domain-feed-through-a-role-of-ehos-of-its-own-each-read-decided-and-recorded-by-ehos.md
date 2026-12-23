@@ -211,25 +211,29 @@ and the part that faces the internet holds nothing that opens the database.
   application, by digest, with the build or the deployment that brought it, and a deployment of a
   build carries the build's, as it does the assistant document (D-214).
 - EHOS reads it strictly. **A refused document refuses neither the build nor the deployment**: EHOS
-  keeps the reasons, exports nothing from that deployment, and says why. A field whose way out EHOS does not
-  know leaves nothing, and the export never falls back to an older deployment's document. A
-  deployment without one exports nothing. A client that sends a bundle to an EHOS that does not
+  keeps the reasons, lets no view of that deployment leave, and says why. A field whose way out EHOS
+  does not know leaves nothing, and the export never falls back to an older deployment's document.
+  No view of a deployment without one leaves. The domain feed is not an export: it still goes to
+  every recipient. A client that sends a bundle to an EHOS that does not
   know v4 sends v3, without the part.
-- A promotion's review shows what the candidate would let out that production does not: the
-  personal fields whose block the team overrode, and the identifiers with no type. Whoever may
-  approve the promotion decides it (D-105), and the approval is bound to production's export
-  document as it was when the review was asked for, as it is to the assistant document. A
-  promotion that starts to export a field marked personal widens authority
+- A promotion's review shows, value by value, what the candidate would let out that production
+  does not, what stops leaving, and what leaves another way: a value is a leaf of a field's value,
+  so one field can leave partly as pseudonyms and partly as it is. It marks the personal values
+  whose block the team overrode, the values a person writes, which the contract marks, and the
+  identifiers with no type that leave as they are, and it says when a view starts or stops being
+  read as documents. Whoever may approve the promotion decides it (D-105), and the approval is
+  bound to production's export document as it was when the review was asked for, as it is to the
+  assistant document. A promotion that starts to export a personal value, or that lets one out as
+  it is where production lets it out as a pseudonym, widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
   whoever approves it also holds `ehos.application.register` there.
-- **Not built yet.** Today the approval is bound to production's export document, but the review
-  does not show what the candidate would let out. A promotion that starts to export a field marked
-  personal does not yet ask for an approver who also holds `ehos.application.register`. No release
-  of EHOS is cut between the pull request that adds the role and the one that builds both.
+- The export document lists only what leaves. So a field that starts to leave because its
+  contract no longer marks it personal shows in the review as one that starts, not as personal.
 - **Released together.** The pull request that adds the role serves
   `/schemas/ehos.bundle/v4.json`, and a client takes that schema as the promise that a build takes
-  the export document. So the pull request that lets a build keep it is in the same release of
-  EHOS.
+  the export document. Every export document in production was shown by a promotion's review only
+  once the review shows it. So the pull requests that let a build keep the document, and that
+  show it in the review with the stricter approval, are in the same release of EHOS as the role.
 
 ### The domain feed
 
@@ -304,9 +308,9 @@ recipient the company chooses, and the person who accepts this record decides it
   export document says. The company's processing agreement covers a recipient but not health data,
   and pseudonymised health data are still special-category personal data (GDPR, articles 4(5) and
   9). What must not leave is marked in the application's contract: the export drops a marked field
-  or puts in a pseudonym. The promotion's review is to show what would leave, and a promotion that
-  starts to export a field marked personal is to ask for an approver who also holds
-  `ehos.application.register` (D-119); neither is built yet. A view about people's health whose
+  or puts in a pseudonym. The promotion's review shows what would leave, and a promotion that
+  starts to export a personal value, or lets one out as it is where it left as a pseudonym, asks
+  for an approver who also holds `ehos.application.register` (D-119). A view about people's health whose
   fields are not marked personal leaves with the process owner's approval alone. This risk is
   accepted; its safeguard is human, the application's team and the approver, since a check in EHOS
   would need to know what health data is. The processing agreement must cover the recipient
@@ -347,8 +351,11 @@ These tests would fail if the decision stopped holding:
   `test/ehos/ei_export/document_test.exs`, `test/ehos/ei_export/field_schema_test.exs`,
   `test/ehos/ei_export/keeping_test.exs`, `test/ehos_web/controllers/deployment_documents_test.exs`,
   `test/ehos_web/controllers/build_export_test.exs`, `test/ehos/builds/expirer_test.exs`;
-- the approval bound to production's export document: `test/ehos/promotions_test.exs`, "an export
-  document";
+- the approval bound to production's export document, the review of what starts and stops
+  leaving, and the stricter approval of a field marked personal: `test/ehos/promotions_test.exs`,
+  "an export document"; `test/ehos/ei_export/changes_test.exs`, whose property is that a document
+  compared with itself changes nothing; `test/ehos_web/live/promotions_live_test.exs` and
+  `test/ehos_web/controllers/promotion_controller_test.exs`;
 - the domain feed: `test/ehos/domain_feed_test.exs`, `test/ehos/domain_activations_test.exs`;
 - the internal listener's callers: `test/ehos_web/internal/router_test.exs`;
 - the chart: `deploy/charts/ehos/tests/ei_test.yaml`, `deploy/charts/ehos/tests/ei_wiring_test.yaml`;
@@ -356,9 +363,8 @@ These tests would fail if the decision stopped holding:
   certificate for the role's name: `test/cluster/local_ca_test.exs`, which fails until
   ehos_platform's policy `ehos-local-ca` admits that name.
 
-To be written with what is not built yet: the promotion's review of the export document, and
-the stricter approval of a field marked personal (D-119); the renewal of a generation and the
-re-pin of the pseudonym key; the documents of a view.
+To be written with what is not built yet: the renewal of a generation and the re-pin of the
+pseudonym key; the documents of a view.
 
 ## Pros and cons of the options
 
@@ -410,9 +416,9 @@ Decided under [#2870](https://github.com/EmpoweredHouse/eh-os/issues/2870). Emil
 to accept this record.
 
 What is built: the recipients and their keys through EHOS's API, the role and its chart, the export
-document taken with a deployment, the views read whole and by changes, and the domain feed. What is
-not built: the promotion's review of the export document and the stricter approval of a field
-marked personal (D-119), the documents of a view, the renewal of a generation and the re-pin of
+document taken with a build or a deployment, the promotion's review of it and the stricter
+approval of a field marked personal (D-119), the views read whole and by changes, and the domain
+feed. What is not built: the documents of a view, the renewal of a generation and the re-pin of
 the pseudonym key, and the console's and `ehosctl`'s pages for recipients.
 
 The export document and the renderer are ehos_contract's:

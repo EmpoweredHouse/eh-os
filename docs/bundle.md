@@ -248,10 +248,10 @@ writes from its contracts. `v4` is `v3` with one more field:
   utility service whose bundle names one, because a utility service has no read models to export.
 - EHOS reads the document before it keeps the build. If EHOS refuses the document, it still keeps
   the build and deploys it. The build keeps the reasons, and the export of each deployment of the
-  build is paused. EHOS's reader then gets nothing of the application from that deployment. Each
+  build is paused. No view of the application then leaves from that deployment. Each
   reason starts with `export document:` and gives the place of the value in the document.
 - EHOS keeps a document that it accepted with the build, and a deployment of the build keeps the
-  same document. If a deployment has no export document, nothing of the application leaves in that
+  same document. If a deployment has no export document, no view of the application leaves in that
   environment.
 - A client that sends a bundle to an EHOS that does not serve `/schemas/ehos.bundle/v4.json` sends
   it as `v3`, without the export document. No release of `ehosctl` sends the export document yet.
