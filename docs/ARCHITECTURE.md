@@ -101,6 +101,11 @@ The other six carry, limit or end connections. None of them decides who may do w
   ([what carries the events](architecture/system/event-bus.md)).
 - The **MCP server** lets a person use applications from an AI assistant, with at most the rights they
   have by hand ([reaching applications from an AI assistant](architecture/authority/assistants.md)).
+- The **role `ei`** lets a **recipient** outside the installation read the views that production
+  applications export, and their domain feed. It is planned in
+  [D-260](adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md),
+  which is proposed. The governance plane decides and records each read, and the application's
+  engine decides each query ([what leaves to a recipient](architecture/authority/recipients.md)).
 
 The client's applications run beside EHOS, not underneath it. Each is a **workload** of its own. A
 business application has its own data and carries the contract engine. A **utility service**, such
@@ -111,7 +116,7 @@ three repositories, each joined to the others by a named, versioned **interface*
 
 | Component | Repository | What it is |
 | --- | --- | --- |
-| `ehos` | eh-os | The platform: the governance plane and the operator, with the egress proxy, the keeper, the data gateway, the data relay, the bus proxy and the MCP server |
+| `ehos` | eh-os | The platform: the governance plane and the operator, with the egress proxy, the keeper, the data gateway, the data relay, the bus proxy, the MCP server and the role `ei` |
 | `ehosctl` | ehos-tools | The command line, in two planes: the **governed plane** through EHOS's API, and the **platform plane** that makes a server and installs EHOS ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
 | `ehos_platform` | ehos-tools | The code that installs and upgrades an installation, the same for a laptop and a server ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)) |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with |

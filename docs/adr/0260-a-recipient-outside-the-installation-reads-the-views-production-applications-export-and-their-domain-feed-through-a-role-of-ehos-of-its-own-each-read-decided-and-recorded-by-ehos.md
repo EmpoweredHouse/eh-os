@@ -1,0 +1,395 @@
+---
+status: proposed
+date: 2026-12-23
+decision-makers: []
+consulted: [D-07, D-26, D-31, D-33, D-39, D-40, D-43, D-57, D-64, D-105, D-119, D-123, D-134, D-145, D-149, D-154, D-175, D-214, G-19, "RFC 7523", "RFC 7638", "RFC 5869", "the design of EI's integration with EHOS, 8 December 2026"]
+---
+
+# D-260 · A recipient outside the installation reads the views production applications export and their domain feed through a role of EHOS of its own, each read decided and recorded by EHOS
+
+Amends [D-07](../ADR.md#d-07), [D-26](0026-one-image-two-roles.md),
+[D-31](0031-roles-and-the-union-credential.md), [D-33](0033-credential-format-and-keys.md),
+[D-39](0039-audit-record-of-platform-decisions.md),
+[D-123](0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md),
+[D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)
+and
+[D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md);
+extends
+[D-145](0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md);
+narrows [G-19](../ADR.md#g-19). None of them is rewritten.
+
+## In short
+
+The company's intelligence product, Empowered Intelligence (EI), needs the data of the company's
+applications and a description of their business. Today, no system outside the installation can
+read an application, and EHOS gives no key to a system. With this decision, EHOS runs a new part
+of its own, the role `ei`, at its own address. A system that EHOS gives a key, a recipient, reads
+through it the views that production applications let out, and a description of their business.
+EHOS decides and records each read, and the application still decides each query. A person's
+identifier leaves only as a pseudonym. What leaves is what the application's own code says, and
+the person who approves a promotion sees it.
+
+## Context and problem statement
+
+EI needs two things from the applications EHOS runs: the data in their views, to count and answer
+questions, and a description of the business of their domains, to understand the rules. The
+design of the integration (8 December 2026) decided on EI's side that EI reads, every night, from
+every production application of an installation, with one address and one key. It decided that a
+view leaves unless its application's team blocks it, that a personal field is blocked unless the
+team says otherwise, and that a person's identifier leaves as a pseudonym made with a key EHOS
+keeps. It left one decision to EHOS: how such a reader reaches the applications at all.
+
+Four things in EHOS stand in the way:
+
+- **EHOS calls no route of an application, and holds no credential with which it could call one
+  as itself** (D-123, its driver 3). D-214 lets the `mcp` role call applications, but always with a
+  person's own credential.
+- **No principal is a system outside the installation.** D-07 names five kinds; none fits a reader
+  that is no person, no agent (no owner whose grants bound it), no workload and no deployment
+  identity. An application's verifier knows only a person's credential.
+- **EHOS issues no key to anyone outside**, and D-214 rejected a pasted token.
+- **EHOS keeps nothing joined from the graph documents** (D-123's title and driver 5), but the
+  description of a domain must be published once per activation and never change after EI read
+  it.
+
+G-19 leaves "any gateway" and "exposure outside the installation" open.
+
+## Decision drivers
+
+1. Each application's engine decides each call, as for any other caller
+   ([D-43](0043-verifier-as-built-authorizes-in-the-engine.md)).
+2. What leaves is what the application's code and its promotion said leaves: no setting outside a
+   deployment widens it
+   ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md),
+   [D-154](0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)).
+3. Nothing that faces the internet holds the database, OpenBao, the signing key or the cluster's
+   API (D-149, D-214).
+4. EHOS alone can rotate and revoke a key, and a revocation takes hold at the next read.
+5. Each read is a row of EHOS's audit record, naming the reader.
+6. A person's identifier never leaves in the clear, and a pseudonym stays the same for a recipient
+   until someone renews it on purpose.
+7. Standard protocols, and the libraries EHOS already uses.
+
+## Considered options
+
+Where the reader reads:
+
+1. Routes of the governance plane.
+2. A role of EHOS's image of its own.
+3. Each application's own export route, opened to the internet.
+
+How the reader proves itself:
+
+- A. OAuth `client_credentials` with `private_key_jwt`, the key made by EHOS.
+- A′. The same, the key made by the reader.
+- B. An opaque API token, hashed at EHOS.
+- C. `client_credentials` with a client secret.
+- D. Mutual TLS at the ingress controller.
+- E. The reader's own OIDC tokens, exchanged.
+- F. The client assertion sent straight to the role.
+
+What the reader is:
+
+- (i) A new kind of principal.
+- (ii) An agent.
+- (iii) A workload of no application.
+
+## Decision outcome
+
+Chosen: **a role of its own (2), `private_key_jwt` with a key EHOS makes (A), a new kind of
+principal (i)**, because they keep every driver above. The governance plane still calls no
+application. The engine decides each read. The reader holds no long-lived secret that EHOS stores,
+and the part that faces the internet holds nothing that opens the database.
+
+### The `ei` role
+
+- A role of EHOS's image (D-26), started by `EHOS_ROLE=ei`, which the chart runs as a Deployment
+  of its own, with at least 2 replicas, at `https://ei.<host>/`, and only when the installer turns
+  it on. It has no connection to EHOS's database, no access to OpenBao, no signing key and no
+  access to the cluster's API.
+- Its network rule admits, of the cluster's pods, only the ingress controller's. It lets the role
+  reach DNS, the governance plane's internal listener and the ingress controller. A network rule
+  cannot tell one host from another, so through the ingress controller the role reaches every
+  address it serves, the console, EHOS's API, the `mcp` role and the data gateway included, as the
+  `mcp` role does (D-214). It holds no credential that the console, EHOS's API, the `mcp` role or
+  the data gateway accepts.
+- **The internal listener has a third caller** (D-149, D-214). Each caller reaches its own routes
+  alone, on a database pool of its own, so one caller's traffic does not take another's
+  connections. The role's routes: the catalog, a read of a view, the domain feed and the current
+  description. The documents of a view are a fourth, not built yet.
+- The role holds two keys from Secrets: the pseudonym key, which the installer provides
+  (`existingSecret`), and the key that seals its cursors.
+- The role limits the requests of each recipient, and how many it holds open at once. The
+  governance plane bounds each recipient's reads apart from it, at 600 a minute.
+- The role's API is versioned in its paths (`/v1/`), and described by an OpenAPI 3.1 document the
+  role serves.
+
+### The recipient
+
+- **A sixth kind of principal, a recipient**: a system outside the installation that reads. No
+  role binding names it. What it may read is fixed by the export documents in force in production
+  environments, so its reach changes only with a deployment (D-154). This amends D-07 and D-31.
+- A person with the platform capability `ehos.ei_recipient.manage` adds, lists and removes
+  recipients and their keys. Only the installation administrator's role holds it; no role a company
+  can give holds it. A recipient keeps its id across its keys. EHOS's API does this; the console and
+  `ehosctl` will.
+
+### The key and the credential
+
+- A recipient's key is an Ed25519 key pair. EHOS makes it and gives the private half once, in a
+  key file (`ehos.ei_key/v1`), and does not keep it. EHOS keeps the public half, with its RFC 7638
+  thumbprint as its `kid`, and an end at most 365 days away. A recipient has at most 2 live keys,
+  for rotation.
+- The recipient proves itself at EHOS's token endpoint with the client credentials grant and an
+  assertion signed by a live key (RFC 7523), as a workload does
+  ([D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md)). The assertion names its
+  key (`kid`), and EHOS checks it against that key alone, and takes each assertion once. The
+  recipient gets a D-33 credential of ten minutes whose audience is the role's address, with an
+  empty `cap`, its `client_id` and the key it signed with (`ehos_key`). No application and no
+  route of EHOS's API accepts that audience. This amends D-33 with a fourth audience.
+- The role sends each request to the governance plane, which checks that credential, checks that
+  the recipient and the key are live and the key not past its end, decides and records. A removed
+  key or recipient stops its reads at the next request.
+
+### Reading an application
+
+- For a read of a view, the governance plane issues **a credential that names no person**: `sub`
+  the recipient, `aud` the application in that environment, `cap` one capability reserved for the
+  export query, `ehos_export`, which no role grants and EHOS issues to nobody else, and a scope
+  (`scp`, [D-40](0040-queries-in-the-contract-with-scope.md)) that binds it to the one view read,
+  `act` the role, and `ehos_subject_kind` `recipient`. Its name has no dot, so no declared
+  capability can equal it. It lives 60 seconds, and never past the recipient's own credential. This
+  amends D-33 and D-123: EHOS issues a credential with which a role of its own, never the
+  governance plane, calls an application. The application's engine decides the call and records it.
+- Only production environments
+  ([D-57](0057-several-production-environments-and-resources-apart.md): there may be several),
+  which a deployment reaches only by a promotion; only a deployment in force that carried an
+  accepted export document; only the views that document lists. A utility service carries none
+  ([D-175](0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md):
+  it has no contract).
+- The role checks each value against the schema that the export document gives its field, and
+  withholds a page that fails. It puts a pseudonym in place of each value the document marks as an
+  identifier of a person or of an entity. A field's schema follows a restricted meta-schema that
+  EHOS owns, so no place where a person's identifier can sit stays unmarked.
+- What the role decides after the governance plane recorded the read, a page withheld or an
+  application's refusal, is in the role's log, with the read's record and the credential's `jti`.
+  The audit record says what EHOS allowed, which is never less than what left.
+- **Pseudonyms** are `p<generation>_` and the first 128 bits of HMAC-SHA256(k, `[domain, id]` as
+  compact JSON) in base64url. k is HKDF-SHA256 (RFC 5869) of the pseudonym key, with the salt
+  `ehos-ei-pseudonym` and the info the recipient's id followed by the generation. `domain` is
+  `ehos/person` for the id of one of EHOS's people, which the export document marks with a reserved
+  subject, one domain across the installation; and `<environment>/<application>/<subject>`
+  otherwise. Each id that nobody typed in one application shares the reserved subject `untyped:id`,
+  so its tables join. This form is part of the decision: a recipient keeps pseudonyms for years, so
+  a change of it is a new generation for every recipient.
+- The governance plane keeps one fingerprint of the pseudonym key per installation, which the first
+  read pins, and refuses every read when the role's differs. So a lost or regenerated key fails
+  loudly, and does not give every person a new pseudonym. A new key is taken only by an
+  administrator's recorded act, which renews every recipient's generation at the same moment.
+- The role seals the application's cursor, bound to the recipient, its pseudonym generation, the
+  environment, the application, the view and its format; in a read by changes, also to the date
+  of the first page.
+- **A read by changes.** A reader can send back the date that the application gave its last
+  finished read of a view. The application answers the rows changed since, and the keys of the rows
+  that left the view. The role checks each removed key against the schemas of the view's key fields
+  and gives it the pseudonym of the row's key, so the reader finds its row. An answer whose first
+  page gives no date is no answer to the date: the reader reads the view whole.
+- **No recipient gets identifiers in the clear.** If one ever needs them, a field leaves plain
+  only because its application's export document says so and a promotion's review showed it
+  (driver 2), never because of a setting of the recipient.
+
+### The export document
+
+- `ehos.ei_export/v1`, which ehos_contract writes from the same commit as the image. The pipeline
+  sends it as a part of `ehos.bundle/v4`. EHOS keeps it once per application, by digest, and carries
+  it with the deployment, as it does the assistant document (D-214).
+- EHOS reads it strictly. **A refused document does not refuse the deployment**: EHOS keeps the
+  reasons, exports nothing from that deployment, and says why. A field whose way out EHOS does not
+  know leaves nothing, and the export never falls back to an older deployment's document. A
+  deployment without one exports nothing. A client that sends a bundle to an EHOS that does not
+  know v4 sends v3, without the part.
+- A promotion's review shows what the candidate would let out that production does not: the
+  personal fields whose block the team overrode, and the identifiers with no type. Whoever may
+  approve the promotion decides it (D-105), and the approval is bound to production's export
+  document as it was when the review was asked for, as it is to the assistant document. A
+  promotion that starts to export a field marked personal widens authority
+  ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
+  whoever approves it also holds `ehos.application.register` there.
+
+### The domain feed
+
+- EHOS records each activation of a deployment in production in the transaction that makes it
+  active, after it supersedes the older ones, so the activations are numbered in the order they
+  commit. After the commit, a bounded renderer outside the deployment's path writes, from the graph
+  documents EHOS already keeps
+  ([D-134](0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md)),
+  the whole business description the first time, and then what changed since the last activation
+  the feed described. An activation that changes nothing for the business makes no item.
+- The renderer is ehos_contract_graph, in parts of at most 30 rules and 12,000 bytes; each part
+  says how many words of the application it defines. Each item names the digest of the renderer
+  that wrote it. When the graph documents of the two activations were kept under different
+  schemas, the item is whole, so a moved pin is never read as a change of the business.
+- An activation the renderer fails three times in a row, on any node, or whose item would be
+  larger than the role may answer, is marked failed. The next item names in `since` the version
+  it counts from.
+- EHOS keeps each item and never changes it. It serves the items as a feed per application and
+  environment, up to the first activation that has no outcome yet, so a later item is never read
+  before an earlier one. An item's name and its parts' ids never change.
+- Beside the feed, the current description is written on read from the deployment that the newest
+  item names, and kept by that item and the renderer's digest. A reader whose place the feed no
+  longer holds, as after a restore, takes it whole and reads on after its item.
+- This amends D-123's "keeping nothing joined": a written description is kept, because it must not
+  change after it was read.
+
+### What is recorded
+
+Each recipient and key added or removed; each pseudonym renewal and re-pin; each credential issued
+to a recipient and each refused, within D-145's bound, which this extends with the recipient; and
+**each request the governance plane decided**, allowed or refused, as `ei.read`, with what it
+allowed to be read. D-39 gains a recipient as an actor.
+
+### What a compromised `ei` role reaches
+
+The credentials of the recipients that call it while it is compromised, for their ten minutes, and
+with them, through the governance plane, the exported views and descriptions of production
+applications, recorded under those recipients, **with each identifier in the clear**, since the role
+puts in pseudonyms after it reads. The pseudonym key, with which it can tell who is behind each
+pseudonym a recipient already holds. The cursor key. Through the ingress controller, every address
+it serves.
+
+It cannot read a field that an export document does not list, have the engine run any query or
+command but the export decided for it, sign a credential, reach the database, OpenBao or the
+cluster's API, or read anything without a recipient's credential. An application's own route,
+outside its engine, that checks only that a credential is valid, and no capability, would admit a
+system credential for its 60 seconds; ehos_contract's documentation says to check a capability.
+
+### What this does not decide
+
+How EI keeps and uses what it reads, and who inside EI sees it: that is EI's design. Aggregates.
+Reading environments other than production.
+
+### Consequences
+
+- Good, because the engine decides each read, and the application's record names the recipient.
+- Good, because the governance plane still calls no application and holds no credential to one.
+- Good, because a removed key stops at the next request, and each decided request is in the audit
+  record.
+- Good, because EHOS stores nothing secret of a recipient.
+- Bad, because EHOS makes the recipient's private key, and holds it for the one answer that gives
+  it. A governance plane compromised at that moment could keep it. A′, where the reader makes its
+  key, avoids this, and was not chosen (16 December 2026): two steps for the administrator.
+- Bad, because EHOS cannot tell health data from other data: what leaves is what an application's
+  export document says. The company's processing agreement covers a recipient but not health data,
+  and pseudonymised health data are still special-category personal data (GDPR, articles 4(5) and
+  9). What must not leave is marked in the application's contract: the export drops a marked field
+  or puts in a pseudonym, the promotion's review shows what would leave, and a field marked
+  personal needs a second approval (D-119). A view about people's health whose fields are not
+  marked personal leaves with the process owner's approval alone. This risk is accepted; its
+  safeguard is human, the application's team and the approver, since a check in EHOS would need to
+  know what health data is. The processing agreement must cover the recipient before the role is
+  turned on.
+- Bad, because whoever holds the pseudonym key and a list of identifiers can tell who a pseudonym
+  is: the role, the installer, and a backup of the Secret.
+- Bad, because one of EHOS's people has one pseudonym in every application for a recipient, so the
+  recipient can join what each application says about them. That is what EI's design wants, and it
+  is personal data all the same.
+- Bad, because an erasure in an application does not reach what a recipient already read: EHOS
+  stops letting out what the application erased, and what the recipient already took stays with
+  it, out of EHOS's reach. This risk is accepted.
+- Bad, because each read waits for the governance plane.
+- Bad, because the recipient's private key lives in EI's settings. A leak is bounded by the key's
+  end, its removal, and the reads recorded under it.
+- Bad, because the feed is a second copy of what the graph documents say, frozen by the renderer
+  of its day.
+- Bad, because the renderer is pinned to a commit of ehos_contract that is not released yet; its
+  pin moves to the release before this is accepted.
+- Neutral: G-19's "any gateway" is narrowed to this one reader; the exposure of an application's
+  own routes outside the installation stays open.
+
+### Confirmation
+
+These tests would fail if the decision stopped holding:
+
+- the recipient, its keys and its credential: `test/ehos/ei_recipients_test.exs`,
+  `test/ehos_web/sign_in/ei_recipient_token_test.exs`,
+  `test/ehos_web/controllers/ei_recipient_controller_test.exs`;
+- each request decided and recorded, the credential of 60 seconds, the recipient's bound and the
+  pinned fingerprint: `test/ehos/ei_reads_test.exs`;
+- the role's routes, its refusals and its limits: `test/ehos/ei/endpoint_test.exs`,
+  `test/ehos/ei/open_api_test.exs`;
+- the cursor: `test/ehos/ei/cursor_test.exs`; the pseudonyms: `test/ehos/ei/pseudonyms_test.exs`;
+  each value against its schema, and a read by changes: `test/ehos/ei/view_page_test.exs`,
+  `test/ehos/ei/views_test.exs`;
+- the export document, refused without the deployment, and its field schemas:
+  `test/ehos/ei_export/document_test.exs`, `test/ehos/ei_export/field_schema_test.exs`,
+  `test/ehos/ei_export/keeping_test.exs`, `test/ehos_web/controllers/deployment_documents_test.exs`;
+- the domain feed: `test/ehos/domain_feed_test.exs`, `test/ehos/domain_activations_test.exs`;
+- the internal listener's callers: `test/ehos_web/internal/router_test.exs`;
+- the chart: `deploy/charts/ehos/tests/ei_test.yaml`, `deploy/charts/ehos/tests/ei_wiring_test.yaml`;
+- the whole read on a cluster: `test/cluster/recipient_reads_test.exs`.
+
+To be written with what is not built yet: the promotion's review of the export document, and
+its approval bound to it; the renewal of a generation and the re-pin of the pseudonym key; the
+documents of a view.
+
+## Pros and cons of the options
+
+### Where the reader reads
+
+- **(1) Routes of the governance plane.** Good, because nothing new runs. Bad, because it puts an
+  internet-facing data path in the process that holds the database and the signing key, and makes
+  the governance plane call applications, against D-123.
+- **(2) A role of its own.** Good, because the part that faces the internet holds nothing that opens
+  the database, as the `mcp` role (D-214). Bad, because each read waits for the governance plane,
+  and the role holds the pseudonym key.
+- **(3) Each application's export route opened to the internet.** Good, because there is no hop.
+  Bad, because each application would verify a new kind of credential, put in pseudonyms and
+  record reads; EHOS would see none of it, and G-19's exposure would be decided per application.
+
+### How the reader proves itself
+
+- **A. `private_key_jwt`, EHOS makes the key.** Good, because EHOS's token endpoint, its replay
+  store and D-33 credentials exist and are tested; EHOS stores nothing secret; a stolen credential
+  lives ten minutes; the record names the client. Bad, because EI signs an assertion and exchanges
+  it before it reads, and EHOS holds the private half for one answer.
+- **A′. The same, the reader makes the key.** Good, because EHOS never sees a private key. Bad,
+  because EI's administrator makes a key and gives EHOS its public half: two steps.
+- **B. An opaque API token.** Good, because it is one header. Bad, because it is a long-lived bearer
+  secret in logs, proxies and EI's settings, a credential format beside D-33, and the pasted token
+  D-214 rejected; a rotation needs both sides at once.
+- **C. A client secret.** Good, because it is simple for EI. Bad, because EHOS's token endpoint
+  takes no client secret today, EHOS would store a shared secret, and it leaks as B does.
+- **D. Mutual TLS.** Good, because there is no token. Bad, because it needs a CA to run, client
+  certificates on a shared ingress controller, and certificates to rotate.
+- **E. EI's own OIDC tokens.** Good, because EHOS stores no secret. Bad, because EI has no issuer,
+  and EHOS would trust another product's signing key.
+- **F. The assertion straight to the role.** Good, because it is one hop fewer. Bad, because the
+  role would check signatures and keep a replay store without a database.
+
+### What the reader is
+
+- **(i) A new kind of principal.** Good, because its reach is the export documents in force alone,
+  and no role binding can widen it. Bad, because each place that knows the kinds of principal
+  learns one more.
+- **(ii) An agent.** Bad, because an agent's grants never exceed its owner's, and a reader of every
+  application has no owner who holds all of them; no agent holds a credential.
+- **(iii) A workload of no application.** Bad, because a workload is an application's, and its
+  credential would be taken by applications as one of their own.
+
+## More information
+
+No issue yet: the work was done on a local branch, and the pull request that adds the role will
+name its issue. Emil decides whether to accept this record.
+
+What is built: the recipients and their keys through EHOS's API, the role and its chart, the export
+document taken with a deployment, the views read whole and by changes, and the domain feed. What is
+not built: the promotion's review of the export document, the documents of a view, the renewal of a
+generation and the re-pin of the pseudonym key, and the console's and `ehosctl`'s pages for
+recipients.
+
+The export document and the renderer are ehos_contract's:
+[ehos_contract#819](https://github.com/EmpoweredHouse/ehos_contract/pull/819) and
+[ehos_contract#809](https://github.com/EmpoweredHouse/ehos_contract/pull/809).
+
+Revisit when a second external reader wants another shape, or when reads must not wait for the
+governance plane.

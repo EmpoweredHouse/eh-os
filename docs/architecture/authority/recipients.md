@@ -1,0 +1,121 @@
+# What leaves to a recipient
+
+<!-- generated: concept recipients -->
+
+**Maturity:** [Planned](../../adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md) ([what it means](../glossary.md#how-real-a-part-is))
+
+**Records:** [D-260](../../adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md) (proposed)
+
+<!-- /generated -->
+
+A company can let a system outside the installation read what its production applications decide
+to let out, such as EI, the company's intelligence product. EHOS plans to do this through a role of
+its own, which reads every application the same way
+([D-260](../../adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md),
+proposed). No identifier of a person leaves through it in the clear. The [glossary](../glossary.md) defines the words of this page, and ehos_contract's
+[glossary][contract-glossary] the words of the contract language.
+
+The record is proposed, so this page describes a plan. "What runs today" says what is built.
+
+## The parts
+
+![A recipient reads through the role ei; the governance plane decides and records each read, and the role queries the application.](../img/recipients.svg)
+
+1. **The recipient** holds a key file, which EHOS gives one time when it adds a key. EHOS keeps
+   the public key alone. The recipient signs each assertion with the private key.
+2. **EHOS's token endpoint** exchanges the assertion for a credential of ten minutes, for the
+   role's address alone. The credential carries no capability, so no application and no route of
+   EHOS's API takes it.
+3. **The role `ei`** is a role of EHOS's image, at `https://ei.<host>/`, that the chart runs only
+   when it is turned on. It has no connection to EHOS's database, no access to OpenBao, no
+   signing key and no access to the cluster's API. It holds the installation's pseudonym key and
+   the key that seals its cursors
+   ([`ei.yaml`](../../../deploy/charts/ehos/templates/ei.yaml)).
+4. **The governance plane** decides each request of the role at its internal listener. It checks
+   that the recipient and its key are live. It allows a view only when an accepted export document
+   of a deployment in force in production lists it. For a read, it issues a credential of 60
+   seconds for that one view, which names no person.
+5. **The audit record** holds each decision, allowed or refused, with the recipient.
+6. **The application's engine** decides the export query, as it decides any other query, and
+   records it. The role reaches the application at its public address, through the ingress
+   controller.
+
+What a recipient can read is fixed by the export documents in force in production. No role
+binding names a recipient, so its reach changes only with a deployment.
+
+## How one page of a view is read
+
+![EI reads a page through the role ei; the governance plane allows and records it, and the role queries the application for it.](../img/recipient-read.svg)
+
+The role checks each value against the schema that the export document gives its field. It
+withholds a page that fails. It puts a pseudonym in place of each value that the document marks as
+an identifier of a person or of an entity. A recipient reads a view whole, or by changes. A read by
+changes gives the rows that changed since a date the application gave earlier, and the keys of the
+rows that left. When the application gives no date, the recipient reads the view whole again.
+
+## How a deployment becomes an item of the domain feed
+
+![ehos_contract_graph reads the graph documents a deployment carries, writes what changed into the domain feed, and EI reads the items through the role ei.](../img/domain-feed.svg)
+
+EHOS records each activation of a deployment in production in the transaction that makes the
+deployment active. After the commit, ehos_contract_graph writes the business description from
+the graph documents that EHOS already keeps. It writes it whole the first time, and then what
+changed since the last activation that the feed described. An activation that changes nothing for the business makes
+no item. EHOS keeps each item and never changes it, so a reader that read an item reads the same
+parts again.
+
+## What holds
+
+- **The engine decides every read.** The role calls an application only with a credential for
+  one view, and the application's engine decides that query as any other.
+- **What leaves is what a deployment brought.** A view leaves only when an accepted export
+  document of a deployment in force in production lists it. No setting outside a deployment
+  widens it.
+- **A removed key stops at the next request.** The governance plane checks the recipient and its
+  key at each request.
+- **Each request is recorded.** The audit record holds each request that the governance plane
+  decided, allowed or refused.
+- **No identifier of a person leaves in the clear.** The role puts a pseudonym in its place. A
+  pseudonym stays the same for one recipient, so its tables join.
+
+## What it does not protect against
+
+- **What an application's team does not mark.** EHOS cannot tell health data, or any other kind
+  of data, from the rest. What leaves is what the export document says, and the person who
+  approves the promotion decides it.
+- **A compromised role `ei`.** It reads the identifiers in the clear before it puts in
+  pseudonyms. It holds the pseudonym key, with which it can tell who is behind a pseudonym that a
+  recipient holds. With the credentials of the recipients that call it, it reads what they
+  may read, recorded under their names.
+- **What a recipient already read.** When an application erases a person, EHOS stops letting out
+  what the application erased. The recipient keeps what it read before.
+- **A private key that leaks from the recipient.** The key's end, its removal and the reads
+  recorded under it bound the leak.
+
+## What runs today
+
+These run, and stay off until an administrator turns the role on:
+
+- the role, its chart and its network rule;
+- the recipients and their keys, through EHOS's API;
+- the export document, which EHOS takes with a deployment;
+- the views, read whole or by changes;
+- the domain feed.
+
+These are not built yet:
+
+- The review of a promotion does not show what a candidate would let out.
+- A recipient reads no document of a view.
+- A pseudonym generation cannot be renewed, and the pseudonym key cannot be pinned again.
+- The console and `ehosctl` do not manage recipients.
+
+## Where the detail is
+
+The keys, the credentials, the pseudonyms, the feed and the tests are in the record,
+[D-260](../../adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md).
+The role's API is described by the OpenAPI document it serves,
+[`priv/openapi/ehos.ei/v1.json`](../../../priv/openapi/ehos.ei/v1.json).
+
+Part of [Authority](../authority.md).
+
+[contract-glossary]: https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/docs/glossary.md

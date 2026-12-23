@@ -114,7 +114,7 @@ That page gives the detail of each rule. In short:
   ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)).
 - **The governance plane** admits, of the cluster's pods, only those with the ingress controller's
   labels in its namespace, on the console's two listeners. Its internal listener admits only the
-  data gateway's pods and the MCP server's
+  data gateway's pods and the MCP server's, and the role `ei`'s where the chart runs it
   ([`gateway.yaml`](../../../deploy/charts/ehos/templates/gateway.yaml)). The rule names pods by
   their labels, so another pod there with the same labels reaches them too. The node, and a pod on
   its network, also reach them. None of EHOS's own components makes a pod on the node's network.
@@ -132,7 +132,8 @@ That page gives the detail of each rule. In short:
 - **The data gateway** admits, of the cluster's pods, only those with the ingress controller's
   labels, on its tunnels' port. It reaches DNS, the governance plane's internal listener and the
   data relay, and nothing else. Of the cluster's pods, only the gateway's and the MCP server's reach
-  that listener (`test/cluster/data_gateway_network_test.exs`). The node, and a pod on its network,
+  that listener (`test/cluster/data_gateway_network_test.exs`). Where the chart runs the role `ei`,
+  its pods reach it too. The node, and a pod on its network,
   reach the gateway and the listener too, as they reach the console's listeners.
 - **The data relay** admits, of the cluster's pods, only the gateway's, and reaches DNS and the
   instances' PostgreSQL port, and nothing else; no other pod of the data's namespace reaches it
@@ -147,6 +148,13 @@ That page gives the detail of each rule. In short:
   ingress controller it reaches every address that one serves, the console's among them
   ([`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml), [AI
   assistants](../authority/assistants.md)).
+- **The role `ei`**, planned in [D-260](../../adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md), which is proposed, runs only where the
+  chart turns it on. It admits, of the cluster's pods, only those with the ingress controller's
+  labels. It reaches DNS, the governance plane's internal listener and the ingress controller, as
+  the MCP server does. Through the ingress controller it reaches each address that the controller
+  serves: the applications it reads, the console, EHOS's API and the data gateway
+  ([`ei.yaml`](../../../deploy/charts/ehos/templates/ei.yaml), [what leaves to a
+  recipient](../authority/recipients.md)).
 - **Events between applications.** An application's bus proxy admits only the workload pods of that
   application, and reaches DNS and the NATS server. The NATS server admits only the operator and the
   bus proxies. It opens no connection, except between its own pods where the installation runs three
@@ -222,6 +230,7 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
 | The operator | Its network rule, and admission for the rules it writes | `test/cluster/operator_network_test.exs`, `environment_network_test.exs` |
 | An application to its bus proxy, and a bus proxy to the NATS server | The rules of the bus proxy and of the NATS server, by the labels of their callers | `test/cluster/bus_proxies_test.exs`, `test/cluster/nats_test.exs` |
 | The MCP server, in and out | Its network rule | `deploy/charts/ehos/tests/mcp_test.yaml`, for the rule's shape |
+| The role `ei`, in and out | Its network rule | `deploy/charts/ehos/tests/ei_test.yaml`, for the rule's shape |
 | The log collector, out | Its network rule, by port or by namespace | — |
 | EHOS's own database, out | Its network rule admits DNS, the API server and its own instances | `test/cluster/governance_database_egress_test.exs` |
 | The node and the controllers without a rule, out | Nothing | — |
