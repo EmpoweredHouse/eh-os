@@ -147,6 +147,16 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       assert id == c.person.id
     end
 
+    test "changes nothing from a session that ended meanwhile", c do
+      {scope, keep} = signed_in(c.person, {:password, :totp})
+      Repo.delete_all(from t in PersonToken, where: t.token == ^keep)
+
+      assert Accounts.add_own_phone(scope, phone(c, "Second"), nil, keep) ==
+               {:error, :sign_in_again}
+
+      assert Accounts.new_own_recovery_codes(scope, keep) == {:error, :sign_in_again}
+    end
+
     test "changes nothing with a session signed in without the code", c do
       {scope, keep} = signed_in(c.person, {:password, nil})
 

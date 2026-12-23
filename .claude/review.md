@@ -601,3 +601,11 @@ Look for these on purpose; each one has already happened here.
   field on the sign-in link page rendered `value=""`; each change or submit re-rendered it, and
   the native post sent it empty. Render such a field from the form's params, or leave it to the
   browser with `phx-update="ignore"`, and try it in a browser: LiveViewTest does not morph the DOM.
+- **What a session's factors say is not where its link came from.** #2832's page counted a session
+  signed in with a link as one that showed the mailbox, but an invitation's link may be handed to
+  the inviter, or printed on the server. Before a session's first factor stands for a mailbox,
+  check that every link that makes it was mailed to the person.
+- **A check whose answer the decision depends on is read under the lock that decides.** #2832's
+  first draft read "has a second factor?" twice before the lock adding a phone takes: an owner's
+  first phone between the two reads let a thief's phone in without the mailbox. Take the lock
+  first, read once, and pass the answer on.

@@ -2124,6 +2124,7 @@ defmodule Ehos.Accounts do
           has_factor = locked_factors?(person)
 
           with :ok <- changeable(person, has_factor),
+               :ok <- kept_live(person, keep),
                :ok <- mailbox_given(person, has_factor, mailbox),
                {:ok, %{recovery_codes: codes}} <- SecondFactor.add_app(person, name, secret, code) do
             :ok = second_factor_kept(person, keep)
@@ -2228,6 +2229,7 @@ defmodule Ehos.Accounts do
         [subject_id: person.id],
         fn ->
           with :ok <- changeable(person, locked_factors?(person)),
+               :ok <- kept_live(person, keep),
                {:ok, %{last: last}} <- SecondFactor.remove_factor(person, id) do
             {:ok, %{last: last, ended: other_sessions_ended(person, keep)}, []}
           end
@@ -2256,6 +2258,7 @@ defmodule Ehos.Accounts do
           has_factor = locked_factors?(person)
 
           with :ok <- changeable(person, has_factor),
+               :ok <- kept_live(person, keep),
                :ok <- has_factor(has_factor),
                {:ok, codes} <- SecondFactor.new_recovery_codes(person) do
             {:ok, %{recovery_codes: codes, ended: other_sessions_ended(person, keep)}, []}
@@ -2276,6 +2279,17 @@ defmodule Ehos.Accounts do
   defp changeable(person, has_factor),
     do: if(changeable_with?(person, has_factor), do: :ok, else: {:error, :sign_in_again})
 
+  # A page opened before the session ended, by a sign-out or another change, decides nothing: the
+  # owner's change ends a thief's session, and the thief's open page with it.
+  defp kept_live(person, keep) do
+    if Repo.exists?(
+         from t in PersonToken,
+           where: t.person_id == ^person.id and t.token == ^keep and t.context == "session"
+       ),
+       do: :ok,
+       else: {:error, :sign_in_again}
+  end
+
   # D-257: a change to one's factors ends one's other sessions, as a new password does: those of
   # the console with what they signed in to, and the terminals. The session `keep` stays.
   defp other_sessions_ended(person, keep) do
@@ -2292,11 +2306,11 @@ defmodule Ehos.Accounts do
 
     :ok = SignInSessions.end_sessions(sign_ins)
 
+    # The tokens `keep` was reissued from end too: an older cookie of this session still holds one.
     {_count, ended} =
       Repo.delete_all(
         from t in PersonToken,
           where: t.person_id == ^person.id and t.context == "session" and t.token != ^keep,
-          where: is_nil(t.sign_in_sid) or t.sign_in_sid != ^(keep_sid || ""),
           select: t
       )
 
