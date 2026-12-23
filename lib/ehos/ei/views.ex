@@ -45,7 +45,7 @@ defmodule Ehos.Ei.Views do
   state}` with the application's state.
   """
   @type refusal ::
-          :invalid_request
+          :invalid_view_limit
           | :invalid_since
           | :invalid_cursor
           | :unknown_since
@@ -60,12 +60,12 @@ defmodule Ehos.Ei.Views do
   @doc """
   The request `params`, a query string's, for the view `names` names, with the cursor unsealed
   under `cursor_key`: `limit` is a whole number from 1 to #{@max_limit} (#{@default_limit} when
-  none, else `:invalid_request`); `since` an RFC 3339 instant of at most #{@max_since} bytes, sent
+  none, else `:invalid_view_limit`); `since` an RFC 3339 instant of at most #{@max_since} bytes, sent
   without a cursor (else `:invalid_since`); and `cursor` one the role sealed in the last 24 hours
   (else `:invalid_cursor`).
   """
   @spec request(names(), map(), binary()) ::
-          {:ok, request()} | {:error, :invalid_request | :invalid_since | :invalid_cursor}
+          {:ok, request()} | {:error, :invalid_view_limit | :invalid_since | :invalid_cursor}
   def request({environment, application, view}, params, cursor_key) do
     with {:ok, limit} <- limit(params["limit"]),
          {:ok, since} <- since(params["since"], params["cursor"]),
@@ -118,11 +118,11 @@ defmodule Ehos.Ei.Views do
   defp limit(text) when is_binary(text) do
     case Integer.parse(text) do
       {limit, ""} when limit in 1..@max_limit and byte_size(text) <= 4 -> {:ok, limit}
-      _other -> {:error, :invalid_request}
+      _other -> {:error, :invalid_view_limit}
     end
   end
 
-  defp limit(_list_or_map), do: {:error, :invalid_request}
+  defp limit(_list_or_map), do: {:error, :invalid_view_limit}
 
   defp since(nil, _cursor), do: {:ok, nil}
 

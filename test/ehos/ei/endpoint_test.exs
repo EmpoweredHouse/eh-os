@@ -193,7 +193,8 @@ defmodule Ehos.Ei.EndpointTest do
             {"limit=ten", :invalid_limit},
             {"limit=1.5", :invalid_limit},
             {"after=production/planning", :invalid_after},
-            {"after=Production/planning/3b1f2c4d-8e9a-4b7c-9d0e-1f2a3b4c5d6e", :invalid_after}
+            {"after=Production/planning/3b1f2c4d-8e9a-4b7c-9d0e-1f2a3b4c5d6e", :invalid_after},
+            {"limit=%FF", :invalid_request}
           ] do
         conn = request(c, :get, "/v1/domain/production/planning/feed?" <> query, [])
 

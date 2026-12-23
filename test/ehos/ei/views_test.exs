@@ -171,11 +171,11 @@ defmodule Ehos.Ei.ViewsTest do
     cursor = sealed(%{})
 
     for {query, code} <- [
-          {[limit: 0], :invalid_request},
-          {[limit: 1_001], :invalid_request},
-          {[limit: "ten"], :invalid_request},
-          {[limit: "1.5"], :invalid_request},
-          {["limit[]": 5], :invalid_request},
+          {[limit: 0], :invalid_view_limit},
+          {[limit: 1_001], :invalid_view_limit},
+          {[limit: "ten"], :invalid_view_limit},
+          {[limit: "1.5"], :invalid_view_limit},
+          {["limit[]": 5], :invalid_view_limit},
           {[since: "2026-12-21"], :invalid_since},
           {[since: "2026-12-21T02:00:04"], :invalid_since},
           {[since: "2026-12-21T02:00:04." <> String.duplicate("1", 50) <> "Z"], :invalid_since},
@@ -191,7 +191,9 @@ defmodule Ehos.Ei.ViewsTest do
              inspect(query)
     end
 
-    assert answer(get(c, @path <> "?limit=%")) == refusal(400, :invalid_request)
+    # A query string the role cannot read is refused for what it is, not for a limit.
+    assert answer(get(c, @path <> "?limit=%FF")) == refusal(400, :invalid_request)
+    refute Endpoint.message(:invalid_request) == Endpoint.message(:invalid_view_limit)
   end
 
   test "refuses a cursor of another read, and of another format", c do
@@ -380,6 +382,9 @@ defmodule Ehos.Ei.ViewsTest do
 
   defp refusal(503, {:not_ready, state} = code),
     do: {503, %{"error" => "not_ready", "message" => Endpoint.message(code), "state" => state}}
+
+  defp refusal(400, :invalid_view_limit),
+    do: {400, %{"error" => "invalid_request", "message" => Endpoint.message(:invalid_view_limit)}}
 
   defp refusal(status, code),
     do: {status, %{"error" => Atom.to_string(code), "message" => Endpoint.message(code)}}

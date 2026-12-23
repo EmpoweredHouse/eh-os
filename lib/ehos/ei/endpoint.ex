@@ -9,8 +9,8 @@ defmodule Ehos.Ei.Endpoint do
       (`Ehos.Ei.Governance`), sent on as it is.
     * `GET /v1/domain/<environment>/<application>/feed?after=&limit=` and `…/current`: the
       application's domain feed and its whole description, likewise. A `limit` other than a
-      whole number from 1 to 50, or an `after` that is no item's name, is 400 `invalid_request`
-      before any token is read.
+      whole number from 1 to 50, an `after` that is no item's name, or a query string that is not
+      valid percent-encoded UTF-8, is 400 `invalid_request` before any token is read.
     * `GET /v1/views/<environment>/<application>/<view>`: a page of the view's rows, which the
       governance plane allows and the role reads from the application (`Ehos.Ei.Views`).
 
@@ -80,7 +80,10 @@ defmodule Ehos.Ei.Endpoint do
     view_not_exported:
       "No production environment, application or view of that name is exported, or its export " <>
         "is paused. Read the catalog again.",
-    invalid_request: "The limit must be a whole number from 1 to 1000.",
+    invalid_view_limit: "The limit must be a whole number from 1 to 1000.",
+    invalid_request:
+      "The role cannot read this query string, because it is not valid percent-encoded UTF-8. " <>
+        "Encode its parameters again.",
     invalid_since:
       "since must be an RFC 3339 instant of at most 64 bytes, sent on a first page only, " <>
         "without a cursor.",
@@ -110,6 +113,7 @@ defmodule Ehos.Ei.Endpoint do
 
   @statuses %{
     invalid_request: 400,
+    invalid_view_limit: 400,
     invalid_since: 400,
     invalid_cursor: 400,
     unknown_since: 409,
@@ -162,13 +166,16 @@ defmodule Ehos.Ei.Endpoint do
     do: conn |> bearer() |> view(conn, state, names)
 
   defp answer(conn, {:feed, scope}, state) do
-    conn = fetch_query_params(conn)
-
-    with {:ok, after_item} <- after_item(conn.query_params["after"]),
+    with {:ok, conn} <- query(conn),
+         {:ok, after_item} <- after_item(conn.query_params["after"]),
          {:ok, limit} <- limit(conn.query_params["limit"]) do
       conn |> bearer() |> read(conn, state, {:feed, scope, after_item, limit})
     else
-      {:error, code} -> refuse(conn, 400, "invalid_request", message(code))
+      {:error, %Plug.Conn{} = conn} ->
+        refuse(conn, 400, "invalid_request", message(:invalid_request))
+
+      {:error, code} ->
+        refuse(conn, 400, "invalid_request", message(code))
     end
   end
 
@@ -317,6 +324,10 @@ defmodule Ehos.Ei.Endpoint do
   defp refused(conn, {:not_ready, state} = code) do
     json(conn, 503, Jason.encode!(%{error: "not_ready", message: message(code), state: state}))
   end
+
+  # A view's limit is refused as the API describes it, with a message of its own.
+  defp refused(conn, :invalid_view_limit),
+    do: refuse(conn, 400, "invalid_request", message(:invalid_view_limit))
 
   defp refused(conn, code),
     do: refuse(conn, Map.fetch!(@statuses, code), Atom.to_string(code), message(code))
