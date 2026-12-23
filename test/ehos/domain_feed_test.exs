@@ -405,7 +405,7 @@ defmodule Ehos.DomainFeedTest do
       one = Task.async(read)
       assert_receive {:rendering, render}, 5_000
       other = Task.async(read)
-      Process.sleep(100)
+      assert eventually(fn -> waits_on_a_render?(other.pid) end, & &1)
       send(render, :go)
 
       assert {:ok, current} = Task.await(one, 10_000)
@@ -567,6 +567,17 @@ defmodule Ehos.DomainFeedTest do
   end
 
   # What `fun` answers once `done?` holds of it, or after 5 seconds.
+  # Whether `reader` waits on a render, its own or another reader's, which the render's end tells.
+  defp waits_on_a_render?(reader) do
+    renders =
+      for tasks <- [Ehos.DomainFeed.CurrentTasks, Ehos.DomainFeed.Tasks],
+          render <- Task.Supervisor.children(tasks),
+          do: render
+
+    {:monitors, monitors} = Process.info(reader, :monitors)
+    Enum.any?(monitors, fn {:process, watched} -> watched in renders end)
+  end
+
   # Each node of `plan` that scans the activations: its first line, then its conditions.
   defp activation_scans(plan) do
     plan
