@@ -137,6 +137,47 @@ defmodule Ehos.ClusterCaseTest do
     end
   end
 
+  describe "what a wait for a deployment reads and says (#2797)" do
+    test "reads a row's names, state and a failure that holds the separator and lines" do
+      assert ClusterCase.deployment_row("isolation|ledger|failed|Ready: no | yes\nagain\n", "d") ==
+               {:ok, "failed", "Ready: no | yes\nagain", {"isolation", "ledger"}}
+
+      assert ClusterCase.deployment_row("production|ledger|active|\n", "d") ==
+               {:ok, "active", "", {"production", "ledger"}}
+    end
+
+    test "says there is no deployment when psql printed no row" do
+      assert ClusterCase.deployment_row("\n", "d1") == {:unread, "no deployment d1"}
+    end
+
+    test "keeps the pods it read last when a later read finds none" do
+      assert ClusterCase.kept_pods(nil, "ledger-1") == "ledger-1"
+      assert ClusterCase.kept_pods("ledger-1", "ledger-2") == "ledger-2"
+      assert ClusterCase.kept_pods("ledger-1", nil) == "ledger-1"
+      assert ClusterCase.kept_pods(nil, nil) == nil
+    end
+
+    test "fails with the last look and the pods it kept, each credential cut out" do
+      last = {:ok, "failed", "ProgressDeadlineExceeded", {"isolation", "ledger"}}
+      pods = ~s(ehos-env-isolation/pod/ledger-1\n{"msg":"connect","password":"KQ ZX"})
+
+      assert ClusterCase.not_reached("d1", "active", 600, last, pods) == """
+             d1 was not active within 600 s; last look: {:ok, "failed", "ProgressDeadlineExceeded"}
+             Its application's pods, as last seen while the wait went on:
+             ehos-env-isolation/pod/ledger-1
+             {"msg":"connect","password":"[password]"}\
+             """
+    end
+
+    test "says no pod was seen, and why the last look was unread" do
+      assert ClusterCase.not_reached("d1", "active", 60, {:unread, "no primary (1): x"}, nil) ==
+               """
+               d1 was not active within 60 s; last look: {:unread, "no primary (1): x"}
+               Its application's pods: none was seen while the wait went on.\
+               """
+    end
+  end
+
   describe "what a failure message prints (#2228)" do
     test "cuts out a NATS seed of each kind, a JWT and a SCRAM verifier, and keeps the rest" do
       seeds = for kind <- [:operator, :account, :user], do: Nkey.new(kind)
