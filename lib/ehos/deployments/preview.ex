@@ -137,15 +137,14 @@ defmodule Ehos.Deployments.Preview do
 
   defp registers(environment, "changed", opened, false),
     do: [
-      "it changes the authority of the application in #{environment.name}, and opens to an " <>
-        "assistant what a deployment there that is pending, activating or active hides " <>
-        "(#{Enum.join(opened, ", ")}), which also " <>
+      "it changes the authority of the application in #{environment.name}, and opens " <>
+        "capabilities to an assistant there (#{Enum.join(opened, ", ")}), which also " <>
         "needs #{@register} there"
     ]
 
   defp registers(environment, _unchanged, opened, false),
     do: [
-      "it opens to an assistant what a deployment in #{environment.name} that is pending, activating or active hides " <>
+      "it opens capabilities to an assistant in #{environment.name} " <>
         "(#{Enum.join(opened, ", ")}), which also needs #{@register} there"
     ]
 
