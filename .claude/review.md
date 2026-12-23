@@ -609,3 +609,11 @@ Look for these on purpose; each one has already happened here.
   first draft read "has a second factor?" twice before the lock adding a phone takes: an owner's
   first phone between the two reads let a thief's phone in without the mailbox. Take the lock
   first, read once, and pass the answer on.
+- **What is copied under a lock is read under it.** #2869's renewal checked under the person's
+  lock that its token still existed, then copied the row it had read before the lock, and lost the
+  second factor that a phone had just given it. Read the row again under the lock, and build from
+  that row.
+- **A test outside the sandbox fits in CI's pool.** CI's runner has 2 CPUs, so the test pool holds
+  4 connections. The test process holds one, and `Ehos.Unboxed.await_waiting_on_lock/3` takes one
+  for each look. #2869's first test held three more and failed in CI after it passed locally.
+  Count the connections that a test holds at once, and run it with `ERL_FLAGS="+S 2:2"` as well.
