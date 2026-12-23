@@ -412,6 +412,30 @@ defmodule Ehos.DomainFeedTest do
       assert Task.await(other, 10_000) == {:ok, current}
     end
 
+    # The registry's partition is held, so the registry still names the render when it ends.
+    test "current answers unavailable when its render fails, while the registry names it", %{
+      feed: feed
+    } do
+      _first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      stub(RenderMock, :digest, fn -> "sha256:" <> String.duplicate("d", 64) end)
+
+      stub(RenderMock, :document, fn _documents, _budget ->
+        raise ArgumentError, "the renderer failed"
+      end)
+
+      partition = Process.whereis(Ehos.DomainFeed.Renders.PIDPartition0)
+      :ok = :sys.suspend(partition)
+
+      try do
+        capture_log(fn ->
+          assert DomainFeed.current(feed, render: RenderMock) == {:error, :unavailable}
+        end)
+      after
+        :ok = :sys.resume(partition)
+      end
+    end
+
     test "current answers rendering when as many renders as allowed run, and starts none", %{
       feed: feed
     } do

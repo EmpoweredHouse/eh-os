@@ -602,16 +602,18 @@ defmodule Ehos.DomainFeed do
   end
 
   # A render that ended kept its parts, or failed. A task that ended second leaves the key to the
-  # render that registered it, which the reader waits for in the time left.
+  # render that registered it, which the reader waits for in the time left. The registry names the
+  # render that ended until its partition is told of the exit, and `Registry.lookup/2` answers it
+  # all the same: that render is over.
   defp rendered(key, ended, left) do
     case {Cachex.get(Ehos.DomainFeed.Current, key), Registry.lookup(@renders, key)} do
       {{:ok, nil}, [{render, _value}]} when render != ended and left > 0 ->
         awaited(render, key, left)
 
-      {{:ok, nil}, [_render]} ->
+      {{:ok, nil}, [{render, _value}]} when render != ended ->
         {:error, :rendering}
 
-      {{:ok, nil}, []} ->
+      {{:ok, nil}, _ended_or_none} ->
         {:error, :unavailable}
 
       {{:ok, parts}, _renders} ->
