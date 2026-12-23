@@ -110,7 +110,8 @@ it would give.
   change, and a file without `storage` keeps its meaning. A new version of the manifest carries it.
   - `size` is the most that the service may keep.
   - `writer` names the program that writes the files, with its version, such as `hermes-agent-1.0.8`: at
-    most 63 letters, digits, dots, dashes and underscores, as the value of a label in Kubernetes is.
+    most 63 letters, digits, dots, dashes and underscores, the first and the last a letter or a digit, as
+    the value of a label in Kubernetes is.
 - **`writer` decides if the data is copied.** EHOS compares it, as text, with the one that wrote the data.
   When they differ, the new version starts on a copy ([section 4](#4-one-writer-and-which-volume-a-version-starts-on)).
   A team that wants a copy before a change it doubts changes the text. EHOS cannot check that the text is
@@ -189,9 +190,9 @@ service. Four more are refused:
   environment's id and, once one is agreed, the application's id. A volume takes its name from the row's
   id and the id of the deployment that it was made for, never from the service's or the environment's
   name. It is labelled with the ids of the row, the service, the environment and that deployment, with the
-  `writer` and with the installation's identifier, and the operator refuses to mount one whose labels
-  differ. This holds against a mistake. It does not hold against a compromised governance plane or
-  operator: both reach the files, as they reach a database.
+  `writer` and with the installation's identifier, and the operator refuses to mount one of another
+  storage, service, environment or installation. This holds against a mistake. It does not hold against a
+  compromised governance plane or operator: both reach the files, as they reach a database.
 - An environment made again under an old name has a new id, so it gets a new row and an empty volume.
   Its namespace is tied to its object as well
   ([D-172](0172-the-operator-ties-an-environment-s-namespace-to-its-object-s-uid-and-deletes-a-namespace-whose-object-is-gone.md)).
@@ -236,9 +237,9 @@ unless a person deletes a pod by force, or somebody or the cluster deletes the o
 
 **At each change** the operator, in this order:
 
-1. checks that the volume to start from is there, and that there is room for a new one if the change
-   needs it, then stops the measurements
-   ([section 6](#6-limits-a-full-disk-what-stays-and-previews)) and scales the service to zero;
+1. checks that the volume to start from is there, that there is room for a new one if the change needs it,
+   and that no other copy runs on the disk, then stops the measurements ([section 6](#6-limits-a-full-disk-what-stays-and-previews)) and scales the
+   service to zero;
 2. proves the end: the controller has seen the change and reports no replica, and no pod that may
    still write to the volume is left, a terminating one and a Job's included;
 3. copies the volume in use to a new one, if the table below asks for it, in a Job of EHOS's image, and
@@ -264,9 +265,10 @@ counts as failed, and nothing is copied from a volume made for it.
 unfinished copy. In production EHOS deletes none of them and writes over none of them. An administrator
 removes them, outside EHOS (section 6).
 
-**Who deploys or approves sees it first.** The preview of a deployment and the review of a promotion say one
-of three: the same files, with no copy; a copy of so many bytes, whose old volume only an administrator can
-remove; or a start from the volume of a date and a `writer`.
+**Who deploys or approves sees it first.** The preview of a deployment and the review of a promotion say
+what the version starts on: the same files, with no copy; a copy of so many bytes, whose old volume only
+an administrator can remove; the volume of a date and a `writer`; an empty volume; or none, with the data
+kept as detached.
 
 **Why not a copy at each change, or never one.** This is what 20 changes of `hermes-runtime` leave, at 2Gi
 each, as an environment's quota counts them. A failed change that made a copy leaves one volume more, and
@@ -302,28 +304,30 @@ is then Hermes's archive, or an old volume.
 **What the operator remembers.** Before each step that switches a volume, it writes in the status of the
 deployment's object which volume is in use, which are old, detached or being made, and which version and
 `writer` wrote each. So it can go on after it stopped halfway, with EHOS stopped too. It starts nothing on
-a copy with no mark that it is whole. While the service stays stopped for the same change, the Job writes
-that copy again from the original, which has not changed.
+a copy with no mark that it is whole. The mark is on the volume itself, so it outlives the status, and
+EHOS never offers an unfinished copy to start from or to restore. While the service stays stopped for the
+same change, the Job writes that copy again from the original, which has not changed.
 
 **When a volume is missing or unknown.** If the volume that a change would start from is missing, the
 change fails at step 1 and the version in force goes on. If the volume in use is missing when the service
 must start, the operator says so and starts nothing. It does the same when it finds a volume of this
 storage that the status does not name, as after the object was lost and written again. It then makes its
 list again from the labels of the volumes, and a person says in EHOS which one to start from, with the
-approval that a restore needs. EHOS records it. The service starts on that volume if its label says that
-it was in use, and on a copy of it otherwise, as in [a restore](#5-copies-and-a-restore).
+approval that a restore needs. EHOS records it. The service starts on that volume if it was the one in use
+and its `writer` and size are the version's, and on a copy of it otherwise, as in [a restore](#5-copies-and-a-restore).
 
 An old volume that is missing is one that a person removed: the operator takes it off its list. It never
 puts an empty volume in the place of a missing one. If no volume of the storage is left, a person says in
 EHOS that the data is gone, and EHOS accepts it only when the operator reports the same.
 
-**The Job that copies** mounts the original read-only. It copies a link as a link and never follows
-one, and keeps hard links and sparse files as they are. A socket or a device it leaves out. The deployment
-gives their number and the first 10 names. One copy runs at a time on a disk, so 2 of them cannot both count
-the same free space. Before it writes, it checks that the data fits the size asked, and that the disk
-keeps the free space of section 6 afterwards. It has a deadline, as each Job of the operator has
-today, and `podReplacementPolicy: Failed`, so a second copier starts only when the first has ended: by
-default, Kubernetes [can run two for a moment](https://kubernetes.io/docs/concepts/workloads/controllers/job/).
+**The Job that copies** mounts the original read-only. It copies a link as a link and never follows one,
+and keeps hard links and sparse files as they are. A socket or a device it leaves out. The deployment
+gives their number and the first 10 names. One copy runs at a time on a disk, so 2 of them cannot both
+count the same free space. A change waits for its turn in step 1, with the service still running. Before
+it writes, it checks that the data fits the size asked, and that the disk keeps the free space of section
+6 afterwards. It has a deadline, as each Job of the operator has today, and `podReplacementPolicy:
+Failed`, so a second copier starts only when the first has ended: by default, Kubernetes [can run two for
+a moment](https://kubernetes.io/docs/concepts/workloads/controllers/job/).
 
 **The first version with storage** starts on an empty volume, with nothing to copy. If it does not start,
 the version without storage returns, or the service is scaled to zero when there was none, as today. The
@@ -490,13 +494,12 @@ a server, it needs copies elsewhere and a restore that was tried.
 
 ### 6. Limits, a full disk, what stays, and previews
 
-- **Size.** The quota of an environment counts storage as `requests.storage`, in the cluster and in
-  EHOS's own check before a deployment ([D-143](0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)). It counts each volume at the size it was
-  made with: the one in use, a detached one, each old one, and a new one at the size asked. What the program
-  keeps for itself, Hermes's archives among it, is inside the size. `local-path`
-  [cannot make a volume larger](https://github.com/k3s-io/k3s/blob/v1.37.1%2Bk3s1/manifests/local-storage.yaml),
-  so a new size makes a copy too. The Job refuses to copy data into a smaller one, and so the deployment
-  fails.
+- **Size.** The quota of an environment counts storage as `requests.storage`, in the cluster and in EHOS's
+  own check before a deployment ([D-143](0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)). It counts each volume at the size it was made with: the one in
+  use, a detached one, each old one, and a new one at the size asked. What the program keeps for itself,
+  Hermes's archives among it, is inside the size. `local-path` [cannot make a volume larger](https://github.com/k3s-io/k3s/blob/v1.37.1%2Bk3s1/manifests/local-storage.yaml), so a new
+  size makes a copy too. EHOS refuses a size under the bytes last measured, and the Job refuses to copy
+  data that does not fit.
 - **No room.** EHOS refuses a version that needs a new volume when the quota, or the disk as last
   measured, has no room for it. It does so before anything stops, so the version in force goes on serving.
   The refusal names each volume of this service, the version that wrote it, its date and its bytes, and
@@ -504,29 +507,30 @@ a server, it needs copies elsewhere and a restore that was tried.
   and in `ehosctl`, as soon as the next copy would not fit. A version with the same `writer` and size
   needs no new room. So old volumes do not hold back a fix of the service itself, unless somebody lowered
   the quota under what is there (D-143).
-- **The default.** The chart allows 8Gi in an environment: one service of 2Gi with 3 old volumes. For more,
-  an administrator removes an old volume, or raises the chart's value. Nothing bounds all environments
-  together ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)), and the volumes that the chart makes
-  for itself already ask for 29Gi, on a server whose default disk is 30 GB. So the pilot's server needs a
-  larger disk.
+- **The default.** The chart allows 8Gi in an environment: one service of 2Gi with 3 old volumes. For
+  more, an administrator removes an old volume, or raises the chart's value. Where an installation has a
+  ceiling of its own for ephemeral environments and it does not name storage, the chart fills in the
+  default, as it does for `ephemeral-storage`. Nothing bounds all environments together ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)), and the
+  volumes that the chart makes for itself already ask for 29Gi, on a server whose default disk is 30 GB.
+  So the pilot's server needs a larger disk.
 - **A full disk.** `local-path` [enforces no size](https://github.com/rancher/local-path-provisioner/blob/v0.0.37/README.md), and the volumes share the server's disk with every
   database. So EHOS measures: every 5 minutes a short Job mounts the volume read-only, and reports the
   bytes and the number of files that it holds, and the disk's free space. At 80% of the size EHOS warns,
   on the service's page and in `ehosctl`. Past the size, it stops the service and says why. A version that
-  asks for more, or a restore, starts it again, and needs room for its copy. EHOS refuses one with the same
-  `writer` and size meanwhile, since it would start on the same full volume. With no room the service
-  stays stopped until an administrator has removed an old volume, so the warning at 80% is the time to
-  make it. When the disk's free bytes or free inodes are under a limit that the chart sets, above the one at
-  which the server starts to evict pods, it stops the services with storage, those of ephemeral environments
-  first. They start again by themselves when the space is back, and until then EHOS refuses a new version of
-  them.
-- **What a measurement cannot say.** The Job reads the disk's free space first and reports it at once, so
-  that limit holds also when a count of very many files does not end. One count that fails or passes its
-  deadline, or 2 that are missed, show as a fault. A
-  directory that the Job may not open counts as past the size. A file that is gone when it reads it is
-  skipped. The Job has a deadline, no secret, no token and no network, and its pod counts in the
-  environment's quota. It does not see a file that was deleted and is still open, but the disk's free
-  space shows it.
+  asks for more, or a restore, starts it again, and needs room for its copy. EHOS refuses any other
+  meanwhile, since it would start on the same full volume or need a copy that does not fit. The new value
+  of a secret waits, and is there when the service starts again. With no room the service stays stopped
+  until an administrator has removed an old volume, so the warning at 80% is the time to make it. For the
+  disk's free bytes and free inodes the chart sets two limits, both above the one at which the server
+  starts to evict pods. Under the first, EHOS stops the services with storage of ephemeral environments.
+  Under the second and lower one, it stops all of them. They start again by themselves when the space is
+  back, and until then EHOS refuses a new version of them.
+- **What a measurement cannot say.** A first container of the Job reads the disk's free space and ends, so
+  those limits hold also when a count of very many files does not end. One count that fails or passes its
+  deadline, or 2 that are missed, show as a fault. A directory that the Job may not open counts as past
+  the size. A file that is gone when it reads it is skipped. The Job has a deadline, no secret, no token
+  and no network, and its pod counts in the environment's quota. It does not see a file that was deleted
+  and is still open, but the disk's free space shows it.
 - **What this does not hold.** Between two measurements nothing limits the service. One that writes
   100 MB each second fills 30 GB in 5 minutes. To stop it then frees no room.
 - **What stays.** In production, every volume. EHOS deletes none, by any path, so the rule of D-100 and
@@ -539,10 +543,11 @@ a server, it needs copies elsewhere and a restore that was tried.
   and none before. Hermes deletes its own older archives, as its own files.
 - **Who removes an old volume.** The installation administrator, outside EHOS, with the access to the
   cluster that they hold already:
-  1. In EHOS they read the list. It gives each volume's namespace and exact name in the cluster, and whether
-     it is in use, detached or old. It also says which version and `writer` wrote it, when, and its bytes,
-     measured once more when it becomes old. They keep the newest old one until the version in force has
-     proved itself.
+  1. In EHOS they read the list. It gives each volume's namespace and exact name in the cluster, and
+     whether it is in use, detached, old, failed or unfinished. It also says which version and `writer`
+     wrote it, when, from which volume it was copied, and its bytes, measured once more when it becomes
+     old. Until the version in force has proved itself, they keep the volume that the one in use was
+     copied from. That is not always the newest.
   2. In the cluster they delete the volume's claim. `local-path` then deletes the files at once, and nothing
      brings them back.
   3. The operator sees that it is gone, and EHOS records when. It cannot see who did it.
@@ -614,9 +619,10 @@ environments; reading the files through EHOS, as a data session reads a schema.
   new `writer`s of one service, or one size typed too large, can hold back the next new program of
   another service, whose people can do nothing about it. Mitigation: the same two.
 - Bad, because previews use the same disk. The 6 that an installation allows may ask for 48Gi together, by
-  the default, so whoever may deploy only there can bring the disk to its limit. Mitigation: EHOS stops the
-  services of ephemeral environments first, each environment goes whole when it expires, and the chart can
-  give them less (`environments.ephemeral.ceiling`).
+  the default, so whoever may deploy only there can bring the disk to its limit. To stop their services
+  frees no room, so production's can still stop too, until a preview expires or a person removes it.
+  Mitigation: EHOS stops the previews' at a higher limit, before they fill the rest, and the chart can
+  give them less (`environments.ephemeral.ceiling`, which must then name every key).
 - Bad, because an administrator who removes volumes by hand can remove the wrong one, and nothing brings it
   back. Mitigation: the label and the policy of section 6, for the data in use. An old volume has neither.
 - Bad, because EHOS cannot check `writer`. If the program changed and the line did not, a failed change can
@@ -738,20 +744,20 @@ identifier. They extend [FM-23](../TESTING.md) (a preview never gets production'
 - The preview of a deployment and the review of a promotion say which volume the version starts on.
 - A cluster test: a wrong value of a secret is put back, and the files written before it are there.
 - A cluster test: the objects of a production environment are deleted by hand, and the volumes stay. The
-  deployment written again starts nothing until a person names a volume, and then finds the files. A volume
-  in use that is missing is never replaced by an empty one, and EHOS refuses "the data is gone" while a
-  volume is left. A volume with another storage's labels is not mounted.
+  deployment written again starts nothing until a person names a volume, and then finds the files. An
+  unfinished copy is not offered. A volume in use that is missing is never replaced by an empty one, and
+  EHOS refuses "the data is gone" while a volume is left. A volume with another storage's labels is not
+  mounted.
 - EHOS refuses a version that needs a new volume with no room for it, also when it asks for less than the
-  version in force. The refusal names the volumes that take the room, and the version in force goes on
-  serving. A version with the same `writer` and size is then still deployed.
+  version in force. The refusal names this service's volumes and gives the rest as one sum, and the
+  version in force goes on serving. A version with the same `writer` and size is then still deployed.
 - A cluster test: a version with a new `writer` that writes and never becomes ready is replaced by the
   previous one. The previous one finds its files byte for byte, with the governance plane stopped.
 - A cluster test: an environment removed and made again under its name gets empty storage. So does a
   preview's copy of a service that has data in production.
 - A cluster test: a service that writes past its size is stopped, and EHOS's database keeps answering. A
-  version with the same `writer` and size is then refused. A service stopped for the disk starts again by
-  itself when there is space. A second one writes at full speed, and the test records how much disk is
-  left.
+  version that asks for no more is then refused. A service stopped for the disk starts again by itself
+  when there is space. A second one writes at full speed, and the test records how much disk is left.
 - Both restore trials of section 5, on the pilot's installation.
 - Before the code of section 4 is written, one measurement on a k3s server: SQLite's locks on
   `local-path`; the time to stop, copy and start with 2 GiB; the bytes that Hermes's files take after a
