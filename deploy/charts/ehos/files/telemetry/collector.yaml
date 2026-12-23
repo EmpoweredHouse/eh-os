@@ -397,7 +397,7 @@ processors:
         conditions:
           - IsMap(body) and body["program"] == "sudo"
         statements:
-          - 'replace_pattern(body["message"], "(?s)^((?:message repeated \\d+ times: \\[)?[^=;]*? : \\(command continued\\)).*$", "$$1")'
+          - 'replace_pattern(body["message"], "(?s)^((?:message repeated \\d+ times: \\[)?[^=;:]*? : \\(command continued\\)).*$", "$$1")'
           - replace_pattern(body["message"], "(?s)( ; USER=\\S+)( ; GROUP=\\S+)?.*? ; COMMAND=(\\S+).*$", "$$1$$2 ; COMMAND=$$3") where IsMatch(body["message"], "(?s) ; USER=\\S+.* ; COMMAND=\\S")
           - replace_pattern(body["message"], "(?s)( ; USER=\\S+)( ; GROUP=\\S+)?.*$", "$$1$$2") where not IsMatch(body["message"], "(?s) ; USER=\\S+.* ; COMMAND=\\S")
           - replace_pattern(body["message"], "(?s) ; (ENV|COMMAND)=.*$", "") where not IsMatch(body["message"], " ; USER=")

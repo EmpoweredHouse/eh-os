@@ -64,6 +64,8 @@ defmodule Ehos.Dev.ServerLogsTest do
     ~s({"time":"2026-12-23T10:00:00+00:00","host":"h","program":"sudo","pid":"-","level":"notice","message":" crafted5 : PWD=/ ; USER=root ; ENV=A=leak-empty X= ; COMMAND="}),
     # A user of a directory service, whose name can hold a space.
     ~s({"time":"2026-12-23T10:00:00+00:00","host":"h","program":"sudo","pid":"-","level":"notice","message":" crafted 6 : \(command continued\) leak-space"}),
+    # A refusal that quotes what the person typed, with sudo's mark in it: the line keeps the rest.
+    ~s({"time":"2026-12-23T10:00:00+00:00","host":"h","program":"sudo","pid":"-","level":"notice","message":" crafted7 : user not allowed to change directory to /tmp/X : \(command continued\) Y ; PWD=/ ; USER=root ; COMMAND=/usr/bin/id leak-refused"}),
     # rsyslog's fold of equal lines.
     ~s({"time":"2026-12-23T10:00:00+00:00","host":"h","program":"sudo","pid":"-","level":"notice","message":" message repeated 2 times: [ crafted4 : \(command continued\) leak-folded]"})
   ]
@@ -147,6 +149,9 @@ defmodule Ehos.Dev.ServerLogsTest do
 
     assert "crafted5 : PWD=/ ; USER=root" in bodies
     assert "crafted 6 : (command continued)" in bodies
+
+    assert ("crafted7 : user not allowed to change directory to /tmp/X : (command continued) Y ; " <>
+              "PWD=/ ; USER=root ; COMMAND=/usr/bin/id") in bodies
 
     assert "message repeated 2 times: [ crafted4 : (command continued)" in bodies
   end
