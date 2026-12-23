@@ -3,7 +3,8 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
   # password alone then opens nothing, with mail and without it: the person sets a new password
   # first. Without mail, the people manager's code gives the new password and the first phone, and
   # the console tells the person of the change at their next sign-in. Only an administrator of the
-  # platform manages people today, so the refusal of a people manager for one cannot occur yet.
+  # platform manages people today, so a people manager who is not one gives a code here by a row
+  # the test writes, as a role that grants people management without the platform would.
   use EhosWeb.ConnCase, async: true
 
   import Ecto.Query
@@ -13,7 +14,7 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
   import Phoenix.LiveViewTest
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Factors, PersonToken, Scope, SecondFactor}
+  alias Ehos.Accounts.{Factors, MailboxCode, PersonToken, Scope, SecondFactor}
   alias Ehos.Audit.Event
   alias Ehos.Repo
 
@@ -85,6 +86,24 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
       assert has_element?(lv, "#second-factor-removed")
       assert has_element?(lv, "#second_factor_form input[name='person[code]']")
       assert has_element?(lv, "#second_factor_form input[name='person[password]']")
+    end
+
+    test "refuses a code from a people manager who is not an administrator of the platform, to one",
+         c do
+      {:ok, _ended} = Accounts.remove_second_factors(c.manager, c.person)
+      manager = person_fixture()
+      now = DateTime.utc_now(:second)
+      {code, row} = MailboxCode.build(c.person, :second_factor, manager.id, now)
+      Repo.insert!(row)
+      bind_role(c.person, "ehos.administrator")
+
+      asked = post_password(c.person, valid_person_password())
+
+      refute asked |> answer(code, @new) |> get_session(:person_token)
+      assert Accounts.get_person_by_email_and_password(c.person.email, valid_person_password())
+
+      assert [%Event{outcome: :refused, reason: "platform_administrator"}] =
+               events(c.person, "session.sign_in")
     end
 
     test "starts no session for a code without a new password, or a wrong code", c do
