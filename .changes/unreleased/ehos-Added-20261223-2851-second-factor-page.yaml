@@ -1,8 +1,0 @@
-project: ehos
-kind: Added
-body: |-
-    A person adds a phone as a second factor on the new tab **Second factor** of their account. After their password or a link from their mail, EHOS then asks for a code from the app on their phone, so a stolen password alone no longer signs them in. They also name their phones again, remove them and make new recovery codes there. Before the first phone, EHOS mails them a link, or, where it sends no mail, they enter a code from a person who manages people.
-time: 2026-12-23T12:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2851
