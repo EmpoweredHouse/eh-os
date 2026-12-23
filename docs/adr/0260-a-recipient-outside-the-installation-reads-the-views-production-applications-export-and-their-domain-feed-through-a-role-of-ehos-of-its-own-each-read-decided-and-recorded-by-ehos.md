@@ -223,8 +223,8 @@ and the part that faces the internet holds nothing that opens the database.
   whoever approves it also holds `ehos.application.register` there.
 - **Not built yet.** Today the approval is bound to production's export document, but the review
   does not show what the candidate would let out. A promotion that starts to export a field marked
-  personal needs no second approval. No release of EHOS is cut between the pull request that adds
-  the role and the one that builds both.
+  personal does not yet ask for an approver who also holds `ehos.application.register`. No release
+  of EHOS is cut between the pull request that adds the role and the one that builds both.
 
 ### The domain feed
 
@@ -299,12 +299,13 @@ recipient the company chooses, and the person who accepts this record decides it
   export document says. The company's processing agreement covers a recipient but not health data,
   and pseudonymised health data are still special-category personal data (GDPR, articles 4(5) and
   9). What must not leave is marked in the application's contract: the export drops a marked field
-  or puts in a pseudonym. The promotion's review is to show what would leave, and a field marked
-  personal is to need a second approval (D-119); neither is built yet. A view about people's health whose fields are not
-  marked personal leaves with the process owner's approval alone. This risk is accepted; its
-  safeguard is human, the application's team and the approver, since a check in EHOS would need to
-  know what health data is. The processing agreement must cover the recipient before the role is
-  turned on.
+  or puts in a pseudonym. The promotion's review is to show what would leave, and a promotion that
+  starts to export a field marked personal is to ask for an approver who also holds
+  `ehos.application.register` (D-119); neither is built yet. A view about people's health whose
+  fields are not marked personal leaves with the process owner's approval alone. This risk is
+  accepted; its safeguard is human, the application's team and the approver, since a check in EHOS
+  would need to know what health data is. The processing agreement must cover the recipient
+  before the role is turned on.
 - Bad, because whoever holds the pseudonym key and a list of identifiers can tell who a pseudonym
   is: the role, the installer, and a backup of the Secret.
 - Bad, because one of EHOS's people has one pseudonym in every application for a recipient, so the
@@ -350,8 +351,8 @@ These tests would fail if the decision stopped holding:
   ehos_platform's policy `ehos-local-ca` admits that name.
 
 To be written with what is not built yet: the promotion's review of the export document, and
-the second approval of a field marked personal; the renewal of a generation and the re-pin of the pseudonym key; the
-documents of a view.
+the stricter approval of a field marked personal (D-119); the renewal of a generation and the
+re-pin of the pseudonym key; the documents of a view.
 
 ## Pros and cons of the options
 
@@ -404,10 +405,9 @@ to accept this record.
 
 What is built: the recipients and their keys through EHOS's API, the role and its chart, the export
 document taken with a deployment, the views read whole and by changes, and the domain feed. What is
-not built: the promotion's review of the export document and the second approval of a field
-marked personal, the documents of a view, the renewal of a
-generation and the re-pin of the pseudonym key, and the console's and `ehosctl`'s pages for
-recipients.
+not built: the promotion's review of the export document and the stricter approval of a field
+marked personal (D-119), the documents of a view, the renewal of a generation and the re-pin of
+the pseudonym key, and the console's and `ehosctl`'s pages for recipients.
 
 The export document and the renderer are ehos_contract's:
 [ehos_contract#819](https://github.com/EmpoweredHouse/ehos_contract/pull/819) and
