@@ -33,6 +33,7 @@ defmodule Ehos.VersionTest do
              "ehos.bundle/v1",
              "ehos.bundle/v2",
              "ehos.bundle/v3",
+             "ehos.bundle/v4",
              "ehos_contract.graph/v1",
              "eh_os_contract.graph/v1",
              "ehos.assistant/v1"
