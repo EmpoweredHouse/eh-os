@@ -13,10 +13,19 @@ defmodule Ehos.Cluster.RecipientReadsTest do
   @moduletag timeout: :timer.minutes(10)
 
   setup_all do
-    # The role and its address answer once the chart's Deployment and Ingress are ready.
-    await("#{ClusterEi.host()} did not answer", 180, fn ->
-      match?(%Req.Response{status: 200}, ClusterEi.get(nil, "/openapi.json"))
-    end)
+    # The role and its address answer once the chart's Deployment and Ingress are ready. A run
+    # that times out names the last status the address gave.
+    last =
+      Enum.reduce_while(1..180, nil, fn attempt, _last ->
+        if attempt > 1, do: Process.sleep(1_000)
+
+        case ClusterEi.get(nil, "/openapi.json") do
+          %Req.Response{status: 200} -> {:halt, 200}
+          %Req.Response{status: status} -> {:cont, status}
+        end
+      end)
+
+    if last != 200, do: flunk("#{ClusterEi.host()} answered #{last}, not 200, for 180 s")
 
     :ok
   end
@@ -31,8 +40,12 @@ defmodule Ehos.Cluster.RecipientReadsTest do
   test "a recipient reads the catalog with a credential got with the key EHOS generated", %{
     key_file: key_file
   } do
-    assert %{"format" => "ehos.ei_key/v1", "roleAddress" => address} = key_file
-    assert address == "https://#{ClusterEi.host()}/"
+    # A failed match prints its right side, and the key file holds a private key: compare a copy
+    # without it.
+    assert Map.take(key_file, ["format", "roleAddress"]) == %{
+             "format" => "ehos.ei_key/v1",
+             "roleAddress" => "https://#{ClusterEi.host()}/"
+           }
 
     token = ClusterEi.token!(key_file)
 
@@ -57,13 +70,14 @@ defmodule Ehos.Cluster.RecipientReadsTest do
   test "the token endpoint takes the role's address as resource, and refuses any other", %{
     key_file: key_file
   } do
-    assert {200, %{"access_token" => _token}} =
-             ClusterEi.token(key_file, %{"resource" => key_file["roleAddress"]})
+    {status, body} = ClusterEi.token(key_file, %{"resource" => key_file["roleAddress"]})
+    assert {status, is_binary(body["access_token"])} == {200, true}
 
     without_slash = String.trim_trailing(key_file["roleAddress"], "/")
 
-    assert {400, %{"error" => "invalid_target"}} =
-             ClusterEi.token(key_file, %{"resource" => without_slash})
+    # The status and the error alone, so a token the endpoint should not have given is not printed.
+    {status, body} = ClusterEi.token(key_file, %{"resource" => without_slash})
+    assert {status, body["error"]} == {400, "invalid_target"}
   end
 
   test "a removed key is refused at the token endpoint, and its token at the next read", %{
@@ -81,6 +95,7 @@ defmodule Ehos.Cluster.RecipientReadsTest do
              ~s(Bearer realm="ehos", error="invalid_token")
            ]
 
-    assert {401, %{"error" => "invalid_client"}} = ClusterEi.token(key_file)
+    {status, body} = ClusterEi.token(key_file)
+    assert {status, body["error"]} == {401, "invalid_client"}
   end
 end
