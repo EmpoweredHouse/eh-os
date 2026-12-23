@@ -79,9 +79,8 @@ config :ehos, Ehos.Mailer.Settings, impl: Ehos.Mailer.SettingsImpl
 config :ehos, Ehos.Mailer.Delivery, impl: Ehos.Mailer.DeliveryImpl
 config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsImpl
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsImpl
-# D-EI: the ei role's address, none until config/runtime.exs reads the chart's.
+# D-EI: the ei role's address, which config/runtime.exs reads in every environment.
 config :ehos, Ehos.EiRecipients.Settings, impl: Ehos.EiRecipients.SettingsImpl
-config :ehos, Ehos.EiRecipients, address: nil
 config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentImpl
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsImpl
 config :ehos, Ehos.Licensing.Release, impl: Ehos.Licensing.ReleaseImpl
