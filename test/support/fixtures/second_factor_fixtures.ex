@@ -5,6 +5,7 @@ defmodule Ehos.SecondFactorFixtures do
   """
   use Boundary, top_level?: true, check: [out: false]
 
+  alias Cloak.Ciphers.AES.GCM
   alias Ehos.Accounts
   alias Ehos.Accounts.{Authentication, Factors, PersonToken, SecondFactor}
 
@@ -29,7 +30,7 @@ defmodule Ehos.SecondFactorFixtures do
   """
   def under_another_key(factor) do
     {:ok, ciphertext} =
-      Cloak.Ciphers.AES.GCM.encrypt(SecondFactor.new_app_secret(),
+      GCM.encrypt(SecondFactor.new_app_secret(),
         key: :crypto.strong_rand_bytes(32),
         tag: "AES.GCM.V1",
         iv_length: 12
