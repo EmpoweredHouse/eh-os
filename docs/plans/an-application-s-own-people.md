@@ -53,6 +53,11 @@ until step 4. A deployment in the old form reads as today, but only while the ag
 `company`: from step 2 an agreement can be narrowed, and until step 3 EHOS cannot give it the
 narrower list.
 
+An older EHOS can also run beside a new one during an upgrade, or be put back. It reads the new
+form, or a narrowed agreement, as the whole company. It issues no credential once the database holds
+a migration that it does not ship (`Ehos.Audit.NewerDatabase`), so steps 1 and 2 each ship one. What
+is left is the ten minutes of a credential already issued, which D-259 names.
+
 ## Outcome
 
 - An application reads the whole company, or only the people with a role in it in that environment,
@@ -94,6 +99,7 @@ D-259 holds the design, with what lost and why. These were settled for the plan 
 | 1 | Which proposal takes `ehos.yaml/v9` | D-259 (the user). D-256, proposed in [#2796](https://github.com/EmpoweredHouse/eh-os/pull/2796), takes v10; its author [was told](https://github.com/EmpoweredHouse/eh-os/pull/2796#issuecomment-8011291979) | One v9 for both: each would wait for the other |
 | 2 | Whom an application agreed only to its own people reads by id | Anyone whose id it has (the user) | Only people who have or had a role: it needs a history of roles, and old records lose names. Only people with a role now: applications would copy names |
 | 3 | What a new-form deployment reads before step 3 | Nobody, and nobody agrees to it before step 2 | Treated as `read`: a request for its own people would open the company |
+| 4 | What stops an older EHOS from reading the new form as `read` | A migration in step 1 and one in step 2 | One migration, in step 2: a release after step 1 could be put back with nothing to stop it |
 
 ## Red team
 
@@ -144,6 +150,9 @@ a credential, each reading of the people is refused, and so is an agreement to i
 - `lib/ehos/applications/ehos_yaml.ex` (modified): the model, `@latest`, `converted/1`, `to_map/1`.
 - `lib/ehos/applications/manifest/v2.ex` (modified): `ehos.manifest/v11`, which takes v9. What it
   asks of people stays outside the authority digest.
+- A migration (new, in `priv/repo/migrations/`): both parts as columns on `people_agreements` and on
+  the template's agreements, `company` and no check by default. No code reads them until step 2. It
+  also stops an older EHOS (decision 4).
 - `lib/ehos/deployments/cluster.ex`, `lib/ehos/cluster/v1alpha1/ehos_deployment.ex` and
   `deploy/charts/ehos/files/crds/ehosdeployments.yaml` (modified): `people: "read"` stays, and a key
   beside it holds the two parts. The key is absent for v3 to v8.
@@ -174,8 +183,9 @@ record, a wider one than asked is refused, a request with no part changes neithe
 workload with an agreement still reads nobody, and so does an old-form one whose agreement was
 narrowed to `application`. Stop after: yes.
 
-- A migration (new, in `priv/repo/migrations/`): both parts on `people_agreements` and on the
-  template's agreements. Each row that exists becomes `company` with no check.
+- A migration (new, in `priv/repo/migrations/`): the two columns lose their defaults, so each new
+  agreement names both parts. Each row that exists is `company` with no check, from step 1. It also
+  stops the release of step 1, which does not read the columns (decision 4).
 - `lib/ehos/people/agreement.ex`, `lib/ehos/environments/template_people_agreement.ex` (modified).
 - `lib/ehos/people/agreements.ex` (modified): `agree` takes the parts. What may be agreed is what
   any deployment in force there asks. What holds is, for each part, the lower of the active
