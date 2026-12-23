@@ -266,7 +266,9 @@ system credential for its 60 seconds; ehos_contract's documentation says to chec
 ### What this does not decide
 
 How EI keeps and uses what it reads, and who inside EI sees it: that is EI's design. Aggregates.
-Reading environments other than production.
+Reading environments other than production. Which edition holds the role, as
+[D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md) asks: Community is proposed, since the role serves the company's own data to a
+recipient the company chooses, and the person who accepts this record decides it.
 
 ### Consequences
 
