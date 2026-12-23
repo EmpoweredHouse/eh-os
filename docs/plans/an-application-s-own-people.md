@@ -56,7 +56,8 @@ narrower list.
 An older EHOS can also run beside a new one during an upgrade, or be put back. It reads the new
 form, or a narrowed agreement, as the whole company. It issues no credential once the database holds
 a migration that it does not ship (`Ehos.Audit.NewerDatabase`), so steps 1 and 2 each ship one. What
-is left is the ten minutes of a credential already issued, which D-259 names.
+is left, D-259 names: while both serve, the new one issues credentials that the old one accepts;
+once only the old one serves, the ten minutes of the last one issued.
 
 ## Outcome
 
@@ -150,9 +151,9 @@ a credential, each reading of the people is refused, and so is an agreement to i
 - `lib/ehos/applications/ehos_yaml.ex` (modified): the model, `@latest`, `converted/1`, `to_map/1`.
 - `lib/ehos/applications/manifest/v2.ex` (modified): `ehos.manifest/v11`, which takes v9. What it
   asks of people stays outside the authority digest.
-- A migration (new, in `priv/repo/migrations/`): both parts as columns on `people_agreements` and on
-  the template's agreements, `company` and no check by default. No code reads them until step 2. It
-  also stops an older EHOS (decision 4).
+- A migration (new, in `priv/repo/migrations/`): both parts as `NOT NULL` columns on
+  `people_agreements` and on the template's agreements, `company` and no check by default. No code
+  reads them until step 2. It also stops an older EHOS (decision 4).
 - `lib/ehos/deployments/cluster.ex`, `lib/ehos/cluster/v1alpha1/ehos_deployment.ex` and
   `deploy/charts/ehos/files/crds/ehosdeployments.yaml` (modified): `people: "read"` stays, and a key
   beside it holds the two parts. The key is absent for v3 to v8.
@@ -213,9 +214,10 @@ narrowed to `application`. Stop after: yes.
 - An issue in ehos-tools for the two parts in `ehosctl`, which step 5 builds, and the agree routes'
   rows in [ehosctl.md](../ehosctl.md) naming it.
 - Docs: [agreements-api.md](../agreements-api.md), [refusals.md](../refusals.md). A changelog
-  fragment.
+  fragment, which says to finish the upgrade before anyone narrows an agreement.
 - [ ] `mix test test/ehos/people test/ehos/template_entries_test.exs test/ehos_web`
 - [ ] `mix precommit`
+- [ ] CI's Cluster job, since it ships a migration
 - [ ] The people page and the template's page, looked at in the browser
 
 ## Step 3: The list names whose people it holds

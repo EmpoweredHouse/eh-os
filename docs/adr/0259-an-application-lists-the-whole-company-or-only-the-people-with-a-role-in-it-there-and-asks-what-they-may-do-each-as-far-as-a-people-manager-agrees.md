@@ -255,11 +255,13 @@ What each kind of application asks for:
   open it to an application that asked for less: the agreements decide by it, and the preview
   compares by it. Mitigation: a test for both, below. EHOS is released first, its custom resource
   and operator with it, then ehos_contract and `ehosctl`, then the applications.
-- Bad, because an older EHOS put back over the changed database reads `people: "read"` as the whole
-  directory. It issues no new credential while the database holds a migration that it does not ship
-  (`Ehos.Audit.NewerDatabase`), so this lasts at most the ten minutes of those already issued. Each
-  release that changes what is asked or what an agreement means therefore ships a migration. No test
-  of the new version can guard an older one.
+- Bad, because an older EHOS put back over the changed database, or still serving beside a newer one
+  during an upgrade, reads `people: "read"` as the whole directory. It issues no new credential
+  while the database holds a migration that it does not ship (`Ehos.Audit.NewerDatabase`), so once
+  it serves alone, this lasts at most the ten minutes of those already issued. While both serve, it
+  accepts those that the newer one issues, so this lasts until its pods are gone. Each release that
+  changes what is asked or what an agreement means therefore ships a migration. No test of the new
+  version can guard an older one.
 - Bad, because `read` stays, and an application that asks for the company when it needs its own
   people still gets it. Mitigation: the people manager can agree to the narrower list, the page
   names what each opens, and the documentation shows `application` first. A generated application
