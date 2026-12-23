@@ -33,7 +33,7 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | 2 · A session knows how the person signed in, and ends | ☑ | [#2816](https://github.com/EmpoweredHouse/eh-os/issues/2816): [#2824](https://github.com/EmpoweredHouse/eh-os/pull/2824), which closed [#1386](https://github.com/EmpoweredHouse/eh-os/issues/1386) too |
 | 3 · Codes from an app: the key, the tables and the check | ☑ | [#2828](https://github.com/EmpoweredHouse/eh-os/issues/2828): [#2830](https://github.com/EmpoweredHouse/eh-os/pull/2830) |
 | 4 · Every way in asks for the second factor | ☑ | [#2832](https://github.com/EmpoweredHouse/eh-os/issues/2832): [#2833](https://github.com/EmpoweredHouse/eh-os/pull/2833), [#2838](https://github.com/EmpoweredHouse/eh-os/pull/2838), [#2846](https://github.com/EmpoweredHouse/eh-os/pull/2846), which closed [#2818](https://github.com/EmpoweredHouse/eh-os/issues/2818), [#2819](https://github.com/EmpoweredHouse/eh-os/issues/2819) and [#2823](https://github.com/EmpoweredHouse/eh-os/issues/2823) too |
-| 5 · A lost phone, and the page that adds a factor opens | ☐ | |
+| 5 · A lost phone, and the page that adds a factor opens | ◐ | [#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851) |
 | 6 · The release, and the run on Kestrow | ☐ | |
 | 7 · Passkeys | ☐ | |
 | 8 · The requirement, with an Enterprise license | ☐ | |

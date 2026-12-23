@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: When a page of the console stops on an error, the server's log names the function where it stopped and no longer holds what the person typed into the page's form.
+time: 2026-12-23T08:00:00.000000+01:00
+custom:
+  Breaking: "No"
+  Issue: EmpoweredHouse/eh-os#2843

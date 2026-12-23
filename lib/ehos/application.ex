@@ -82,6 +82,8 @@ defmodule Ehos.Application do
   def start(_type, _args) do
     # #1640: before any page runs, so no page's form reaches the logs while an upgrade rolls out.
     :ok = NewerDatabaseLog.add()
+    # #2843: nor the arguments of a function that a page's form reached when it stopped.
+    :ok = Ehos.CrashArguments.add()
     settings = settings()
     started(settings, preflight(settings.role))
   end
