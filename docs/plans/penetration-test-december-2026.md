@@ -32,7 +32,7 @@ one. A phase gets its issue from the "Stage step" template when it starts.
 | 3 · EHOS runs on a corrected Erlang | ☑ | | [#2800](https://github.com/EmpoweredHouse/eh-os/issues/2800), [#2811](https://github.com/EmpoweredHouse/eh-os/pull/2811) |
 | 4 · The applications take the corrected libraries | ☐ | | |
 | 5 · A release with phases 2, 3 and 6, on every installation | ☐ | 2, 3, 6; the user's access to the servers | |
-| 6 · Limits, an alert and headers for callers without an account | ☐ | | |
+| 6 · Limits, an alert and headers for callers without an account | ◐ | | [#2840](https://github.com/EmpoweredHouse/eh-os/issues/2840), first [#2808](https://github.com/EmpoweredHouse/eh-os/issues/2808) |
 | 7 · The shared libraries and the application template | ☐ | 4 | |
 | 8 · The other repositories, the storage and the domain | ☐ | for the storage and the domain: the user's access to GCP, DNS and mail | |
 | 9 · The retest and the report | ☐ | all the others | |
