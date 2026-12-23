@@ -97,8 +97,17 @@ defmodule Ehos.ApplicationTest do
 
     # #2831: a server that serves checks its key of second factors as it starts.
     test "a server that serves checks its key of second factors; one that does not, nothing" do
-      assert Application.second_factor_key_logged(true) ==
-               [{Task, &Ehos.Accounts.log_second_factor_key/0}]
+      assert [%{id: :second_factor_key_logged, start: {Task, :start_link, [logger]}}] =
+               Application.second_factor_key_logged(true)
+
+      assert logger == (&Ehos.Accounts.log_second_factor_key/0)
+
+      # Each child of the start has an id of its own: the supervisor refuses two of one id.
+      ids =
+        (Application.four_eyes_recorded(true) ++ Application.second_factor_key_logged(true))
+        |> Enum.map(&Supervisor.child_spec(&1, []).id)
+
+      assert ids == Enum.uniq(ids)
 
       assert Application.second_factor_key_logged(false) == []
     end

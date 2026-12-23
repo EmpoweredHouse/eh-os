@@ -336,7 +336,13 @@ defmodule Ehos.Application do
   # #2831: a server whose key of second factors cannot read its database's secrets says so as it
   # starts, before anyone tries a code; not `mix run`, nor the tests, which serve nothing.
   @spec second_factor_key_logged(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
-  def second_factor_key_logged(true), do: [{Task, &Ehos.Accounts.log_second_factor_key/0}]
+  def second_factor_key_logged(true),
+    do: [
+      Supervisor.child_spec({Task, &Ehos.Accounts.log_second_factor_key/0},
+        id: :second_factor_key_logged
+      )
+    ]
+
   def second_factor_key_logged(false), do: []
 
   # D-237: a server started without the prefixes an environment runs images from says so once, as

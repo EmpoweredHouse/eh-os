@@ -2666,6 +2666,11 @@ its database. A person who tries sees "This installation runs with another key o
 and the governance plane writes an error to its log as it starts. Give EHOS the key from the
 recovery kit, as above, and upgrade. Then the phones work again, and people can add new ones.
 
+If the key is lost for good, the phones added before the restore never work again. Each of those
+people removes their phone on their account page, after a sign-in with a recovery code. A person
+who manages people removes the second factors of the others on the **People** page. When no phone
+from before the restore is left, people can add new phones.
+
 ### Rotate the key of OpenBao
 
 > **`ehosctl` cannot rotate the key of OpenBao yet.** Do not rotate it with Helm by hand. The chart

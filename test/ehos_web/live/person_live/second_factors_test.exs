@@ -124,10 +124,44 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
              |> Enum.count() == 10
     end
 
+    # #2831: a phone under the key in use would stop working when the database's key comes back.
+    test "adds no phone while EHOS runs with another key than the database's", c do
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+
+      Ehos.Repo.query!("UPDATE second_factors SET totp_secret = $1 WHERE id = $2", [
+        foreign_ciphertext(),
+        Ecto.UUID.dump!(c.factor.id)
+      ])
+
+      lv |> element("#start-phone") |> render_click()
+      secret = phone_secret(lv)
+
+      html =
+        lv
+        |> form("#phone_form", phone: %{name: "New phone", code: app_code(secret)})
+        |> render_submit()
+
+      assert html =~ "runs with another key of second factors"
+      assert [%{name: name}] = factors(c.person)
+      refute name == "New phone"
+    end
+
     test "is sent to sign in again after a sign-in without the code", c do
       assert {:error, {:redirect, %{to: "/people/reauthenticate"}}} =
                open(c.person, {:password, nil})
     end
+  end
+
+  # A secret encrypted under a key the vault does not hold, as a restore without its key leaves.
+  defp foreign_ciphertext do
+    {:ok, ciphertext} =
+      Cloak.Ciphers.AES.GCM.encrypt(:crypto.strong_rand_bytes(20),
+        key: :crypto.strong_rand_bytes(32),
+        tag: "AES.GCM.V1",
+        iv_length: 12
+      )
+
+    ciphertext
   end
 
   defp open(person, factors) do
