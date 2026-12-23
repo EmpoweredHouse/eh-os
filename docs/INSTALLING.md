@@ -2661,6 +2661,17 @@ rm /somewhere/else/second-factor-key
 secrets of the phones added before can no longer be read. Each person who added a phone then needs
 one of their recovery codes. The recovery codes do not depend on the key.
 
+EHOS adds no phone while it runs with another key than the one that wrote the secrets already in
+its database. A person who tries sees "This installation runs with another key of second factors",
+and the governance plane writes an error to its log as it starts. Give EHOS the key from the
+recovery kit, as above, and upgrade. Then the phones work again, and people can add new ones.
+
+If the key is lost for good, the phones added before the restore never work again. Each of those
+people removes their phone on their account page, after a sign-in with a recovery code. A person
+who manages people will remove the second factors of the others on the **People** page
+([#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851)). When no phone from before the
+restore is left, people can add new phones.
+
 ### Rotate the key of OpenBao
 
 > **`ehosctl` cannot rotate the key of OpenBao yet.** Do not rotate it with Helm by hand. The chart

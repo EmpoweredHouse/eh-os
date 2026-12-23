@@ -23,6 +23,8 @@ defmodule Ehos.Accounts do
     exports: [Authentication, Factors, Person, PersonNotifier, PersonToken, Scope]
 
   import Ecto.Query, warn: false
+
+  require Logger
   alias Ehos.Repo
 
   alias Ehos.Accounts.{
@@ -1758,6 +1760,28 @@ defmodule Ehos.Accounts do
   def second_factor?(%Person{} = person), do: SecondFactor.has_second_factor?(person)
 
   @doc """
+  Writes an error to the server's log when the key of second factors in use cannot read the
+  secret of a phone in the database (D-257), as after a restore without its key, with how many.
+  EHOS accepts no code from such a phone, and adds no phone while the phone added last is one. It
+  writes nothing when every phone reads.
+  """
+  @spec log_second_factor_key() :: :ok
+  def log_second_factor_key do
+    SecondFactor.unread_phones()
+    |> log_unread_phones()
+  end
+
+  defp log_unread_phones(%{unread: 0}), do: :ok
+
+  defp log_unread_phones(%{unread: unread, phones: phones}) do
+    Logger.error(
+      "The key of second factors does not read #{unread} of the #{phones} phones in the " <>
+        "database. EHOS accepts no code from those phones until it runs with their key again: " <>
+        "see \"Back up the key of second factors\" in docs/INSTALLING.md."
+    )
+  end
+
+  @doc """
   The mark a browser keeps between a correct password and the question for the second factor
   (D-257): who gave the password, when, and a digest of its hash, so that a new password ends the
   mark. It opens nothing: only `sign_in_with_second_factor/3` reads it, for
@@ -2096,7 +2120,8 @@ defmodule Ehos.Accounts do
   It ends the person's other sessions and their terminals, as a new password does. The session
   `keep` stays, and counts the code just given as its second factor. The answer holds the rows it
   ended, for their pages, and the recovery codes of a first phone, which it shows once. EHOS mails
-  the person. Each refusal changes nothing, and is recorded with its reason.
+  the person. Each refusal changes nothing, and is recorded with its reason: `:wrong_key` when the
+  installation runs with another key of second factors than its database was written with.
   """
   @spec add_own_phone(
           Scope.t(),
@@ -2110,6 +2135,7 @@ defmodule Ehos.Accounts do
              | :mailbox_required
              | :invalid_code
              | :too_many_factors
+             | :wrong_key
              | :platform_administrator
              | Ecto.Changeset.t()}
   def add_own_phone(%Scope{person: person} = scope, {secret, name, code}, mailbox, keep) do

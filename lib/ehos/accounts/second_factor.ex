@@ -61,13 +61,15 @@ defmodule Ehos.Accounts.SecondFactor do
 
   With the person's first factor, it also makes #{@recovery_codes} recovery codes, which the answer
   holds once; `recovery_codes` is `nil` for a later one. It refuses with `:invalid_code` when the
-  phone did not make `code`, with `:too_many_factors` once the person has #{@factors_a_person}, and
-  with the changeset when the name is missing or too long. A refusal keeps nothing. `secret` is one
-  that `new_app_secret/0` made, kept by the caller, never one the person sends.
+  phone did not make `code`, with `:too_many_factors` once the person has #{@factors_a_person},
+  with `:wrong_key` when the key of second factors in use cannot read the phone added last
+  (`key_check/0`), and with the changeset when the name is missing or too long. A refusal keeps
+  nothing. `secret` is one that `new_app_secret/0` made, kept by the caller, never one the person
+  sends.
   """
   @spec add_app(Person.t(), String.t(), <<_::160>>, term()) ::
           {:ok, %{factor: Factor.t(), recovery_codes: [String.t()] | nil}}
-          | {:error, :invalid_code | :too_many_factors | Ecto.Changeset.t()}
+          | {:error, :invalid_code | :too_many_factors | :wrong_key | Ecto.Changeset.t()}
   def add_app(person, name, <<_::160>> = secret, typed) do
     with {:ok, code} <- app_code(typed),
          step when is_integer(step) <- matching_step(secret, code, now_step()) do
@@ -87,11 +89,54 @@ defmodule Ehos.Accounts.SecondFactor do
     factors = locked_factor_count(person)
 
     with :ok <- below_cap(factors),
+         :ok <- key_in_use(),
          {:ok, factor} <- Repo.insert(Factor.totp_changeset(person, %{name: name}, secret, step)) do
       {:ok,
        %{factor: factor, recovery_codes: if(factors == 0, do: replaced_recovery_codes(person))}}
     end
   end
+
+  # #2831: a phone is added only under the key that wrote the secrets already there, so that one
+  # database never holds secrets under two keys, which no key reads all of.
+  defp key_in_use do
+    case key_check() do
+      :wrong_key -> {:error, :wrong_key}
+      _ok_or_none -> :ok
+    end
+  end
+
+  @doc """
+  Whether the key of second factors in use reads the secret of the phone added last (D-257):
+  `:ok`, `:wrong_key` when it does not, as after a restore without the key, or `:none` when nobody
+  has a phone. One row is read: the secrets of one database are written under one key, since
+  `add_app/4` adds none under another.
+  """
+  @spec key_check() :: :ok | :wrong_key | :none
+  def key_check do
+    from(f in Factor,
+      where: f.kind == :totp,
+      order_by: [desc: f.inserted_at, desc: f.id],
+      limit: 1,
+      select: f.totp_secret
+    )
+    |> Repo.one()
+    |> read_by_key()
+  end
+
+  @doc """
+  How many phones there are, and how many of them the key of second factors in use cannot read
+  (D-257). It reads every phone's secret, at most #{@factors_a_person} a person: a server calls it
+  once, as it starts.
+  """
+  @spec unread_phones() :: %{phones: non_neg_integer(), unread: non_neg_integer()}
+  def unread_phones do
+    secrets = Repo.all(from f in Factor, where: f.kind == :totp, select: f.totp_secret)
+    %{phones: length(secrets), unread: Enum.count(secrets, &(not is_binary(&1)))}
+  end
+
+  defp read_by_key(nil), do: :none
+  defp read_by_key(secret) when is_binary(secret), do: :ok
+  defp read_by_key(_unread), do: :wrong_key
 
   defp below_cap(factors) when factors < @factors_a_person, do: :ok
   defp below_cap(_factors), do: {:error, :too_many_factors}
