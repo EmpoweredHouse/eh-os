@@ -21,8 +21,12 @@ defmodule Ehos.Dev.Ehosctl do
   # same release as the binary, so it says the download is whole, not that it is the build pinned
   # here: a release replaced since is refused. A download is refused while its asset has no line
   # here. Copied from v0.75.0 on 23 December 2026: from 0.75.0 on, the text of every command
-  # follows one set of shapes, while the JSON of a result and the exit codes do not change
-  # (EmpoweredHouse/ehos-tools#1754). From 0.68.0 on, `ehosctl server up` keeps the
+  # follows one set of shapes, and `db tunnel` prints each value of the connection with its label at
+  # the line's start, which the Stage 14 closing test reads (EmpoweredHouse/ehos-tools#1754); that
+  # work changed no JSON and no exit code, though other changes of 0.69.0 to 0.75.0 did, none that
+  # eh-os's tooling reads. From 0.75.0 on, `ehosctl init` makes an application from ehos_app 0.51.0,
+  # on ehos_contract 0.23.0, which the events applications of Stage 17's closing test build on.
+  # From 0.68.0 on, `ehosctl server up` keeps the
   # SSH entries of `ssh_from.json`, `ehosctl server allow` adds and removes them, and `up`'s
   # `--ssh-from`, which the server check does not pass (#2218), warns that it is deprecated
   # (EmpoweredHouse/ehos-tools#1413). From 0.67.0 on, `ehosctl init` makes an application from
