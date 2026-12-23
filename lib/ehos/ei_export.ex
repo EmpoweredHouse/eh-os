@@ -17,7 +17,7 @@ defmodule Ehos.EiExport do
 
   A promotion's review shows what the candidate's document lets out that production's does not,
   and what stops leaving, value by value (`changes/2`). One that starts to let out a personal value,
-  or lets one out as it is where it was a pseudonym, widens authority (`personal_started/2`,
+  or lets any value out as it is where it was a pseudonym, widens authority (`personal_started/2`,
   D-119).
   """
 
@@ -85,8 +85,8 @@ defmodule Ehos.EiExport do
   defdelegate changes(from, to), to: Changes
 
   @doc """
-  The fields, as `view.field`, of the personal values that `to` starts to let out, or lets out as
-  they are where `from` let them out as pseudonyms (`Ehos.EiExport.Changes.personal_started/2`):
+  The fields, as `view.field`, of the personal values that `to` starts to let out, and of the values
+  it lets out as they are where `from` let them out as pseudonyms (`Ehos.EiExport.Changes.personal_started/2`):
   a promotion that does widens authority (D-119).
   """
   @spec personal_started(map() | nil, map() | nil) :: [String.t()]

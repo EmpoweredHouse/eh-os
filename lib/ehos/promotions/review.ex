@@ -177,8 +177,8 @@ defmodule Ehos.Promotions.Review do
   # D-EI: what the candidate lets out to the `ei` role against production's export as the promotion
   # was asked for, which its approval is bound to, while it waits: the export on each side, `from`
   # nil with nothing in force; each value that starts or stops leaving, or changes; whether
-  # production's export documents moved since; and whether a personal value starts to leave or
-  # leaves as it is where it was a pseudonym, which widens authority (D-119). Nil once decided, and
+  # production's export documents moved since; and whether a personal value starts to leave, or a
+  # value leaves as it is where it was a pseudonym, which widens authority (D-119). Nil once decided, and
   # for a utility service, which exports nothing.
   defp ei_export_side(
          %Promotion{application: %{kind: :application}} = promotion,

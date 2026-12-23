@@ -26,8 +26,8 @@ defmodule Ehos.EiExport.Changes do
   does not leave; and, as it is on the side shown, the candidate's where it leaves: whether its
   field is marked personal and let out though; whether a person writes it, as its leaf's
   `x-ehos-contract-text` says; whether it is an identifier that leaves as it is though nobody said
-  whose it is; and whether it widens authority: it is personal, and starts to leave or now leaves
-  as it is.
+  whose it is; and whether it widens authority: it is personal and starts to leave, or it now
+  leaves as it is where it left as a pseudonym.
   """
   @type value_change :: %{
           field: String.t(),
@@ -196,8 +196,10 @@ defmodule Ehos.EiExport.Changes do
     }
   end
 
-  # D-119: a personal value that starts to leave, or that leaves as it is where it was a pseudonym.
+  # D-119: a personal value that starts to leave, or any value that leaves as it is where it was a
+  # pseudonym: production's document is the evidence that it names a person or a marked entity,
+  # whether or not its field is marked personal.
   defp widens?("starts", %{personal: true}), do: true
-  defp widens?("exit", %{personal: true, exit: "plain"}), do: true
+  defp widens?("exit", %{exit: "plain"}), do: true
   defp widens?(_change, _now), do: false
 end

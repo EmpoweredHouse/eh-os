@@ -83,6 +83,19 @@ defmodule Ehos.EiExport.DocumentTest do
     end
   end
 
+  # The role reads a view by its name, and a promotion's review compares views by it.
+  test "refuses a view by a name an earlier view has" do
+    document = export_document()
+    [first | _views] = document["views"]
+    index = length(document["views"])
+
+    assert read(%{document | "views" => document["views"] ++ [first]}) ==
+             {:error,
+              [
+                "export document: /views/#{index}/name: is #{first["name"]}, which another view is"
+              ]}
+  end
+
   test "gives the role each exportable view by its table, and no other" do
     document = export_document()
 
@@ -123,6 +136,27 @@ defmodule Ehos.EiExport.DocumentTest do
       {:ok, %{entry: entries}} = Document.entry(document, "entries")
 
       assert Map.keys(Document.titles(document, entries)) == ["account"]
+    end
+
+    # Its titles would join each pseudonym of the key to the reference's id in the clear.
+    test "are none of a view whose key leaves as a pseudonym" do
+      marked =
+        leaf("string", "id", %{
+          "x-ehos-contract-refers-to" => "account",
+          "x-ehos-pseudonym" => "account"
+        })
+
+      target =
+        update_in(
+          accounts(),
+          ["fields", Access.at(0)],
+          &%{&1 | "exit" => "pseudonym", "schema" => marked}
+        )
+
+      document = export_document(%{"views" => [entries(), target]})
+      {:ok, %{entry: entries}} = Document.entry(document, "entries")
+
+      assert Document.titles(document, entries) == %{}
     end
 
     test "are none of a view that does not leave, or of a title that does not leave as it is" do

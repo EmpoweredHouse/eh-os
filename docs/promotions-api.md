@@ -35,13 +35,13 @@ serves the specifications its manifest names (D-105, "What stays interim").
 | --- | --- |
 | Listing candidates and promotions | `ehos.application.deploy`, `ehos.application.register` or `ehos.release.approve` anywhere in the application |
 | Requesting a promotion | `ehos.application.deploy` for the application in that production environment |
-| Approving or refusing it | `ehos.release.approve` there; approving also needs `ehos.application.register` there when the manifest's authority differs from the version in force ([P-6](TESTING.md#a1-the-nine-properties)), or when the candidate starts to let out a personal value, or lets one out as it is where production lets it out as a pseudonym ([below](#what-a-review-shows-of-the-export)) |
+| Approving or refusing it | `ehos.release.approve` there; approving also needs `ehos.application.register` there when the manifest's authority differs from the version in force ([P-6](TESTING.md#a1-the-nine-properties)), or when the candidate starts to let out a personal value, or lets a value out as it is where production lets it out as a pseudonym ([below](#what-a-review-shows-of-the-export)) |
 | Withdrawing it | Its requester, or `ehos.application.deploy` there |
 
 - **The process owner.** `ehos.process_owner` holds `ehos.release.approve` alone, bound on an
   application or on an application in one production environment. `ehos.administrator` holds it
   too. `ehos.application_administrator` does not, and cannot bind it. A promotion that changes the
-  authority in force there, or that starts to let out a personal value, also needs
+  authority in force there, or that widens what leaves to recipients, also needs
   `ehos.application.register`. A process owner gets it from `ehos.registrar`, bound on the
   application in production (D-119).
 - **Four eyes.** Where an installation turns it on, with its chart's
@@ -195,8 +195,9 @@ the promotion is decided, and for a utility service.
     hold any data;
   - `untyped_id` is true for an identifier that leaves as it is, though nobody said whose it is.
 - A value's `widens` is true when it is personal and starts to leave. It is also true when the
-  value leaves as it is where production lets it out as a pseudonym. The whole `widens` is true
-  when one value's is. Approving
+  value leaves as it is where production lets it out as a pseudonym, marked personal or not.
+  Production's pseudonym shows that the value names a person or a marked entity. The whole
+  `widens` is true when one value's is. Approving
   the promotion then also needs `ehos.application.register` there, and `register.needed` is true.
   A refused approval records the fields of those values as `exports_personal`, and so does the
   approval.

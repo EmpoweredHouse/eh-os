@@ -609,3 +609,12 @@ Look for these on purpose; each one has already happened here.
   first draft read "has a second factor?" twice before the lock adding a phone takes: an owner's
   first phone between the two reads let a thief's phone in without the mailbox. Take the lock
   first, read once, and pass the answer on.
+- **A new reason that an approval needs another right reaches every place that says who may give
+  it.** The export review of D-260 first taught the review and the approval that a promotion
+  widening what leaves to recipients needs `ehos.application.register`, but not the waiting list
+  and its mail (`Ehos.Promotions.Overview`), which kept naming approvers who would be refused.
+  Grep for the rule's other reasons and add the new one beside each.
+- **A value that left as a pseudonym is an identifier, marked personal or not.** The export review
+  first widened only a personal value that went from pseudonym to plain, so a reference to a
+  person, which a contract rarely marks personal, could leave in the clear on an ordinary
+  approval. Read production's side as the evidence of what a value is.

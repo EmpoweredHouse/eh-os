@@ -104,19 +104,38 @@ defmodule Ehos.EiExport.ChangesTest do
              EiExport.changes(candidate, production).views
   end
 
-  test "a personal value that leaves as it is where it was a pseudonym widens; the other way does not" do
+  test "a value that leaves as it is where it was a pseudonym widens, marked personal or not; the other way does not" do
     marked = leaf("string", "string", %{"x-ehos-pseudonym" => "untyped:id"})
-    pseudonym = field("contact", marked, "pseudonym", %{"personal_allowed" => true})
-    plain = %{pseudonym | "exit" => "plain", "schema" => leaf("string", "string")}
-    production = add_field(export_document(), "entries", pseudonym)
-    candidate = add_field(export_document(), "entries", plain)
 
-    assert %{views: [%{fields: [value]}], widens: true} = EiExport.changes(production, candidate)
-    assert %{change: "exit", from: "pseudonym", to: "plain", personal: true, widens: true} = value
-    assert EiExport.personal_started(production, candidate) == ["entries.contact"]
+    for personal <- [true, false] do
+      pseudonym = field("contact", marked, "pseudonym", %{"personal_allowed" => personal})
+      plain = %{pseudonym | "exit" => "plain", "schema" => leaf("string", "string")}
+      production = add_field(export_document(), "entries", pseudonym)
+      candidate = add_field(export_document(), "entries", plain)
 
-    assert %{views: [%{fields: [%{change: "exit", widens: false}]}], widens: false} =
-             EiExport.changes(candidate, production)
+      assert %{views: [%{fields: [value]}], widens: true} =
+               EiExport.changes(production, candidate)
+
+      assert value == %{
+               field: "contact",
+               path: [],
+               label: "Contact",
+               change: "exit",
+               from: "pseudonym",
+               to: "plain",
+               personal: personal,
+               free_text: false,
+               untyped_id: false,
+               widens: true
+             }
+
+      assert EiExport.personal_started(production, candidate) == ["entries.contact"]
+
+      assert %{views: [%{fields: [back]}], widens: false} =
+               EiExport.changes(candidate, production)
+
+      assert back == %{value | from: "plain", to: "pseudonym", widens: false}
+    end
   end
 
   test "each value of a composite field leaves its own way, and one that starts inside it is listed" do
@@ -246,13 +265,18 @@ defmodule Ehos.EiExport.ChangesTest do
       end
     end
 
-    property "the whole widens exactly when a value does, and each one that does is personal" do
+    property "the whole widens exactly when a value does: a personal one that starts, or any that goes plain" do
       check all from <- document(), to <- document() do
         changes = EiExport.changes(from, to)
         widening = for view <- changes.views, value <- view.fields, value.widens, do: value
 
         assert changes.widens == (widening != [])
-        assert Enum.all?(widening, & &1.personal)
+
+        assert Enum.all?(
+                 widening,
+                 &((&1.change == "starts" and &1.personal) or
+                     (&1.change == "exit" and &1.to == "plain"))
+               )
       end
     end
   end

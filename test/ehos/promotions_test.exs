@@ -2178,6 +2178,10 @@ defmodule Ehos.PromotionsTest do
                Promotions.review(c.approver, promotion.id)
 
       refute review.approvable?
+      # It waits only for whoever may also register it, so its mail goes to them alone.
+      assert Promotions.waiting(c.approver) == []
+      assert [%Promotion{id: id}] = Promotions.waiting(c.owner)
+      assert id == promotion.id
       assert Promotions.approve(c.approver, promotion.id) == {:error, :forbidden}
 
       assert [
@@ -2226,6 +2230,7 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %{register: %{needed: false}, ei_export: %{widens: false, views: []}}} =
                Promotions.review(c.approver, promotion.id)
 
+      assert [%Promotion{}] = Promotions.waiting(c.approver)
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.approver, promotion.id)
       assert_received {:written, _spec}
     end

@@ -476,15 +476,16 @@ defmodule EhosWeb.PromotionsLive do
           This promotion changes the authority of the application.
         </span>
         <span :if={ei_export_widens?(@review)} data-reason="ei-export">
-          This promotion lets out personal values to recipients outside the installation.
+          This promotion lets out personal values, or identifiers that left as pseudonyms, to recipients outside the installation.
         </span>
         To approve it, you also need the right to register the application in {@review.promotion.environment.name}. Ask for the role ehos.registrar there.
       </.notice>
 
-      <%!-- D-EI: a personal value that starts to leave, or leaves as it is where it was a pseudonym, widens authority (D-119). --%>
+      <%!-- D-EI: a personal value that starts to leave, or a value that leaves as it is where it was a pseudonym, widens authority (D-119). --%>
       <.notice :if={ei_export_widens?(@review)} id="ei-export-widens">
-        This promotion lets out personal values to recipients outside the installation, which
-        production does not let out as they are. The changes for recipients below mark them.
+        This promotion lets out to recipients outside the installation values that production
+        does not let out as they are: personal values, or values that left as pseudonyms. The
+        changes for recipients below mark them.
       </.notice>
 
       <%!-- #2246: what only an earlier deployment there hides, which the list of changes, against the newest, does not show opened. --%>
@@ -1476,7 +1477,7 @@ defmodule EhosWeb.PromotionsLive do
   end
 
   # P-6, D-214: another authority, or a capability opened to an assistant, needs the right to
-  # register; D-EI: so does a personal value that widens what leaves to recipients.
+  # register; D-EI: so does a value that widens what leaves to recipients.
   defp authority_changes?(%{authority: "changed"}), do: true
   defp authority_changes?(%{diff: %{capabilities_opened: [_ | _]}}), do: true
   defp authority_changes?(_review), do: false

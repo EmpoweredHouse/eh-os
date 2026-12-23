@@ -364,11 +364,18 @@ defmodule Ehos.Deployments do
   there hides (`Ehos.Applications.opened/2`). Without it, the deployment opens nothing to an
   assistant.
 
+  With `ei_export:`, the bytes of the application's export document (D-EI), read as
+  `Ehos.EiExport.read/2` reads it against the manifest, before the decision. If EHOS refuses the
+  document, the deployment is not refused: it keeps the reasons, and its export is paused. A
+  utility service's deployment that brings one is refused. Without it, no view of the deployment
+  leaves.
+
   With `build:`, the build `image` and `document` are of (`deploy_build/5`), the deployment keeps
-  it, its graph documents, its assistant document and its name (D-146), and takes it first in its
-  decision, so an expiry either removed it before, and the deployment is refused as
-  `:build_not_found`, or keeps it. `documents:`, `assistant:` and `stated:` are the build's then,
-  and none is taken beside it.
+  it, its graph documents, its assistant document, its export document or the reasons EHOS
+  refused that for, and its name (D-146), and takes it first in its decision, so an expiry either
+  removed it before, and the deployment is refused as `:build_not_found`, or keeps it.
+  `documents:`, `assistant:`, `ei_export:` and `stated:` are the build's then, and none is taken
+  beside it.
 
   Any other option raises an `ArgumentError` naming it (#780): `approver:` and `carried_from:` are
   a promotion's alone.
@@ -1468,8 +1475,8 @@ defmodule Ehos.Deployments do
   candidate's manifest, for `requester`, who must still hold `ehos.application.deploy` there and is
   its deployer. `approver` is the one who must also hold `ehos.application.register` there when
   the manifest's authority is not the one in force (D-52), or when the candidate's export document
-  starts to let out a personal value, or lets one out as it is that production's lets out as a
-  pseudonym (D-EI, D-119); the decision records their fields as `exports_personal`. `shown` is what production was when the
+  starts to let out a personal value, or lets a value out as it is that production's lets out as
+  a pseudonym (D-EI, D-119); the decision records their fields as `exports_personal`. `shown` is what production was when the
   promotion was requested: `in_force:`, the digest of the version in force then, or nil, and
   `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214), and
   `in_force_deployment:`, the id of the deployment in force then, or nil. Another document in force
@@ -1797,8 +1804,8 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-EI: a promotion whose candidate starts to let out a personal value, or lets one out as it is
-  # that production's export document, as its review showed it, lets out as a pseudonym, widens
+  # D-EI: a promotion whose candidate starts to let out a personal value, or lets a value out as it
+  # is that production's export document, as its review showed it, lets out as a pseudonym, widens
   # authority (D-119): its approver also holds ehos.application.register there. The fields go with
   # the decision's record, or with the refusal's.
   defp ei_export_allowed(approver, opts, at) do

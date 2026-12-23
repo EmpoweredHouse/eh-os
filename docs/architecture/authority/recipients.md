@@ -76,7 +76,8 @@ parts again.
 ## What holds
 
 - **The engine decides every read.** The role calls an application only with a credential for
-  one view, and the application's engine decides that query as any other.
+  one view, and for a page of documents also for the views of its titles. The application's
+  engine decides that query as any other.
 - **What leaves is what a deployment brought.** A view leaves only when an accepted export
   document of a deployment in force in production lists it. No setting outside a deployment
   widens it.

@@ -277,6 +277,26 @@ defmodule Ehos.Builds.ExpirerTest do
   end
 
   @tag evidence: "D-EI"
+  test "asks whether anything still names an export document by an index on each table" do
+    for table <- ["deployments", "application_builds"] do
+      %{rows: indexes} =
+        Repo.query!(
+          "SELECT indexdef FROM pg_indexes " <>
+            "WHERE schemaname = current_schema() AND tablename = $1",
+          [table]
+        )
+
+      assert Enum.any?(
+               indexes,
+               fn [index] ->
+                 index =~ "(ei_export_document_id)" and
+                   index =~ "WHERE (ei_export_document_id IS NOT NULL)"
+               end
+             ),
+             table
+    end
+  end
+
   test "keeps the export document a deployment names", c do
     document = export!(c, "sha256:deployed")
     old = build!(c, "refs/heads/main", ago(40), export: document)

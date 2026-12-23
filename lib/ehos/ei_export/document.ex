@@ -14,8 +14,9 @@ defmodule Ehos.EiExport.Document do
   5. validates it against the schema, `priv/schemas/ehos.ei_export/v1.json`, copied unchanged
      from ehos_contract;
   6. refuses an `application` other than the manifest's;
-  7. refuses a field whose schema `Ehos.EiExport.FieldSchema` refuses, and a field of a view by
-     a name another field of the view has, whether either leaves or not;
+  7. refuses a field whose schema `Ehos.EiExport.FieldSchema` refuses, a field of a view by
+     a name another field of the view has, whether either leaves or not, and a view by a name an
+     earlier view has;
   8. refuses an exportable view whose `key` names a field it does not list, or one that is not one
      leaf, as an array or an object of one value is not;
   9. refuses an exportable document view whose `title` is not an exported, plain field of one
@@ -46,6 +47,10 @@ defmodule Ehos.EiExport.Document do
   @max_bytes 1_048_576
   @max_reasons 50
   @max_reason_length 256
+  # D-EI: a kept document still holds a field of an exit not listed here, which leaves nothing and
+  # which no promotion's review showed leave. An exit added here lets such a field out only from a
+  # document kept after it, and the review compares the field as one that starts against a
+  # document kept before, which never lets it out.
   @exits ~w(plain pseudonym)
   # The schema's `name`: what the role may name as a field left out.
   @field_name ~r/\A[a-z][a-z0-9_]{0,254}\z/
@@ -101,6 +106,7 @@ defmodule Ehos.EiExport.Document do
          :ok <- same_application(read, application),
          :ok <- placed(fields(read)),
          :ok <- placed(repeated_names(decoded)),
+         :ok <- placed(repeated_views(decoded)),
          :ok <- placed(keys(read)),
          :ok <- placed(titles(read)),
          :ok <- placed(labels(read)) do
@@ -137,9 +143,10 @@ defmodule Ehos.EiExport.Document do
   @doc """
   The titles a document of `view`, an entry of `document` (`entry/2`), can show in place of a
   reference, by the entity referred to: for each entity a leaf of its fields refers to and leaves
-  as it is, outside the view's key, the exportable document view keyed by that entity whose title
-  is a field that leaves as it is and is not personal, by its name, with that field's schema. An
-  entity with no such view has none, so its references leave as their ids. `read/2` keeps no
+  as it is, outside the view's key, the exportable document view keyed by that entity whose key
+  leaves as it is too, and whose title is a field that leaves as it is and is not personal, by its
+  name, with that field's schema. An entity with no such view has none, so its references leave as
+  their ids. `read/2` keeps no
   document with two such views for one entity.
   """
   @spec titles(map(), map()) :: %{optional(String.t()) => %{view: String.t(), schema: map()}}
@@ -154,10 +161,16 @@ defmodule Ehos.EiExport.Document do
     for %{entry: %{"exportable" => true, "document" => true} = target} <- entries(document),
         entity = keyed_by(target),
         MapSet.member?(referred, entity),
+        plain_key?(target),
         %{"schema" => schema} <- [title_field(target)],
         into: %{},
         do: {entity, %{view: target["name"], schema: schema}}
   end
+
+  # D-EI: a view whose key leaves as a pseudonym gives no title to a reference that leaves as it is:
+  # the title would join each of its pseudonyms to the id in the clear.
+  defp plain_key?(%{"key" => [name]} = view),
+    do: match?(%{"exit" => "plain"}, fields_by_name(view)[name])
 
   # D-EI: a title leaves as it is, and is no one's personal data.
   defp title_field(view) do
@@ -266,6 +279,14 @@ defmodule Ehos.EiExport.Document do
         {%{"name" => name}, f} <- Enum.with_index(view["fields"]),
         Enum.any?(Enum.take(view["fields"], f), &(&1["name"] == name)),
         do: {["views", v, "fields", f, "name"], "is #{name}, which another field of the view is"}
+  end
+
+  # The role finds a view by its name, and a promotion's review compares views by it, so each
+  # name is one view's: two would let the role read one and the review show the other.
+  defp repeated_views(document) do
+    for {%{"name" => name}, v} <- Enum.with_index(document["views"]),
+        Enum.any?(Enum.take(document["views"], v), &(&1["name"] == name)),
+        do: {["views", v, "name"], "is #{name}, which another view is"}
   end
 
   defp each_field(document) do

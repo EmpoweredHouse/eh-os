@@ -236,12 +236,17 @@ and the part that faces the internet holds nothing that opens the database.
   identifiers with no type that leave as they are, and it says when a view starts or stops being
   read as documents. Whoever may approve the promotion decides it (D-105), and the approval is
   bound to production's export document as it was when the review was asked for, as it is to the
-  assistant document. A promotion that starts to export a personal value, or that lets one out as
-  it is where production lets it out as a pseudonym, widens authority
+  assistant document. A promotion that starts to export a personal value, or that lets any value
+  out as it is where production lets it out as a pseudonym, widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
   whoever approves it also holds `ehos.application.register` there.
 - The export document lists only what leaves. So a field that starts to leave because its
   contract no longer marks it personal shows in the review as one that starts, not as personal.
+- A field whose exit EHOS does not know leaves nothing, but the kept document still holds it, and
+  no review showed it leave. So whoever teaches EHOS a new exit lets such a field out only from a
+  document kept after that change, which a promotion brings to production. Its review compares
+  the field as one that starts, also where production's older document holds it. A document
+  already in production never lets it out.
 - **Released together.** The pull request that adds the role serves
   `/schemas/ehos.bundle/v4.json`, and a client takes that schema as the promise that a build takes
   the export document. Every export document in production was shown by a promotion's review only
@@ -322,7 +327,7 @@ recipient the company chooses, and the person who accepts this record decides it
   and pseudonymised health data are still special-category personal data (GDPR, articles 4(5) and
   9). What must not leave is marked in the application's contract: the export drops a marked field
   or puts in a pseudonym. The promotion's review shows what would leave, and a promotion that
-  starts to export a personal value, or lets one out as it is where it left as a pseudonym, asks
+  starts to export a personal value, or lets any value out as it is where it left as a pseudonym, asks
   for an approver who also holds `ehos.application.register` (D-119). A view about people's health whose
   fields are not marked personal leaves with the process owner's approval alone. This risk is
   accepted; its safeguard is human, the application's team and the approver, since a check in EHOS

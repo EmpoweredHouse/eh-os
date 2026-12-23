@@ -11,5 +11,15 @@ defmodule Ehos.Repo.Migrations.AddEiExportToApplicationBuilds do
 
       add :ei_export_refusal, {:array, :text}
     end
+
+    # Read when a build's expiry asks whether anything still names a document, and by the checks of
+    # the foreign keys when it removes one.
+    create index(:deployments, [:ei_export_document_id],
+             where: "ei_export_document_id IS NOT NULL"
+           )
+
+    create index(:application_builds, [:ei_export_document_id],
+             where: "ei_export_document_id IS NOT NULL"
+           )
   end
 end
