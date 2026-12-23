@@ -246,7 +246,7 @@ defmodule Ehos.MixProject do
       {:ehos_contract_graph, "~> 0.14.0",
        github: "EmpoweredHouse/ehos_contract",
        sparse: "packages/ehos_contract_graph",
-       ref: "d88c692ecc024709596bba32b0d6c045b15bb6a5"},
+       ref: "696f959da3d80ca67ebe133325758f5c19daafab"},
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
