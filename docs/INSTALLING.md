@@ -126,7 +126,10 @@ password manager that the installation administrators share:
   ([Back up the key of second factors](#back-up-the-key-of-second-factors));
 - the sign-in of the machine account that the cluster pulls images with, and its current token
   ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
-  the machine account can make the next one.
+  the machine account can make the next one;
+- where the role `ei` runs, its pseudonym key: the Secret that the chart's
+  `ei.pseudonymKey.existingSecret` names. If the key is lost, EHOS refuses every read of a
+  recipient.
 
 The recovery kit holds no SSH key and no kubeconfig. The company makes an SSH key when it needs
 one. `ehosctl server tunnel` gives each installation administrator a certificate of their own.

@@ -480,7 +480,8 @@ mcp:
 
 ei:
   # -- Run the role `ei`, at `ei.<host>`. A recipient reads the views that the production
-  # applications export through it, and the description of their domain. It is off unless set to
+  # applications export through it, and the description of the domain of every production
+  # application, whatever its export. It is off unless set to
   # `true`. Turn it on only where the data processing agreement covers the recipient. It needs the
   # data gateway, applications that serve HTTPS alone (`environments.ingress.tls` and `httpsOnly`),
   # and EHOS's issuer with no port (`governance.url.port` 443). Without them, the chart fails.
@@ -506,8 +507,8 @@ ei:
     # -- Required when `enabled`: an existing Secret in EHOS's namespace that holds, under `key`, the
     # installation's pseudonym key, at least 32 bytes, such as `openssl rand -base64 32`. The role
     # turns each identifier that leaves into a pseudonym with it. Back it up with the recovery kit.
-    # If the key is lost or changes, EHOS refuses every read until an administrator accepts the new
-    # key, and then each recipient gets new pseudonyms for every person.
+    # If the key is lost or changes, EHOS refuses every read. EHOS cannot pin a new key yet, so
+    # restore the key from the recovery kit.
     existingSecret: ""
   cursorKey:
     # -- An existing Secret in EHOS's namespace that holds, under `key`, the key that every pod of
@@ -518,7 +519,7 @@ ei:
     # deploy with them. The chart refuses its own Secret, `<release>-ei-cursor-key`.
     existingSecret: ""
   # -- Requests and limits of the role's container. No CPU limit (D-241). The memory request is
-  # the MCP server's until `mix ehos.ei.memory` measures the role. Each answer of the role is at
+  # the MCP server's, because the role's own use is not measured yet. Each answer of the role is at
   # most 4MiB. Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
   resources:
     requests:

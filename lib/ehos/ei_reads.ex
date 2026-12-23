@@ -11,7 +11,7 @@ defmodule Ehos.EiReads do
        and an application both or neither;
     2. the credential: signed by EHOS for the role's address, not expired, naming its recipient
        and the key it was issued for, both still live, so a removal stops the next read;
-    3. the recipient's bound, 600 reads a minute, apart from the role's own limit;
+    3. the recipient's bound, 600 reads a minute on each node, apart from the role's own limit;
     4. the pseudonym key: its fingerprint must be the one pinned, and the first read pins it;
     5. what is read: the catalog of the applications in force in production environments, each
        with its export there, from the export document its deployment in force carries, or one

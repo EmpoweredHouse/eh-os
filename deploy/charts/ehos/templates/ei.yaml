@@ -24,7 +24,7 @@ reaches the role over plain HTTP inside the cluster.
 {{- if or (lt $average 1) (lt $burst 1) -}}
 {{- fail "ei.rateLimit.average and ei.rateLimit.burst must each be at least 1" -}}
 {{- end -}}
-{{- /* Not measured yet: `mix ehos.ei.memory` measures the role before its bounds are set (D-241). Until then, the MCP server's request, and a limit that holds the role's bounded answers (4 MiB each, 4 in flight per recipient). */ -}}
+{{- /* Not measured yet: the role's bounds are to be set from a measure of the role (D-241). Until then, the MCP server's request, and a limit that holds the role's bounded answers (4 MiB each, 4 in flight per recipient). */ -}}
 {{- $resources := $given.resources | default (dict
   "requests" (dict "cpu" "50m" "memory" "80Mi" "ephemeral-storage" "32Mi")
   "limits" (dict "memory" "512Mi" "ephemeral-storage" "64Mi")) -}}

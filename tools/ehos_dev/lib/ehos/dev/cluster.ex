@@ -1116,8 +1116,8 @@ defmodule Ehos.Dev.Cluster do
 
   # 32 random bytes in base64, as `openssl rand -base64 32` writes them, made once and kept: the
   # governance plane pins the fingerprint of the key the role first reads with and refuses every
-  # read with another, until it is pinned again (D-EI). The directory is `_build/k3d/ei` or the
-  # `:ei_dir` a caller of this module passes, never input from a request.
+  # read with another (D-EI), and nothing pins another key yet. The directory is `_build/k3d/ei`
+  # or the `:ei_dir` a caller of this module passes, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp ei_key(dir) do
     path = Path.join(dir, "pseudonym-key")

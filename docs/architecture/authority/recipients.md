@@ -40,8 +40,10 @@ The record is proposed, so this page describes a plan. "What runs today" says wh
    records it. The role reaches the application at its public address, through the ingress
    controller.
 
-What a recipient can read is fixed by the export documents in force in production. No role
-binding names a recipient, so its reach changes only with a deployment.
+The export documents in force in production fix which views and fields a recipient can read. No
+role binding names a recipient, so its reach changes only with a deployment. The domain feed is
+open to every recipient for each application in force in production, whatever its export: it
+describes the business, not its data.
 
 ## How one page of a view is read
 
@@ -81,8 +83,9 @@ parts again.
 ## What it does not protect against
 
 - **What an application's team does not mark.** EHOS cannot tell health data, or any other kind
-  of data, from the rest. What leaves is what the export document says, and the person who
-  approves the promotion decides it.
+  of data, from the rest. What leaves is what the export document says. The person who approves
+  the promotion approves the export document with it, but the review does not show yet what that
+  document lets out.
 - **A compromised role `ei`.** It reads the identifiers in the clear before it puts in
   pseudonyms. It holds the pseudonym key, with which it can tell who is behind a pseudonym that a
   recipient holds. With the credentials of the recipients that call it, it reads what they

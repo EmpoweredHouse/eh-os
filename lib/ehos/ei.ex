@@ -1,8 +1,8 @@
 defmodule Ehos.Ei do
   @moduledoc """
   Starts the `ei` role: the API through which a recipient, such as Shugyo's EI, reads the
-  catalog of an installation's production applications and, later, their exported views and
-  domain description, at `https://ei.<host>/`. It has no connection to EHOS's database, no
+  catalog of an installation's production applications, their exported views and their domain
+  description, at `https://ei.<host>/`. It has no connection to EHOS's database, no
   access to OpenBao, no signing key and none to the cluster's API: the governance plane's internal
   listener decides and records each read (`Ehos.Ei.Governance`, D-149), and the role keeps only the
   two keys every replica shares (`Ehos.Ei.Keys`).

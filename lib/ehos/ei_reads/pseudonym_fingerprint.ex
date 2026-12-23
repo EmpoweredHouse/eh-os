@@ -2,7 +2,7 @@ defmodule Ehos.EiReads.PseudonymFingerprint do
   @moduledoc """
   The fingerprint of the `ei` role's pseudonym key, as the role offered it at its first read
   (D-EI): the newest row is the one pinned. The table is append-only, so a key changed in place
-  shows, and an administrator pins another one only as a recorded action.
+  shows. Nothing pins another key yet; when it is built, it is a recorded action.
   """
 
   use Ecto.Schema

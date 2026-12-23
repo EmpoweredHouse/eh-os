@@ -39,7 +39,9 @@ defmodule Ehos.DomainFeed do
   @topic "domain_feed"
 
   # The renderer's budget: the most rule statements and bytes of Markdown in one part. EI reads a
-  # part at a time and drops fewer of its rules from a smaller one (D-EI).
+  # part at a time. Of five settings tried it was the best, and the only one with no joined or
+  # missing rule in six runs; in the live run 4 of 85 statements were still wrong, none missing or
+  # joined (D-EI).
   @budget [rules: 30, bytes: 12_000]
   # As many failures in a row as an activation is rendered before it is `failed`.
   @attempts_allowed 3

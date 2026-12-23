@@ -121,15 +121,19 @@ and the part that faces the internet holds nothing that opens the database.
 - The role holds two keys from Secrets: the pseudonym key, which the installer provides
   (`existingSecret`), and the key that seals its cursors.
 - The role limits the requests of each recipient, and how many it holds open at once. The
-  governance plane bounds each recipient's reads apart from it, at 600 a minute.
+  governance plane bounds each recipient's reads apart from it, at 600 a minute on each of its
+  nodes.
 - The role's API is versioned in its paths (`/v1/`), and described by an OpenAPI 3.1 document the
   role serves.
 
 ### The recipient
 
 - **A sixth kind of principal, a recipient**: a system outside the installation that reads. No
-  role binding names it. What it may read is fixed by the export documents in force in production
-  environments, so its reach changes only with a deployment (D-154). This amends D-07 and D-31.
+  role binding names it. Which views and fields it may read is fixed by the export documents in
+  force in production environments, so its reach changes only with a deployment (D-154). The
+  domain feed and the current description of each application in force in production are open to
+  every recipient, whatever its export: they describe the business, not its data. This amends D-07
+  and D-31.
 - A person with the platform capability `ehos.ei_recipient.manage` adds, lists and removes
   recipients and their keys. Only the installation administrator's role holds it; no role a company
   can give holds it. A recipient keeps its id across its keys. EHOS's API does this; the console and

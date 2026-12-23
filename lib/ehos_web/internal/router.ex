@@ -2,7 +2,7 @@ defmodule EhosWeb.Internal.Router do
   @moduledoc """
   The calls of the internal listener (D-149, D-214, D-EI, `EhosWeb.Internal`), each with its
   caller's projected service-account token as a bearer token. The data gateway's account reaches
-  its two calls, the `mcp` role's account its two, and the `ei` role's its three, each never
+  its two calls, the `mcp` role's account its two, and the `ei` role's its four, each never
   another's:
 
     * `POST /internal/v1/tunnels`, the gateway's, resolves a tunnel a client opens, `{"session",
@@ -249,7 +249,7 @@ defmodule EhosWeb.Internal.Router do
         error: :pseudonym_key_changed,
         message:
           "The pseudonym key of the ei role is not the one EHOS pinned. An administrator must " <>
-            "pin the new key before the role answers again."
+            "restore the pinned key before the role answers again."
       })
 
   defp ei_refused(conn, :unknown_item),

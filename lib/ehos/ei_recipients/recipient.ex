@@ -5,8 +5,8 @@ defmodule Ehos.EiRecipients.Recipient do
   (D-37), and its `client_id` is `recipient:<id>`. It is bound no role: what it reads is fixed by
   the export documents in force. Removing it marks it, and every key it has is refused at once.
 
-  `pseudonym_generation` is 1 when it is added; renewing it gives the recipient new pseudonyms
-  for every identifier.
+  `pseudonym_generation` is 1 when it is added. Nothing renews it yet; a renewal is to give the
+  recipient new pseudonyms for every identifier.
   """
 
   use Ecto.Schema
