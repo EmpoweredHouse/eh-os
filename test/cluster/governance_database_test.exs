@@ -12,6 +12,8 @@ defmodule Ehos.Cluster.GovernanceDatabaseTest do
 
   {:ok, _, _} =
     Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
+      #{database_awaited()}
+
       %{rows: [[user]]} = repo.query!("SELECT current_user")
       IO.puts("user=" <> user)
 

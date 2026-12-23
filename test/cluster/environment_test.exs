@@ -314,7 +314,8 @@ defmodule Ehos.Cluster.EnvironmentTest do
       :ok = Application.ensure_loaded(:ehos)
 
       {:ok, :ok, _apps} =
-        Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
+        Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
+          #{database_awaited()}
           Ehos.Release.print_environment("#{name}", "ephemeral")
         end)
       """)
@@ -330,7 +331,8 @@ defmodule Ehos.Cluster.EnvironmentTest do
   defp remove!(name) do
     release!("""
     {:ok, _result, _apps} =
-      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
+      Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
+        #{database_awaited()}
         environment = Ehos.Environments.get_environment_by_name("#{name}")
         {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(Ehos.Accounts.Scope.release(), environment, environment.name)
       end)

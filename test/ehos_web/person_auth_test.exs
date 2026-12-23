@@ -329,7 +329,9 @@ defmodule EhosWeb.PersonAuthTest do
 
   describe "logging a person out" do
     test "erases session and cookies", %{conn: conn, person: person} do
+      mock_now(person.authenticated_at)
       person_token = Ehos.AccountsFixtures.person_session_token(person)
+      mock_now(DateTime.add(person.authenticated_at, 1, :minute))
 
       conn =
         conn
@@ -366,7 +368,9 @@ defmodule EhosWeb.PersonAuthTest do
 
   describe "finding the person of a request" do
     test "authenticates person from session", %{conn: conn, person: person} do
+      mock_now(person.authenticated_at)
       person_token = Ehos.AccountsFixtures.person_session_token(person)
+      mock_now(DateTime.add(person.authenticated_at, 1, :minute))
 
       conn =
         conn
@@ -379,6 +383,8 @@ defmodule EhosWeb.PersonAuthTest do
     end
 
     test "authenticates person from cookies", %{conn: conn, person: person} do
+      mock_now(person.authenticated_at)
+
       logged_in_conn =
         conn
         |> fetch_cookies()
@@ -386,6 +392,7 @@ defmodule EhosWeb.PersonAuthTest do
           "remember_me" => "true"
         })
 
+      mock_now(DateTime.add(person.authenticated_at, 1, :minute))
       person_token = logged_in_conn.cookies[@remember_me_cookie]
       %{value: signed_token} = logged_in_conn.resp_cookies[@remember_me_cookie]
 
