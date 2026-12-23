@@ -34,6 +34,12 @@ defmodule Ehos.Repo.Migrations.CreateEiExportDocuments do
   end
 
   def down do
+    # A database that ran this migration while builds carried a document has their columns too.
+    alter table(:application_builds) do
+      remove_if_exists :ei_export_refusal
+      remove_if_exists :ei_export_document_id
+    end
+
     alter table(:deployments) do
       remove :ei_export_refusal
       remove :ei_export_document_id
