@@ -34,6 +34,13 @@ EHOS keeps the secret of a phone encrypted with a key of its own. A code is acce
 node, wrong codes are limited, and a recovery code works once
 ([`second_factor_test.exs`](../../../test/ehos/accounts/second_factor_test.exs)).
 
+After a lost phone, a person who manages people removes the person's factors, and their sessions
+end. Their old password alone then starts no session, with mail or without it, until they set a new
+one ([`second_factor_recovery_test.exs`](../../../test/ehos_web/second_factor_recovery_test.exs)).
+A command on the server does the same for any person, so the only administrator gets back in
+without mail ([`release_second_factor_test.exs`](../../../test/ehos/release_second_factor_test.exs)).
+Without mail, the console tells the person of a change to their factors at their next sign-in.
+
 ## What counts as one
 
 A person chooses between a code from an app on their phone and a passkey, and may have both
@@ -84,7 +91,7 @@ correct code.
 - Whoever can write to the governance database can remove a person's factors, or add one, without
   the key. The key protects the secrets of phones in a copy of the database, not from a write to it.
 - Until a person has a factor, whoever holds their mailbox can add one. Without mail, so can a person
-  who manages people, for someone they invited who has not joined yet.
+  who manages people, since the code they give the person adds it.
 - Where several people share one account of a computer's operating system, a passkey kept there opens
   for each of them.
 - It is asked at sign-in, not when a person walks away from a shared workstation

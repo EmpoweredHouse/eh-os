@@ -196,6 +196,9 @@ or `JS.push`. The module is the one whose code sends the event.
 | `reset_password` | `EhosWeb.PeopleLive` | Sends a link to set a new password. A person who has not joined gets a new invitation link, and the button says "Send invitation again". | The page of a person, the card "Sign-in" (Person). |
 | `sign_out_terminals` | `EhosWeb.PeopleLive` | Signs a person out on every terminal. | The page of a person, the card "Sign-in" (Person). |
 | `give_mailbox_code` | `EhosWeb.PeopleLive` | Gives a person a code in place of a lost mailbox, and shows it once. | The page of a person, the card "Sign-in", "Give code" (Person). |
+| `remove_second_factors` | `EhosWeb.PeopleLive` | Removes every second factor of a person, after a lost phone, and ends their sessions. | The page of a person, the card "Second factor", "Remove second factors" (Person). |
+| `count_again` | `EhosWeb.PeopleLive` | Lets a person enter the codes of their second factor again, after too many wrong codes. | The page of a person, the card "Second factor", "Allow codes again" (Person). |
+| `give_second_factor_code` | `EhosWeb.PeopleLive` | Gives a person a code for a new password and their first second factor, where EHOS sends no mail, and shows it once. | The page of a person, the card "Second factor", "Give code" (Person). |
 | `disable` | `EhosWeb.PeopleLive` | Disables a person. | The page of a person, the card "Sign-in" (Person). |
 | `search` | `EhosWeb.PeopleLive` | Shows only the people whose name or email holds the text typed. | People, the search in the head of the card, past 8 rows (People). |
 | `agree` | `EhosWeb.PeopleLive` | Agrees that an application reads the people. | The page of an environment, the card "Agreements" (Environment). |
@@ -265,6 +268,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `terminals` | `/account/sign-ins` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
 | `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once, the column "Roles in" with the places where the reader manages role bindings, for whoever manages them |
 | `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, with "Send invitation again", joined, with "Give code" and the code shown once, disabled, invited by an application, no mail, your own page without the card |
+| `second-factor` | `/people` | The page of a person, the card "Second factor" (Person). | with a second factor, without one, no mail with "Give code" and the code shown once, disabled or invited without the card, your own page without the card |
 | `person-github` | `/people` | The page of a person, the card "GitHub", for a people manager, at `?edit=` and at `/bindings/:principal` (Person). | the GitHub accounts linked to the person, how each was proved, no GitHub accounts |
 | `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), what runs in production, the open previews and the last deployment, nothing deployed, never deployed, no applications, the upload errors, the reasons the manifest is refused |

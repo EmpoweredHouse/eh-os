@@ -22,6 +22,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
   end
 
   test "adds a first phone with a people manager's code, and shows its codes once", c do
+    Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
     {:ok, lv, _html} = open(c.person, {:password, nil})
 
     {:ok, {mailbox_code, _at}} =

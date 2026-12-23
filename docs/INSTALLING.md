@@ -2668,9 +2668,49 @@ recovery kit, as above, and upgrade. Then the phones work again, and people can 
 
 If the key is lost for good, the phones added before the restore never work again. Each of those
 people removes their phone on their account page, after a sign-in with a recovery code. A person
-who manages people will remove the second factors of the others on the **People** page
-([#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851)). When no phone from before the
-restore is left, people can add new phones.
+who manages people removes the second factors of the others, as
+[Get a person back in after a lost phone](#get-a-person-back-in-after-a-lost-phone) says. When no
+phone from before the restore is left, people can add new phones.
+
+### Get a person back in after a lost phone
+
+A person who lost the phone of their second factor, and their recovery codes, cannot sign in. In
+most cases a people manager helps them on the console's **People** page: they remove the second
+factors of the person. A people manager cannot do it for an administrator of the platform, nor for
+themselves. If no other administrator of the platform can help, run the command below on the
+server. It also helps a person who forgot their password where the installation sends no email.
+
+Make sure first that the request comes from the person. Then, with the tunnel open and
+`KUBECONFIG=~/.ehos/trial/kubeconfig`:
+
+```bash
+kubectl -n ehos-system exec deployment/ehos-governance --container governance -- bin/ehos eval 'Ehos.Release.reset_second_factor("you@example.com")'
+```
+
+The command removes the second factors and the recovery codes of the person. It ends their
+sessions and their terminals. It mails no link and no code. It prints two things:
+
+- A link that sets a new password and signs the person in, one time, within 60 minutes. For a
+  person who has not joined yet, it is an invitation link instead.
+- A code of 10 letters and digits, which works one time, for 60 minutes. The person enters it
+  when they add a new phone, in place of the link that EHOS would mail.
+
+Give both to the person alone, as for an invitation link: whoever has them can take the account.
+The old password of the person no longer signs them in. If the link or the code expires, run the
+command again.
+
+The command runs apart from the governance plane, so a console page that the person still has open
+stays open until the end that its sign-in would have had
+([#2860](https://github.com/EmpoweredHouse/eh-os/issues/2860)). If someone else may hold the
+phone, restart the governance plane after the command. Each open page then signs in again, and
+fails:
+
+```bash
+kubectl -n ehos-system rollout restart deployment/ehos-governance
+```
+
+EHOS records the change as made on the server, and tells the person at their next
+sign-in, or by email where the installation sends it.
 
 ### Rotate the key of OpenBao
 
