@@ -26,11 +26,12 @@ defmodule Ehos.Bundle do
   alias Ehos.Applications.EhosYaml.Schema
   alias Ehos.Landscape
 
-  @versions %{
-    "ehos.bundle/v1" => "v1.json",
-    "ehos.bundle/v2" => "v2.json",
-    "ehos.bundle/v3" => "v3.json"
-  }
+  # Oldest first, as written: a list, so no sort puts ehos.bundle/v10 before ehos.bundle/v2.
+  @versions [
+    {"ehos.bundle/v1", "v1.json"},
+    {"ehos.bundle/v2", "v2.json"},
+    {"ehos.bundle/v3", "v3.json"}
+  ]
   @dir Path.expand("../../priv/schemas/ehos.bundle", __DIR__)
 
   for {_version, file} <- @versions, do: @external_resource(Path.join(@dir, file))
@@ -51,14 +52,9 @@ defmodule Ehos.Bundle do
   @max_reasons 50
   @max_length 256
 
-  # As text, ehos.bundle/v10 would come before ehos.bundle/v2 (#2854).
-  @ordered @versions
-           |> Map.keys()
-           |> Enum.sort_by(fn "ehos.bundle/v" <> number -> String.to_integer(number) end)
-
-  @doc "The versions of `bundle.json` EHOS reads, oldest first, by their number."
+  @doc "The versions of `bundle.json` EHOS reads, oldest first."
   @spec versions() :: [String.t()]
-  def versions, do: @ordered
+  def versions, do: for({version, _file} <- @versions, do: version)
 
   @documents Map.new(@versions, fn {version, file} ->
                {version, @dir |> Path.join(file) |> File.read!()}

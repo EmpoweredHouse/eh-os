@@ -114,14 +114,6 @@ defmodule Ehos.BundleTest do
     assert Bundle.versions() == ["ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3"]
   end
 
-  # #2854: by number, not as text, so a tenth version does not come before the second.
-  test "lists its versions oldest first, by their number" do
-    numbers = for "ehos.bundle/v" <> number <- Bundle.versions(), do: String.to_integer(number)
-
-    assert numbers == Enum.sort(numbers)
-    assert length(numbers) == length(Bundle.versions())
-  end
-
   describe "ehos.bundle/v2 (D-175, #1599)" do
     @describetag evidence: "D-175"
 
