@@ -133,6 +133,43 @@ defmodule Ehos.Accounts.PersonNotifier do
     deliver(person.email, second_factor_limit(person, first))
   end
 
+  @doc """
+  Mails `person` the link `url` that shows their mailbox before they add their first second factor
+  (D-257), in the browser that opens it.
+  """
+  @spec deliver_second_factor_link(Person.t(), String.t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_second_factor_link(%Person{} = person, url) do
+    deliver(person.email, second_factor_link(person, url))
+  end
+
+  # D-257: whoever holds only the password cannot add a factor and shut the owner out.
+  @spec second_factor_link(Person.t(), String.t()) :: Message.t()
+  defp second_factor_link(person, url) do
+    {%{context: installation} = base, _console} = base()
+    minutes = PersonToken.magic_link_validity_in_minutes()
+
+    Map.merge(base, %{
+      subject: "Add a second factor to your account on #{installation}",
+      preview: "It works once, within #{minutes} minutes.",
+      label: "Second factor",
+      heading: "Add a second factor",
+      body: [
+        {:paragraph,
+         "Someone signed in to #{installation} as #{person.email} and asked to add a second " <>
+           "factor. If it was you, open the link below in the same browser."},
+        action("Add a second factor", url),
+        {:notice,
+         [
+           "This link works once, within #{minutes} minutes. It changes nothing until you " <>
+             "add the factor on the page it opens.",
+           "If you did not ask for it, do not open it, and change your password: someone " <>
+             "else may know it."
+         ]}
+      ]
+    })
+  end
+
   # D-163: an invitation link, which lives days and sets a password. Brought in through an
   # application, the person reads its name, not the installation's.
   @spec invitation(Person.t(), String.t(), Person.t() | nil, String.t() | nil) :: Message.t()

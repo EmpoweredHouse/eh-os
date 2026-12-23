@@ -279,6 +279,31 @@ defmodule Ehos.Accounts.PersonToken do
     end
   end
 
+  @doc """
+  The query for the row of a valid link that shows the mailbox of `person_id` before their first
+  second factor (D-257): within `magic_link_validity_in_minutes/0`, made for that person, and sent
+  to their present address, which they did not disable. `:error` for a token that is not Base64.
+  """
+  @spec verify_second_factor_token_query(String.t(), Ecto.UUID.t()) ::
+          {:ok, Ecto.Query.t()} | :error
+  def verify_second_factor_token_query(token, person_id) when is_binary(token) do
+    with {:ok, decoded_token} <- Base.url_decode64(token, padding: false) do
+      hashed_token = :crypto.hash(@hash_algorithm, decoded_token)
+
+      {:ok,
+       from(token in by_token_and_context_query(hashed_token, "second_factor"),
+         join: person in assoc(token, :person),
+         where: token.person_id == ^person_id,
+         where: token.inserted_at > ago(^@magic_link_validity_in_minutes, "minute"),
+         where: token.sent_to == person.email,
+         where: is_nil(person.disabled_at),
+         select: token
+       )}
+    end
+  end
+
+  def verify_second_factor_token_query(_token, _person_id), do: :error
+
   defp build_hashed_token(person, context, sent_to) do
     token = :crypto.strong_rand_bytes(@rand_size)
     hashed_token = :crypto.hash(@hash_algorithm, token)

@@ -5,7 +5,8 @@ defmodule Ehos.SecondFactorFixtures do
   """
   use Boundary, top_level?: true, check: [out: false]
 
-  alias Ehos.Accounts.SecondFactor
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Authentication, Factors, PersonToken, SecondFactor}
 
   @doc """
   A phone added as `person`'s second factor (D-257), with its secret and the recovery codes shown
@@ -35,5 +36,25 @@ defmodule Ehos.SecondFactorFixtures do
     Stream.repeatedly(fn -> :rand.uniform(1_000_000) - 1 end)
     |> Stream.map(&(&1 |> Integer.to_string() |> String.pad_leading(6, "0")))
     |> Enum.find(&(&1 not in made))
+  end
+
+  @doc """
+  A session token of `person` signed in with `factors`, with its sign-in `sign_in_sid`, as a
+  sign-in through the question for a second factor leaves one: `first` and, unless `second` is
+  `nil`, a code from a phone.
+  """
+  def session_token_with(person, {first, second}, sign_in_sid \\ nil) do
+    now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+    factors = %Factors{first: first, second: second, second_at: if(second, do: now)}
+
+    authentication = %Authentication{
+      person: Accounts.get_person!(person.id),
+      factors: factors,
+      at: now
+    }
+
+    {token, row} = PersonToken.build_session_token(authentication, sign_in_sid)
+    Ehos.Repo.insert!(row)
+    token
   end
 end

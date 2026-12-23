@@ -1,0 +1,244 @@
+defmodule Ehos.Accounts.OwnSecondFactorsTest do
+  # D-257: a person's changes to their own second factors: a recent sign-in, with the factor if
+  # they have one; the mailbox before the first; the other sessions ended; and each recorded.
+  use Ehos.DataCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.SecondFactorFixtures
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{PersonToken, Scope, SecondFactor}
+  alias Ehos.Audit.Event
+
+  @moduletag evidence: "D-257"
+
+  setup do
+    person = person_fixture() |> set_password()
+    %{person: person, secret: SecondFactor.new_app_secret()}
+  end
+
+  describe "add_own_phone/4, the first phone" do
+    test "with a session signed in with a mailed link, adds it and shows recovery codes", c do
+      {scope, keep} = signed_in(c.person, {:mailbox, nil})
+
+      assert {:ok, %{recovery_codes: codes, ended: []}} =
+               Accounts.add_own_phone(scope, phone(c, "Work phone"), :session, keep)
+
+      assert length(codes) == 10
+      assert [%{name: "Work phone", kind: :totp}] = Accounts.list_own_second_factors(scope)
+
+      assert events(c.person, "person.second_factor_add") == [
+               {:allowed, nil, %{"second_factor" => "totp"}}
+             ]
+    end
+
+    test "with a password alone, is refused and adds nothing", c do
+      {scope, keep} = signed_in(c.person, {:password, nil})
+
+      assert Accounts.add_own_phone(scope, phone(c, "Phone"), :session, keep) ==
+               {:error, :mailbox_required}
+
+      assert Accounts.add_own_phone(scope, phone(c, "Phone"), nil, keep) ==
+               {:error, :mailbox_required}
+
+      assert Accounts.list_own_second_factors(scope) == []
+
+      assert events(c.person, "person.second_factor_add") == [
+               {:refused, "mailbox_required", %{}},
+               {:refused, "mailbox_required", %{}}
+             ]
+    end
+
+    test "with the link EHOS mails, in the browser that opens it, once", c do
+      {scope, keep} = signed_in(c.person, {:password, nil})
+
+      assert Accounts.deliver_second_factor_link(scope, &"https://console.example/sf/#{&1}") ==
+               :ok
+
+      assert_received {:email, %Swoosh.Email{subject: "Add a second factor" <> _} = mail}
+
+      [token] =
+        Regex.run(~r{https://console\.example/sf/([\w-]+)}, mail.text_body,
+          capture: :all_but_first
+        )
+
+      assert Accounts.second_factor_link_valid?(scope, token)
+
+      assert {:ok, %{recovery_codes: [_ | _]}} =
+               Accounts.add_own_phone(scope, phone(c, "Phone"), {:link, token}, keep)
+
+      refute Accounts.second_factor_link_valid?(scope, token)
+    end
+
+    test "with a wrong code, leaves the link unused", c do
+      {scope, keep} = signed_in(c.person, {:password, nil})
+      {token, row} = PersonToken.build_email_token(c.person, "second_factor")
+      Repo.insert!(row)
+      wrong = {c.secret, "Phone", wrong_app_code(c.secret)}
+
+      assert Accounts.add_own_phone(scope, wrong, {:link, token}, keep) ==
+               {:error, :invalid_code}
+
+      assert Accounts.second_factor_link_valid?(scope, token)
+    end
+
+    test "with a link of another person, is refused", c do
+      {scope, keep} = signed_in(c.person, {:password, nil})
+      {token, row} = PersonToken.build_email_token(person_fixture(), "second_factor")
+      Repo.insert!(row)
+
+      assert Accounts.add_own_phone(scope, phone(c, "Phone"), {:link, token}, keep) ==
+               {:error, :mailbox_required}
+    end
+
+    test "with a people manager's code, where EHOS sends no mail", c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      {scope, keep} = signed_in(c.person, {:password, nil})
+      assert Accounts.deliver_second_factor_link(scope, & &1) == {:error, :mail_required}
+
+      assert {:ok, {code, _expires_at}} =
+               Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
+
+      assert {:ok, %{recovery_codes: [_ | _]}} =
+               Accounts.add_own_phone(scope, phone(c, "Phone"), {:code, code}, keep)
+
+      assert Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor) ==
+               {:error, :has_second_factor}
+    end
+  end
+
+  describe "a person who has a phone" do
+    setup c do
+      %{secret: first} = second_factor_fixture(c.person)
+      %{first: first}
+    end
+
+    test "adds another without the mailbox, and ends the other sessions only", c do
+      other = session_token_with(c.person, {:password, :totp})
+      {scope, keep} = signed_in(c.person, {:password, :totp})
+
+      assert {:ok, %{recovery_codes: nil, ended: [ended]}} =
+               Accounts.add_own_phone(scope, phone(c, "Second"), nil, keep)
+
+      assert ended.token == other
+      assert Accounts.get_person_by_session_token(other) == nil
+      assert {%{id: id}, _at} = Accounts.get_person_by_session_token(keep)
+      assert id == c.person.id
+    end
+
+    test "changes nothing with a session signed in without the code", c do
+      {scope, keep} = signed_in(c.person, {:password, nil})
+
+      refute Accounts.own_second_factors_changeable?(scope)
+
+      assert Accounts.add_own_phone(scope, phone(c, "Second"), nil, keep) ==
+               {:error, :sign_in_again}
+
+      assert Accounts.new_own_recovery_codes(scope, keep) == {:error, :sign_in_again}
+    end
+
+    test "changes nothing without a recent sign-in", c do
+      {_scope, keep} = signed_in(c.person, {:password, :totp})
+      override_token_authenticated_at(keep, DateTime.add(DateTime.utc_now(), -11, :minute))
+      scope = scope_of(keep)
+
+      [factor] = Accounts.list_own_second_factors(scope)
+      assert Accounts.remove_own_second_factor(scope, factor.id, keep) == {:error, :sign_in_again}
+    end
+
+    test "names it again, and only their own", c do
+      {scope, _keep} = signed_in(c.person, {:password, :totp})
+      [factor] = Accounts.list_own_second_factors(scope)
+
+      assert {:ok, %{name: "Old phone"}} =
+               Accounts.rename_own_second_factor(scope, factor.id, "  Old phone ")
+
+      assert {:error, %Ecto.Changeset{}} = Accounts.rename_own_second_factor(scope, factor.id, "")
+
+      %{secret: _} = second_factor_fixture(stranger = person_fixture())
+      [theirs] = Accounts.list_own_second_factors(Scope.for_person(stranger))
+
+      assert Accounts.rename_own_second_factor(scope, theirs.id, "Mine") == {:error, :not_found}
+      assert Accounts.rename_own_second_factor(scope, "not an id", "Mine") == {:error, :not_found}
+    end
+
+    test "removes the last, and its recovery codes end with it", c do
+      %{recovery_codes: [code | _]} = %{recovery_codes: new_codes(c.person)}
+      {scope, keep} = signed_in(c.person, {:password, :totp})
+      [factor] = Accounts.list_own_second_factors(scope)
+
+      assert {:ok, %{last: true, ended: []}} =
+               Accounts.remove_own_second_factor(scope, factor.id, keep)
+
+      refute Accounts.second_factor?(c.person)
+
+      assert SecondFactor.check_recovery_code(c.person, :password, code) ==
+               {:error, :invalid_code}
+
+      assert events(c.person, "person.second_factor_remove") == [{:allowed, nil, %{}}]
+    end
+
+    test "makes new recovery codes, and the old ones end", c do
+      [old | _] = new_codes(c.person)
+      {scope, keep} = signed_in(c.person, {:password, :totp})
+
+      assert {:ok, %{recovery_codes: codes, ended: []}} =
+               Accounts.new_own_recovery_codes(scope, keep)
+
+      assert length(codes) == 10
+      assert SecondFactor.check_recovery_code(c.person, :password, old) == {:error, :invalid_code}
+
+      assert {:ok, %{left: 9}} =
+               SecondFactor.check_recovery_code(c.person, :password, hd(codes))
+    end
+
+    test "asks for no link", c do
+      {scope, _keep} = signed_in(c.person, {:password, :totp})
+
+      assert Accounts.deliver_second_factor_link(scope, & &1) == {:error, :has_second_factor}
+    end
+  end
+
+  test "a link is mailed at most 3 times an hour", c do
+    key = "accounts:second_factor_links:#{c.person.id}"
+    Ehos.RateLimits.stub_hits(%{key => {:deny, 60_000}})
+    {scope, _keep} = signed_in(c.person, {:password, nil})
+
+    assert Accounts.deliver_second_factor_link(scope, & &1) == {:error, :too_many_links}
+    refute_received {:email, _mail}
+  end
+
+  defp phone(c, name), do: {c.secret, name, app_code(c.secret)}
+
+  defp signed_in(person, factors) do
+    token = session_token_with(person, factors)
+    {scope_of(token), token}
+  end
+
+  defp scope_of(token) do
+    {person, _at} = Accounts.get_person_by_session_token(token)
+    Scope.for_person(person)
+  end
+
+  defp new_codes(person) do
+    {:ok, codes} = SecondFactor.new_recovery_codes(person)
+    codes
+  end
+
+  defp manager_scope do
+    manager = person_fixture()
+    bind_role(manager, "ehos.administrator")
+    Scope.for_person(manager)
+  end
+
+  defp events(person, action) do
+    Repo.all(
+      from e in Event,
+        where: e.action == ^action and e.subject_id == ^person.id,
+        order_by: [asc: e.occurred_at, asc: e.id],
+        select: {e.outcome, e.reason, e.details}
+    )
+  end
+end

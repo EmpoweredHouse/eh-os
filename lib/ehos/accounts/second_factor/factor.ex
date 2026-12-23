@@ -37,9 +37,19 @@ defmodule Ehos.Accounts.SecondFactor.Factor do
           Ecto.Changeset.t()
   def totp_changeset(person, attrs, secret, step) do
     %__MODULE__{person_id: person.id, kind: :totp, totp_secret: secret, totp_last_step: step}
+    |> name_changeset(attrs)
+  end
+
+  @doc "A new name for `factor`, from `attrs`' `name`."
+  @spec name_changeset(t() | Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
+  def name_changeset(factor, attrs) do
+    factor
     |> cast(attrs, [:name])
-    |> update_change(:name, &String.trim/1)
+    |> update_change(:name, &trim/1)
     |> validate_required([:name])
     |> validate_length(:name, max: @name_length)
   end
+
+  defp trim(name) when is_binary(name), do: String.trim(name)
+  defp trim(nil), do: nil
 end

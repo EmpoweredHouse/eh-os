@@ -119,6 +119,53 @@ defmodule Ehos.Accounts.SecondFactor do
     )
   end
 
+  @doc """
+  Names the factor `id` of `person` by `name`. It refuses with `:not_found` for a factor that is
+  not the person's, and with the changeset when the name is missing or too long.
+  """
+  @spec rename_factor(Person.t(), term(), term()) ::
+          {:ok, Factor.t()} | {:error, :not_found | Ecto.Changeset.t()}
+  def rename_factor(person, id, name) do
+    case own_factor(person, id) do
+      nil -> {:error, :not_found}
+      factor -> factor |> Factor.name_changeset(%{name: name}) |> Repo.update()
+    end
+  end
+
+  @doc """
+  Removes the factor `id` of `person`. With the person's last factor, their recovery codes end too,
+  so a code kept from before does not stand in for a factor added later. It refuses with
+  `:not_found` for a factor that is not the person's.
+  """
+  @spec remove_factor(Person.t(), term()) :: {:ok, %{last: boolean()}} | {:error, :not_found}
+  def remove_factor(person, id) do
+    Repo.transact(fn ->
+      # Under the person's lock, as adding is: two removals at once both see who is last.
+      _locked = locked_person(person)
+
+      with %Factor{} = factor <- own_factor(person, id) || {:error, :not_found} do
+        Repo.delete!(factor)
+        {:ok, %{last: recovery_codes_ended_with_last(person)}}
+      end
+    end)
+  end
+
+  defp recovery_codes_ended_with_last(person) do
+    last = not has_second_factor?(person)
+
+    _ended =
+      if last, do: Repo.delete_all(from r in RecoveryCode, where: r.person_id == ^person.id)
+
+    last
+  end
+
+  defp own_factor(person, id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> Repo.get_by(Factor, id: id, person_id: person.id)
+      :error -> nil
+    end
+  end
+
   @doc "Whether `person` has a second factor."
   @spec has_second_factor?(Person.t()) :: boolean()
   def has_second_factor?(person),
