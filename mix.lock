@@ -31,6 +31,7 @@
   "ehos_platform": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "23780d579f05883a55817724afce47fa9d016a99", [sparse: "packages/ehos_platform", ref: "23780d579f05883a55817724afce47fa9d016a99"]},
   "ehos_tunnel": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "072237418ce7d72287153af6cdecef70bf9dfe42", [sparse: "packages/ehos_tunnel", ref: "072237418ce7d72287153af6cdecef70bf9dfe42"]},
   "elixir_make": {:hex, :elixir_make, "0.10.0", "16577e2583a79bb79237bbff349619ef5d80afffc07eac6e4faf0d00e2ddaf7d", [:mix], [], "hexpm", "dc1f09fb7fa68866b886abd5f0f3c83553b1a19a52359a899e92af1bb3b31982"},
+  "eqrcode": {:hex, :eqrcode, "0.3.0", "e5cf6d9491dea2feb53db740add4f09baabf59c28cee48e4f9f392e0c24c3b2c", [:mix], [], "hexpm", "72bff3693d2354152692d61cd05b438fb19e277d7a85c99b6c95874f13e2f898"},
   "equivalex": {:hex, :equivalex, "1.0.3", "170d9a82ae066e0020dfe1cf7811381669565922eb3359f6c91d7e9a1124ff74", [:mix], [], "hexpm", "46fa311adb855117d36e461b9c0ad2598f72110ad17ad73d7533c78020e045fc"},
   "erlex": {:hex, :erlex, "0.2.9", "7debbbaa9f4f368b8cd648983e0f1d7963028508e9c59e9d4ed504e94ef52a55", [:mix], [], "hexpm", "8cfffc0ec7159e6d73de2ab28a588064de80f88b2798d5cbe4482cbbc200178b"},
   "esbuild": {:hex, :esbuild, "0.10.0", "b0aa3388a1c23e727c5a3e7427c932d89ee791746b0081bbe56103e9ef3d291f", [:mix], [{:jason, "~> 1.4", [hex: :jason, repo: "hexpm", optional: false]}], "hexpm", "468489cda427b974a7cc9f03ace55368a83e1a7be12fba7e30969af78e5f8c70"},
