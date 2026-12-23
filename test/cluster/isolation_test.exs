@@ -27,7 +27,14 @@ defmodule Ehos.Cluster.IsolationTest do
 
   setup_all do
     require_pull_credential!(@image)
-    manifest = File.read!(ServerCheck.ledger_manifest())
+
+    # DO NOT MERGE (#2797): a readiness the server never answers, to show what a failed wait prints.
+    manifest =
+      ServerCheck.ledger_manifest()
+      |> File.read!()
+      |> Jason.decode!()
+      |> put_in(["health", "ready"], "/health/never-ready")
+      |> Jason.encode!()
 
     %{"deployment" => deployment} =
       governance_eval!(@script, @marker,
@@ -37,7 +44,7 @@ defmodule Ehos.Cluster.IsolationTest do
         manifest: manifest
       )
 
-    await_deployment(deployment, "active", 600)
+    await_deployment(deployment, "active", 300)
 
     # Unique across runs on a cluster that keeps what earlier ones made; one an interrupted run
     # left is removed by the next.
