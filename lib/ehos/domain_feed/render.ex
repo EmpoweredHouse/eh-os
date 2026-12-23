@@ -31,17 +31,25 @@ defmodule Ehos.DomainFeed.RenderImpl do
 
   @behaviour Ehos.DomainFeed.Render
 
-  alias EhosContract.GraphRenderer.Business
+  alias EhosContract.GraphRenderer.{Business, Words}
 
+  # Every module of the renderer that writes a part's text, which a test holds to what the
+  # renderer's compiled code calls.
   @modules [
     Business,
     Business.Compare,
+    Business.Gloss,
     Business.Items,
     Business.Pack,
     Business.Part,
     Business.Set,
-    Business.Shape
+    Business.Shape,
+    Words
   ]
+
+  @doc "The renderer's modules whose compiled code `digest/0` is computed over."
+  @spec modules() :: [module()]
+  def modules, do: @modules
 
   @impl true
   def document(documents, budget), do: Business.document(documents, budget)

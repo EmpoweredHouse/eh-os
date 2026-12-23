@@ -200,12 +200,13 @@ defmodule Ehos.MixProject do
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
       # same one an application's dashboard draws with. Not on Hex: from ehos_contract. It carries
       # the schema of the format it draws, which Ehos.Landscape.Document reads from it (#701).
-      # D-EI: pinned to the commit that adds the business description the domain feed writes
-      # (`EhosContract.GraphRenderer.Business`), not released yet, as 0.14.0.
+      # D-EI: pinned to the head of the pull request that adds the business description the domain
+      # feed writes (`EhosContract.GraphRenderer.Business`, ehos_contract#809), not merged or
+      # released yet, as 0.14.0. Moved to its merge commit on main once it is merged.
       {:ehos_contract_graph, "~> 0.14.0",
        github: "EmpoweredHouse/ehos_contract",
        sparse: "packages/ehos_contract_graph",
-       ref: "2035c1dea27951af9b4639ce284a109a63e6c6dd"},
+       ref: "d88c692ecc024709596bba32b0d6c045b15bb6a5"},
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},

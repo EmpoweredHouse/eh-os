@@ -14,6 +14,7 @@ defmodule Ehos.DomainFeedTest do
   alias Ehos.DomainFeed
   alias Ehos.DomainFeed.{Activation, Renderer, RenderImpl, RenderMock}
   alias Ehos.Landscape.GraphDocument
+  alias EhosContract.GraphRenderer.Business
 
   @moduletag evidence: "D-EI"
 
@@ -260,6 +261,13 @@ defmodule Ehos.DomainFeedTest do
     end
   end
 
+  describe "parts" do
+    test "the renderer's digest covers each of its modules that writes the description" do
+      digested = RenderImpl.modules()
+      assert Enum.reject(reached(Business), &(&1 in digested)) == []
+    end
+  end
+
   describe "reading" do
     test "a page with no item names the item it was asked after as next", %{feed: feed} do
       assert DomainFeed.page(feed, nil, 10) == {:ok, %{items: [], next: nil}}
@@ -359,6 +367,24 @@ defmodule Ehos.DomainFeedTest do
 
     changed
   end
+
+  # `module` and each module of the renderer it calls, and those they call, from their compiled
+  # code.
+  defp reached(module, seen \\ MapSet.new()) do
+    if MapSet.member?(seen, module) do
+      seen
+    else
+      {:ok, {^module, [imports: imports]}} = :beam_lib.chunks(:code.which(module), [:imports])
+
+      imports
+      |> Enum.map(fn {callee, _function, _arity} -> callee end)
+      |> Enum.filter(&renderer?/1)
+      |> Enum.reduce(MapSet.put(seen, module), &reached/2)
+    end
+  end
+
+  defp renderer?(module),
+    do: module |> Atom.to_string() |> String.starts_with?("Elixir.EhosContract.GraphRenderer.")
 
   defp kinds([]), do: []
   defp kinds([first | rest]), do: [{first, "full"} | Enum.map(rest, &{&1, "change"})]
