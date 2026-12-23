@@ -80,6 +80,10 @@ defmodule Ehos.Application do
 
   @impl true
   def start(_type, _args) do
+    # #2843: no argument of a function that a page's form reached when it stopped. Added first,
+    # since `:logger` runs the last filter added first: the one below then writes its line, and
+    # this one has no report left to walk.
+    :ok = Ehos.CrashArguments.add()
     # #1640: before any page runs, so no page's form reaches the logs while an upgrade rolls out.
     :ok = NewerDatabaseLog.add()
     settings = settings()
@@ -258,6 +262,7 @@ defmodule Ehos.Application do
       health_server(settings) ++
       EhosWeb.Internal.children(Map.get(settings, :internal)) ++
       four_eyes_recorded(settings.server?) ++
+      second_factor_key_logged(settings.server?) ++
       started_if(settings.starts.poller, Poller) ++
       started_if(settings.starts.environment_expirer, Expirer) ++
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
@@ -326,6 +331,19 @@ defmodule Ehos.Application do
   @spec four_eyes_recorded(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
   def four_eyes_recorded(true), do: [{Task, &Ehos.Installation.record_four_eyes_at_start/0}]
   def four_eyes_recorded(false), do: []
+
+  @doc false
+  # #2831: a server whose key of second factors cannot read its database's secrets says so as it
+  # starts, before anyone tries a code; not `mix run`, nor the tests, which serve nothing.
+  @spec second_factor_key_logged(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
+  def second_factor_key_logged(true),
+    do: [
+      Supervisor.child_spec({Task, &Ehos.Accounts.log_second_factor_key/0},
+        id: :second_factor_key_logged
+      )
+    ]
+
+  def second_factor_key_logged(false), do: []
 
   # D-237: a server started without the prefixes an environment runs images from says so once, as
   # it starts; not `mix run`, nor the tests, which serve nothing.

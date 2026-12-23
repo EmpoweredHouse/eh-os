@@ -346,6 +346,76 @@ defmodule EhosWeb.PeopleLiveTest do
     end
   end
 
+  describe "a person's second factors, after a lost phone" do
+    @describetag evidence: "D-257"
+
+    test "the list says who has a second factor, never which", c do
+      person = person_fixture()
+      _factor = Ehos.SecondFactorFixtures.second_factor_fixture(person)
+      without = person_fixture()
+
+      {view, _administrator} = administer(c.conn)
+
+      assert has_element?(view, "#people-#{person.id}-second-factor", "Yes")
+      assert has_element?(view, "#people-#{without.id}-second-factor", "No")
+    end
+
+    test "a people manager removes them, and EHOS ends the person's sessions", c do
+      person = person_fixture()
+      _factor = Ehos.SecondFactorFixtures.second_factor_fixture(person)
+      session = build_conn() |> log_in_person(person) |> get_session(:person_token)
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+
+      assert render_click(element(view, "#remove-second-factors-#{person.id}")) =~
+               "You removed the second factors of #{person.email}"
+
+      refute Accounts.second_factor?(person)
+      refute Accounts.get_person_by_session_token(session)
+      refute has_element?(view, "#remove-second-factors-#{person.id}")
+    end
+
+    test "a people manager lets the person enter codes again, and the factors stay", c do
+      person = person_fixture()
+      _factor = Ehos.SecondFactorFixtures.second_factor_fixture(person)
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+
+      assert render_click(element(view, "#count-again-#{person.id}")) =~
+               "#{person.email} can enter codes again"
+
+      assert Accounts.second_factor?(person)
+    end
+
+    test "without mail, a people manager gives a code for a person with no factor, shown once",
+         c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      person = person_fixture()
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+
+      html = view |> element("#give-second-factor-code-#{person.id}") |> render_click()
+      [_, code] = Regex.run(~r/([A-Z2-9]{5}-[A-Z2-9]{5})/, html)
+      assert has_element?(view, "#second-factor-code", code)
+      refute has_element?(view, "#mailbox-code")
+
+      view |> render_patch(~p"/people?edit=#{person.id}")
+      refute has_element?(view, "#second-factor-code")
+    end
+
+    test "with mail, no code is offered, and the section is not on one's own page", c do
+      person = person_fixture()
+      {view, administrator} = administer(c.conn)
+
+      refute view |> edit(person) |> has_element?("#give-second-factor-code-#{person.id}")
+      view |> render_patch(~p"/people?edit=#{administrator.id}")
+      refute has_element?(view, "#second-factor")
+    end
+  end
+
   describe "disabling" do
     test "ends the person's sessions and shows them as disabled", %{conn: conn} do
       {view, _administrator} = administer(conn)

@@ -521,6 +521,10 @@ defmodule EhosWeb.Router do
       post "/:id/invitation-resend", PeopleController, :resend_invitation
       # D-257: a code that stands in for the person's mailbox once, shown to the people manager.
       post "/:id/mailbox-codes", PeopleController, :give_mailbox_code
+      # D-257: after a lost phone, every second factor of the person removed, or their count of
+      # wrong codes started again.
+      delete "/:id/second-factors", PeopleController, :remove_second_factors
+      post "/:id/second-factor-count", PeopleController, :count_again
       # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
       delete "/:id/terminals", PeopleController, :sign_out_terminals
     end

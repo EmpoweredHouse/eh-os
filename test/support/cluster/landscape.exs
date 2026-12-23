@@ -50,6 +50,7 @@ given = Map.new(binding())
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
+    database_awaited.()
     admin = Scope.for_person(administrator.())
 
     bind = fn person, role, where ->

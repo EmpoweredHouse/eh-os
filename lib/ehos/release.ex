@@ -260,7 +260,9 @@ defmodule Ehos.Release do
   @spec print_invitation(String.t()) :: :ok
   def print_invitation(email) do
     scope = Scope.release()
-    if not Ehos.Text.storable?(email), do: refuse_unstorable(scope, email)
+
+    if not Ehos.Text.storable?(email),
+      do: refuse_unstorable(scope, "person.invite", "invite", email)
 
     # One transaction: a person is never made administrator without the link that lets them in,
     # and neither is without its row in the audit record (D-39).
@@ -301,18 +303,87 @@ defmodule Ehos.Release do
     end
   end
 
+  @doc """
+  Removes the second factors of a person and prints a link that sets a new password, with a code
+  for their first second factor (D-257).
+
+      $ bin/ehos eval 'Ehos.Release.reset_second_factor("ada@example.com")'
+
+  This is how a person gets back in after a lost phone when nobody else can help them: the only
+  administrator of the platform, where the installation sends no mail. It works for any person
+  who is not disabled, with a second factor or without one, so it also helps after a lost
+  password. It ends their sessions and terminals, and their old password alone no longer signs
+  them in. It mails no link and no code: EHOS tells the person of the change by email, or at their
+  next sign-in where there is no mail. A console page they hold open stays open until the end its
+  sign-in would have had, since the command runs apart from the governance plane (#2860).
+
+  The person opens the link, sets a new password and is signed in. Then they add a phone, and
+  enter the code in place of the link EHOS would mail. The reset link and the code work for an
+  hour, an invitation link for 7 days; after that, run the command again.
+  """
+  @spec reset_second_factor(String.t()) :: :ok
+  def reset_second_factor(email) do
+    :ok = load_app()
+
+    {:ok, :ok, _} =
+      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_second_factor_reset(email) end)
+
+    :ok
+  end
+
+  @doc false
+  # Removes the factors of `email` and prints the link and the code; raises when nobody has the
+  # address or the person is disabled.
+  @spec print_second_factor_reset(String.t()) :: :ok
+  def print_second_factor_reset(email) do
+    if not Ehos.Text.storable?(email),
+      do: refuse_unstorable(Scope.release(), "person.second_factors_remove", "reset", email)
+
+    case Accounts.release_second_factors(email) do
+      {:ok, %{person: person, link: {kind, token}, code: {code, expires_at}}} ->
+        IO.puts("EHOS removed the second factors of #{person.email} and ended their sessions.")
+        IO.puts(link_line(kind))
+        IO.puts(sign_in_url(token))
+
+        IO.puts(
+          "When they add a phone, they enter this code in place of the link EHOS would mail. " <>
+            "It works one time, until #{Calendar.strftime(expires_at, "%H:%M")} UTC:"
+        )
+
+        IO.puts(code)
+
+      {:error, :not_found} ->
+        raise ArgumentError, "nobody has the email address #{inspect(email)}"
+
+      {:error, :disabled} ->
+        raise ArgumentError,
+              "cannot remove the second factors of #{inspect(email)}: they are disabled; " <>
+                "enable them in the console first"
+    end
+  end
+
+  defp link_line(:reset),
+    do:
+      "Give them this link. It sets a new password and signs them in, one time, within " <>
+        "#{Accounts.reset_validity_in_minutes()} minutes:"
+
+  defp link_line(:invitation),
+    do:
+      "They have not joined yet. Give them this invitation link. It works for " <>
+        "#{Accounts.invitation_validity_in_days()} days:"
+
   # D-49: the command's argument is Elixir source, which can hold a NUL or bytes that are not UTF-8.
   # PostgreSQL would refuse either in the address's lookup and end the decision before its row, so
   # it is refused, and recorded, first, as the changeset refuses an address that is not one.
-  @spec refuse_unstorable(Scope.t(), String.t()) :: no_return()
-  defp refuse_unstorable(scope, email) do
+  @spec refuse_unstorable(Scope.t(), String.t(), String.t(), String.t()) :: no_return()
+  defp refuse_unstorable(scope, action, verb, email) do
     _ =
-      Audit.refused(scope, "person.invite", :invalid,
+      Audit.refused(scope, action, :invalid,
         details: %{"delivery" => "printed", "invalid" => ["email"]}
       )
 
     raise ArgumentError,
-          "cannot invite #{inspect(email)}: it holds a NUL or bytes that are not UTF-8"
+          "cannot #{verb} #{inspect(email)}: it holds a NUL or bytes that are not UTF-8"
   end
 
   defp record_first_administrator(scope, person, :bound) do

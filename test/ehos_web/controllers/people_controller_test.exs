@@ -46,14 +46,22 @@ defmodule EhosWeb.PeopleControllerTest do
   defp ids(conn), do: Enum.map(json_response(conn, 200)["people"], & &1["id"])
 
   describe "GET /api/v1/people" do
-    test "lists the invited and joined to a reader, as {id, email, name, state}, unrecorded", c do
+    test "lists the invited and joined to a reader, as {id, email, name, state, second_factor}, unrecorded",
+         c do
       invited = unconfirmed_person_fixture()
       {:ok, named} = Accounts.rename_person(Scope.for_person(c.nobody), c.nobody, "Ada")
 
       conn = c.conn |> as(c.reader) |> get("/api/v1/people")
       people = json_response(conn, 200)["people"]
 
-      assert %{"id" => named.id, "email" => named.email, "name" => "Ada", "state" => "joined"} in people
+      assert %{
+               "id" => named.id,
+               "email" => named.email,
+               "name" => "Ada",
+               "state" => "joined",
+               "second_factor" => false
+             } in people
+
       assert Enum.any?(people, &(&1["id"] == invited.id and &1["state"] == "invited"))
       assert rows("person.read", :allowed) == []
     end
@@ -356,6 +364,52 @@ defmodule EhosWeb.PeopleControllerTest do
     end
   end
 
+  describe "DELETE /api/v1/people/:id/second-factors and POST .../second-factor-count" do
+    @describetag evidence: "D-257"
+
+    test "removes a person's second factors, recorded with via api", c do
+      _factor = Ehos.SecondFactorFixtures.second_factor_fixture(c.nobody)
+
+      conn =
+        c.conn |> as(c.administrator) |> delete("/api/v1/people/#{c.nobody.id}/second-factors")
+
+      assert %{"person" => %{"id" => id, "second_factor" => false}} = json_response(conn, 200)
+      assert id == c.nobody.id
+      refute Accounts.second_factor?(c.nobody)
+
+      assert [%{via: :api, subject_id: subject, capability: "ehos.people.manage"}] =
+               rows("person.second_factors_remove", :allowed)
+
+      assert subject == c.nobody.id
+    end
+
+    test "lets a person enter codes again, and keeps their factors", c do
+      _factor = Ehos.SecondFactorFixtures.second_factor_fixture(c.nobody)
+
+      conn =
+        c.conn
+        |> as(c.administrator)
+        |> post("/api/v1/people/#{c.nobody.id}/second-factor-count")
+
+      assert %{"person" => %{"second_factor" => true}} = json_response(conn, 200)
+      assert [%{via: :api}] = rows("person.second_factor_count", :allowed)
+    end
+
+    test "refuses a person with no second factor, and oneself", c do
+      assert %{"error" => "no_second_factor"} =
+               c.conn
+               |> as(c.administrator)
+               |> delete("/api/v1/people/#{c.nobody.id}/second-factors")
+               |> json_response(409)
+
+      assert %{"error" => "self"} =
+               c.conn
+               |> as(c.administrator)
+               |> post("/api/v1/people/#{c.administrator.id}/second-factor-count")
+               |> json_response(409)
+    end
+  end
+
   describe "POST /api/v1/people/:id/mailbox-codes" do
     @describetag evidence: "D-257"
 
@@ -457,7 +511,10 @@ defmodule EhosWeb.PeopleControllerTest do
     end
 
     test "refuses a purpose it does not know, and a code without mail", c do
-      assert %{"error" => "invalid", "message" => "purpose must be email_change."} =
+      assert %{
+               "error" => "invalid",
+               "message" => "purpose must be email_change or second_factor."
+             } =
                c.conn
                |> as(c.administrator)
                |> post("/api/v1/people/#{c.nobody.id}/mailbox-codes", %{"purpose" => "anything"})
