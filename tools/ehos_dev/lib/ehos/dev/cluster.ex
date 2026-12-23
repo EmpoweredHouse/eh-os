@@ -1124,11 +1124,25 @@ defmodule Ehos.Dev.Cluster do
     path |> File.read() |> kept_or_new(path)
   end
 
-  defp kept_or_new({:ok, key}, _path), do: {:ok, key}
+  # A file a run stopped in before it wrote the key is empty: it is no key, and is never sent.
+  defp kept_or_new({:ok, key}, path) do
+    case key |> String.trim() |> Base.decode64() do
+      {:ok, <<_key::binary-size(32)>>} ->
+        {:ok, key}
+
+      _not_a_key ->
+        {:error,
+         "The role ei's pseudonym key, #{path}, is not 32 bytes in base64. Restore the key " <>
+           "the governance plane pinned, or remove the file and make the cluster again " <>
+           "(`mix ehos.cluster down`, then `up`)."}
+    end
+  end
 
   # sobelow_skip ["Traversal.FileModule"]
   defp kept_or_new({:error, :enoent}, path) do
-    File.mkdir_p!(Path.dirname(path))
+    dir = Path.dirname(path)
+    File.mkdir_p!(dir)
+    File.chmod!(dir, 0o700)
     path |> File.open([:write, :exclusive, :binary]) |> new_key(path)
   end
 
@@ -1137,7 +1151,8 @@ defmodule Ehos.Dev.Cluster do
       {:error,
        "Could not read the role ei's pseudonym key, #{path}: #{:file.format_error(reason)}"}
 
-  # Made only where no file is, and closed to other users before the key is in it.
+  # Made only where no file is, in a directory no other user opens, and the file closed to them
+  # too before the key is in it.
   # sobelow_skip ["Traversal.FileModule"]
   defp new_key({:ok, io}, path) do
     File.chmod!(path, 0o600)

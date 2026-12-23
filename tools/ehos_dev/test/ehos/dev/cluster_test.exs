@@ -924,6 +924,7 @@ defmodule Ehos.Dev.ClusterTest do
       key = File.read!(key_file)
       assert byte_size(Base.decode64!(key)) == 32
       assert File.stat!(key_file).mode |> Bitwise.band(0o777) == 0o600
+      assert File.stat!(ei_dir()).mode |> Bitwise.band(0o777) == 0o700
 
       assert applied_secrets() == [
                %{
@@ -966,6 +967,22 @@ defmodule Ehos.Dev.ClusterTest do
       assert File.read!(Path.join(ei_dir(), "pseudonym-key")) == kept
       secret = %{"key" => Base.encode64(kept)}
       assert Enum.map(applied_secrets(), & &1["data"]) == [secret, secret]
+    end
+
+    test "stops before the chart when the key file holds no key, as a run stopped early leaves it" do
+      key_file = Path.join(ei_dir(), "pseudonym-key")
+      File.mkdir_p!(ei_dir())
+      File.write!(key_file, "")
+      calls = mock_programs_recording(exists: true)
+
+      assert deploy() ==
+               {:error,
+                "The role ei's pseudonym key, #{key_file}, is not 32 bytes in base64. Restore " <>
+                  "the key the governance plane pinned, or remove the file and make the cluster " <>
+                  "again (`mix ehos.cluster down`, then `up`)."}
+
+      assert applied_secrets() == []
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
     end
 
     test "stops before the chart when the key cannot be read, and says where it is" do
