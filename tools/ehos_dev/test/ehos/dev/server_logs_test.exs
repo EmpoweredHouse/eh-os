@@ -42,6 +42,9 @@ defmodule Ehos.Dev.ServerLogsTest do
   cd "/tmp/a (command continued)" && sudo /usr/bin/id leak-continued >/dev/null 2>&1
   cd "/tmp/b ; COMMAND=/usr/bin/true" && sudo /usr/bin/stat leak-directory >/dev/null 2>&1
   cd /
+  echo 'Defaults log_format=json' | sudo tee /etc/sudoers.d/json >/dev/null
+  sudo LEAKVAR=leak-json-variable /usr/bin/id leak-json-argument >/dev/null 2>&1
+  sudo rm /etc/sudoers.d/json
   sudo /usr/bin/printf %s "$(head -c 3000 /dev/zero | tr '\0' a) leak-long" >/dev/null
   true
   """
@@ -57,6 +60,10 @@ defmodule Ehos.Dev.ServerLogsTest do
     ~s({"time":"2026-12-23T10:00:00+00:00","host":"h","program":"sudo","pid":"-","level":"notice","message":" crafted2 : TTY=pts/0 ; PWD=/ ; COMMAND=/bin/x leak-no-user"}),
     # A refused command, whose arguments copy sudo's own order.
     ~s({"time":"2026-12-23T10:00:00+00:00","host":"h","program":"sudo","pid":"-","level":"notice","message":" crafted3 : a password is required ; TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/bin/ls leak-copy ; USER=x ; COMMAND=/bin/y leak-copy"}),
+    # A variable that ends as a command would, at the end of a long line's first part.
+    ~s({"time":"2026-12-23T10:00:00+00:00","host":"h","program":"sudo","pid":"-","level":"notice","message":" crafted5 : PWD=/ ; USER=root ; ENV=A=leak-empty X= ; COMMAND="}),
+    # A user of a directory service, whose name can hold a space.
+    ~s({"time":"2026-12-23T10:00:00+00:00","host":"h","program":"sudo","pid":"-","level":"notice","message":" crafted 6 : \(command continued\) leak-space"}),
     # rsyslog's fold of equal lines.
     ~s({"time":"2026-12-23T10:00:00+00:00","host":"h","program":"sudo","pid":"-","level":"notice","message":" message repeated 2 times: [ crafted4 : \(command continued\) leak-folded]"})
   ]
@@ -109,6 +116,7 @@ defmodule Ehos.Dev.ServerLogsTest do
     assert Enum.any?(before, &(&1["message"] =~ "leak-argument"))
     assert Enum.any?(before, &(&1["message"] =~ "leak-variable"))
     assert Enum.any?(before, &(&1["message"] =~ "(command continued)"))
+    assert Enum.any?(before, &(&1["message"] =~ "leak-json-argument"))
   end
 
   test "a rotation keeps the file readable by the group root, and its lines", %{} = server do
@@ -137,6 +145,9 @@ defmodule Ehos.Dev.ServerLogsTest do
 
     assert "crafted3 : a password is required ; TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/bin/ls" in bodies
 
+    assert "crafted5 : PWD=/ ; USER=root" in bodies
+    assert "crafted 6 : (command continued)" in bodies
+
     assert "message repeated 2 times: [ crafted4 : (command continued)" in bodies
   end
 
@@ -158,9 +169,12 @@ defmodule Ehos.Dev.ServerLogsTest do
     end
   end
 
-  test "a line that is not the rule's loses its text and says so", %{records: records} do
+  test "a line that is not the rule's, or sudo's in JSON, loses its text and says so",
+       %{records: records, before: before} do
     unparsed = Enum.filter(records, & &1.attributes["ehos.unparsed"])
-    assert length(unparsed) == 3
+    in_json = Enum.count(before, &(&1["message"] =~ "@cee:"))
+    assert in_json > 0
+    assert length(unparsed) == 3 + in_json
     assert Enum.all?(unparsed, &(&1.body in [nil, ""]))
   end
 

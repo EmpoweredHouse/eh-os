@@ -95,8 +95,8 @@ Chosen option: **"A file of EHOS's own that rsyslog writes"**, decided by the us
   queue. It has no filter by namespace, which would drop its lines, and looks no pod up. The console
   shows the node's name where a pod's line shows its pod.
 - **What it cuts from sudo's lines.** The receiver parses the line's JSON and takes its time. A line
-  that is not the rule's JSON loses its text and is marked `ehos.unparsed`, so nothing passes
-  uncut. rsyslog writes only the fields above, so no journal field such as `_CMDLINE` reaches the
+  that is not the rule's JSON loses its text and is marked `ehos.unparsed`, and so does a line of
+  sudo's own JSON format, which a server's sudoers can turn on, so nothing passes uncut. rsyslog writes only the fields above, so no journal field such as `_CMDLINE` reaches the
   collector. In sudo's message, three things can hold an argument:
   - the variables a person sets for the command, `ENV=...`, which are removed whole, to the end of
     the line when no command follows;
@@ -123,7 +123,7 @@ Chosen option: **"A file of EHOS's own that rsyslog writes"**, decided by the us
   changed. Mitigation: the steps in `docs/INSTALLING.md`, then `ehosctl` in step 2.3.
 - Bad, because the lines depend on rsyslog, which Canonical's Ubuntu image installs and EHOS does
   not. A server without rsyslog, or with the journal's forwarding to it turned off, writes no file,
-  and nothing says so. Mitigation: a follow-up makes the operator say so in EHOS's logs, from a
+  and nothing says so. Mitigation: a follow-up ([#2844](https://github.com/EmpoweredHouse/eh-os/issues/2844)) makes the operator say so in EHOS's logs, from a
   count of the receiver's on the endpoint it already reads for the exporters' (D-238). It must tell
   a server that was never changed from one that stopped, and k3s's lines can hide that sshd's are
   missing.

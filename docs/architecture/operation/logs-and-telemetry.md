@@ -128,7 +128,8 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
 - **Nobody is told when a server's own lines stop.** They depend on three files that a new server
   gets at its first boot and that a person adds to an older one, and on rsyslog. A server without
   them, or one where rsyslog stopped, sends no line of SSH, sudo or k3s, and EHOS does not say so
-  ([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)).
+  ([#2844](https://github.com/EmpoweredHouse/eh-os/issues/2844),
+  [D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)).
 - **The server's lines show what the server said.** A person with a shell on the server can write a
   line under the name of SSH, and a person with root can stop the lines. A command that runs in a
   shell opened through sudo leaves no line of its own, and a password typed in place of a user's

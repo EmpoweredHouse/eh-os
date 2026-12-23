@@ -375,27 +375,31 @@ processors:
   {{- if eq .role "platform" }}
   # D-245: first in its pipeline, before anything copies the text: what sudo's line says of a
   # command's arguments and variables, either of which can hold a password, never leaves the server
-  # (D-225). It fails closed: a line that is not the rule's object of text loses its text.
+  # (D-225). It fails closed: a line that is not the rule's object of text loses its text, and so does
+  # sudo's in its JSON format (`Defaults log_format=json`), which holds the arguments and the whole
+  # environment under names of its own.
   # sudo writes `user : TTY=… ; PWD=… ; USER=… ; GROUP=… ; ENV=… ; COMMAND=…`, and what is left of a
   # long command on lines of their own, `user : (command continued) …`. The person chooses PWD, so
   # the command is the first COMMAND after USER, and the mark counts only right after the user. `$$`
   # is one `$` in the collector's configuration.
   transform/node:
-    # An error holds the line back and is tried again, so a line is never passed on uncut.
+    # An error never passes a line on uncut. It stops the server's lines, which file_log tries again
+    # with no time limit, and a restart then loses the ones it held.
     error_mode: propagate
     log_statements:
       - context: log
         statements:
           - set(body, "") where not IsMap(body)
           - set(body, "") where IsMap(body) and not (IsString(body["program"]) and IsString(body["message"]))
+          - 'set(body, "") where IsMap(body) and body["program"] == "sudo" and IsMatch(body["message"], "^\\s*(message repeated \\d+ times: \\[)?\\s*(@cee:)?\\s*\\{")'
           - set(body["message"], Trim(body["message"])) where IsMap(body)
       - context: log
         conditions:
           - IsMap(body) and body["program"] == "sudo"
         statements:
-          - 'replace_pattern(body["message"], "(?s)^((?:message repeated \\d+ times: \\[)?\\s*\\S+ : \\(command continued\\)).*$", "$$1")'
-          - replace_pattern(body["message"], "(?s)( ; USER=\\S+)( ; GROUP=\\S+)?.*? ; COMMAND=(\\S+).*$", "$$1$$2 ; COMMAND=$$3") where IsMatch(body["message"], "(?s) ; USER=\\S+.* ; COMMAND=")
-          - replace_pattern(body["message"], "(?s)( ; USER=\\S+)( ; GROUP=\\S+)?.*$", "$$1$$2") where not IsMatch(body["message"], "(?s) ; USER=\\S+.* ; COMMAND=")
+          - 'replace_pattern(body["message"], "(?s)^((?:message repeated \\d+ times: \\[)?[^=;]*? : \\(command continued\\)).*$", "$$1")'
+          - replace_pattern(body["message"], "(?s)( ; USER=\\S+)( ; GROUP=\\S+)?.*? ; COMMAND=(\\S+).*$", "$$1$$2 ; COMMAND=$$3") where IsMatch(body["message"], "(?s) ; USER=\\S+.* ; COMMAND=\\S")
+          - replace_pattern(body["message"], "(?s)( ; USER=\\S+)( ; GROUP=\\S+)?.*$", "$$1$$2") where not IsMatch(body["message"], "(?s) ; USER=\\S+.* ; COMMAND=\\S")
           - replace_pattern(body["message"], "(?s) ; (ENV|COMMAND)=.*$", "") where not IsMatch(body["message"], " ; USER=")
   # D-245: last in its pipeline, once the collector's own names were deleted from what the line held:
   # the tenant's stream, the node, which stands where a pod's line has its pod, and the mark of a

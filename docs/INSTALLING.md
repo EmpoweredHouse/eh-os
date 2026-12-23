@@ -1946,17 +1946,17 @@ do not restart k3s, EHOS or an application.
    sudo systemctl restart rsyslog
    ```
 
-5. Read the newest line of the file. It is a line of JSON that names the sudo command that you ran:
+5. Read the newest sudo command in the file. It is a line of JSON with the command that you ran:
 
    ```bash
-   sudo tail -n 1 /var/log/ehos/node.log
+   sudo grep COMMAND= /var/log/ehos/node.log | tail -n 1
    ```
 
-   If the file does not exist, `sudo rsyslogd -N1` gives the error in the rule, and
-   `ls -ld /var/log/ehos` must show the owner `syslog` and the group `root`.
+   If there is no line, run `sudo rsyslogd -N1`, which gives an error in the rule. Then run
+   `ls -ld /var/log/ehos`. It must show the owner `syslog` and the group `root`.
 
-6. In the console, open **Installation**, **Logs**, **Security**. Search for `sudo`. The line shows
-   the name of the node, who ran the command and the program, without its arguments.
+6. In the console, open **Installation**, **Logs**, **Security**. Search for `COMMAND=`. The line
+   shows the name of the node, who ran the command and the program, without its arguments.
 
 EHOS does not tell you when these lines stop. If you make the server again, give `ehosctl server up`
 this release or later as `--version`, or do these steps again.
@@ -1967,7 +1967,7 @@ that the server still keeps:
 ```bash
 sudo rm /etc/tmpfiles.d/ehos.conf /etc/rsyslog.d/40-ehos.conf /etc/logrotate.d/ehos
 sudo systemctl restart rsyslog
-sudo rm -f /var/log/ehos/node.log*
+sudo sh -c 'rm -f /var/log/ehos/node.log*'
 ```
 
 EHOS keeps the lines that it already took until the retention of the security logs ends.

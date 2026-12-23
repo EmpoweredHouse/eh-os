@@ -1187,7 +1187,7 @@ defmodule Ehos.Cluster.TelemetryTest do
   # node's directory: containerd made it when EHOS's collector first mounted it.
   defp node_line_writer!(line, dir) do
     pod = "telemetry-node-writer-#{System.unique_integer([:positive])}"
-    script = "umask 027; printf '%s\\n' '#{line}' >>/var/log/ehos/node.log"
+    script = "umask 027; printf '%s\\n' '#{line}' >>/var/log/ehos/node.log && echo written"
 
     manifest =
       pod
@@ -1206,7 +1206,19 @@ defmodule Ehos.Cluster.TelemetryTest do
     kubectl!(["-n", "kube-system", "create", "-f", path])
 
     on_exit(fn -> kubectl(["-n", "kube-system", "delete", "pod", pod, "--wait=false"]) end)
-    pod
+
+    written? =
+      Enum.any?(1..60, fn _attempt ->
+        {log, _status} = kubectl(["-n", "kube-system", "logs", pod])
+        log =~ "written" or (Process.sleep(1_000) && false)
+      end)
+
+    # A failure says whether the pod ran, and what its write answered; the line is not printed.
+    if not written? do
+      {status, _} = kubectl(["-n", "kube-system", "get", "pod", pod, "-o", "jsonpath={.status}"])
+      {log, _} = kubectl(["-n", "kube-system", "logs", pod, "--tail=20"])
+      flunk("the pod #{pod} did not write the node's file within 60 s\n#{status}\n#{log}")
+    end
   end
 
   # A failure says which part dropped the access line: whether the ingress controller wrote it, and

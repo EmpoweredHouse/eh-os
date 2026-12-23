@@ -27,8 +27,8 @@ defmodule Ehos.Telemetry.Store do
   alias Ehos.Telemetry.{Query, Settings}
 
   # D-94: applications in one tenant, EHOS's own workloads in another; D-244: the security lines,
-  # the ingress controller's access log and the cluster's own components, in a third. ProjectID 0
-  # in each.
+  # the ingress controller's access log, the cluster's own components and the server's own lines
+  # (D-245), in a third. ProjectID 0 in each.
   @tenants %{applications: "1", platform: "2", security: "3"}
 
   @max_field_bytes 16 * 1024
