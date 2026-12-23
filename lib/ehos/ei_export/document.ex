@@ -14,12 +14,13 @@ defmodule Ehos.EiExport.Document do
   5. validates it against the schema, `priv/schemas/ehos.ei_export/v1.json`, copied unchanged
      from ehos_contract;
   6. refuses an `application` other than the manifest's;
-  7. refuses a field whose schema `Ehos.EiExport.FieldSchema` refuses;
-  8. refuses an exportable view whose `key` names a field it does not list, or one of more than
-     one leaf;
+  7. refuses a field whose schema `Ehos.EiExport.FieldSchema` refuses, and a field of a view by
+     a name another field of the view has, whether either leaves or not;
+  8. refuses an exportable view whose `key` names a field it does not list, or one that is not one
+     leaf, as an array or an object of one value is not;
   9. refuses an exportable document view whose `title` is not an exported, plain field of one
-     leaf that is not personal, and two such views keyed by one entity, so that a reference is
-     given one title at most, and only of a view that leaves;
+     leaf, not an array or an object, that is not personal, and two such views keyed by one
+     entity, so that a reference is given one title at most, and only of a view that leaves;
   10. refuses a label, a title or a context's name that is not a label as
       `Ehos.Text.label_refusal/1` reads one (D-75, D-220);
   11. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
@@ -99,6 +100,7 @@ defmodule Ehos.EiExport.Document do
          :ok <- validate(read),
          :ok <- same_application(read, application),
          :ok <- placed(fields(read)),
+         :ok <- placed(repeated_names(decoded)),
          :ok <- placed(keys(read)),
          :ok <- placed(titles(read)),
          :ok <- placed(labels(read)) do
@@ -221,6 +223,16 @@ defmodule Ehos.EiExport.Document do
       FieldSchema.reasons(field, persons, path, @max_reasons)
     end)
     |> Enum.take(@max_reasons)
+  end
+
+  # A row, and the names the role leaves out of it, name each field by its name, so one view's
+  # fields have a name each, the fields that do not leave with the others. The schema checked
+  # every field's name that is left, and `pruned/1` the others'.
+  defp repeated_names(document) do
+    for {view, v} <- Enum.with_index(document["views"]),
+        {%{"name" => name}, f} <- Enum.with_index(view["fields"]),
+        Enum.any?(Enum.take(view["fields"], f), &(&1["name"] == name)),
+        do: {["views", v, "fields", f, "name"], "is #{name}, which another field of the view is"}
   end
 
   defp each_field(document) do

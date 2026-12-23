@@ -66,6 +66,23 @@ defmodule Ehos.EiExport.DocumentTest do
     end
   end
 
+  # The role drops a field it leaves out from each row by its name.
+  test "refuses a field by a name another field of its view has, whether it leaves or not" do
+    for exit <- ["plain", "sealed"] do
+      schema = leaf(["string", "null"], "id", %{"x-ehos-contract-refers-to" => "account"})
+      again = field("account_id", schema, exit)
+      document = with_view(0, &update_in(&1, ["fields"], fn fields -> fields ++ [again] end))
+      index = length(hd(export_document()["views"])["fields"])
+
+      assert read(document) ==
+               {:error,
+                [
+                  "export document: /views/0/fields/#{index}/name: is account_id, which " <>
+                    "another field of the view is"
+                ]}
+    end
+  end
+
   test "gives the role each exportable view by its table, and no other" do
     document = export_document()
 
