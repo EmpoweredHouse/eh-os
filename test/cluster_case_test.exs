@@ -151,29 +151,51 @@ defmodule Ehos.ClusterCaseTest do
     end
 
     test "keeps the pods it read last when a later read finds none or fails" do
-      assert ClusterCase.kept_pods(nil, {:pods, "ledger-1"}) == "ledger-1"
-      assert ClusterCase.kept_pods("ledger-1", {:pods, "ledger-2"}) == "ledger-2"
-      assert ClusterCase.kept_pods("ledger-1", :none) == "ledger-1"
-      assert ClusterCase.kept_pods("ledger-1", {:unread, "timed out"}) == "ledger-1"
-      assert ClusterCase.kept_pods(nil, {:unread, "timed out"}) == "timed out"
-      assert ClusterCase.kept_pods(nil, :none) == nil
+      one = {{"ehos-env-isolation", "pod/ledger-1"}, "ledger-1"}
+
+      assert ClusterCase.kept_pods([], {:pods, [one]}) == [one]
+      assert ClusterCase.kept_pods([one], :none) == [one]
+      assert ClusterCase.kept_pods([one], {:unread, "timed out"}) == [one]
+      assert ClusterCase.kept_pods([], {:unread, "timed out"}) == [{:unread, "timed out"}]
+      assert ClusterCase.kept_pods([], :none) == []
+    end
+
+    test "keeps a pod another read did not find, after the ones read now, four at most" do
+      pod = fn name -> {{"ehos-env-isolation", "pod/" <> name}, name} end
+      again = {{"ehos-env-isolation", "pod/ledger-1"}, "ledger-1 again"}
+
+      assert ClusterCase.kept_pods([pod.("ledger-1"), pod.("ledger-2")], {:pods, [again]}) ==
+               [again, pod.("ledger-2")]
+
+      assert ClusterCase.kept_pods([{:unread, "timed out"}], {:pods, [pod.("ledger-1")]}) ==
+               [pod.("ledger-1")]
+
+      kept = Enum.map(~w(a b c d), pod)
+
+      assert ClusterCase.kept_pods(kept, {:pods, [pod.("e")]}) == Enum.map(~w(e a b c), pod)
+    end
+
+    test "prints the kept pods' text, or nothing when it kept none" do
+      assert ClusterCase.pods_text([{{"n", "pod/a"}, "a"}, {:unread, "timed out"}]) ==
+               "a\ntimed out"
+
+      assert ClusterCase.pods_text([]) == nil
     end
 
     test "first reads the pods 30 s after the wait starts, on a clock below zero too" do
-      assert ClusterCase.pods_schedule(-576_460_752) == {-576_460_722, nil}
+      assert ClusterCase.pods_schedule(-576_460_752) == {-576_460_722, []}
     end
 
     test "reads the pods once a read is due, and then every 30 s" do
       start = -576_460_752
-      read = fn -> {:pods, "ledger-1"} end
+      one = {{"ehos-env-isolation", "pod/ledger-1"}, "ledger-1"}
+      read = fn -> {:pods, [one]} end
 
-      assert ClusterCase.pods_after(start, {start + 30, nil}, read) == {start + 30, nil}
+      assert ClusterCase.pods_after(start, {start + 30, []}, read) == {start + 30, []}
+      assert ClusterCase.pods_after(start + 30, {start + 30, []}, read) == {start + 60, [one]}
 
-      assert ClusterCase.pods_after(start + 30, {start + 30, nil}, read) ==
-               {start + 60, "ledger-1"}
-
-      assert ClusterCase.pods_after(start + 35, {start + 60, "ledger-1"}, fn -> :none end) ==
-               {start + 60, "ledger-1"}
+      assert ClusterCase.pods_after(start + 35, {start + 60, [one]}, fn -> :none end) ==
+               {start + 60, [one]}
     end
 
     test "leaves out a log line too long to print, whole, and keeps the others" do
@@ -208,23 +230,21 @@ defmodule Ehos.ClusterCaseTest do
   end
 
   describe "what a script that fails says of the pods that were not ready (#2797)" do
-    test "finds the pods with no Ready condition that is True, and not the ones being deleted" do
+    test "finds the pods not ready, the one made last first, and not one deleted or finished" do
       pods = %{
         "items" => [
-          pod("ledger-1", "ehos-env-isolation", [%{"type" => "Ready", "status" => "False"}]),
-          pod("ledger-2", "ehos-env-production", [%{"type" => "Ready", "status" => "True"}]),
-          pod("ledger-3", "ehos-env-people", []),
-          put_in(
-            pod("ledger-4", "ehos-env-people", []),
-            ["metadata", "deletionTimestamp"],
-            "2026-12-23T10:00:00Z"
-          )
+          pod("ledger-1", "09:00", [%{"type" => "Ready", "status" => "False"}]),
+          pod("ledger-2", "09:10", [%{"type" => "Ready", "status" => "True"}]),
+          pod("ledger-3", "09:20", []),
+          put_in(pod("ledger-4", "09:30", []), ["metadata", "deletionTimestamp"], "10:00"),
+          put_in(pod("ledger-5", "09:40", []), ["status", "phase"], "Failed"),
+          put_in(pod("ledger-6", "09:50", []), ["status", "phase"], "Succeeded")
         ]
       }
 
       assert ClusterCase.unready(Jason.encode!(pods)) == [
-               {"ehos-env-isolation", "pod/ledger-1"},
-               {"ehos-env-people", "pod/ledger-3"}
+               {"ehos-env-isolation", "pod/ledger-3"},
+               {"ehos-env-isolation", "pod/ledger-1"}
              ]
     end
 
@@ -242,6 +262,9 @@ defmodule Ehos.ClusterCaseTest do
 
     test "fails with the script's message alone when no pod was seen" do
       assert ClusterCase.eval_failed("the candidate is failed", nil) == "the candidate is failed"
+
+      assert ClusterCase.eval_failed(~s(failed: password: "KQ ZX"), nil) ==
+               ~s(failed: password: "[password]")
     end
   end
 
@@ -557,9 +580,13 @@ defmodule Ehos.ClusterCaseTest do
     end
   end
 
-  defp pod(name, namespace, conditions),
+  defp pod(name, made_at, conditions),
     do: %{
-      "metadata" => %{"name" => name, "namespace" => namespace},
-      "status" => %{"conditions" => conditions}
+      "metadata" => %{
+        "name" => name,
+        "namespace" => "ehos-env-isolation",
+        "creationTimestamp" => "2026-12-23T#{made_at}:00Z"
+      },
+      "status" => %{"phase" => "Running", "conditions" => conditions}
     }
 end

@@ -25,8 +25,17 @@ defmodule Ehos.ClusterCase do
   @pods_every 30
   @longest_line 8192
 
-  @typedoc "What a read of an application's pods found: their text, why it failed, or no pod."
-  @type pods_read() :: {:pods, String.t()} | {:unread, String.t()} | :none
+  # #2797: how many pods' text a wait keeps, the most recently read first.
+  @pods_kept 4
+
+  @typedoc "A pod a wait reads, by its namespace and `pod/<name>`."
+  @type pod() :: {String.t(), String.t()}
+
+  @typedoc "What a read of pods found: each pod's text, why the read failed, or no pod."
+  @type pods_read() :: {:pods, [{pod(), String.t()}]} | {:unread, String.t()} | :none
+
+  @typedoc "What a wait keeps of the pods it read: each pod's text, or why the only read failed."
+  @type kept() :: [{pod() | :unread, String.t()}]
 
   # The chart's data namespace, where its PostgreSQL instances run.
   @data "ehos-data"
@@ -902,14 +911,14 @@ defmodule Ehos.ClusterCase do
   defp eval_or_flunk({{:ok, decoded}, _pods}), do: decoded
 
   defp eval_or_flunk({{:error, message}, {_read_at, kept}}),
-    do: ExUnit.Assertions.flunk(eval_failed(message, kept))
+    do: ExUnit.Assertions.flunk(eval_failed(message, pods_text(kept)))
 
   @doc """
   What `governance_eval!/3` fails with: the script's own message, and the text it kept of the
   applications' pods that were not ready while it ran (`kept_pods/2`), each credential cut out.
   """
   @spec eval_failed(String.t(), String.t() | nil) :: String.t()
-  def eval_failed(message, nil), do: message
+  def eval_failed(message, nil), do: redacted(message)
 
   def eval_failed(message, pods) do
     redacted(
@@ -919,7 +928,7 @@ defmodule Ehos.ClusterCase do
     )
   end
 
-  # Every workload the operator made, in any environment, whose pod is not ready: the first two.
+  # Every workload the operator made, in any environment, whose pod is not ready: the two made last.
   defp unready_pods do
     {managed_by, operator} = Environment.managed_by()
     selector = "#{managed_by}=#{operator},app.kubernetes.io/component=workload"
@@ -944,18 +953,28 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   The pods, as `{namespace, "pod/<name>"}`, that `json`, the output of `kubectl get pods -o json`,
-  shows not ready: with no `Ready` condition that is `True`, and not being deleted. None when the
-  output is no JSON.
+  shows not ready, the one made last first: running or pending, not being deleted, and with no
+  `Ready` condition that is `True`. None when the output is no JSON.
   """
-  @spec unready(String.t()) :: [{String.t(), String.t()}]
+  @spec unready(String.t()) :: [pod()]
   def unready(json) do
     case Jason.decode(json) do
-      {:ok, %{"items" => pods}} -> for pod <- pods, unready?(pod), do: pod_name(pod)
-      _other -> []
+      {:ok, %{"items" => pods}} ->
+        pods
+        |> Enum.filter(&unready?/1)
+        |> Enum.sort_by(&get_in(&1, ["metadata", "creationTimestamp"]), :desc)
+        |> Enum.map(&pod_name/1)
+
+      _other ->
+        []
     end
   end
 
   defp unready?(%{"metadata" => %{"deletionTimestamp" => _deleting}}), do: false
+
+  # An evicted or finished pod stays until the cluster collects it, and is not starting.
+  defp unready?(%{"status" => %{"phase" => phase}}) when phase in ["Succeeded", "Failed"],
+    do: false
 
   defp unready?(pod) do
     conditions = get_in(pod, ["status", "conditions"]) || []
@@ -1036,8 +1055,8 @@ defmodule Ehos.ClusterCase do
   read due #{@pods_every} seconds later. `now` is the VM's monotonic clock, which is below zero on
   Linux and macOS.
   """
-  @spec pods_schedule(integer()) :: {integer(), nil}
-  def pods_schedule(now), do: {now + @pods_every, nil}
+  @spec pods_schedule(integer()) :: {integer(), kept()}
+  def pods_schedule(now), do: {now + @pods_every, []}
 
   # A deadline in seconds, not a count of looks: a look at a stalled node can take 20 s of its own.
   # The last pause is cut to the time left, so a state reached just before the deadline is seen.
@@ -1053,7 +1072,7 @@ defmodule Ehos.ClusterCase do
     case deadline - now do
       left when left <= 0 ->
         ExUnit.Assertions.flunk(
-          not_reached(id, state, bound, last, kept_pods(kept, pods_now(last)))
+          not_reached(id, state, bound, last, pods_text(kept_pods(kept, pods_now(last))))
         )
 
       left ->
@@ -1064,12 +1083,11 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  What a wait keeps of its application's pods after a look at `now`, given when its next read is
-  due and the text it kept: `read` runs once the read is due, and the next is due
-  #{@pods_every} seconds later. `now` is the VM's monotonic clock, which may be negative.
+  What a wait keeps of the pods after a look at `now`, given when its next read is due and what
+  it kept: `read` runs once the read is due, and the next is due #{@pods_every} seconds later.
+  `now` is the VM's monotonic clock, which may be negative.
   """
-  @spec pods_after(integer(), {integer(), String.t() | nil}, (-> pods_read())) ::
-          {integer(), String.t() | nil}
+  @spec pods_after(integer(), {integer(), kept()}, (-> pods_read())) :: {integer(), kept()}
   def pods_after(now, {read_at, kept}, read) when now >= read_at,
     do: {now + @pods_every, kept_pods(kept, read.())}
 
@@ -1115,19 +1133,20 @@ defmodule Ehos.ClusterCase do
 
   defp pods_read(pods) do
     {:pods,
-     Enum.map_join(pods, "\n", fn {namespace, pod} ->
+     Enum.map(pods, fn {namespace, pod} = key ->
        read = &pod_read(["-n", namespace, &1, pod, "--request-timeout=10s" | &2])
        # One container with no log, as an init container has no earlier run, stops kubectl's
        # read of the others unless it ignores the error. No byte bound: kubectl's keeps the first
        # bytes of the last lines, and the last ones say why a container stopped.
        logs = ["--all-containers", "--ignore-errors", "--tail=100"]
 
-       "#{namespace}/#{pod}, its description:\n" <>
-         read.("describe", []) <>
-         "\nIts containers' last 100 lines:\n" <>
-         read.("logs", ["--prefix" | logs]) <>
-         "\nThe last 100 lines of the containers that ran before them:\n" <>
-         read.("logs", ["--prefix", "--previous" | logs])
+       {key,
+        "#{namespace}/#{pod}, its description:\n" <>
+          read.("describe", []) <>
+          "\nIts containers' last 100 lines:\n" <>
+          read.("logs", ["--prefix" | logs]) <>
+          "\nThe last 100 lines of the containers that ran before them:\n" <>
+          read.("logs", ["--prefix", "--previous" | logs])}
      end)}
   end
 
@@ -1158,14 +1177,24 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  The pods' text a wait keeps, given the text it kept and what a read found now: the pods it read,
-  else the text it kept, as after the operator scaled the workload to zero or when a read failed
-  on a stalled node; why the read failed only when nothing was kept.
+  What a wait keeps, given what it kept and what a read found now: the pods it read, then the
+  ones it kept that this read did not find, as after the operator scaled a workload to zero, at
+  most #{@pods_kept}. A read that fails keeps what was kept, and says why only when nothing was.
   """
-  @spec kept_pods(String.t() | nil, pods_read()) :: String.t() | nil
-  def kept_pods(_kept, {:pods, read}), do: read
-  def kept_pods(nil, {:unread, why}), do: why
+  @spec kept_pods(kept(), pods_read()) :: kept()
+  def kept_pods(kept, {:pods, read}) do
+    read_now = Enum.map(read, &elem(&1, 0))
+    earlier = Enum.reject(kept, fn {pod, _text} -> pod == :unread or pod in read_now end)
+    Enum.take(read ++ earlier, @pods_kept)
+  end
+
+  def kept_pods([], {:unread, why}), do: [{:unread, why}]
   def kept_pods(kept, _none_or_unread), do: kept
+
+  @doc "The text of the pods a wait kept, the most recently read first, or nil when it kept none."
+  @spec pods_text(kept()) :: String.t() | nil
+  def pods_text([]), do: nil
+  def pods_text(kept), do: Enum.map_join(kept, "\n", &elem(&1, 1))
 
   @doc """
   What a wait for deployment `id` to be in `state` fails with past `bound` seconds: its last look,
