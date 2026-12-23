@@ -14,18 +14,19 @@ defmodule Ehos.Cluster.RecipientReadsTest do
 
   setup_all do
     # The role and its address answer once the chart's Deployment and Ingress are ready. A run
-    # that times out names the last status the address gave.
+    # that times out names the last answer the address gave, the role's Deployment's conditions
+    # and its pods' last lines.
     last =
       Enum.reduce_while(1..180, nil, fn attempt, _last ->
         if attempt > 1, do: Process.sleep(1_000)
 
         case ClusterEi.get(nil, "/openapi.json") do
-          %Req.Response{status: 200} -> {:halt, 200}
-          %Req.Response{status: status} -> {:cont, status}
+          %Req.Response{status: 200} -> {:halt, :ready}
+          %Req.Response{status: status, body: body} -> {:cont, {status, error(body)}}
         end
       end)
 
-    if last != 200, do: flunk("#{ClusterEi.host()} answered #{last}, not 200, for 180 s")
+    if last != :ready, do: flunk(not_ready(last))
 
     :ok
   end
@@ -97,5 +98,33 @@ defmodule Ehos.Cluster.RecipientReadsTest do
 
     {status, body} = ClusterEi.token(key_file)
     assert {status, body["error"]} == {401, "invalid_client"}
+  end
+
+  defp error(%{"error" => error}), do: error
+  defp error(_body), do: "no error"
+
+  defp not_ready({status, error}) do
+    role = ["--namespace", namespace(), "--selector", "app.kubernetes.io/component=ei"]
+
+    conditions =
+      stdout(
+        ["get", "deployment" | role] ++ ["--output", "jsonpath={.items[*].status.conditions}"]
+      )
+
+    logs = stdout(["logs" | role] ++ ["--all-containers", "--tail=40"])
+
+    redacted("""
+    #{ClusterEi.host()} answered #{status} #{error}, not 200, for 180 s.
+    The role's Deployment's conditions: #{conditions}
+    Its pods' last 40 lines:
+    #{logs}
+    """)
+  end
+
+  defp stdout(args) do
+    case kubectl_stdout(args) do
+      {out, _err, 0} -> out
+      {_out, err, status} -> "kubectl exited #{status}: #{err}"
+    end
   end
 end
