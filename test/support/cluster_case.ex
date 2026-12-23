@@ -920,7 +920,7 @@ defmodule Ehos.ClusterCase do
   @doc """
   Waits until `deployment` is in `state`, looking every five seconds; fails the test past `bound`
   seconds, with the state and failure it was last in, and what its application's pods last showed
-  (`workload_pods/2`).
+  (`application_pods/2`).
 
   Each look reads the row with `psql` in the governance database's primary pod, not with a
   release command in the governance pod (`deployment_states/1`): that starts a second BEAM beside
@@ -971,7 +971,7 @@ defmodule Ehos.ClusterCase do
   defp look_said(unread), do: unread
 
   defp pods_now({:ok, _state, _failure, {environment, application}}),
-    do: workload_pods(environment, application)
+    do: application_pods(environment, application)
 
   defp pods_now(_unread), do: nil
 
@@ -983,12 +983,14 @@ defmodule Ehos.ClusterCase do
   variables' literal values, and its log whatever the application printed. Each read is bounded,
   so a node that stalls costs a wait some seconds, not the test.
   """
-  @spec workload_pods(String.t(), String.t()) :: String.t() | nil
-  def workload_pods(environment, application) do
+  @spec application_pods(String.t(), String.t()) :: String.t() | nil
+  def application_pods(environment, application) do
     namespace = Ehos.Cluster.environment_namespace(environment)
 
     selector =
-      "#{Ehos.Cluster.application_label()}=#{application},app.kubernetes.io/component=workload"
+      %{application: application}
+      |> Ehos.Operator.Workload.selector()
+      |> Enum.map_join(",", fn {label, value} -> "#{label}=#{value}" end)
 
     case kubectl_stdout(
            ["-n", namespace, "get", "pods", "--request-timeout=10s"] ++
