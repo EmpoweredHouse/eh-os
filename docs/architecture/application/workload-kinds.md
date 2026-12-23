@@ -186,7 +186,7 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
   [signing in to an application](../authority/application-sign-in.md).
 - **Files of a utility service's own.** What a utility service writes goes with its pod. A proposed
   record plans storage for one, used by one application
-  ([D-256](../../adr/0256-a-utility-service-may-keep-files-in-storage-of-its-own-for-one-application-and-a-new-version-starts-on-a-copy-only-after-the-old-one-has-ended.md)).
+  ([D-256](../../adr/0256-a-utility-service-may-keep-files-in-storage-of-its-own-for-one-application-only-one-version-writes-at-a-time-and-ehos-deletes-none-of-it-in-production.md)).
 - **A check that a utility records no event.** Nothing would stop one.
 - **External systems.** None can be registered, so none has an identity to call an application with.
   An application reaching out to one is a separate gap ([G-1](../../ADR.md#g-1)).
