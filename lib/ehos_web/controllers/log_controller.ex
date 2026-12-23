@@ -9,8 +9,9 @@ defmodule EhosWeb.LogController do
   - `GET /api/v1/platform/logs`, EHOS's own, for whoever holds `ehos.platform_telemetry.read` at
     the whole platform;
   - `GET /api/v1/platform/security-logs`, the security lines (D-244): the ingress controller's
-    access log and the cluster's own components, for whoever holds `ehos.security_telemetry.read`
-    at the whole platform.
+    access log, the cluster's own components, and the server's own lines for SSH, sudo and k3s
+    (D-245), which name their node and no pod, for whoever holds `ehos.security_telemetry.read` at
+    the whole platform.
 
   Each takes `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer
   the newest lines first, a page at a time, the next one named in a `Link` header.
@@ -59,7 +60,7 @@ defmodule EhosWeb.LogController do
 
   @doc """
   `GET /api/v1/platform/security-logs`: a page of the security lines (D-244), the ingress
-  controller's access log and the cluster's own components.
+  controller's access log, the cluster's own components, and the server's own lines (D-245).
   """
   @spec security(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def security(conn, params) do

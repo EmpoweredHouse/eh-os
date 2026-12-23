@@ -137,7 +137,7 @@ jobs:
               - '!lychee.toml'
               - '!.markdownlint-cli2.jsonc'
             read_by_tests:
-              - 'docs/{ehos-yaml.md,manifest.md,ehosctl.md,console-map.md,mcp-inspector.md,licensing.md,architecture/cross-cutting/threat-model.md}'
+              - 'docs/{ehos-yaml.md,INSTALLING.md,manifest.md,ehosctl.md,console-map.md,mcp-inspector.md,licensing.md,architecture/cross-cutting/threat-model.md}'
             architecture:
               - 'docs/**'
             # D-176: what Cluster installs or runs, which a pull request waits for Cluster to
@@ -263,6 +263,14 @@ jobs:
 
       # Everything a developer runs with `mix precommit`, without changing anything.
       - run: mix check
+
+      # D-245: a container of the servers' Ubuntu with systemd, from a real SSH login to what the
+      # chart's collector passes on. It downloads Ubuntu's packages, so `mix check` leaves it out, and
+      # it runs where Cluster does: a change of deploy/ or of the developer tools.
+      - name: Test the server's own logs
+        if: needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
+        working-directory: tools/ehos_dev
+        run: mix test --only server_logs
 
       # #867: the ehosctl release the Cluster job runs, cached where every pull request reads it. A
       # pull request's run saves a cache its own reruns alone read, and Cluster does not run on a

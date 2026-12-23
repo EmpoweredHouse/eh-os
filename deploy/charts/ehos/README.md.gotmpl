@@ -417,6 +417,14 @@ console's TLS passes through the ingress controller unread. A request to it over
 is only redirected, does write one. Without that setting, a proxy in front ends TLS, the ingress
 controller reads each request to the console, and writes a line for it as for an application's.
 
+The security logs also hold the server's own lines for SSH, sudo and k3s (D-245). The server writes
+them to `/var/log/ehos/node.log`, one JSON object for each line. EHOS's own collector mounts that
+directory read-only. It removes the arguments and the variables of a sudo command before it sends
+the line. A line shows the name of the node in place of a pod. A server made with the modules of
+this version or later writes the file from its first boot. For a server that runs, see
+`docs/INSTALLING.md`, "Collect the server's own logs on a server that runs". A node without the file
+sends no such lines, and the rest of the collection continues.
+
 The first upgrade to a version with the security logs can lose their first lines. Until the new
 proxy in front of the stores is ready, the old one refuses them, and the collector does not send
 them again. The lines that the node's files still held from before the upgrade can be among them.
@@ -429,7 +437,10 @@ are up and have taken every line for some minutes. The lines that the store took
 The security store keeps its lines for `telemetry.store.security.retention`, 7 days by default.
 An access line holds the address of a person, so do not keep it longer than your rules allow.
 Anyone who reaches the installation adds a line with each request. A flood of requests pushes the
-oldest lines of the security store out, and not the lines of the other stores.
+oldest lines of the security store out, the server's own among them, and not the lines of the other
+stores. The server keeps its own file for about 8 days while rsyslog writes to it. If rsyslog stops,
+the older copies stay on the server. When rsyslog writes again, the server deletes one copy each
+day. The copies hold the arguments of the sudo commands.
 
 A person who holds `ehos.security_telemetry.read` reads the security logs: in the console under
 **Logs**, **Security**, or through the API at `/api/v1/platform/security-logs`. Only the

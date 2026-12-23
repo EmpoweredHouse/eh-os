@@ -28,7 +28,7 @@ tests:
           pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[memory_limiter, k8s_attributes, transform/attribute, transform/parse, transform/body, transform/redact, transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/security:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s+num_consumers: 2\\s+batch:[\\s\\S]*?headers:\\s+AccountID: \"3\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.source,k8s\\.namespace\\.name,k8s\\.pod\\.name"
+          pattern: "otlp_http/security:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s+num_consumers: 2\\s+batch:[\\s\\S]*?headers:\\s+AccountID: \"3\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.source,k8s\\.namespace\\.name,k8s\\.pod\\.name,k8s\\.node\\.name\\n"
       # A line of the cluster's own names no application or environment of EHOS's.
       - matchRegex:
           path: data["config.yaml"]
@@ -44,7 +44,78 @@ tests:
     asserts:
       - notMatchRegex:
           path: data["config.yaml"]
-          pattern: "file_log/security|transform/security|otlp_http/security|logs/security|AccountID: \"3\""
+          pattern: "file_log/security|transform/security|otlp_http/security|logs/security|AccountID: \"3\"|file_log/node|transform/node|logs/node"
+
+  # D-245: the server's own lines, from the one directory rsyslog writes them to. Read-only, with no
+  # type, so a node without the directory starts the collector, and with no group but the one that
+  # reads the pods' files.
+  - it: mounts the server's own lines read-only in EHOS's collector, with no right more
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: node-logs
+            hostPath:
+              path: /var/log/ehos
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: node-logs
+            mountPath: /var/log/ehos
+            readOnly: true
+      - equal:
+          path: spec.template.spec.securityContext.supplementalGroups
+          value: [0]
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 10001
+
+  - it: mounts none of the server's own lines in the applications' collector
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: node-logs
+          any: true
+
+  # What the cut leaves of a real line is tested in the pinned collector
+  # (tools/ehos_dev/test/ehos/dev/server_logs_test.exs); here, that nothing runs before it, and that
+  # an error holds a line back rather than pass it uncut.
+  - it: reads the server's own lines into the security tenant, and cuts sudo's first
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "file_log/node:\\s+include: \\[/var/log/ehos/node\\.log, /var/log/ehos/node\\.log\\.1\\]\\s+storage: file_storage\\s+start_at: beginning\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "transform/node:\\s+(#[^\\n]*\\s+)*error_mode: propagate\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/node:\\s+receivers: \\[file_log/node\\]\\s+processors: \\[memory_limiter, transform/node, transform/parse, transform/body, transform/redact, transform/node_source, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
+
+  - it: sends the server's own lines to the destination too, in the security tenant's queue
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/node:\\s+receivers: \\[file_log/node\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination_security\\]"
 
   # D-244: Traefik drops the query string itself; the collector drops what a later one keeps.
   - it: drops the query string of an access line's path before it leaves

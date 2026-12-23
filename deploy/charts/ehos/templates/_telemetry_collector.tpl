@@ -177,6 +177,11 @@ spec:
             - name: pods
               mountPath: /var/log/pods
               readOnly: true
+            {{- if eq $role "platform" }}
+            - name: node-logs
+              mountPath: /var/log/ehos
+              readOnly: true
+            {{- end }}
             - name: state
               mountPath: /var/lib/otelcol
             {{- if $telemetry.store.enabled }}
@@ -213,6 +218,13 @@ spec:
           hostPath:
             path: /var/log/pods
             type: Directory
+        {{- if eq $role "platform" }}
+        # D-245: the server's own lines, in a directory its first boot makes. No type, so a node
+        # without it starts the collector with an empty one.
+        - name: node-logs
+          hostPath:
+            path: /var/log/ehos
+        {{- end }}
         - name: state
           hostPath:
             path: /var/lib/ehos/{{ $collector }}

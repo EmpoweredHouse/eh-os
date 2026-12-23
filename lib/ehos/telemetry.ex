@@ -1,7 +1,8 @@
 defmodule Ehos.Telemetry do
   @moduledoc """
   Reads the logs EHOS keeps (D-93, D-94): an application's in one environment, EHOS's own, or the
-  security lines (D-244): the ingress controller's access log and the cluster's own components.
+  security lines (D-244): the ingress controller's access log, the cluster's own components, and
+  the server's own lines for SSH, sudo and k3s (D-245).
   The console's Logs view and `/api/v1`'s logs call the same functions, so both read the same
   lines and are refused alike (P-4).
 

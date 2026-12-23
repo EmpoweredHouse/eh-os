@@ -1,8 +1,9 @@
 defmodule EhosWeb.SecurityLogsLive do
   @moduledoc """
   The security logs (D-244), at `/installation/logs/security`, under the installation's tab Logs:
-  the ingress controller's access log, one line for each request with the client's address, and
-  the lines of the cluster's own components, for whoever holds `ehos.security_telemetry.read` at
+  the ingress controller's access log, one line for each request with the client's address, the
+  lines of the cluster's own components, and the server's own for SSH, sudo and k3s (D-245), for
+  whoever holds `ehos.security_telemetry.read` at
   the whole platform. The page is `EhosWeb.LogsPage`'s, which reads as the API does.
   """
 
@@ -31,12 +32,13 @@ defmodule EhosWeb.SecurityLogsLive do
         next={@next}
         following={@follower != nil}
         refusal={@refusal}
+        origin="Pod or node"
       >
         <:description>
           <span id="security-logs-explained">
             One line for each request that the ingress controller sent to an application, with
-            the address of the client, and the lines of the components of the cluster, newest
-            first.
+            the address of the client, and the lines of the components of the cluster. The server's
+            own lines for SSH, sudo and k3s are here too. The newest line is first.
           </span>
           <.docs_link path="architecture/operation/logs-and-telemetry.md">
             Logs and telemetry

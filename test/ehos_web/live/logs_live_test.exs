@@ -298,6 +298,23 @@ defmodule EhosWeb.LogsLiveTest do
       assert_received {:log_store, :query, :security, %{"ehos.source" => "security"}, _logsql}
     end
 
+    # D-245: a server's own line comes from no pod.
+    @tag evidence: "D-245"
+    test "show the name of the node where a line comes from no pod", c do
+      stub_log_store([
+        %{
+          "_time" => "2026-12-23T10:00:00Z",
+          "_msg" => "operator1 : PWD=/ ; USER=root ; COMMAND=/bin/ls",
+          "k8s.node.name" => "server-1"
+        }
+      ])
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.administrator) |> live(~p"/installation/logs/security")
+
+      assert has_element?(view, "#log-lines tr", "server-1")
+    end
+
     test "are offered from EHOS's own logs", c do
       stub_log_store([])
 
