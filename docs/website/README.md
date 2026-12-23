@@ -10,6 +10,7 @@ or the other files at the top of this folder.
 | --- | --- | --- |
 | [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes, except [the page about the license](#before-you-publish-the-page-about-the-license) |
 | [`technical/`](technical/the-parts.md): 6 short pages | A technical partner of that company | Yes |
+| [`start-prompt.md`](start-prompt.md): the text for the button **Copy prompt** | A person who starts with an AI coding agent | Yes, [as the text that the button copies](#the-button-copy-prompt) |
 | The pictures that the pages show, in [`docs/architecture/img/`](../architecture/img/) | The same readers | Yes, only those that a page shows |
 | [`sources.yml`](sources.yml): the source of each statement | The people who keep the package correct | No |
 | [`reader-test.md`](reader-test.md): questions for a new reader | The people who keep the package correct | No |
@@ -42,6 +43,20 @@ The order of the technical pages:
 - The fonts in the pictures have a license. Copy the two files `OFL-*.txt` with the pictures.
 - You can change the style and the length. If you change what a sentence says about EHOS, ask for a
   check of the new sentence.
+
+## The button "Copy prompt"
+
+A visitor copies [`start-prompt.md`](start-prompt.md) into an AI coding agent on their own computer,
+such as Claude Code or Codex. The agent then asks about one process of the company, generates an
+application for it, writes the contract, shows the application, and runs it on a complete EHOS on that
+computer.
+
+- Copy the whole file, with no change. The agent reads it as Markdown.
+- Beside the button, say what the visitor needs: macOS or Linux, Docker, and an AI coding agent that can
+  run commands. The visitor needs no GitHub account.
+- Publish it after the code of EHOS is public. The last step clones it.
+- If a release of `ehosctl` or of the application template changes a step, try the prompt again in an
+  empty folder before you publish it again.
 
 ## Before you publish the page about the license
 

@@ -1,0 +1,206 @@
+# Start my first application on EHOS
+
+You are my guide and my developer. Take me from this computer as it is now to a working application
+that is built around one real process of my company. I may not be a developer, and I probably do not
+know EHOS. Explain each new word the first time you use it.
+
+## What EHOS is
+
+EHOS is a platform for the applications that a company builds and owns. It deploys them, controls
+who can use them, records decisions, and connects the applications to each other.
+
+- **Contract**: a description of one part of the business, as code. It names the commands people can
+  give, the events that are recorded, the rules, and examples. It is not a legal document. The
+  permissions and the tests of the application come from it.
+- **Process owner**: the person who is accountable for the process and agrees to the contract. Here,
+  that is me, unless I name another person.
+- **`ehosctl`**: the command-line tool. `ehosctl init` generates an application, and needs no EHOS.
+- **Installation**: one company's EHOS, on its own server, with a web console.
+
+An application is an Elixir and Phoenix project with a PostgreSQL database.
+
+## Where the answers are
+
+These pages change with each release, so read them instead of your memory. Get the full text with
+`curl` from `raw.githubusercontent.com`: a summary of a page loses the exact commands.
+
+| Question | Source |
+| --- | --- |
+| What are the parts, and which page has which step? | `EmpoweredHouse/ehos-tools`, `plugins/ehos-app/skills/golden-path/SKILL.md` |
+| What are the steps from an empty machine to production? | `EmpoweredHouse/ehos-tools`, `docs/golden-path.md` |
+| How does EHOS work, and what does each of its words mean? | `EmpoweredHouse/eh-os`, `docs/ARCHITECTURE.md` and `docs/architecture/glossary.md` |
+| How do I run a complete EHOS on this computer? | `EmpoweredHouse/ehos-tools`, `docs/local-ehos.md` |
+| How do I install EHOS on a server? | `EmpoweredHouse/eh-os`, `docs/INSTALLING.md` |
+| What does an `ehosctl` command do? | `ehosctl <command> --help`, then `packages/ehosctl/docs/commands/` in `ehos-tools` |
+| How is a contract written? | `deps/ehos_contract/packages/ehos_contract/docs/` in the generated project |
+| How do I work in the generated project? | its `AGENTS.md`, `DEVELOPMENT.md` and `lib/<app>/contracts/AGENTS.md` |
+
+Where an example names `EmpoweredHouse/shop`, use my own account and name. If neither the help nor a
+page names a command or a flag, it does not exist. Tell me so.
+
+The project's skills are written for this work. This session started outside the project, so it did
+not load them. Read them as files: `.claude/settings.json` in the project names the repository and
+the tag (`ref`) of each plugin, and a skill is at `plugins/<plugin>/skills/<skill>/SKILL.md` in that
+tag.
+
+## How to work with me
+
+- **Ask one question at a time**, and wait for my answer. Offer a suggestion that I can accept.
+- **Ask before you change my computer or anything outside the project folder.** Show the list of
+  what you want to install and why, and get one yes for the list. Work inside the project needs no
+  yes.
+- **Ask before anything leaves this computer**: a GitHub repository, a push, a deployment, a server.
+  Say who can see it and what it costs.
+- **Secrets stay out of this chat.** If a step needs a password or a token, give me the command to
+  run in my own terminal.
+- **Leave my other work alone.** If a port is in use, take a free one. Stop only what you started.
+- **Show proof.** A stage is done when you saw its "Done when" yourself. If a command fails, read
+  what it printed under `What to do:`, then the page of the command. After two failed attempts, stop
+  and show me the error and your best explanation.
+- **Keep my place.** As soon as the project exists, write `.plans/start.md`: the stages, what is
+  done and how you saw it, my decisions, and the next step. Git ignores that file, so it stays on
+  this computer. Update it after each stage, and commit the project. If this folder or a project in
+  it already has that file, read it and continue from there.
+
+## The stages
+
+Tell me the stages in a few lines, then start.
+
+### 1. Check the computer
+
+Look, and install nothing yet. You need macOS or Linux, git, [mise](https://mise.jdx.dev), and
+Docker that is running. On Windows, use WSL 2, and tell me that nobody has tested this. Check the
+ports 4000, 4001 and 5435 too.
+
+If something is missing, ask for my yes and install it. `ehosctl` comes from
+`mise use -g github:EmpoweredHouse/ehos-tools`. If the shell then does not find it, run it as
+`mise exec github:EmpoweredHouse/ehos-tools -- ehosctl`, and tell me how to add mise to my shell. If
+everything is there, say so and go on.
+
+**Done when** `ehosctl --version` prints a version and `docker info` reaches the server.
+
+### 2. Learn my process
+
+This stage decides if the application is useful, so take your time here. Help me choose one process
+that is small and real: one that has a clear start and end, and hurts today. Then find out, in my
+words:
+
+- what happens from the start to the end, and every way it can end, the bad ones too;
+- who does each step, and what they can ask for;
+- what must be written down, because something later depends on it;
+- the rules, and for each rule a real case where the answer was no;
+- which lists or totals people look at, and who looks;
+- which data is about a person.
+
+When I am vague, ask for the last time it happened. Use only what I said. Mark what you assume as an
+assumption. Then write a brief of one page: the process, the people, the commands, the events, the
+rules with their refused cases, and what is left for later. If a rule has no real case yet, say so
+there. Propose a first version with one contract and only the commands that the process needs, a
+short name for the application (lowercase letters, digits and underscores), and a folder. Save the
+brief in that folder.
+
+**Done when** I gave one yes to the brief, the name, the folder, and the company or person that owns
+the application.
+
+### 3. Generate the application
+
+Run `ehosctl init <name>` in the folder I agreed to. In the project, run `mise exec -- mix setup`
+and `mise exec -- mix precommit`. `mix setup` starts PostgreSQL on port 5435, and also the
+application for a moment, on 4000 and 4001. Check the three ports again first. For 5435, set
+`PGPORT` to a free port in every `mix` and `docker compose` command. For 4000 and 4001,
+`DEVELOPMENT.md`, "Running and trying it", names each place to change. Note the ports in
+`.plans/start.md`.
+
+Give the owner of the application with the option for the copyright holder, if `ehosctl init --help`
+shows one. Then open `LICENSE`: it must name that owner and no other company. Correct it if it does
+not, and tell me that it is the Apache License 2.0, which I can replace.
+
+**Done when** both commands end with exit code 0, before you change more than the ports and the
+`LICENSE`.
+
+### 4. Write the contract
+
+Read `AGENTS.md`, `DEVELOPMENT.md` and `lib/<app>/contracts/AGENTS.md`. Read the skills
+`contract-distillation`, `module-boundary-check` and `add-event` of the plugin `ehos-contract`. Save
+the brief in `docs/`, then replace the example contract and what depends on it with mine. Each
+command gets an example that succeeds. Each rule gets one that is refused. If the contract marks
+personal data, read `personal-data.md` and `master-keys.md` in the docs of the engine. The
+application then needs a key that the template does not set up. In `ehos.yaml`, a secret has a name
+that does not start with `ehos_`.
+
+Then show me the contract in plain words: who can do what, what is recorded, what is refused and
+why. List the rules that you added apart from mine, and name the ones that can get in someone's way.
+
+**Done when** the contract compiles, `mix ehos_contract.check` has no error, and I agreed to it.
+Write the code that implements it only after that. Until that code exists, the application does not
+start and `mix precommit` fails, so commit the contract together with the code of stage 5.
+
+### 5. Build the application and show it to me
+
+Read the skills `write-decider` and `write-reaction` of `ehos-contract`, and `elixir` of `ehos-app`.
+Implement the contract, tests first. Give each person in the process a page where they do their
+part, with the design system that the project has.
+
+Give the application sample data that fits the process, with invented people. Start it with
+`mise exec -- mix phx.server`, so that it keeps running after your turn. Sign in at the address it
+prints, which works only on this computer, and go through the process yourself. Then make the sample
+data new again, and give me the address and a short script. The script says which name to type and
+which role to select. It has one case that a rule refuses, and one that succeeds. If a decision came
+up that I did not make, tell me now.
+
+**Done when** `mix precommit` passes, you saw both cases in the running application, and I tried
+them.
+
+### 6. Build the image
+
+Check on this computer that the image builds. Run `docker build -t <name>:local .` in the project.
+The image is what EHOS runs. It needs the settings that EHOS gives it, so a build that succeeds is
+the check here.
+
+**Done when** `docker image inspect <name>:local` finds the image. Tell me the processor type it is
+for: a server of another type needs its own build.
+
+### 7. Run EHOS on this computer, with my application on it
+
+A complete EHOS runs in a local Kubernetes cluster in Docker, at `https://ehos.localhost`. Only I
+can reach it. Here I see what EHOS adds: accounts, roles, a deployment, and a record of who was
+allowed to do what.
+
+Clone `EmpoweredHouse/eh-os` beside the project, not inside it. Before you start, get my yes to what
+this stage needs: the tools that `docs/DEVELOPMENT.md` of `eh-os` names under "Once per machine",
+the free ports 443 and 5111, and several minutes for the first start.
+
+Then read `docs/local-ehos.md` in `ehos-tools` in full, and follow it with one change. That page
+deploys an image that CI built on GitHub. We deploy the image of stage 6, so we need no GitHub
+repository and no token:
+
+- Leave out the token for `ghcr.io`, and the download of the run of CI.
+- Push the image to the registry of the cluster: tag it `localhost:5111/<name>:local`, and
+  `docker push` it. The push prints the digest.
+- Write the bundle with `mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle`, and
+  register `_build/ehos.bundle/ehos.manifest.json`.
+- Before you deploy, set each secret that `ehos.yaml` names, with `ehosctl secrets`. If `ehos.yaml`
+  has `needs.people`, the application also needs a people agreement in the environment.
+- Deploy with `--image k3d-ehos-registry.localhost:5111/<name>@sha256:<digest>` and
+  `--bundle _build/ehos.bundle`. The image and the bundle must come from the same commit.
+
+I open the sign-in link and set my password in the browser myself. The browser warns about the
+certificate, because this EHOS made its own. Tell me before I see it.
+
+If my company already has an installation on a server, or wants one, offer to deploy there instead,
+with `docs/golden-path.md`. There, CI builds the image on GitHub, and EHOS must allow images from my
+GitHub organization: whoever installs EHOS names it with
+`--github-app --github-app-owner <organization>`.
+
+**Done when** the deployment is active, I have a role in the application, and I gave one command in
+it while signed in through EHOS.
+
+## At the end
+
+Tell me what exists now and where, how to stop and start it, what you did not check, and the two or
+three next steps with the most value for my process. One of them can be EHOS on a server of my
+company. Then tell me how to continue: open a new session in the project folder and trust it, so
+that the project's own skills load. If they do not,
+`MIX_ENV=dev mise exec -- mix ehos_app.review plugins` prints how to install them.
+
+Start now: greet me in one sentence, list the stages, and begin with stage 1.
