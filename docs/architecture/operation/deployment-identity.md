@@ -24,8 +24,11 @@ What runs today: everything on EHOS's side, from the trust to the API admitting 
 application template's pipeline registers a build this way where the trust accepts the run's ref
 ([builds](builds.md)). It previews a pull request this way only when its repository turns previews
 on ([EmpoweredHouse/ehos-tools#785](https://github.com/EmpoweredHouse/ehos-tools/pull/785)). A
-pull request from a fork or a bot gets neither. A generated application's CI
-has deployed its pull requests to a real installation so, with no key stored in the repository
+pull request from a fork or a bot gets neither.
+[D-259](../../adr/0259-a-bot-of-a-github-app-previews-pull-requests-for-the-one-person-who-names-it-on-a-repository-s-trust-and-every-other-bot-stays-refused.md),
+proposed and not accepted, would let a trust name one bot whose runs could get both. A
+generated application's CI has deployed its pull requests to a real installation so, with no key
+stored in the repository
 ([Stage 8's evidence](../../evidence/stage-8.md)).
 
 ## A trust
