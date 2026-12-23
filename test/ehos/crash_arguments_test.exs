@@ -101,6 +101,32 @@ defmodule Ehos.CrashArgumentsTest do
              }
   end
 
+  test "a frame with an arity keeps its file and line, not its error_info" do
+    frame = {Some, :call, 1, [file: ~c"a.ex", line: 1, error_info: %{cause: "481516"}]}
+    event = %{level: :error, msg: {:report, %{label: :any, reason: frame}}, meta: %{}}
+
+    assert CrashArguments.filter(event, []) ==
+             %{
+               event
+               | msg:
+                   {:report, %{label: :any, reason: {Some, :call, 1, [file: ~c"a.ex", line: 1]}}}
+             }
+  end
+
+  test "a report it cannot read is written as one line without its values" do
+    frame = {Some, :call, ["481516"], [{:file, ~c"a.ex"} | :improper]}
+    event = %{level: :error, msg: {:report, %{label: :any, reason: frame}}, meta: %{}}
+
+    assert CrashArguments.filter(event, []) ==
+             %{
+               event
+               | msg:
+                   {:string,
+                    "A process stopped. EHOS did not write its report: the report could not " <>
+                      "be read without the values it holds."}
+             }
+  end
+
   test "leaves an event that is no report as it is" do
     assert CrashArguments.filter(%{level: :error, msg: {:string, "a line"}, meta: %{}}, []) ==
              :ignore

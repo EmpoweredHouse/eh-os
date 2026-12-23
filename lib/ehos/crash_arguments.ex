@@ -7,11 +7,12 @@ defmodule Ehos.CrashArguments do
   the fields of a form: a code from a people manager, a code from an app, an email address. The
   last event of a page is written with `:filter_parameters`, which hides its `value`, but the
   arguments in the stack are not. This primary filter of `:logger` puts the arity in the place of
-  each call's arguments, and keeps only the file and the line of its location, in every report of
-  OTP: a stopped process, a supervisor's child, a crash. The log keeps the module, the function and
+  the arguments of each call in a stack, and keeps only the file and the line of its location, in
+  every report of OTP that has a stack: a stopped process, a crash. The log keeps the module, the function and
   the line. It runs before Elixir's translator, which `:logger` adds first.
 
-  It does not hide a value that an exception's own message prints, such as the term of a
+  It does not hide the start arguments of a supervisor's child, a value that an exception's own
+  message prints, such as the term of a
   `MatchError` or the map of a `KeyError`, nor the last message of a process that is not a page,
   nor a log line that is not a report, such as a request's crash that the web server writes.
   """
@@ -45,15 +46,17 @@ defmodule Ehos.CrashArguments do
 
   def filter(_event, _arg), do: :ignore
 
-  # A call in a stack of calls: `{module, function, arguments, location}`, or
-  # `{fun, arguments, location}`, which `:erlang.raise/3` accepts.
-  defp without_arguments({module, function, [_ | _] = arguments, location})
-       when is_atom(module) and is_atom(function) and is_list(location),
-       do: frame({module, function}, arguments, location)
+  # A call in a stack of calls: `{module, function, arguments or arity, location}`, or
+  # `{fun, arguments or arity, location}`, which `:erlang.raise/3` accepts.
+  defp without_arguments({module, function, arguments, location})
+       when is_atom(module) and is_atom(function) and is_list(location) and
+              (is_integer(arguments) or (is_list(arguments) and arguments != [])),
+       do: frame([module, function], arguments, location)
 
-  defp without_arguments({fun, [_ | _] = arguments, location})
-       when is_function(fun) and is_list(location),
-       do: frame({fun}, arguments, location)
+  defp without_arguments({fun, arguments, location})
+       when is_function(fun) and is_list(location) and
+              (is_integer(arguments) or (is_list(arguments) and arguments != [])),
+       do: frame([fun], arguments, location)
 
   defp without_arguments([head | tail]), do: [without_arguments(head) | without_arguments(tail)]
 
@@ -69,18 +72,19 @@ defmodule Ehos.CrashArguments do
   # arguments that is not a proper list is no frame, and is walked as any other term. A term of
   # the same shape that is no frame, in a state or a message, loses its list too.
   defp frame(call, arguments, location) do
-    case arity(arguments, 0) do
-      nil ->
-        call |> Tuple.append(arguments) |> Tuple.append(location) |> walked()
-
-      arity ->
-        kept = for {key, _value} = pair <- location, key in [:file, :line], do: pair
-        call |> Tuple.append(arity) |> Tuple.append(kept)
+    case arity(arguments) do
+      nil -> (call ++ [arguments, location]) |> List.to_tuple() |> walked()
+      arity -> List.to_tuple(call ++ [arity, kept(location)])
     end
   end
 
+  defp kept(location), do: for({key, _value} = pair <- location, key in [:file, :line], do: pair)
+
   defp walked(tuple),
     do: tuple |> Tuple.to_list() |> Enum.map(&without_arguments/1) |> List.to_tuple()
+
+  defp arity(arity) when is_integer(arity), do: arity
+  defp arity(arguments), do: arity(arguments, 0)
 
   defp arity([], count), do: count
   defp arity([_head | tail], count), do: arity(tail, count + 1)
