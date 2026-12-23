@@ -717,6 +717,8 @@ defmodule EhosWeb.Router do
       ] do
       live "/people/log-in", PersonLive.Login, :new
       live "/people/reauthenticate", PersonLive.Login, :reauthenticate
+      # D-257: the question for a second factor, between a password and the session.
+      live "/people/second-factor", PersonLive.SecondFactor, :new
       live "/people/log-in/:token", PersonLive.Confirmation, :new
       # D-163: "Forgot your password?", for anyone, signed in or not.
       live "/people/reset-password", PersonLive.ForgotPassword, :new

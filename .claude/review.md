@@ -593,3 +593,11 @@ Look for these on purpose; each one has already happened here.
   Hammer's window starts at a key's first hit, so the mark outlived the limit's window by up to its
   length, and the first refusal of the next window was told as a later one. Give such a key the
   time the other window has left, and test the window it is hit with.
+- **A request that finishes what an earlier one started reads the session again.** #2832's
+  question for a second factor read the sign-in in progress when the code came, not when the
+  password came: a terminal's request begun in between was told the password was typed for it.
+  Keep in the earlier request's state what it was for, and compare it in the later one.
+- **A LiveView form field the form does not hold is emptied by the next render.** #2832's code
+  field on the sign-in link page rendered `value=""`; each change or submit re-rendered it, and
+  the native post sent it empty. Render such a field from the form's params, or leave it to the
+  browser with `phx-update="ignore"`, and try it in a browser: LiveViewTest does not morph the DOM.
