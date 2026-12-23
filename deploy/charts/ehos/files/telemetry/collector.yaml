@@ -92,6 +92,25 @@ receivers:
     operators:
       - type: container
         max_log_size: 1MiB
+  # D-245: the server's own lines for SSH, sudo and k3s, which rsyslog writes as a JSON object each
+  # (deploy/tofu/cloud-init/k3s.yaml.tftpl). The current file and the last rotated one, which is
+  # compressed only at the next rotation. A line that is not JSON stays text, which transform/node
+  # empties.
+  file_log/node:
+    include: [/var/log/ehos/node.log, /var/log/ehos/node.log.1]
+    storage: file_storage
+    start_at: beginning
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
+    operators:
+      - type: json_parser
+        parse_to: body
+        on_error: send_quiet
+        timestamp:
+          parse_from: body.time
+          layout_type: gotime
+          layout: '2006-01-02T15:04:05.999999999Z07:00'
   {{- end }}
   {{- if eq .role "applications" }}
   # Open to the environments' workloads only, by the collector's network rule (#454).
@@ -353,6 +372,45 @@ processors:
           # status, for the console to show and a search to find.
           - set(body, Concat([attributes["ClientHost"], attributes["RequestMethod"], attributes["RequestPath"], attributes["DownstreamStatus"]], " ")) where body == "" and IsString(attributes["RequestPath"])
   {{- end }}
+  {{- if eq .role "platform" }}
+  # D-245: first in its pipeline, before anything copies the text: what sudo's line says of a
+  # command's arguments and variables, either of which can hold a password, never leaves the server
+  # (D-225). It fails closed: a line that is not the rule's object of text loses its text.
+  # sudo writes `user : TTY=… ; PWD=… ; USER=… ; GROUP=… ; ENV=… ; COMMAND=…`, and what is left of a
+  # long command on lines of their own, `user : (command continued) …`. The person chooses PWD, so
+  # the command is the first COMMAND after USER, and the mark counts only right after the user. `$$`
+  # is one `$` in the collector's configuration.
+  transform/node:
+    # An error holds the line back and is tried again, so a line is never passed on uncut.
+    error_mode: propagate
+    log_statements:
+      - context: log
+        statements:
+          - set(body, "") where not IsMap(body)
+          - set(body, "") where IsMap(body) and not (IsString(body["program"]) and IsString(body["message"]))
+          - set(body["message"], Trim(body["message"])) where IsMap(body)
+      - context: log
+        conditions:
+          - IsMap(body) and body["program"] == "sudo"
+        statements:
+          - 'replace_pattern(body["message"], "(?s)^((?:message repeated \\d+ times: \\[)?\\s*\\S+ : \\(command continued\\)).*$", "$$1")'
+          - replace_pattern(body["message"], "(?s)( ; USER=\\S+)( ; GROUP=\\S+)?.*? ; COMMAND=(\\S+).*$", "$$1$$2 ; COMMAND=$$3") where IsMatch(body["message"], "(?s) ; USER=\\S+.* ; COMMAND=")
+          - replace_pattern(body["message"], "(?s)( ; USER=\\S+)( ; GROUP=\\S+)?.*$", "$$1$$2") where not IsMatch(body["message"], "(?s) ; USER=\\S+.* ; COMMAND=")
+          - replace_pattern(body["message"], "(?s) ; (ENV|COMMAND)=.*$", "") where not IsMatch(body["message"], " ; USER=")
+  # D-245: last in its pipeline, once the collector's own names were deleted from what the line held:
+  # the tenant's stream, the node, which stands where a pod's line has its pod, and the mark of a
+  # line that lost its text.
+  transform/node_source:
+    error_mode: ignore
+    log_statements:
+      - context: resource
+        statements:
+          - set(attributes["ehos.source"], "security")
+          - set(attributes["k8s.node.name"], "${env:K8S_NODE_NAME}")
+      - context: log
+        statements:
+          - set(attributes["ehos.unparsed"], true) where attributes["program"] == nil
+  {{- end }}
   # D-238: hands each request on to the exporters at once and answers the pipeline first, so a full
   # queue drops that exporter's request, which it counts, and stops neither file_log nor another
   # exporter. No timer and no size: it batches nothing, and holds a request only until its queue
@@ -434,7 +492,7 @@ exporters:
     headers:
       AccountID: "3"
       ProjectID: "0"
-      VL-Stream-Fields: ehos.source,k8s.namespace.name,k8s.pod.name
+      VL-Stream-Fields: ehos.source,k8s.namespace.name,k8s.pod.name,k8s.node.name
   {{- end }}
   {{- end }}
   {{- if .destination }}
@@ -515,6 +573,11 @@ service:
     logs/security:
       receivers: [file_log/security]
       processors: [memory_limiter, k8s_attributes, transform/attribute, transform/parse, transform/body, transform/redact, transform/security, batch/handoff]
+      exporters: [{{ if .store }}otlp_http/security{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination_security{{ end }}]
+    # D-245: the server's own lines are no pod's, so nothing is looked up or filtered by one.
+    logs/node:
+      receivers: [file_log/node]
+      processors: [memory_limiter, transform/node, transform/parse, transform/body, transform/redact, transform/node_source, batch/handoff]
       exporters: [{{ if .store }}otlp_http/security{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination_security{{ end }}]
     {{- end }}
     {{- if eq .role "applications" }}

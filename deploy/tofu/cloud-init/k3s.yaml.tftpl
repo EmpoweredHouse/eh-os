@@ -30,6 +30,45 @@ write_files:
         - gateway-api-crd
       kubelet-arg:
         - system-reserved=memory=1Gi
+  # D-245: the server's own lines for SSH, sudo and k3s, in one file that EHOS's log collector reads.
+  # The k3s item below makes the directory and restarts rsyslog. Ubuntu's rsyslog gives up root for
+  # the user `syslog`, so in a directory of root's it writes nothing and says nothing; the
+  # set-group-ID bit gives each file the group `root`, which the collector is in. A server that runs
+  # gets the same files by hand (docs/INSTALLING.md, held to these by a test).
+  - path: /etc/tmpfiles.d/ehos.conf
+    permissions: "0644"
+    content: |
+      d /var/log/ehos 2750 syslog root -
+  - path: /etc/rsyslog.d/40-ehos.conf
+    permissions: "0644"
+    content: |
+      template(name="ehos_node" type="list" option.jsonf="on") {
+        property(outname="time" name="timereported" dateFormat="rfc3339" format="jsonf")
+        property(outname="host" name="hostname" format="jsonf")
+        property(outname="program" name="programname" format="jsonf")
+        property(outname="pid" name="procid" format="jsonf")
+        property(outname="level" name="syslogseverity-text" format="jsonf")
+        property(outname="message" name="msg" format="jsonf")
+      }
+      if ($programname == ["sshd", "sshd-session", "sudo", "k3s"]) then {
+        action(type="omfile" file="/var/log/ehos/node.log" template="ehos_node" fileOwner="syslog" fileGroup="root" fileCreateMode="0640")
+      }
+  # A file is compressed one rotation after its own, so the collector reads it to its end.
+  - path: /etc/logrotate.d/ehos
+    permissions: "0644"
+    content: |
+      /var/log/ehos/node.log {
+        daily
+        rotate 7
+        missingok
+        notifempty
+        compress
+        delaycompress
+        create 0640 syslog root
+        postrotate
+          /usr/lib/rsyslog/rsyslog-rotate
+        endscript
+      }
 %{ if provisioning_key_from_metadata ~}
   # D-208, on Oracle Cloud: Oracle sets `ssh_authorized_keys` only when it makes an instance, so
   # the module also puts the provisioning key in the instance's extended metadata, which it changes
@@ -125,10 +164,14 @@ runcmd:
   # bounded. The install, whose own downloads neither retry nor time out,
   # runs up to three times, each for at most ten minutes. A wrong checksum of the script is not
   # retried.
+  # D-245: first the directory of the server's own lines and rsyslog, which writes them, so a pod's
+  # mount never makes the directory first, and a failure ends the first boot in an error too.
   - - sh
     - -c
     - >-
       set -eu;
+      systemd-tmpfiles --create /etc/tmpfiles.d/ehos.conf;
+      systemctl restart rsyslog;
       curl -sSfL --connect-timeout 10 --max-time 60 --retry 200 --retry-delay 5 --retry-max-time 900 --retry-all-errors 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh;
       echo '${k3s_install_sha256}  /root/k3s-install.sh' | sha256sum -c -;
       for attempt in 1 2 3; do

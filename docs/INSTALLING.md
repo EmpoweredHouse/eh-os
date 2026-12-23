@@ -1877,6 +1877,101 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
 
 To remove the reserve, delete `ehos-reserve.yaml` and restart k3s again.
 
+### Collect the server's own logs on a server that runs
+
+The security logs also hold the lines that the server writes for SSH, sudo and k3s. They show who
+signed in to the server, who used sudo, and what k3s did. A server made with the modules of this
+EHOS release or later writes these lines to a file that EHOS collects. A server made with an earlier
+release does not, and `ehosctl` does not change a server that runs. So you add three files by hand.
+EHOS removes the arguments and the variables of a sudo command before it keeps the line.
+
+You need this EHOS release or later on the installation, and your SSH key for the server. The steps
+do not restart k3s, EHOS or an application.
+
+1. Sign in to the server with your SSH key. `ehosctl server status` gives its address:
+
+   ```bash
+   ssh -i <your key> ubuntu@<address of the server>
+   ```
+
+2. Check that the server uses rsyslog. The command prints `active`:
+
+   ```bash
+   systemctl is-active rsyslog
+   ```
+
+   If it prints another word, stop here: without rsyslog, the server writes no line for EHOS.
+
+3. Write the three files. The first makes the directory, the second writes the lines, and the third
+   keeps the file small:
+
+   ```bash
+   sudo tee /etc/tmpfiles.d/ehos.conf >/dev/null <<'EOF'
+   d /var/log/ehos 2750 syslog root -
+   EOF
+   sudo tee /etc/rsyslog.d/40-ehos.conf >/dev/null <<'EOF'
+   template(name="ehos_node" type="list" option.jsonf="on") {
+     property(outname="time" name="timereported" dateFormat="rfc3339" format="jsonf")
+     property(outname="host" name="hostname" format="jsonf")
+     property(outname="program" name="programname" format="jsonf")
+     property(outname="pid" name="procid" format="jsonf")
+     property(outname="level" name="syslogseverity-text" format="jsonf")
+     property(outname="message" name="msg" format="jsonf")
+   }
+   if ($programname == ["sshd", "sshd-session", "sudo", "k3s"]) then {
+     action(type="omfile" file="/var/log/ehos/node.log" template="ehos_node" fileOwner="syslog" fileGroup="root" fileCreateMode="0640")
+   }
+   EOF
+   sudo tee /etc/logrotate.d/ehos >/dev/null <<'EOF'
+   /var/log/ehos/node.log {
+     daily
+     rotate 7
+     missingok
+     notifempty
+     compress
+     delaycompress
+     create 0640 syslog root
+     postrotate
+       /usr/lib/rsyslog/rsyslog-rotate
+     endscript
+   }
+   EOF
+   ```
+
+4. Make the directory, then restart rsyslog. The system's journal keeps the lines that arrive
+   during the restart:
+
+   ```bash
+   sudo systemd-tmpfiles --create /etc/tmpfiles.d/ehos.conf
+   sudo systemctl restart rsyslog
+   ```
+
+5. Read the newest line of the file. It is a line of JSON that names the sudo command that you ran:
+
+   ```bash
+   sudo tail -n 1 /var/log/ehos/node.log
+   ```
+
+   If the file does not exist, `sudo rsyslogd -N1` gives the error in the rule, and
+   `ls -ld /var/log/ehos` must show the owner `syslog` and the group `root`.
+
+6. In the console, open **Installation**, **Logs**, **Security**. Search for `sudo`. The line shows
+   the name of the node, who ran the command and the program, without its arguments.
+
+EHOS does not tell you when these lines stop. If you make the server again, give `ehosctl server up`
+this release or later as `--version`, or do these steps again.
+
+To stop the lines, delete the three files and restart rsyslog. Then delete the file with the lines
+that the server still keeps:
+
+```bash
+sudo rm /etc/tmpfiles.d/ehos.conf /etc/rsyslog.d/40-ehos.conf /etc/logrotate.d/ehos
+sudo systemctl restart rsyslog
+sudo rm -f /var/log/ehos/node.log*
+```
+
+EHOS keeps the lines that it already took until the retention of the security logs ends.
+
 ### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
 
 EHOS 0.24.0 to 0.28.0 made a database role, `ehos_sessions`, on each data instance with an
