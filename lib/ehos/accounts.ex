@@ -2031,11 +2031,11 @@ defmodule Ehos.Accounts do
   who has one, with `:mail_required` where the installation sends no mail, and with
   `:too_many_links` past the limit. A relay that refuses gives `:not_mailed`.
   """
-  @spec deliver_second_factor_link(Scope.t(), (String.t() -> String.t())) ::
+  @spec request_second_factor_link(Scope.t(), (String.t() -> String.t())) ::
           :ok
           | {:error,
              :sign_in_again | :has_second_factor | :mail_required | :too_many_links | :not_mailed}
-  def deliver_second_factor_link(%Scope{person: person} = scope, url_fun)
+  def request_second_factor_link(%Scope{person: person} = scope, url_fun)
       when is_function(url_fun, 1) do
     decided =
       Audit.decide(
@@ -2089,7 +2089,7 @@ defmodule Ehos.Accounts do
   @doc """
   Adds a phone for the person `scope` names (D-257): named `name`, once `code` shows that it makes
   the codes of `secret`, which `new_phone/2` made. A first phone also needs the person's mailbox,
-  `mailbox`: `{:link, token}` for a link from `deliver_second_factor_link/2`, which this uses, or
+  `mailbox`: `{:link, token}` for a link from `request_second_factor_link/2`, which this uses, or
   `{:code, typed}` for a people manager's code. A session signed in with a link does not show it:
   someone may have handed that link over. A later phone needs none.
 

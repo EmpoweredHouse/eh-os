@@ -46,7 +46,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     test "with the link EHOS mails, in the browser that opens it, once", c do
       {scope, keep} = signed_in(c.person, {:password, nil})
 
-      assert Accounts.deliver_second_factor_link(scope, &"https://console.example/sf/#{&1}") ==
+      assert Accounts.request_second_factor_link(scope, &"https://console.example/sf/#{&1}") ==
                :ok
 
       assert_received {:email, %Swoosh.Email{subject: "Add a second factor" <> _} = mail}
@@ -115,7 +115,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     test "with a people manager's code, where EHOS sends no mail", c do
       Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
       {scope, keep} = signed_in(c.person, {:password, nil})
-      assert Accounts.deliver_second_factor_link(scope, & &1) == {:error, :mail_required}
+      assert Accounts.request_second_factor_link(scope, & &1) == {:error, :mail_required}
 
       assert {:ok, {code, _expires_at}} =
                Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
@@ -232,7 +232,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     test "asks for no link", c do
       {scope, _keep} = signed_in(c.person, {:password, :totp})
 
-      assert Accounts.deliver_second_factor_link(scope, & &1) == {:error, :has_second_factor}
+      assert Accounts.request_second_factor_link(scope, & &1) == {:error, :has_second_factor}
     end
   end
 
@@ -241,7 +241,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     Ehos.RateLimits.stub_hits(%{key => {:deny, 60_000}})
     {scope, _keep} = signed_in(c.person, {:password, nil})
 
-    assert Accounts.deliver_second_factor_link(scope, & &1) == {:error, :too_many_links}
+    assert Accounts.request_second_factor_link(scope, & &1) == {:error, :too_many_links}
     refute_received {:email, _mail}
   end
 

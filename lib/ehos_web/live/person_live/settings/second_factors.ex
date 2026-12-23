@@ -291,7 +291,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   def handle_event("mail_link", _params, socket) do
     url_fun = &(EhosWeb.Endpoint.url() <> @path <> "/" <> &1)
 
-    case Accounts.deliver_second_factor_link(socket.assigns.current_scope, url_fun) do
+    case Accounts.request_second_factor_link(socket.assigns.current_scope, url_fun) do
       :ok ->
         {:noreply,
          put_flash(
