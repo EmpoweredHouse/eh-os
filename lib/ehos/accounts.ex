@@ -1969,23 +1969,37 @@ defmodule Ehos.Accounts do
   within the last #{@own_factors_minutes} minutes, with their second factor if they have one.
   """
   @spec own_second_factors_changeable?(Scope.t()) :: boolean()
-  def own_second_factors_changeable?(%Scope{person: %Person{} = person}) do
-    sudo_mode?(person, -@own_factors_minutes) and
-      (not SecondFactor.has_second_factor?(person) or second_factor_given?(person))
-  end
+  def own_second_factors_changeable?(%Scope{person: %Person{} = person}),
+    do: changeable_with?(person, SecondFactor.has_second_factor?(person))
 
   def own_second_factors_changeable?(_scope), do: false
+
+  defp changeable_with?(person, has_factor),
+    do:
+      sudo_mode?(person, -@own_factors_minutes) and
+        (not has_factor or second_factor_given?(person))
 
   defp second_factor_given?(%Person{factors: %Factors{second: second}}), do: not is_nil(second)
   defp second_factor_given?(_person), do: false
 
   @doc """
-  Whether the session of `scope` showed the person's mailbox (D-257): it was signed in with a link
-  that EHOS mailed, which a first second factor needs no other proof of.
+  The limits the page of one's own second factors tells the person: how long the link it mails
+  works, in minutes, how many it mails an hour, how many phones a person may have, and the longest
+  name of one.
   """
-  @spec mailbox_shown?(Scope.t()) :: boolean()
-  def mailbox_shown?(%Scope{person: %Person{factors: %Factors{first: :mailbox}}}), do: true
-  def mailbox_shown?(_scope), do: false
+  @spec own_second_factor_limits() :: %{
+          link_minutes: pos_integer(),
+          links_an_hour: pos_integer(),
+          phones: pos_integer(),
+          name_length: pos_integer()
+        }
+  def own_second_factor_limits,
+    do: %{
+      link_minutes: PersonToken.magic_link_validity_in_minutes(),
+      links_an_hour: @link_requests_an_hour,
+      phones: SecondFactor.factors_a_person(),
+      name_length: SecondFactor.Factor.name_length()
+    }
 
   @doc """
   The second factors of the person `scope` names, in the order they were added, each with its kind
@@ -2074,19 +2088,20 @@ defmodule Ehos.Accounts do
 
   @doc """
   Adds a phone for the person `scope` names (D-257): named `name`, once `code` shows that it makes
-  the codes of `secret`, which `new_phone/2` made. A first factor also needs the person's mailbox,
-  `mailbox`: `:session` for a session signed in with a mailed link, `{:link, token}` for a link
-  from `deliver_second_factor_link/2`, which this uses, or `{:code, typed}` for a people manager's
-  code. A later factor needs none.
+  the codes of `secret`, which `new_phone/2` made. A first phone also needs the person's mailbox,
+  `mailbox`: `{:link, token}` for a link from `deliver_second_factor_link/2`, which this uses, or
+  `{:code, typed}` for a people manager's code. A session signed in with a link does not show it:
+  someone may have handed that link over. A later phone needs none.
 
-  It ends the person's other sessions and their terminals, as a new password does, but keeps the
-  session `keep`; the answer holds the rows it ended, for their pages, and the recovery codes of a
-  first factor, which it shows once. Each refusal changes nothing, and is recorded with its reason.
+  It ends the person's other sessions and their terminals, as a new password does. The session
+  `keep` stays, and counts the code just given as its second factor. The answer holds the rows it
+  ended, for their pages, and the recovery codes of a first phone, which it shows once. EHOS mails
+  the person. Each refusal changes nothing, and is recorded with its reason.
   """
   @spec add_own_phone(
           Scope.t(),
           {binary(), term(), term()},
-          :session | {:link, term()} | {:code, term()} | nil,
+          {:link, term()} | {:code, term()} | nil,
           String.t()
         ) ::
           {:ok, %{recovery_codes: [String.t()] | nil, ended: [PersonToken.t()]}}
@@ -2098,45 +2113,51 @@ defmodule Ehos.Accounts do
              | :platform_administrator
              | Ecto.Changeset.t()}
   def add_own_phone(%Scope{person: person} = scope, {secret, name, code}, mailbox, keep) do
-    Audit.decide(
-      scope,
-      "person.second_factor_add",
-      [subject_id: person.id],
-      fn ->
-        with :ok <- changeable(scope),
-             :ok <- mailbox_given(scope, mailbox),
-             {:ok, %{recovery_codes: codes}} <- SecondFactor.add_app(person, name, secret, code) do
-          {:ok, %{recovery_codes: codes, ended: other_sessions_ended(person, keep)},
-           details: %{"second_factor" => "totp"}}
-        end
-      end,
-      bounded: true
-    )
+    decided =
+      Audit.decide(
+        scope,
+        "person.second_factor_add",
+        [subject_id: person.id],
+        fn ->
+          # Under the person's lock, which adding takes too: whether this is the first phone is read
+          # once, and no other first phone is added meanwhile.
+          has_factor = locked_factors?(person)
+
+          with :ok <- changeable(person, has_factor),
+               :ok <- mailbox_given(person, has_factor, mailbox),
+               {:ok, %{recovery_codes: codes}} <- SecondFactor.add_app(person, name, secret, code) do
+            :ok = second_factor_kept(person, keep)
+            end_mailbox_codes!(person, :second_factor)
+
+            {:ok, %{recovery_codes: codes, ended: other_sessions_ended(person, keep)},
+             details: %{"second_factor" => "totp"}}
+          end
+        end,
+        bounded: true
+      )
+
+    with {:ok, _added} <- decided, do: changed_mailed(person, :added, decided)
   end
 
-  # D-257: the first factor needs the mailbox too, so a password alone adds nothing that shuts the
-  # owner out. A later one needs the factor the session was signed in with.
-  defp mailbox_given(%Scope{person: person} = scope, mailbox) do
-    if SecondFactor.has_second_factor?(person),
-      do: :ok,
-      else: first_mailbox(scope, mailbox)
+  defp locked_factors?(person) do
+    _locked = lock_person!(person.id)
+    SecondFactor.has_second_factor?(person)
   end
 
-  defp first_mailbox(scope, :session),
-    do: if(mailbox_shown?(scope), do: :ok, else: {:error, :mailbox_required})
+  # D-257: the first phone needs the mailbox too, so a password alone adds nothing that shuts the
+  # owner out.
+  defp mailbox_given(_person, true, _mailbox), do: :ok
 
-  defp first_mailbox(%Scope{person: person}, {:link, token}) do
-    case second_factor_link_row(person, token) do
-      nil ->
-        {:error, :mailbox_required}
-
-      row ->
-        Repo.delete!(row)
-        :ok
+  defp mailbox_given(person, false, {:link, token}) do
+    with %PersonToken{id: id} <- second_factor_link_row(person, token),
+         {1, _rows} <- Repo.delete_all(from t in PersonToken, where: t.id == ^id) do
+      :ok
+    else
+      _none -> {:error, :mailbox_required}
     end
   end
 
-  defp first_mailbox(%Scope{person: person}, {:code, typed}) do
+  defp mailbox_given(person, false, {:code, typed}) do
     case use_mailbox_code(person, :second_factor, typed) do
       :ok -> :ok
       {:error, :platform_administrator} = refused -> refused
@@ -2144,7 +2165,30 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp first_mailbox(_scope, _none), do: {:error, :mailbox_required}
+  defp mailbox_given(_person, false, _none), do: {:error, :mailbox_required}
+
+  # The code just accepted is the second factor of the session in use, which then changes the
+  # factors again without a new sign-in.
+  defp second_factor_kept(person, keep) do
+    now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+
+    {_count, _rows} =
+      Repo.update_all(
+        from(t in PersonToken,
+          where: t.person_id == ^person.id and t.token == ^keep and t.context == "session"
+        ),
+        set: [second_factor: :totp, second_factor_at: now]
+      )
+
+    :ok
+  end
+
+  # D-257: each change to one's factors is mailed to the person, naming the change, never a secret.
+  # The relay's refusal is logged by the notifier, and changes nothing that was decided.
+  defp changed_mailed(person, change, decided) do
+    _mailed = PersonNotifier.deliver_second_factor_changed(person, change)
+    decided
+  end
 
   @doc """
   Names the factor `id` of the person `scope` names by `name`. It needs a recent sign-in, as every
@@ -2177,18 +2221,21 @@ defmodule Ehos.Accounts do
           {:ok, %{last: boolean(), ended: [PersonToken.t()]}}
           | {:error, :sign_in_again | :not_found}
   def remove_own_second_factor(%Scope{person: person} = scope, id, keep) do
-    Audit.decide(
-      scope,
-      "person.second_factor_remove",
-      [subject_id: person.id],
-      fn ->
-        with :ok <- changeable(scope),
-             {:ok, %{last: last}} <- SecondFactor.remove_factor(person, id) do
-          {:ok, %{last: last, ended: other_sessions_ended(person, keep)}, []}
-        end
-      end,
-      bounded: true
-    )
+    decided =
+      Audit.decide(
+        scope,
+        "person.second_factor_remove",
+        [subject_id: person.id],
+        fn ->
+          with :ok <- changeable(person, locked_factors?(person)),
+               {:ok, %{last: last}} <- SecondFactor.remove_factor(person, id) do
+            {:ok, %{last: last, ended: other_sessions_ended(person, keep)}, []}
+          end
+        end,
+        bounded: true
+      )
+
+    with {:ok, _removed} <- decided, do: changed_mailed(person, :removed, decided)
   end
 
   @doc """
@@ -2200,26 +2247,34 @@ defmodule Ehos.Accounts do
           {:ok, %{recovery_codes: [String.t()], ended: [PersonToken.t()]}}
           | {:error, :sign_in_again | :no_second_factor}
   def new_own_recovery_codes(%Scope{person: person} = scope, keep) do
-    Audit.decide(
-      scope,
-      "person.recovery_codes",
-      [subject_id: person.id],
-      fn ->
-        with :ok <- changeable(scope),
-             :ok <- has_factor(person),
-             {:ok, codes} <- SecondFactor.new_recovery_codes(person) do
-          {:ok, %{recovery_codes: codes, ended: other_sessions_ended(person, keep)}, []}
-        end
-      end,
-      bounded: true
-    )
+    decided =
+      Audit.decide(
+        scope,
+        "person.recovery_codes",
+        [subject_id: person.id],
+        fn ->
+          has_factor = locked_factors?(person)
+
+          with :ok <- changeable(person, has_factor),
+               :ok <- has_factor(has_factor),
+               {:ok, codes} <- SecondFactor.new_recovery_codes(person) do
+            {:ok, %{recovery_codes: codes, ended: other_sessions_ended(person, keep)}, []}
+          end
+        end,
+        bounded: true
+      )
+
+    with {:ok, _codes} <- decided, do: changed_mailed(person, :recovery_codes, decided)
   end
 
-  defp has_factor(person),
-    do: if(SecondFactor.has_second_factor?(person), do: :ok, else: {:error, :no_second_factor})
+  defp has_factor(true), do: :ok
+  defp has_factor(false), do: {:error, :no_second_factor}
 
-  defp changeable(scope),
-    do: if(own_second_factors_changeable?(scope), do: :ok, else: {:error, :sign_in_again})
+  defp changeable(%Scope{person: person}),
+    do: changeable(person, SecondFactor.has_second_factor?(person))
+
+  defp changeable(person, has_factor),
+    do: if(changeable_with?(person, has_factor), do: :ok, else: {:error, :sign_in_again})
 
   # D-257: a change to one's factors ends one's other sessions, as a new password does: those of
   # the console with what they signed in to, and the terminals. The session `keep` stays.
@@ -2853,6 +2908,8 @@ defmodule Ehos.Accounts do
       # of password, a reset, a disabling, an enabling and a joining alike.
       Repo.delete_all(from c in EmailChange, where: c.person_id == ^person.id)
       end_mailbox_codes!(person, :email_change)
+      # D-257: a code given in place of the mailbox before a first phone ends with the password.
+      end_mailbox_codes!(person, :second_factor)
 
       {:ok, {Repo.reload!(person), tokens_to_expire}}
     end

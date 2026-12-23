@@ -40,6 +40,10 @@ defmodule Ehos.Accounts.SecondFactor.Factor do
     |> name_changeset(attrs)
   end
 
+  @doc "The longest name a factor may have."
+  @spec name_length() :: pos_integer()
+  def name_length, do: @name_length
+
   @doc "A new name for `factor`, from `attrs`' `name`."
   @spec name_changeset(t() | Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
   def name_changeset(factor, attrs) do

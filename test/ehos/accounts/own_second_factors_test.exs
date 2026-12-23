@@ -20,25 +20,18 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
   end
 
   describe "add_own_phone/4, the first phone" do
-    test "with a session signed in with a mailed link, adds it and shows recovery codes", c do
+    test "with a session signed in with a link alone, is refused: the link may have been handed over",
+         c do
       {scope, keep} = signed_in(c.person, {:mailbox, nil})
 
-      assert {:ok, %{recovery_codes: codes, ended: []}} =
-               Accounts.add_own_phone(scope, phone(c, "Work phone"), :session, keep)
+      assert Accounts.add_own_phone(scope, phone(c, "Phone"), nil, keep) ==
+               {:error, :mailbox_required}
 
-      assert length(codes) == 10
-      assert [%{name: "Work phone", kind: :totp}] = Accounts.list_own_second_factors(scope)
-
-      assert events(c.person, "person.second_factor_add") == [
-               {:allowed, nil, %{"second_factor" => "totp"}}
-             ]
+      assert Accounts.list_own_second_factors(scope) == []
     end
 
     test "with a password alone, is refused and adds nothing", c do
       {scope, keep} = signed_in(c.person, {:password, nil})
-
-      assert Accounts.add_own_phone(scope, phone(c, "Phone"), :session, keep) ==
-               {:error, :mailbox_required}
 
       assert Accounts.add_own_phone(scope, phone(c, "Phone"), nil, keep) ==
                {:error, :mailbox_required}
@@ -46,7 +39,6 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       assert Accounts.list_own_second_factors(scope) == []
 
       assert events(c.person, "person.second_factor_add") == [
-               {:refused, "mailbox_required", %{}},
                {:refused, "mailbox_required", %{}}
              ]
     end
@@ -66,10 +58,23 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
 
       assert Accounts.second_factor_link_valid?(scope, token)
 
-      assert {:ok, %{recovery_codes: [_ | _]}} =
-               Accounts.add_own_phone(scope, phone(c, "Phone"), {:link, token}, keep)
+      assert {:ok, %{recovery_codes: codes, ended: []}} =
+               Accounts.add_own_phone(scope, phone(c, "Work phone"), {:link, token}, keep)
 
+      assert length(codes) == 10
       refute Accounts.second_factor_link_valid?(scope, token)
+
+      assert [{"Work phone", :totp}] =
+               scope |> Accounts.list_own_second_factors() |> Enum.map(&{&1.name, &1.kind})
+
+      assert events(c.person, "person.second_factor_add") == [
+               {:allowed, nil, %{"second_factor" => "totp"}}
+             ]
+
+      assert_received {:email, %Swoosh.Email{subject: "A phone was added on " <> _}}
+
+      # The session in use counts the code it just gave, so the page goes on without a sign-in.
+      assert Accounts.own_second_factors_changeable?(scope_of(keep))
     end
 
     test "with a wrong code, leaves the link unused", c do
@@ -82,6 +87,20 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
                {:error, :invalid_code}
 
       assert Accounts.second_factor_link_valid?(scope, token)
+    end
+
+    test "with a wrong code, leaves a people manager's code unused", c do
+      {scope, keep} = signed_in(c.person, {:password, nil})
+
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
+
+      wrong = {c.secret, "Phone", wrong_app_code(c.secret)}
+
+      assert Accounts.add_own_phone(scope, wrong, {:code, code}, keep) == {:error, :invalid_code}
+
+      assert {:ok, %{recovery_codes: [_ | _]}} =
+               Accounts.add_own_phone(scope, phone(c, "Phone"), {:code, code}, keep)
     end
 
     test "with a link of another person, is refused", c do
@@ -168,9 +187,15 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       %{recovery_codes: [code | _]} = %{recovery_codes: new_codes(c.person)}
       {scope, keep} = signed_in(c.person, {:password, :totp})
       [factor] = Accounts.list_own_second_factors(scope)
+      other = session_token_with(c.person, {:password, :totp})
+      before = Accounts.get_person!(c.person.id).terminals_signed_out_at
 
-      assert {:ok, %{last: true, ended: []}} =
+      assert {:ok, %{last: true, ended: [ended]}} =
                Accounts.remove_own_second_factor(scope, factor.id, keep)
+
+      assert ended.token == other
+      assert Accounts.get_person!(c.person.id).terminals_signed_out_at != before
+      assert_received {:email, %Swoosh.Email{subject: "A phone was removed on " <> _}}
 
       refute Accounts.second_factor?(c.person)
 

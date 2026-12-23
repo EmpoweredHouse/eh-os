@@ -43,6 +43,11 @@ defmodule Ehos.SecondFactorFixtures do
   sign-in through the question for a second factor leaves one: `first` and, unless `second` is
   `nil`, a code from a phone.
   """
+  @spec session_token_with(
+          Ehos.Accounts.Person.t(),
+          {Factors.first(), :totp | :recovery_code | nil},
+          String.t() | nil
+        ) :: binary()
   def session_token_with(person, {first, second}, sign_in_sid \\ nil) do
     now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
     factors = %Factors{first: first, second: second, second_at: if(second, do: now)}

@@ -7,6 +7,8 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
   import Phoenix.LiveViewTest
   import Ehos.SecondFactorFixtures
 
+  alias Ehos.Accounts
+  alias Ehos.Accounts.Scope
   alias EhosWeb.PersonLive.Settings.SecondFactors
 
   @moduletag evidence: "D-257"
@@ -19,11 +21,14 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     refute Enum.any?(Phoenix.Router.routes(EhosWeb.Router), &(&1.plug == SecondFactors))
   end
 
-  test "adds a first phone after a sign-in with a mailed link, and shows its codes once", c do
-    {:ok, lv, _html} = open(c.person, {:mailbox, nil})
+  test "adds a first phone with a people manager's code, and shows its codes once", c do
+    {:ok, lv, _html} = open(c.person, {:password, nil})
+
+    {:ok, {mailbox_code, _at}} =
+      Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
 
     assert has_element?(lv, "#no-factors")
-    refute has_element?(lv, "#mailbox-needed")
+    assert has_element?(lv, "#mailbox-needed")
 
     lv |> element("#start-phone") |> render_click()
     assert has_element?(lv, "svg#phone-qr path")
@@ -31,13 +36,19 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     secret = key |> String.replace(" ", "") |> Base.decode32!(padding: false)
 
     lv
-    |> form("#phone_form", phone: %{name: "Work phone", code: app_code(secret)})
+    |> form("#phone_form",
+      phone: %{name: "Work phone", code: app_code(secret), mailbox_code: mailbox_code}
+    )
     |> render_submit()
 
     assert has_element?(lv, "#recovery-codes li", ~r/^[A-Z2-9]/)
     assert lv |> element("#recovery-codes") |> render() =~ "does not show them again"
     assert [%{name: "Work phone"}] = factors(c.person)
     refute has_element?(lv, "#new-phone")
+
+    # The session in use counts the code just given: the page goes on without a sign-in.
+    lv |> element("#new-recovery-codes") |> render_click()
+    assert has_element?(lv, "#recovery-codes")
   end
 
   test "asks for the mailbox before a first phone after a password", c do
@@ -59,8 +70,8 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     assert_received {:email, %Swoosh.Email{subject: "Add a second factor" <> _}}
   end
 
-  test "a wrong code adds nothing and keeps the name", c do
-    {:ok, lv, _html} = open(c.person, {:mailbox, nil})
+  test "a refusal adds nothing and keeps the name", c do
+    {:ok, lv, _html} = open(c.person, {:password, nil})
     lv |> element("#start-phone") |> render_click()
     secret = phone_secret(lv)
 
@@ -69,7 +80,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       |> form("#phone_form", phone: %{name: "Phone", code: wrong_app_code(secret)})
       |> render_submit()
 
-    assert html =~ "The code is not correct"
+    assert html =~ "Open the link that EHOS mailed you"
     assert lv |> element("#phone_name") |> render() =~ ~s(value="Phone")
     assert factors(c.person) == []
   end
@@ -127,6 +138,12 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     |> live_isolated(SecondFactors, session: %{"person_token" => token})
   end
 
+  defp manager_scope do
+    manager = person_fixture()
+    Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+    Scope.for_person(manager)
+  end
+
   defp phone_secret(lv) do
     lv
     |> element("#phone-key")
@@ -138,5 +155,5 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
   end
 
   defp factors(person),
-    do: Ehos.Accounts.list_own_second_factors(Ehos.Accounts.Scope.for_person(person))
+    do: Accounts.list_own_second_factors(Scope.for_person(person))
 end

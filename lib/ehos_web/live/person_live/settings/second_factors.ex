@@ -3,8 +3,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   A person's own second factors (D-257): the phones they added, which they name again or remove, a
   new phone with its QR code, and new recovery codes, each shown once. Every change needs a recent
   sign-in, with the second factor if they have one, and ends their other sessions. The first phone
-  also needs their mailbox: a session signed in with a mailed link, the link this page mails, or a
-  people manager's code.
+  also needs their mailbox: the link this page mails, or a people manager's code. After the first
+  phone, the session in use counts its code as its second factor.
 
   It is built, not yet reachable: the step that lets a person add a factor opens its route, with
   the address of the link it mails (#2832).
@@ -221,6 +221,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
        |> assign(:page_title, "Second factor")
        |> assign(:keep, session["person_token"])
        |> assign(:mailbox, mailbox(scope, params))
+       |> assign(:limits, Accounts.own_second_factor_limits())
        |> assign(:phone, nil)
        |> assign(:recovery_codes, nil)
        |> assign(:phone_form, to_form(%{}, as: "phone"))
@@ -232,10 +233,10 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   # D-257: the link the page mails opens it again with its token, in the browser that opens it.
   defp mailbox(scope, %{"token" => token}) do
-    if Accounts.second_factor_link_valid?(scope, token), do: {:link, token}, else: nil
+    if Accounts.second_factor_link_valid?(scope, token), do: {:link, token}
   end
 
-  defp mailbox(scope, _params), do: if(Accounts.mailbox_shown?(scope), do: :session)
+  defp mailbox(_scope, _params), do: nil
 
   defp read(socket) do
     factors = Accounts.list_own_second_factors(socket.assigns.current_scope)
@@ -270,7 +271,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
         {:noreply,
          socket
-         |> assign(phone: nil, recovery_codes: codes, mailbox: kept(socket.assigns.mailbox))
+         |> assign(phone: nil, recovery_codes: codes, mailbox: nil)
+         |> assign(:current_scope, with_second_factor(scope))
          |> assign(:phone_form, to_form(%{}, as: "phone"))
          |> put_flash(:info, "You added the phone #{String.trim(params["name"] || "")}.")
          |> read()}
@@ -279,6 +281,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         {:noreply,
          socket
          |> assign(:phone_form, to_form(Map.delete(params, "code"), as: "phone"))
+         |> link_dropped(refusal)
          |> refused(refusal)}
     end
   end
@@ -294,7 +297,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
          put_flash(
            socket,
            :info,
-           "EHOS mailed you a link. Open it in this browser within 15 minutes."
+           "EHOS mailed you a link. Open it in this browser within " <>
+             "#{socket.assigns.limits.link_minutes} minutes."
          )}
 
       {:error, refusal} ->
@@ -345,16 +349,23 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  # The mailbox of the first phone: the session's, the link's, or a people manager's code.
+  # The mailbox of the first phone: the link's, or a people manager's code.
   defp mailbox_given(%{assigns: %{mailbox: mailbox}}, _params) when not is_nil(mailbox),
     do: mailbox
 
   defp mailbox_given(_socket, %{"mailbox_code" => typed}) when typed != "", do: {:code, typed}
   defp mailbox_given(_socket, _params), do: nil
 
-  # A link works once; a session signed in with a mailed link still shows the mailbox.
-  defp kept(:session), do: :session
-  defp kept(_used), do: nil
+  # A link that expired meanwhile: the page asks for the mailbox again.
+  defp link_dropped(socket, :mailbox_required), do: socket |> assign(:mailbox, nil) |> read()
+  defp link_dropped(socket, _refusal), do: socket
+
+  # The session in use now counts the code just given, as `Ehos.Accounts.add_own_phone/4` keeps it.
+  defp with_second_factor(%{person: person} = scope) do
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+    factors = %{person.factors | second: :totp, second_at: now}
+    %{scope | person: %{person | factors: factors}}
+  end
 
   defp removed(true),
     do:
@@ -365,42 +376,48 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   defp refused(socket, :sign_in_again), do: sign_in_again(socket)
 
   defp refused(socket, %Ecto.Changeset{}),
-    do: put_flash(socket, :error, "Give the phone a name of 60 characters or fewer.")
+    do:
+      put_flash(
+        socket,
+        :error,
+        "Give the phone a name of #{socket.assigns.limits.name_length} characters or fewer."
+      )
 
-  defp refused(socket, refusal), do: put_flash(socket, :error, message(refusal))
+  defp refused(socket, refusal),
+    do: put_flash(socket, :error, message(refusal, socket.assigns.limits))
 
-  defp message(:invalid_code),
+  defp message(:invalid_code, _limits),
     do:
       "EHOS did not add the phone. The code is not correct. Enter the code that your app shows now."
 
-  defp message(:mailbox_required),
+  defp message(:mailbox_required, _limits),
     do:
       "EHOS did not add the phone. Open the link that EHOS mailed you in this browser, or enter a code from a people manager."
 
-  defp message(:platform_administrator),
+  defp message(:platform_administrator, _limits),
     do:
       "EHOS did not add the phone. Only another administrator of the platform gives you a code. Ask one of them."
 
-  defp message(:too_many_factors),
-    do: "EHOS did not add the phone. You have 10 phones. Remove one first."
+  defp message(:too_many_factors, limits),
+    do: "EHOS did not add the phone. You have #{limits.phones} phones. Remove one first."
 
-  defp message(:too_many_links),
+  defp message(:too_many_links, limits),
     do:
-      "EHOS did not mail a link. You asked for 3 links in the last hour. Use one of them, or try again later."
+      "EHOS did not mail a link. You asked for #{limits.links_an_hour} links in the last hour. Use one of them, or try again later."
 
-  defp message(:mail_required),
+  defp message(:mail_required, _limits),
     do:
       "EHOS sends no mail here. Ask a people manager for a code, and enter it with your phone's code."
 
-  defp message(:has_second_factor),
+  defp message(:has_second_factor, _limits),
     do: "You have a phone already. Add another one without a link."
 
-  defp message(:not_mailed),
+  defp message(:not_mailed, _limits),
     do: "EHOS could not send the mail. Try again later, or ask a people manager for a code."
 
-  defp message(:not_found), do: "This phone is not one of yours. Reload the page."
+  defp message(:not_found, _limits), do: "This phone is not one of yours. Reload the page."
 
-  defp message(:no_second_factor),
+  defp message(:no_second_factor, _limits),
     do: "You have no phone. Add a phone first: EHOS then makes your recovery codes."
 
   defp sign_in_again(socket) do

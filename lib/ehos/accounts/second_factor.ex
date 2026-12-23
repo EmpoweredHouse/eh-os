@@ -47,6 +47,10 @@ defmodule Ehos.Accounts.SecondFactor do
   @spec limit() :: %{codes: pos_integer(), minutes: pos_integer()}
   def limit, do: %{codes: @attempts_on_a_node, minutes: div(@attempts_window_ms, 60_000)}
 
+  @doc "How many second factors a person may have."
+  @spec factors_a_person() :: pos_integer()
+  def factors_a_person, do: @factors_a_person
+
   @doc "A new secret for a phone: 160 random bits, as RFC 4226 recommends."
   @spec new_app_secret() :: binary()
   def new_app_secret, do: NimbleTOTP.secret()
