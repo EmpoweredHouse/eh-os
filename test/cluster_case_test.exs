@@ -150,11 +150,26 @@ defmodule Ehos.ClusterCaseTest do
       assert ClusterCase.deployment_row("\n", "d1") == {:unread, "no deployment d1"}
     end
 
-    test "keeps the pods it read last when a later read finds none" do
-      assert ClusterCase.kept_pods(nil, "ledger-1") == "ledger-1"
-      assert ClusterCase.kept_pods("ledger-1", "ledger-2") == "ledger-2"
-      assert ClusterCase.kept_pods("ledger-1", nil) == "ledger-1"
-      assert ClusterCase.kept_pods(nil, nil) == nil
+    test "keeps the pods it read last when a later read finds none or fails" do
+      assert ClusterCase.kept_pods(nil, {:pods, "ledger-1"}) == "ledger-1"
+      assert ClusterCase.kept_pods("ledger-1", {:pods, "ledger-2"}) == "ledger-2"
+      assert ClusterCase.kept_pods("ledger-1", :none) == "ledger-1"
+      assert ClusterCase.kept_pods("ledger-1", {:unread, "timed out"}) == "ledger-1"
+      assert ClusterCase.kept_pods(nil, {:unread, "timed out"}) == "timed out"
+      assert ClusterCase.kept_pods(nil, :none) == nil
+    end
+
+    test "reads the pods once a read is due, on a clock below zero too, and then every 30 s" do
+      start = -576_460_752
+      read = fn -> {:pods, "ledger-1"} end
+
+      assert ClusterCase.pods_after(start, {start + 30, nil}, read) == {start + 30, nil}
+
+      assert ClusterCase.pods_after(start + 30, {start + 30, nil}, read) ==
+               {start + 60, "ledger-1"}
+
+      assert ClusterCase.pods_after(start + 35, {start + 60, "ledger-1"}, fn -> :none end) ==
+               {start + 60, "ledger-1"}
     end
 
     test "fails with the last look and the pods it kept, each credential cut out" do
