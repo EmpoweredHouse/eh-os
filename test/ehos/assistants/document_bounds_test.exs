@@ -9,6 +9,7 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
 
   alias Ehos.Assistants.Document
   alias Ehos.Landscape.Document, as: GraphDocument
+  alias Ehos.Reductions
 
   @moduletag evidence: "D-214"
 
@@ -164,9 +165,6 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
 
   # The reductions one read takes in this process, with what it returned.
   defp counted({bytes, manifest}) do
-    {:reductions, before} = Process.info(self(), :reductions)
-    result = Document.read(bytes, manifest)
-    {:reductions, later} = Process.info(self(), :reductions)
-    {later - before, result}
+    Reductions.counted(fn -> Document.read(bytes, manifest) end)
   end
 end

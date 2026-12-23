@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: On the License page, **Register again** and its confirmation say to use it also when EmpoweredHouse asks for it on that page. EmpoweredHouse asks in the reason of a closed Enterprise request.
-time: 2026-12-22T13:18:02.467331+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2781

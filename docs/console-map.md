@@ -39,7 +39,7 @@ earlier address sends the browser to the new one (D-230).
 | `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main), led by "No license is in force" while the installation waits for a license. A person without the console gets the page "Your applications" alone (No-console). |
 | `/account/profile` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). |
 | `/account/sign-ins` | `EhosWeb.MySignInsLive` | Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
-| `/account/profile/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile. The link in the confirmation email opens it. |
+| `/account/profile/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile, led by the card that confirms a change of email address. The link in each confirmation email opens it. |
 | `/account/profile/theme` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" alone. This page asks for no recent sign-in (Account-Profile). |
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |
 | `/applications` | `EhosWeb.ApplicationsLive` | Applications, with "Register an application" in the head of the card (Applications). |
@@ -86,9 +86,11 @@ earlier address sends the browser to the new one (D-230).
 | `/ehos-yaml` | `EhosWeb.EhosYamlLive` | The page "Check an ehos.yaml", from "Your applications" on Home and from "Register an application" on Applications (EhosYaml). |
 | `/installation/audit` | `EhosWeb.AuditLive` | Installation › Audit, with the place and the decision as filters (Audit). Application › Overview opens it narrowed to the application (Audit-app). |
 | `/installation/logs` | `EhosWeb.PlatformLogsLive` | Installation › Logs, the same card as Application › Logs (Inst-Logs). |
+| `/installation/logs/security` | `EhosWeb.SecurityLogsLive` | Installation › Logs, with "Security" picked above the card: the same card, of the security logs (Inst-Logs). |
 | `/people/log-in` | `EhosWeb.PersonLive.Login` | Stays as it is. A person who is not signed in sees it, without the menu. |
 | `/people/reauthenticate` | `EhosWeb.PersonLive.Login` | Stays as it is, as the sign-in page. |
 | `/people/log-in/:token` | `EhosWeb.PersonLive.Confirmation` | Stays as it is, as the sign-in page. |
+| `/people/second-factor` | `EhosWeb.PersonLive.SecondFactor` | Stays as it is, as the sign-in page. |
 | `/people/reset-password` | `EhosWeb.PersonLive.ForgotPassword` | Stays as it is, as the sign-in page. |
 | `/oauth/authorize` | `EhosWeb.SignInController` | Stays as it is: the consent of a person when an application or an AI assistant signs them in. |
 | `/oauth/authorize/continue` | `EhosWeb.SignInController` | Stays as it is: the link back to the application after sign-in. |
@@ -193,6 +195,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `enable` | `EhosWeb.PeopleLive` | Enables a disabled person. | The page of a person, the card "Sign-in" (Person). |
 | `reset_password` | `EhosWeb.PeopleLive` | Sends a link to set a new password. A person who has not joined gets a new invitation link, and the button says "Send invitation again". | The page of a person, the card "Sign-in" (Person). |
 | `sign_out_terminals` | `EhosWeb.PeopleLive` | Signs a person out on every terminal. | The page of a person, the card "Sign-in" (Person). |
+| `give_mailbox_code` | `EhosWeb.PeopleLive` | Gives a person a code in place of a lost mailbox, and shows it once. | The page of a person, the card "Sign-in", "Give code" (Person). |
 | `disable` | `EhosWeb.PeopleLive` | Disables a person. | The page of a person, the card "Sign-in" (Person). |
 | `search` | `EhosWeb.PeopleLive` | Shows only the people whose name or email holds the text typed. | People, the search in the head of the card, past 8 rows (People). |
 | `agree` | `EhosWeb.PeopleLive` | Agrees that an application reads the people. | The page of an environment, the card "Agreements" (Environment). |
@@ -205,7 +208,9 @@ or `JS.push`. The module is the one whose code sends the event.
 | `submit_password` | `EhosWeb.PersonLive.Login` | Signs in with a password. | Stays on the sign-in page. |
 | `update_name` | `EhosWeb.PersonLive.Settings.Profile` | Changes your name. | Account › Profile, the row "Name" (Account-Profile). |
 | `validate_email` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new email while you type it. | Account › Profile, the row "Email" (Account-Profile). |
-| `update_email` | `EhosWeb.PersonLive.Settings.Profile` | Changes your email. | Account › Profile, the row "Email" (Account-Profile). |
+| `update_email` | `EhosWeb.PersonLive.Settings.Profile` | Asks to change your email. EHOS mails a link to the old address and to the new address. | Account › Profile, the row "Email" (Account-Profile). |
+| `confirm_email_code` | `EhosWeb.PersonLive.Settings.Profile` | Confirms a change of your email with a code from a people manager, in place of the old mailbox. | Account › Profile, the row "Email", while a change waits (Account-Profile). |
+| `confirm_email` | `EhosWeb.PersonLive.Settings.Profile` | Confirms a change of your email from the mailbox whose link opened the page. | Account › Profile, the card "Confirm the change of your email address" (Account-Profile). |
 | `validate_password` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new password while you type it. | Account › Profile, the row "Password" (Account-Profile). |
 | `update_password` | `EhosWeb.PersonLive.Settings.Profile` | Changes your password. | Account › Profile, the row "Password" (Account-Profile). |
 | `sign_out_terminal` | `EhosWeb.PersonLive.Settings.SignIns` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
@@ -255,10 +260,11 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `no-console-applications` | `/` | The page of a person without the console, the card "Applications" (No-console). | the applications, no applications |
 | `application-continue` | `/` | The page that continues to an application after sign-in (No-console). | the application, its link |
 | `theme` | `/account/profile/theme` | Account › Profile, the row "Theme" alone (Account-Profile). | your system, light, dark |
-| `profile` | `/account/profile` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
+| `confirm-email-change` | `/account/profile/confirm-email/:token` | Account › Profile, a card above the profile that shows a change of email address and confirms it (Account-Profile). | from the old address, from the new address |
+| `profile` | `/account/profile` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, a change of email that waits, with the code field while the old address has not confirmed, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
 | `terminals` | `/account/sign-ins` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
 | `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once, the column "Roles in" with the places where the reader manages role bindings, for whoever manages them |
-| `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, with "Send invitation again", joined, disabled, invited by an application, no mail, your own page without the card |
+| `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, with "Send invitation again", joined, with "Give code" and the code shown once, disabled, invited by an application, no mail, your own page without the card |
 | `person-github` | `/people` | The page of a person, the card "GitHub", for a people manager, at `?edit=` and at `/bindings/:principal` (Person). | the GitHub accounts linked to the person, how each was proved, no GitHub accounts |
 | `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), what runs in production, the open previews and the last deployment, nothing deployed, never deployed, no applications, the upload errors, the reasons the manifest is refused |
@@ -287,6 +293,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `service-entries` | `/applications/:name/previews` | Application › Previews, the card "Utility services" of the environment template shown; on a utility service, the card of its copies in other applications' previews, with "Add a service entry" in its head (Previews-12). | the source, the hosts, the side, copies in the previews of other applications, no environment templates, no production |
 | `log-lines` | `/applications/:name/logs` | Application › Logs, the card of logs, with "Follow logs" in its head and the filters under it (Logs). | the text filter, the deployment filter, following with each new line at the top, refused, no lines, older |
 | `log-lines` | `/installation/logs` | Installation › Logs, the same card of logs (Inst-Logs). | the part of EHOS as the filter, following with each new line at the top, refused, no lines, older |
+| `log-lines` | `/installation/logs/security` | Installation › Logs, "Security", the same card of logs (Inst-Logs). | following with each new line at the top, refused, no lines, older |
 | `production` | `/applications/:name/promotions` | Application › Promotions, one sentence for each production environment (Releases). | what it runs, nothing runs, a promotion waits, shown only to a person who acts there |
 | `promotions` | `/applications/:name/promotions` | Application › Promotions, the latest promotions (Releases). | waiting, approved, refused with the reason, withdrawn, self-approved, four eyes off, no promotions |
 | `promotion-review` | `/applications/:name/promotions/:id` | The page of a promotion (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). | each blocking state, try it, the comparison is missing, the same commit, the mail relay, the grants changed, the AI assistants opened earlier, cannot see production, decided |

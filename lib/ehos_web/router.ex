@@ -447,6 +447,8 @@ defmodule EhosWeb.Router do
       # #464: the logs, an application's in an environment and EHOS's own (D-93).
       get "/applications/:name/environments/:environment/logs", LogController, :index
       get "/platform/logs", LogController, :platform
+      # D-244: the security logs, the ingress controller's access log and the cluster's own.
+      get "/platform/security-logs", LogController, :security
 
       # D-116, D-171 (#1606): a person's data sessions on an application's data.
       post "/applications/:name/environments/:environment/sessions",
@@ -470,6 +472,7 @@ defmodule EhosWeb.Router do
       # D-97: the same logs, followed as they come.
       get "/applications/:name/environments/:environment/logs/tail", LogController, :tail
       get "/platform/logs/tail", LogController, :platform_tail
+      get "/platform/security-logs/tail", LogController, :security_tail
     end
 
     scope prefix <> "/me", EhosWeb do
@@ -516,6 +519,8 @@ defmodule EhosWeb.Router do
       post "/:id/password-reset", PeopleController, :reset_password
       # D-207: the invitation link of an application again, mailed to the person only.
       post "/:id/invitation-resend", PeopleController, :resend_invitation
+      # D-257: a code that stands in for the person's mailbox once, shown to the people manager.
+      post "/:id/mailbox-codes", PeopleController, :give_mailbox_code
       # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
       delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
@@ -662,6 +667,8 @@ defmodule EhosWeb.Router do
       # D-212 (#2589): the installation's licenses.
       live "/installation/license", LicenseLive, :index
       live "/installation/logs", PlatformLogsLive, :index
+      # D-244: the security logs, under the same tab.
+      live "/installation/logs/security", SecurityLogsLive, :index
       live "/installation/audit", AuditLive, :index
 
       live "/account/roles", MyRolesLive, :index
@@ -710,6 +717,8 @@ defmodule EhosWeb.Router do
       ] do
       live "/people/log-in", PersonLive.Login, :new
       live "/people/reauthenticate", PersonLive.Login, :reauthenticate
+      # D-257: the question for a second factor, between a password and the session.
+      live "/people/second-factor", PersonLive.SecondFactor, :new
       live "/people/log-in/:token", PersonLive.Confirmation, :new
       # D-163: "Forgot your password?", for anyone, signed in or not.
       live "/people/reset-password", PersonLive.ForgotPassword, :new

@@ -25,11 +25,14 @@ defmodule Ehos.ApplicationTest do
     }
 
   describe "what each role starts" do
-    test "the governance plane owns the database and the web endpoint, and no operator" do
+    # D-257: the vault refuses to start without the key of second factors, so the governance plane
+    # does too.
+    test "the governance plane owns the database, the web endpoint and the vault of second factors, and no operator" do
       children = modules(Application.children(release(:governance)))
 
       assert Ehos.Repo in children
       assert EhosWeb.Endpoint in children
+      assert Ehos.Accounts.SecondFactor.Vault in children
       refute Ehos.Operator in children
     end
 

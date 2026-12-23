@@ -27,19 +27,22 @@ one. A phase gets its issue from the "Stage step" template when it starts.
 
 | Phase | State | Needs | Issue and pull requests |
 | --- | --- | --- | --- |
-| 1 · The demo installations run the newest release | ☐ | the user's access to both servers | |
-| 2 · A long-poll request is bounded before it is read | ☐ | | |
-| 3 · EHOS runs on a corrected Erlang | ☐ | | |
+| 1 · The demo installations run the newest release | ☐, paused | the user's access to both servers | |
+| 2 · A long-poll request is bounded before it is read | ☑ | | [#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799), [#2810](https://github.com/EmpoweredHouse/eh-os/pull/2810) |
+| 3 · EHOS runs on a corrected Erlang | ☑ | | [#2800](https://github.com/EmpoweredHouse/eh-os/issues/2800), [#2811](https://github.com/EmpoweredHouse/eh-os/pull/2811) |
 | 4 · The applications take the corrected libraries | ☐ | | |
-| 5 · A release with phases 2 and 3, on every installation | ☐ | 2, 3 | |
-| 6 · Limits, an alert and headers for callers without an account | ☐ | 5 | |
+| 5 · A release with phases 2, 3 and 6, on every installation | ☐ | 2, 3, 6; the user's access to the servers | |
+| 6 · Limits, an alert and headers for callers without an account | ◐ | | [#2840](https://github.com/EmpoweredHouse/eh-os/issues/2840), first [#2808](https://github.com/EmpoweredHouse/eh-os/issues/2808) |
 | 7 · The shared libraries and the application template | ☐ | 4 | |
-| 8 · The other repositories, the storage and the domain | ☐ | the user's access to GCP, DNS and mail | |
+| 8 · The other repositories, the storage and the domain | ◐ | the merge of ehos_contract#828; for the storage and the domain (M2, M6, M7): the user's access to GCP, DNS and mail | [#2842](https://github.com/EmpoweredHouse/eh-os/issues/2842), [eh-ksef#16](https://github.com/EmpoweredHouse/eh-ksef/pull/16), [accrete#8](https://github.com/EmpoweredHouse/accrete/pull/8), [eh-surveys#8](https://github.com/EmpoweredHouse/eh-surveys/pull/8), [process-native-starter#10](https://github.com/EmpoweredHouse/process-native-starter/pull/10), [ehos_contract#828](https://github.com/EmpoweredHouse/ehos_contract/pull/828) |
 | 9 · The retest and the report | ☐ | all the others | |
 
-**Current:** nothing is repaired yet.
+**Current:** phase 2 is merged (#2810): a long-poll request past 512 KiB, or one that does not say its length, is refused before EHOS reads it. The remaining long-poll memory, from the number of sessions, is #2808, routed to phase 6. Phase 3 is merged (#2811): `main` runs on Erlang/OTP 28.5.0.11 and Elixir 1.20.5. No release has either phase yet.
 
-**Next:** phase 1. Phases 2, 3, 4 and 8 touch different files and can run beside it.
+**Next:** the code. On 23 December 2026 the user had no access keys to the servers of Macgraf and Kestrow,
+and chose to correct the code first. Phases 4, 6 and the repositories of phase 8 can start now, side
+by side; phase 7 follows phase 4. Phase 6 starts with #2808. Phases 1 and 5, and the deployments of
+phase 4, wait for the access. **Until then both demo installations keep the faults of the reports.**
 
 ## Outcome
 
@@ -72,7 +75,7 @@ No row of [TESTING.md](../TESTING.md), "What closes each stage", fits a plan out
 
 | # | Decision | Choice | Rejected, and why |
 | --- | --- | --- | --- |
-| 1 | When the demo installations are upgraded | Now to 0.46.0, and again in phase 5 | Once, after phase 5: the confirmed faults stay open until then |
+| 1 | When the demo installations are upgraded | When the user has access again: to the newest release of that day. Changed on 23 December 2026; it was "now to 0.46.0, and again in phase 5" | To wait with the code until the access is back: the code does not need it |
 | 2 | How the work runs | Each phase in a new session, with a stop after it | One long session |
 | 3 | The report | A record in `docs/evidence/`, in English, and a PDF in Polish for the testers and the owners | One document: the repository keeps English only, and the owners read Polish |
 | 4 | The second factor at sign-in | Stays in [its own plan](a-second-factor-at-sign-in.md); the report links it | A copy of it here: two plans for one feature |
@@ -156,6 +159,10 @@ The numbering of L5 to L19 follows the groups of the reports, which do not numbe
 
 ## Phase 1: the demo installations run the newest release
 
+Paused on 23 December 2026: the user has no access to the servers. If the release of phase 5 exists
+when the access is back, this phase and phase 5 are one upgrade, to that release, with the checks of
+both. The cluster may no longer have the reason of Macgraf's restarts by then.
+
 Macgraf first, then Kestrow, from their versions to 0.46.0. The changelog between them has lines
 that start with **Breaking:**. The session reads them first, and lists for the user what each one
 means for these two installations. The license keys changed in 0.46.0, so an installation may need
@@ -175,9 +182,11 @@ holds the reason of Macgraf's restarts, or says that the cluster no longer has i
 
 ## Phase 2: a long-poll request is bounded before it is read
 
-A request to the long-poll path that says more than 256 KiB, or does not say its length, is
-answered 413 and its connection closes. The bound is that of the WebSocket. Phoenix has no option
-for it, so it wraps the endpoint, as `EhosWeb.Plugs.CloseAfterLargeBody` does. A browser whose
+A request to the long-poll path that says more than 512 KiB, or does not say its length, is
+answered 413 and its connection closes. The bound is two of the WebSocket's largest messages: the
+browser joins messages into one request, and
+[#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799) shows that 256 KiB would refuse a click
+on a page of the console. Phoenix has no option for it, so it wraps the endpoint, as `EhosWeb.Plugs.CloseAfterLargeBody` does. A browser whose
 WebSocket is blocked keeps the console: the reason D-46 gives to keep long-poll.
 
 Done when: a test holds the bound; a measurement on EHOS itself, not on a bare endpoint, shows that
@@ -216,8 +225,9 @@ ehos_kestrow_sales, ehos_kestrow_field_service, ehos_finance, ehos_taxvision and
 1.8.18 or later, LiveView 1.2.17 or later, Plug as the audit asks, and a bound on long-poll. An
 application that needs no long-poll turns it off; another takes the bound of phase 2.
 
-Done when: each deployed version has the corrected libraries, a join with exchanged tokens is
-refused on it, and its gate is green. Stop after: yes.
+Done when: `main` of each repository has the corrected libraries and the bound, a test shows the
+bound, and its gate is green. The deployments, and the join with exchanged tokens on each deployed
+version, wait for the user's go and access; the issue lists what waits. Stop after: yes.
 
 - In each repository: `mix.exs`, `mix.lock`, the endpoint (modified); one pull request each.
 - Tests first: the endpoint's test in each repository (new or modified): a long-poll body past the
@@ -226,7 +236,7 @@ refused on it, and its gate is green. Stop after: yes.
   deployment to production.
 - [ ] each repository's own gate
 
-## Phase 5: a release with phases 2 and 3, on every installation
+## Phase 5: a release with phases 2, 3 and 6, on every installation
 
 The release also brings the correction of Plug that is on `main` since 22 December 2026.
 
@@ -239,14 +249,19 @@ not restart Kestrow's console. Stop after: yes.
 
 ## Phase 6: limits, an alert and headers for callers without an account
 
-First a measurement: what each public route costs, and which of them has no limit. Then a decision
+First [#2808](https://github.com/EmpoweredHouse/eh-os/issues/2808): many long-poll sessions, each under
+the bound of phase 2, stop the console. It is the most serious open fault, so its limit is decided
+and built before the others, in a pull request of its own.
+
+Then a measurement: what each public route costs, and which of them has no limit. Then a decision
 record: which limits, where they are counted (the ingress controller or EHOS), and how an office
 behind one address keeps working. Then the build.
 
 Done when: a test for each public route shows 429 with `Retry-After` past its limit; a restart of
 the governance plane, and a rise of refused connections, reach a person who looks after the
-installation; each of M4, L1 to L13 and the load test has its answer on the issue; the changes are
-released and installed. Stop after: yes.
+installation; 115 long-poll sessions from one address do not stop the governance image at 512Mi;
+each of M4, L1 to L13 and the load test has its answer on the issue, except what only a server can
+show (L11), which waits for phase 1. Phase 5 releases and installs the changes. Stop after: yes.
 
 - `docs/adr/` (new record), accepted by the user before the build.
 - `lib/ehos_web/router.ex`, `lib/ehos_web/plugs/rate_limit.ex`, `lib/ehos/sign_in/token.ex`,
@@ -281,6 +296,9 @@ published. Stop after: yes.
 - [ ] each repository's gate, and its changelog fragment
 
 ## Phase 8: the other repositories, the storage and the domain
+
+The repositories come first and need no access to a server. The storage and the domain wait until
+the user has that access; the phase stays open until then.
 
 Done when: a check from outside, with its output on the issue, shows each point corrected, or the
 user accepted it as a risk. Stop after: yes.

@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: A copy button in the console shows for 2 seconds that it copied, also when the page changes meanwhile. A check mark takes the place of its icon, and a button with words says "Copied". A screen reader says "Copied" too.
-time: 2026-12-22T11:00:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2759

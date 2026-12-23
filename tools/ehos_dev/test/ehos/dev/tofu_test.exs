@@ -3,6 +3,7 @@ defmodule Ehos.Dev.TofuTest do
 
   import Hammox
 
+  alias Ehos.Dev.CloudInit
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Tofu
 
@@ -185,7 +186,7 @@ defmodule Ehos.Dev.TofuTest do
     sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
     document =
-      render_cloud_init(
+      CloudInit.render(
         %{
           k3s_version: version,
           k3s_install_sha256: sha256,
@@ -230,6 +231,14 @@ defmodule Ehos.Dev.TofuTest do
     assert install =~ "echo '#{sha256}  /root/k3s-install.sh' | sha256sum -c -;"
     assert install =~ "INSTALL_K3S_VERSION='#{version}' "
 
+    # D-245: the server's own lines have their directory, and rsyslog its rule, before k3s starts a
+    # pod whose mount would make the directory root's, where rsyslog writes nothing.
+    assert String.starts_with?(
+             install,
+             "set -eu; systemd-tmpfiles --create /etc/tmpfiles.d/ehos.conf; " <>
+               "systemctl restart rsyslog; curl "
+           )
+
     # The script runs only once its checksum has been checked.
     {check, _} = :binary.match(install, "sha256sum -c -")
     {run, _} = :binary.match(install, "sh /root/k3s-install.sh")
@@ -246,25 +255,34 @@ defmodule Ehos.Dev.TofuTest do
     oracle =
       vars
       |> Map.put(:provisioning_key_from_metadata, true)
-      |> render_cloud_init(tmp_dir)
+      |> CloudInit.render(tmp_dir)
       |> YamlElixir.read_from_string!()
 
     other =
       vars
       |> Map.put(:provisioning_key_from_metadata, false)
-      |> render_cloud_init(tmp_dir)
+      |> CloudInit.render(tmp_dir)
       |> YamlElixir.read_from_string!()
 
     paths = fn document -> Enum.map(document["write_files"], & &1["path"]) end
 
     assert paths.(oracle) == [
              "/etc/rancher/k3s/config.yaml",
+             "/etc/tmpfiles.d/ehos.conf",
+             "/etc/rsyslog.d/40-ehos.conf",
+             "/etc/logrotate.d/ehos",
              "/usr/local/sbin/ehos-provisioning-key",
              "/etc/systemd/system/ehos-provisioning-key.service",
              "/etc/systemd/system/ehos-provisioning-key.timer"
            ]
 
-    assert paths.(other) == ["/etc/rancher/k3s/config.yaml"]
+    assert paths.(other) == [
+             "/etc/rancher/k3s/config.yaml",
+             "/etc/tmpfiles.d/ehos.conf",
+             "/etc/rsyslog.d/40-ehos.conf",
+             "/etc/logrotate.d/ehos"
+           ]
+
     assert ["systemctl", "enable", "--now", "ehos-provisioning-key.timer"] in oracle["runcmd"]
 
     refute Enum.any?(
@@ -283,52 +301,28 @@ defmodule Ehos.Dev.TofuTest do
     assert status == 0, "`#{shell} -n` refused the script:\n#{output}"
   end
 
-  # A boolean goes into HCL as it is, so that `%{ if }` reads it; anything else as a string.
-  defp hcl_argument({name, value}) when is_boolean(value), do: "#{name} = #{value}"
-  defp hcl_argument({name, value}), do: ~s(#{name} = "#{value}")
+  # D-245: cloud-init runs once, so a server that runs gets the files of its own lines by hand, from
+  # the guide. Both must write the same files, or the two kinds of server send different lines.
+  @tag evidence: "D-245"
+  test "the guide gives a server that runs the same files for its own logs", %{tmp_dir: tmp_dir} do
+    guide = File.read!(Ehos.Dev.path("docs/INSTALLING.md"))
 
-  # `tofu console` reads its expression from standard input, which System.cmd/3 cannot write, so a
-  # shell hands it over. The directory holds no configuration, so nothing has to be initialised. The
-  # values are the test's own constants, written into HCL strings as they are. The document comes
-  # back base64-encoded, so the console's quoting of a long string need not be parsed.
-  defp render_cloud_init(vars, tmp_dir) do
-    arguments = Enum.map_join(vars, ", ", &hcl_argument/1)
-    expression = ~s[base64encode(templatefile("k3s.yaml.tftpl", {#{arguments}}))]
+    in_guide =
+      ~r/^ *sudo tee (\S+) >\/dev\/null <<'EOF'\n(.*?)^ *EOF$/ms
+      |> Regex.scan(guide, capture: :all_but_first)
+      |> Map.new(fn [path, content] -> {path, unindent(content)} end)
 
-    {output, status} =
-      System.cmd(
-        "sh",
-        [
-          "-c",
-          ~s(printf '%s\\n' "$1" | tofu -chdir="$2" console -no-color),
-          "sh",
-          expression,
-          Path.join(@tofu, "cloud-init")
-        ],
-        # Nothing in the developer's environment changes what `tofu` runs or prints.
-        env: [
-          {"TF_DATA_DIR", tmp_dir},
-          {"TF_IN_AUTOMATION", "1"},
-          {"TF_LOG", nil},
-          {"TF_LOG_CORE", nil},
-          {"TF_LOG_PROVIDER", nil},
-          {"TF_CLI_ARGS", nil},
-          {"TF_CLI_ARGS_console", nil}
-        ],
-        stderr_to_stdout: true
-      )
+    files = CloudInit.files(tmp_dir)
 
-    case {status, output |> String.trim() |> String.trim("\"") |> Base.decode64()} do
-      {0, {:ok, document}} ->
-        document
-
-      # 127: not on the PATH; 126: an asdf shim with no OpenTofu installed.
-      {not_installed, _} when not_installed in [126, 127] ->
-        flunk("`tofu` is not installed. Run `asdf install` in this directory:\n#{output}")
-
-      _ ->
-        flunk("`tofu console` exited with #{status} and printed:\n#{output}")
+    for path <- CloudInit.server_logs_paths() do
+      assert in_guide[path] == files[path], "docs/INSTALLING.md writes another #{path}"
     end
+  end
+
+  # A step's block is indented in the guide's list, which Markdown takes off when it is shown.
+  defp unindent(content) do
+    [indent] = Regex.run(~r/\A */, content)
+    String.replace(content, ~r/^#{indent}/m, "")
   end
 
   # cloud-init runs a string item with `sh -c`, and a list as the program and its arguments, which

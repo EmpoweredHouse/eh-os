@@ -122,6 +122,8 @@ password manager that the installation administrators share:
   command. Keep the passphrase of the file beside it;
 - the backup of the key of OpenBao
   ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
+- the key of second factors
+  ([Back up the key of second factors](#back-up-the-key-of-second-factors));
 - the sign-in of the machine account that the cluster pulls images with, and its current token
   ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
   the machine account can make the next one.
@@ -391,9 +393,10 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   few times a month takes longer ones, such as `--sign-in-absolute 30d --sign-in-idle 14d`.
   - Disabling a person, or removing their last role in an application, still ends their sign-in to
     it at its next renewal, within ten minutes.
-  - The absolute limit counts from the sign-in at EHOS, and the console keeps a person signed in
-    while they use it: a console left signed in on a shared computer signs whoever uses it in to
-    every application, without the password, for as long as the absolute limit.
+  - The absolute limit counts from the sign-in at EHOS. A session of the console ends 14 days
+    after its sign-in, or at the absolute limit when that is longer, and its open pages close then.
+    Until then, a console left signed in on a shared computer signs whoever uses it in to every
+    application, without the password.
   - Raise them only once every application runs `eh_os_contract_auth` 0.4.0 or later, or any
     `ehos_contract_auth`. Both ask EHOS for no sign-in older than their own limit. An earlier
     version, past twelve hours, sends the person between itself and EHOS without end.
@@ -1687,6 +1690,9 @@ right to end connections.
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
+- **The secrets of second factors**: the governance database keeps them, encrypted with a key that
+  the installation keeps in a Secret. Back the key up, apart from the database, as
+  [Back up the key of second factors](#back-up-the-key-of-second-factors) says.
 - **AI assistants** sign people in to EHOS through the clients that an administrator lists, as
   [Allow an AI assistant](#allow-an-ai-assistant) says. A developer can also use the built-in
   client `mcp-inspector`, only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
@@ -1889,6 +1895,104 @@ again.
 7. Do step 1 again. `ALLOCATABLE` is now 1150976Ki less than `CAPACITY`.
 
 To remove both, delete `ehos-reserve.yaml` and restart k3s again.
+
+### Collect the server's own logs on a server that runs
+
+The security logs also hold the lines that the server writes for SSH, sudo and k3s. They show who
+signed in to the server, who used sudo, and what k3s did. A server made with the modules of this
+EHOS release or later writes these lines to a file that EHOS collects. A server made with an earlier
+release does not, and `ehosctl` does not change a server that runs. So you add three files by hand.
+EHOS removes the arguments and the variables of a sudo command before it keeps the line.
+
+You need this EHOS release or later on the installation, and your SSH key for the server. The steps
+do not restart k3s, EHOS or an application.
+
+1. Sign in to the server with your SSH key. `ehosctl server status` gives its address:
+
+   ```bash
+   ssh -i <your key> ubuntu@<address of the server>
+   ```
+
+2. Check that the server uses rsyslog. The command prints `active`:
+
+   ```bash
+   systemctl is-active rsyslog
+   ```
+
+   If it prints another word, stop here: without rsyslog, the server writes no line for EHOS.
+
+3. Write the three files. The first makes the directory, the second writes the lines, and the third
+   keeps the file small:
+
+   ```bash
+   sudo tee /etc/tmpfiles.d/ehos.conf >/dev/null <<'EOF'
+   d /var/log/ehos 2750 syslog root -
+   EOF
+   sudo tee /etc/rsyslog.d/40-ehos.conf >/dev/null <<'EOF'
+   template(name="ehos_node" type="list" option.jsonf="on") {
+     property(outname="time" name="timereported" dateFormat="rfc3339" format="jsonf")
+     property(outname="host" name="hostname" format="jsonf")
+     property(outname="program" name="programname" format="jsonf")
+     property(outname="pid" name="procid" format="jsonf")
+     property(outname="level" name="syslogseverity-text" format="jsonf")
+     property(outname="message" name="msg" format="jsonf")
+   }
+   if ($programname == ["sshd", "sshd-session", "sudo", "k3s"]) then {
+     action(type="omfile" file="/var/log/ehos/node.log" template="ehos_node" fileOwner="syslog" fileGroup="root" fileCreateMode="0640")
+   }
+   EOF
+   sudo tee /etc/logrotate.d/ehos >/dev/null <<'EOF'
+   /var/log/ehos/node.log {
+     daily
+     rotate 7
+     missingok
+     notifempty
+     compress
+     delaycompress
+     create 0640 syslog root
+     postrotate
+       /usr/lib/rsyslog/rsyslog-rotate
+     endscript
+   }
+   EOF
+   ```
+
+4. Make the directory, then restart rsyslog. The system's journal keeps the lines that arrive
+   during the restart:
+
+   ```bash
+   sudo systemd-tmpfiles --create /etc/tmpfiles.d/ehos.conf
+   sudo systemctl restart rsyslog
+   ```
+
+5. Read the newest sudo command in the file. It is a line of JSON with the command that you ran:
+
+   ```bash
+   sudo grep COMMAND= /var/log/ehos/node.log | tail -n 1
+   ```
+
+   If there is no line, run `sudo rsyslogd -N1`, which gives an error in the rule. Then run
+   `ls -ld /var/log/ehos`. It must show the owner `syslog` and the group `root`.
+
+6. In the console, open **Installation**, **Logs**, **Security**. Search for `COMMAND=`. The line
+   shows the name of the node, who ran the command and the program, without its arguments.
+
+   If the installation keeps no logs of its own (`telemetry.store.enabled` is `false`), the console
+   says that EHOS cannot read the logs. Search for the same line at the destination of the logs.
+
+EHOS does not tell you when these lines stop. If you make the server again, give `ehosctl server up`
+this release or later as `--version`, or do these steps again.
+
+To stop the lines, delete the three files and restart rsyslog. Then delete the file with the lines
+that the server still keeps:
+
+```bash
+sudo rm /etc/tmpfiles.d/ehos.conf /etc/rsyslog.d/40-ehos.conf /etc/logrotate.d/ehos
+sudo systemctl restart rsyslog
+sudo sh -c 'rm -f /var/log/ehos/node.log*'
+```
+
+EHOS keeps the lines that it already took until the retention of the security logs ends.
 
 ### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
 
@@ -2535,6 +2639,47 @@ longer knows the token and answers 403, which is expected:
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
 
+### Back up the key of second factors
+
+A person can protect their account with a code from an app on their phone. EHOS keeps the secret
+of each phone in the governance database, encrypted with a key of its own. So a copy of the
+database alone gives nobody the codes. The key is in the Secret `ehos-governance-second-factor-key`,
+or in the Secret that `governance.secondFactorKey.existingSecret` names.
+
+Copy the key once to the recovery kit of the company
+([The recovery kit](#the-recovery-kit)), apart from any copy of the governance database. Do it
+before the first person adds a phone. With the tunnel open and
+`KUBECONFIG=~/.ehos/trial/kubeconfig`. If you named a Secret of your own, use its name:
+
+```bash
+(set -o pipefail; umask 077; kubectl -n ehos-system get secret ehos-governance-second-factor-key -o jsonpath='{.data.second-factor-key}' | base64 -d > /somewhere/else/second-factor-key)
+```
+
+Put the file in the password manager of the recovery kit, then delete it from your computer. A
+copy of the key beside a copy of the database reads the secrets of the phones.
+
+```bash
+rm /somewhere/else/second-factor-key
+```
+
+If you restore a copy of the governance database, give EHOS the key that it was made with. Take
+the file from the recovery kit and put the key in a Secret of your own. Name that Secret in the
+chart's `governance.secondFactorKey.existingSecret` before you install or upgrade:
+
+```bash
+kubectl -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=/somewhere/else/second-factor-key
+```
+
+Then delete the file from your computer:
+
+```bash
+rm /somewhere/else/second-factor-key
+```
+
+**A restore without the key refuses every code from an app.** EHOS starts with a new key, and the
+secrets of the phones added before can no longer be read. Each person who added a phone then needs
+one of their recovery codes. The recovery codes do not depend on the key.
+
 ### Rotate the key of OpenBao
 
 > **`ehosctl` cannot rotate the key of OpenBao yet.** Do not rotate it with Helm by hand. The chart
@@ -2663,8 +2808,10 @@ Each is an issue, and none of it is needed for a trial:
 - **A move from public certificates to another host**, or back to sslip.io: `install` moves an
   installation only from its own CA ([Move an installation to public
   certificates](#move-an-installation-to-public-certificates)).
-- **Backups** of the databases to object storage (#249), and of OpenBao's snapshots, which are taken
-  by hand above.
+- **Backups** of the databases that EHOS runs on its server (#249), and of OpenBao's snapshots, which are
+  taken by hand above. A [database outside the
+  installation](#use-a-database-outside-the-installation) gets its backups from its provider, as
+  you set them.
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
 - **`ehosctl` on Windows**: it has no Windows build.
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).

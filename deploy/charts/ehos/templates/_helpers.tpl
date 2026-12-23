@@ -109,6 +109,15 @@ means the generated one.
 {{- dig "signingKeys" "existingSecret" "" .Values.governance | default (printf "%s-signing-keys" (include "ehos.name" (dict "context" . "component" "governance"))) -}}
 {{- end -}}
 
+{{/*
+The secret holding the key that encrypts the secrets of second factors (D-257): the one the company
+names, or the one the chart generates. The value is missing under `--reuse-values` from before it
+existed, which means the generated one.
+*/}}
+{{- define "ehos.secondFactorKeySecret" -}}
+{{- dig "secondFactorKey" "existingSecret" "" .Values.governance | default (printf "%s-second-factor-key" (include "ehos.name" (dict "context" . "component" "governance"))) -}}
+{{- end -}}
+
 {{/* Where the governance plane's server reads the keys that sign credentials from. */}}
 {{- define "ehos.signingKeysDir" -}}
 /etc/ehos/signing-keys
@@ -1469,6 +1478,38 @@ ehos.empowered.house/log-collector: "true"
 {{/* EHOS's own store's address, which only the proxy reaches (D-233). */}}
 {{- define "ehos.telemetryPlatformStoreBackendUrl" -}}
 {{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryPlatformStore" .) (include "ehos.namespace" .) -}}
+{{- end -}}
+
+{{/* D-244: the security tenant's store, and its address behind the proxy. */}}
+{{- define "ehos.telemetrySecurityStore" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-security-store") -}}
+{{- end -}}
+
+{{- define "ehos.telemetrySecurityStoreBackendUrl" -}}
+{{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetrySecurityStore" .) (include "ehos.namespace" .) -}}
+{{- end -}}
+
+{{/*
+D-244: the namespaces whose pods' lines are the security tenant's, as a JSON list: k3s's own
+(`kube-system`), the ingress controller's, EHOS's in `ehos-ingress` and the one
+`environments.ingressController` names where it differs, CloudNativePG's operator's and
+cert-manager's. EHOS's own namespace is never one of them, nor the applications' databases', nor
+an environment's. Each name goes into a path the collector reads, so a name that is not a
+namespace's is refused rather than let match every pod.
+*/}}
+{{- define "ehos.telemetrySecurityNamespaces" -}}
+{{- $ingressController := (include "ehos.environmentSettings" . | fromJson).ingressController -}}
+{{- $names := list "kube-system" (include "ehos.ingressNamespace" .) $ingressController.namespace .Values.cloudnativepgOperator.namespace (include "ehos.dataCa" . | fromJson).namespace -}}
+{{- $kept := list -}}
+{{- range ($names | uniq) -}}
+{{- if and . (not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" .)) -}}
+{{- fail (printf "the namespace %q, whose pods' lines are the security logs, is not a namespace's name: correct environments.ingressController.namespace, cloudnativepgOperator.namespace or dataResources.ca.namespace" .) -}}
+{{- end -}}
+{{- if and . (ne . (include "ehos.namespace" $)) (ne . (include "ehos.dataNamespace" $)) (not (hasPrefix "ehos-env-" .)) -}}
+{{- $kept = append $kept . -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $kept -}}
 {{- end -}}
 
 {{/* The store's address for the collector and the governance plane: the proxy's (D-232). */}}

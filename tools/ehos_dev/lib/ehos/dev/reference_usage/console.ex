@@ -49,6 +49,7 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     "/installation/assistant-clients",
     "/installation/license",
     "/installation/logs",
+    "/installation/logs/security",
     "/installation/audit",
     "/promotions",
     "/deploy",

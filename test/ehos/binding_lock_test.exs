@@ -287,7 +287,7 @@ defmodule Ehos.BindingLockTest do
 
     {session, started} =
       Ehos.Unboxed.run(fn ->
-        session = Ehos.Accounts.generate_person_session_token(c.scope.person)
+        session = Ehos.AccountsFixtures.person_session_token(c.scope.person)
         {console, _inserted_at} = Ehos.Accounts.get_person_by_session_token(session)
         {:ok, started} = GitHubAccounts.start(Scope.for_person(console), session: session)
         {session, started}

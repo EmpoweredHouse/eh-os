@@ -1,0 +1,119 @@
+<!-- title: How one process passes through EHOS -->
+<!-- desc: A process becomes a contract, the application built around it runs as a candidate, a person approves it, and its events continue the process in a second application. -->
+<!-- words: contract, application, candidate, promotion, deployment, command, event -->
+<!-- parts: contract = contract-declarations, application = application-template, candidate = ephemeral-environments, approved = promotion, production = promotion, command = how-a-command-runs, event = what-is-recorded, receiver = event-delivery -->
+<svg viewBox="0 0 1160 486" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="process-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
+  </defs>
+
+  <rect class="bg" width="100%" height="100%"/>
+
+  <!-- Lanes, one for each role -->
+  <rect class="zone" x="40" y="40" width="1080" height="84" rx="8"/>
+  <text class="zlabel" x="52" y="60">PEOPLE</text>
+  <rect class="zone" x="40" y="130" width="1080" height="84" rx="8"/>
+  <text class="zlabel" x="52" y="150">APPLICATIONS</text>
+  <rect class="zone" x="40" y="220" width="1080" height="84" rx="8"/>
+  <text class="zlabel" x="52" y="240">EHOS</text>
+
+  <!-- Connectors, behind the steps, each from one step to the next -->
+  <polyline class="arr" points="272 82 338 82 338 143" marker-end="url(#process-arrow)"/>
+  <polyline class="arr" points="392 172 458 172 458 233" marker-end="url(#process-arrow)"/>
+  <polyline class="arr" points="512 262 578 262 578 111" marker-end="url(#process-arrow)"/>
+  <polyline class="arr" points="632 82 698 82 698 233" marker-end="url(#process-arrow)"/>
+  <polyline class="arr" points="752 262 818 262 818 111" marker-end="url(#process-arrow)"/>
+  <polyline class="arr" points="872 82 938 82 938 143" marker-end="url(#process-arrow)"/>
+  <line class="arr" x1="992" y1="172" x2="1003" y2="172" marker-end="url(#process-arrow)"/>
+
+  <!-- Steps -->
+  <rect class="knock" x="164" y="54" width="108" height="56" rx="6"/>
+  <rect id="process-contract" class="n-focal" x="164" y="54" width="108" height="56" rx="6"/>
+  <circle class="badge" cx="176" cy="66" r="6"/>
+  <text class="badget" x="176" y="69" text-anchor="middle">1</text>
+  <text class="name" x="218" y="88" text-anchor="middle">Contract</text>
+  <text class="sub" x="218" y="102" text-anchor="middle">agreed in words</text>
+  <rect class="knock" x="284" y="144" width="108" height="56" rx="6"/>
+  <rect id="process-application" class="n-back" x="284" y="144" width="108" height="56" rx="6"/>
+  <circle class="badge" cx="296" cy="156" r="6"/>
+  <text class="badget" x="296" y="159" text-anchor="middle">2</text>
+  <text class="name" x="338" y="178" text-anchor="middle">Application</text>
+  <text class="sub" x="338" y="192" text-anchor="middle">built around it</text>
+  <rect class="knock" x="404" y="234" width="108" height="56" rx="6"/>
+  <rect id="process-candidate" class="n-back" x="404" y="234" width="108" height="56" rx="6"/>
+  <circle class="badge" cx="416" cy="246" r="6"/>
+  <text class="badget" x="416" y="249" text-anchor="middle">3</text>
+  <text class="name" x="458" y="268" text-anchor="middle">Candidate</text>
+  <text class="sub" x="458" y="282" text-anchor="middle">sample data</text>
+  <rect class="knock" x="524" y="54" width="108" height="56" rx="6"/>
+  <rect id="process-approved" class="n-back" x="524" y="54" width="108" height="56" rx="6"/>
+  <circle class="badge" cx="536" cy="66" r="6"/>
+  <text class="badget" x="536" y="69" text-anchor="middle">4</text>
+  <text class="name" x="578" y="88" text-anchor="middle">Promotion</text>
+  <text class="sub" x="578" y="102" text-anchor="middle">approved</text>
+  <rect class="knock" x="644" y="234" width="108" height="56" rx="6"/>
+  <rect id="process-production" class="n-back" x="644" y="234" width="108" height="56" rx="6"/>
+  <circle class="badge" cx="656" cy="246" r="6"/>
+  <text class="badget" x="656" y="249" text-anchor="middle">5</text>
+  <text class="name" x="698" y="268" text-anchor="middle">Deployment</text>
+  <text class="sub" x="698" y="282" text-anchor="middle">to production</text>
+  <rect class="knock" x="764" y="54" width="108" height="56" rx="6"/>
+  <rect id="process-command" class="n-back" x="764" y="54" width="108" height="56" rx="6"/>
+  <circle class="badge" cx="776" cy="66" r="6"/>
+  <text class="badget" x="776" y="69" text-anchor="middle">6</text>
+  <text class="name" x="818" y="88" text-anchor="middle">Command</text>
+  <text class="sub" x="818" y="102" text-anchor="middle">daily work</text>
+  <rect class="knock" x="884" y="144" width="108" height="56" rx="6"/>
+  <rect id="process-event" class="n-back" x="884" y="144" width="108" height="56" rx="6"/>
+  <circle class="badge" cx="896" cy="156" r="6"/>
+  <text class="badget" x="896" y="159" text-anchor="middle">7</text>
+  <text class="name" x="938" y="178" text-anchor="middle">Event</text>
+  <text class="sub" x="938" y="192" text-anchor="middle">recorded</text>
+  <rect class="knock" x="1004" y="144" width="108" height="56" rx="6"/>
+  <rect id="process-receiver" class="n-back" x="1004" y="144" width="108" height="56" rx="6"/>
+  <circle class="badge" cx="1016" cy="156" r="6"/>
+  <text class="badget" x="1016" y="159" text-anchor="middle">8</text>
+  <text class="name" x="1058" y="178" text-anchor="middle">Application</text>
+  <text class="sub" x="1058" y="192" text-anchor="middle">a second one</text>
+
+  <!-- Key: the numbered steps in words -->
+  <g class="key">
+  <line class="rule" x1="40" y1="322" x2="1120" y2="322"/>
+  <text class="eyes" x="40" y="342">HOW TO READ IT</text>
+  <circle class="badge" cx="46" cy="358" r="6"/>
+  <text class="badget" x="46" y="361" text-anchor="middle">1</text>
+  <text class="keyt" x="60" y="362">The process owner and a developer describe the process as a contract.</text>
+  <circle class="badge" cx="46" cy="380" r="6"/>
+  <text class="badget" x="46" y="383" text-anchor="middle">2</text>
+  <text class="keyt" x="60" y="384">The team builds the application around the contract.</text>
+  <circle class="badge" cx="46" cy="402" r="6"/>
+  <text class="badget" x="46" y="405" text-anchor="middle">3</text>
+  <text class="keyt" x="60" y="406">EHOS runs it in an ephemeral environment, where people try it with sample data.</text>
+  <circle class="badge" cx="46" cy="424" r="6"/>
+  <text class="badget" x="46" y="427" text-anchor="middle">4</text>
+  <text class="keyt" x="60" y="428">The process owner approves the promotion of the version that runs there.</text>
+  <circle class="badge" cx="606" cy="358" r="6"/>
+  <text class="badget" x="606" y="361" text-anchor="middle">5</text>
+  <text class="keyt" x="620" y="362">EHOS deploys the same version to production.</text>
+  <circle class="badge" cx="606" cy="380" r="6"/>
+  <text class="badget" x="606" y="383" text-anchor="middle">6</text>
+  <text class="keyt" x="620" y="384">A person signs in and does the daily work, as far as their roles allow.</text>
+  <circle class="badge" cx="606" cy="402" r="6"/>
+  <text class="badget" x="606" y="405" text-anchor="middle">7</text>
+  <text class="keyt" x="620" y="406">The application checks the rules and records what occurred.</text>
+  <circle class="badge" cx="606" cy="424" r="6"/>
+  <text class="badget" x="606" y="427" text-anchor="middle">8</text>
+  <text class="keyt" x="620" y="428">EHOS carries the event to a second application, which continues the process.</text>
+  </g>
+
+  <!-- Legend strip -->
+  <g class="legend">
+  <line class="rule" x1="40" y1="448" x2="1120" y2="448"/>
+  <rect class="n-focal" x="40" y="455" width="14" height="10" rx="2"/>
+  <text class="legt" x="60" y="464">What the other steps follow</text>
+  <rect class="n-back" x="240" y="455" width="14" height="10" rx="2"/>
+  <text class="legt" x="260" y="464">A step</text>
+  <line class="arr" x1="330" y1="460" x2="357" y2="460" marker-end="url(#process-arrow)"/>
+  <text class="legt" x="366" y="464">Leads to</text>
+  </g>
+</svg>

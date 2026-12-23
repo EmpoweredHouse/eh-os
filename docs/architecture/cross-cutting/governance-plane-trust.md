@@ -41,6 +41,10 @@ This page states both halves, and what would contain it, which is only an idea.
   ([`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl)).
 - **The key that signs every credential**, in its server alone
   ([D-33](../../adr/0033-credential-format-and-keys.md)).
+- **The key that encrypts the secrets of second factors**, in its server alone, so its database
+  alone gives nobody a person's codes ([D-257](../../adr/0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md),
+  [`second_factor_key_test.yaml`](../../../deploy/charts/ehos/tests/second_factor_key_test.yaml)).
+  It decrypts them to check a code, so a compromised governance plane reads them.
 - **No key of NATS**, the server events between applications travel through. When the
   installation runs events, the operator makes and holds those keys, and the governance plane's
   pods cannot reach the server
@@ -51,7 +55,7 @@ This page states both halves, and what would contain it, which is only an idea.
   ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)).
   Each start of its image first migrates the database as its owner.
 - **What its pods are given**: a password for the log store's proxy, which reads every
-  application's logs and EHOS's own and writes none
+  application's logs, EHOS's own and the security logs, and writes none
   ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)); the key that signs the console's sessions; the mail server's
   password where mail is set up; the client secret of the installation's GitHub App, from the
   Secret `ehos-github-app`, where the installation has one

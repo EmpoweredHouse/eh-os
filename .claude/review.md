@@ -37,7 +37,7 @@ session before its review.
 Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
 follows: `README.md`; `docs/` except `docs/adr/README.md`, `docs/lessons.md` (a retro acts on its
 rows, and a row may be quoted into a public issue), the pages the test suite reads
-(`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, `docs/console-map.md`, `docs/licensing.md`, kept whole by `test/ci_test.exs`) and the
+(`docs/ehos-yaml.md`, `docs/INSTALLING.md`, `docs/manifest.md`, `docs/ehosctl.md`, `docs/console-map.md`, `docs/licensing.md`, kept whole by `test/ci_test.exs`) and the
 whole of `docs/architecture/`, which holds what the architecture's checks hold others to: its
 glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagram sources (D-106,
 D-107, checked by ehos-tools' `ehos_diagrams` as D-153 says); the Markdown templates in `.github/`;
@@ -63,6 +63,17 @@ The trust boundaries of [the threat model](../docs/architecture/cross-cutting/th
 code or test the row cites still shows it, and the change adds nothing that crosses the boundary.
 A guard the change weakens is a finding even with no full path to harm. A change that alters a
 boundary, or what crosses it, changes its row in the same pull request.
+
+The summary pages (D-258). A change that adds a part, a network path, a way to call another
+application, or a holder of a secret is read against what these pages say of the whole, also when
+the change updates other pages: [the top page](../docs/ARCHITECTURE.md),
+[the enforcement points](../docs/architecture/authority/enforcement-points.md),
+[the network](../docs/architecture/cross-cutting/network.md),
+[the properties](../docs/architecture/cross-cutting/properties.md),
+[the governance plane's trust boundary](../docs/architecture/cross-cutting/governance-plane-trust.md)
+and the page of the area. A sentence there that the change makes false is a finding. No check sees
+it: the pull requests of utility services changed eight pages, and left one that said the network
+refuses no call between applications (#1615).
 
 ## The checks
 
@@ -104,6 +115,8 @@ session does not know.
   (D-91).
 - **Traceability**, after "Why": the decisions, requirements and failure modes that the change
   serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
+- **`No architecture change: <why>`**, a line after "What", only when the check
+  `Architecture issues` names a page that is still true (D-258).
 - **A change to a procedure** changes how work is planned or looked back on, the procedures of
   `ehos-core`. It moves the `ref` in `.claude/settings.json`, or changes `CONTRIBUTING.md`,
   "Where the work is recorded", "From a step to `main`" or "What leaves eh-os", which `plan` and
@@ -270,6 +283,11 @@ Look for these on purpose; each one has already happened here.
   after: #1385's first draft read the count, ran Bcrypt, then counted, so parallel requests all
   passed. Where a request is counted under several keys, the widest one comes first, so a
   request it refuses spends none of the narrower ones.
+- What a decision acts on is what its own write returned, not a read before it: a row another
+  request deleted between the two is still in the read. #2816's first fix read the person's
+  tokens, deleted them by id, and reissued a session found in the read, so a session a sign-out
+  ended in between came back. Take the rows from the write (`delete_all` with `select:`, which is
+  `DELETE … RETURNING`).
 
 **What a person may see**
 
@@ -570,3 +588,24 @@ Look for these on purpose; each one has already happened here.
   The security review timed a wide list and a long key: time was still quadratic in a level's
   width, and a pattern read every key to its end. Time a change to per-record work on the widest
   and the longest input the bounds allow, at the pod's CPU, beside its memory.
+- **A key that marks something once per window of another key has a window of its own.** #2828's
+  first draft marked the first refusal of a limit's window with a second key of the same length.
+  Hammer's window starts at a key's first hit, so the mark outlived the limit's window by up to its
+  length, and the first refusal of the next window was told as a later one. Give such a key the
+  time the other window has left, and test the window it is hit with.
+- **A request that finishes what an earlier one started reads the session again.** #2832's
+  question for a second factor read the sign-in in progress when the code came, not when the
+  password came: a terminal's request begun in between was told the password was typed for it.
+  Keep in the earlier request's state what it was for, and compare it in the later one.
+- **A LiveView form field the form does not hold is emptied by the next render.** #2832's code
+  field on the sign-in link page rendered `value=""`; each change or submit re-rendered it, and
+  the native post sent it empty. Render such a field from the form's params, or leave it to the
+  browser with `phx-update="ignore"`, and try it in a browser: LiveViewTest does not morph the DOM.
+- **What a session's factors say is not where its link came from.** #2832's page counted a session
+  signed in with a link as one that showed the mailbox, but an invitation's link may be handed to
+  the inviter, or printed on the server. Before a session's first factor stands for a mailbox,
+  check that every link that makes it was mailed to the person.
+- **A check whose answer the decision depends on is read under the lock that decides.** #2832's
+  first draft read "has a second factor?" twice before the lock adding a phone takes: an owner's
+  first phone between the two reads let a thief's phone in without the mailbox. Take the lock
+  first, read once, and pass the answer on.

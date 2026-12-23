@@ -36,9 +36,10 @@ page. "Consequences" now names what does.
 
 *Amended on 22 December 2026 ([#2774](https://github.com/EmpoweredHouse/eh-os/issues/2774)), chosen by the process owner:* an issuer closes an
 Enterprise request under a registration with no email on record, and the administrator registers
-again. An administrator can replace the registration's email on the Enterprise page with no
-erasure (not built yet, [ehos_license#129](https://github.com/EmpoweredHouse/ehos_license/issues/129)): a link proves the new address, the old address is told and can
-refuse, and the new one takes effect after 7 days. "Asking for Enterprise",
+again (built, [ehos_license#132](https://github.com/EmpoweredHouse/ehos_license/pull/132)). An administrator can replace the registration's email on the Enterprise page with no
+erasure (parked on 22 December 2026, [ehos_license#129](https://github.com/EmpoweredHouse/ehos_license/issues/129)): a link proves the new address, the old address is told and can
+refuse, and the new one takes effect after 7 days. Until it is built, the administrator changes
+the address with **Register again**, which keeps the licenses. "Asking for Enterprise",
 "Personal data", "Consequences", "Confirmation" and "More information" say what changes.
 
 ## In short
@@ -313,8 +314,9 @@ gets an EE license.
   *Amended on 22 December 2026 ([#2774](https://github.com/EmpoweredHouse/eh-os/issues/2774)), chosen by the process owner:* both have a rule now. An
   issuer closes a request with no email on record, and the administrator registers again. An
   administrator replaces the email with a link, which takes effect after 7 days unless the old
-  address refuses, and keeps the licenses. Until the license server builds the replacement, the
-  person who registered forwards the mail. An erasure still revokes the licenses, before and after
+  address refuses, and keeps the licenses. Until the license server builds the replacement, which
+  waits ([ehos_license#129](https://github.com/EmpoweredHouse/ehos_license/issues/129)), the administrator changes the address with **Register again**, which keeps the
+  licenses, or the person who registered forwards the mail. An erasure still revokes the licenses, before and after
   the replacement exists.
 - *Amended on 22 December 2026 ([#2774](https://github.com/EmpoweredHouse/eh-os/issues/2774)), chosen by the process owner (not built yet, [ehos_license#129](https://github.com/EmpoweredHouse/ehos_license/issues/129)):* Bad,
   because whoever opens the Enterprise page can ask to replace the address that EmpoweredHouse

@@ -355,4 +355,123 @@ defmodule EhosWeb.PeopleControllerTest do
              }
     end
   end
+
+  describe "POST /api/v1/people/:id/mailbox-codes" do
+    @describetag evidence: "D-257"
+
+    test "gives a people manager a code once, for its purpose, recorded with via api", c do
+      {:ok, _person} =
+        Accounts.request_email_change(
+          Scope.for_person(c.nobody),
+          %{"email" => unique_person_email()},
+          &"https://x/#{&1}"
+        )
+
+      conn =
+        c.conn
+        |> as(c.administrator)
+        |> post("/api/v1/people/#{c.nobody.id}/mailbox-codes", %{"purpose" => "email_change"})
+
+      assert %{
+               "person" => %{"id" => id},
+               "purpose" => "email_change",
+               "code" => code,
+               "expires_at" => expires_at
+             } = json_response(conn, 201)
+
+      assert id == c.nobody.id
+      assert code =~ ~r/^[A-Z2-9]{5}-[A-Z2-9]{5}$/
+      assert get_resp_header(conn, "cache-control") == ["no-store"]
+      assert {:ok, _at, 0} = DateTime.from_iso8601(expires_at)
+
+      assert [%{via: :api, subject_id: subject, capability: "ehos.people.manage"}] =
+               rows("person.mailbox_code", :allowed)
+
+      assert subject == c.nobody.id
+      refute inspect(Repo.all(Event)) =~ code
+    end
+
+    test "the code stands in for the person's old mailbox", c do
+      new_email = unique_person_email()
+      scope = Scope.for_person(c.nobody)
+
+      {:ok, _person} =
+        Accounts.request_email_change(scope, %{"email" => new_email}, &"https://x/#{&1}")
+
+      %{"code" => code} =
+        c.conn
+        |> as(c.administrator)
+        |> post("/api/v1/people/#{c.nobody.id}/mailbox-codes", %{"purpose" => "email_change"})
+        |> json_response(201)
+
+      assert {:ok, {:waiting, %{old_confirmed?: true}}} =
+               Accounts.confirm_email_change_with_code(
+                 scope,
+                 Accounts.email_change(scope).id,
+                 code
+               )
+    end
+
+    test "is refused while no change of address waits for it, with 409", c do
+      assert c.conn
+             |> as(c.administrator)
+             |> post("/api/v1/people/#{c.nobody.id}/mailbox-codes", %{"purpose" => "email_change"})
+             |> json_response(409) == %{
+               "error" => "no_change",
+               "message" =>
+                 "EHOS did not give a code. The person has no change of email address that " <>
+                   "waits for their present mailbox. Ask them to ask for the change first."
+             }
+    end
+
+    test "nobody gives one to themselves; a reader is refused; a missing id is 404", c do
+      assert c.conn
+             |> as(c.administrator)
+             |> post("/api/v1/people/#{c.administrator.id}/mailbox-codes", %{
+               "purpose" => "email_change"
+             })
+             |> json_response(409) == %{
+               "error" => "self",
+               "message" =>
+                 "You cannot give yourself a code. Ask another person who manages people."
+             }
+
+      assert %{"error" => "forbidden"} =
+               c.conn
+               |> as(c.reader)
+               |> post("/api/v1/people/#{c.nobody.id}/mailbox-codes", %{
+                 "purpose" => "email_change"
+               })
+               |> json_response(403)
+
+      assert ["forbidden", "self"] ==
+               "person.mailbox_code" |> rows(:refused) |> Enum.map(& &1.reason) |> Enum.sort()
+
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> as(c.administrator)
+               |> post("/api/v1/people/#{Ecto.UUID.generate()}/mailbox-codes", %{
+                 "purpose" => "email_change"
+               })
+               |> json_response(404)
+    end
+
+    test "refuses a purpose it does not know, and a code without mail", c do
+      assert %{"error" => "invalid", "message" => "purpose must be email_change."} =
+               c.conn
+               |> as(c.administrator)
+               |> post("/api/v1/people/#{c.nobody.id}/mailbox-codes", %{"purpose" => "anything"})
+               |> json_response(422)
+
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+
+      assert %{"error" => "mail_required"} =
+               c.conn
+               |> as(c.administrator)
+               |> post("/api/v1/people/#{c.nobody.id}/mailbox-codes", %{
+                 "purpose" => "email_change"
+               })
+               |> json_response(409)
+    end
+  end
 end

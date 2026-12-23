@@ -6,4 +6,6 @@ case Application.ensure_all_started(:credo) do
   {:error, {:credo, {{:already_started, _services}, _start}}} -> :ok
 end
 
-ExUnit.start()
+# D-245: a server with systemd in a container, which needs Docker and downloads packages; CI runs it on
+# its own (test/ehos/dev/server_logs_test.exs).
+ExUnit.start(exclude: [:server_logs])

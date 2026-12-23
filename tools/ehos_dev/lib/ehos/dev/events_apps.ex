@@ -62,7 +62,7 @@ defmodule Ehos.Dev.EventsApps do
   @doc """
   Makes, builds and saves the three applications in `dir`, with `ehosctl`, the pinned release's
   binary for Linux on Docker's architecture, and the Erlang and Elixir versions `toolchain` names
-  (`{erlang, elixir}`), which the template pins.
+  (`{erlang, elixir}`), eh-os's own, which the images in `priv/events/` run.
 
   Options: `:runner`, an `EhosPlatform.CommandRunner`.
   """

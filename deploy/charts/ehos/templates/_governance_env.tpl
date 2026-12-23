@@ -194,6 +194,12 @@ installation has one; the migrations never reach GitHub. */}}
 {{- end }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}
+{{- /* D-257: the server decrypts the secrets of second factors; the migrations never do. */}}
+- name: SECOND_FACTOR_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "ehos.secondFactorKeySecret" . | quote }}
+      key: second-factor-key
 {{- /* #464: the server reads the logs; the migrations never talk to the store. */}}
 {{- if include "ehos.telemetryReadable" . }}
 - name: EHOS_TELEMETRY_STORE_URL

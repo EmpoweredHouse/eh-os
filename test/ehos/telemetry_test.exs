@@ -380,6 +380,61 @@ defmodule Ehos.TelemetryTest do
     end
   end
 
+  describe "the security logs (D-244)" do
+    test "are read at the whole platform, from the security tenant, and recorded as such", c do
+      stub_log_store([line("2026-10-13T10:00:00Z", "")])
+      assert {:ok, %{lines: [_line]}} = Telemetry.read(c.admin, :security, %{})
+
+      assert_received {:log_store, :query, :security, stream, _logsql}
+      assert stream == %{"ehos.source" => "security"}
+
+      assert %{
+               outcome: :allowed,
+               capability: "ehos.security_telemetry.read",
+               application_id: nil,
+               details: %{"source" => "security"}
+             } = latest("telemetry.read")
+    end
+
+    test "are refused, and recorded so, to someone bound on an application only", c do
+      stub_log_store_unasked()
+      assert Telemetry.read(c.reader, :security, %{}) == {:error, :forbidden}
+
+      assert %{
+               outcome: :refused,
+               capability: "ehos.security_telemetry.read",
+               details: %{"source" => "security"}
+             } = latest("telemetry.read")
+    end
+
+    # A path can hold a token of an application's link, so the platform operator, who reads no
+    # application's data (D-102), does not read them.
+    test "are refused to the platform operator, who reads EHOS's own", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      operator = Scope.for_person(operator)
+      stub_log_store_unasked()
+
+      assert Telemetry.read(operator, :security, %{}) == {:error, :forbidden}
+
+      assert %{outcome: :refused, capability: "ehos.security_telemetry.read"} =
+               latest("telemetry.read")
+
+      refute Telemetry.security_readable?(operator)
+      assert Telemetry.security_readable?(c.admin)
+    end
+
+    test "take no deployment", c do
+      stub_log_store_unasked()
+
+      assert Telemetry.read(c.admin, :security, %{"deployment" => "x"}) ==
+               {:error, {:invalid, ["deployment names an application's deployment"]}}
+
+      assert %{outcome: :refused, capability: "ehos.security_telemetry.read"} =
+               latest("telemetry.read")
+    end
+  end
+
   describe "who reads which logs (D-102)" do
     @describetag evidence: "D-102"
 

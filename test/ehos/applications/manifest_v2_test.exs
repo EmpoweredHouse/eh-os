@@ -3,6 +3,7 @@ defmodule Ehos.Applications.ManifestV2Test do
 
   alias Ehos.Applications.{EhosYaml, Manifest}
   alias Ehos.Applications.Manifest.V2
+  alias Ehos.Reductions
 
   @moduletag evidence: "D-52"
 
@@ -543,7 +544,7 @@ defmodule Ehos.Applications.ManifestV2Test do
     # needs, serves and health reach ehos.yaml's schema already decoded, past the bounds its file
     # reader keeps. A reason about an entry of a list finds it by its index, so 256k entries, each
     # wrong, took over eight minutes; 90k unknown keys took a second and a half.
-    test "a list of more than 256 entries, a mapping of more than 256 keys, or nesting past 16 levels, is refused whole, at once" do
+    test "a list of more than 256 entries, a mapping of more than 256 keys, or nesting past 16 levels, is refused whole, with no reason for each" do
       entries = List.duplicate(1, div(Manifest.max_bytes(), 2) - 1_000)
       keys = Map.new(1..90_000, &{"k#{&1}", 1})
 
@@ -559,9 +560,10 @@ defmodule Ehos.Applications.ManifestV2Test do
         encoded = Jason.encode!(document)
         assert byte_size(encoded) <= Manifest.max_bytes()
 
-        {microseconds, result} = :timer.tc(fn -> Manifest.parse(encoded) end)
+        # About 4 million, most of them to decode the document.
+        {reductions, result} = Reductions.counted(fn -> Manifest.parse(encoded) end)
         assert result == {:error, [reason]}
-        assert microseconds < 1_000_000, "#{reason}: #{div(microseconds, 1000)} ms"
+        assert reductions < 20_000_000, "#{reason}: #{reductions} reductions"
       end
 
       assert length(refused(Map.put(fixture(), "serves", List.duplicate(1, 256)))) == 50 + 1
@@ -861,8 +863,8 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert length(three) == 3
     end
 
-    # A ring of thousands of roles is refused in about the time it takes to read, each refusal
-    # naming a few of the others and how many more there are.
+    # A ring of thousands of roles is refused with about the work it takes to read, 8 million
+    # reductions, each refusal naming a few of the others and how many more there are.
     test "names at most three others on a cycle, and how many more" do
       count = 5000
       name = &"ledger.r#{&1}"
@@ -878,12 +880,12 @@ defmodule Ehos.Applications.ManifestV2Test do
         end
 
       document = fixture() |> put_in(["offers", "roles"], roles) |> v5()
-      {microseconds, reasons} = :timer.tc(fn -> refused(document) end)
+      {reductions, reasons} = Reductions.counted(fn -> refused(document) end)
 
       assert ("offers.roles[0].may_grant: is on a cycle of grant rules with ledger.r10, " <>
                 "ledger.r100, ledger.r1000 and 4996 more") in reasons
 
-      assert microseconds < 2_000_000, "#{div(microseconds, 1000)} ms"
+      assert reductions < 40_000_000, "took #{reductions} reductions"
     end
 
     test "a manifest without a rule keeps its digests, and an empty rule is none" do

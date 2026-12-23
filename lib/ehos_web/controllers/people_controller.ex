@@ -222,6 +222,61 @@ defmodule EhosWeb.PeopleController do
     end
   end
 
+  @doc """
+  `POST /api/v1/people/:id/mailbox-codes`: gives the person a code that stands in for their mailbox
+  once, for the `purpose` the body names, as the people page does (D-257), and answers `201` with
+  the person, the code and when it expires. The code is in this answer only: EHOS keeps its hash.
+  """
+  @spec give_mailbox_code(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def give_mailbox_code(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.mailbox_code", id),
+         {:ok, purpose} <- mailbox_code_purpose(conn.body_params),
+         {:ok, {code, expires_at}} <- Accounts.give_mailbox_code(scope, person, purpose) do
+      conn
+      # The answer carries a code that stands in for a mailbox: nothing on the way keeps it.
+      |> put_resp_header("cache-control", "no-store")
+      |> put_status(:created)
+      |> json(%{
+        person: person(person),
+        purpose: Atom.to_string(purpose),
+        code: code,
+        expires_at: DateTime.to_iso8601(expires_at)
+      })
+    else
+      {:error, :platform_administrator} ->
+        refuse(
+          conn,
+          :forbidden,
+          :platform_administrator,
+          PeopleLive.mailbox_code_refusal(:platform_administrator)
+        )
+
+      {:error, reason} when reason in [:self, :mail_required, :disabled, :no_change] ->
+        refuse(conn, :conflict, code(reason), PeopleLive.mailbox_code_refusal(reason))
+
+      error ->
+        refused(conn, error)
+    end
+  end
+
+  # D-257: a purpose is named, never assumed, so a code for one cannot be read as one for another.
+  defp mailbox_code_purpose(%{"purpose" => purpose}) when is_binary(purpose) do
+    case Enum.find(Accounts.mailbox_code_purposes(), &(Atom.to_string(&1) == purpose)) do
+      nil -> purpose_refused()
+      purpose -> {:ok, purpose}
+    end
+  end
+
+  defp mailbox_code_purpose(_body), do: purpose_refused()
+
+  defp purpose_refused,
+    do:
+      {:error,
+       "purpose must be " <>
+         Enum.map_join(Accounts.mailbox_code_purposes(), " or ", &Atom.to_string/1)}
+
   # The answer to an invitation: the person, and how the link went, never the link itself (D-80).
   defp invited({:ok, person, delivery}, conn) do
     delivery = if delivery == :mailed, do: "mailed", else: "none"
