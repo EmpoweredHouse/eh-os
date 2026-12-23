@@ -12,7 +12,7 @@ defmodule Ehos.DomainFeedTest do
   import Hammox
 
   alias Ehos.DomainFeed
-  alias Ehos.DomainFeed.{Activation, Renderer, RenderImpl, RenderMock}
+  alias Ehos.DomainFeed.{Activation, Part, Renderer, RenderImpl, RenderMock}
   alias Ehos.Landscape.GraphDocument
   alias EhosContract.GraphRenderer.Business
 
@@ -288,6 +288,30 @@ defmodule Ehos.DomainFeedTest do
       assert_received {:document, ^budget}
     end
 
+    test "a part says how many words it defines", %{feed: feed} do
+      terms = [term("Ledger", "The book of accounts"), term("Entry", "One line of the ledger")]
+      context = &put_in(&1, ["nodes", "context", Access.at(0), "terms"], terms)
+      _first = activated(feed, [graph(feed, "Bookkeeping", context)])
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+      assert_described(page, "FeedPage")
+      parts = hd(page.items).parts
+      assert [%{heading: "Bookkeeping", words: 2}] = Enum.filter(parts, &(&1.scope == "context"))
+      assert Enum.all?(parts, &is_integer(&1.words))
+    end
+
+    test "a part kept before EHOS stored its words is served without them", %{feed: feed} do
+      _first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      assert {kept, nil} = Repo.update_all(Part, set: [words: nil])
+      assert kept > 0
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+      assert_described(page, "FeedPage")
+      refute Enum.any?(hd(page.items).parts, &Map.has_key?(&1, :words))
+    end
+
     test "the renderer's digest covers each of its modules that writes the description" do
       digested = RenderImpl.modules()
       assert Enum.reject(reached(Business), &(&1 in digested)) == []
@@ -393,6 +417,15 @@ defmodule Ehos.DomainFeedTest do
 
     changed
   end
+
+  defp term(text, definition),
+    do: %{
+      "text" => text,
+      "definition" => definition,
+      "source" => nil,
+      "avoid" => [],
+      "translations" => []
+    }
 
   # `module` and each module of the renderer it calls, and those they call, from their compiled
   # code.

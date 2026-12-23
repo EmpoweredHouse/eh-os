@@ -1344,7 +1344,7 @@
           "words": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many words the part holds, once the renderer gives it; absent before."
+            "description": "How many words of the application the part defines; in a change, how many of its lines are about a word. Absent from a part EHOS kept before it stored the count."
           },
           "overBudget": {
             "type": "boolean",

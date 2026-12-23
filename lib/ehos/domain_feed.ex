@@ -367,6 +367,7 @@ defmodule Ehos.DomainFeed do
       count: part.count,
       markdown: part.markdown,
       rules: part.rules,
+      words: part.words,
       bytes: part.bytes,
       over_budget: part.over_budget
     }
@@ -476,8 +477,9 @@ defmodule Ehos.DomainFeed do
     }
   end
 
+  # A part kept before EHOS stored its words is served without them, as the API allows.
   defp shown_part(%Part{} = part) do
-    %{
+    shown = %{
       part: part.part,
       scope: part.scope,
       heading: part.heading,
@@ -487,6 +489,8 @@ defmodule Ehos.DomainFeed do
       rules: part.rules,
       overBudget: part.over_budget
     }
+
+    if part.words, do: Map.put(shown, :words, part.words), else: shown
   end
 
   defp shown_part(part), do: shown_part(struct(Part, stored(%{id: nil}, part, 0)))
