@@ -59,7 +59,8 @@ defmodule Ehos.CrashArgumentsTest do
     refute log =~ "481516"
   end
 
-  test "a page that stops in a click's event logs no value the click carried", %{conn: conn} do
+  # LiveView writes the last event with `:filter_parameters`, whose "value" hides the click's.
+  test "a page that raises in a click's event logs no value the click carried", %{conn: conn} do
     {:ok, view, _html} = live_isolated(conn, Page)
 
     log = log_of_stop(fn -> view |> element("#pick") |> render_click() end)
@@ -75,8 +76,29 @@ defmodule Ehos.CrashArgumentsTest do
     log = log_of_stop(fn -> GenServer.call(server, {:check, "a-typed-secret"}) end)
 
     # The last message of a process that is no page stays, as LiveView hides only its own.
-    assert log =~ "crash_arguments_test.exs:35: Ehos.CrashArgumentsTest.Server.handle_call/3\n"
+    assert log =~
+             ~r"crash_arguments_test\.exs:\d+: Ehos\.CrashArgumentsTest\.Server\.handle_call/3\n"
+
     refute log =~ "handle_call({:check"
+  end
+
+  test "a frame whose arguments are no proper list is walked as any other term" do
+    frame = {Some, :call, [:a | :b], [file: ~c"a.ex", line: 1]}
+    event = %{level: :error, msg: {:report, %{label: :any, reason: frame}}, meta: %{}}
+
+    assert CrashArguments.filter(event, []) == event
+  end
+
+  test "a frame of a fun keeps its arity and its file and line, not its arguments or error_info" do
+    fun = fn _code -> :ok end
+    frame = {fun, ["481516"], [file: ~c"a.ex", line: 1, error_info: %{cause: "481516"}]}
+    event = %{level: :error, msg: {:report, %{label: :any, reason: frame}}, meta: %{}}
+
+    assert CrashArguments.filter(event, []) ==
+             %{
+               event
+               | msg: {:report, %{label: :any, reason: {fun, 1, [file: ~c"a.ex", line: 1]}}}
+             }
   end
 
   test "leaves an event that is no report as it is" do
