@@ -50,6 +50,7 @@ defmodule Ehos.Operator.Nats.Parking do
   in the status for 100 of each such number of passes.
   """
 
+  alias Ehos.Clock
   alias Ehos.Operator.Nats.JetStream
   alias Ehos.Operator.Nats.Streams
 
@@ -313,7 +314,7 @@ defmodule Ehos.Operator.Nats.Parking do
   defp late?(%{deadline: deadline}), do: past?(deadline)
 
   defp past?(nil), do: false
-  defp past?(deadline), do: System.monotonic_time(:millisecond) >= deadline
+  defp past?(deadline), do: Clock.current().monotonic_ms() >= deadline
 
   defp late(pass), do: %{pass | late?: true, halted: true}
 

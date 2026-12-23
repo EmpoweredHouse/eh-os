@@ -2,7 +2,7 @@ defmodule EhosWeb.PersonLive.SecondFactor do
   @moduledoc """
   Asks a person who gave a correct password for their second factor (D-257): the code their app
   shows, or a recovery code, and a new password too when many wrong codes came after their
-  password since their last sign-in. The page posts to `EhosWeb.PersonSessionController`, which
+  password since a correct one. The page posts to `EhosWeb.PersonSessionController`, which
   starts the session. The browser holds only the mark the password left, which opens nothing.
   """
   use EhosWeb, :live_view

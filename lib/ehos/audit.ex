@@ -61,6 +61,12 @@ defmodule Ehos.Audit do
     "person.mailbox_code" =>
       "Give a person a code that stands in for their mailbox once, such as a lost old address (D-257)",
     "person.password_change" => "Change one's own password",
+    "person.second_factor_link" =>
+      "Ask for a link that shows one's mailbox before one's first second factor (D-257)",
+    "person.second_factor_add" => "Add a second factor of one's own: a phone (D-257)",
+    "person.second_factor_rename" => "Name a second factor of one's own again (D-257)",
+    "person.second_factor_remove" => "Remove a second factor of one's own (D-257)",
+    "person.recovery_codes" => "Make new recovery codes of one's own (D-257)",
     "person.password_reset" => "Have EHOS mail a person a link that resets their password",
     "person.invite" => "Invite a person",
     "person.invitation_resend" =>

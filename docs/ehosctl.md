@@ -259,6 +259,11 @@ when an action has no row, a row names no action, or a route named here is not t
 | person.invitation_resend | `POST /api/v1/people/:id/invitation-resend` |
 | person.invite | `POST /api/v1/people` |
 | person.mailbox_code | `POST /api/v1/people/:id/mailbox-codes` (D-257) |
+| person.recovery_codes | None: a person makes recovery codes in the browser, which shows them once (D-257) |
+| person.second_factor_add | None: a person adds a phone in the browser, which shows its secret (D-257) |
+| person.second_factor_link | None: a person asks for the link that shows their mailbox in the browser where they add a phone (D-257) |
+| person.second_factor_remove | None: a person changes their own second factors in the browser, after a recent sign-in (D-257) |
+| person.second_factor_rename | None: a person changes their own second factors in the browser, after a recent sign-in (D-257) |
 | person.password_change | None: a password stays in the browser ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
 | person.password_reset | `POST /api/v1/people/:id/password-reset` |
 | person.read | `GET /api/v1/people`, `GET /api/v1/people/:id` |

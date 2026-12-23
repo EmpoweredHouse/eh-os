@@ -3,6 +3,7 @@ defmodule Ehos.Applications.EhosYamlTest do
 
   alias Ehos.Applications.{EhosYaml, Manifest}
   alias Ehos.Applications.EhosYaml.{Database, Health, Serve, Service, SignIn, V7}
+  alias Ehos.Reductions
 
   @moduletag evidence: "D-51"
 
@@ -26,15 +27,6 @@ defmodule Ehos.Applications.EhosYamlTest do
   defp refused(text) do
     assert {:error, errors} = EhosYaml.validate(text)
     errors
-  end
-
-  # The reductions `fun` takes in this process, with what it returned. The parser runs in a process
-  # of its own, which its budget bounds.
-  defp counted(fun) do
-    {:reductions, before} = Process.info(self(), :reductions)
-    result = fun.()
-    {:reductions, later} = Process.info(self(), :reductions)
-    {later - before, result}
   end
 
   describe "the example in docs/ehos-yaml.md" do
@@ -172,7 +164,7 @@ defmodule Ehos.Applications.EhosYamlTest do
             {String.duplicate("---\n", div(half, 2)),
              "the file holds more than one YAML document"}
           ] do
-        {reductions, errors} = counted(fn -> refused(text) end)
+        {reductions, errors} = Reductions.counted(fn -> refused(text) end)
 
         assert [%{message: message}] = errors
         assert String.starts_with?(message, reason)
@@ -192,7 +184,7 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert length(refused(long.(256))) == 51
 
       text = long.(5_000)
-      {reductions, errors} = counted(fn -> refused(text) end)
+      {reductions, errors} = Reductions.counted(fn -> refused(text) end)
       assert [%{path: "serves", line: 6, message: "lists more than 256 entries"}] = errors
       assert reductions < @most_reductions, "took #{reductions} reductions"
     end
