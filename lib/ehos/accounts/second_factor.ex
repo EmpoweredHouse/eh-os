@@ -40,6 +40,13 @@ defmodule Ehos.Accounts.SecondFactor do
   @type refusal ::
           :invalid_code | {:too_many_attempts, non_neg_integer(), :first | :again}
 
+  @doc """
+  The limit on codes on each node: how many in how many minutes, for each person and each kind of
+  first factor, before more are refused unchecked.
+  """
+  @spec limit() :: %{codes: pos_integer(), minutes: pos_integer()}
+  def limit, do: %{codes: @attempts_on_a_node, minutes: div(@attempts_window_ms, 60_000)}
+
   @doc "A new secret for a phone: 160 random bits, as RFC 4226 recommends."
   @spec new_app_secret() :: binary()
   def new_app_secret, do: NimbleTOTP.secret()
@@ -278,6 +285,31 @@ defmodule Ehos.Accounts.SecondFactor do
       from(r in RecoveryCode, where: r.person_id == ^person.id and is_nil(r.used_at)),
       :count
     )
+  end
+
+  @doc """
+  The kind of second factor `typed` is, as a person types either into one field: `:totp` for six
+  digits, with spaces or a dash between them, and `:recovery_code` for anything else.
+  """
+  @spec kind_of(term()) :: :totp | :recovery_code
+  def kind_of(typed) do
+    case app_code(typed) do
+      {:ok, _code} -> :totp
+      :error -> :recovery_code
+    end
+  end
+
+  @doc """
+  The wrong codes from an app that `person` gave in a row after the first factor `first`, since
+  their count last started again.
+  """
+  @spec wrong_codes(Person.t(), Factors.first()) :: non_neg_integer()
+  def wrong_codes(person, first) do
+    Repo.one(
+      from w in WrongCodes,
+        where: w.person_id == ^person.id and w.first_factor == ^first,
+        select: w.count
+    ) || 0
   end
 
   @doc """

@@ -14,7 +14,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   require Logger
 
-  alias Ehos.Accounts.{Person, PersonToken}
+  alias Ehos.Accounts.{Person, PersonToken, SecondFactor}
   alias Ehos.Mailer
   alias Ehos.Mailer.Delivery
   alias Ehos.Mailer.Message
@@ -120,6 +120,17 @@ defmodule Ehos.Accounts.PersonNotifier do
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_github_account_linked(%Person{} = person, login, url) do
     deliver(person.email, github_account_linked(login, url))
+  end
+
+  @doc """
+  Mails `person` that EHOS refused too many codes after their first factor `first`, a password or
+  a link EHOS mailed them (D-257): someone else may know that factor. The mail says how to set a
+  new password, and holds no code.
+  """
+  @spec deliver_second_factor_limit(Person.t(), :password | :mailbox) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_second_factor_limit(%Person{} = person, first) do
+    deliver(person.email, second_factor_limit(person, first))
   end
 
   # D-163: an invitation link, which lives days and sets a password. Brought in through an
@@ -361,6 +372,33 @@ defmodule Ehos.Accounts.PersonNotifier do
       ]
     })
   end
+
+  @spec second_factor_limit(Person.t(), :password | :mailbox) :: Message.t()
+  defp second_factor_limit(person, first) do
+    {%{context: installation} = base, console} = base()
+    %{codes: codes, minutes: minutes} = SecondFactor.limit()
+
+    Map.merge(base, %{
+      subject: "Too many wrong codes for #{installation}",
+      preview: "If it was not you, set a new password now.",
+      label: "Sign-in",
+      heading: "EHOS refused too many codes",
+      body: [
+        {:paragraph,
+         "Someone entered #{codes} wrong codes for #{person.email} #{after_first(first)}, " <>
+           "within #{minutes} minutes. EHOS refuses more codes for up to #{minutes} minutes."},
+        {:paragraph,
+         "If it was you, wait. Then enter the code that your app shows, or a recovery code."},
+        {:paragraph,
+         "If it was not you, someone may know your password or read your mail. Set a new " <>
+           "password now. Your second factor still keeps them out."},
+        action("Set a new password", "#{console}/people/reset-password")
+      ]
+    })
+  end
+
+  defp after_first(:password), do: "after the correct password"
+  defp after_first(:mailbox), do: "after a link that EHOS sent to this address"
 
   # What every message has: EHOS's name, the installation beside it, and who sent it; and the
   # console's address.

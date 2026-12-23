@@ -33,7 +33,8 @@ defmodule Ehos.Accounts do
     Person,
     PersonNotifier,
     PersonToken,
-    Scope
+    Scope,
+    SecondFactor
   }
 
   alias Ehos.Audit
@@ -50,6 +51,19 @@ defmodule Ehos.Accounts do
   @password_attempts_per_address 10
   @password_attempts_per_client 30
   @read "ehos.people.read"
+  @second_factor_mark_seconds 10 * 60
+  @wrong_codes_for_new_password 10
+
+  @typedoc """
+  A second factor refused at a sign-in (D-257): none given where one is needed, a code that is
+  wrong or was used, one past the limit on this node with the milliseconds until the limit ends,
+  or a code from an app after 100 wrong ones in a row.
+  """
+  @type second_factor_refusal ::
+          :second_factor_required
+          | :invalid_code
+          | :stopped
+          | {:too_many_attempts, non_neg_integer()}
 
   ## Database getters
 
@@ -487,61 +501,83 @@ defmodule Ehos.Accounts do
   `:no_password` instead of `attrs` confirms them without one, as a sign-in link does, only for a
   person who may open the console (D-131): a person brought in through an application sets one.
 
-  Returns the person, the session tokens to disconnect and the application environment the
-  invitation was made for, read before the links end.
+  A person who has a second factor gives it as `typed`, a code from an app or a recovery code,
+  which is checked before the link is used (D-257); a refused one leaves the link unused.
+
+  Returns the proof of the sign-in, the session tokens to disconnect and the application
+  environment the invitation was made for, read before the links end.
   """
-  @spec accept_invitation(term(), map() | :no_password) ::
-          {:ok, {Person.t(), [PersonToken.t()], {Ecto.UUID.t(), Ecto.UUID.t()} | nil}}
-          | {:error, :not_found | :password_required | Ecto.Changeset.t()}
-  def accept_invitation(token, :no_password) do
-    Repo.transact(fn ->
-      with {:ok, person, row} <- link_locked(:invitation, token),
-           :ok <- may_skip_password(person),
-           {:ok, {person, expired}} <-
-             person |> Person.confirm_changeset() |> update_and_expire_tokens() do
-        {:ok, {person, expired, target(row)}}
-      end
-    end)
+  @spec accept_invitation(term(), map() | :no_password, term()) ::
+          {:ok, {Authentication.t(), [PersonToken.t()], {Ecto.UUID.t(), Ecto.UUID.t()} | nil}}
+          | {:error,
+             :not_found | :password_required | Ecto.Changeset.t() | second_factor_refusal()}
+  def accept_invitation(token, attrs, typed \\ nil)
+
+  def accept_invitation(token, :no_password, typed) do
+    with {:ok, person, _row} <- link_unlocked(:invitation, token),
+         :ok <- may_skip_password(person),
+         {:ok, factors} <- factors_given(person, :mailbox, typed, "invitation") do
+      Repo.transact(fn -> joined_without_password(token, factors) end)
+    end
   end
 
-  def accept_invitation(token, attrs) when is_map(attrs) do
+  def accept_invitation(token, attrs, typed) when is_map(attrs) do
     with {:ok, person, _row} <- link_unlocked(:invitation, token),
-         {:ok, hashed} <- new_password(person, attrs) do
+         {:ok, attrs} <- valid_password(person, attrs),
+         {:ok, factors} <- factors_given(person, :mailbox, typed, "invitation") do
+      hashed = hashed_password(person, attrs)
+
       Audit.decide(
         Scope.for_person(person),
         "person.password_change",
         [subject_id: person.id],
-        fn ->
-          joined(token, hashed)
-        end
+        fn -> joined(token, hashed, factors) end
       )
     end
   end
 
-  def accept_invitation(_token, _attrs), do: {:error, :not_found}
+  def accept_invitation(_token, _attrs, _typed), do: {:error, :not_found}
 
-  defp joined(token, hashed) do
+  defp joined_without_password(token, factors) do
     with {:ok, person, row} <- link_locked(:invitation, token),
+         :ok <- enough(person, factors),
+         :ok <- may_skip_password(person),
+         {:ok, {person, expired}} <-
+           person |> Person.confirm_changeset() |> update_and_expire_tokens() do
+      {:ok, {proof(person, factors), expired, target(row)}}
+    end
+  end
+
+  defp joined(token, hashed, factors) do
+    with {:ok, person, row} <- link_locked(:invitation, token),
+         :ok <- enough(person, factors),
          {:ok, {person, expired}} <-
            person
            |> Person.confirm_changeset()
            |> Ecto.Changeset.change(hashed_password: hashed)
            |> update_and_expire_tokens() do
-      {:ok, {person, expired, target(row)}, details: %{"invitation" => true}}
+      {:ok, {proof(person, factors), expired, target(row)}, details: %{"invitation" => true}}
     end
   end
 
-  # Validated and hashed before the transaction, so no lock waits on bcrypt. The page asks for the
-  # password twice, so a request without the second is refused.
-  defp new_password(person, attrs) do
+  # Validated first, without bcrypt, so that a limit checked after it, such as the second factor's,
+  # is taken before the slow work (#1385). The page asks for the password twice, so a request
+  # without the second is refused.
+  defp valid_password(person, attrs) do
     changeset =
       person
-      |> Person.password_changeset(attrs)
+      |> Person.password_changeset(attrs, hash_password: false)
       |> Ecto.Changeset.validate_confirmation(:password, required: true)
 
-    with {:ok, %Person{hashed_password: hashed}} <-
-           Ecto.Changeset.apply_action(changeset, :update),
-         do: {:ok, hashed}
+    with {:ok, _person} <- Ecto.Changeset.apply_action(changeset, :update), do: {:ok, attrs}
+  end
+
+  # Hashed before the transaction, so no lock waits on bcrypt; `attrs` passed valid_password/2.
+  defp hashed_password(person, attrs) do
+    {:ok, %Person{hashed_password: hashed}} =
+      person |> Person.password_changeset(attrs) |> Ecto.Changeset.apply_action(:update)
+
+    hashed
   end
 
   defp link_unlocked(kind, token) do
@@ -684,28 +720,42 @@ defmodule Ehos.Accounts do
   Sets the password `attrs` gives for the person the reset link `token` was mailed to (D-163): in
   one transaction, with every link and session of theirs ended, recorded as their password change.
   A password refused leaves the link unused, and the old password signs in until then.
+
+  A person who has a second factor gives it as `typed`, a code from an app or a recovery code,
+  checked after the password and before the link is used (D-257); a refused one leaves the link
+  unused and the password as it was. A code accepted for a link that another submission used
+  meanwhile stays used. A factor added meanwhile, seen under the person's lock, refuses a sign-in
+  that gave none. Returns the proof of the sign-in and the session tokens to
+  disconnect.
   """
-  @spec reset_password(term(), map()) ::
-          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, :not_found | Ecto.Changeset.t()}
-  def reset_password(token, attrs) when is_map(attrs) do
+  @spec reset_password(term(), map(), term()) ::
+          {:ok, {Authentication.t(), [PersonToken.t()]}}
+          | {:error, :not_found | Ecto.Changeset.t() | second_factor_refusal()}
+  def reset_password(token, attrs, typed \\ nil)
+
+  def reset_password(token, attrs, typed) when is_map(attrs) do
     with {:ok, person, _row} <- link_unlocked(:reset, token),
-         {:ok, hashed} <- new_password(person, attrs) do
+         {:ok, attrs} <- valid_password(person, attrs),
+         {:ok, factors} <- factors_given(person, :mailbox, typed, "reset") do
+      hashed = hashed_password(person, attrs)
+
       Audit.decide(
         Scope.for_person(person),
         "person.password_change",
         [subject_id: person.id],
-        fn -> reset(token, hashed) end
+        fn -> reset(token, hashed, factors) end
       )
     end
   end
 
-  def reset_password(_token, _attrs), do: {:error, :not_found}
+  def reset_password(_token, _attrs, _typed), do: {:error, :not_found}
 
-  defp reset(token, hashed) do
+  defp reset(token, hashed, factors) do
     with {:ok, person, _row} <- link_locked(:reset, token),
+         :ok <- enough(person, factors),
          {:ok, {person, expired}} <-
            person |> Ecto.Changeset.change(hashed_password: hashed) |> update_and_expire_tokens() do
-      {:ok, {person, expired}, details: %{"reset" => true}}
+      {:ok, {proof(person, factors), expired}, details: %{"reset" => true}}
     end
   end
 
@@ -1680,6 +1730,217 @@ defmodule Ehos.Accounts do
   defp lock_person_query(person_id),
     do: from(p in Person, where: p.id == ^person_id, lock: "FOR NO KEY UPDATE")
 
+  ## Second factor
+
+  @doc "Whether `person` has a second factor, which every new sign-in then asks for (D-257)."
+  @spec second_factor?(Person.t()) :: boolean()
+  def second_factor?(%Person{} = person), do: SecondFactor.has_second_factor?(person)
+
+  @doc """
+  The mark a browser keeps between a correct password and the question for the second factor
+  (D-257): who gave the password, when, and a digest of its hash, so that a new password ends the
+  mark. It opens nothing: only `sign_in_with_second_factor/3` reads it, for
+  #{div(@second_factor_mark_seconds, 60)} minutes. It holds nothing to check a password against.
+  """
+  @spec second_factor_mark(Person.t()) :: %{String.t() => String.t() | integer()}
+  def second_factor_mark(%Person{} = person) do
+    %{
+      "person" => person.id,
+      "at" => DateTime.to_unix(Ehos.Clock.current().utc_now()),
+      "password" => password_version(person)
+    }
+  end
+
+  defp password_version(%Person{hashed_password: hashed}),
+    do: :sha256 |> :crypto.hash(hashed || "") |> Base.url_encode64(padding: false)
+
+  @doc """
+  What the question after a password asks of the person that `mark` names (D-257): their code,
+  and also a new password when more than #{@wrong_codes_for_new_password} wrong codes came after
+  their password since that count last started again: with a correct code or a recovery code
+  after a password, or with a new password. `:expired` for a mark that is too old, of a password
+  changed since, of a person disabled since, or of a person who has no second factor now.
+  """
+  @spec second_factor_question(term()) ::
+          {:ok, %{person: Person.t(), new_password: boolean()}} | {:error, :expired}
+  def second_factor_question(mark) do
+    with {:ok, person} <- marked_person(mark),
+         do: {:ok, %{person: person, new_password: new_password?(person)}}
+  end
+
+  @doc """
+  Signs in the person that `mark` names, from `second_factor_mark/1`, once `typed` is their code
+  from an app or a recovery code (D-257): the proof of a sign-in with both factors, for
+  `generate_person_session_token/3`.
+
+  When the question asked for a new password too, `new_password` gives it (`"password"` and
+  `"password_confirmation"`): EHOS checks it before the code, so a refused password spends no
+  code, and sets it with the session's start, ending the person's other sessions, whose tokens it
+  returns. Without it, the sign-in is refused as `:new_password_required` and the code is not
+  checked.
+
+  A refused code is recorded, never with the code, within a bound; past the limit, the person is
+  mailed once in each window.
+  """
+  @spec sign_in_with_second_factor(term(), term(), map() | nil) ::
+          {:ok, {Authentication.t(), [PersonToken.t()]}}
+          | {:error,
+             :expired
+             | :new_password_required
+             | :changed
+             | Ecto.Changeset.t()
+             | second_factor_refusal()}
+  def sign_in_with_second_factor(mark, typed, new_password) do
+    with {:ok, person} <- marked_person(mark),
+         {:ok, attrs} <- password_asked(person, new_password),
+         {:ok, factors} <- second_factor_given(person, :password, typed, "password") do
+      signed_in_with(person, attrs, factors)
+    end
+  end
+
+  defp marked_person(%{"person" => id, "at" => at, "password" => version})
+       when is_binary(id) and is_integer(at) and is_binary(version) do
+    age = DateTime.to_unix(Ehos.Clock.current().utc_now()) - at
+
+    with true <- age in 0..@second_factor_mark_seconds,
+         %Person{disabled_at: nil} = person <- get_person(id),
+         true <- password_version(person) == version,
+         true <- SecondFactor.has_second_factor?(person) do
+      {:ok, person}
+    else
+      _expired -> {:error, :expired}
+    end
+  end
+
+  defp marked_person(_not_a_mark), do: {:error, :expired}
+
+  defp new_password?(person),
+    do: SecondFactor.wrong_codes(person, :password) > @wrong_codes_for_new_password
+
+  defp password_asked(person, new_password) do
+    case {new_password?(person), new_password} do
+      {false, _any} -> {:ok, nil}
+      {true, %{} = attrs} -> valid_password(person, attrs)
+      {true, _none} -> {:error, :new_password_required}
+    end
+  end
+
+  defp signed_in_with(person, nil, factors), do: {:ok, {proof(person, factors), []}}
+
+  defp signed_in_with(person, attrs, factors) do
+    hashed = hashed_password(person, attrs)
+
+    Audit.decide(
+      Scope.for_person(person),
+      "person.password_change",
+      [subject_id: person.id],
+      fn -> password_set(person, hashed, factors) end
+    )
+  end
+
+  # Under the person's lock, as a change of password takes it: a password changed since the mark
+  # was checked ends the sign-in.
+  defp password_set(%Person{id: id, hashed_password: checked}, hashed, factors) do
+    case lock_person(id) do
+      %Person{disabled_at: nil, hashed_password: ^checked} = person ->
+        person |> Ecto.Changeset.change(hashed_password: hashed) |> password_changed(factors)
+
+      _changed ->
+        {:error, :changed}
+    end
+  end
+
+  defp password_changed(changeset, factors) do
+    with {:ok, {person, expired}} <- update_and_expire_tokens(changeset),
+         do: {:ok, {proof(person, factors), expired}, details: %{"second_factor" => true}}
+  end
+
+  # The factors a sign-in after `first` gives: the first alone for a person who has no second
+  # factor, and both once `typed` is accepted for one who has.
+  defp factors_given(person, first, typed, method) do
+    if SecondFactor.has_second_factor?(person),
+      do: second_factor_given(person, first, typed, method),
+      else: {:ok, Factors.first_only(first)}
+  end
+
+  defp second_factor_given(person, first, typed, method) when typed in [nil, ""] do
+    _ = second_factor_refused(person, first, :totp, method, :second_factor_required)
+    {:error, :second_factor_required}
+  end
+
+  defp second_factor_given(person, first, typed, method) do
+    kind = SecondFactor.kind_of(typed)
+
+    person
+    |> checked_second_factor(kind, first, typed)
+    |> second_factor_answer(person, first, kind, method)
+  end
+
+  defp checked_second_factor(person, :totp, first, typed),
+    do: SecondFactor.check_app_code(person, first, typed)
+
+  defp checked_second_factor(person, :recovery_code, first, typed),
+    do: SecondFactor.check_recovery_code(person, first, typed)
+
+  defp second_factor_answer({:ok, _answer}, _person, first, kind, _method) do
+    at = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+    {:ok, %Factors{first: first, second: kind, second_at: at}}
+  end
+
+  defp second_factor_answer({:error, refusal}, person, first, kind, method) do
+    _ = second_factor_refused(person, first, kind, method, refusal)
+    {:error, second_factor_refusal(refusal)}
+  end
+
+  defp second_factor_refusal({:too_many_attempts, retry_after_ms, _first_or_again}),
+    do: {:too_many_attempts, retry_after_ms}
+
+  defp second_factor_refusal(refusal), do: refusal
+
+  # D-257: the mail goes once in each window that refuses, and so does its record.
+  defp second_factor_refused(person, first, kind, method, {:too_many_attempts, _ms, :first}) do
+    _ = PersonNotifier.deliver_second_factor_limit(person, first)
+    record_second_factor_refused(person, kind, method, :too_many_attempts)
+  end
+
+  defp second_factor_refused(_person, _first, _kind, _method, {:too_many_attempts, _ms, :again}),
+    do: nil
+
+  defp second_factor_refused(person, _first, kind, method, :invalid_code),
+    do: record_second_factor_refused(person, kind, method, :invalid_second_factor)
+
+  defp second_factor_refused(person, _first, kind, method, :stopped),
+    do: record_second_factor_refused(person, kind, method, :second_factor_stopped)
+
+  defp second_factor_refused(person, _first, _kind, method, :second_factor_required),
+    do: record_second_factor_refused(person, nil, method, :second_factor_required)
+
+  # A wrong code after a correct first factor is the clearest sign of a stolen password (D-257):
+  # recorded with the person, never with the code, at most 60 a minute for one person (D-145).
+  defp record_second_factor_refused(person, kind, method, reason) do
+    if Audit.recordable?(["accounts:refused_second_factors:#{person.id}"]),
+      do:
+        Audit.refused(nil, "session.sign_in", reason,
+          subject_id: person.id,
+          details: refused_details(method, kind)
+        )
+  end
+
+  defp refused_details(method, nil), do: %{"method" => method}
+
+  defp refused_details(method, kind),
+    do: %{"method" => method, "second_factor" => Atom.to_string(kind)}
+
+  # #2818: the only place that makes a proof of a sign-in, so that a proof of a second factor comes
+  # only from the check of one.
+  defp proof(%Person{} = person, %Factors{} = factors) do
+    %Authentication{
+      person: person,
+      factors: factors,
+      at: DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+    }
+  end
+
   ## Session
 
   @doc """
@@ -1687,13 +1948,7 @@ defmodule Ehos.Accounts do
   once a check of that factor passed: a password, or a link that EHOS mailed.
   """
   @spec authenticated(Person.t(), Factors.first()) :: Authentication.t()
-  def authenticated(%Person{} = person, first) do
-    %Authentication{
-      person: person,
-      factors: Factors.first_only(first),
-      at: DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
-    }
-  end
+  def authenticated(%Person{} = person, first), do: proof(person, Factors.first_only(first))
 
   @doc """
   Starts a session for `authentication`, a sign-in just made, and returns its token (D-257). A
@@ -1701,12 +1956,14 @@ defmodule Ehos.Accounts do
   through EHOS stay its own (D-64); a new session gets one of its own.
 
   It records the sign-in, made by `method` (`"password"`, `"magic_link"`, `"reset"` or
-  `"invitation"`), in the same transaction (D-39). It refuses as `:changed`, starts nothing and
-  records the refusal, when the person's password changed since the sign-in checked it, or the
-  person was disabled or removed meanwhile.
+  `"invitation"`), with the kind of its second factor, in the same transaction (D-39). It refuses,
+  starts nothing and records the refusal: as `:changed` when the person's password changed since
+  the sign-in checked it, or the person was disabled or removed meanwhile, and as
+  `:second_factor_required` for a proof without a second factor of a person who has one, so that
+  no way in can skip the question (D-257).
   """
   @spec generate_person_session_token(Authentication.t(), String.t() | nil, String.t()) ::
-          {:ok, binary()} | {:error, :changed}
+          {:ok, binary()} | {:error, :changed | :second_factor_required}
   def generate_person_session_token(
         %Authentication{person: person} = authentication,
         sign_in_sid,
@@ -1718,7 +1975,7 @@ defmodule Ehos.Accounts do
         # row for a session that did not start.
         _ =
           Audit.allowed!(Scope.for_person(person), "session.sign_in",
-            details: %{"method" => method}
+            details: sign_in_details(method, authentication.factors)
           )
 
         {token, person_token} = PersonToken.build_session_token(authentication, sign_in_sid)
@@ -1729,9 +1986,14 @@ defmodule Ehos.Accounts do
     |> session_refused(person, method)
   end
 
-  defp session_refused({:error, :changed} = refused, person, method) do
+  defp sign_in_details(method, %Factors{second: nil}), do: %{"method" => method}
+
+  defp sign_in_details(method, %Factors{second: second}),
+    do: %{"method" => method, "second_factor" => Atom.to_string(second)}
+
+  defp session_refused({:error, reason} = refused, person, method) do
     _ =
-      Audit.refused(nil, "session.sign_in", :changed,
+      Audit.refused(nil, "session.sign_in", reason,
         subject_id: person.id,
         details: %{"method" => method}
       )
@@ -1744,11 +2006,23 @@ defmodule Ehos.Accounts do
   # #2823: under the lock a change of password, a reset and a disabling take, so that one of them
   # either sees this session's token and ends it, or comes first and is seen here. A token's insert
   # alone takes only a key share of the person's row, which none of them waits for.
-  defp unchanged_since(%Authentication{person: %Person{id: id, hashed_password: checked}}) do
+  defp unchanged_since(%Authentication{
+         person: %Person{id: id, hashed_password: checked},
+         factors: factors
+       }) do
     case lock_person(id) do
-      %Person{disabled_at: nil, hashed_password: ^checked} -> :ok
+      %Person{disabled_at: nil, hashed_password: ^checked} = person -> enough(person, factors)
       _changed_or_gone -> {:error, :changed}
     end
+  end
+
+  # D-257: under the same lock, which adding a factor takes, so a factor added meanwhile is seen.
+  defp enough(_person, %Factors{second: second}) when not is_nil(second), do: :ok
+
+  defp enough(person, %Factors{}) do
+    if SecondFactor.has_second_factor?(person),
+      do: {:error, :second_factor_required},
+      else: :ok
   end
 
   @doc """
@@ -1933,17 +2207,43 @@ defmodule Ehos.Accounts do
      This cannot happen in the default implementation but may be the
      source of security pitfalls. See the "Mixing magic link and password registration" section of
      `mix help phx.gen.auth`.
+
+  A person who has a second factor is refused as `:second_factor_required`, and the link stays
+  unused: `log_in_by_link/2` takes their code (D-257).
   """
   @spec login_person_by_magic_link(term()) ::
-          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, :not_found | Ecto.Changeset.t()}
+          {:ok, {Person.t(), [PersonToken.t()]}}
+          | {:error, :not_found | Ecto.Changeset.t() | second_factor_refusal()}
   # A token that is not a string, or not even Base64, is refused as one that matches nothing, so
   # the caller records it.
-  def login_person_by_magic_link(token) when not is_binary(token), do: {:error, :not_found}
-
   def login_person_by_magic_link(token) do
-    Repo.transact(fn ->
-      with {:ok, person, row} <- link_locked(:sign_in, token), do: logged_in(person, row)
-    end)
+    with {:ok, {%Authentication{person: person}, expired}} <- log_in_by_link(token, nil),
+         do: {:ok, {person, expired}}
+  end
+
+  @doc """
+  Signs in by the sign-in link `token`, as `login_person_by_magic_link/1` does, and returns the
+  proof of the sign-in with the session tokens to disconnect (D-257). A person who has a second
+  factor gives it as `typed`, a code from an app or a recovery code, which is checked before the
+  link is used: a refused one leaves the link unused.
+  """
+  @spec log_in_by_link(term(), term()) ::
+          {:ok, {Authentication.t(), [PersonToken.t()]}}
+          | {:error, :not_found | Ecto.Changeset.t() | second_factor_refusal()}
+  def log_in_by_link(token, _typed) when not is_binary(token), do: {:error, :not_found}
+
+  def log_in_by_link(token, typed) do
+    with {:ok, person, _row} <- link_unlocked(:sign_in, token),
+         {:ok, factors} <- factors_given(person, :mailbox, typed, "magic_link"),
+         {:ok, {person, expired}} <- Repo.transact(fn -> used_sign_in_link(token, factors) end) do
+      {:ok, {proof(person, factors), expired}}
+    end
+  end
+
+  defp used_sign_in_link(token, factors) do
+    with {:ok, person, row} <- link_locked(:sign_in, token),
+         :ok <- enough(person, factors),
+         do: logged_in(person, row)
   end
 
   # #1322: under the person's lock and the token's, as accepting an invitation takes them, so a
@@ -2204,6 +2504,12 @@ defmodule Ehos.Accounts do
   # `Audit.decide/4` would abort the outer one and lose its reason.
   defp update_and_expire_tokens(changeset) do
     with {:ok, person} <- Repo.update(changeset) do
+      # D-257: a new password starts the count of wrong codes again.
+      :ok =
+        if Ecto.Changeset.changed?(changeset, :hashed_password),
+          do: SecondFactor.start_count_again(person),
+          else: :ok
+
       # D-64: every session ended here ends what it signed in to through EHOS, on every browser.
       # Its sign-in ends before its tokens are deleted, as a sign-out's does, so a reissue that
       # meets this change either finds the sign-in ended or has its token deleted below.
