@@ -2764,15 +2764,21 @@ defmodule Ehos.Accounts do
   #
   # A change to the person's factors ends their other tokens under the person's lock (#2869): the
   # reissue takes that lock first, as the change does before it ends sign-ins, and reads its row
-  # again under it, so a token the change deleted meanwhile is not reissued.
-  defp reissue({person, %PersonToken{} = row}) do
+  # again under it: a token the change deleted meanwhile is not reissued, and one it kept is
+  # reissued with the factors the change gave it.
+  defp reissue({person, %PersonToken{id: id}}) do
     _locked = lock_person!(person.id)
 
-    cond do
-      not Repo.exists?(from t in PersonToken, where: t.id == ^row.id) -> {:error, :ended}
-      SignInSessions.session_ended?(row.sign_in_sid) -> {:error, :ended}
-      true -> {:ok, reissued_token!(row)}
+    case Repo.get(PersonToken, id) do
+      nil -> {:error, :ended}
+      %PersonToken{} = row -> reissue_unless_ended(row)
     end
+  end
+
+  defp reissue_unless_ended(row) do
+    if SignInSessions.session_ended?(row.sign_in_sid),
+      do: {:error, :ended},
+      else: {:ok, reissued_token!(row)}
   end
 
   defp reissued_token!(row) do

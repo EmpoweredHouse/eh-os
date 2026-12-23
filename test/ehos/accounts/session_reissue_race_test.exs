@@ -64,6 +64,76 @@ defmodule Ehos.Accounts.SessionReissueRaceTest do
     assert {_person, _at} = Unboxed.run(fn -> Accounts.get_person_by_session_token(keep) end)
   end
 
+  # The other order: the phone ends the older token first, while the reissue has read its row and
+  # waits for the person.
+  test "a reissue of an older cookie that waits for the first phone is refused", c do
+    {older, keep, link} =
+      Unboxed.run(fn ->
+        older = session_token_with(c.person, {:password, nil}, c.sid)
+        keep = session_token_with(c.person, {:password, nil}, c.sid)
+        {link, row} = PersonToken.build_email_token(c.person, "second_factor")
+        Repo.insert!(row)
+        {older, keep, link}
+      end)
+
+    secret = SecondFactor.new_app_secret()
+    phone = {secret, "Phone", app_code(secret)}
+    scope = Unboxed.run(fn -> scope_of(keep) end)
+
+    holder =
+      hold(fn ->
+        {:ok, %{recovery_codes: [_ | _]}} =
+          Accounts.add_own_phone(scope, phone, {:link, link}, keep)
+      end)
+
+    {reissue, backend} = Unboxed.async(fn -> Accounts.reissue_person_session_token(older) end)
+    await_waiting_on_lock(reissue, backend, "transactionid")
+    commit(holder)
+
+    assert Task.await(reissue) == :error
+
+    assert Unboxed.run(fn ->
+             Repo.all(
+               from t in PersonToken,
+                 where: t.person_id == ^c.person.id and t.context == "session",
+                 select: t.token
+             )
+           end) == [keep]
+  end
+
+  # The session that adds the phone counts its code as a second factor; a reissue of it that read
+  # its row before must carry that factor, not the password alone.
+  test "a reissue of the session in use, while it adds the first phone, keeps the phone's code",
+       c do
+    {keep, link} =
+      Unboxed.run(fn ->
+        keep = session_token_with(c.person, {:password, nil}, c.sid)
+        {link, row} = PersonToken.build_email_token(c.person, "second_factor")
+        Repo.insert!(row)
+        {keep, link}
+      end)
+
+    secret = SecondFactor.new_app_secret()
+    phone = {secret, "Phone", app_code(secret)}
+    scope = Unboxed.run(fn -> scope_of(keep) end)
+
+    # The phone is added, and holds the person until it commits.
+    holder =
+      hold(fn ->
+        {:ok, %{recovery_codes: [_ | _]}} =
+          Accounts.add_own_phone(scope, phone, {:link, link}, keep)
+      end)
+
+    {reissue, backend} = Unboxed.async(fn -> Accounts.reissue_person_session_token(keep) end)
+    await_waiting_on_lock(reissue, backend, "transactionid")
+    commit(holder)
+
+    assert {:ok, token} = Task.await(reissue)
+
+    assert {person, _at} = Unboxed.run(fn -> Accounts.get_person_by_session_token(token) end)
+    assert person.factors.second == :totp
+  end
+
   defp scope_of(token) do
     {person, _at} = Accounts.get_person_by_session_token(token)
     Scope.for_person(person)
