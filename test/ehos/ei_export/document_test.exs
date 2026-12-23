@@ -92,6 +92,64 @@ defmodule Ehos.EiExport.DocumentTest do
     assert Document.exported_views(document) == 2
   end
 
+  describe "the titles a document can show in place of a reference" do
+    test "are the title fields of the document views keyed by the entities its references name" do
+      document = export_document()
+      {:ok, %{entry: entries}} = Document.entry(document, "entries")
+      title = leaf("string", "string", %{"maxLength" => 200})
+
+      assert Document.titles(document, entries) ==
+               %{"account" => %{view: "accounts", schema: title}}
+
+      # A reference in the key is the document's own id: it shows no title.
+      {:ok, %{entry: accounts}} = Document.entry(document, "accounts")
+      assert Document.titles(document, accounts) == %{}
+    end
+
+    test "are none for a person, whatever a document view keyed by the person shows" do
+      members =
+        view(
+          "members",
+          [
+            field("member_id", member_id(), "pseudonym"),
+            field("handle", leaf("string", "string"))
+          ],
+          ["member_id"],
+          %{"document" => true, "title" => "handle"}
+        )
+
+      document = export_document(%{"views" => [entries(), accounts(), members]})
+      assert {:ok, _kept} = read(document)
+      {:ok, %{entry: entries}} = Document.entry(document, "entries")
+
+      assert Map.keys(Document.titles(document, entries)) == ["account"]
+    end
+
+    test "are none of a view that does not leave, or of a title that does not leave as it is" do
+      blocked = %{
+        accounts()
+        | "exportable" => false,
+          "because" => "blocked",
+          "fields" => [],
+          "format" => nil
+      }
+
+      for target <- [
+            blocked,
+            put_in(accounts(), ["fields", Access.at(1), "exit"], "pseudonym"),
+            put_in(accounts(), ["fields", Access.at(1), "exit"], "hashed"),
+            put_in(accounts(), ["fields", Access.at(1), "personal_allowed"], true),
+            %{accounts() | "title" => nil},
+            %{accounts() | "document" => false, "title" => nil}
+          ] do
+        document = export_document(%{"views" => [entries(), target]})
+        {:ok, %{entry: entries}} = Document.entry(document, "entries")
+
+        assert Document.titles(document, entries) == %{}, inspect(target)
+      end
+    end
+  end
+
   test "refuses a document larger than 1 MiB before decoding it" do
     bytes = String.duplicate(" ", Document.max_bytes() + 1)
 

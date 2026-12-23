@@ -115,9 +115,8 @@ and the part that faces the internet holds nothing that opens the database.
   the data gateway accepts.
 - **The internal listener has a third caller** (D-149, D-214). Each caller reaches its own routes
   alone, on a database pool of its own, so one caller's traffic does not take another's
-  connections. The role's routes: the catalog, a read of a view, the domain feed and the current
-  description. **Not built yet:** the documents of a view. The role's API description names
-  their path, and the role answers it as an unknown path.
+  connections. The role's routes: the catalog, a read of a view's rows or of a document view's
+  documents, the domain feed and the current description.
 - The role holds two keys from Secrets: the pseudonym key, which the installer provides
   (`existingSecret`), and the key that seals its cursors.
 - The role limits the requests of each recipient, and how many it holds open at once. The
@@ -163,7 +162,8 @@ and the part that faces the internet holds nothing that opens the database.
   the recipient, `aud` the application in that environment, `cap` one capability reserved for the
   export query, `ehos_export`, which no role grants and EHOS issues to nobody else, and a scope
   (`scp`, [D-40](0040-queries-in-the-contract-with-scope.md)) that binds it to the one view read,
-  `act` the role, and `ehos_subject_kind` `recipient`. Its name has no dot, so no declared
+  and for a page of documents also to the document views whose titles the page can show, `act`
+  the role, and `ehos_subject_kind` `recipient`. Its name has no dot, so no declared
   capability can equal it. It lives 60 seconds, and never past the recipient's own credential. This
   amends D-33 and D-123: EHOS issues a credential with which a role of its own, never the
   governance plane, calls an application. The application's engine decides the call and records it.
@@ -200,6 +200,19 @@ and the part that faces the internet holds nothing that opens the database.
   that left the view. The role checks each removed key against the schemas of the view's key fields
   and gives it the pseudonym of the row's key, so the reader finds its row. An answer whose first
   page gives no date is no answer to the date: the reader reads the view whole.
+- **A read of documents.** A document view is also read as documents: each row as a person reads
+  it, with a title, the view's label and each field that leaves with its label. It is always read
+  whole, so a `since` is refused. An enum shows its member's label.
+- **A reference in a document** shows the title of the document it refers to only where one
+  exportable document view is keyed by that entity, and its title is a field that leaves as it is
+  and is not personal. The governance plane names those titles to the role with the grant.
+  Elsewhere the reference shows its id. A reference to a person is always its pseudonym, whatever
+  the application sent there.
+- The role checks each attribute against its field's schema as a person reads it, and refuses an
+  attribute of a field that does not leave. It refuses a title where the view's title field gives
+  none. Where a view has no title field, or its value is null, the title is the document's key,
+  its parts joined by `/`. Where an id is itself free text, the role cannot tell a title from an
+  id: there only the application holds the rule of titles.
 - **No recipient gets identifiers in the clear.** If one ever needs them, a field leaves plain
   only because its application's export document says so and a promotion's review showed it
   (driver 2), never because of a setting of the recipient.
@@ -347,6 +360,10 @@ These tests would fail if the decision stopped holding:
 - the cursor: `test/ehos/ei/cursor_test.exs`; the pseudonyms: `test/ehos/ei/pseudonyms_test.exs`;
   each value against its schema, and a read by changes: `test/ehos/ei/view_page_test.exs`,
   `test/ehos/ei/views_test.exs`;
+- the documents, their titles and their references: `test/ehos/ei/document_page_test.exs`,
+  `test/ehos/ei/documents_test.exs`, and "the titles a document can show" in
+  `test/ehos/ei_export/document_test.exs`; the grant and the credential of a read of documents:
+  `test/ehos/ei_reads_test.exs`, "a read of a document view's documents";
 - the export document, refused without the deployment or the build, and its field schemas:
   `test/ehos/ei_export/document_test.exs`, `test/ehos/ei_export/field_schema_test.exs`,
   `test/ehos/ei_export/keeping_test.exs`, `test/ehos_web/controllers/deployment_documents_test.exs`,
@@ -364,7 +381,7 @@ These tests would fail if the decision stopped holding:
   ehos_platform's policy `ehos-local-ca` admits that name.
 
 To be written with what is not built yet: the renewal of a generation and the re-pin of the
-pseudonym key; the documents of a view.
+pseudonym key.
 
 ## Pros and cons of the options
 
@@ -417,9 +434,9 @@ to accept this record.
 
 What is built: the recipients and their keys through EHOS's API, the role and its chart, the export
 document taken with a build or a deployment, the promotion's review of it and the stricter
-approval of a field marked personal (D-119), the views read whole and by changes, and the domain
-feed. What is not built: the documents of a view, the renewal of a generation and the re-pin of
-the pseudonym key, and the console's and `ehosctl`'s pages for recipients.
+approval of a field marked personal (D-119), the views read whole and by changes, the documents of
+a document view, and the domain feed. What is not built: the renewal of a generation and the
+re-pin of the pseudonym key, and the console's and `ehosctl`'s pages for recipients.
 
 The export document and the renderer are ehos_contract's:
 [ehos_contract#819](https://github.com/EmpoweredHouse/ehos_contract/pull/819) and

@@ -134,6 +134,39 @@ defmodule Ehos.EiExport.Document do
     end
   end
 
+  @doc """
+  The titles a document of `view`, an entry of `document` (`entry/2`), can show in place of a
+  reference, by the entity referred to: for each entity a leaf of its fields refers to and leaves
+  as it is, outside the view's key, the exportable document view keyed by that entity whose title
+  is a field that leaves as it is and is not personal, by its name, with that field's schema. An
+  entity with no such view has none, so its references leave as their ids. `read/2` keeps no
+  document with two such views for one entity.
+  """
+  @spec titles(map(), map()) :: %{optional(String.t()) => %{view: String.t(), schema: map()}}
+  def titles(document, view) do
+    referred =
+      for field <- view["fields"],
+          field["name"] not in view["key"],
+          entity <- FieldSchema.shown_references(field["schema"]),
+          into: MapSet.new(),
+          do: entity
+
+    for %{entry: %{"exportable" => true, "document" => true} = target} <- entries(document),
+        entity = keyed_by(target),
+        MapSet.member?(referred, entity),
+        %{"schema" => schema} <- [title_field(target)],
+        into: %{},
+        do: {entity, %{view: target["name"], schema: schema}}
+  end
+
+  # D-EI: a title leaves as it is, and is no one's personal data.
+  defp title_field(view) do
+    case fields_by_name(view)[view["title"]] do
+      %{"exit" => "plain", "personal_allowed" => false} = field -> field
+      _none_or_not_shown -> nil
+    end
+  end
+
   @doc "How many views of `document`, a document `read/2` kept, leave."
   @spec exported_views(map()) :: non_neg_integer()
   def exported_views(%{"views" => views}), do: Enum.count(views, & &1["exportable"])

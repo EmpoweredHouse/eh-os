@@ -50,6 +50,8 @@ defmodule Ehos.Ei.GovernanceImplTest do
     defp read("other generation", _body), do: {200, grant(generation: "2")}
     defp read("dropped", _body), do: {200, grant(dropped: "[1]")}
     defp read("no address", _body), do: {200, grant(address: ~s("paper-mill.ehos.test"))}
+    defp read("titled", _body), do: {200, grant(titles: ~s({"account":{"type":"string"}}))}
+    defp read("bad titles", _body), do: {200, grant(titles: ~s({"account":"name"}))}
     defp read(subject, body), do: answer(subject, body)
 
     defp grant(overrides) do
@@ -96,7 +98,8 @@ defmodule Ehos.Ei.GovernanceImplTest do
         "large" => {200, answer_of(@bound + 70_000)},
         "gone item" => {409, ~s({"error":"unknown_item","message":"m"})},
         "none yet" => {404, ~s({"error":"no_document","message":"m"})},
-        "rendering" => {503, ~s({"error":"rendering","message":"m"})}
+        "rendering" => {503, ~s({"error":"rendering","message":"m"})},
+        "rows only" => {404, ~s({"error":"not_a_document","message":"m"})}
       }
     end
 
@@ -182,6 +185,7 @@ defmodule Ehos.Ei.GovernanceImplTest do
 
   test "asks to read a page of a view, and reads the read the governance plane allowed", c do
     asked = %{
+      kind: :rows,
       environment: "production",
       application: "paper-mill",
       view: "plan_lines",
@@ -204,7 +208,8 @@ defmodule Ehos.Ei.GovernanceImplTest do
                 entry: %{"name" => "plan_lines"},
                 dropped: ["note"],
                 format: "sha256:5d0b8f0c",
-                generation: 1
+                generation: 1,
+                titles: %{}
               }}
 
     assert {:ok, %{entry: sent}} = GovernanceImpl.read(c.settings, "echo", @fingerprint, asked)
@@ -225,8 +230,32 @@ defmodule Ehos.Ei.GovernanceImplTest do
     assert {sent["first"], Map.has_key?(sent, "since")} == {false, false}
   end
 
+  test "asks to read a page of documents, and reads the titles the read may show", c do
+    asked = %{
+      kind: :documents,
+      environment: "production",
+      application: "paper-mill",
+      view: "products",
+      first: true,
+      since: nil
+    }
+
+    assert {:ok, %{entry: sent}} = GovernanceImpl.read(c.settings, "echo", @fingerprint, asked)
+    assert {sent["kind"], Map.has_key?(sent, "since")} == {"documents", false}
+
+    assert {:ok, %{titles: %{"account" => %{"type" => "string"}}}} =
+             GovernanceImpl.read(c.settings, "titled", @fingerprint, asked)
+
+    assert GovernanceImpl.read(c.settings, "rows only", @fingerprint, asked) ==
+             {:error, :not_a_document}
+
+    assert GovernanceImpl.read(c.settings, "bad titles", @fingerprint, asked) ==
+             {:error, :unavailable}
+  end
+
   test "reads each refusal of a read, and a read it cannot use as unavailable", c do
     asked = %{
+      kind: :rows,
       environment: "production",
       application: "paper-mill",
       view: "plan_lines",

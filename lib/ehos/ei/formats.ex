@@ -1,7 +1,7 @@
 defmodule Ehos.Ei.Formats do
   @moduledoc """
   The `format`s of an export field's schema against which the `ei` role checks a value, for JSV
-  (`Ehos.Ei.ViewPage`): `date` and `date-time` as JSON Schema defines them, and `int64`, a whole
+  (`Ehos.Ei.PageCheck`): `date` and `date-time` as JSON Schema defines them, and `int64`, a whole
   number that 64 bits hold. A schema with another `format` cannot be built, so the role reads no
   view whose values it cannot check.
   """

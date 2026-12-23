@@ -1,23 +1,26 @@
 defmodule Ehos.Ei.Views do
   @moduledoc """
-  A read of a view's rows through the `ei` role, `GET /v1/views/<environment>/<application>/<view>`
-  with `since`, `cursor` and `limit`:
+  A read through the `ei` role of a view's rows, `GET /v1/views/<environment>/<application>/<view>`
+  with `since`, `cursor` and `limit`, or of a document view's documents,
+  `GET /v1/documents/<environment>/<application>/<view>` with `cursor` and `limit`:
 
-    * `request/3` reads the parameters, and unseals the cursor (`Ehos.Ei.Cursor`);
+    * `request/4` reads the parameters, and unseals the cursor (`Ehos.Ei.Cursor`);
     * `asked/1` is what the role asks the governance plane (`Ehos.Ei.Governance`), which decides
       the read, records it and issues a system credential for it;
     * `read/4` checks that a cursor continues the read the governance plane allowed, calls the
       application's export query with the credential (`Ehos.Ei.Applications`), takes the
       application's refusals as the role's, checks and pseudonymises the page
-      (`Ehos.Ei.ViewPage`), seals its `next`, and answers it, at most the role's answer bound.
+      (`Ehos.Ei.ViewPage`, `Ehos.Ei.DocumentPage`), seals its `next`, and answers it, at most the
+      role's answer bound.
 
-  `since` goes to the application byte for byte, on the first page only. A page the role withholds
-  is logged with the read's record and the credential's `jti`, never with a value of the page.
+  `since` goes to the application byte for byte, on the first page of rows only: a document view
+  is read whole. A page the role withholds is logged with the read's record and the credential's
+  `jti`, never with a value of the page.
   """
 
   require Logger
 
-  alias Ehos.Ei.{Applications, Cursor, Governance, ViewPage}
+  alias Ehos.Ei.{Applications, Cursor, DocumentPage, Governance, ViewPage}
 
   @default_limit 500
   @max_limit 1_000
@@ -27,8 +30,12 @@ defmodule Ehos.Ei.Views do
   @typedoc "The environment's, the application's and the view's names, as the path gives them."
   @type names :: {String.t(), String.t(), String.t()}
 
+  @typedoc "What a read reads: a view's rows, or a document view's documents."
+  @type kind :: :rows | :documents
+
   @typedoc "A request's parameters, read."
   @type request :: %{
+          kind: kind(),
           environment: String.t(),
           application: String.t(),
           view: String.t(),
@@ -47,6 +54,7 @@ defmodule Ehos.Ei.Views do
   @type refusal ::
           :invalid_view_limit
           | :invalid_since
+          | :documents_whole
           | :invalid_cursor
           | :unknown_since
           | :format_changed
@@ -58,20 +66,24 @@ defmodule Ehos.Ei.Views do
           | :unavailable
 
   @doc """
-  The request `params`, a query string's, for the view `names` names, with the cursor unsealed
-  under `cursor_key`: `limit` is a whole number from 1 to #{@max_limit} (#{@default_limit} when
-  none, else `:invalid_view_limit`); `since` an RFC 3339 instant of at most #{@max_since} bytes, sent
-  without a cursor (else `:invalid_since`); and `cursor` one the role sealed in the last 24 hours
-  (else `:invalid_cursor`).
+  The request `params`, a query string's, to read `kind` of the view `names` names, with the cursor
+  unsealed under `cursor_key`: `limit` is a whole number from 1 to #{@max_limit}
+  (#{@default_limit} when none, else `:invalid_view_limit`); `since` an RFC 3339 instant of at most
+  #{@max_since} bytes, sent without a cursor (else `:invalid_since`), and none for documents (else
+  `:documents_whole`); and `cursor` one the role sealed in the last 24 hours (else
+  `:invalid_cursor`).
   """
-  @spec request(names(), map(), binary()) ::
-          {:ok, request()} | {:error, :invalid_view_limit | :invalid_since | :invalid_cursor}
-  def request({environment, application, view}, params, cursor_key) do
+  @spec request(kind(), names(), map(), binary()) ::
+          {:ok, request()}
+          | {:error, :invalid_view_limit | :invalid_since | :documents_whole | :invalid_cursor}
+  def request(kind, {environment, application, view}, params, cursor_key)
+      when kind in [:rows, :documents] do
     with {:ok, limit} <- limit(params["limit"]),
-         {:ok, since} <- since(params["since"], params["cursor"]),
+         {:ok, since} <- since(kind, params["since"], params["cursor"]),
          {:ok, cursor} <- cursor(params["cursor"], cursor_key) do
       {:ok,
        %{
+         kind: kind,
          environment: environment,
          application: application,
          view: view,
@@ -86,6 +98,7 @@ defmodule Ehos.Ei.Views do
   @spec asked(request()) :: Governance.read_request()
   def asked(request) do
     %{
+      kind: request.kind,
       environment: request.environment,
       application: request.application,
       view: request.view,
@@ -97,7 +110,8 @@ defmodule Ehos.Ei.Views do
   @doc """
   The page `request` reads, as the role answers it, once the governance plane allowed the read
   as `grant`: a JSON object of at most the role's answer bound, checked within `limits`
-  (`Ehos.Ei.ViewPage.limits/0`); or why the role answers no page.
+  (`Ehos.Ei.ViewPage.limits/0`), of rows or of documents as `request` reads; or why the role
+  answers no page.
   """
   @spec read(request(), Governance.grant(), keys(), ViewPage.limits()) ::
           {:ok, binary()} | {:error, refusal()}
@@ -124,16 +138,17 @@ defmodule Ehos.Ei.Views do
 
   defp limit(_list_or_map), do: {:error, :invalid_view_limit}
 
-  defp since(nil, _cursor), do: {:ok, nil}
+  defp since(_kind, nil, _cursor), do: {:ok, nil}
+  defp since(:documents, _text, _cursor), do: {:error, :documents_whole}
 
-  defp since(text, nil) when is_binary(text) and byte_size(text) <= @max_since do
+  defp since(:rows, text, nil) when is_binary(text) and byte_size(text) <= @max_since do
     case DateTime.from_iso8601(text) do
       {:ok, _at, _offset} -> {:ok, text}
       _not_an_instant -> {:error, :invalid_since}
     end
   end
 
-  defp since(_text, _cursor), do: {:error, :invalid_since}
+  defp since(:rows, _text, _cursor), do: {:error, :invalid_since}
 
   defp cursor(nil, _key), do: {:ok, nil}
 
@@ -159,8 +174,8 @@ defmodule Ehos.Ei.Views do
     }
   end
 
-  # A cursor continues one read: of this recipient and generation, of this view, of rows, and of
-  # the view's format in force.
+  # A cursor continues one read: of this recipient and generation, of this view, of rows or of
+  # documents as this request, and of the view's format in force.
   defp continued(%{cursor: nil}, _grant), do: :ok
 
   defp continued(%{cursor: cursor} = request, grant) do
@@ -168,7 +183,7 @@ defmodule Ehos.Ei.Views do
       {cursor.recipient, cursor.generation, cursor.environment, cursor.application, cursor.view,
        cursor.kind} !=
           {grant.recipient.id, grant.generation, request.environment, request.application,
-           request.view, "rows"} ->
+           request.view, Atom.to_string(request.kind)} ->
         {:error, :invalid_cursor}
 
       cursor.format != grant.format ->
@@ -180,7 +195,7 @@ defmodule Ehos.Ei.Views do
   end
 
   defp entry(request, grant) do
-    case ViewPage.entry(grant.entry, grant.dropped, grant.format) do
+    case built(request.kind, grant) do
       {:ok, entry} ->
         {:ok, entry}
 
@@ -194,6 +209,11 @@ defmodule Ehos.Ei.Views do
     end
   end
 
+  defp built(:rows, grant), do: ViewPage.entry(grant.entry, grant.dropped, grant.format)
+
+  defp built(:documents, grant),
+    do: DocumentPage.entry(grant.entry, grant.dropped, grant.format, grant.titles)
+
   defp exported(request, grant) do
     grant.address
     |> Applications.current().export(pairs(request), grant.credential)
@@ -201,7 +221,11 @@ defmodule Ehos.Ei.Views do
   end
 
   defp pairs(request) do
-    [{"view", request.view}, {"kind", "rows"}, {"limit", Integer.to_string(request.limit)}] ++
+    [
+      {"view", request.view},
+      {"kind", Atom.to_string(request.kind)},
+      {"limit", Integer.to_string(request.limit)}
+    ] ++
       if(request.since, do: [{"since", request.since}], else: []) ++
       if request.cursor, do: [{"cursor", request.cursor.cursor}], else: []
   end
@@ -221,7 +245,7 @@ defmodule Ehos.Ei.Views do
   defp refused({:error, :unavailable}), do: {:error, :application_unavailable}
 
   defp checked(entry, read, answer, limits, request, grant) do
-    case ViewPage.page(entry, read, answer, limits) do
+    case page(request.kind, entry, read, answer, limits) do
       {:ok, page} ->
         {:ok, page}
 
@@ -241,6 +265,11 @@ defmodule Ehos.Ei.Views do
     end
   end
 
+  defp page(:rows, entry, read, answer, limits), do: ViewPage.page(entry, read, answer, limits)
+
+  defp page(:documents, entry, read, answer, limits),
+    do: DocumentPage.page(entry, read, answer, limits)
+
   defp next(%{next: nil}, _read, _request, _grant, _key), do: {:ok, nil}
 
   defp next(page, read, request, grant, key) do
@@ -250,9 +279,9 @@ defmodule Ehos.Ei.Views do
       environment: request.environment,
       application: request.application,
       view: request.view,
-      kind: "rows",
+      kind: Atom.to_string(request.kind),
       format: grant.format,
-      read_at: page.read_at,
+      read_at: Map.get(page, :read_at),
       changes: read.changes,
       cursor: page.next
     }
@@ -264,14 +293,7 @@ defmodule Ehos.Ei.Views do
   end
 
   defp answered(page, next, grant, request) do
-    body =
-      Jason.encode!(%{
-        format: grant.format,
-        readAt: page.read_at,
-        rows: page.rows,
-        removed: page.removed,
-        next: next
-      })
+    body = request.kind |> body(page, next, grant) |> Jason.encode!()
 
     if byte_size(body) <= Ehos.Ei.max_answer_bytes() do
       {:ok, body}
@@ -284,6 +306,18 @@ defmodule Ehos.Ei.Views do
       {:error, :page_too_large}
     end
   end
+
+  defp body(:rows, page, next, grant),
+    do: %{
+      format: grant.format,
+      readAt: page.read_at,
+      rows: page.rows,
+      removed: page.removed,
+      next: next
+    }
+
+  defp body(:documents, page, next, grant),
+    do: %{format: grant.format, documents: page.documents, next: next}
 
   defp withheld(request, grant, why) do
     Logger.error(

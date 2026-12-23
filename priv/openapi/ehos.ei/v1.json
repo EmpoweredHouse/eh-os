@@ -1242,7 +1242,8 @@
                   }
                 },
                 "title": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The value of the view's title field. When the view has none, or its value is null: the document's key, its parts joined by `/`."
                 },
                 "label": {
                   "type": [
@@ -1274,7 +1275,7 @@
                       },
                       "type": {
                         "type": "string",
-                        "description": "The field's `x-ehos-contract-type`."
+                        "description": "The field's `x-ehos-contract-type`; `list` or `object` for a field that is a list or an object."
                       },
                       "value": {
                         "description": "The value as a person reads it; a referenced entity by its title."

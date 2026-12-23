@@ -71,6 +71,21 @@ defmodule Ehos.EiExport.FieldSchema do
     if leaf?(schema), do: schema["x-ehos-contract-refers-to"], else: nil
   end
 
+  @doc """
+  The entities the leaves of `schema`, a field's schema the meta-schema accepted, refer to and
+  leave as they are, without `x-ehos-pseudonym`, at any depth, each once: those whose title a
+  document can show in place of the id.
+  """
+  @spec shown_references(map()) :: [String.t()]
+  def shown_references(schema) do
+    for {node, _path} <- nodes(schema, []),
+        not marker?(node),
+        entity = node["x-ehos-contract-refers-to"],
+        is_binary(entity),
+        uniq: true,
+        do: entity
+  end
+
   # Every node of the schema with its place, the schema itself first.
   defp nodes(schema, path) do
     inner =

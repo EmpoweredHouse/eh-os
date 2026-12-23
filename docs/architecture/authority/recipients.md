@@ -34,7 +34,8 @@ The record is proposed, so this page describes a plan. "What runs today" says wh
 4. **The governance plane** decides each request of the role at its internal listener. It checks
    that the recipient and its key are live. It allows a view only when an accepted export document
    of a deployment in force in production lists it. For a read, it issues a credential of 60
-   seconds for that one view, which names no person.
+   seconds, which names no person. It reaches that one view, and for a page of documents also the
+   document views whose titles the page can show.
 5. **The audit record** holds each decision, allowed or refused, with the recipient.
 6. **The application's engine** decides the export query, as it decides any other query, and
    records it. The role reaches the application at its public address, through the ingress
@@ -55,6 +56,11 @@ withholds a page that fails. It puts a pseudonym in place of each value that the
 an identifier of a person or of an entity. A recipient reads a view whole, or by changes. A read by
 changes gives the rows that changed since a date the application gave earlier, and the keys of the
 rows that left. When the application gives no date, the recipient reads the view whole again.
+
+A recipient also reads a document view as documents, always whole. A document is one row as a
+person reads it, with a title and the label of each field. A reference shows the title of the
+document it refers to. It does so only when that document view leaves, and its title leaves as it
+is and is not personal. Otherwise it shows its id. A reference to a person is always a pseudonym.
 
 ## How a deployment becomes an item of the domain feed
 
@@ -85,9 +91,9 @@ parts again.
 
 - **What an application's team does not mark.** EHOS cannot tell health data, or any other kind
   of data, from the rest. What leaves is what the export document says. The review of a promotion
-  shows what starts to leave, value by value, and marks the values that the contract marks
-  personal and the values that a person writes. The person who approves the promotion decides from what the review
-  shows.
+  shows what starts to leave, value by value. It marks the values that the contract marks personal
+  and the values that a person writes. The person who approves the promotion decides from what the
+  review shows.
 - **A compromised role `ei`.** It reads the identifiers in the clear before it puts in
   pseudonyms. It holds the pseudonym key, with which it can tell who is behind a pseudonym that a
   recipient holds. With the credentials of the recipients that call it, it reads what they
@@ -103,14 +109,14 @@ These run, and stay off until an administrator turns the role on:
 
 - the role, its chart and its network rule;
 - the recipients and their keys, through EHOS's API;
-- the export document, which EHOS takes with a build or a deployment, and the review of what a
-  promotion starts to let out, with the stricter approval of a field marked personal;
-- the views, read whole or by changes;
+- the export document, which EHOS takes with a build or a deployment;
+- the review of what a promotion starts to let out, with the stricter approval of a field marked
+  personal;
+- the views, read whole or by changes, and the documents of a document view;
 - the domain feed.
 
 These are not built yet:
 
-- A recipient reads no document of a view.
 - A pseudonym generation cannot be renewed, and the pseudonym key cannot be pinned again.
 - The console and `ehosctl` do not manage recipients.
 

@@ -348,7 +348,8 @@ defmodule Ehos.EiReadsTest do
                entry: entry,
                dropped: [],
                format: "0123456789ab",
-               generation: 1
+               generation: 1,
+               titles: %{}
              }
 
       audience = "#{application.name}/#{environment.name}"
@@ -444,7 +445,8 @@ defmodule Ehos.EiReadsTest do
 
       for malformed <- [
             Map.merge(asked, %{"first" => false, "since" => "2026-12-22T09:10:00Z"}),
-            Map.put(asked, "kind", "documents"),
+            Map.put(asked, "kind", "catalog"),
+            Map.merge(asked, %{"kind" => "documents", "since" => "2026-12-22T09:10:00Z"}),
             Map.delete(asked, "view"),
             Map.put(asked, "first", "true"),
             Map.put(asked, "since", 1)
@@ -453,6 +455,83 @@ defmodule Ehos.EiReadsTest do
       end
 
       assert rows(:refused) == []
+    end
+  end
+
+  describe "a read of a document view's documents" do
+    test "grants the titles its references can show, and a credential for those views' export too",
+         c do
+      environment = production()
+      application = submitted(c, "documents-")
+      entries = %{EiExportFixtures.entries() | "document" => true}
+
+      document =
+        EiExportFixtures.export_document(%{
+          "application" => application.name,
+          "views" => [entries, EiExportFixtures.accounts()]
+        })
+
+      in_force =
+        deployed(c, application, environment, ei_export_document_id: kept(application, document))
+
+      asked = read_params(c, environment, application, "entries", %{"kind" => "documents"})
+      assert {:ok, grant} = EiReads.read(asked)
+
+      # The member's id leaves as a pseudonym: no title is named for a person.
+      assert grant.titles == %{
+               "account" => EiExportFixtures.leaf("string", "string", %{"maxLength" => 200})
+             }
+
+      assert {:ok, claims} =
+               Credentials.verify(grant.credential, "#{application.name}/#{environment.name}")
+
+      assert claims["scp"] == %{"ehos_export" => %{"view" => ["entries", "accounts"]}}
+
+      assert [%Event{details: details}] = rows(:allowed)
+
+      assert Map.drop(details, ["pinned", "jti"]) == %{
+               "kind" => "documents",
+               "environment" => environment.name,
+               "application" => application.name,
+               "view" => "entries",
+               "first" => true,
+               "titles" => ["accounts"],
+               "deployment" => in_force.id
+             }
+    end
+
+    test "a document view whose references show no title reaches its own export alone", c do
+      environment = production()
+      application = submitted(c, "documents-")
+      document = EiExportFixtures.export_document(%{"application" => application.name})
+      deployed(c, application, environment, ei_export_document_id: kept(application, document))
+
+      asked = read_params(c, environment, application, "accounts", %{"kind" => "documents"})
+      assert {:ok, %{titles: titles, credential: credential}} = EiReads.read(asked)
+      assert titles == %{}
+
+      assert {:ok, %{"scp" => %{"ehos_export" => %{"view" => ["accounts"]}}}} =
+               Credentials.verify(credential, "#{application.name}/#{environment.name}")
+
+      assert [%Event{details: details}] = rows(:allowed)
+      refute Map.has_key?(details, "titles")
+    end
+
+    test "is refused, recorded, for a view that is not a document view", c do
+      environment = production()
+      application = submitted(c, "documents-")
+      document = EiExportFixtures.export_document(%{"application" => application.name})
+      deployed(c, application, environment, ei_export_document_id: kept(application, document))
+
+      asked = read_params(c, environment, application, "entries", %{"kind" => "documents"})
+      assert EiReads.read(asked) == {:error, :not_a_document}
+
+      assert [%Event{reason: "not_a_document", details: %{"kind" => "documents"}}] =
+               rows(:refused)
+
+      # A view that is not exported is not_exported first, whatever is asked of it.
+      blocked = read_params(c, environment, application, "audit_log", %{"kind" => "documents"})
+      assert EiReads.read(blocked) == {:error, :not_exported}
     end
   end
 
@@ -465,7 +544,7 @@ defmodule Ehos.EiReadsTest do
                Credentials.issue_for_recipient_read(
                  recipient,
                  {"ledger", "production"},
-                 "entries",
+                 ["entries"],
                  now + 600
                )
 
@@ -473,7 +552,7 @@ defmodule Ehos.EiReadsTest do
                Credentials.issue_for_recipient_read(
                  recipient,
                  {"ledger", "production"},
-                 "entries",
+                 ["entries"],
                  now + 30
                )
 
@@ -482,7 +561,7 @@ defmodule Ehos.EiReadsTest do
       assert Credentials.issue_for_recipient_read(
                recipient,
                {"ledger", "production"},
-               "entries",
+               ["entries"],
                now - 1
              ) ==
                {:error, :expired}
