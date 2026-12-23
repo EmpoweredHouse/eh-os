@@ -2,6 +2,7 @@ defmodule Ehos.Applications.ManifestTest do
   use ExUnit.Case, async: true
 
   alias Ehos.Applications.Manifest
+  alias Ehos.Reductions
 
   @moduletag evidence: "D-38"
 
@@ -352,13 +353,13 @@ defmodule Ehos.Applications.ManifestTest do
       encoded
     end
 
-    test "is validated in time that grows with its size, not with its size squared" do
+    test "is validated with work that grows with its size, not with its size squared" do
       # 6,000 capabilities and a role naming 50,000 that are not among them: each name was looked
-      # up in a list, and this took about five seconds. It takes a fraction of one now.
+      # up in a list, which took seconds: 31 million reductions. It takes 13 million now.
       document = crafted(6_000, Enum.map(1..50_000, &"t.u#{&1}"))
 
-      {microseconds, {:error, _messages}} = :timer.tc(fn -> Manifest.parse(document) end)
-      assert microseconds < 2_000_000, "took #{div(microseconds, 1000)} ms"
+      {reductions, {:error, _messages}} = Reductions.counted(fn -> Manifest.parse(document) end)
+      assert reductions < 20_000_000, "took #{reductions} reductions"
     end
 
     test "lists the first reasons it is refused, sorted, and counts the rest" do

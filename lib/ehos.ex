@@ -20,7 +20,7 @@ defmodule Ehos do
   """
 
   use Boundary,
-    deps: [Ehos.Cluster, Ehos.ChannelBinding, Ehos.SignIn.Settings],
+    deps: [Ehos.Cluster, Ehos.ChannelBinding, Ehos.Clock, Ehos.SignIn.Settings],
     exports: [
       Accounts,
       Accounts.Authentication,
@@ -51,7 +51,6 @@ defmodule Ehos do
       Builds.Build,
       Builds.Expirer,
       Bundle,
-      Clock,
       Credentials,
       Credentials.Keys,
       DeploymentIdentities,

@@ -778,10 +778,11 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   # #2127: a NATS that answers slowly does not hold the pass: the reads have one time for all of
   # them, and the consumers not read by then keep their records until a later pass reads them.
   test "stops reading the consumers once the time the pass gives them is out", c do
-    FakeJetStream.stub(
-      %{"billing" => {stream("billing"), []}},
-      slow: {"$JS.API.CONSUMER.INFO.", 200}
-    )
+    account =
+      FakeJetStream.stub(
+        %{"billing" => {stream("billing"), []}},
+        slow: {"$JS.API.CONSUMER.INFO.", 200}
+      )
 
     mock_keys_and_ca(c.keys)
 
@@ -791,23 +792,16 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       deployment("payroll", subscribes: %{@invoices => [@books]})
     ]
 
-    started = System.monotonic_time(:millisecond)
-
-    assert {:ok, %{consumers: 3, delivery: delivery, unread: [late]}} =
+    assert {:ok, %{consumers: 3, delivery: [_first, _second], unread: [late]}} =
              Streams.ensure(@conn, environment([]), deployments, c.settings, @now,
                delivery_within: 300
              )
 
     # The reads end with the read under way at the time: never the 600 ms of all three.
-    assert System.monotonic_time(:millisecond) - started < 550
-
-    # The first read begins at once, and the third could only begin past the time; a slow machine
-    # may begin the second past it too.
-    assert length(delivery) in 1..2
+    assert FakeJetStream.elapsed(account) == 400
 
     assert late ==
-             "the time a pass gives the reads ran out after they reached #{length(delivery)} of 3 " <>
-               "durable consumers"
+             "the time a pass gives the reads ran out after they reached 2 of 3 durable consumers"
   end
 
   # #2127's review: the time is not spent on every stream before any consumer is read.
@@ -867,23 +861,18 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       deployment("payroll", subscribes: %{@invoices => [@books]})
     ]
 
-    started = System.monotonic_time(:millisecond)
-
-    assert {:ok, %{consumers: made, refused: [late, untried], unread: [not_read], parking: nil}} =
+    assert {:ok, %{consumers: 1, refused: [late, untried], unread: [not_read], parking: nil}} =
              Streams.ensure(@conn, environment([]), deployments, c.settings, @now, within: 300)
 
-    # The pass ends with the request under way at the time: never the 1,200 ms of all three. The
-    # first begins at once; a slow machine may reach the time before it.
-    assert System.monotonic_time(:millisecond) - started < 1_100
-    assert made in 0..1
+    # The pass ends with the request under way at the time: never the 1,200 ms of all three.
+    assert FakeJetStream.elapsed(account) == 400
 
-    assert length(
+    assert [_made] =
              Enum.filter(FakeJetStream.writes(account), &match?({:create_consumer, _, _}, &1))
-           ) == made
 
     assert late == "the time a pass has run out, and the rest waits for the next pass"
     # None of the rest was tried, nor refused.
-    assert untried == "#{3 - made} more consumers are not tried in this pass"
+    assert untried == "2 more consumers are not tried in this pass"
 
     assert not_read ==
              "the time a pass has run out before the operator read the durable consumers"
@@ -2989,20 +2978,20 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     # #2287: the parking step stops where the time of the pass ran out, and the next pass reads on
     # from the advisory it recorded.
     test "reads the advisories only while the pass has time, and records how far it read", c do
-      stub_parking(c,
-        parking: for(seq <- 1..6, do: advisory(seq, c.ledger, 99)),
-        slow: {"$JS.API.STREAM.MSG.GET.", 100}
-      )
+      account =
+        stub_parking(c,
+          parking: for(seq <- 1..6, do: advisory(seq, c.ledger, 99)),
+          slow: {"$JS.API.STREAM.MSG.GET.", 100}
+        )
 
-      started = System.monotonic_time(:millisecond)
-
-      assert {:ok, %{parking: %{status: %{"readTo" => read_to}}, refused: [late]}} =
+      assert {:ok, %{parking: %{status: %{"readTo" => 3}}, refused: [late]}} =
                Streams.ensure(@conn, environment(["billing"]), c.deployments, c.settings, @now,
                  within: 500
                )
 
-      assert System.monotonic_time(:millisecond) - started < 900
-      assert read_to in 1..4
+      # Two reads for each advisory, its own and its message's: the third began before the time ran
+      # out, and no fourth.
+      assert FakeJetStream.elapsed(account) == 600
       assert late == "the time a pass has run out, and the rest waits for the next pass"
     end
 

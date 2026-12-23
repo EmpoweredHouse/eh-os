@@ -15,7 +15,9 @@ defmodule Ehos.FakeJetStream do
 
   @doc """
   Starts the account holding `streams`, a map of each stream's name to its configuration and the
-  names of its consumers, and stubs the connector with it. Options:
+  names of its consumers, and stubs the connector with it. It also stubs the monotonic time of
+  `Ehos.ClockMock`, which stands still but for what `:slow` adds to it: a pass has the same time on a
+  busy machine, and no test waits for it (#2788). Options:
 
     * `:page` — the most names one answer lists;
     * `:refuse` — a subject the account answers with an error;
@@ -36,7 +38,7 @@ defmodule Ehos.FakeJetStream do
     * `:max_payload` — the bytes past which a body is not sent, as gnat refuses one larger than
       the server's `max_payload`;
     * `:slow` — `{subject, milliseconds}`: a subject the account answers only after that long, as
-      a server that answers slowly;
+      a server that answers slowly, by the clock `stub/2` sets;
     * `:no_metadata` — the account keeps no consumer's metadata, as a server before 2.10.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
@@ -57,7 +59,9 @@ defmodule Ehos.FakeJetStream do
       end)
 
     {:ok, account} =
-      Agent.start_link(fn -> %{streams: held, writes: [], reads: [], opts: opts} end)
+      Agent.start_link(fn -> %{streams: held, writes: [], reads: [], opts: opts, elapsed: 0} end)
+
+    Hammox.stub(Ehos.ClockMock, :monotonic_ms, fn -> elapsed(account) end)
 
     connection = spawn(fn -> Process.sleep(:infinity) end)
     test = self()
@@ -76,7 +80,7 @@ defmodule Ehos.FakeJetStream do
 
     Hammox.stub(ConnectorMock, :request, fn
       ^connection, subject, body, 5_000 ->
-        slowly(opts[:slow], subject)
+        slowly(account, opts[:slow], subject)
         Agent.get_and_update(account, &answer(&1, subject, IO.iodata_to_binary(body)))
 
       Ehos.Operator.Nats.Connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
@@ -106,11 +110,16 @@ defmodule Ehos.FakeJetStream do
   @spec answer(pid()) :: :ok
   def answer(account), do: Agent.update(account, &put_in(&1.opts[:unanswered], nil))
 
-  defp slowly({prefix, milliseconds}, subject) do
-    if prefixed?(subject, prefix), do: Process.sleep(milliseconds)
+  @doc "The milliseconds the account has taken to answer: what the clock `stub/2` sets says."
+  @spec elapsed(pid()) :: non_neg_integer()
+  def elapsed(account), do: Agent.get(account, & &1.elapsed)
+
+  defp slowly(account, {prefix, milliseconds}, subject) do
+    if prefixed?(subject, prefix),
+      do: Agent.update(account, &%{&1 | elapsed: &1.elapsed + milliseconds})
   end
 
-  defp slowly(nil, _subject), do: :ok
+  defp slowly(_account, nil, _subject), do: :ok
 
   defp answer(state, subject, body) do
     case failure(state, subject) do

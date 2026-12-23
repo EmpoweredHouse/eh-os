@@ -210,7 +210,7 @@ defmodule EhosWeb.TLSCertificateTest do
       :ssl.connect(
         tcp,
         [verify: :verify_none, server_name_indication: ~c"ehos.localhost"] ++ tls_options,
-        5_000
+        10_000
       )
     end
 
