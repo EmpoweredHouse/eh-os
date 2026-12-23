@@ -245,16 +245,15 @@ defmodule Ehos.Mcp.CatalogueTest do
       loose = %{open_invoices() | "input" => %{"type" => "object"}}
       arguments = Map.new(1..1_001, &{"a#{&1}", 1})
 
-      # A minute for the check, which on a busy machine can pass the default 2 seconds.
       assert Catalogue.query(
                view([loose]),
                "billing",
                "billing.open_invoices",
-               arguments,
-               milliseconds: 60_000
+               arguments
              ) ==
                {:error, "A query takes at most 1000 values in its arguments."}
 
+      # A minute for the check, which on a busy machine can pass the default 2 seconds.
       assert {:ok, %{pairs: pairs}} =
                Catalogue.query(
                  view([loose]),
