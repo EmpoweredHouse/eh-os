@@ -420,7 +420,8 @@ defmodule Ehos.EiReads do
       |> Enum.reject(&is_nil/1)
       |> EiExport.documents()
 
-    current = DomainFeed.current_items(Enum.map(in_force, & &1.deployment))
+    current =
+      DomainFeed.current_items(Enum.map(in_force, &{&1.application_id, &1.environment_id}))
 
     applications =
       in_force
@@ -594,7 +595,7 @@ defmodule Ehos.EiReads do
       version: version(in_force.image),
       export: export,
       views: views,
-      domain: domain(in_force, current[in_force.deployment])
+      domain: domain(in_force, current[{in_force.application_id, in_force.environment_id}])
     }
   end
 

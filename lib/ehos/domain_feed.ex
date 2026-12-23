@@ -625,31 +625,48 @@ defmodule Ehos.DomainFeed do
   defp kept(failed, _key), do: failed
 
   @doc """
-  For each of `deployment_ids`, deployments in force in production environments, the deployment
-  the newest item of its feed names, when its feed has one: the catalog's `currentItem`.
+  For each of `feeds`, applications in production environments as `{application_id,
+  environment_id}`, the deployment the newest item of its feed names, when its feed has one: the
+  catalog's `currentItem`. A deployment in force there that is not active yet, as in a rollout,
+  changes nothing until its activation is described. One query for them all.
   """
-  @spec current_items([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => Ecto.UUID.t()}
-  def current_items(deployment_ids) do
+  @spec current_items([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: %{
+          {Ecto.UUID.t(), Ecto.UUID.t()} => Ecto.UUID.t()
+        }
+  def current_items([]), do: %{}
+
+  def current_items(feeds) do
+    {applications, environments} = Enum.unzip(feeds)
+    asked = MapSet.new(feeds)
+
+    first_pending =
+      from a in Activation,
+        left_join: o in "domain_feed_outcomes",
+        on: o.activation_id == a.id,
+        where: is_nil(o.activation_id),
+        group_by: [a.application_id, a.environment_id],
+        select: %{
+          application_id: a.application_id,
+          environment_id: a.environment_id,
+          id: min(a.id)
+        }
+
     Repo.all(
       from a in Activation,
-        where: a.deployment_id in type(^deployment_ids, {:array, :binary_id})
+        join: o in "domain_feed_outcomes",
+        on: o.activation_id == a.id and o.outcome == "item",
+        left_join: p in subquery(first_pending),
+        on: p.application_id == a.application_id and p.environment_id == a.environment_id,
+        where:
+          a.application_id in type(^applications, {:array, :binary_id}) and
+            a.environment_id in type(^environments, {:array, :binary_id}) and
+            (is_nil(p.id) or a.id < p.id),
+        distinct: [a.application_id, a.environment_id],
+        order_by: [a.application_id, a.environment_id, desc: a.id],
+        select: {{a.application_id, a.environment_id}, a.deployment_id}
     )
-    |> Enum.flat_map(fn activation ->
-      case newest_served(activation.application_id, activation.environment_id) do
-        nil -> []
-        newest -> [{activation.deployment_id, newest.deployment_id}]
-      end
-    end)
+    |> Enum.filter(fn {feed, _deployment} -> MapSet.member?(asked, feed) end)
     |> Map.new()
-  end
-
-  @doc "The deployment the newest item of the feed of an application in an environment names, if any."
-  @spec current_item(Ecto.UUID.t(), Ecto.UUID.t()) :: Ecto.UUID.t() | nil
-  def current_item(application_id, environment_id) do
-    case newest_served(application_id, environment_id) do
-      nil -> nil
-      activation -> activation.deployment_id
-    end
   end
 
   # The newest activation with an item before the first that has no outcome yet.

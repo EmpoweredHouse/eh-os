@@ -7,7 +7,7 @@ defmodule Ehos.EiReadsTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.DomainFeedFixtures, only: [activated: 2, feed: 1, graph: 2, item: 2]
+  import Ehos.DomainFeedFixtures, only: [activated: 2, deployment: 3, feed: 1, graph: 2, item: 2]
   import Ehos.EiRecipientsFixtures
   import Ehos.RateLimits
   import Hammox
@@ -641,6 +641,15 @@ defmodule Ehos.EiReadsTest do
 
       assert {:ok, %{answer: %{item: ^item}}} = EiReads.current(c.named)
       assert [_catalog, %Event{details: %{"kind" => "current"}}] = rows(:allowed)
+    end
+
+    test "names its newest item in the catalog while a new deployment rolls out", c do
+      _rolling_out = deployment(c.feed, [graph(c.feed, "Accounts")], :pending)
+
+      assert {:ok, %{answer: catalog}} = EiReads.catalog(params(c))
+      [application] = Enum.filter(catalog.applications, &(&1.name == c.feed.application))
+      assert [%{domain: %{currentItem: item}}] = application.environments
+      assert item == c.item
     end
 
     # The role's pool has 3 connections, each dropped past 4 seconds; a render takes up to 30.
