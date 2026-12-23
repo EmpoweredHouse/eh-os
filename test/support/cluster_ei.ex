@@ -39,10 +39,24 @@ defmodule Ehos.ClusterEi do
         kid: kid
       )
 
+  def remove_key!(key_file), do: unreadable!(key_file)
+
   @doc "Removes the recipient of `key_file`."
   @spec remove_recipient!(map()) :: map()
   def remove_recipient!(%{"recipient" => %{"id" => id}}),
     do: ClusterCase.governance_eval!(@script, "EI_RECIPIENTS", action: "remove", id: id)
+
+  def remove_recipient!(key_file), do: unreadable!(key_file)
+
+  @doc """
+  Fails a test on a key file of another shape with the names of its fields alone: a clause that
+  does not match would print the file, its private key with it.
+  """
+  @spec unreadable!(term()) :: no_return()
+  def unreadable!(key_file) when is_map(key_file),
+    do: flunk("A key file of another shape, with the fields #{inspect(Map.keys(key_file))}")
+
+  def unreadable!(_key_file), do: flunk("A key file that is not a JSON object")
 
   @doc """
   Posts an assertion signed with `key_file`'s key to its token endpoint, with the form fields
@@ -116,4 +130,6 @@ defmodule Ehos.ClusterEi do
 
     compact
   end
+
+  defp assertion(key_file), do: unreadable!(key_file)
 end
