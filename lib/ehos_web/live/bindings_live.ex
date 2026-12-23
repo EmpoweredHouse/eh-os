@@ -1268,7 +1268,7 @@ defmodule EhosWeb.BindingsLive do
     do: "#{role} is a role of another application than the one that you chose."
 
   def refusal(:not_in_force, role),
-    do: "#{role} is not a role of the version in force there."
+    do: "#{role} is not a role of the current version there."
 
   def refusal(:already_bound, role), do: "They hold #{role} there already."
 

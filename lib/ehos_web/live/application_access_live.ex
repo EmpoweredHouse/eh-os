@@ -38,7 +38,7 @@ defmodule EhosWeb.ApplicationAccessLive do
         sentence={
           if(@application.kind == :service,
             do: "This page shows the versions of the utility service in each environment.",
-            else: "This page shows the roles of each version, and the role bindings in force."
+            else: "This page shows the roles of each version, and the current role bindings."
           )
         }
       />

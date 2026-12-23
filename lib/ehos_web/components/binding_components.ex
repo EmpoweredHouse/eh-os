@@ -55,7 +55,7 @@ defmodule EhosWeb.BindingComponents do
       :if={@listed.gone?}
       kind={:error}
       class="role-gone ml-1.5"
-      title="The version in force no longer has this role. The binding grants nothing."
+      title="The current version no longer has this role. The binding grants nothing."
     >
       role gone
     </EhosWeb.CoreComponents.badge>

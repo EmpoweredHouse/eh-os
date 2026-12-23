@@ -218,9 +218,9 @@ defmodule EhosWeb.WorkloadMailAPITest do
     assert token |> send_mail(body(c)) |> json_response(403) == %{
              "error" => "not_agreed",
              "message" =>
-               "No mail agreement is in force for this application here. Someone who holds ehos.mail.manage gives one on the Installation page.",
+               "This application has no current mail agreement here. Someone who holds ehos.mail.manage gives one on the Installation page.",
              "reasons" => [
-               "no mail agreement is in force for this application in this environment"
+               "this application has no current mail agreement in this environment"
              ]
            }
 

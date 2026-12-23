@@ -427,11 +427,11 @@ defmodule EhosWeb.DeployLiveTest do
     end
 
     wider = said.(%{"level" => "external", "reply_domains" => ~w(b.example.org)})
-    assert wider =~ "wider than the deployment in force"
+    assert wider =~ "wider than the current deployment"
     assert wider =~ "adds replies to b.example.org; drops replies to a.example.org"
 
     assert said.(%{"level" => "internal", "reply_domains" => ~w(a.example.org)}) =~
-             "as the deployment in force there does"
+             "as the current deployment there does"
 
     assert said.(nil) =~ "asks to send no mail"
   end

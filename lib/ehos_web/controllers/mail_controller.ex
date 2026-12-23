@@ -36,7 +36,7 @@ defmodule EhosWeb.MailController do
   @messages %{
     forbidden: "Only an application's workload sends mail through EHOS.",
     not_agreed:
-      "No mail agreement is in force for this application here. Someone who holds " <>
+      "This application has no current mail agreement here. Someone who holds " <>
         "ehos.mail.manage gives one on the Installation page.",
     beyond_agreement: "The mail agreement here does not allow this message.",
     invalid: "The message is not one EHOS sends.",

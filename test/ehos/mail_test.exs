@@ -27,7 +27,7 @@ defmodule Ehos.MailTest do
   @moduletag evidence: "D-140"
 
   @not_agreed {:error, :not_agreed,
-               ["no mail agreement is in force for this application in this environment"]}
+               ["this application has no current mail agreement in this environment"]}
   @forbidden {:error, :forbidden, ["only an application's workload sends mail through EHOS"]}
   @too_many_messages {:error, :too_many_messages,
                       ["this workload may send 1000 messages a day, and this call would pass it"]}

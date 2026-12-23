@@ -131,20 +131,20 @@ defmodule Ehos.Deployments.Preview do
 
   defp registers(environment, "changed", [], false),
     do: [
-      "it puts another authority in force in #{environment.name}, which also needs " <>
+      "it changes the authority of the application in #{environment.name}, which also needs " <>
         "#{@register} there"
     ]
 
   defp registers(environment, "changed", opened, false),
     do: [
-      "it puts another authority in force in #{environment.name}, and opens to an assistant " <>
-        "what the deployment in force there hides (#{Enum.join(opened, ", ")}), which also " <>
+      "it changes the authority of the application in #{environment.name}, and opens to an " <>
+        "assistant what the current deployment there hides (#{Enum.join(opened, ", ")}), which also " <>
         "needs #{@register} there"
     ]
 
   defp registers(environment, _unchanged, opened, false),
     do: [
-      "it opens to an assistant what the deployment in force in #{environment.name} hides " <>
+      "it opens to an assistant what the current deployment in #{environment.name} hides " <>
         "(#{Enum.join(opened, ", ")}), which also needs #{@register} there"
     ]
 

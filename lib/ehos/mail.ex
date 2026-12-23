@@ -330,7 +330,7 @@ defmodule Ehos.Mail do
 
       :none ->
         {:error, :not_agreed,
-         ["no mail agreement is in force for this application in this environment"]}
+         ["this application has no current mail agreement in this environment"]}
     end
   end
 
