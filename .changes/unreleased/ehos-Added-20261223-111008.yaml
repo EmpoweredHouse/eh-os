@@ -4,4 +4,4 @@ body: A new role, `ei`, at `ei.<host>`, lets a system outside the installation, 
 time: 2026-12-23T11:10:08.523432+01:00
 custom:
     Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#ISSUE
+    Issue: EmpoweredHouse/eh-os#2870

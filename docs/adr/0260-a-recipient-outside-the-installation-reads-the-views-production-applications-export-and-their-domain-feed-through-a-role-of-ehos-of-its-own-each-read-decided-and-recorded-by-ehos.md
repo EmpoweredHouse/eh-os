@@ -396,8 +396,8 @@ documents of a view.
 
 ## More information
 
-No issue yet: the work was done on a local branch, and the pull request that adds the role will
-name its issue. Emil decides whether to accept this record.
+Decided under [#2870](https://github.com/EmpoweredHouse/eh-os/issues/2870). Emil decides whether
+to accept this record.
 
 What is built: the recipients and their keys through EHOS's API, the role and its chart, the export
 document taken with a deployment, the views read whole and by changes, and the domain feed. What is
