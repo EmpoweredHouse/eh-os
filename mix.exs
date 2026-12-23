@@ -219,11 +219,11 @@ defmodule Ehos.MixProject do
        sparse: "packages/ehos_design",
        ref: "3a2d61d6454eb1319ff395ac4f08ebf3ac710790"},
       # D-180: the data tunnel's wire (D-179), which the data gateway and `ehosctl` share. Not on
-      # Hex: from ehos-tools, pinned to the commit tagged `ehos_tunnel-v0.2.0`.
-      {:ehos_tunnel, "~> 0.2.0",
+      # Hex: from ehos-tools, pinned to the commit tagged `ehos_tunnel-v0.2.1`.
+      {:ehos_tunnel, "~> 0.2.1",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_tunnel",
-       ref: "072237418ce7d72287153af6cdecef70bf9dfe42"},
+       ref: "d72ecd4953e699e7cfe9f2dc74e176d24c73772d"},
       # D-206, D-210: an application's adapter to its bus proxy, which the Cluster job runs
       # `EhosContract.Bus.Suite` through (test/cluster/bus_suite_test.exs). Not on Hex: from
       # ehos-tools, pinned to the commit tagged `ehos_bus-v0.1.0`. Its `ehos_contract` comes with
