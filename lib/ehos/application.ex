@@ -262,6 +262,7 @@ defmodule Ehos.Application do
       health_server(settings) ++
       EhosWeb.Internal.children(Map.get(settings, :internal)) ++
       four_eyes_recorded(settings.server?) ++
+      second_factor_key_logged(settings.server?) ++
       started_if(settings.starts.poller, Poller) ++
       started_if(settings.starts.environment_expirer, Expirer) ++
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
@@ -330,6 +331,13 @@ defmodule Ehos.Application do
   @spec four_eyes_recorded(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
   def four_eyes_recorded(true), do: [{Task, &Ehos.Installation.record_four_eyes_at_start/0}]
   def four_eyes_recorded(false), do: []
+
+  @doc false
+  # #2831: a server whose key of second factors cannot read its database's secrets says so as it
+  # starts, before anyone tries a code; not `mix run`, nor the tests, which serve nothing.
+  @spec second_factor_key_logged(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
+  def second_factor_key_logged(true), do: [{Task, &Ehos.Accounts.log_second_factor_key/0}]
+  def second_factor_key_logged(false), do: []
 
   # D-237: a server started without the prefixes an environment runs images from says so once, as
   # it starts; not `mix run`, nor the tests, which serve nothing.

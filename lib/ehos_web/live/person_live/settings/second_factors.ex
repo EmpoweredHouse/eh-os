@@ -398,6 +398,10 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     do:
       "EHOS did not add the phone. Only another administrator of the platform gives you a code. Ask one of them."
 
+  defp message(:wrong_key, _limits),
+    do:
+      "EHOS did not add the phone. This installation runs with another key of second factors than the one its database was made with. Tell the installation administrator."
+
   defp message(:too_many_factors, limits),
     do: "EHOS did not add the phone. You have #{limits.phones} phones. Remove one first."
 

@@ -22,7 +22,7 @@ defmodule Ehos.Accounts.SecondFactor do
   import Ecto.Query
 
   alias Ehos.Accounts.{Factors, Person}
-  alias Ehos.Accounts.SecondFactor.{Factor, RecoveryCode, WrongCodes}
+  alias Ehos.Accounts.SecondFactor.{Factor, KeyCheck, RecoveryCode, WrongCodes}
   alias Ehos.Repo
 
   @step_seconds 30
@@ -61,13 +61,14 @@ defmodule Ehos.Accounts.SecondFactor do
 
   With the person's first factor, it also makes #{@recovery_codes} recovery codes, which the answer
   holds once; `recovery_codes` is `nil` for a later one. It refuses with `:invalid_code` when the
-  phone did not make `code`, with `:too_many_factors` once the person has #{@factors_a_person}, and
-  with the changeset when the name is missing or too long. A refusal keeps nothing. `secret` is one
+  phone did not make `code`, with `:too_many_factors` once the person has #{@factors_a_person},
+  with `:wrong_key` when the key of second factors in use cannot read the secrets the database
+  holds (`key_check/0`), and with the changeset when the name is missing or too long. A refusal keeps nothing. `secret` is one
   that `new_app_secret/0` made, kept by the caller, never one the person sends.
   """
   @spec add_app(Person.t(), String.t(), <<_::160>>, term()) ::
           {:ok, %{factor: Factor.t(), recovery_codes: [String.t()] | nil}}
-          | {:error, :invalid_code | :too_many_factors | Ecto.Changeset.t()}
+          | {:error, :invalid_code | :too_many_factors | :wrong_key | Ecto.Changeset.t()}
   def add_app(person, name, <<_::160>> = secret, typed) do
     with {:ok, code} <- app_code(typed),
          step when is_integer(step) <- matching_step(secret, code, now_step()) do
@@ -87,9 +88,45 @@ defmodule Ehos.Accounts.SecondFactor do
     factors = locked_factor_count(person)
 
     with :ok <- below_cap(factors),
+         :ok <- key_in_use(),
          {:ok, factor} <- Repo.insert(Factor.totp_changeset(person, %{name: name}, secret, step)) do
       {:ok,
        %{factor: factor, recovery_codes: if(factors == 0, do: replaced_recovery_codes(person))}}
+    end
+  end
+
+  # #2831: a phone is added only under the key that wrote the secrets already there, so that one
+  # database never holds secrets under two keys, which no key reads all of.
+  defp key_in_use do
+    case key_check() do
+      :none -> first_key_check()
+      :ok -> :ok
+      :wrong_key -> {:error, :wrong_key}
+    end
+  end
+
+  # The first phone since the check came: every secret there must read with the key in use before
+  # the check is written. Another node may write it meanwhile, and the one written is compared.
+  defp first_key_check do
+    secrets = Repo.all(from f in Factor, where: f.kind == :totp, select: f.totp_secret)
+
+    if Enum.all?(secrets, &is_binary/1) do
+      _written = Repo.insert(KeyCheck.new(), on_conflict: :nothing)
+      if KeyCheck.matches?(Repo.get!(KeyCheck, true)), do: :ok, else: {:error, :wrong_key}
+    else
+      {:error, :wrong_key}
+    end
+  end
+
+  @doc """
+  Whether the key of second factors in use is the one that wrote the secrets in the database
+  (D-257): `:ok`, `:wrong_key` when it is not, or `:none` before the first phone is added.
+  """
+  @spec key_check() :: :ok | :wrong_key | :none
+  def key_check do
+    case Repo.get(KeyCheck, true) do
+      nil -> :none
+      check -> if KeyCheck.matches?(check), do: :ok, else: :wrong_key
     end
   end
 
