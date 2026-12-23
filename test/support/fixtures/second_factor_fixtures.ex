@@ -36,10 +36,11 @@ defmodule Ehos.SecondFactorFixtures do
         iv_length: 12
       )
 
-    Ehos.Repo.query!("UPDATE second_factors SET totp_secret = $1 WHERE id = $2", [
-      ciphertext,
-      Ecto.UUID.dump!(factor.id)
-    ])
+    %{num_rows: 1} =
+      Ehos.Repo.query!("UPDATE second_factors SET totp_secret = $1 WHERE id = $2", [
+        ciphertext,
+        Ecto.UUID.dump!(factor.id)
+      ])
 
     :ok
   end
