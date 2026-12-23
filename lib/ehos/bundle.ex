@@ -51,9 +51,14 @@ defmodule Ehos.Bundle do
   @max_reasons 50
   @max_length 256
 
-  @doc "The versions of `bundle.json` EHOS reads."
+  # As text, ehos.bundle/v10 would come before ehos.bundle/v2 (#2854).
+  @ordered @versions
+           |> Map.keys()
+           |> Enum.sort_by(fn "ehos.bundle/v" <> number -> String.to_integer(number) end)
+
+  @doc "The versions of `bundle.json` EHOS reads, oldest first, by their number."
   @spec versions() :: [String.t()]
-  def versions, do: @versions |> Map.keys() |> Enum.sort()
+  def versions, do: @ordered
 
   @documents Map.new(@versions, fn {version, file} ->
                {version, @dir |> Path.join(file) |> File.read!()}
