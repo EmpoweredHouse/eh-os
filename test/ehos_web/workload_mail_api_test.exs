@@ -220,7 +220,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
              "message" =>
                "This application cannot send mail here now. No mail agreement is given for it, or no active deployment of it here asks for mail. Someone who holds ehos.mail.manage gives the mail agreement on the Installation page.",
              "reasons" => [
-               "no mail agreement is given for this application in this environment, or no active deployment of it here asks for mail"
+               "no mail agreement, or no active deployment here asks for mail"
              ]
            }
 
