@@ -20,11 +20,11 @@ A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests.
 and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). The plan runs
 beside the stages. Its milestone is opened when step 0 is done. It builds
 [D-259](../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md),
-which is **proposed**, for [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689).
+accepted on 23 December 2026, for [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ◐ | [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689) |
+| 0 · The decision | ☑ | [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689) |
 | 1 · `ehos.yaml/v9` asks for a list and the check | ☐ | |
 | 2 · A people agreement has two parts | ☐ | |
 | 3 · The list names whose people it holds | ☐ | |
@@ -32,12 +32,14 @@ which is **proposed**, for [#2689](https://github.com/EmpoweredHouse/eh-os/issue
 | 5 · The release, the client and `ehosctl` | ☐ | |
 | 6 · The judge | ☐ | |
 
-**Current:** step 0. D-259 waits for the answer of CRM's developer on
-[#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816), then for the
-user to accept it.
+**Current:** step 0 is done with the merge of the pull request that brings D-259 and this plan. The
+user accepted D-259 on 23 December 2026.
 
-**Next:** step 1, once D-259 is accepted. No code is written before that. The answer can change the
-form of `needs.people`, and a released version of `ehos.yaml` does not change.
+**Next:** step 1, from an issue of its own, on the user's go. First read
+[#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816): CRM's developer
+had not answered when D-259 was accepted. An answer that changes the form of `needs.people` needs a
+new record, and must come before the release that carries `ehos.yaml/v9`, since a released version
+does not change.
 
 Steps 1 to 4 run in order: they change the same files. In step 5, ehos_contract and ehos-tools can
 run at the same time, after the release of EHOS. Each step ends in a stop: the user gives a go
@@ -120,7 +122,7 @@ red-teamed twice on 23 December 2026 (its "More information"). The plan decides 
 
 ## Step 0: The decision
 
-D-259 is accepted by the user, with the answers from #2689 in it.
+D-259 is accepted by the user.
 
 Done when: its status is `accepted`, the pages that `ehos-dev:architecture` names show the design as
 the target, and the pull request with the record and this plan is merged. Stop after: yes.

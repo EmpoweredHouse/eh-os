@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-23
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -385,10 +385,11 @@ takes roles of its own.
 
 ## More information
 
-Decided under [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689). No code depends on
-it until it is accepted. It extends D-80, whose list has no filter by application, D-81, whose
-`needs.people` has one value, and D-161, whose template agreement has none, and amends none until
-then.
+Decided under [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689), and accepted by the user
+on 23 December 2026, before the developer of the first application that needs it had answered there.
+It is not built yet: [the plan](../plans/an-application-s-own-people.md) has the steps. It extends
+D-80, whose list has no filter by application, D-81, whose `needs.people` has one value, and D-161,
+whose template agreement has none.
 
 Red-teamed twice on 23 December 2026, on the record alone, by two subagents that only read, one
 round each time. No test was run. The first run attacked the draft with one level, and its findings

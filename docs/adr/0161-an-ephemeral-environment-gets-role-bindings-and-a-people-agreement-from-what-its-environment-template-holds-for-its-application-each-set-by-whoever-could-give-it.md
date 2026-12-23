@@ -7,6 +7,8 @@ consulted: [D-31, D-32, D-39, D-47, D-57, D-58, D-70, D-81, D-87, D-98, D-100, D
 
 # D-161 · An ephemeral environment gets role bindings and a people agreement from what its environment template holds for its application, each set by whoever could give it
 
+*Extended by [D-259](0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md) (accepted, 23 December 2026, not built yet):* the people agreement a template holds has the same two parts.
+
 *Extended by [D-188](0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md) (accepted, 18 November 2026):* an environment template also holds service entries, set by the service's side and, where the service names hosts outside, the application's side, each checked again at use.
 
 Extends [D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)
