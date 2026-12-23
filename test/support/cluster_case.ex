@@ -167,7 +167,7 @@ defmodule Ehos.ClusterCase do
   The line of a script for the governance container's `bin/ehos eval` that waits, for up to a
   minute and a half, until the database answers over `repo`, as `bin/migrate` waits. It belongs
   first in the function given to `Ecto.Migrator.with_repo/2`: that starts a new pool, whose first
-  query is refused when no connection opens within 3 to 5 seconds, as happens on a busy node
+  query is refused when no connection opens within about 4 seconds, as happens on a busy node
   (#2715).
   """
   @spec database_awaited() :: String.t()

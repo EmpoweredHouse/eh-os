@@ -329,9 +329,7 @@ defmodule EhosWeb.PersonAuthTest do
 
   describe "logging a person out" do
     test "erases session and cookies", %{conn: conn, person: person} do
-      mock_now(person.authenticated_at)
       person_token = Ehos.AccountsFixtures.person_session_token(person)
-      mock_now(DateTime.add(person.authenticated_at, 1, :minute))
 
       conn =
         conn

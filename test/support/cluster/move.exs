@@ -23,6 +23,7 @@ alias Ehos.Repo
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
+    database_awaited.()
     # The administrator first: in a new cluster, the first person invited becomes it.
     _administrator = administrator.()
     email = "moved@move.test"
