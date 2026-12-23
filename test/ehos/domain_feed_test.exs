@@ -262,6 +262,32 @@ defmodule Ehos.DomainFeedTest do
   end
 
   describe "parts" do
+    test "the renderer is asked for parts of at most 30 rules and 12,000 bytes", %{feed: feed} do
+      _first = activated(feed, [graph(feed, "Bookkeeping")])
+      _second = activated(feed, [graph(feed, "Accounts")])
+      test = self()
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      stub(RenderMock, :document, fn documents, budget ->
+        send(test, {:document, budget})
+        RenderImpl.document(documents, budget)
+      end)
+
+      stub(RenderMock, :diff, fn before, after_documents, budget ->
+        send(test, {:diff, budget})
+        RenderImpl.diff(before, after_documents, budget)
+      end)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+      assert {:ok, _current} = DomainFeed.current(feed, render: RenderMock)
+
+      budget = [rules: 30, bytes: 12_000]
+      assert_received {:document, ^budget}
+      assert_received {:diff, ^budget}
+      assert_received {:document, ^budget}
+    end
+
     test "the renderer's digest covers each of its modules that writes the description" do
       digested = RenderImpl.modules()
       assert Enum.reject(reached(Business), &(&1 in digested)) == []

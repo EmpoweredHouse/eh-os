@@ -38,8 +38,9 @@ defmodule Ehos.DomainFeed do
   @attempts "domain_feed_attempts"
   @topic "domain_feed"
 
-  # The renderer's budget: the most rule statements and bytes of Markdown in one part.
-  @budget [rules: 60, bytes: 24_000]
+  # The renderer's budget: the most rule statements and bytes of Markdown in one part. EI reads a
+  # part at a time and drops fewer of its rules from a smaller one (D-EI).
+  @budget [rules: 30, bytes: 12_000]
   # As many failures in a row as an activation is rendered before it is `failed`.
   @attempts_allowed 3
   # The `ei` role's bound on an answer (Ehos.Ei.max_answer_bytes/0), and room for a page's own keys.
