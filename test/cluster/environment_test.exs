@@ -5,9 +5,9 @@ defmodule Ehos.Cluster.EnvironmentTest do
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-55"
-  # A test waits up to a minute for Ready and a minute and a half for a namespace to go, and a
-  # loaded cluster uses them: ExUnit's own minute would end it first.
-  @moduletag timeout: :timer.minutes(5)
+  # A test waits up to a minute for Ready, a minute and a half for a namespace to go and as long,
+  # twice, for the database, and a loaded cluster uses them: ExUnit's own minute would end it first.
+  @moduletag timeout: :timer.minutes(7)
 
   # Every test but those that make their own gets an environment written as the console writes one.
   setup %{tmp_dir: dir} = context do
@@ -314,7 +314,8 @@ defmodule Ehos.Cluster.EnvironmentTest do
       :ok = Application.ensure_loaded(:ehos)
 
       {:ok, :ok, _apps} =
-        Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
+        Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
+          #{database_awaited()}
           Ehos.Release.print_environment("#{name}", "ephemeral")
         end)
       """)
@@ -330,7 +331,8 @@ defmodule Ehos.Cluster.EnvironmentTest do
   defp remove!(name) do
     release!("""
     {:ok, _result, _apps} =
-      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
+      Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
+        #{database_awaited()}
         environment = Ehos.Environments.get_environment_by_name("#{name}")
         {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(Ehos.Accounts.Scope.release(), environment, environment.name)
       end)

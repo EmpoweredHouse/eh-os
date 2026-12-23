@@ -608,7 +608,9 @@ defmodule Ehos.Dev.OutsideDatabase do
     _loaded = Application.load(:ehos)
 
     {:ok, :ok, _apps} =
-      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
+      Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
+        # A new pool refuses a query no connection serves in about 4 seconds, as on a busy node.
+        :ok = Ehos.Release.await(fn -> Ehos.HealthImpl.check("SELECT 1", 1_000, repo) end, 30, 2_000)
         resource = Ehos.Resources.get_resource_by_name("#{@name}")
 
         case Ehos.Resources.classify(Ehos.Accounts.Scope.release(), resource, :non_production) do
