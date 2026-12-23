@@ -15,7 +15,7 @@ defmodule EhosWeb.AccountTest do
   alias Ehos.Accounts.Scope
   alias Ehos.SignIn.SettingsMock
 
-  @tabs ~w(roles profile sign-ins assistants credentials data-sessions activity)
+  @tabs ~w(roles profile sign-ins second-factor assistants credentials data-sessions activity)
 
   setup do
     stub(SettingsMock, :mcp_server?, fn -> true end)
@@ -29,6 +29,7 @@ defmodule EhosWeb.AccountTest do
           {"/account/roles", "roles", ~w(my-bindings agents)},
           {"/account/profile", "profile", ~w(profile theme)},
           {"/account/sign-ins", "sign-ins", ~w(terminals assistant-sign-ins)},
+          {"/account/second-factor", "second-factor", ~w(second-factors)},
           {"/account/assistants", "assistants",
            ~w(mcp-addresses assistant-steps assistant-consent)},
           {"/account/credentials", "credentials", ~w(credential-form)},
@@ -59,13 +60,13 @@ defmodule EhosWeb.AccountTest do
     end
 
     @tag evidence: "D-131"
-    test "someone who may not open the console gets Profile and Sign-ins alone, bare",
+    test "someone who may not open the console gets Profile, Sign-ins and Second factor alone, bare",
          %{conn: conn} = c do
       {:ok, view, _html} =
         conn |> log_in_person(c.person, member: false) |> live(~p"/account/profile")
 
       refute has_element?(view, "#sidebar")
-      assert tab_ids(view) == ~w(profile sign-ins)
+      assert tab_ids(view) == ~w(profile sign-ins second-factor)
       assert active_tab(view) == ["profile"]
       refute has_element?(view, "#github-accounts-row")
     end
