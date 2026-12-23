@@ -80,6 +80,10 @@ defmodule Ehos.Application do
 
   @impl true
   def start(_type, _args) do
+    # #2843: no argument of a function that a page's form reached when it stopped. Added first,
+    # since `:logger` runs the last filter added first: the one below then writes its line, and
+    # this one has no report left to walk.
+    :ok = Ehos.CrashArguments.add()
     # #1640: before any page runs, so no page's form reaches the logs while an upgrade rolls out.
     :ok = NewerDatabaseLog.add()
     settings = settings()
