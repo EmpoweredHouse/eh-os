@@ -207,6 +207,44 @@ defmodule Ehos.ClusterCaseTest do
     end
   end
 
+  describe "what a script that fails says of the pods that were not ready (#2797)" do
+    test "finds the pods with no Ready condition that is True, and not the ones being deleted" do
+      pods = %{
+        "items" => [
+          pod("ledger-1", "ehos-env-isolation", [%{"type" => "Ready", "status" => "False"}]),
+          pod("ledger-2", "ehos-env-production", [%{"type" => "Ready", "status" => "True"}]),
+          pod("ledger-3", "ehos-env-people", []),
+          put_in(
+            pod("ledger-4", "ehos-env-people", []),
+            ["metadata", "deletionTimestamp"],
+            "2026-12-23T10:00:00Z"
+          )
+        ]
+      }
+
+      assert ClusterCase.unready(Jason.encode!(pods)) == [
+               {"ehos-env-isolation", "pod/ledger-1"},
+               {"ehos-env-people", "pod/ledger-3"}
+             ]
+    end
+
+    test "finds none when kubectl printed no JSON" do
+      assert ClusterCase.unready("error: timed out") == []
+    end
+
+    test "fails with the script's message and the pods it kept, each credential cut out" do
+      assert ClusterCase.eval_failed("the candidate is failed", ~s(log "password":"KQ ZX")) == """
+             the candidate is failed
+             The applications' pods that were not ready, as last seen while the script ran:
+             log "password":"[password]"\
+             """
+    end
+
+    test "fails with the script's message alone when no pod was seen" do
+      assert ClusterCase.eval_failed("the candidate is failed", nil) == "the candidate is failed"
+    end
+  end
+
   describe "what a failure message prints (#2228)" do
     test "cuts out a NATS seed of each kind, a JWT and a SCRAM verifier, and keeps the rest" do
       seeds = for kind <- [:operator, :account, :user], do: Nkey.new(kind)
@@ -518,4 +556,10 @@ defmodule Ehos.ClusterCaseTest do
                Jason.encode!(%{"m" => "password=[password] x"})
     end
   end
+
+  defp pod(name, namespace, conditions),
+    do: %{
+      "metadata" => %{"name" => name, "namespace" => namespace},
+      "status" => %{"conditions" => conditions}
+    }
 end

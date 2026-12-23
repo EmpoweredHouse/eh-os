@@ -871,15 +871,98 @@ defmodule Ehos.ClusterCase do
 
   What a failure prints can reach CI's log, so its output is shown without that line, credentials
   or sign-in links.
+
+  A script may wait for a deployment to be active, and fail when it is not. While it runs, the
+  applications' pods that are not ready are read every 30 seconds (`pods_after/3`), as
+  `await_deployment/3` reads its own: a failure prints the last read, since the operator takes a
+  rollout that misses its deadline down with its logs (#2797).
   """
   @spec governance_eval!(Path.t(), String.t(), keyword()) :: term()
   def governance_eval!(script, marker, bindings) do
     # The same way `mix ehos.server.check` runs them, kept in one place.
-    case ServerCheck.governance_eval(&kubectl/1, script, marker, bindings) do
-      {:ok, decoded} -> decoded
-      {:error, message} -> ExUnit.Assertions.flunk(message)
+    Task.async(fn -> ServerCheck.governance_eval(&kubectl/1, script, marker, bindings) end)
+    |> evaluated(pods_schedule(System.monotonic_time(:second)))
+    |> eval_or_flunk()
+  end
+
+  defp evaluated(task, pods) do
+    case Task.yield(task, :timer.seconds(5)) do
+      {:ok, result} ->
+        {result, pods}
+
+      nil ->
+        evaluated(task, pods_after(System.monotonic_time(:second), pods, &unready_pods/0))
+
+      {:exit, reason} ->
+        exit(reason)
     end
   end
+
+  defp eval_or_flunk({{:ok, decoded}, _pods}), do: decoded
+
+  defp eval_or_flunk({{:error, message}, {_read_at, kept}}),
+    do: ExUnit.Assertions.flunk(eval_failed(message, kept))
+
+  @doc """
+  What `governance_eval!/3` fails with: the script's own message, and the text it kept of the
+  applications' pods that were not ready while it ran (`kept_pods/2`), each credential cut out.
+  """
+  @spec eval_failed(String.t(), String.t() | nil) :: String.t()
+  def eval_failed(message, nil), do: message
+
+  def eval_failed(message, pods) do
+    redacted(
+      message <>
+        "\nThe applications' pods that were not ready, as last seen while the script ran:\n" <>
+        pods
+    )
+  end
+
+  # Every workload the operator made, in any environment, whose pod is not ready: the first two.
+  defp unready_pods do
+    {managed_by, operator} = Ehos.Operator.Environment.managed_by()
+    selector = "#{managed_by}=#{operator},app.kubernetes.io/component=workload"
+
+    case kubectl_stdout([
+           "get",
+           "pods",
+           "--all-namespaces",
+           "--request-timeout=10s",
+           "--selector",
+           selector,
+           "-o",
+           "json"
+         ]) do
+      {stdout, _stderr, 0} ->
+        stdout |> unready() |> Enum.take(2) |> pods_read()
+
+      {_stdout, stderr, status} ->
+        {:unread, "The applications' pods were unread (#{status}): #{last_line(stderr)}"}
+    end
+  end
+
+  @doc """
+  The pods, as `{namespace, "pod/<name>"}`, that `json`, the output of `kubectl get pods -o json`,
+  shows not ready: with no `Ready` condition that is `True`, and not being deleted. None when the
+  output is no JSON.
+  """
+  @spec unready(String.t()) :: [{String.t(), String.t()}]
+  def unready(json) do
+    case Jason.decode(json) do
+      {:ok, %{"items" => pods}} -> for pod <- pods, unready?(pod), do: pod_name(pod)
+      _other -> []
+    end
+  end
+
+  defp unready?(%{"metadata" => %{"deletionTimestamp" => _deleting}}), do: false
+
+  defp unready?(pod) do
+    conditions = get_in(pod, ["status", "conditions"]) || []
+    not Enum.any?(conditions, &match?(%{"type" => "Ready", "status" => "True"}, &1))
+  end
+
+  defp pod_name(%{"metadata" => %{"namespace" => namespace, "name" => name}}),
+    do: {namespace, "pod/" <> name}
 
   @doc """
   Fails the test unless the cluster holds the pull credential for `image`, a private image on
@@ -1016,18 +1099,22 @@ defmodule Ehos.ClusterCase do
              ["--selector", selector, "-o", "name"]
          ) do
       {stdout, _stderr, 0} ->
-        stdout |> String.split("\n", trim: true) |> Enum.take(2) |> pods_read(namespace)
+        stdout
+        |> String.split("\n", trim: true)
+        |> Enum.take(2)
+        |> Enum.map(&{namespace, &1})
+        |> pods_read()
 
       {_stdout, stderr, status} ->
         {:unread, "The pods in #{namespace} were unread (#{status}): #{last_line(stderr)}"}
     end
   end
 
-  defp pods_read([], _namespace), do: :none
+  defp pods_read([]), do: :none
 
-  defp pods_read(pods, namespace) do
+  defp pods_read(pods) do
     {:pods,
-     Enum.map_join(pods, "\n", fn pod ->
+     Enum.map_join(pods, "\n", fn {namespace, pod} ->
        read = &pod_read(["-n", namespace, &1, pod, "--request-timeout=10s" | &2])
        # One container with no log, as an init container has no earlier run, stops kubectl's
        # read of the others unless it ignores the error. No byte bound: kubectl's keeps the first
