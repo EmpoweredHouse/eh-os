@@ -257,11 +257,12 @@ What each kind of application asks for:
   the applications.
 - Bad, because `read` stays, and an application that asks for the company when it needs its own
   people still gets it. Mitigation: the people manager can agree to the narrower list, the page
-  names what each opens, and what ehos_contract generates for a new application asks for
-  `application`.
+  names what each opens, and the documentation shows `application` first. A generated application
+  asks for no people.
 - Bad, because an application agreed only to its own people can still read anyone whose id it has:
   their name, email and state (point 6). One lowered from `company` keeps the ids it saved, so for
-  it the lower agreement stops new names and not the known ones. Mitigation: it has to have the id,
+  it the lower agreement stops new names and not the known ones. Accepted by the user on 23 December
+  2026, so that an old record can still show a name. Mitigation: it has to have the id,
   and the page where they agree says so.
 - Bad, because an older `ehosctl` cannot agree for an application that asks in the new form.
   Mitigation: the refusal says to use the console or a newer `ehosctl`.
