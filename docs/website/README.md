@@ -10,7 +10,8 @@ or the other files at the top of this folder.
 | --- | --- | --- |
 | [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes, except [the page about the license](#before-you-publish-the-page-about-the-license) |
 | [`technical/`](technical/the-parts.md): 6 short pages | A technical partner of that company | Yes |
-| [`start-prompt.md`](start-prompt.md): the text for the button **Copy prompt** | A person who starts with an AI coding agent | Yes, [as the text that the button copies](#the-button-copy-prompt) |
+| [`start-prompt.txt`](start-prompt.txt): the text for the button **Copy prompt** | A person who starts with an AI coding agent | Yes, [as the text that the button copies](#the-button-copy-prompt) |
+| [`start-guide.md`](start-guide.md): the instructions that this text points to | The AI coding agent of that person | Yes, at the address in the text |
 | The pictures that the pages show, in [`docs/architecture/img/`](../architecture/img/) | The same readers | Yes, only those that a page shows |
 | [`sources.yml`](sources.yml): the source of each statement | The people who keep the package correct | No |
 | [`reader-test.md`](reader-test.md): questions for a new reader | The people who keep the package correct | No |
@@ -46,17 +47,20 @@ The order of the technical pages:
 
 ## The button "Copy prompt"
 
-A visitor copies [`start-prompt.md`](start-prompt.md) into an AI coding agent on their own computer,
-such as Claude Code or Codex. The agent then asks about one process of the company, generates an
-application for it, writes the contract, shows the application, and runs it on a complete EHOS on that
-computer.
+A visitor copies [`start-prompt.txt`](start-prompt.txt) into an AI coding agent on their own computer,
+such as Claude Code or Codex. The text sends the agent to [`start-guide.md`](start-guide.md). The agent
+then asks about one process of the company, generates an application for it, writes the contract, shows
+the application, and runs it on a complete EHOS on that computer.
 
-- Copy the whole file, with no change. The agent reads it as Markdown.
-- Beside the button, say what the visitor needs: macOS or Linux, Docker, and an AI coding agent that can
-  run commands. The visitor needs no GitHub account.
-- Publish it after the code of EHOS is public. The last step clones it.
-- If a release of `ehosctl` or of the application template changes a step, try the prompt again in an
-  empty folder before you publish it again.
+- Copy the whole of `start-prompt.txt`, with no change. Show the text beside the button, so that the
+  visitor sees what they paste.
+- Say what the visitor needs: macOS or Linux, Docker, and an AI coding agent that can run commands. The
+  visitor needs no GitHub account.
+- Publish the button after the code of EHOS is public. Before that, the address in the text answers 404.
+- If the website serves the guide at an address of its own, serve the file as plain text, and change the
+  address in `start-prompt.txt`. Each change of the guide must then reach the website too.
+- A change to `start-guide.md` on `main` reaches every visitor at once. If a release of `ehosctl` or of
+  the application template changes a step, try the guide in an empty folder before you merge the change.
 
 ## Before you publish the page about the license
 

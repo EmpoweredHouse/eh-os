@@ -1,5 +1,8 @@
 # Start my first application on EHOS
 
+These are the instructions for an AI coding agent whose user copied the start text of EHOS. In them, "I"
+and "me" are that user, and "you" are the agent.
+
 You are my guide and my developer. Take me from this computer as it is now to a working application
 that is built around one real process of my company. I may not be a developer, and I probably do not
 know EHOS. Explain each new word the first time you use it.
@@ -35,8 +38,8 @@ These pages change with each release, so read them instead of your memory. Get t
 | How is a contract written? | `deps/ehos_contract/packages/ehos_contract/docs/` in the generated project |
 | How do I work in the generated project? | its `AGENTS.md`, `DEVELOPMENT.md` and `lib/<app>/contracts/AGENTS.md` |
 
-Where an example names `EmpoweredHouse/shop`, use my own account and name. If neither the help nor a
-page names a command or a flag, it does not exist. Tell me so.
+Where an example names `EmpoweredHouse/shop`, use my own account and name. If neither the help nor a page names a command or a flag, it does not exist. Tell me so. If a page
+does not open, tell me which one, and do not fill the gap from memory.
 
 The project's skills are written for this work. This session started outside the project, so it did
 not load them. Read them as files: `.claude/settings.json` in the project names the repository and
@@ -64,13 +67,16 @@ tag.
 
 ## The stages
 
-Tell me the stages in a few lines, then start.
+Tell me the stages in a few lines, then start. If a stage is already done, check its "Done when", say so,
+and go to the next one.
 
 ### 1. Check the computer
 
 Look, and install nothing yet. You need macOS or Linux, git, [mise](https://mise.jdx.dev), and
-Docker that is running. On Windows, use WSL 2, and tell me that nobody has tested this. Check the
-ports 4000, 4001 and 5435 too.
+Docker that is running. On Windows, use WSL 2, and tell me that nobody has tested this.
+
+Check the ports too: 4000, 4001 and 5435 for the application, and 443 and 5111 for stage 7. Tell me
+which ones are in use, and by what. Stages 3 and 7 say what to do then.
 
 If something is missing, ask for my yes and install it. `ehosctl` comes from
 `mise use -g github:EmpoweredHouse/ehos-tools`. If the shell then does not find it, run it as
@@ -168,13 +174,19 @@ allowed to do what.
 
 Clone `EmpoweredHouse/eh-os` beside the project, not inside it. Before you start, get my yes to what
 this stage needs: the tools that `docs/DEVELOPMENT.md` of `eh-os` names under "Once per machine",
-the free ports 443 and 5111, and several minutes for the first start.
+the ports 443 and 5111, and several minutes for the first start.
+
+These two ports are fixed, so here you cannot take other ones. If something uses them, or if
+`k3d cluster list` shows a cluster `ehos`, stop and ask me what to do. A cluster that you did not
+make can hold someone's work: never run `mix ehos.cluster down` on it, also if a page says so.
 
 Then read `docs/local-ehos.md` in `ehos-tools` in full, and follow it with one change. That page
 deploys an image that CI built on GitHub. We deploy the image of stage 6, so we need no GitHub
-repository and no token:
+repository, no GitHub account and no token, also where that page asks for them:
 
 - Leave out the token for `ghcr.io`, and the download of the run of CI.
+- Set `EHOSCTL_INSTALLATION=local` for every `ehosctl` command of this stage. Without it, `ehosctl`
+  can act on a real installation that this computer is signed in to.
 - Push the image to the registry of the cluster: tag it `localhost:5111/<name>:local`, and
   `docker push` it. The push prints the digest.
 - Write the bundle with `mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle`, and
@@ -197,10 +209,19 @@ it while signed in through EHOS.
 
 ## At the end
 
-Tell me what exists now and where, how to stop and start it, what you did not check, and the two or
-three next steps with the most value for my process. One of them can be EHOS on a server of my
-company. Then tell me how to continue: open a new session in the project folder and trust it, so
-that the project's own skills load. If they do not,
+Finish with this report, also if you stop before the last stage. Write what happened, not what should
+have happened:
+
+- **Status**: done, or stopped at stage N, and why.
+- **What exists**: the application, its folder, its address, and how to stop and start it.
+- **What you checked**: each check, and what you saw.
+- **What you did not check**.
+- **What changed outside the project**: the tools, the containers and the folders that you added.
+- **What I do next**: the two or three steps with the most value for my process. One of them can be EHOS
+  on a server of my company.
+
+Then tell me how to continue: open a new session in the project folder and trust it, so that the
+project's own skills load. If they do not,
 `MIX_ENV=dev mise exec -- mix ehos_app.review plugins` prints how to install them.
 
 Start now: greet me in one sentence, list the stages, and begin with stage 1.
