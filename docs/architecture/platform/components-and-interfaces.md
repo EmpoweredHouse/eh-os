@@ -59,6 +59,7 @@ carries its version in its address
 | `ehos.credential` | EHOS | `ehos_contract` | Who is calling, and what their roles grant |
 | `ehos_contract.api` | `ehos_contract` | `ehosctl` | A command or a query called from the terminal |
 | `ehos.bus` | EHOS's bus proxy | `EhosBus`, the application's bus adapter, from ehos-tools' `ehos_bus` | A batch of events to publish, the next events of a durable consumer, and their acknowledgements ([the reference](../../bus-proxy.md); [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)) |
+| `ehos.bundle` | `ehos_contract` | EHOS | The index of a build, `bundle.json`: each file a deployment of one image takes, by its size and SHA-256 ([the reference](../../bundle.md)) |
 | `ehos_contract.graph` | `ehos_contract` | EHOS | The graph document of a domain, a contract or a process module, with a deployment or a build. The console draws [the landscape](../system/landscape.md) from it ([D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)) |
 | `ehos.assistant` | `ehos_contract` | EHOS | The capabilities that an application opens to AI assistants, with a deployment or a build ([AI assistants](../authority/assistants.md)) |
 
@@ -66,7 +67,7 @@ Each release also describes itself, in a `release.json` that `ehosctl` and the i
 read ([releases and compatibility](releases-and-compatibility.md)). An installation describes itself
 at `GET /api/v1`, from the code that runs: what it produces, what it accepts
 and which routes it serves. What it accepts lists every version that EHOS reads of `ehos.yaml`,
-the application manifest, the graph document and the assistant document.
+the application manifest, a bundle's index, the graph document and the assistant document.
 Nothing in it is a number kept by hand, except the oldest `ehosctl` it requires and the versions of
 the two interfaces that carry none on the wire.
 

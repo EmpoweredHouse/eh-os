@@ -10,7 +10,7 @@ defmodule Ehos.VersionTest do
 
   doctest Ehos.Version
 
-  test "accepts every ehos.yaml, manifest, graph and assistant version EHOS reads, oldest first" do
+  test "accepts every ehos.yaml, manifest, bundle, graph and assistant version, oldest first" do
     assert Ehos.Version.accepts() == [
              "ehos.yaml/v1",
              "ehos.yaml/v2",
@@ -30,6 +30,9 @@ defmodule Ehos.VersionTest do
              "ehos.manifest/v8",
              "ehos.manifest/v9",
              "ehos.manifest/v10",
+             "ehos.bundle/v1",
+             "ehos.bundle/v2",
+             "ehos.bundle/v3",
              "ehos_contract.graph/v1",
              "eh_os_contract.graph/v1",
              "ehos.assistant/v1"
@@ -38,6 +41,7 @@ defmodule Ehos.VersionTest do
     # A version a check starts to take is listed with it, without anyone remembering to.
     assert Enum.all?(EhosYaml.versions(), &(&1 in Ehos.Version.accepts()))
     assert Enum.all?(Manifest.versions(), &(&1 in Ehos.Version.accepts()))
+    assert Enum.all?(Ehos.Bundle.versions(), &(&1 in Ehos.Version.accepts()))
     assert Enum.all?(GraphDocument.versions(), &(&1 in Ehos.Version.accepts()))
     assert Enum.all?(AssistantDocument.versions(), &(&1 in Ehos.Version.accepts()))
   end
