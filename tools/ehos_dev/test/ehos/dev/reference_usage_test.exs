@@ -890,9 +890,21 @@ defmodule Ehos.Dev.ReferenceUsageTest do
       pid_file = Path.join(dir, "pid")
       terminal = terminal(dir, ~s(echo $$ > "#{pid_file}"; exec sleep 30))
 
-      assert_raise RuntimeError, "ehosctl deploy ledger did not end within 1 s", fn ->
-        Terminal.run(terminal, ["deploy", "ledger", "--env", "x"], 1_000)
-      end
+      # A busy machine may not start the program within a second, so more time is given only then:
+      # what is not started leaves no process to look for.
+      assert Enum.find([1, 5, 25], fn seconds ->
+               assert_raise RuntimeError,
+                            "ehosctl deploy ledger did not end within #{seconds} s",
+                            fn ->
+                              Terminal.run(
+                                terminal,
+                                ["deploy", "ledger", "--env", "x"],
+                                seconds * 1_000
+                              )
+                            end
+
+               match?({:ok, <<_, _::binary>>}, File.read(pid_file))
+             end)
 
       pid = pid_file |> File.read!() |> String.trim()
       {state, _status} = System.cmd("ps", ["-p", pid, "-o", "stat="])

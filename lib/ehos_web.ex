@@ -11,7 +11,7 @@ defmodule EhosWeb do
   """
 
   use Boundary,
-    deps: [Ehos, Ehos.Cluster],
+    deps: [Ehos, Ehos.Clock, Ehos.Cluster],
     exports: [Endpoint, Health, Internal, LargeBodies, Telemetry, TLSCertificate, TLSTransport]
 
   @doc "The top-level paths under `priv/static` the endpoint serves, which `~p` checks."

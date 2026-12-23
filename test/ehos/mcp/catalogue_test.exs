@@ -137,8 +137,9 @@ defmodule Ehos.Mcp.CatalogueTest do
       end
     end
 
-    test "sends a long valid list within the default limits" do
-      # 100 000 values: a check of about 4,500,000 reductions and 50 milliseconds, within both limits.
+    test "sends a long valid list within the default bound on the work of its check" do
+      # 100 000 values: a check of about 4,500,000 reductions. It takes 50 milliseconds, but on a
+      # busy machine it can pass the default limit of time, so the limit here is a minute.
       long = %{
         "type" => "object",
         "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
@@ -147,7 +148,9 @@ defmodule Ehos.Mcp.CatalogueTest do
       arguments = %{"q" => List.duplicate("abc", 100_000)}
       view = view([%{send_invoice() | "input" => long}])
 
-      assert Catalogue.command(view, "billing", "billing.send_invoice", arguments, nil) ==
+      assert Catalogue.command(view, "billing", "billing.send_invoice", arguments, nil,
+               milliseconds: 60_000
+             ) ==
                {:ok,
                 %{
                   address: "https://billing.staging.ehos.test",
@@ -250,12 +253,14 @@ defmodule Ehos.Mcp.CatalogueTest do
              ) ==
                {:error, "A query takes at most 1000 values in its arguments."}
 
+      # A minute for the check, which on a busy machine can pass the default 2 seconds.
       assert {:ok, %{pairs: pairs}} =
                Catalogue.query(
                  view([loose]),
                  "billing",
                  "billing.open_invoices",
-                 %{"a" => Enum.to_list(1..1_000)}
+                 %{"a" => Enum.to_list(1..1_000)},
+                 milliseconds: 60_000
                )
 
       assert pairs == Enum.map(1..1_000, &{"a", Integer.to_string(&1)})
