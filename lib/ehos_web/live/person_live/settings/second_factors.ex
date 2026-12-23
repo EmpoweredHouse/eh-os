@@ -6,23 +6,41 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   also needs their mailbox: the link this page mails, or a people manager's code. After the first
   phone, the session in use counts its code as its second factor.
 
-  It is built, not yet reachable: the step that lets a person add a factor opens its route, with
-  the address of the link it mails (#2832).
+  It is the tab Second factor of the account, at `/account/second-factor`, and the link it mails
+  opens it at `/account/second-factor/<token>`.
   """
 
   use EhosWeb, :live_view
 
   on_mount {EhosWeb.PersonAuth, :require_sudo_mode}
+  on_mount {EhosWeb.ObjectHooks, :account}
+
+  import EhosWeb.AccountComponents
 
   alias Ehos.Accounts
-
-  # The route the step that opens this page gives it, and the link it mails (#2832).
-  @path "/account/second-factor"
 
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <%!-- D-131: someone who may not open the console gets their second factors bare, with a way
+    back to their applications and out, as on their home page. --%>
+    <Layouts.app
+      flash={@flash}
+      current_scope={if(@console?, do: @current_scope)}
+      navigation={@navigation}
+      log_in={@console?}
+    >
+      <p :if={!@console?} class="flex gap-5 text-sm">
+        <.link id="your-applications" navigate={~p"/"} class="underline">Your applications</.link>
+        <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
+          Sign out
+        </.link>
+      </p>
+      <.account_frame
+        object={@object}
+        email={@current_scope.person.email}
+        active="second-factor"
+      />
       <section
         id="second-factors"
         aria-labelledby="second-factors-title"
@@ -216,8 +234,11 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     scope = socket.assigns.current_scope
 
     if Accounts.own_second_factors_changeable?(scope) do
+      {held, socket} = EhosWeb.Authorize.held(socket)
+
       {:ok,
        socket
+       |> assign(:console?, EhosWeb.Authorize.console?(held))
        |> assign(:page_title, "Second factor")
        |> assign(:keep, session["person_token"])
        |> assign(:mailbox, mailbox(scope, params))
@@ -289,7 +310,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   def handle_event("add_phone", _params, socket), do: {:noreply, socket}
 
   def handle_event("mail_link", _params, socket) do
-    url_fun = &(EhosWeb.Endpoint.url() <> @path <> "/" <> &1)
+    url_fun = &url(~p"/account/second-factor/#{&1}")
 
     case Accounts.request_second_factor_link(socket.assigns.current_scope, url_fun) do
       :ok ->
