@@ -158,9 +158,10 @@ defmodule Ehos.EiReads do
   Decides a recipient's request for the whole domain description of an application in a production
   environment (`Ehos.DomainFeed.current/2`), from `params`: `subjectToken`, `keyFingerprint`,
   `environment` and `application`. Checks as `feed/2` does; `:no_document` before the feed has an
-  item, `:rendering` while it is rendered. Waits for the render once the recipient is verified,
-  before the decision's transaction. `opts` as `catalog/2`'s, and `domain_feed:`, the options of
-  `Ehos.DomainFeed.current/2`.
+  item, `:rendering` while it is rendered, `:unavailable` when its render failed. Waits for the
+  render once the recipient is verified, within its bound and with the pinned key or the first,
+  before the decision's transaction, which answers what that render came to. `opts` as
+  `catalog/2`'s, and `domain_feed:`, the options of `Ehos.DomainFeed.current/2`.
   """
   @spec current(map(), keyword()) ::
           {:ok, %{recipient: recipient(), answer: map()}} | {:error, refusal()}
@@ -173,24 +174,27 @@ defmodule Ehos.EiReads do
       with {:ok, asked} <- asked(params),
            {:ok, target} <- domain_target(kind, params),
            {:ok, recipient, _expires} <- recipient(asked.token) do
-        :ok = rendered_before(target, feed_opts)
-        decide(recipient, Map.merge(asked, %{target: target, domain_feed: feed_opts}))
+        bound = within_bound(recipient)
+        rendered = rendered_before(target, bound, asked.fingerprint, feed_opts)
+        decide(recipient, Map.merge(asked, %{target: target, bound: bound, rendered: rendered}))
       end
     end)
   end
 
   # D-EI: a reader of the whole description waits for its render here, before the decision opens
-  # its transaction, so that no connection of the role's pool waits with it; the decision then
-  # reads what was rendered, or answers `:rendering`. The recipient is live, and nothing is
-  # answered yet.
-  defp rendered_before({:current, environment, application}, feed_opts) do
-    with {:ok, feed} <- domain_feed(environment, application),
-         {:ok, _current} <- DomainFeed.current(feed, feed_opts),
-         do: :ok,
-         else: (_not_yet -> :ok)
+  # its transaction, so that no connection of the role's pool waits with it; the decision answers
+  # what the render came to. The recipient is live, within its bound, and offers the pinned key or
+  # the first, so a read the decision refuses for either renders nothing; nothing is answered yet.
+  defp rendered_before({:current, environment, application}, :ok, fingerprint, feed_opts) do
+    with true <- pinned_fingerprint() in [nil, fingerprint],
+         {:ok, feed} <- domain_feed(environment, application) do
+      DomainFeed.current(feed, feed_opts)
+    else
+      _refused_by_the_decision -> {:error, :rendering}
+    end
   end
 
-  defp rendered_before(_target, _feed_opts), do: :ok
+  defp rendered_before(_target, _bound, _fingerprint, _feed_opts), do: nil
 
   defp domain_target(kind, %{"environment" => environment, "application" => application} = params)
        when is_binary(environment) and is_binary(application) do
@@ -322,7 +326,7 @@ defmodule Ehos.EiReads do
       "ei.read",
       [id: id, details: details(asked)],
       fn ->
-        with :ok <- within_bound(recipient),
+        with :ok <- counted(asked, recipient),
              {:ok, pinned} <- pinned(asked.fingerprint),
              {:ok, answer, entry} <- answer(recipient, asked, id) do
           {:ok, answer, Keyword.update(entry, :details, pinned, &Map.merge(&1, pinned))}
@@ -369,6 +373,11 @@ defmodule Ehos.EiReads do
     if since, do: Map.put(details, "since", Audit.given(since)), else: details
   end
 
+  # A read of the domain feed counted its bound before its render, so a read past it renders
+  # nothing; any other read counts it here.
+  defp counted(%{bound: bound}, _recipient), do: bound
+  defp counted(_asked, recipient), do: within_bound(recipient)
+
   defp within_bound(recipient) do
     case Ehos.RateLimit.current().hit(
            "ei_reads:#{recipient.id}",
@@ -382,7 +391,7 @@ defmodule Ehos.EiReads do
   end
 
   # D-EI: the first read pins the fingerprint, under a lock so that two first reads pin one; any
-  # other later is refused until an administrator pins it.
+  # other later is refused, and nothing pins another key yet.
   defp pinned(fingerprint) do
     case pinned_fingerprint() do
       nil -> first_pin(fingerprint)
@@ -443,7 +452,7 @@ defmodule Ehos.EiReads do
 
   defp answer(recipient, %{target: {:current, environment, application}} = asked, _id) do
     with {:ok, feed} <- domain_feed(environment, application),
-         {:ok, current} <- DomainFeed.current(feed, Keyword.put(asked.domain_feed, :wait, 0)) do
+         {:ok, current} <- asked.rendered do
       {:ok, %{recipient: shown(recipient), answer: current}, scope: scope(feed)}
     end
   end

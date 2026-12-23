@@ -10,6 +10,7 @@ defmodule Ehos.EiReadsTest do
   import Ehos.DomainFeedFixtures, only: [activated: 2, deployment: 3, feed: 1, graph: 2, item: 2]
   import Ehos.EiRecipientsFixtures
   import Ehos.RateLimits
+  import ExUnit.CaptureLog
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -674,6 +675,50 @@ defmodule Ehos.EiReadsTest do
       assert {:ok, %{rows: [[1]]}} = answered
       assert {:ok, %{answer: %{item: item}}} = Task.await(reader, 10_000)
       assert item == c.item
+    end
+
+    # A limit is taken before the slow work it guards, and a render can take up to 30 seconds.
+    test "renders nothing for a read past the recipient's bound, or with a key not pinned", c do
+      stub(RenderMock, :digest, fn -> "sha256:" <> String.duplicate("d", 64) end)
+      test = self()
+
+      stub(RenderMock, :document, fn documents, budget ->
+        send(test, :rendered)
+        RenderImpl.document(documents, budget)
+      end)
+
+      key = "ei_reads:" <> c.key_file.recipient_id
+      stub_hits(%{key => {:deny, 1_500}})
+
+      assert EiReads.current(c.named, domain_feed: [render: RenderMock]) ==
+               {:error, {:rate_limited, 2}}
+
+      stub_hits()
+      assert {:ok, _read} = EiReads.catalog(params(c))
+      other = Map.put(c.named, "keyFingerprint", String.duplicate("b2", 32))
+
+      assert EiReads.current(other, domain_feed: [render: RenderMock]) ==
+               {:error, :pseudonym_key_changed}
+
+      refute_received :rendered
+    end
+
+    test "answers unavailable when the render fails, and renders it once", c do
+      stub(RenderMock, :digest, fn -> "sha256:" <> String.duplicate("c", 64) end)
+      test = self()
+
+      stub(RenderMock, :document, fn _documents, _budget ->
+        send(test, :rendered)
+        raise ArgumentError, "the renderer failed"
+      end)
+
+      capture_log(fn ->
+        assert EiReads.current(c.named, domain_feed: [render: RenderMock]) ==
+                 {:error, :unavailable}
+      end)
+
+      assert_received :rendered
+      refute_received :rendered
     end
 
     test "refuses a request it does not read, and an application not in production", c do
