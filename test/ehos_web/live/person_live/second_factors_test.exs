@@ -151,6 +151,39 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     assert [%{name: "Phone"}] = factors(c.person)
   end
 
+  # A reissue keeps the sign-in: the token this session was reissued from ends with the first
+  # phone, but the page that shows the recovery codes stays open.
+  test "keeps the page of the sign-in in use open when it ends the token it was reissued from",
+       c do
+    Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+    sign_in = Ecto.UUID.generate()
+    older = session_token_with(c.person, {:password, nil}, sign_in)
+    keep = session_token_with(c.person, {:password, nil}, sign_in)
+    EhosWeb.Endpoint.subscribe("people_sessions:sign_in:#{sign_in}")
+    EhosWeb.Endpoint.subscribe("people_sessions:#{Base.url_encode64(older)}")
+
+    {:ok, lv, _html} =
+      build_conn()
+      |> Phoenix.ConnTest.init_test_session(%{person_token: keep})
+      |> live(~p"/account/second-factor")
+
+    {:ok, {mailbox_code, _at}} =
+      Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
+
+    lv |> element("#start-phone") |> render_click()
+    secret = phone_secret(lv)
+
+    lv
+    |> form("#phone_form",
+      phone: %{name: "Phone", code: app_code(secret), mailbox_code: mailbox_code}
+    )
+    |> render_submit()
+
+    assert has_element?(lv, "#recovery-codes li")
+    assert_received %Phoenix.Socket.Broadcast{event: "disconnect", topic: "people_sessions:" <> _}
+    refute_received %Phoenix.Socket.Broadcast{topic: "people_sessions:sign_in:" <> _}
+  end
+
   test "a refusal adds nothing and keeps the name", c do
     {:ok, lv, _html} = open(c.person, {:password, nil})
     lv |> element("#start-phone") |> render_click()

@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: Every way to sign in asks a person who has a second factor for their code or a recovery code, before EHOS starts a session. Nobody can add a second factor yet, so every sign-in works as before.
+body: Every way to sign in asks a person who has a second factor for their code or a recovery code, before EHOS starts a session. Nothing requires a person to add one yet, so a password or a mailed link alone still signs in a person who has none.
 time: 2026-12-23T03:00:00.000000+01:00
 custom:
   Breaking: "No"

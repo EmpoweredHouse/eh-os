@@ -2632,8 +2632,15 @@ defmodule Ehos.Accounts do
       )
 
     :ok = sign_out_terminals(person.id)
-    ended
+    Enum.map(ended, &retired(&1, keep_sid))
   end
+
+  # A token `keep` was reissued from ends, but its sign-in goes on in `keep`: the caller closes
+  # the pages of each ended token's sign-in, and must not close the page that made the change.
+  defp retired(%PersonToken{sign_in_sid: sid} = token, sid) when is_binary(sid),
+    do: %{token | sign_in_sid: nil}
+
+  defp retired(token, _keep_sid), do: token
 
   ## Session
 
