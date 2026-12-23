@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-12-23
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-07, D-26, D-31, D-33, D-39, D-40, D-43, D-57, D-64, D-105, D-119, D-123, D-134, D-145, D-149, D-154, D-175, D-214, G-19, "RFC 7523", "RFC 7638", "RFC 5869", "the design of EI's integration with EHOS, 8 December 2026"]
 ---
 
@@ -116,7 +116,8 @@ and the part that faces the internet holds nothing that opens the database.
 - **The internal listener has a third caller** (D-149, D-214). Each caller reaches its own routes
   alone, on a database pool of its own, so one caller's traffic does not take another's
   connections. The role's routes: the catalog, a read of a view, the domain feed and the current
-  description. The documents of a view are a fourth, not built yet.
+  description. **Not built yet:** the documents of a view. The role's API description names
+  their path, and the role answers it as an unknown path.
 - The role holds two keys from Secrets: the pseudonym key, which the installer provides
   (`existingSecret`), and the key that seals its cursors.
 - The role limits the requests of each recipient, and how many it holds open at once. The
@@ -215,6 +216,10 @@ and the part that faces the internet holds nothing that opens the database.
   promotion that starts to export a field marked personal widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
   whoever approves it also holds `ehos.application.register` there.
+- **Not built yet.** Today the approval is bound to production's export document, but the review
+  does not show what the candidate would let out. A promotion that starts to export a field marked
+  personal needs no second approval. No release of EHOS is cut between the pull request that adds
+  the role and the one that builds both.
 
 ### The domain feed
 
@@ -226,8 +231,11 @@ and the part that faces the internet holds nothing that opens the database.
   the whole business description the first time, and then what changed since the last activation
   the feed described. An activation that changes nothing for the business makes no item.
 - The renderer is ehos_contract_graph, in parts of at most 30 rules and 12,000 bytes; each part
-  says how many words of the application it defines. Each item names the digest of the renderer
-  that wrote it. When the graph documents of the two activations were kept under different
+  says how many words of the application it defines. Of five sizes EI tried, this one was the
+  best, and the only one with no joined or missing rule in six runs. In the live run of
+  23 December 2026, 4 of 85 statements were still wrong, and none was missing or joined. The four
+  came from clipped sentences and undefined trade words in the application's contract. Each item
+  names the digest of the renderer that wrote it. When the graph documents of the two activations were kept under different
   schemas, the item is whole, so a moved pin is never read as a change of the business.
 - An activation the renderer fails three times in a row, on any node, or whose item would be
   larger than the role may answer, is marked failed. The next item names in `since` the version
@@ -284,8 +292,8 @@ recipient the company chooses, and the person who accepts this record decides it
   export document says. The company's processing agreement covers a recipient but not health data,
   and pseudonymised health data are still special-category personal data (GDPR, articles 4(5) and
   9). What must not leave is marked in the application's contract: the export drops a marked field
-  or puts in a pseudonym, the promotion's review shows what would leave, and a field marked
-  personal needs a second approval (D-119). A view about people's health whose fields are not
+  or puts in a pseudonym. The promotion's review is to show what would leave, and a field marked
+  personal is to need a second approval (D-119); neither is built yet. A view about people's health whose fields are not
   marked personal leaves with the process owner's approval alone. This risk is accepted; its
   safeguard is human, the application's team and the approver, since a check in EHOS would need to
   know what health data is. The processing agreement must cover the recipient before the role is
@@ -325,13 +333,17 @@ These tests would fail if the decision stopped holding:
 - the export document, refused without the deployment, and its field schemas:
   `test/ehos/ei_export/document_test.exs`, `test/ehos/ei_export/field_schema_test.exs`,
   `test/ehos/ei_export/keeping_test.exs`, `test/ehos_web/controllers/deployment_documents_test.exs`;
+- the approval bound to production's export document: `test/ehos/promotions_test.exs`, "an export
+  document";
 - the domain feed: `test/ehos/domain_feed_test.exs`, `test/ehos/domain_activations_test.exs`;
 - the internal listener's callers: `test/ehos_web/internal/router_test.exs`;
 - the chart: `deploy/charts/ehos/tests/ei_test.yaml`, `deploy/charts/ehos/tests/ei_wiring_test.yaml`;
-- the whole read on a cluster: `test/cluster/recipient_reads_test.exs`.
+- the whole read on a cluster: `test/cluster/recipient_reads_test.exs`; the local cluster's
+  certificate for the role's name: `test/cluster/local_ca_test.exs`, which fails until
+  ehos_platform's policy `ehos-local-ca` admits that name.
 
 To be written with what is not built yet: the promotion's review of the export document, and
-its approval bound to it; the renewal of a generation and the re-pin of the pseudonym key; the
+the second approval of a field marked personal; the renewal of a generation and the re-pin of the pseudonym key; the
 documents of a view.
 
 ## Pros and cons of the options
@@ -385,7 +397,8 @@ name its issue. Emil decides whether to accept this record.
 
 What is built: the recipients and their keys through EHOS's API, the role and its chart, the export
 document taken with a deployment, the views read whole and by changes, and the domain feed. What is
-not built: the promotion's review of the export document, the documents of a view, the renewal of a
+not built: the promotion's review of the export document and the second approval of a field
+marked personal, the documents of a view, the renewal of a
 generation and the re-pin of the pseudonym key, and the console's and `ehosctl`'s pages for
 recipients.
 
