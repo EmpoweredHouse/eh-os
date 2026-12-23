@@ -5,11 +5,11 @@ decision-makers: []
 consulted: []
 ---
 
-# D-259 · An application asks EHOS whether named people hold capabilities of its own now, under its people agreement, and gets only yes or no
+# D-259 · An application asks EHOS whether named people hold its capabilities, when a people manager agrees to that apart from reading the directory
 
 ## In short
 
-An application can list the people of the company, but it cannot see who may work in it. For example, Anna wants to give Ben a task in a sales application. The list shows Ben, but does not say that he has no access to tasks. So the application must block this function, or offer work to a person who cannot do it. With this decision, the application asks EHOS about the people it names, and EHOS answers yes or no for each. The answer covers only that application, in that environment. It changes no access. The application still decides who may see each of its records. It can then offer only suitable people, and check again on save.
+An application can list the people of the company, but it cannot see who may work in it. For example, Anna wants to give Ben a task in a sales application. The list shows Ben, but not that he has no access to tasks. So the application must block this function, or offer work to a person who cannot do it. With this decision, the application asks EHOS about the people it names, and EHOS answers yes or no for each. The answer covers only that application and environment. A people manager must first agree to these questions. The application still decides who may see each of its records. It can offer only suitable people, and check again on save.
 
 ## Context and problem statement
 
@@ -38,9 +38,11 @@ tells, and what it does not promise.
 3. **An unanswered question is never a negative answer** ([P-9](../TESTING.md#a1-the-nine-properties)).
 4. **One rule decides**: a check and a credential issued at the same moment do not disagree on what
    a person's roles grant.
-5. **Asking gives nothing** ([P-6](../TESTING.md#a1-the-nine-properties)): no role, no credential, no
+5. **Whoever answers for the company's people agrees to exactly this**, not to something it was later
+   taken to include.
+6. **Asking gives nothing** ([P-6](../TESTING.md#a1-the-nine-properties)): no role, no credential, no
    change to a record.
-6. **EHOS holds no records of an application**, so it does not decide who may see one
+7. **EHOS holds no records of an application**, so it does not decide who may see one
    ([D-15](../ADR.md#d-15)).
 
 ## Considered options
@@ -75,36 +77,44 @@ question, and tells only what was asked.
    id that is no person's included, with no reason given. An agent is not a person here. The state is
    checked beside the capabilities: a role can be bound to someone invited who has not joined, and
    `application_capabilities/4` leaves out only the disabled.
-3. **Who may ask.** A workload whose people agreement holds, asked at each call by the same function
-   as a read of the directory (`Ehos.People.Agreements.reading?/2`). Whoever holds
-   `ehos.people.manage` at the platform gives and withdraws it, per environment, and an ephemeral
-   environment gets it as
-   [D-161](0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)
-   says. There is no new key in `ehos.yaml`. A person's credential is refused, so `ehosctl` gets no
-   command: a person who manages role bindings lists them already.
-4. **"No" and "could not tell" stay apart.** Only a 200 is an answer. A capability that the version
+3. **Who may ask: the application, under an agreement of its own level.** `ehos.yaml/v9` lets
+   `needs.people` be `read`, as today, or `read_capabilities`, which includes `read`. The people
+   agreement gains the same level, as the mail agreement has one
+   ([D-140](0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)).
+   Whoever holds `ehos.people.manage` at the platform gives it, per application and environment, and
+   may give less than is asked. What holds is the lower of the level the active deployment asks for
+   and the level agreed, decided at each call. Every agreement given before stays at `read`, and so
+   does each one an environment template holds
+   ([D-161](0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md));
+   its other rules hold for both levels.
+4. **EHOS does not know who is behind the question.** The workload asks as itself, and a person's
+   credential is refused. The agreement is the application's; no person is given anything. Before it
+   asks, the application checks that the person signed in may assign, and it shows them whom they may
+   choose, not what those people hold. EHOS cannot see whether it does. `ehosctl` gets no command: a
+   person who manages role bindings lists them already.
+5. **"No" and "could not tell" stay apart.** Only a 200 is an answer. A capability that the version
    in force does not declare, a platform capability included, refuses the whole request as
    `unknown_capability` (422): a misspelt name, or a new version still rolling out, must not read as
-   a person's lost access. No agreement is 403, too many calls 429 with `Retry-After`. On these, on a
-   5xx and on no answer, the application accepts no new assignment, and removes none.
-5. **How fresh.** Each call reads the database, and nothing is cached. A role taken away is seen by
+   a person's lost access. No agreement at this level is 403, too many calls 429 with `Retry-After`.
+   On these, on a 5xx and on no answer, the application accepts no new assignment, and removes none.
+6. **How fresh.** Each call reads the database, and nothing is cached. A role taken away is seen by
    the next check. The answer is true of that moment only, so the application asks again when the
    form is submitted, and never accepts a person on an earlier answer.
-6. **Limits.** From 1 to 100 people and 1 to 20 capabilities in a call. The calls count in the 600 a
+7. **Limits.** From 1 to 100 people and 1 to 20 capabilities in a call. The calls count in the 600 a
    minute that one principal has for `/api/v1/people`. EHOS reads the version in force once and the
    people's roles in one query, not one for each person.
-7. **What is recorded.** A refusal, at most 60 a minute, as a workload's refused read is
+8. **What is recorded.** A refusal, at most 60 a minute, as a workload's refused read is
    ([D-145](0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)).
    An answered check is not, as an allowed read is not.
-8. **Capabilities with a scope are outside this record.** Role bindings hold no scope values:
+9. **Capabilities with a scope are outside this record.** Role bindings hold no scope values:
    [D-40](0040-queries-in-the-contract-with-scope.md) is proposed, and
    [#94](https://github.com/EmpoweredHouse/eh-os/issues/94) is open. The manifest does not say which
    capability has a scope, so EHOS cannot refuse one here. The application, whose contract declares
    the scope, must not take `true` as enough for such a capability. D-40, when accepted, must say
    how this call carries scope values.
 
-The application keeps its half: whether the person who assigns may assign, and whether the
-candidate may see each linked record, by its own rules.
+The application also keeps the other half of the question: whether the candidate may see each
+linked record, by its own rules.
 
 ### Consequences
 
@@ -112,12 +122,13 @@ candidate may see each linked record, by its own rules.
   one again on submit, also when they never signed in.
 - Good, because the check and the credential share one calculation, so a role, a new version or a
   disabled person changes both.
-- Good, because an application that reads people today needs no new agreement.
-- Bad, because a people agreement given before this record comes to cover more than its giver saw:
-  who of the company holds a capability in that application. It tells nothing of other applications,
-  and the application already sees the capabilities of each person who signs in. Mitigation: the
-  people page says what the agreement covers, and the changelog says that it grew. **This is the
-  choice to confirm before the record is accepted**; the alternative is under the first option below.
+- Good, because no agreement grows after it was given, and a people manager sees which applications
+  only list people and which ask what they hold.
+- Bad, because it costs a new version of `ehos.yaml`, a level on the agreement and on a template's,
+  and a decision in each environment before the function works there.
+- Bad, because an application that forgets to check the person who assigns shows them who holds a
+  capability. EHOS cannot refuse that, as it cannot for the directory. Mitigation: the example
+  application checks first, and the API's page says that it must.
 - Bad, because an application can ask about everyone in turn, and no row says so. Mitigation: the
   rate limit, and the agreement, whose withdrawal refuses the next call.
 - Bad, because assigning now needs EHOS to be up: D-81's exception to
@@ -144,7 +155,8 @@ To be written with the code:
   credential issued to them at that moment.
 - An undeclared and a platform capability are refused as `unknown_capability`, never answered
   `false` (P-9).
-- Before the agreement and after its withdrawal the call is 403 and recorded within D-145's bound
+- Under an agreement at `read`, one given before this record included, before any agreement and
+  after its withdrawal the call is 403 and recorded within D-145's bound
   ([FM-20](../TESTING.md#authority), [FM-21](../TESTING.md#authority)); a person's credential is
   refused.
 - A check leaves the role bindings and the audit record's allowed rows as they were.
@@ -160,11 +172,15 @@ To be written with the code:
 - Good, because the question holds what is needed and the answer one bit for each person.
 - Good, because the rule stays in EHOS, where a change to it reaches every application at once.
 - Bad, because it is one more call on a form that already reads the directory.
-- It could ask for an agreement of its own, a second value of `needs.people`. Then no agreement
-  grows after it was given, and a people manager sees the difference. It costs a new version of
-  `ehos.yaml`, a level on the agreement and on an environment template's, and a second decision in
-  each environment. This record takes the existing agreement, because what is added is only about
-  the asking application.
+- It could rest on the agreement to read the directory as it is, with no new version of `ehos.yaml`.
+  Rejected: whoever agreed to names and emails did not agree to this (driver 5). Google keeps the two
+  apart as well: any caller may
+  [test their own permissions](https://cloud.google.com/iam/docs/testing-permissions), and
+  [another principal's access](https://cloud.google.com/policy-intelligence/docs/troubleshoot-access)
+  takes roles of its own.
+- It could also require the credential of the person who assigns, as D-112's grants do. Rejected: a
+  grant changes access and this does not, and the application checks again after the assignment, when
+  that person may not be there.
 
 ### Each person's capabilities in the directory's answers
 
@@ -192,6 +208,7 @@ Decided under [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689). Not 
 comes before it is accepted. No code depends on it until then.
 
 When it is built, these change with it: [people-api.md](../people-api.md),
+[ehos-yaml.md](../ehos-yaml.md), [agreements-api.md](../agreements-api.md),
 [refusals.md](../refusals.md), the route's row in [ehosctl.md](../ehosctl.md),
 [the people directory](../architecture/authority/people-directory.md), P-7's exception in
 [TESTING.md](../TESTING.md#a1-the-nine-properties), and the client in ehos_contract's
