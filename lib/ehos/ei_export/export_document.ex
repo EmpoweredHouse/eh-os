@@ -1,8 +1,8 @@
 defmodule Ehos.EiExport.ExportDocument do
   @moduledoc """
-  An application's export document as a deployment or a build brought it (D-EI): kept once per
-  application by the digest of its canonical form, never changed, and named by each deployment
-  and build that carried it.
+  An application's export document as a deployment brought it (D-EI): kept once per application
+  by the digest of its canonical form, never changed, and named by each deployment that carried
+  it.
   """
 
   use Ecto.Schema

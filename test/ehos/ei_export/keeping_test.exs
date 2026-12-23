@@ -116,15 +116,4 @@ defmodule Ehos.EiExport.KeepingTest do
 
     refute Repo.exists?(Deployment)
   end
-
-  test "removes a document no deployment and no build names, and keeps one that is named", c do
-    assert {:ok, deployment} = deploy(c, ei_export: export_bytes())
-    kept = deployment.ei_export_document_id
-    {:ok, read} = EiExport.read(export_bytes(), "ledger")
-    other = EiExport.keep(deployment.application_id, %{read | digest: "sha256:other"})
-
-    assert EiExport.remove_unkept(deployment.application_id, [kept, other]) == 1
-    assert EiExport.documents([kept, other]) == %{kept => export_document()}
-    assert EiExport.document(other) == nil
-  end
 end

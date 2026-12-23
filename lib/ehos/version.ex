@@ -111,10 +111,10 @@ defmodule Ehos.Version do
   @doc """
   The interfaces EHOS accepts, each read from the module that reads it: every `ehos.yaml` and
   manifest version its checks take, every version of a build's index, `bundle.json` (D-146), and
-  the versions of the three documents an application may send with a deployment or a build, its
-  graph documents (D-123), its assistant document (D-214) and its export document (D-EI). A graph
-  document is optional to a deployment: one of another version is skipped, and the deployment
-  kept.
+  the versions of the three documents an application may send with a deployment, its graph
+  documents (D-123), its assistant document (D-214) and its export document (D-EI); a build
+  carries the first two. A graph document is optional to a deployment: one of another version is
+  skipped, and the deployment kept.
   """
   @spec accepts() :: [String.t()]
   def accepts,
