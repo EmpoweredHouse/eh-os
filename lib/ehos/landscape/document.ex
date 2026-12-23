@@ -15,10 +15,10 @@ defmodule Ehos.Landscape.Document do
      relation or scenario;
   4. reads its version from `schema`, `ehos_contract.graph.v<n>`, or `eh_os_contract.graph.v<n>`
      under the library's earlier name, with `<n>` from 1 to 9999 in ASCII digits and no leading
-     zero, and skips any version but the pinned schema's, 1, refusing what is not of that form; a document of version 1
-     is read under the name the schema EHOS pins gives it, whichever the application wrote, so
-     both spellings of one document keep one digest while that pin stands (moving the pin to a
-     schema of the other name changes every document's digest once);
+     zero, and skips any version but the pinned schema's, 1, refusing what is not of that form;
+     a document of version 1 is read under the name the schema EHOS pins gives it, whichever the
+     application wrote, so both spellings of one document keep one digest while that pin stands
+     (moving the pin to a schema of the other name changes every document's digest once);
   5. refuses a document of version 1 that is not a domain's, a contract's or a process module's,
      and reads each against its own definition in the schema;
   6. drops what the format's schema, as the `ehos_contract_graph` EHOS pins carries it
