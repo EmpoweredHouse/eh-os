@@ -9,6 +9,8 @@ defmodule Ehos.EiExport.DocumentTest do
 
   @moduletag evidence: "D-EI"
 
+  doctest Document
+
   defp read(document), do: document |> export_bytes() |> Document.read("ledger")
 
   defp with_view(index, fun),

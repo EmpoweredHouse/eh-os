@@ -56,6 +56,16 @@ defmodule Ehos.EiExport.Document do
   """
   @type entry :: %{entry: map(), dropped: [String.t()]}
 
+  @doc """
+  The versions of the format EHOS reads, as interfaces are named (D-91): the one the schema it
+  holds documents to names.
+
+      iex> Ehos.EiExport.Document.versions()
+      ["ehos.ei_export/v1"]
+  """
+  @spec versions() :: [String.t()]
+  def versions, do: [@schema["properties"]["schema"]["const"]]
+
   @doc "At most this many bytes are read of a document."
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes
