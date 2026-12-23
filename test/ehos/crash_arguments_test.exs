@@ -51,7 +51,8 @@ defmodule Ehos.CrashArgumentsTest do
        %{conn: conn} do
     {:ok, view, _html} = live_isolated(conn, Page)
 
-    log = log_of_stop(fn -> view |> element("#code-form") |> render_submit(%{"code" => "481516"}) end)
+    log =
+      log_of_stop(fn -> view |> element("#code-form") |> render_submit(%{"code" => "481516"}) end)
 
     assert log =~ "no function clause matching in Ehos.CrashArgumentsTest.Page.handle_event/3"
     assert log =~ "\"save\""
