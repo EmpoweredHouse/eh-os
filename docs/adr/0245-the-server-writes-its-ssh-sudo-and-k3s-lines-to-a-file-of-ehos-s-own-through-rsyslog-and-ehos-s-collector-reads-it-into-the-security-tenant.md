@@ -130,7 +130,7 @@ Chosen option: **"A file of EHOS's own that rsyslog writes"**, decided by the us
 - Bad, because SSH and sudo lines share the security store and its queue with the access log. A
   stranger who floods the ingress controller with requests can push them out early, or fill the
   store so that it takes no new line (D-244). Mitigation: the server keeps its file for about 8
-  days, and phase 3 of the plan sends the lines off the server as they are written. A fourth store
+  days while rsyslog writes to it, and phase 3 of the plan sends the lines off the server as they are written. A fourth store
   would cost another pod and volume on a minimum server with 8 MiB left.
 - Bad, because the collector reads the file and its last rotated one, so when it is down for more
   than a day or two it skips what was compressed meanwhile. The server still has those lines.
@@ -148,14 +148,17 @@ Chosen option: **"A file of EHOS's own that rsyslog writes"**, decided by the us
   and `sudo -i` or `su` leave no line for each command run as root. The line still names who ran
   sudo, when, from which terminal, and which program. A person can forge the program's name with a
   working directory that copies sudo's whole order, `USER=root ; COMMAND=...`. They gain little:
-  whoever may run `sudo bash` hides more. A variable whose value holds `; COMMAND=` leaves the one
-  word after it.
+  whoever may run `sudo bash` hides more. A variable whose value holds `; COMMAND=` does the same:
+  the line keeps the one word after it, and loses the program that ran. Dropping the program from
+  each line with a variable would lose it for every honest `sudo NAME=value program`, and leave the
+  directory's way open. The server's own file and Ubuntu's logs have the whole line.
 - Bad, because the lines of sshd and k3s leave as they were written: the credential redaction
   matches a field's name, and these are plain text. They hold people's user names and addresses.
 - Bad, because the node keeps the lines once more than Ubuntu does already, up to 8 days of three
   programs with no limit in bytes between two rotations, and `k3s.service` writes a line for much
   of what Kubernetes' components do. No volume was measured; the security store's own limit bounds
-  what it keeps.
+  what it keeps. A server whose rsyslog stopped rotates an empty file no more, so its older copies,
+  with sudo's arguments uncut, stay until rsyslog writes again or a person deletes them.
 - Bad, because rsyslog folds equal lines that follow each other into one, with how many and not
   when.
 

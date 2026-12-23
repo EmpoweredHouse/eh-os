@@ -1958,6 +1958,9 @@ do not restart k3s, EHOS or an application.
 6. In the console, open **Installation**, **Logs**, **Security**. Search for `COMMAND=`. The line
    shows the name of the node, who ran the command and the program, without its arguments.
 
+   If the installation keeps no logs of its own (`telemetry.store.enabled` is `false`), the console
+   shows no lines. Search for the same line at the destination of the logs.
+
 EHOS does not tell you when these lines stop. If you make the server again, give `ehosctl server up`
 this release or later as `--version`, or do these steps again.
 
