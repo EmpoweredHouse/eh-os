@@ -989,7 +989,7 @@ defmodule Ehos.ClusterCase do
     namespace = Ehos.Cluster.environment_namespace(environment)
 
     selector =
-      %{application: application}
+      %{application: application, environment: environment}
       |> Workload.selector()
       |> Enum.map_join(",", fn {label, value} -> "#{label}=#{value}" end)
 
