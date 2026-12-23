@@ -31,27 +31,24 @@ defmodule Ehos.Accounts.SessionReissueRaceTest do
         {older, keep, link}
       end)
 
-    # The reissue has read the older token's row, and waits on its sign-in's lock before it
-    # inserts the new one.
-    holder = hold(fn -> lock_sign_in(c.sid) end)
-
-    {reissue, reissue_backend} =
-      Unboxed.async(fn -> Accounts.reissue_person_session_token(older) end)
-
-    await_waiting_on_lock(reissue, reissue_backend, {:advisory, {sign_in_class(), c.sid}})
-
     secret = SecondFactor.new_app_secret()
     phone = {secret, "Phone", app_code(secret)}
     scope = Unboxed.run(fn -> scope_of(keep) end)
+    test = self()
 
-    {added, add_backend} =
+    # The reissue has made its new token, and holds the person until it commits.
+    holder =
+      hold(fn -> send(test, {:reissued, Accounts.reissue_person_session_token(older)}) end)
+
+    assert_received {:reissued, reissued}
+
+    {added, backend} =
       Unboxed.async(fn -> Accounts.add_own_phone(scope, phone, {:link, link}, keep) end)
 
-    # The phone waits for the reissue, which holds the person.
-    await_waiting_on_lock(added, add_backend, "transactionid")
+    # The phone waits for the reissue, then ends what it made.
+    await_waiting_on_lock(added, backend, "transactionid")
     commit(holder)
 
-    reissued = Task.await(reissue)
     assert {:ok, %{recovery_codes: [_ | _]}} = Task.await(added)
 
     live =
@@ -137,18 +134,5 @@ defmodule Ehos.Accounts.SessionReissueRaceTest do
   defp scope_of(token) do
     {person, _at} = Accounts.get_person_by_session_token(token)
     Scope.for_person(person)
-  end
-
-  defp lock_sign_in(sid) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext('sign_in_sid'), hashtext($1))", [sid])
-    :ok
-  end
-
-  # PostgreSQL lists an advisory lock's first key as an unsigned oid.
-  defp sign_in_class do
-    %{rows: [[class]]} =
-      Unboxed.run(fn -> Repo.query!("SELECT hashtext('sign_in_sid')::bigint & 4294967295") end)
-
-    class
   end
 end
