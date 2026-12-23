@@ -65,8 +65,8 @@ carries its version in its address
 Each release also describes itself, in a `release.json` that `ehosctl` and the installation code
 read ([releases and compatibility](releases-and-compatibility.md)). An installation describes itself
 at `GET /api/v1`, from the code that runs: what it produces, what it accepts
-and which routes it serves. What it accepts lists `ehos.yaml` and the application manifest, not the
-graph document or the assistant document.
+and which routes it serves. What it accepts lists every version that EHOS reads of `ehos.yaml`,
+the application manifest, the graph document and the assistant document.
 Nothing in it is a number kept by hand, except the oldest `ehosctl` it requires and the versions of
 the two interfaces that carry none on the wire.
 

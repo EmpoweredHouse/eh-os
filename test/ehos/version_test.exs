@@ -3,12 +3,14 @@ defmodule Ehos.VersionTest do
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.Manifest
+  alias Ehos.Assistants.Document, as: AssistantDocument
+  alias Ehos.Landscape.Document, as: GraphDocument
 
   @moduletag evidence: "D-91"
 
   doctest Ehos.Version
 
-  test "accepts every ehos.yaml and manifest version the checks take, oldest first" do
+  test "accepts every ehos.yaml, manifest, graph and assistant version EHOS reads, oldest first" do
     assert Ehos.Version.accepts() == [
              "ehos.yaml/v1",
              "ehos.yaml/v2",
@@ -27,12 +29,17 @@ defmodule Ehos.VersionTest do
              "ehos.manifest/v7",
              "ehos.manifest/v8",
              "ehos.manifest/v9",
-             "ehos.manifest/v10"
+             "ehos.manifest/v10",
+             "ehos_contract.graph/v1",
+             "eh_os_contract.graph/v1",
+             "ehos.assistant/v1"
            ]
 
     # A version a check starts to take is listed with it, without anyone remembering to.
     assert Enum.all?(EhosYaml.versions(), &(&1 in Ehos.Version.accepts()))
     assert Enum.all?(Manifest.versions(), &(&1 in Ehos.Version.accepts()))
+    assert Enum.all?(GraphDocument.versions(), &(&1 in Ehos.Version.accepts()))
+    assert Enum.all?(AssistantDocument.versions(), &(&1 in Ehos.Version.accepts()))
   end
 
   test "every interface is named and versioned as <name>/v<N>" do

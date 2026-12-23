@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: GET /api/v1 lists, in `accepts`, the versions of the graph document and the assistant document that EHOS reads with a deployment. A person can now see from the list whether EHOS reads these documents of an application.
+time: 2026-12-23T07:44:24.249983+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2793
