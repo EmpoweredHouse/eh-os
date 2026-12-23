@@ -365,6 +365,45 @@ defmodule Ehos.Cluster.TelemetryTest do
     refute stored |> Jason.encode!() |> String.contains?("secret-")
   end
 
+  # D-245: a server's rsyslog writes its lines for SSH, sudo and k3s to /var/log/ehos/node.log. A
+  # k3d node has no rsyslog, so a pod writes the line there, as rsyslog writes it. How a real
+  # server's lines get there is tools/ehos_dev/test/ehos/dev/server_logs_test.exs.
+  @tag :tmp_dir
+  @tag evidence: "D-245"
+  test "a sudo line of the server is kept in the security tenant without its arguments", %{
+    tmp_dir: dir
+  } do
+    marker = marker()
+
+    line =
+      Jason.encode!(%{
+        "time" => DateTime.to_iso8601(DateTime.utc_now()),
+        "host" => "server",
+        "program" => "sudo",
+        "pid" => "-",
+        "level" => "notice",
+        "message" =>
+          "  #{marker} : TTY=pts/0 ; PWD=/ ; USER=root ; ENV=TOKEN=secret-variable ; " <>
+            "COMMAND=/usr/bin/psql --password=secret-argument"
+      })
+
+    node_line_writer!(line, dir)
+
+    assert [stored] = await_security_line(marker)
+
+    assert stored["_msg"] == "#{marker} : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/usr/bin/psql"
+    refute stored |> Jason.encode!() |> String.contains?("secret-")
+    assert stored["program"] == "sudo"
+    assert stored["ehos.source"] == "security"
+
+    node = kubectl!(["get", "nodes", "-o", "jsonpath={.items[0].metadata.name}"]) |> last_line()
+    assert stored["k8s.node.name"] == node
+
+    assert stored(@security_store, @security, marker) == 1
+    assert stored(@store, @applications, marker) == 0
+    assert stored(@platform_store, @platform, marker) == 0
+  end
+
   # D-233: a stranger decides how many requests reach the console, so a request writes no line to
   # EHOS's own logs, which OpenBao's audit shares the store's limit with. A line EHOS wrote after
   # the requests, read by the same collector from the same node's files, shows they were read.
@@ -1141,6 +1180,32 @@ defmodule Ehos.Cluster.TelemetryTest do
     end)
 
     on_exit(fn -> kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"]) end)
+    pod
+  end
+
+  # A pod that adds `line` to the node's file of the server's own lines, as root, which owns the
+  # node's directory: containerd made it when EHOS's collector first mounted it.
+  defp node_line_writer!(line, dir) do
+    pod = "telemetry-node-writer-#{System.unique_integer([:positive])}"
+    script = "umask 027; printf '%s\\n' '#{line}' >>/var/log/ehos/node.log"
+
+    manifest =
+      pod
+      |> writer(script, %{})
+      |> put_in(["spec", "securityContext"], %{"runAsUser" => 0, "runAsGroup" => 0})
+      |> put_in(["spec", "volumes"], [
+        %{"name" => "node-logs", "hostPath" => %{"path" => "/var/log/ehos"}}
+      ])
+      |> update_in(["spec", "containers", Access.at(0)], fn container ->
+        Map.put(container, "volumeMounts", [
+          %{"name" => "node-logs", "mountPath" => "/var/log/ehos"}
+        ])
+      end)
+
+    path = write!(manifest, dir)
+    kubectl!(["-n", "kube-system", "create", "-f", path])
+
+    on_exit(fn -> kubectl(["-n", "kube-system", "delete", "pod", pod, "--wait=false"]) end)
     pod
   end
 

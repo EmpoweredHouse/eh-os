@@ -187,7 +187,8 @@ defmodule EhosWeb.LogsPage do
       id: "line-#{System.unique_integer([:positive, :monotonic])}",
       time: time,
       message: message,
-      pod: fields["k8s.pod.name"],
+      # A server's own line comes from no pod, and names its node (D-245).
+      pod: fields["k8s.pod.name"] || fields["k8s.node.name"],
       level: fields["severity_text"] || fields["log.level"],
       fields: Map.drop(fields, ~w(k8s.pod.name severity_text log.level))
     }
@@ -271,6 +272,7 @@ defmodule EhosWeb.LogsPage do
   attr :next, :string, default: nil
   attr :following, :boolean, required: true
   attr :refusal, :any, default: nil
+  attr :origin, :string, default: "Pod", doc: "the heading of the column with a line's origin"
 
   attr :deployments, :list,
     default: nil,
@@ -344,7 +346,7 @@ defmodule EhosWeb.LogsPage do
         <:col :let={{_id, line}} label="When">
           <time class="eh-record whitespace-nowrap" title={line.time}>{line.time}</time>
         </:col>
-        <:col :let={{_id, line}} label="Pod">
+        <:col :let={{_id, line}} label={@origin}>
           <span class="font-mono text-xs">{line.pod}</span>
         </:col>
         <:col :let={{_id, line}} label="Line">

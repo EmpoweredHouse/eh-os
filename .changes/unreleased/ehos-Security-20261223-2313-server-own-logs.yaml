@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'The security logs also hold the lines of the server itself for SSH, sudo and k3s: who signed in to the server, who used sudo and when, and what k3s did. EHOS removes the arguments and the variables of a sudo command before it keeps the line. A server made with this version writes these lines from its first boot. For a server that runs, do the steps in `docs/INSTALLING.md`, "Collect the server''s own logs on a server that runs".'
+time: 2026-12-23T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2313
