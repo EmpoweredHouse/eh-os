@@ -574,8 +574,9 @@ defmodule Ehos.DomainFeedTest do
           render <- Task.Supervisor.children(tasks),
           do: render
 
+    # Its monitors can hold a port as well as processes.
     {:monitors, monitors} = Process.info(reader, :monitors)
-    Enum.any?(monitors, fn {:process, watched} -> watched in renders end)
+    Enum.any?(renders, &({:process, &1} in monitors))
   end
 
   # Each node of `plan` that scans the activations: its first line, then its conditions.
