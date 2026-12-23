@@ -393,7 +393,7 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(view, "#deploy-utility-service", "#{name} is a utility service")
     refute has_element?(view, "#deploy-services")
     refute has_element?(view, "#deploy-refusals")
-    assert has_element?(view, "#deploy-register-needed", "another authority of #{name}")
+    assert has_element?(view, "#deploy-register-needed", "changes the authority of #{name}")
   end
 
   # D-140: the review says what the deployment changes of mail against the deployment in force,
