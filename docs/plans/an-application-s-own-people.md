@@ -47,7 +47,9 @@ before the next one. A step with no issue yet gets one from the "Stage step" tem
 starts.
 
 EHOS can be released at any time, also between two steps. So a deployment that asks in the new form
-reads nobody until step 2 is merged, and each later call is refused until its step adds it.
+reads nobody, by list or by id, until step 3 is merged, whatever is agreed. Until step 2, nobody can
+agree to it: an agreement with no parts would become one to the whole company. The check is refused
+until step 4.
 
 ## Outcome
 
@@ -89,7 +91,7 @@ D-259 holds the design, with what lost and why. These were settled for the plan 
 | --- | --- | --- | --- |
 | 1 | Which proposal takes `ehos.yaml/v9` | D-259 (the user). D-256, proposed in [#2796](https://github.com/EmpoweredHouse/eh-os/pull/2796), takes v10; its author [was told](https://github.com/EmpoweredHouse/eh-os/pull/2796#issuecomment-8011291979) | One v9 for both: each would wait for the other |
 | 2 | Whom an application agreed only to its own people reads by id | Anyone whose id it has (the user) | Only people who have or had a role: it needs a history of roles, and old records lose names. Only people with a role now: applications would copy names |
-| 3 | What a new-form deployment reads before step 2 | Nobody | Treated as `read`: a request for its own people would open the company |
+| 3 | What a new-form deployment reads before step 3 | Nobody, and nobody agrees to it before step 2 | Treated as `read`: a request for its own people would open the company |
 
 ## Red team
 
@@ -132,7 +134,7 @@ the target, and the pull request with the record and this plan is merged. Stop a
 A file can ask in the new form and be deployed. Nothing reads through it yet.
 
 Done when: a v9 file is accepted, converted, shown and deployed, its workload gets a client key and
-a credential, and each reading of the people is refused. Stop after: yes.
+a credential, each reading of the people is refused, and so is an agreement to it. Stop after: yes.
 
 - `priv/schemas/ehos.yaml/v9.json` (new) and `lib/ehos/applications/ehos_yaml/v9.ex` (new): v8 with
   `needs.people` a mapping, `list` required, `capabilities` optional. A v8 `read` converts to
@@ -143,12 +145,16 @@ a credential, and each reading of the people is refused. Stop after: yes.
 - `lib/ehos/deployments/cluster.ex`, `lib/ehos/cluster/v1alpha1/ehos_deployment.ex` and
   `deploy/charts/ehos/files/crds/ehosdeployments.yaml` (modified): `people: "read"` stays, and a key
   beside it holds the two parts. The key is absent for v3 to v8.
-- `lib/ehos/people/agreements.ex` (modified): a spec with that key reads nobody (decision 3).
+- `lib/ehos/people/agreements.ex` and `lib/ehos/template_entries/given_agreement.ex` (modified): a
+  spec with that key reads nobody, is not listed as asking, and is given no agreement, by hand or
+  from a template (decision 3).
+- `lib/ehos/deployments/preview.ex` (modified): it matches the model's `people` on `read` or
+  nothing, and must take a file in the new form.
 - `lib/ehos_web/live/ehos_yaml_live.ex` (modified): the page shows both parts.
 - Tests first: `test/ehos/applications/ehos_yaml_test.exs`, `ehos_yaml_properties_test.exs` and
   `manifest_v2_test.exs` there: the accepted, refused and converted files.
   `test/ehos_web/workload_own_people_api_test.exs` (new): a new-form workload gets a credential and
-  is refused every reading.
+  is refused every reading, and an agreement to it is refused.
 - Docs: [ehos-yaml.md](../ehos-yaml.md), [manifest.md](../manifest.md). A changelog fragment.
 - [ ] `mix test test/ehos/applications test/ehos_web/workload_own_people_api_test.exs`
 - [ ] `mix precommit`
@@ -160,18 +166,21 @@ A people manager agrees to a list and, apart from it, to the check: for an envir
 advance on an environment template.
 
 Done when: both parts are given, lowered and withdrawn through the console and the API with the same
-record, a wider one than asked is refused, and a request with no part changes no standing agreement.
-Stop after: yes.
+record, a wider one than asked is refused, a request with no part changes neither part, and a
+new-form workload with an agreement still reads nobody. Stop after: yes.
 
 - A migration (new, in `priv/repo/migrations/`): both parts on `people_agreements` and on the
   template's agreements. Each row that exists becomes `company` with no check.
 - `lib/ehos/people/agreement.ex`, `lib/ehos/environments/template_people_agreement.ex` (modified).
 - `lib/ehos/people/agreements.ex` (modified): `agree` takes the parts. What may be agreed is what
   any deployment in force there asks. What holds is, for each part, the lower of the active
-  deployment's and the agreed one, and replaces the yes or no of `reading?/2`.
+  deployment's and the agreed one, and is ready for step 3. `reading?/2`, which `lib/ehos/people.ex`
+  asks before it lists everyone, stays false for the new form.
 - `lib/ehos/template_entries.ex`, `lib/ehos/template_entries/given_agreement.ex` (modified): setting
   again changes both parts and the setter; an environment gets the template's parts.
-- `lib/ehos/deployments/preview.ex` (modified): a wider list, and the check, show as additions.
+- `lib/ehos/deployments/preview.ex`, `lib/ehos/review.ex`, `lib/ehos/deployments.ex`,
+  `lib/ehos_web/controllers/deployment_controller.ex` and `lib/ehos_web/live/deploy_live.ex`
+  (modified): the preview names both parts, and a wider list, and the check, show as additions.
 - `lib/ehos_web/controllers/agreement_controller.ex`, `template_entry_controller.ex` there,
   `lib/ehos_web/live/people_live.ex`, `application_environment_live.ex` and
   `application_live/template_entries.ex` there (modified): the parts, and what each lets the
@@ -179,8 +188,13 @@ Stop after: yes.
 - Tests first: `test/ehos/people/agreements_test.exs`, `test/ehos/template_entries_test.exs`,
   `test/ehos_web/controllers/agreement_controller_test.exs`, `template_entry_controller_test.exs`
   there, `test/ehos_web/live/people_agreement_live_test.exs` and
-  `application_template_entries_live_test.exs` there. They cover each part up and down, the body of
-  today's `ehosctl`, a deployment still rolling out, and an agreement made before the migration.
+  `application_template_entries_live_test.exs` there. They cover each part up and down, a deployment
+  still rolling out, an agreement made before the migration, and today's `ehosctl`, which names no
+  part: over a standing agreement, over a template's, and on a template.
+  `test/ehos_web/workload_own_people_api_test.exs`: with `list: application` agreed, the list,
+  `?in=application` and one person by id are still 403.
+- An issue in ehos-tools for the two parts in `ehosctl`, which step 5 builds, and the agree routes'
+  rows in [ehosctl.md](../ehosctl.md) naming it.
 - Docs: [agreements-api.md](../agreements-api.md), [refusals.md](../refusals.md). A changelog
   fragment.
 - [ ] `mix test test/ehos/people test/ehos/template_entries_test.exs test/ehos_web`
@@ -198,6 +212,9 @@ last page gives that list and nobody else. Stop after: yes.
   that the version in force declares, as a query that `Ehos.People` narrows and pages. It shares the
   condition of `application_roles/3`, and leaves out agents.
 - `lib/ehos/people.ex` (modified): decides by the list named; a new-form workload names it always.
+  From here on, the new form reads.
+- An index on `role_bindings` by application and environment, only if the query's plan on a table of
+  a realistic size shows that it reads other applications' rows.
 - `lib/ehos_web/controllers/people_controller.ex` (modified): `in`, `Link` with every parameter, 422
   for an unknown one from a new-form workload, `not_agreed`, and a person with no second factor in
   the answer under `in=application`, and by id under `list: application`.
@@ -205,7 +222,10 @@ last page gives that list and nobody else. Stop after: yes.
   lists, with a list longer than a page. `test/ehos_web/workload_people_api_test.exs` passes
   unchanged: it is the old form.
 - Docs: [people-api.md](../people-api.md), [refusals.md](../refusals.md),
-  [the people directory](../architecture/authority/people-directory.md). A changelog fragment.
+  [the people directory](../architecture/authority/people-directory.md), and the row "An application
+  to the people directory and mail" of
+  [the threat model](../architecture/cross-cutting/threat-model.md), with reading by a known id as
+  what stays open. A changelog fragment.
 - [ ] `mix test test/ehos_web/workload_own_people_api_test.exs test/ehos_web/workload_people_api_test.exs`
 - [ ] `mix precommit`
 
@@ -227,7 +247,10 @@ cannot be answered is refused with a code, never answered `false`. Stop after: y
   a comparison with the `cap` of an issued credential.
 - Docs: [people-api.md](../people-api.md), with its warning about a scope before the first example;
   [refusals.md](../refusals.md); the route's row in [ehosctl.md](../ehosctl.md), which says why it
-  has no command; P-7's exception in [TESTING.md](../TESTING.md). A changelog fragment.
+  has no command; P-7's exception in [TESTING.md](../TESTING.md); what a workload may do, in
+  [Authority](../architecture/authority.md), [who can act](../architecture/authority/principals.md),
+  [the people directory](../architecture/authority/people-directory.md) and the threat model's same
+  row, with answers that no row records. A changelog fragment.
 - [ ] `mix test test/ehos_web/workload_own_people_api_test.exs`
 - [ ] `mix precommit`
 

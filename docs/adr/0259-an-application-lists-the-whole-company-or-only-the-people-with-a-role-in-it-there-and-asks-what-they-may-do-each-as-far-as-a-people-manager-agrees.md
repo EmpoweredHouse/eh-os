@@ -164,17 +164,19 @@ other.
    - **Agreeing again sets both parts**, up or down, as the mail agreement's does
      ([D-140](0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)),
      and is recorded.
-   - **A request that names neither part**, as an older `ehosctl` sends, leaves a standing agreement
-     as it is, which is what it does today. Where none stands, it agrees to `company` with no check
-     if a deployment asks in the old form, and is refused 422 `invalid` otherwise.
+   - **A request that names neither part**, as an older `ehosctl` sends, leaves both parts of a
+     standing agreement as they are. Over one that came from a template, it makes the agreement that
+     person's own, as today (D-161). Where none stands, it agrees to `company` with no check if a
+     deployment asks in the old form, and is refused 422 `invalid` otherwise.
    - **Nothing wider than asked**: 409 `wider_than_asked`. Asked means by any deployment in force
      there, one still rolling out included, so a people manager can agree before the version that
      needs it is active. Until then the active one bounds what holds. The mail agreement waits for
      the active one, which here would stop assignment from the rollout until someone agrees.
    - **On a template** the same person sets both parts, and setting them again changes both and
      makes them the one who set it. Nothing asks there, so nothing bounds them; each environment is
-     held to what its deployment asks. An environment that has its agreement already keeps it, and
-     is changed by agreeing there.
+     held to what its deployment asks. A request that names neither part leaves a standing one as it
+     is, and gives a new one for `company` with no check. An environment that has its agreement
+     already keeps it, and is changed by agreeing there.
    - The people page, the preview of a deployment and the template's page name both parts, and say
      what each lets the application learn (Consequences).
 8. **EHOS does not know who is behind the question.** The workload asks as itself, and a person's
@@ -251,10 +253,11 @@ What each kind of application asks for:
   in the `EhosDeployment` resource, two parts on the agreement and on a template's, and a decision
   in each environment. A place that goes on taking `people: "read"` for the whole directory would
   open it to an application that asked for less: the agreements decide by it, and the preview
-  compares by it. An older EHOS put back over the changed database would do so too, for the
-  credentials already issued: it issues no new one. Mitigation: a test for each, below. EHOS is
-  released first, its custom resource and operator with it, then ehos_contract and `ehosctl`, then
-  the applications.
+  compares by it. Mitigation: a test for both, below. EHOS is released first, its custom resource
+  and operator with it, then ehos_contract and `ehosctl`, then the applications.
+- Bad, because an older EHOS put back over the changed database reads `people: "read"` as the whole
+  directory. It issues no new credential, so this lasts at most the ten minutes of those already
+  issued. No test of the new version can guard it.
 - Bad, because `read` stays, and an application that asks for the company when it needs its own
   people still gets it. Mitigation: the people manager can agree to the narrower list, the page
   names what each opens, and the documentation shows `application` first. A generated application
