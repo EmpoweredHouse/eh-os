@@ -159,7 +159,11 @@ defmodule Ehos.ClusterCaseTest do
       assert ClusterCase.kept_pods(nil, :none) == nil
     end
 
-    test "reads the pods once a read is due, on a clock below zero too, and then every 30 s" do
+    test "first reads the pods 30 s after the wait starts, on a clock below zero too" do
+      assert ClusterCase.pods_schedule(-576_460_752) == {-576_460_722, nil}
+    end
+
+    test "reads the pods once a read is due, and then every 30 s" do
       start = -576_460_752
       read = fn -> {:pods, "ledger-1"} end
 
@@ -170,6 +174,16 @@ defmodule Ehos.ClusterCaseTest do
 
       assert ClusterCase.pods_after(start + 35, {start + 60, "ledger-1"}, fn -> :none end) ==
                {start + 60, "ledger-1"}
+    end
+
+    test "leaves out a log line too long to print, whole, and keeps the others" do
+      long = String.duplicate("a", 8193)
+
+      assert ClusterCase.long_lines_out("start\n#{long}\nwhy it stopped\n") ==
+               "start\n[a line of 8193 bytes]\nwhy it stopped\n"
+
+      assert ClusterCase.long_lines_out(String.duplicate("b", 8192)) ==
+               String.duplicate("b", 8192)
     end
 
     test "fails with the last look and the pods it kept, each credential cut out" do

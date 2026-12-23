@@ -19,8 +19,10 @@ defmodule Ehos.ClusterCase do
   alias Ehos.Dev.ServerCheck
   alias Ehos.Operator.Workload
 
-  # #2797: how often a wait for a deployment reads its application's pods.
+  # #2797: how often a wait for a deployment reads its application's pods, and the longest log
+  # line it prints: Elixir's Logger cuts a line at 8 KiB.
   @pods_every 30
+  @longest_line 8192
 
   @typedoc "What a read of an application's pods found: their text, why it failed, or no pod."
   @type pods_read() :: {:pods, String.t()} | {:unread, String.t()} | :none
@@ -942,8 +944,16 @@ defmodule Ehos.ClusterCase do
   @spec await_deployment(map(), String.t(), pos_integer()) :: true
   def await_deployment(deployment, state, bound) do
     now = System.monotonic_time(:second)
-    deployment_by(deployment["id"], state, {bound, now + bound}, {now + @pods_every, nil})
+    deployment_by(deployment["id"], state, {bound, now + bound}, pods_schedule(now))
   end
+
+  @doc """
+  What a wait that starts at `now` keeps of its application's pods: nothing yet, and its first
+  read due #{@pods_every} seconds later. `now` is the VM's monotonic clock, which is below zero on
+  Linux and macOS.
+  """
+  @spec pods_schedule(integer()) :: {integer(), nil}
+  def pods_schedule(now), do: {now + @pods_every, nil}
 
   # A deadline in seconds, not a count of looks: a look at a stalled node can take 20 s of its own.
   # The last pause is cut to the time left, so a state reached just before the deadline is seen.
@@ -1020,8 +1030,9 @@ defmodule Ehos.ClusterCase do
      Enum.map_join(pods, "\n", fn pod ->
        read = &pod_read(["-n", namespace, &1, pod, "--request-timeout=10s" | &2])
        # One container with no log, as an init container has no earlier run, stops kubectl's
-       # read of the others unless it ignores the error.
-       logs = ["--all-containers", "--ignore-errors", "--tail=100", "--limit-bytes=20000"]
+       # read of the others unless it ignores the error. No byte bound: kubectl's keeps the first
+       # bytes of the last lines, and the last ones say why a container stopped.
+       logs = ["--all-containers", "--ignore-errors", "--tail=100"]
 
        "#{namespace}/#{pod}, its description:\n" <>
          read.("describe", []) <>
@@ -1035,9 +1046,27 @@ defmodule Ehos.ClusterCase do
   # What kubectl printed before it failed is kept: it may be some containers' logs.
   defp pod_read(args) do
     case kubectl_stdout(args) do
-      {stdout, _stderr, 0} -> stdout
-      {stdout, stderr, status} -> stdout <> "unread (#{status}): #{last_line(stderr)}"
+      {stdout, _stderr, 0} ->
+        long_lines_out(stdout)
+
+      {stdout, stderr, status} ->
+        long_lines_out(stdout) <> "\nunread (#{status}): #{last_line(stderr)}"
     end
+  end
+
+  @doc """
+  `text` with each line longer than #{@longest_line} bytes left out whole, and said so: a log's lines
+  are bounded in number, not in size. A line is never cut, so no part of a credential that
+  `redacted/1` would no longer know stays.
+  """
+  @spec long_lines_out(String.t()) :: String.t()
+  def long_lines_out(text) do
+    text
+    |> String.split("\n")
+    |> Enum.map_join("\n", fn
+      line when byte_size(line) > @longest_line -> "[a line of #{byte_size(line)} bytes]"
+      line -> line
+    end)
   end
 
   @doc """
