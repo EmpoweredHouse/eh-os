@@ -99,8 +99,8 @@ Chosen option: **"A file of EHOS's own that rsyslog writes"**, decided by the us
   sudo's own JSON format, which a server's sudoers can turn on, so nothing passes uncut. rsyslog writes only the fields above, so no journal field such as `_CMDLINE` reaches the
   collector. In sudo's message, three things can hold an argument:
   - the variables a person sets for the command, `ENV=...`, which are removed whole, to the end of
-    the line when no command follows, except the word after a ` ; COMMAND=` in a value
-    (Consequences);
+    the line when no command follows, except the word after a `; COMMAND=` with a
+    space before it in a value (Consequences);
   - what follows the command's path: `COMMAND=/usr/bin/psql -c ...` keeps `COMMAND=/usr/bin/psql`.
     The cut takes the first `COMMAND=` after `USER=`, where sudo writes it, so a working directory
     with `COMMAND=` in its name does not stand for the command;
@@ -149,7 +149,8 @@ Chosen option: **"A file of EHOS's own that rsyslog writes"**, decided by the us
   and `sudo -i` or `su` leave no line for each command run as root. The line still names who ran
   sudo, when, from which terminal, and which program. A person can forge the program's name with a
   working directory that copies sudo's whole order, `USER=root ; COMMAND=...`. They gain little:
-  whoever may run `sudo bash` hides more. A variable whose value holds ` ; COMMAND=` does the same:
+  whoever may run `sudo bash` hides more. A variable whose value holds `; COMMAND=`, with a space
+  before it, does the same:
   the line keeps the one word after it, and loses the program that ran. Dropping the program from
   each line with a variable would lose it for every honest `sudo NAME=value program`, and leave the
   directory's way open. Counting the `COMMAND=` of a line does not close it either: sudo splits a
