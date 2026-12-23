@@ -178,9 +178,12 @@ What runs today departs from this in places:
   `mix ehos.chart.check` holds them to it. Where a pod's worst case is not worked out yet, its memory
   limit is the one it had before the measurement. A new server leaves memory to
   k3s; one made from an earlier release's modules does so only once its administrator
-  [adds the reserve by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs). The
-  rest of the measurement is not built yet: ehos_platform's controllers have no memory limit, and
-  `ehosctl` warns only below 2 CPUs and does not check the memory. EHOS's own log store, the
+  [adds the reserve by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs).
+  `ehosctl install` and `upgrade` warn, and go on, on a server with less memory or fewer CPUs than
+  the minimum. The controllers ehos_platform installs beside EHOS have a memory limit taken from
+  their request, not from a worst case worked out from what they hold
+  ([ehos_platform 0.29.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_platform-v0.29.0)).
+  The rest of the measurement is not built yet: EHOS's own log store, the
   security store, the log collector of EHOS's own lines, which also reads the ingress controller's
   access log, and the operator's bus and egress proxies were not measured, and are sized from what
   they replace, from their own earlier measurements or, for the collector, from an estimate that
