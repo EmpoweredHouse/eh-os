@@ -59,6 +59,12 @@ defmodule EhosWeb.PageControllerTest do
       read = conn |> log_in_person(log_reader) |> get(~p"/") |> html_response(200) |> document()
 
       assert text(owned, "#your-applications-office") =~ "#{production.name} sha256:abababababab"
+
+      assert count(
+               owned,
+               ~s(#your-applications-office a[href="/applications/office/environments/#{production.name}"])
+             ) == 1
+
       refute text(read, "#your-applications-office") =~ "sha256:"
       refute text(read, "#your-applications-office") =~ "Nothing deployed"
       refute text(read, "#your-applications-office") =~ "Never"
@@ -277,8 +283,10 @@ defmodule EhosWeb.PageControllerTest do
 
   defp document(html), do: LazyHTML.from_document(html)
 
+  # The text with its runs of white space as one space, as a reader sees it.
   defp text(document, selector),
-    do: document |> LazyHTML.query(selector) |> LazyHTML.text() |> String.trim()
+    do:
+      document |> LazyHTML.query(selector) |> LazyHTML.text() |> String.split() |> Enum.join(" ")
 
   defp count(document, selector), do: document |> LazyHTML.query(selector) |> Enum.count()
 

@@ -56,7 +56,7 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 ## A person
 
 ```json
-{"id": "6f1c…", "email": "ada@example.com", "name": "Ada Lovelace", "state": "joined"}
+{"id": "6f1c…", "email": "ada@example.com", "name": "Ada Lovelace", "state": "joined", "second_factor": true}
 ```
 
 - `id` never changes. It is what an application stores, and what sign-in calls `sub`.
@@ -64,6 +64,8 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 - `name` is optional, as the person or a people manager wrote it; two people can share one, so show
   the email beside it.
 - `state` is `invited`, `joined` or `disabled`.
+- `second_factor` is `true` when the person signs in with a second factor, such as a phone. It
+  does not say which factor.
 
 ## The calls
 
@@ -77,6 +79,9 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 | `POST /api/v1/people/:id/enable` | `ehos.people.manage` | 200 `{"person": ...}` |
 | `POST /api/v1/people/:id/password-reset` | `ehos.people.manage` | 202 `{"person": ..., "delivery": "mailed"}` |
 | `POST /api/v1/people/:id/invitation-resend` | `ehos.people.manage` | 202 `{"person": ..., "delivery": "mailed"}` |
+| `POST /api/v1/people/:id/mailbox-codes` | `ehos.people.manage` | 201 `{"person": ..., "purpose": ..., "code": ..., "expires_at": ...}` |
+| `DELETE /api/v1/people/:id/second-factors` | `ehos.people.manage` | 200 `{"person": ...}` |
+| `POST /api/v1/people/:id/second-factor-count` | `ehos.people.manage` | 200 `{"person": ...}` |
 | `DELETE /api/v1/people/:id/terminals` | `ehos.people.manage` | 200 `{"signed_out": <count>}` |
 
 Both capabilities are held at the whole platform. Without the one a call needs, it is answered 403,
@@ -116,7 +121,7 @@ invitation of the application again instead.
 ### Changing a name
 
 The body is `{"name": "…"}`, and nothing else: an email is changed only by its owner, confirmed
-from the new address, so a request naming any other field is answered 422. `null` or a blank
+from the old address and the new address, so a request naming any other field is answered 422. `null` or a blank
 name removes it. A name is one line of at most 256 characters with no control, format, separator or private-use
 character. It also has no character that Unicode marks as default ignorable, such as a variation
 selector, other than one U+FE0F right after a character that is not a space (D-75,
@@ -152,12 +157,72 @@ EHOS also refuses it in these cases:
 
 - The person has joined (409, `joined`).
 - The person is disabled (409, `person_disabled`).
+- No change of address waits for the person's old mailbox (409, `no_change`). Ask the person to ask
+  for the change first.
 - No application invited the person, or a later invitation ended its link (409,
   `no_application_invitation`). Invite the person, or ask the application to give them their role
   again.
 - People managers sent it 3 times in the last hour (429, `too_many_links`).
 
 If the mail server does not take the mail, the answer is 502, `not_mailed`.
+
+### Giving a code in place of a mailbox
+
+A code stands in for the person's mailbox one time. The body names what for, as `purpose`:
+
+- `email_change`: a person who changes their email address confirms the change from the old address
+  and from the new address. If the person cannot open the old mailbox, they enter the code on their
+  profile page instead. The person asks for the change first: a code confirms only a change that
+  waits, and a new request ends a code given before it.
+- `second_factor`: where the installation sends no email, a person who adds their first second
+  factor enters the code in place of the link that EHOS would mail. After a removal of their second
+  factors, the same code also lets them set a new password when they sign in.
+
+The answer holds the code, as `XXXXX-XXXXX`. EHOS shows it only in this answer and keeps only a
+hash of it. Tell the code to the person yourself, for example by telephone, after you made sure it
+is them. The code works one time, until `expires_at`, 1 hour after it was given. A new code for the
+same person and purpose ends the code before it.
+
+EHOS refuses the code in these cases:
+
+- The caller names themselves (409, `self`). Another people manager gives it.
+- The person administers the platform, and the caller does not (403, `platform_administrator`).
+- The person is disabled (409, `person_disabled`).
+- No change of address waits for the person's old mailbox (409, `no_change`). Ask the person to ask
+  for the change first.
+- For `email_change`, the installation does not send email (409, `mail_required`). The new address
+  must still confirm the change.
+- For `second_factor`, the installation sends email (409, `mail_enabled`). EHOS mails the person a
+  link instead. Or the person has a second factor already (409, `has_second_factor`).
+- The purpose is not one EHOS knows (422, `invalid`).
+
+### Removing a person's second factors
+
+A person who lost their phone cannot sign in. A people manager removes all the second factors of
+the person, after they made sure that it is them who asks. EHOS then:
+
+- ends every session of the person, what they signed in to through EHOS, and their terminals;
+- lets the person enter codes again, as below;
+- refuses the old password alone, with a sign-in link too, until the person sets a new password;
+- mails the person, or tells them at their next sign-in where the installation sends no email.
+
+A thief who knows the old password may be the one who asked, so the new password comes first. With
+email, the person selects "Forgot your password?" on the sign-in page. Without email, give the
+person a code with the purpose `second_factor`. They enter it with a new password after their old
+one, and again when they add a new phone, within the hour that it works.
+
+### Letting a person enter codes again
+
+After 100 wrong codes in a row, EHOS refuses the codes from the person's app, and a recovery code
+still signs them in. A people manager starts the count again. The factors stay, and EHOS tells the
+person as it does for a removal.
+
+Both calls refuse in these cases:
+
+- The caller names themselves (409, `self`). Another people manager does it, or the person changes
+  their own factors on their account page.
+- The person administers the platform, and the caller does not (403, `platform_administrator`).
+- The person has no second factor (409, `no_second_factor`).
 
 ### Signing out their terminals
 
@@ -175,7 +240,10 @@ is a decision about whoever the id was meant to name, as the rest of this call i
 ## What is recorded
 
 Every invitation, rename, disabling and enabling, every reset of a password
-(`person.password_reset`), every invitation sent again (`person.invitation_resend`), and every
+(`person.password_reset`), every invitation sent again (`person.invitation_resend`), every code
+given in place of a mailbox (`person.mailbox_code`, with its purpose and never the code), every
+removal of another person's second factors (`person.second_factors_remove`, with how many), every
+count of wrong codes started again (`person.second_factor_count`), and every
 signing out of their terminals
 (`sign_in.revoke`), allowed or refused, and every refused read, with `via: api`. An allowed read is
 not recorded. A request that is not well formed is answered 422 and recorded nowhere.

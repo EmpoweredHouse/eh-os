@@ -7,6 +7,10 @@ consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
+*Amended by [D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) (accepted, 22 December 2026, not built yet):* it draws the line for
+multi-factor authentication. A person's own second factor is in CE. The requirement that everyone
+has one is the EE feature `required_second_factor`, and it stays in force after a lapse.
+
 *Amended by [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md) (accepted, 16 December 2026, not built yet):* each license is signed
 by the key of its edition, except a CE license whose `report` is `none`, which needs the EE key. A
 CE license is signed by a key that is a secret of the license server's
@@ -62,6 +66,19 @@ installation are accepted risks of the same kind as a change to the code: settin
 and writing a revoked license back into the installation's database. The bullet of
 Consequences on the installation's clock and its revocations says what bounds each, and what staff
 will see.
+
+*Amended on 22 December 2026 ([#2753](https://github.com/EmpoweredHouse/eh-os/issues/2753)):* no
+governance node tells another of a change to the licenses. The node that writes a license or a
+revocation reloads its own memory once the write commits. Every other node reads the version that
+each write raises when it is asked, and reloads when the version changed. "Where the code is" says
+how.
+
+*Amended on 22 December 2026 ([#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764)):* the registration link counts in any browser, not only in
+the one that filled the page. Another browser shows the installation's identifier and the
+company's name first, and asks the person to compare the identifier. D-251 says what this costs.
+
+*Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* an Enterprise request names no contact. EmpoweredHouse
+writes to the registration's email, and the license server keeps no contact. D-251 says why.
 
 ## In short
 
@@ -356,7 +373,9 @@ from two places. *Amended on 21 December 2026 ([#2741](https://github.com/Empowe
   installation's identifier the page shows with the console's. The license server sends a link to
   that email, which holds for 15 minutes and once, and counts only in the browser that filled the
   page, and never after the code expires. The click approves the registration with no step by
-  EmpoweredHouse's staff. The governance
+  EmpoweredHouse's staff. *Amended on 22 December 2026 ([#2764](https://github.com/EmpoweredHouse/eh-os/issues/2764)):* another browser approves only
+  after the page shows the installation's identifier and the company's name and asks the person to
+  compare the identifier, and the person can refuse the registration there (D-251). The governance
   plane polls, then receives and keeps the CE license. Nobody copies a file.
 - **The company's name is declared.** The CE license's `org` is the name the person typed, and no
   account vouches for it: a CE license turns nothing on. The license server's staff see it marked
@@ -370,6 +389,8 @@ from two places. *Amended on 21 December 2026 ([#2741](https://github.com/Empowe
   answer to a report carries the request's state, which the License page and `ehosctl license
   show` show. EmpoweredHouse promises a decision within 2 days of the request, and the EE license
   within 1 day of the agreed terms. An installation has at most one open request.
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* the request names no contact; EmpoweredHouse writes to
+  the registration's email (D-251).
 - **Moving to EE, or back**, changes nothing in the installation: EmpoweredHouse issues or changes
   the license at `get-license.empowered.house`, and the next report, or "Check now" in the
   console (`ehosctl license refresh`), brings it.
@@ -416,12 +437,15 @@ from two places. *Amended on 21 December 2026 ([#2741](https://github.com/Empowe
   why and for how long on the registration page, before anyone registers. It keeps only an
   installation's latest list of features in use, since that list says which controls a company
   has, and the SHA-256 of the body of its last report (D-236). An Enterprise request's contact is
-  kept with the registration, and no report carries it.
+  kept with the registration, and no report carries it. *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):*
+  an Enterprise request keeps no contact (D-251).
 - Only an issuer of EmpoweredHouse erases a registration, on a request from the email on record or
   confirmed from it; the page warns when the installation holds an EE license. Erasure revokes the
   installation's licenses and deletes what the server keeps
   of that registration; the installation can register again. A person named as an Enterprise
   request's contact may have that address erased, which revokes no license (D-251).
+  *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):* no request names a contact, so this erasure no longer
+  exists (D-251).
 - An unregistered installation sends nothing, since nobody has accepted the terms that registration
   shows.
 - The call goes through the governance plane's egress proxy: `get-license.empowered.house` joins
@@ -454,7 +478,20 @@ and when the governance plane starts, and the features it turns on are kept in m
 node, so that a question is a lookup and a comparison of `exp` with the clock, with no database
 read and no signature check. A node that installs a license, or receives a revocation,
 tells every other node, which verifies the license again from the database; every node also does
-so every hour, in case a message was lost.
+so every hour, in case a message was lost. *Amended on 22 December 2026
+([#2753](https://github.com/EmpoweredHouse/eh-os/issues/2753)):* governance nodes are not
+clustered, and no node tells another. The node that installs a license, or keeps an answer of the
+license server, reloads its memory once the write commits. If that reload takes longer than
+2 seconds, the writer goes on and the license changes when the reload ends. If the reload fails,
+the license changes when a later reload succeeds. Each write of licenses or
+revocations raises a version. Every other node reads it when a feature or the license in force is
+asked, at most once every 5 seconds, and reloads when it changed. A question that
+finds memory saying on gets its answer from memory, and the read comes after it. A question that
+finds memory saying off waits for the read, so a new license turns a feature on at the first
+question with a read due, if that read succeeds. If it fails, the feature stays off until a later
+read succeeds. The
+hourly check stays, for a node that nobody asks. The caller of a question still reads no database;
+the node's process reads one row ([#2743](https://github.com/EmpoweredHouse/eh-os/issues/2743)).
 `get-license.empowered.house` is an application EmpoweredHouse runs on its own installation of
 EHOS, made with `ehosctl init`, in a repository of its own.
 

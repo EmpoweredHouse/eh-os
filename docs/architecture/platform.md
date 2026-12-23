@@ -16,7 +16,8 @@ from one of three repositories: eh-os, ehos-tools and ehos_contract.
 - **Only through interfaces.** A component produces or accepts named, versioned formats and APIs,
   and nothing else joins it to the others
   ([D-91](../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
-  An installation says at `GET /api/v1` what it produces and accepts.
+  An installation says at `GET /api/v1` what it produces, and which versions of `ehos.yaml` and of
+  the application manifest it accepts.
 - **Each released alone, judged together.** A developer's tool, an application's libraries and an
   installation are at different versions. Whether they still work together is read from the
   installation, never assumed from a version number.

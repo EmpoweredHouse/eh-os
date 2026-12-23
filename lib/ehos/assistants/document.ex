@@ -78,6 +78,16 @@ defmodule Ehos.Assistants.Document do
   @typedoc "What is kept of a document: the document as decoded, and its digest."
   @type kept :: %{document: map(), digest: String.t()}
 
+  @doc """
+  The versions of the format EHOS reads, as interfaces are named (D-91): the one the schema it
+  holds documents to names.
+
+      iex> Ehos.Assistants.Document.versions()
+      ["ehos.assistant/v1"]
+  """
+  @spec versions() :: [String.t()]
+  def versions, do: [@schema["properties"]["schema"]["const"]]
+
   @doc "At most this many bytes are read of a document."
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes

@@ -23,6 +23,9 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    That k3s is Kubernetes 1.37. A server made before is moved to it by hand once, on that same
    server
    ([D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)).
+   The first boot also makes the server write its lines for SSH, sudo and k3s to a file that EHOS
+   collects ([logs and telemetry](../operation/logs-and-telemetry.md)); a server made before gets
+   that [by hand](../../INSTALLING.md#collect-the-servers-own-logs-on-a-server-that-runs).
    Its size is given in the provider's own terms, kept with the installation, and changed in place;
    a change that would replace the server is refused unless asked for
    ([D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md)).
@@ -173,12 +176,15 @@ What runs today departs from this in places:
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
 - The chart and the operator's pods request what the measurement gives, with no CPU limits, and
   `mix ehos.chart.check` holds them to it. Where a pod's worst case is not worked out yet, its memory
-  limit is the one it had before the measurement. The rest of the measurement is not built yet: k3s
-  keeps no memory of its own, ehos_platform's controllers have no memory limit, and `ehosctl` warns
-  only below 2 CPUs and does not check the memory. The log store and the log collector of EHOS's own
-  lines and the operator's bus and egress proxies were not measured, and are sized from what they
-  replace, from their own earlier measurements or, for the collector, from an estimate that keeps
-  EHOS's requests within the smallest server
+  limit is the one it had before the measurement. A new server leaves memory to
+  k3s; one made from an earlier release's modules does so only once its administrator
+  [adds the reserve by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs). The
+  rest of the measurement is not built yet: ehos_platform's controllers have no memory limit, and
+  `ehosctl` warns only below 2 CPUs and does not check the memory. EHOS's own log store, the
+  security store, the log collector of EHOS's own lines, which also reads the ingress controller's
+  access log, and the operator's bus and egress proxies were not measured, and are sized from what
+  they replace, from their own earlier measurements or, for the collector, from an estimate that
+  keeps EHOS's requests within the smallest server
   ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952),
   [#1972](https://github.com/EmpoweredHouse/eh-os/issues/1972),
   [ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)).

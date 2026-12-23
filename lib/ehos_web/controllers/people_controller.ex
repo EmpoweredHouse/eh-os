@@ -43,7 +43,10 @@ defmodule EhosWeb.PeopleController do
   end
 
   defp listed({:ok, people, next}, conn, params),
-    do: conn |> next_link(params, next) |> json(%{people: Enum.map(people, &person/1)})
+    do:
+      conn
+      |> next_link(params, next)
+      |> json(%{people: people_with_factor(people)})
 
   defp listed({:error, :forbidden}, conn, _params),
     do:
@@ -222,6 +225,118 @@ defmodule EhosWeb.PeopleController do
     end
   end
 
+  @doc """
+  `POST /api/v1/people/:id/mailbox-codes`: gives the person a code that stands in for their mailbox
+  once, for the `purpose` the body names, as the people page does (D-257), and answers `201` with
+  the person, the code and when it expires. The code is in this answer only: EHOS keeps its hash.
+  """
+  @spec give_mailbox_code(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def give_mailbox_code(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.mailbox_code", id),
+         {:ok, purpose} <- mailbox_code_purpose(conn.body_params),
+         {:ok, {code, expires_at}} <- Accounts.give_mailbox_code(scope, person, purpose) do
+      conn
+      # The answer carries a code that stands in for a mailbox: nothing on the way keeps it.
+      |> put_resp_header("cache-control", "no-store")
+      |> put_status(:created)
+      |> json(%{
+        person: person(person),
+        purpose: Atom.to_string(purpose),
+        code: code,
+        expires_at: DateTime.to_iso8601(expires_at)
+      })
+    else
+      {:error, :platform_administrator} ->
+        refuse(
+          conn,
+          :forbidden,
+          :platform_administrator,
+          PeopleLive.mailbox_code_refusal(:platform_administrator)
+        )
+
+      {:error, reason}
+      when reason in [
+             :self,
+             :mail_required,
+             :mail_enabled,
+             :has_second_factor,
+             :disabled,
+             :no_change
+           ] ->
+        refuse(conn, :conflict, code(reason), PeopleLive.mailbox_code_refusal(reason))
+
+      error ->
+        refused(conn, error)
+    end
+  end
+
+  @doc """
+  `DELETE /api/v1/people/:id/second-factors`: removes every second factor of the person, as the
+  people page does after a lost phone (D-257), and answers with the person. EHOS signs them out
+  everywhere, and they set a new password before they sign in again.
+  """
+  @spec remove_second_factors(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def remove_second_factors(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.second_factors_remove", id),
+         {:ok, tokens} <- Accounts.remove_second_factors(scope, person) do
+      :ok = EhosWeb.PersonAuth.disconnect_sessions(tokens)
+      json(conn, %{person: person(person)})
+    else
+      error -> second_factor_refused(conn, error)
+    end
+  end
+
+  @doc """
+  `POST /api/v1/people/:id/second-factor-count`: lets the person enter the codes of their second
+  factor again, after too many wrong codes, as the people page does (D-257), and answers with the
+  person.
+  """
+  @spec count_again(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def count_again(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.second_factor_count", id),
+         {:ok, person} <- Accounts.start_second_factor_count_again(scope, person) do
+      json(conn, %{person: person(person)})
+    else
+      error -> second_factor_refused(conn, error)
+    end
+  end
+
+  defp second_factor_refused(conn, {:error, :platform_administrator}),
+    do:
+      refuse(
+        conn,
+        :forbidden,
+        :platform_administrator,
+        PeopleLive.second_factor_refusal(:platform_administrator)
+      )
+
+  defp second_factor_refused(conn, {:error, reason}) when reason in [:self, :no_second_factor],
+    do: refuse(conn, :conflict, reason, PeopleLive.second_factor_refusal(reason))
+
+  defp second_factor_refused(conn, error), do: refused(conn, error)
+
+  # D-257: a purpose is named, never assumed, so a code for one cannot be read as one for another.
+  defp mailbox_code_purpose(%{"purpose" => purpose}) when is_binary(purpose) do
+    case Enum.find(Accounts.mailbox_code_purposes(), &(Atom.to_string(&1) == purpose)) do
+      nil -> purpose_refused()
+      purpose -> {:ok, purpose}
+    end
+  end
+
+  defp mailbox_code_purpose(_body), do: purpose_refused()
+
+  defp purpose_refused,
+    do:
+      {:error,
+       "purpose must be " <>
+         Enum.map_join(Accounts.mailbox_code_purposes(), " or ", &Atom.to_string/1)}
+
   # The answer to an invitation: the person, and how the link went, never the link itself (D-80).
   defp invited({:ok, person, delivery}, conn) do
     delivery = if delivery == :mailed, do: "mailed", else: "none"
@@ -383,12 +498,21 @@ defmodule EhosWeb.PeopleController do
     put_resp_header(conn, "link", ~s(<#{url(~p"/api/v1/people?#{query}")}>; rel="next"))
   end
 
-  defp person(%Person{} = person),
+  # D-257: whether a person has a second factor, never which; one query for a page of people.
+  defp people_with_factor(people) do
+    with_factor = people |> Enum.map(& &1.id) |> Accounts.with_second_factor()
+    Enum.map(people, &person(&1, MapSet.member?(with_factor, &1.id)))
+  end
+
+  defp person(%Person{} = person), do: person(person, Accounts.second_factor?(person))
+
+  defp person(%Person{} = person, second_factor?),
     do: %{
       id: person.id,
       email: person.email,
       name: person.name,
-      state: Accounts.state(person)
+      state: Accounts.state(person),
+      second_factor: second_factor?
     }
 
   defp forbidden(conn, message), do: refuse(conn, :forbidden, :forbidden, message)

@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/950) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
+**Records:** [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-23](../../ADR.md#g-23)
 
@@ -12,7 +12,10 @@
 
 The target is that a workload reaches a host outside the installation only by naming it, and only
 through a proxy of its own that admits the names it named and no other
-([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)):
+([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+One path is apart: a workload bound to a database outside the installation connects to it directly,
+at the address ranges the chart lists ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
+[the network](../cross-cutting/network.md#inside-the-cluster)). For every other host:
 
 - **Named, as authority.** `ehos.yaml` names each host and its port. The hosts are part of what the
   application may do, so a deployment or a promotion that adds, removes or changes one needs the
@@ -33,7 +36,8 @@ through a proxy of its own that admits the names it named and no other
   [kinds of workload](../application/workload-kinds.md)).
 - **From the server's address.** On a server of one node, what leaves through the proxy leaves
   from the server's public address, so the host outside can admit that address; an installation of
-  several nodes gives no single address.
+  several nodes gives no single address. Whatever else leaves the server leaves from that address
+  too, so the address does not say which application called.
 
 The governance plane reaches the internet through a proxy of its own too, the same Squid, which
 admits the hosts it is given by the name in the request and in the TLS handshake; its own network
@@ -50,7 +54,8 @@ workload the proxy's address and a rule to it alone
 the operator admits a caller to the service only while both sides of the service agreement agree
 (`test/cluster/utility_service_test.exs`). While a stalled rollout's last spec is put back, the
 proxy admits only the hosts both specs name. An application made
-from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, `EhosContract.Auth.Egress` since `ehos_contract_auth` 0.17.0,, which a Req client
+from the template since `ehos_app` 0.20.0 has `EhosContract.Auth.Egress` (`EhOsContract.Auth.Egress`
+before `ehos_contract_auth` 0.17.0), which a Req client
 attaches to use the proxy. On a server of one node on Oracle Cloud, a production workload reached
 its host through its proxy, and the proxy refused two other hosts. A request from the proxy's pod
 left from the server's reserved address
@@ -61,7 +66,8 @@ other providers yet.
 
 - **A name is not the only way out.** The cluster's DNS answers every pod by asking outside
   ([G-1](../../ADR.md#g-1)), and a new pod is unconfined for a moment
-  ([G-23](../../ADR.md#g-23)).
+  ([G-23](../../ADR.md#g-23)). The log collector takes what a workload sends it, and exports it to
+  the destination the installation names ([logs and telemetry](logs-and-telemetry.md)).
 - **A proxy's rule admits the nodes' own public addresses**
   ([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)).
 - **A check of the name does not separate the sites of one front end.** Inside a tunnel to an

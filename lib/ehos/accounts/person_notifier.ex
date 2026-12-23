@@ -14,7 +14,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   require Logger
 
-  alias Ehos.Accounts.{Person, PersonToken}
+  alias Ehos.Accounts.{Person, PersonToken, SecondFactor}
   alias Ehos.Mailer
   alias Ehos.Mailer.Delivery
   alias Ehos.Mailer.Message
@@ -79,12 +79,23 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   @doc """
-  Mails `person`, who holds the address they asked for, the link `url` that makes it theirs.
+  Mails `person`, who holds the address they asked for, the link `url` that confirms it from the
+  new mailbox (D-257).
   """
   @spec deliver_update_email_instructions(Person.t(), String.t()) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_update_email_instructions(%Person{} = person, url) do
     deliver(person.email, address_change(person, url))
+  end
+
+  @doc """
+  Mails `person`, at their present address, that a change of it to `new_email` was asked for, with
+  the link `url` that confirms it from this mailbox (D-257). Whoever did not ask learns of it here.
+  """
+  @spec deliver_email_change_to_old_address(Person.t(), String.t(), String.t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_email_change_to_old_address(%Person{} = person, new_email, url) do
+    deliver(person.email, old_address_change(person, new_email, url))
   end
 
   @doc """
@@ -109,6 +120,126 @@ defmodule Ehos.Accounts.PersonNotifier do
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_github_account_linked(%Person{} = person, login, url) do
     deliver(person.email, github_account_linked(login, url))
+  end
+
+  @doc """
+  Mails `person` that EHOS refused too many codes after their first factor `first`, a password or
+  a link EHOS mailed them (D-257): someone else may know that factor. The mail says how to set a
+  new password, and holds no code.
+  """
+  @spec deliver_second_factor_limit(Person.t(), :password | :mailbox) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_second_factor_limit(%Person{} = person, first) do
+    deliver(person.email, second_factor_limit(person, first))
+  end
+
+  @doc """
+  Mails `person` the link `url` that shows their mailbox before they add their first second factor
+  (D-257), in the browser that opens it.
+  """
+  @spec deliver_second_factor_link(Person.t(), String.t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_second_factor_link(%Person{} = person, url) do
+    deliver(person.email, second_factor_link(person, url))
+  end
+
+  @doc """
+  Mails `person` that their second factors changed (D-257): a phone added or removed, new
+  recovery codes, their factors removed by a people manager or on the server, or their count of
+  wrong codes started again. It names the change, never a secret.
+  """
+  @spec deliver_second_factor_changed(Person.t(), Ehos.Accounts.SecondFactor.Notice.change()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_second_factor_changed(%Person{} = person, change) do
+    deliver(person.email, second_factor_changed(person, change))
+  end
+
+  defp second_factor_changed(person, change) do
+    {%{context: installation} = base, console} = base()
+    {subject, what} = second_factor_change(change)
+
+    Map.merge(base, %{
+      subject: "#{subject} on #{installation}",
+      preview: "If it was not you, change your password now.",
+      label: "Second factor",
+      heading: subject,
+      body:
+        Enum.map(what_happened(person, change, what), &{:paragraph, &1}) ++
+          [action("Set a new password", "#{console}/people/reset-password")]
+    })
+  end
+
+  defp what_happened(person, change, what) when change in [:added, :removed, :recovery_codes],
+    do: [
+      "Someone signed in as #{person.email} #{what}.",
+      "EHOS signed out your other sessions and your terminals. If it was you, do nothing.",
+      "If it was not you, set a new password now. Then tell a person who manages people."
+    ]
+
+  defp what_happened(_person, :count_again, what),
+    do: [
+      "#{what}.",
+      "If you did not ask for it, set a new password now. Then tell a person who manages people."
+    ]
+
+  defp what_happened(_person, _removed, what),
+    do: [
+      "#{what}. EHOS signed you out everywhere, and your password alone no longer signs you in.",
+      "Set a new password before you sign in again: select the button below. Then add a " <>
+        "second factor again.",
+      "If you did not ask for it, tell a person who manages people now."
+    ]
+
+  defp second_factor_change(:added), do: {"A phone was added", "added a phone to your account"}
+
+  defp second_factor_change(:removed),
+    do: {"A phone was removed", "removed a phone from your account"}
+
+  defp second_factor_change(:recovery_codes),
+    do: {"New recovery codes", "made new recovery codes, and the old ones stopped working"}
+
+  defp second_factor_change(:removed_by_manager),
+    do:
+      {"Your second factors were removed",
+       "A person who manages people removed the second factors of your account"}
+
+  defp second_factor_change(:removed_on_server),
+    do:
+      {"Your sign-in was reset",
+       "The administrator of the installation reset the sign-in of your account with a command " <>
+         "on the server, and removed its second factors if it had any"}
+
+  defp second_factor_change(:count_again),
+    do:
+      {"You can enter codes again",
+       "A person who manages people let you enter the codes of your second factor again, " <>
+         "after too many wrong codes"}
+
+  # D-257: whoever holds only the password cannot add a factor and shut the owner out.
+  @spec second_factor_link(Person.t(), String.t()) :: Message.t()
+  defp second_factor_link(person, url) do
+    {%{context: installation} = base, _console} = base()
+    minutes = PersonToken.magic_link_validity_in_minutes()
+
+    Map.merge(base, %{
+      subject: "Add a second factor to your account on #{installation}",
+      preview: "It works once, within #{minutes} minutes.",
+      label: "Second factor",
+      heading: "Add a second factor",
+      body: [
+        {:paragraph,
+         "Someone signed in to #{installation} as #{person.email} and asked to add a second " <>
+           "factor. If it was you, open the link below in the same browser."},
+        action("Add a second factor", url),
+        {:notice,
+         [
+           "This link works once, within #{minutes} minutes. It changes nothing until you " <>
+             "add the factor on the page it opens.",
+           "If you did not ask for it, do not open it, and change your password: someone " <>
+             "else may know it."
+         ]}
+      ]
+    })
   end
 
   # D-163: an invitation link, which lives days and sets a password. Brought in through an
@@ -253,12 +384,41 @@ defmodule Ehos.Accounts.PersonNotifier do
         {:paragraph,
          "Someone who signs in to #{installation} asked to sign in as #{person.email} from now on."},
         {:paragraph,
-         "If it was you, open the link below while signed in to #{installation}. Nothing changes until you do."},
+         "If it was you, open the link below while signed in to #{installation}, and confirm. " <>
+           "EHOS also sent a link to your present address. Nothing changes until you confirm both."},
         action("Confirm my new address", url),
         {:notice,
          [
            "This link works once, within #{days} days. Do not forward it.",
            "If you did not ask for this change, ignore this message: no account changes."
+         ]}
+      ]
+    })
+  end
+
+  # D-257: sent to the address in use, whose owner may not have asked: a thief who has the password
+  # cannot move the account without this mailbox.
+  @spec old_address_change(Person.t(), String.t(), String.t()) :: Message.t()
+  defp old_address_change(person, new_email, url) do
+    {%{context: installation} = base, _console} = base()
+    days = PersonToken.change_email_validity_in_days()
+
+    Map.merge(base, %{
+      subject: "Someone asked to change your address for #{installation}",
+      preview: "Nothing changes until this address confirms it.",
+      label: "Address change",
+      heading: "Confirm the change of your address",
+      body: [
+        {:paragraph,
+         "Someone who signed in to #{installation} as #{person.email} asked to change the address to #{new_email}."},
+        {:paragraph,
+         "If it was you, open the link below while signed in to #{installation}, and confirm. " <>
+           "EHOS also sent a link to the new address. Nothing changes until you confirm both."},
+        action("Confirm the change", url),
+        {:notice,
+         [
+           "This link works within #{days} days. Do not forward it.",
+           "If you did not ask for this change, do not open the link, and change your password: someone may know it."
          ]}
       ]
     })
@@ -321,6 +481,33 @@ defmodule Ehos.Accounts.PersonNotifier do
       ]
     })
   end
+
+  @spec second_factor_limit(Person.t(), :password | :mailbox) :: Message.t()
+  defp second_factor_limit(person, first) do
+    {%{context: installation} = base, console} = base()
+    %{codes: codes, minutes: minutes} = SecondFactor.limit()
+
+    Map.merge(base, %{
+      subject: "Too many wrong codes for #{installation}",
+      preview: "If it was not you, set a new password now.",
+      label: "Sign-in",
+      heading: "EHOS refused too many codes",
+      body: [
+        {:paragraph,
+         "Someone entered #{codes} wrong codes for #{person.email} #{after_first(first)}, " <>
+           "within #{minutes} minutes. EHOS refuses more codes for up to #{minutes} minutes."},
+        {:paragraph,
+         "If it was you, wait. Then enter the code that your app shows, or a recovery code."},
+        {:paragraph,
+         "If it was not you, someone may know your password or read your mail. Set a new " <>
+           "password now. Your second factor still keeps them out."},
+        action("Set a new password", "#{console}/people/reset-password")
+      ]
+    })
+  end
+
+  defp after_first(:password), do: "after the correct password"
+  defp after_first(:mailbox), do: "after a link that EHOS sent to this address"
 
   # What every message has: EHOS's name, the installation beside it, and who sent it; and the
   # console's address.

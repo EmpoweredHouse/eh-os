@@ -440,115 +440,48 @@ defmodule EhosWeb.ApplicationLive.Versions do
       )
 
     ~H"""
-    <div
+    <.actions_menu
       :if={@promotions != [] or @removals != [] or @deploy?}
-      id={"#{@menu}-place"}
-      phx-hook=".RowMenu"
-      class="flex justify-end"
+      id={@menu}
     >
-      <button
-        type="button"
-        id={@menu}
-        popovertarget={"#{@menu}-menu"}
-        class="btn btn-secondary whitespace-nowrap"
-      >
-        Actions <.icon name="hero-chevron-down" class="size-3.5" />
-      </button>
-      <div
-        id={"#{@menu}-menu"}
-        popover
-        class="fixed inset-auto m-0 min-w-44 rounded-md border border-line-soft bg-surface-2 p-1.25 text-left"
-      >
-        <%= for {from, candidate, environment} <- @promotions do %>
-          <button
-            type="button"
-            id={"promote-#{candidate.deployment.id}-#{environment.name}"}
-            popovertarget={"#{@menu}-menu"}
-            popovertargetaction="hide"
-            phx-click="request"
-            phx-value-candidate={candidate.deployment.id}
-            phx-value-environment={environment.name}
-            class={item_class()}
-          >
-            <.icon name="hero-arrow-up-circle" class="size-4" /> Promote {from} to {environment.name}
-          </button>
-        <% end %>
-        <.link
-          :if={@deploy?}
-          id={"deploy-build-#{@row.build.id}"}
-          navigate={
-            ~p"/applications/#{@application.name}/promotions/deploy?#{[build: @row.build.id]}"
-          }
-          class={item_class()}
+      <%= for {from, candidate, environment} <- @promotions do %>
+        <button
+          type="button"
+          id={"promote-#{candidate.deployment.id}-#{environment.name}"}
+          popovertarget={"#{@menu}-menu"}
+          popovertargetaction="hide"
+          phx-click="request"
+          phx-value-candidate={candidate.deployment.id}
+          phx-value-environment={environment.name}
+          class={menu_item_class()}
         >
-          <.icon name="hero-rocket-launch" class="size-4" /> Deploy build
-        </.link>
-        <%= for name <- @removals do %>
-          <button
-            type="button"
-            id={"remove-#{@row.id}-#{name}"}
-            popovertarget={"#{@menu}-menu"}
-            popovertargetaction="hide"
-            phx-click="choose_removal"
-            phx-value-name={name}
-            class={[item_class(), "text-error-ink! hover:bg-error-soft!"]}
-          >
-            <.icon name="hero-trash" class="size-4" /> Remove {name}
-          </button>
-        <% end %>
-      </div>
-      <script :type={Phoenix.LiveView.ColocatedHook} name=".RowMenu">
-        // A row's menu opens in the page's top layer, out of the table that would clip it. CSS
-        // anchor positioning is not in every browser the console supports, so it is placed under
-        // its button each time it opens, and again when the page changes it while open. A scroll
-        // or a resize closes it, since it would stay where it was.
-        export default {
-          mounted() {
-            this.menu = this.el.querySelector("[popover]")
-            this.button = this.el.querySelector("button[popovertarget]")
-            this.close = () => this.menu.hidePopover()
-            // Measured once it is shown, since a hidden menu has no height.
-            this.menu.addEventListener("toggle", (event) => {
-              if (event.newState === "open") this.place()
-            })
-            this.menu.addEventListener("beforetoggle", (event) => {
-              if (event.newState === "open") {
-                this.place()
-                window.addEventListener("scroll", this.close, {capture: true, once: true})
-                window.addEventListener("resize", this.close, {once: true})
-              } else {
-                window.removeEventListener("scroll", this.close, {capture: true})
-                window.removeEventListener("resize", this.close)
-              }
-            })
-          },
-          updated() {
-            if (this.menu.matches(":popover-open")) this.place()
-          },
-          destroyed() {
-            window.removeEventListener("scroll", this.close, {capture: true})
-            window.removeEventListener("resize", this.close)
-          },
-          // Under the button, or above it where the window has no room below.
-          place() {
-            const button = this.button.getBoundingClientRect()
-            const below = button.bottom + 4
-            const height = this.menu.offsetHeight
-            const above = button.top - 4 - height
-            const top = below + height <= window.innerHeight ? below : Math.max(4, above)
-            this.menu.style.top = `${top}px`
-            this.menu.style.right = `${document.documentElement.clientWidth - button.right}px`
-          }
-        }
-      </script>
-    </div>
+          <.icon name="hero-arrow-up-circle" class="size-4" /> Promote {from} to {environment.name}
+        </button>
+      <% end %>
+      <.link
+        :if={@deploy?}
+        id={"deploy-build-#{@row.build.id}"}
+        navigate={~p"/applications/#{@application.name}/promotions/deploy?#{[build: @row.build.id]}"}
+        class={menu_item_class()}
+      >
+        <.icon name="hero-rocket-launch" class="size-4" /> Deploy build
+      </.link>
+      <%= for name <- @removals do %>
+        <button
+          type="button"
+          id={"remove-#{@row.id}-#{name}"}
+          popovertarget={"#{@menu}-menu"}
+          popovertargetaction="hide"
+          phx-click="choose_removal"
+          phx-value-name={name}
+          class={[menu_item_class(), "text-error-ink! hover:bg-error-soft!"]}
+        >
+          <.icon name="hero-trash" class="size-4" /> Remove {name}
+        </button>
+      <% end %>
+    </.actions_menu>
     """
   end
-
-  defp item_class,
-    do:
-      "flex w-full items-center gap-2.5 whitespace-nowrap rounded-sm px-2.25 py-2 text-[13px] " <>
-        "text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
 
   defp line_names(row), do: Enum.map(row.lines, &elem(&1, 1))
 
@@ -557,48 +490,94 @@ defmodule EhosWeb.ApplicationLive.Versions do
   attr :review_path, :any, required: true
 
   @doc """
-  One sentence for each production environment: which version runs there and which promotion
-  waits for approval, to a person who acts there; to anyone else, that EHOS shows its state only
-  to such a person, and which promotion waits.
+  One row for each production environment: which version runs there, when it was deployed there
+  and by whom, and the promotion that waits for approval, to a person who acts there; to anyone
+  else, that EHOS shows its state only to such a person, and which promotion waits. A version that
+  an environment above it runs too is said as the same, so that a newer one stands out.
   """
   @spec production(map()) :: Phoenix.LiveView.Rendered.t()
   def production(assigns) do
+    assigns = assign(assigns, :rows, production_rows(assigns.overview))
+
     ~H"""
-    <div :if={@overview.production != []} id="production" class="space-y-1 text-sm">
-      <p :for={environment <- @overview.production} id={"production-#{environment.name}"}>
-        <%= case @overview.way[environment.id] do %>
+    <.table
+      :if={@overview.production != []}
+      id="production"
+      rows={@rows}
+      row_id={&"production-#{&1.environment.name}"}
+    >
+      <:col :let={row} label="Environment">
+        <span class="whitespace-nowrap font-mono text-fg">{row.environment.name}</span>
+      </:col>
+      <:col :let={row} label="Version">
+        <%= case row.way do %>
           <% %{known: false} -> %>
-            EHOS shows the state of {environment.name} only to a person who can deploy, register
-            or approve there.
+            EHOS shows its state only to a person who can deploy, register or approve there.
           <% %{running: nil} -> %>
-            {environment.name} runs no version of {@application.name}.
-          <% %{running: running} = step -> %>
-            <span class="text-fg-secondary">{environment.name} runs</span>
-            <.running application={@application} running={running} by={step.running_by} />
+            Runs no version of {@application.name}.
+          <% %{running: running} -> %>
+            <%= if row.same_as do %>
+              <span class="text-fg-secondary">The same version as {row.same_as}</span>
+            <% else %>
+              <.running application={@application} running={running} />
+            <% end %>
         <% end %>
-        <%= case waiting_to(@overview, environment.id) do %>
-          <% nil -> %>
-          <% waiting -> %>
-            <.link
-              id={"waits-in-#{environment.name}"}
-              patch={@review_path.(waiting.promotion.id)}
-              class="underline"
-            >
-              A promotion of {short(waiting.promotion.image_digest)} waits for approval.
-            </.link>
-        <% end %>
-      </p>
-    </div>
+      </:col>
+      <:col :let={row} label="Deployed">
+        <span :if={row.way[:running]} class="block">
+          <.time_ago at={row.way.running.inserted_at} />
+        </span>
+        <span :if={row.way[:running] && row.way.running_by} class="block text-fg-tertiary">
+          {row.way.running_by}
+        </span>
+      </:col>
+      <:col :let={row} label="">
+        <.link
+          :if={row.waiting}
+          id={"waits-in-#{row.environment.name}"}
+          patch={@review_path.(row.waiting.promotion.id)}
+          class="whitespace-nowrap underline"
+        >
+          A promotion of {short(row.waiting.promotion.image_digest)} waits for approval.
+        </.link>
+      </:col>
+    </.table>
     """
   end
 
+  # Each production environment with its way, the promotion that waits there, and the environment
+  # above it that runs the same version, if one does.
+  defp production_rows(overview) do
+    overview.production
+    |> Enum.map(
+      &%{environment: &1, way: overview.way[&1.id], waiting: waiting_to(overview, &1.id)}
+    )
+    |> Enum.map_reduce([], fn row, above ->
+      same_as =
+        Enum.find_value(above, fn {name, version} ->
+          version == running_version(row.way) && name
+        end)
+
+      {Map.put(row, :same_as, running_version(row.way) && same_as),
+       above ++ [{row.environment.name, running_version(row.way)}]}
+    end)
+    |> elem(0)
+  end
+
+  # What makes two running versions the same: their build, or else their image and manifest, as
+  # the rows of versions deployed by hand are told apart.
+  defp running_version(%{running: %{build_id: id}}) when is_binary(id), do: {:build, id}
+
+  defp running_version(%{running: %{image_digest: image, manifest_digest: manifest}}),
+    do: {:image, image, manifest}
+
+  defp running_version(_way), do: nil
+
   attr :application, :map, required: true
   attr :running, :map, required: true
-  attr :by, :string, default: nil
 
   # What a production environment runs: the title its run stated, linked to its row, with its
-  # branch and commit; or the image, deployed by hand; then when it was last deployed there, and by
-  # whom, which a rotation there also is.
+  # branch and commit; or the image, deployed by hand.
   defp running(%{running: %{build: %{} = build}} = assigns) do
     assigns = assign(assigns, :build, build)
 
@@ -606,28 +585,18 @@ defmodule EhosWeb.ApplicationLive.Versions do
     <%!-- To its row with no ref chosen, where every build that runs in production is listed. --%>
     <.link
       patch={~p"/applications/#{@application.name}/promotions" <> "#build-#{@build.id}"}
-      class="text-fg underline"
+      class="block text-fg underline [overflow-wrap:anywhere]"
     >
       {build_title(@build)}
     </.link>
-    <%!-- Unformatted, so no space comes before the comma of `since/1`. --%>
-    <span phx-no-format><span class="font-mono text-xs text-fg-tertiary">({build_line(@build)})</span><.since running={@running} by={@by} /></span>
+    <span class="block font-mono text-xs text-fg-tertiary">{build_line(@build)}</span>
     """
   end
 
   defp running(assigns) do
     ~H"""
-    the image <span class="font-mono text-xs">{short(@running.image_digest)}</span>, which a
-    person deployed by <span phx-no-format>hand<.since running={@running} by={@by} /></span>
-    """
-  end
-
-  attr :running, :map, required: true
-  attr :by, :string, default: nil
-
-  defp since(assigns) do
-    ~H"""
-    <span class="text-fg-secondary" phx-no-format>, deployed there {at(@running.inserted_at)}<span :if={@by}> by {@by}</span>.</span>
+    <span class="block font-mono text-xs">{short(@running.image_digest)}</span>
+    <span class="block text-xs text-fg-tertiary">Deployed by hand, with no build</span>
     """
   end
 

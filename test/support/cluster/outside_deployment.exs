@@ -144,6 +144,8 @@ end
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
+    database_awaited.()
+
     case given.action do
       "deploy" ->
         admin = Scope.for_person(administrator.())

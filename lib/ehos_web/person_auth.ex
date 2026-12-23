@@ -10,11 +10,12 @@ defmodule EhosWeb.PersonAuth do
   import Phoenix.Controller
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Authentication, Scope}
   alias Ehos.Audit
 
   # Make the remember me cookie valid for 14 days. This should match
-  # the session validity setting in PersonToken.
+  # the session validity setting in PersonToken. A session reissued keeps its sign-in's end
+  # (D-257), so the cookie of a session that ends sooner names a token that is no longer live.
   @max_cookie_age_in_days 14
   @remember_me_options [
     sign: true,
@@ -25,27 +26,48 @@ defmodule EhosWeb.PersonAuth do
   # How old the session token should be before a new one is issued. When a request is made
   # with a session token older than this value, then a new session token will be created
   # and the session and remember-me cookies (if set) will be updated with the new token.
-  # Lowering this value will result in more tokens being created by active users. Increasing
-  # it will result in less time before a session token expires for a user to get issued a new
-  # token. This can be set to a value greater than `@max_cookie_age_in_days` to disable
-  # the reissuing of tokens completely.
+  # A reissued token keeps the time of the sign-in, so the session still ends at its limit from
+  # the sign-in (D-257).
   @session_reissue_age_in_days 7
 
+  # An open page checks its session's end at least this often, so a timer never waits past what
+  # `Process.send_after/3` can hold, and a clock that moved is read again.
+  @max_session_check_ms 24 * 60 * 60 * 1000
+
   @doc """
-  Logs the person in.
+  Logs the person in: starts a new session for `authentication`, a sign-in just made (D-257).
 
   Redirects to the session's `:person_return_to` path
   or falls back to the `signed_in_path/1`. `landing: {application_id, environment_id}` names the
   application environment the home page takes them to, when nothing else returns (D-163).
+  `method:` names how they signed in, for the audit record: `"password"` or `"magic_link"` by the
+  first factor when not given, or `"reset"` or `"invitation"`.
   """
-  @spec log_in_person(Plug.Conn.t(), Ehos.Accounts.Person.t(), map(), keyword()) :: Plug.Conn.t()
-  def log_in_person(conn, person, params \\ %{}, opts \\ []) do
+  @spec log_in_person(Plug.Conn.t(), Authentication.t(), map(), keyword()) :: Plug.Conn.t()
+  def log_in_person(
+        conn,
+        %Authentication{person: person} = authentication,
+        params \\ %{},
+        opts \\ []
+      ) do
+    method = Keyword.get_lazy(opts, :method, fn -> method(authentication) end)
+
+    case start_session(conn, authentication, params, method) do
+      {:ok, started} -> signed_in(started, conn, person, opts)
+      {:error, reason} -> not_started(conn, reason)
+    end
+  end
+
+  defp method(%Authentication{factors: %{first: :password}}), do: "password"
+  defp method(%Authentication{factors: %{first: :mailbox}}), do: "magic_link"
+
+  defp signed_in(started, conn, person, opts) do
     person_return_to = return_to(conn)
     pending = if Keyword.get(opts, :password, false), do: pending_sign_in(conn)
     to = person_return_to || after_log_in_path(conn, person)
 
-    conn
-    |> create_or_extend_session(person, params)
+    started
+    |> told_of_second_factor_changes(person, to)
     |> signed_in_for(pending, person_return_to)
     |> delete_session(:person_return_to)
     |> delete_session(:sign_in)
@@ -55,6 +77,75 @@ defmodule EhosWeb.PersonAuth do
     |> landing(to, Keyword.get(opts, :landing))
     |> redirect(to: to)
   end
+
+  # D-257: where EHOS sends no mail, the console tells the person of each change to their second
+  # factors at their next sign-in to the console. A sign-in that returns to an application keeps
+  # them for the next one, which shows a page of the console.
+  defp told_of_second_factor_changes(conn, person, to) do
+    with nil <- EhosWeb.SignInController.returning_client(to),
+         [_ | _] = notices <- Accounts.take_second_factor_notices(person) do
+      put_flash(conn, :error, second_factor_notices(notices))
+    else
+      _none -> conn
+    end
+  end
+
+  defp second_factor_notices(notices) do
+    changes =
+      Enum.map_join(notices, " ", fn %{change: change, at: at} ->
+        "On #{Calendar.strftime(at, "%d %B %Y at %H:%M")} UTC, #{second_factor_change(change)}."
+      end)
+
+    "The second factors of your account changed since you last signed in. #{changes} " <>
+      what_to_do(Enum.map(notices, & &1.change))
+  end
+
+  # A change made as the person asks them to set a new password if it was not them. One that a
+  # person who manages people, or the server, made needed a new password already.
+  defp what_to_do(changes) do
+    if Enum.any?(changes, &(&1 in [:added, :removed, :recovery_codes])),
+      do: "If it was not you, set a new password now, and tell a person who manages people.",
+      else: "If you did not ask for it, tell a person who manages people."
+  end
+
+  defp second_factor_change(:added), do: "someone signed in as you added a phone"
+  defp second_factor_change(:removed), do: "someone signed in as you removed a phone"
+
+  defp second_factor_change(:recovery_codes),
+    do: "someone signed in as you made new recovery codes"
+
+  defp second_factor_change(:removed_by_manager),
+    do: "a person who manages people removed your second factors"
+
+  defp second_factor_change(:count_again),
+    do: "a person who manages people started your count of wrong codes again"
+
+  defp second_factor_change(:removed_on_server),
+    do:
+      "the installation administrator reset your sign-in on the server, and removed your " <>
+        "second factors if you had any"
+
+  # #2823: the password changed, or the person was disabled, while they signed in. Nothing started,
+  # and the session the browser held stays as it was.
+  # D-257: a way in that did not ask for the second factor of a person who has one starts nothing.
+  defp not_started(conn, reason) do
+    conn
+    |> clear_flash()
+    |> put_flash(:error, not_started_message(reason))
+    |> redirect(to: ~p"/people/log-in")
+  end
+
+  defp not_started_message(:changed),
+    do: "EHOS did not sign you in. Your account changed meanwhile. Sign in again."
+
+  defp not_started_message(:new_password_required),
+    do:
+      "EHOS did not sign you in. The second factors of your account were removed. Set a new " <>
+        "password first."
+
+  defp not_started_message(:second_factor_required),
+    do:
+      "EHOS did not sign you in. Your account has a second factor. Sign in again, and enter your code."
 
   # D-163: a log-in that lands on the home page marks the session, so that the home page takes a
   # person who may not open the console on to an application: the one an invitation was made for,
@@ -109,6 +200,20 @@ defmodule EhosWeb.PersonAuth do
   end
 
   defp signed_in_for(conn, _pending, _return_to), do: delete_session(conn, :signed_in_for)
+
+  @doc """
+  The sign-in in progress that a password typed now is typed for (D-89, D-257): the digest of the
+  request a log-in returns to, or `nil` when no sign-in of a client is in progress. The question
+  for a second factor compares it with the one when the code is given, so a request begun in
+  between does not count the password as typed for it.
+  """
+  @spec password_typed_for(Plug.Conn.t()) :: String.t() | nil
+  def password_typed_for(conn) do
+    case {pending_sign_in(conn), get_session(conn, :person_return_to)} do
+      {%{}, "/oauth/authorize/continue?" <> query} -> request_digest(query)
+      _none -> nil
+    end
+  end
 
   @doc """
   The digest a log-in made for a sign-in keeps of the request it returns to (D-89), compared with
@@ -203,12 +308,11 @@ defmodule EhosWeb.PersonAuth do
   @spec sign_out_person(Plug.Conn.t()) :: Plug.Conn.t()
   def sign_out_person(conn) do
     person_token = get_session(conn, :person_token)
-    _ = person_token && Ehos.SignIn.end_console_session(person_token)
 
-    _ =
-      if live_socket_id = get_session(conn, :live_socket_id) do
-        EhosWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
-      end
+    {:ok, ended} =
+      if person_token, do: Ehos.SignIn.end_console_session(person_token), else: {:ok, []}
+
+    :ok = disconnect_pages(conn, ended)
 
     conn
     |> renew_session(nil)
@@ -219,7 +323,8 @@ defmodule EhosWeb.PersonAuth do
   @doc """
   Authenticates the person by looking into the session and remember me token.
 
-  Will reissue the session token if it is older than the configured age.
+  Will reissue the session token if it is older than the configured age, with the time of its
+  sign-in and its factors (D-257).
   """
   @spec fetch_current_scope_for_person(Plug.Conn.t(), term()) :: Plug.Conn.t()
   def fetch_current_scope_for_person(conn, _opts) do
@@ -227,7 +332,7 @@ defmodule EhosWeb.PersonAuth do
          {person, token_inserted_at} <- Accounts.get_person_by_session_token(token) do
       conn
       |> assign(:current_scope, Scope.for_person(person))
-      |> maybe_reissue_person_session_token(person, token_inserted_at)
+      |> maybe_reissue_person_session_token(token, token_inserted_at)
     else
       nil -> assign(conn, :current_scope, Scope.for_person(nil))
     end
@@ -248,48 +353,59 @@ defmodule EhosWeb.PersonAuth do
   end
 
   # Reissue the session token if it is older than the configured reissue age.
-  defp maybe_reissue_person_session_token(conn, person, token_inserted_at) do
+  defp maybe_reissue_person_session_token(conn, token, token_inserted_at) do
     token_age = DateTime.diff(Ehos.Clock.current().utc_now(), token_inserted_at, :day)
 
-    if token_age >= @session_reissue_age_in_days do
-      create_or_extend_session(conn, person, %{})
+    with true <- token_age >= @session_reissue_age_in_days,
+         {:ok, reissued} <- Accounts.reissue_person_session_token(token) do
+      put_reissued_token(conn, reissued)
     else
-      conn
+      _not_reissued -> conn
     end
   end
 
-  # This function is the one responsible for creating session tokens
-  # and storing them safely in the session and cookies. It may be called
-  # either when logging in, during sudo mode, or to renew a session which
-  # will soon expire.
+  @doc """
+  Puts `token`, which reissues the request's session, in the browser's session, and in the cookie
+  that remembers the person when they chose to stay signed in (D-257). The session's other data
+  stays, as the session is the same.
+  """
+  @spec put_reissued_token(Plug.Conn.t(), binary()) :: Plug.Conn.t()
+  def put_reissued_token(conn, token) do
+    conn = put_token_in_session(conn, token)
+
+    if get_session(conn, :person_remember_me),
+      do: write_remember_me_cookie(conn, token),
+      else: conn
+  end
+
+  # This function creates the token of a new session, for a sign-in just made, and stores it
+  # safely in the session and cookies (D-257); a reissue is put_reissued_token/2.
   #
-  # When the session is created, rather than extended, the renew_session
-  # function will clear the session to avoid fixation attacks. See the
-  # renew_session function to customize this behaviour.
-  defp create_or_extend_session(conn, person, params) do
+  # The session is renewed, rather than kept, when the browser held another person's or none,
+  # to avoid fixation attacks. See the renew_session function to customize this behaviour.
+  defp start_session(conn, %Authentication{person: person} = authentication, params, method) do
     previous = get_session(conn, :person_token)
     signed_in = conn.assigns[:current_scope] && conn.assigns.current_scope.person
-
-    # D-64: a session reissued, or signed in to again by its person, keeps what it signed in to
-    # through EHOS. One left for another person's ends, as if signed out.
-    sign_in_sid =
-      cond do
-        signed_in && signed_in.id == person.id -> Accounts.session_sign_in_sid(previous)
-        signed_in && previous -> end_previous_session(conn, previous)
-        true -> nil
-      end
-
-    token = Accounts.generate_person_session_token(person, sign_in_sid)
-    # #832: "stay logged in" is kept only for the person who chose it: a session reissued, or its
-    # person signing in again. Anyone else's, live or not, goes with their session.
     same_person = signed_in && signed_in.id == person.id
-    remember_me = if same_person, do: get_session(conn, :person_remember_me)
 
-    conn
-    |> renew_session(person)
-    |> put_token_in_session(token)
-    |> forget_remember_me(same_person)
-    |> maybe_write_remember_me_cookie(token, params, remember_me)
+    # D-64: a session signed in to again by its person keeps what it signed in to through EHOS.
+    sign_in_sid = if same_person, do: Accounts.session_sign_in_sid(previous)
+
+    with {:ok, token} <-
+           Accounts.generate_person_session_token(authentication, sign_in_sid, method) do
+      # One left for another person ends, as if signed out, once the new one has started.
+      _ = if signed_in && previous && !same_person, do: end_previous_session(conn, previous)
+      # #832: "stay logged in" is kept only for the person who chose it: their own session signed
+      # in to again. Anyone else's, live or not, goes with their session.
+      remember_me = if same_person, do: get_session(conn, :person_remember_me)
+
+      {:ok,
+       conn
+       |> renew_session(person)
+       |> put_token_in_session(token)
+       |> forget_remember_me(same_person)
+       |> maybe_write_remember_me_cookie(token, params, remember_me)}
+    end
   end
 
   defp forget_remember_me(conn, true), do: conn
@@ -300,14 +416,15 @@ defmodule EhosWeb.PersonAuth do
   # The previous person's session, signed out as log_out_person/2 would: what it signed in to
   # ended, its tokens deleted, its live views disconnected.
   defp end_previous_session(conn, token) do
-    :ok = Ehos.SignIn.end_console_session(token)
+    {:ok, ended} = Ehos.SignIn.end_console_session(token)
+    disconnect_pages(conn, ended)
+  end
 
-    _ =
-      if live_socket_id = get_session(conn, :live_socket_id) do
-        EhosWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
-      end
-
-    nil
+  # #2819: every page of the sign-in, also one opened with a token a reissue has replaced since,
+  # and the pages the browser's session names.
+  defp disconnect_pages(conn, ended) do
+    [get_session(conn, :live_socket_id) | Enum.flat_map(ended, &topics/1)]
+    |> broadcast_disconnect()
   end
 
   # Do not renew session if the person is already logged in
@@ -364,23 +481,46 @@ defmodule EhosWeb.PersonAuth do
   defp remember_me_options,
     do: Keyword.put(@remember_me_options, :secure, EhosWeb.Endpoint.https?())
 
+  # #2819: a page is named by its sign-in, which a reissue keeps, so that the end of the sign-in
+  # reaches every page of it. A session that names no sign-in is named by its token.
   defp put_token_in_session(conn, token) do
+    topic =
+      case Accounts.session_sign_in_sid(token) do
+        nil -> token_topic(token)
+        sign_in_sid -> sign_in_topic(sign_in_sid)
+      end
+
     conn
     |> put_session(:person_token, token)
-    |> put_session(:live_socket_id, person_session_topic(token))
+    |> put_session(:live_socket_id, topic)
   end
 
   @doc """
-  Disconnects existing sockets for the given tokens.
+  Disconnects the open pages of the given tokens' sessions: every page of each token's sign-in,
+  and the pages named by the token itself.
   """
   @spec disconnect_sessions([Ehos.Accounts.PersonToken.t()]) :: :ok
   def disconnect_sessions(tokens) do
-    Enum.each(tokens, fn %{token: token} ->
-      EhosWeb.Endpoint.broadcast(person_session_topic(token), "disconnect", %{})
-    end)
+    tokens |> Enum.flat_map(&topics/1) |> broadcast_disconnect()
   end
 
-  defp person_session_topic(token), do: "people_sessions:#{Base.url_encode64(token)}"
+  # The topics a page of a session's token may listen on: its sign-in's, and its token's, as pages
+  # opened before pages were named by their sign-in were named.
+  # Both keys are required: a row without its sign-in would miss that sign-in's pages.
+  defp topics(%{token: token, sign_in_sid: nil}), do: [token_topic(token)]
+
+  defp topics(%{token: token, sign_in_sid: sign_in_sid}),
+    do: [token_topic(token), sign_in_topic(sign_in_sid)]
+
+  defp broadcast_disconnect(topics) do
+    topics
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> Enum.each(&EhosWeb.Endpoint.broadcast(&1, "disconnect", %{}))
+  end
+
+  defp token_topic(token), do: "people_sessions:#{Base.url_encode64(token)}"
+  defp sign_in_topic(sign_in_sid), do: "people_sessions:sign_in:#{sign_in_sid}"
 
   @doc """
   Records a magic link refused, whether it was opened or posted to sign in (D-39, D-46): as
@@ -442,7 +582,7 @@ defmodule EhosWeb.PersonAuth do
     socket = mount_current_scope(socket, session)
 
     if socket.assigns.current_scope && socket.assigns.current_scope.person do
-      {:cont, socket}
+      {:cont, close_at_session_end(socket, session["person_token"])}
     else
       socket =
         socket
@@ -467,6 +607,46 @@ defmodule EhosWeb.PersonAuth do
       {:halt, socket}
     end
   end
+
+  # D-257: an open page closes when its session ends by its age: at the end it reads at its mount,
+  # it reads the end again, and goes to the log-in page once the session is not live.
+  defp close_at_session_end(socket, token) do
+    if Phoenix.LiveView.connected?(socket) do
+      check_session_end_at(Accounts.session_ends_at(token), token)
+
+      Phoenix.LiveView.attach_hook(socket, :session_end, :handle_info, fn
+        {__MODULE__, :session_end, ^token}, socket -> {:halt, session_end(socket, token)}
+        _other, socket -> {:cont, socket}
+      end)
+    else
+      socket
+    end
+  end
+
+  defp session_end(socket, token) do
+    case Accounts.session_ends_at(token) do
+      nil ->
+        socket
+        |> Phoenix.LiveView.put_flash(:error, "Your sign-in has expired. Sign in again.")
+        |> Phoenix.LiveView.redirect(to: ~p"/people/log-in")
+
+      ends_at ->
+        check_session_end_at(ends_at, token)
+        socket
+    end
+  end
+
+  # A session that is not live is checked at once, and closes the page. The wait is rounded up, so
+  # the check does not come in the millisecond before the end and find the session still live.
+  defp check_session_end_at(ends_at, token) do
+    wait = ends_at |> wait_ms() |> max(0) |> min(@max_session_check_ms)
+    Process.send_after(self(), {__MODULE__, :session_end, token}, wait)
+  end
+
+  defp wait_ms(nil), do: 0
+
+  defp wait_ms(ends_at),
+    do: DateTime.diff(ends_at, Ehos.Clock.current().utc_now(), :millisecond) + 1
 
   defp mount_current_scope(socket, session) do
     Phoenix.Component.assign_new(socket, :current_scope, fn ->

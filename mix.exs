@@ -4,19 +4,24 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.46.0",
+      version: "0.47.0",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
+      # D-257 (#2828): two advisories of cloak and cloak_ecto, which have no fixed release, are in
+      # modules EHOS does not call: the AES-CTR cipher and the PBKDF2 field. The vault of second
+      # factors uses AES-GCM alone (`Ehos.Accounts.SecondFactor.Vault`). Remove an entry once a
+      # release fixes it; never keep it if code starts to use either module.
+      hex: [ignore_advisories: ["EEF-CVE-2026-95105", "EEF-CVE-2026-94206"]],
       # Boundary turns module dependencies into compile warnings, and `--warnings-as-errors`
       # turns them into failures; without it `use Boundary` is only documentation.
       compilers: [:boundary, :phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader],
       dialyzer: dialyzer(),
-      docs: docs(),
+      docs: &docs/0,
       test_coverage: test_coverage(),
       # test/apps holds applications of their own, which the cluster tests build into images; their
       # dependencies' tests are not ours.
@@ -50,10 +55,12 @@ defmodule Ehos.MixProject do
     ]
   end
 
-  # The code's reference, which `mix check` builds with `--warnings-as-errors`, so a doc that names
-  # a module or a function that is gone, private or hidden fails (#1405). The test build compiles test/support
-  # too, which is not EHOS's code: its modules stay out of the reference, and a doc in lib/ that
-  # names one, such as a mock or `Ehos.DataCase`, shows the name as code rather than a link.
+  # The code's reference, which `mix check` builds with `--warnings-as-errors`: a doc fails that names
+  # a hidden module, or, as `Module.fun/1`, a function that a documented module does not have, keeps
+  # private or hides (#1405). ExDoc says nothing of a module that is gone, nor of a `fun/1` named
+  # without its module: they show as code, with no link. The test build compiles test/support too,
+  # which is not EHOS's code: its modules stay out of the reference, and a doc in lib/ that names
+  # one, such as a mock or `Ehos.DataCase`, shows the name as code rather than a link.
   defp docs do
     [
       main: "Ehos",
@@ -62,12 +69,40 @@ defmodule Ehos.MixProject do
       formatters: ["html"],
       source_url: "https://github.com/EmpoweredHouse/eh-os",
       filter_modules: fn _module, metadata -> product_source?(metadata) end,
+      groups_for_modules: Enum.map(source_directories(), &{&1, in_directory(&1)}),
       skip_code_autolink_to: &test_support_reference?/1
     ]
   end
 
   defp product_source?(%{source_path: path}), do: under?(path, "lib")
   defp product_source?(_metadata), do: false
+
+  # The sidebar's groups are the directories themselves, so a new context gets its group with no
+  # list to keep. A module goes to the first group that matches: the two parents come last and take
+  # what has no directory of its own.
+  defp source_directories do
+    parents = ["lib/ehos", "lib/ehos_web"]
+
+    directories =
+      for parent <- parents,
+          path <- Path.wildcard(Path.join([__DIR__, parent, "*"])),
+          File.dir?(path),
+          do: Path.relative_to(path, __DIR__)
+
+    directories ++ parents
+  end
+
+  # `lib/ehos/audit.ex` is the front of the context in `lib/ehos/audit/`, and belongs with it.
+  defp in_directory(dir) do
+    fn
+      %{source_path: path} ->
+        under?(path, dir) or Path.relative_to(to_string(path), __DIR__) == dir <> ".ex"
+
+      # ExDoc groups a module before `filter_modules` drops it.
+      _metadata ->
+        false
+    end
+  end
 
   # A reference is `Module`, `Module.fun/1`, `t:Module.type/0` or `c:Module.callback/1`.
   defp test_support_reference?(reference) do
@@ -141,6 +176,11 @@ defmodule Ehos.MixProject do
   defp deps do
     [
       {:bcrypt_elixir, "~> 3.0"},
+      # D-257: the codes from an app (RFC 6238), and the secret of a phone encrypted in its column.
+      {:nimble_totp, "~> 1.0"},
+      {:cloak_ecto, "~> 1.3"},
+      # D-257: the QR code of a phone's secret, drawn as an SVG on the server.
+      {:eqrcode, "~> 0.3.0"},
       {:phoenix, "~> 1.8.0"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},
@@ -306,7 +346,7 @@ defmodule Ehos.MixProject do
         "ehos.tofu.check",
         "ehos.docs.check",
         "credo --strict",
-        # The code's reference: a doc that names a module or a function that is gone fails.
+        # The code's reference: a doc that names a `Module.fun/1` its module does not have fails.
         "docs --warnings-as-errors",
         "sobelow --config",
         "deps.audit",

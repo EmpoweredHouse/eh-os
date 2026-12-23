@@ -32,6 +32,9 @@ built to be read, reviewed and eventually opened by people who were not in the r
   mechanism, a property, how real something is) updates `docs/architecture/` in the same pull request, badges and diagrams
   included: the `ehos-dev:architecture` skill, with `CONTRIBUTING.md`, "Keeping the architecture
   current".
+- A pull request that closes an issue which an architecture page links changes that page, or its
+  description has a line `No architecture change: <why>`; a check fails it otherwise (D-258). A
+  sentence that says what is not there yet links the issue that will add it.
 - A decision that is costly to reverse, or that a reasonable engineer could make differently, gets a
   record first — use the `ehos-dev:write-adr` skill. Never mark a record `accepted` without the user.
 - Before writing text a person reads — a page under `docs/`, the console's words, `ehosctl`'s

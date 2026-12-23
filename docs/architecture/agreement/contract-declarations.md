@@ -11,7 +11,8 @@
 <!-- /generated -->
 
 A contract is written in ehos_contract's language, inside the application, and says what the
-business agreed in a form code can be held to. EHOS reads one thing from it: what may be granted.
+business agreed in a form code can be held to. EHOS never reads the
+contract's code. What a contract lets EHOS grant reaches it through the application manifest.
 
 ## What it says
 
@@ -34,7 +35,7 @@ A **process** is declared in a module of its own: the stages it runs through, ac
 contracts, the promises it keeps and by when, and the role accountable for it
 ([who gets told](../evidence/who-gets-told.md)).
 
-The target is that the domain declares once the actor its seed acts as, and what it may not
+The domain declares once the actor its seed acts as, and what it may not
 issue, so that no command names that actor among who may issue it. It adds no capability. It lets
 the seed issue every other command or recording a person may, in every scope. It never lets the seed
 issue a command kept for the person its unit names. What reactions to its facts issue is not held to
@@ -75,9 +76,8 @@ engine, from the credential ([where a permission stops something](../authority/e
 - **Narrowing to rows is declared but not granted.** A command or query a contract narrows to some
   rows is refused through EHOS, because EHOS issues no grant that carries the narrowing
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
-- **The seed's list of inbound facts is not built.** The engine that EHOS pins lets a domain declare
-  its seed actor and what it may not issue. It does not let the domain list the events only a
-  system records that the seed may record
+- **An application on an older engine.** From ehos_contract 0.23.0, a domain can list the events
+  only a system records that the seed may record. An application on an earlier version cannot
   ([D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)).
 - **No rule comes from the company.** The target is a layer of rules a company sets once, above
   every contract and owned by whoever is accountable for the standard, that each contract inherits

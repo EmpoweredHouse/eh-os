@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: A person who manages people sees on the People page and in the API who has a second factor. After a lost phone, they remove the person's second factors, or let the person enter codes again, and the person sets a new password before the old one signs them in. Where EHOS sends no mail, they give the person a code for the new password and the first phone. The installation administrator gets any person back in with `Ehos.Release.reset_second_factor/1` on the server.
+time: 2026-12-23T09:00:00.000000+01:00
+custom:
+  Breaking: "No"
+  Issue: EmpoweredHouse/eh-os#2851

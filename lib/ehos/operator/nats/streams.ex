@@ -67,6 +67,7 @@ defmodule Ehos.Operator.Nats.Streams do
   `Ehos.Operator.Nats.Parking`).
   """
 
+  alias Ehos.Clock
   alias Ehos.Operator.Nats
   alias Ehos.Operator.Nats.{Delivery, Floors, JetStream, Keys, Parking, Settings}
 
@@ -372,7 +373,7 @@ defmodule Ehos.Operator.Nats.Streams do
 
   defp reconciled(connection, environment, {wanted, recorded}, {settings, {now, within, floors}}) do
     {pass_within, delivery_within} = within
-    started = System.monotonic_time(:millisecond)
+    started = Clock.current().monotonic_ms()
     deadline = started + pass_within
 
     {term, remembered} = Floors.begin(floors, environment["metadata"]["uid"])
@@ -421,7 +422,7 @@ defmodule Ehos.Operator.Nats.Streams do
   # that a slow listing of the streams starves neither; either may go first, by the pass, so that
   # slow listings starve no check.
   defp first_steps(pass, connection, wanted, {settings, now}) do
-    begun = System.monotonic_time(:millisecond)
+    begun = Clock.current().monotonic_ms()
     pass = %{pass | first: begun + div(max(pass.deadline - begun, 0), @first_share)}
     prune = &step(&1, fn pass -> consumers_pruned(pass, connection, wanted, now) end)
     put = &step(&1, fn pass -> streams_put(pass, connection, wanted, {settings, now}) end)
@@ -611,7 +612,7 @@ defmodule Ehos.Operator.Nats.Streams do
   # is read, then its consumers, in an order that changes with the pass, so that a NATS that
   # answers slowly leaves out other consumers each time, never the same ones.
   defp delivery_read(pass, connection, wanted, {now, within}) do
-    deadline = min(System.monotonic_time(:millisecond) + within, pass.deadline)
+    deadline = min(Clock.current().monotonic_ms() + within, pass.deadline)
     consumers = in_place(pass, wanted)
 
     read =
@@ -685,7 +686,7 @@ defmodule Ehos.Operator.Nats.Streams do
     if JetStream.unanswered?(message), do: {:halt, read}, else: {:cont, read}
   end
 
-  defp past?(deadline), do: System.monotonic_time(:millisecond) >= deadline
+  defp past?(deadline), do: Clock.current().monotonic_ms() >= deadline
 
   # Why the consumers the reads did not reach were not read: the time they have ran out.
   defp reads_late(false, _reached, _consumers), do: []

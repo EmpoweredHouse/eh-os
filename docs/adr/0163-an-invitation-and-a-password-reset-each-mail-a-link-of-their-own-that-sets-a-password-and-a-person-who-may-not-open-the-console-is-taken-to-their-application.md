@@ -7,6 +7,10 @@ consulted: [the pre-PR review of the record: a correctness review and a security
 
 # D-163 · An invitation and a password reset each mail a link of their own that sets a password, and a person who may not open the console is taken to their application
 
+*Amended by [D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) (accepted, 22 December 2026, not built yet):* where a person has a
+second factor, EHOS asks for it before it uses up a mailed link, and before a reset sets the new
+password.
+
 *Accepted by Emil on 6 November 2026, after the pre-PR review of the record changed it.*
 
 *Extended by [D-207](0207-an-invitation-into-the-installation-of-a-person-an-application-brought-in-asks-first-and-a-people-manager-may-mail-the-application-s-link-again.md) (accepted, 27 November 2026):* a people manager's resend makes one more invitation link, for the application environment of the person's latest one made through an application, and ends no link.

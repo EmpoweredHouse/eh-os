@@ -590,7 +590,8 @@ defmodule Ehos.Builds do
   `ehos.application.register` or `ehos.release.approve` anywhere in it: with `ref:`, the builds
   whose ref GitHub's token named so, never one a person stated; at most `limit:` of them, 50
   unless asked, 200 at most. With `commits: false`, without the commits each build's run stated
-  before it, as `shown/0` leaves them out. A refusal is recorded as `build.read`; an allowed read
+  before it, as `shown/0` leaves them out. With `pull_requests: false`, none whose ref GitHub's
+  token named as a pull request's. A refusal is recorded as `build.read`; an allowed read
   is not.
   """
   @spec list(Scope.t() | nil, String.t(), keyword()) ::
@@ -750,6 +751,11 @@ defmodule Ehos.Builds do
         preload: :registered_by_person
 
     query = if Keyword.get(opts, :commits, true), do: query, else: without_commits(query)
+
+    query =
+      if Keyword.get(opts, :pull_requests, true),
+        do: query,
+        else: from(b in query, where: is_nil(b.ref) or not like(b.ref, "refs/pull/%"))
 
     case Keyword.get(opts, :ref) do
       nil ->

@@ -23,43 +23,6 @@ defmodule EhosWeb.ApplicationLive.Format do
 
   def short_image(nil), do: "none"
 
-  @doc """
-  What runs in production, for a list of applications (#2366): the image in force in each
-  production environment, after the environment's name, or that nothing runs there.
-  """
-  @spec in_production([%{environment: String.t(), image: String.t()}]) :: String.t()
-  def in_production([]), do: "Nothing deployed"
-
-  def in_production(listed),
-    do: Enum.map_join(listed, ", ", &"#{&1.environment} #{short_image(&1.image)}")
-
-  @doc "When an application was last deployed, for a list of applications, or that it never was."
-  @spec last_deployed(DateTime.t() | nil) :: String.t()
-  def last_deployed(nil), do: "Never"
-  def last_deployed(%DateTime{} = at), do: at(at)
-
-  @doc """
-  The three facts of an application for a list of applications (`Ehos.Deployments.facts/2`), as
-  the list writes them: `—` for each when the reader may read none of its deployments, and for
-  what runs in production or the previews when the reader may read no environment of that kind.
-  """
-  @spec facts(Ehos.Deployments.facts() | nil) :: %{
-          in_production: String.t(),
-          previews: String.t(),
-          last_deployed: String.t()
-        }
-  def facts(nil), do: %{in_production: "—", previews: "—", last_deployed: "—"}
-
-  def facts(facts),
-    do: %{
-      in_production: unknown_or(facts.in_production, &in_production/1),
-      previews: unknown_or(facts.previews, &Integer.to_string/1),
-      last_deployed: last_deployed(facts.last_deployed_at)
-    }
-
-  defp unknown_or(nil, _write), do: "—"
-  defp unknown_or(fact, write), do: write.(fact)
-
   @doc "What a person reads for a kind of workload (D-175)."
   @spec kind(:application | :service) :: String.t()
   def kind(:application), do: "Application"

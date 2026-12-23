@@ -15,10 +15,10 @@ defmodule Ehos.Landscape.Document do
      relation or scenario;
   4. reads its version from `schema`, `ehos_contract.graph.v<n>`, or `eh_os_contract.graph.v<n>`
      under the library's earlier name, with `<n>` from 1 to 9999 in ASCII digits and no leading
-     zero, and skips any version but 1, refusing what is not of that form; a document of version 1
-     is read under the name the schema EHOS pins gives it, whichever the application wrote, so
-     both spellings of one document keep one digest while that pin stands (moving the pin to a
-     schema of the other name changes every document's digest once);
+     zero, and skips any version but the pinned schema's, 1, refusing what is not of that form;
+     a document of version 1 is read under the name the schema EHOS pins gives it, whichever the
+     application wrote, so both spellings of one document keep one digest while that pin stands
+     (moving the pin to a schema of the other name changes every document's digest once);
   5. refuses a document of version 1 that is not a domain's, a contract's or a process module's,
      and reads each against its own definition in the schema;
   6. drops what the format's schema, as the `ehos_contract_graph` EHOS pins carries it
@@ -98,13 +98,20 @@ defmodule Ehos.Landscape.Document do
   # #963: the contract library is renamed from eh_os_contract to ehos_contract. An application
   # publishes under the name its release writes, and EHOS takes both for good: the documents of
   # past deployments keep the old one.
-  @version ~r/\A(?:ehos_contract|eh_os_contract)\.graph\.v([1-9][0-9]{0,3})\z/
+  @libraries ["ehos_contract", "eh_os_contract"]
+  @version Regex.compile!(
+             "\\A(?:#{Enum.map_join(@libraries, "|", &Regex.escape/1)})\\.graph\\.v([1-9][0-9]{0,3})\\z"
+           )
   # The name the pinned schema holds every document of version 1 to, one for all three kinds.
   # A pinned schema that names it other than by one `const` fails the build, rather than refusing
   # every document.
   [name] = Enum.uniq(for {_kind, form} <- @forms, do: form.root["properties"]["schema"]["const"])
   true = is_binary(name)
   @name name
+  # The one version read, the pinned schema's; every other is skipped (D-123).
+  [_name, number] = Regex.run(@version, name)
+  @read String.to_integer(number)
+  @versions for(library <- @libraries, do: "#{library}.graph/v#{@read}")
 
   # What failed inside a value is reported there; these report it again at every value around it.
   # A oneOf is kept: what failed in its branches is not a unit of its own.
@@ -125,6 +132,18 @@ defmodule Ehos.Landscape.Document do
           module: String.t(),
           publishes: boolean()
         }
+
+  @doc """
+  The versions of the format EHOS reads, as interfaces are named (D-91): the pinned schema's, under
+  the contract library's name and its earlier one (#963). A document names its version as
+  `ehos_contract.graph.v1`, and the interface is `ehos_contract.graph/v1`. A document of any other
+  version is skipped, and its deployment kept (D-123).
+
+      iex> Ehos.Landscape.Document.versions()
+      ["ehos_contract.graph/v1", "eh_os_contract.graph/v1"]
+  """
+  @spec versions() :: [String.t()]
+  def versions, do: @versions
 
   @doc """
   The digest of the schema `read/2` prunes and validates a document with, `sha256:` and 64 hex
@@ -182,7 +201,7 @@ defmodule Ehos.Landscape.Document do
     with {:ok, decoded} <- decode(bytes),
          :ok <- storable(decoded),
          :ok <- bounded(decoded),
-         {:ok, 1} <- version(decoded),
+         {:ok, @read} <- version(decoded),
          decoded = Map.put(decoded, "schema", @name),
          {:ok, kind, form} <- form(decoded),
          :ok <- entries_within_bounds(decoded, form),

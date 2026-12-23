@@ -37,7 +37,9 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   license ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
 - **The report.** A registered installation reports to EmpoweredHouse as often as its license says,
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
-  revocations. An administrator of the platform can cut the report to its minimum and sees the body
+  revocations. It reports every 15 minutes for 2 days, then every hour, while an
+  Enterprise request is open, and for the hour after an administrator opens the page to ask, so the
+  request's state and its license show in the console with no click. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
 - **The signing keys.** Five keys sign licenses ([D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)).
   Each key has a role, and a mark that says if the license server may hold it. The Community key
@@ -85,35 +87,24 @@ Where it falls short of the target:
 - **Earlier releases still trust D-236's keys.** This release carries D-254's five keys and
   lists D-236's four keys as revoked (`priv/licensing/keys.json`, held by
   `test/ehos/licensing/keys_test.exs`). An installation that upgrades refuses every license that
-  D-236's keys signed, and registers again from its License page. The license server signs
-  Enterprise licenses with the new Enterprise key only once the plan
-  [Enterprise licenses signed online](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-20-enterprise-licenses-signed-online.md)
-  deploys it. The releases before this one, today 0.44.0 and 0.45.0, still trust D-236's
+  D-236's keys signed, and registers again from its License page.
+  The releases before this one, today 0.44.0 and 0.45.0, still trust D-236's
   Enterprise key and its standby with no limit
   ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
   They accept from either an Enterprise license with no report, for any period. This risk ends
   when the founders delete D-236's keys.
-- **The license server signs through KMS only once production switches.** This release carries
-  the Community key and the Enterprise key made in Google Cloud KMS, in place of two keys made on
-  a laptop that no release carried. The license server signs with them once its production reads
-  them, in the last phase of the plan
-  [The online keys in Google Cloud KMS](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-21-online-keys-in-cloud-kms.md)
-  ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)).
-  Until then it signs with seeds that this release does not trust, so a release of
-  this build registers no installation and delivers no license until production signs through
-  KMS. The laptop keys' seeds, in 1Password until that last phase deletes them, still sign for
-  the one image of `main` that carried those keys.
-- **No installation has registered yet.** The license server answers and the chart names it by
-  default. The run that registers a real installation and gives it a Community and an Enterprise
-  license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
+- **One installation has registered.** EmpoweredHouse's own installation, on EHOS 0.46.0, has a
+  Community and an Enterprise license, both signed through KMS
+  ([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616),
+  [ehos_license#81](https://github.com/EmpoweredHouse/ehos_license/pull/81)). The same run on a second
+  installation is the last phase of the [licensing plan](../../plans/licensing.md)
+  ([#2665](https://github.com/EmpoweredHouse/eh-os/issues/2665)). Until an
   installation registers, it learns of a revocation only with a release.
-- **No installation asks for Enterprise yet.** The governance plane signs the token of the
-  license server's page for the License page and EHOS's API, and keeps the state that each answer
-  to a report brings, tested against the protocol's examples. The license server's page that takes
-  the request is merged and not yet deployed, and `ehosctl` still calls the route EHOS had before
-  ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)). A release of EHOS
-  from before the page cannot ask
+- **Not every version can ask for Enterprise.** A release of EHOS from before the license server's
+  page cannot ask
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
+  `ehosctl` 0.74.0 still calls the route that EHOS had before the page. A later release prints the
+  address of the page ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)).
 - **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
 - **Nothing yet says that a feature needs Enterprise.** The list of features, the one way a

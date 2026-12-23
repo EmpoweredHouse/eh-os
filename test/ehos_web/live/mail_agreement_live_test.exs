@@ -65,6 +65,20 @@ defmodule EhosWeb.MailAgreementLiveTest do
 
   defp key(c), do: "#{c.ledger.id}-#{c.target.id}"
 
+  # A later deployment, in force, that asks for mail to any address with `domains`.
+  defp ask_mail(c, domains) do
+    document =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+      |> put_in(["needs", "mail"], %{"level" => "external", "reply_domains" => domains})
+      |> Jason.encode!()
+
+    later = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+    {:ok, _} = Deployments.deploy(c.admin, c.target, later, document)
+  end
+
   defp agreement(c) do
     {:ok, [request]} = Agreements.requests(c.admin)
     request.agreement
@@ -79,12 +93,21 @@ defmodule EhosWeb.MailAgreementLiveTest do
       assert has_element?(view, "#mail-#{key(c)}", "No mail agreement")
       assert has_element?(view, "#mail-requests-explained", "These applications ask")
 
+      # The menu offers only what changes the agreement from what it is now.
+      assert has_element?(view, "#mail-agree-#{key(c)}", "Agree to request")
+      assert has_element?(view, "#mail-agree-internal-#{key(c)}", "Agree to people only")
+      refute has_element?(view, "#mail-withdraw-#{key(c)}")
+
       view |> element("#mail-agree-#{key(c)}") |> render_click()
       assert %{level: :external, reply_domains: ["reply.office.example.org"]} = agreement(c)
       assert has_element?(view, "#mail-#{key(c)}", c.administrator.email)
+      refute has_element?(view, "#mail-agree-#{key(c)}")
+      assert has_element?(view, "#mail-agree-internal-#{key(c)}", "Narrow to people only")
 
       view |> element("#mail-agree-internal-#{key(c)}") |> render_click()
       assert %{level: :internal, reply_domains: ["reply.office.example.org"]} = agreement(c)
+      refute has_element?(view, "#mail-agree-internal-#{key(c)}")
+      assert has_element?(view, "#mail-agree-#{key(c)}", "Widen to any address")
 
       view |> element("#mail-withdraw-#{key(c)}") |> render_click()
       assert agreement(c) == nil
@@ -122,6 +145,26 @@ defmodule EhosWeb.MailAgreementLiveTest do
       view |> element("#mail-agree-#{key(c)}") |> render_click()
 
       assert %{reply_domains: ["clients.example.org", "reply.office.example.org"]} = agreement(c)
+    end
+
+    # #2779: the menu names what each action does from the agreement and the request together.
+    test "offers people only with the request's domains as itself, not as a narrowing", c do
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation/mail")
+
+      view |> element("#mail-agree-internal-#{key(c)}") |> render_click()
+      assert %{level: :internal, reply_domains: ["reply.office.example.org"]} = agreement(c)
+
+      ask_mail(c, ["reply.office.example.org", "clients.example.org"])
+      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation/mail")
+
+      assert has_element?(view, "#mail-agree-#{key(c)}", "Widen to any address")
+
+      assert has_element?(
+               view,
+               "#mail-agree-internal-#{key(c)}",
+               "Agree to people only as it is now"
+             )
     end
 
     test "sends someone who lost ehos.mail.manage to the overview, with the refusal", c do

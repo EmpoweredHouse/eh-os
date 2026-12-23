@@ -8,8 +8,8 @@ defmodule EhosWeb.ApplicationLive.Builds do
   use EhosWeb, :html
 
   alias Ehos.Authority
-  alias Ehos.Deployments
   alias Ehos.Environments
+  alias EhosWeb.ApplicationLive.Tabs
 
   @doc """
   Where the reader may deploy a build of the page's application: its ephemeral environments among
@@ -79,14 +79,20 @@ defmodule EhosWeb.ApplicationLive.Builds do
   as a map of a build's id to their names.
   """
   @spec builds_running(Phoenix.LiveView.Socket.t()) :: %{String.t() => [String.t()]}
+  def builds_running(%{assigns: %{application: application}} = socket),
+    do: running(Tabs.places(socket), application)
+
+  @doc """
+  The same, from `places`, the tabs with what is in force in each as
+  `EhosWeb.ApplicationLive.Tabs.places/1` gives them, for a page that has read them already.
+  """
+  @spec running([map()], map()) :: %{String.t() => [String.t()]}
   # D-156: the application's own ephemeral environments the page shows, by the build of the newest
   # deployment there that may be in force.
-  def builds_running(%{assigns: %{application: application, tabs: tabs}}) do
-    in_force = Deployments.in_force_by_environment(application.id)
-
-    for environment <- tabs,
+  def running(places, application) do
+    for %{environment: environment, deployment: deployment} <- places,
         environment.type == :ephemeral and environment.application_id == application.id,
-        %{build_id: build_id} when is_binary(build_id) <- [in_force[environment.id]],
+        %{build_id: build_id} when is_binary(build_id) <- [deployment],
         reduce: %{} do
       running -> Map.update(running, build_id, [environment.name], &(&1 ++ [environment.name]))
     end

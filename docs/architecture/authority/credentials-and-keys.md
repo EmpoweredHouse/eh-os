@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-24](../../adr/0024-identity-issued-by-ehos.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-44](../../adr/0044-issuer-publishes-credential-metadata.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)
+**Records:** [D-24](../../adr/0024-identity-issued-by-ehos.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-44](../../adr/0044-issuer-publishes-credential-metadata.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)
 
 <!-- /generated -->
 
@@ -20,16 +20,22 @@ On a developer's computer, with no EHOS, an application trusts a key of its own,
 A credential ([D-33](../../adr/0033-credential-format-and-keys.md)) names:
 
 - **who**: the principal's id;
-- **for what**: exactly one audience, either one application in one environment, or EHOS's own API;
+- **for what**: exactly one audience. It is one application in one environment, or EHOS's own API.
+  For an assistant token, it is the MCP server's address of one environment
+  ([AI assistants](assistants.md), [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md));
 - **what it may do there**: for an application, the capabilities the principal's role bindings
   grant in that application and environment, worked out when it is issued; for EHOS's API, none,
   because EHOS decides each call from its own database
-  ([where a permission stops something](enforcement-points.md));
-- **until when**: ten minutes after it was issued.
+  ([where a permission stops something](enforcement-points.md)). An assistant token carries none:
+  the MCP server exchanges it for a credential of the application;
+- **until when**: ten minutes after it was issued. A credential that a workload or the MCP server
+  gets for a person by an exchange can end sooner. It never outlives the one exchanged
+  (`Ehos.Credentials`).
 
 Roles never appear in it, only the capabilities they grant. EHOS never issues a credential for an
-application that grants nothing there, and records every credential it issues or refuses, without
-the token itself.
+application that grants nothing there. It records every credential it issues, without the token
+itself, and its refusals up to a bound
+([where a permission stops something](enforcement-points.md)).
 
 A credential is renewed rather than kept. A browser session and `ehosctl` ask EHOS for a new one as
 the last runs out, and each new one is decided again from the person's role bindings in force
@@ -45,8 +51,8 @@ One key signs every credential EHOS issues, and the ID tokens of its sign-ins. I
 the installation when EHOS is first installed, unless the installation brings its own, kept across
 upgrades, and mounted into the governance plane alone; the operator cannot read it. It is kept as a
 secret of the cluster, so whoever may read the cluster's secrets in EHOS's namespace holds it too:
-the installation administrator, with the cluster's own access, and cert-manager and CloudNativePG's
-operator, which read every secret in the cluster, among them ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). EHOS's ingress controller
+the installation administrator, with the cluster's own access, and cert-manager, its cainjector and
+CloudNativePG's operator, which read every secret in the cluster, among them ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). EHOS's ingress controller
 reads none there (`test/cluster/controller_access_test.exs`, [#846](https://github.com/EmpoweredHouse/eh-os/issues/846)), unless it is k3s's on a
 server not yet switched ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823)), or EHOS's on an installation not yet upgraded to confine it, or whose upgrade of it did not complete.
 
@@ -90,7 +96,7 @@ at once instead, as the chart's README says
 - **A person** signs in through EHOS, in a browser or from `ehosctl`.
 - **A workload principal** proves itself with a private key of its own, which the operator makes
   for it and gives to its serving container; the governance plane knows only the public half; the
-  operator, the installation administrator, and cert-manager and CloudNativePG's operator, which
+  operator, the installation administrator, and cert-manager, its cainjector and CloudNativePG's operator, which
   read every secret in the cluster, as does an ingress controller not yet confined, can read the
   private one ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)), and so can any image deployed for the
   application in that environment.
@@ -98,9 +104,15 @@ at once instead, as the chart's README says
 
 Each then holds a credential of the same kind, ten minutes long, for EHOS's API
 ([who can act](principals.md)). EHOS's API admits a deployment identity's credential only on the
-routes that make, read, extend and remove an environment, preview and make a deployment there, list what was deployed
-there, and `GET /api/v1`, which says which EHOS this is and what it accepts. On them it reaches only its application's
-ephemeral environments. Every other route refuses it as a pipeline's
+routes that:
+
+- make, read, extend and remove an environment;
+- preview and make a deployment there, and list what was deployed there;
+- register a build of its application, which reaches no environment ([builds](../operation/builds.md));
+- say which EHOS this is and what it accepts.
+
+Of the environments, it reaches only its application's ephemeral ones. Every other route refuses
+it as a pipeline's
 ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).
 
 A person may also act through their application, to grant a role their rule lets them give

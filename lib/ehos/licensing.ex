@@ -16,7 +16,9 @@ defmodule Ehos.Licensing do
   - A license is checked with no network call, by every rule of D-212, against the keys and the
     revocations the release carries (`Ehos.Licensing.Release`) and those the installation keeps.
   - `enabled?/1` asks the node's process (`Ehos.Licensing.Node`), which holds the licenses in
-    memory: no database read and no signature check while memory says on.
+    memory: the caller reads no database and checks no signature, and the process reads the
+    version at most every 5 seconds when asked, so a write through another node reaches it at the
+    first question with a read due, or the questions after the read that question has made.
   - `register/1`, `refresh/1` and `set_report/2` reach the license server, or say how the
     installation reports to it, and `enterprise_page/1` signs the token that opens the license
     server's page to ask for Enterprise, under the same capability; each is a decision in the
@@ -56,6 +58,7 @@ defmodule Ehos.Licensing do
     Caller,
     Client,
     EnterpriseRequest,
+    EnterpriseTerm,
     Feature,
     Keys,
     License,
@@ -99,7 +102,29 @@ defmodule Ehos.Licensing do
           server: String.t() | nil,
           registration: registration_reading() | nil,
           report: report_reading(),
-          enterprise_request: enterprise_reading() | nil
+          enterprise_request: enterprise_reading() | nil,
+          enterprise: term_reading() | nil
+        }
+
+  @typedoc """
+  When the installation's Enterprise licenses end (`Ehos.Licensing.EnterpriseTerm`), `nil` while
+  no Enterprise license is in force and none lapsed: `ends_at`, the end of the Enterprise
+  licenses held back to back from the one in force, or when the last one ended; `ended`;
+  `days_left`; `renewal_from`, from when a request asks for the next period, 60 days before the
+  end; `renewal_open`; and `notice`, what the console says to everyone: `nil`, `ending` from 60
+  days before, `urgent` from 14 days before, or `lapsed` after the end; and `online`, whether
+  the console can ask the license server for the next period: a license server is set and the
+  license in force allows a report. Without it, an administrator installs the next license from a
+  file. The times are UTC.
+  """
+  @type term_reading :: %{
+          ends_at: DateTime.t(),
+          ended: boolean(),
+          days_left: non_neg_integer(),
+          renewal_from: DateTime.t(),
+          renewal_open: boolean(),
+          notice: nil | :ending | :urgent | :lapsed,
+          online: boolean()
         }
 
   @typedoc """
@@ -165,7 +190,8 @@ defmodule Ehos.Licensing do
   Why a call to the license server was refused or failed: `:forbidden`, as above; `:off`, the
   chart sets no address of the license server; `:unregistered`, no license is in force to report
   for; `:no_report`, the license in force says `none`; `:upgrade`, an upgrade rolls out and its
-  newer pods report; or `{:license_server, error}`, the call failed
+  newer pods report; `:replaced`, another person started a new code since the page showed what
+  waits, and that code stays; or `{:license_server, error}`, the call failed
   (`t:Ehos.Licensing.Client.error/0`), and the licenses held stay in force.
   """
   @type call_refusal ::
@@ -174,7 +200,19 @@ defmodule Ehos.Licensing do
           | :unregistered
           | :no_report
           | :upgrade
+          | :replaced
           | {:license_server, Client.error()}
+
+  @typedoc """
+  What one "Check now" did: `registration`, the state of the registration that waited, as the
+  reading after the poll shows it (`:pending` while it still waits, also when its interval had
+  not passed), or `nil` when none waited or a new code replaced it during the poll; `report`, `:answered` when EHOS sent the report and the license server answered,
+  or `:none` when no license in force allows one.
+  """
+  @type refreshed :: %{
+          registration: nil | :pending | :registered | :denied | :expired | :failed,
+          report: :answered | :none
+        }
 
   @doc """
   Whether the Enterprise feature `feature` is on, from this node's memory and the clock. Called
@@ -253,7 +291,16 @@ defmodule Ehos.Licensing do
       bounded: true
     )
     |> told_forbidden()
+    |> node_told()
   end
+
+  # Once the license is committed, so that this node never answers from what it held before.
+  defp node_told({:ok, _reading} = installed) do
+    :ok = Node.changed()
+    installed
+  end
+
+  defp node_told(refused), do: refused
 
   # Recorded as a missing capability, counted apart from the file's refusals, and told as forbidden.
   defp told_forbidden({:error, :missing_capability}), do: {:error, :forbidden}
@@ -268,10 +315,11 @@ defmodule Ehos.Licensing do
     sub = identifier()
     licenses = verified(sub, now)
     in_force = Queue.in_force(licenses, now)
+    ee_exp = Store.ee_exp()
 
     %{
       identifier: sub,
-      state: Queue.state(licenses, now, Store.ee_exp()),
+      state: Queue.state(licenses, now, ee_exp),
       in_force: in_force && license_reading(in_force, in_force),
       licenses:
         licenses
@@ -279,14 +327,73 @@ defmodule Ehos.Licensing do
         |> Enum.map(&license_reading(&1, in_force)),
       known_features: Enum.map(Release.current().features(), &Feature.name/1),
       server: Server.current().address(),
-      registration: registration_reading(Store.registration(), now),
-      report: report_reading(Store.report())
+      registration:
+        current_registration(registration_reading(Store.registration(), now), in_force),
+      report: report_reading(Store.report()),
+      enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now),
+      enterprise: term_reading(EnterpriseTerm.of(licenses, now, ee_exp), in_force)
     }
-    |> Map.put(:enterprise_request, enterprise_request(Store.enterprise_request()))
   end
 
-  defp enterprise_request(stored),
-    do: stored.state && enterprise_reading(stored_state(stored))
+  defp term_reading(nil, _in_force), do: nil
+
+  defp term_reading(term, in_force) do
+    term
+    |> Map.merge(%{
+      ends_at: DateTime.from_unix!(term.ends_at),
+      renewal_from: DateTime.from_unix!(term.renewal_from)
+    })
+    |> Map.put(:online, online?(in_force))
+  end
+
+  # The panel asks for the next period only through the license server, in a report.
+  defp online?(%{report: report}) when report != :none, do: Server.current().address() != nil
+  defp online?(_in_force), do: false
+
+  @doc "How many days before the end of the Enterprise license a renewal opens."
+  @spec renewal_days() :: pos_integer()
+  def renewal_days, do: EnterpriseTerm.renewal_days()
+
+  @doc """
+  What Home says to every person about the end of the Enterprise license: its term while a
+  notice applies (`EnterpriseTerm`), else `nil`. It reads what the node `node` holds in memory,
+  so a page can ask it on each request: with no notice, no database is read; with one, the
+  version at most once every 5 seconds, so a renewal shows at once.
+  """
+  @spec enterprise_notice(atom()) :: term_reading() | nil
+  def enterprise_notice(node \\ Node) do
+    now = Clock.unix_now()
+
+    with {licenses, ee_exp} <- Node.held_licenses(node, &notice?(&1, now)),
+         %{notice: notice} = term when notice != nil <- EnterpriseTerm.of(licenses, now, ee_exp) do
+      term_reading(term, Queue.in_force(licenses, now))
+    else
+      _none -> nil
+    end
+  end
+
+  defp notice?({licenses, ee_exp}, now),
+    do: match?(%{notice: notice} when notice != nil, EnterpriseTerm.of(licenses, now, ee_exp))
+
+  # A registration that brought a license ended when no license is in force any more, as after
+  # the license server erased the installation: the installation must register again.
+  defp current_registration(%{state: :registered}, nil = _in_force), do: nil
+  defp current_registration(registration, _in_force), do: registration
+
+  # The request stands on the licenses the installation holds: with none in force, or once the
+  # Enterprise license it brought is revoked, has ended, or is no longer held, it is no longer
+  # current. An EE license is held for a day past its end, but the request ends with it.
+  defp enterprise_request(_stored, nil = _in_force, _licenses, _now), do: nil
+  defp enterprise_request(%{state: nil}, _in_force, _licenses, _now), do: nil
+
+  defp enterprise_request(%{state: :licensed, license: jti} = stored, _in_force, licenses, now) do
+    if Enum.any?(licenses, &(&1.jti == jti and &1.exp > now)),
+      do: enterprise_reading(stored_state(stored)),
+      else: nil
+  end
+
+  defp enterprise_request(stored, _in_force, _licenses, _now),
+    do: enterprise_reading(stored_state(stored))
 
   defp stored_state(stored) do
     %{
@@ -349,7 +456,9 @@ defmodule Ehos.Licensing do
   @doc """
   Starts the installation's registration, as a decision of `scope`: asks the license server for a
   code, keeps it, and polls for the license on this node at the interval the server gives. Answers
-  the code to enter at the address. `opts` go to `Ehos.Licensing.Client`.
+  the code to enter at the address. With `replaces:`, the user code that the person saw waiting
+  or `nil`, a code that another person started since stays, and the start answers `:replaced`
+  (`Ehos.Licensing.Registration.start/4`). The other `opts` go to `Ehos.Licensing.Client`.
   """
   @spec register(Scope.t() | nil, keyword()) ::
           {:ok, registration_reading()} | {:error, call_refusal()}
@@ -363,15 +472,35 @@ defmodule Ehos.Licensing do
   end
 
   @doc """
-  Sends the report now, as "Check now" asks, as a decision of `scope`, and keeps what its answer
-  brings. Answers the reading after it. `opts` go to `Ehos.Licensing.Client`.
+  What "Check now" asks, as a decision of `scope`: first, while a registration waits, a poll for
+  its license once its interval has passed; then, while a license in force allows a report, the
+  report now. Keeps what the answers bring, and answers the reading after them, with what this
+  check did. While a registration waits, no refusal for the report is answered: the reading says
+  what is in force. A poll that fails leaves the registration waiting. `opts` go to
+  `Ehos.Licensing.Client`.
   """
-  @spec refresh(Scope.t() | nil, keyword()) :: {:ok, reading()} | {:error, call_refusal()}
+  @spec refresh(Scope.t() | nil, keyword()) ::
+          {:ok, reading(), refreshed()} | {:error, call_refusal()}
   def refresh(scope, opts \\ []) do
-    with {:ok, server} <- decided(scope, "license.refresh", &reports/0),
+    with {:ok, server} <- decided(scope, "license.refresh", &refreshes/0),
          now = Clock.unix_now(),
-         :ok <- refreshed(Report.run(server, now, Keyword.put(opts, :force, true))) do
-      {:ok, reading(now)}
+         poll = Registration.poll(server, now, opts),
+         {:ok, report} <- reported(Report.reporting(now), server, now, opts) do
+      # The calls take time: a code that ended meanwhile shows as ended.
+      reading = reading(Clock.unix_now())
+      {:ok, reading, %{registration: polled(poll, reading.registration), report: report}}
+    end
+  end
+
+  # The registration's state as the reading shows it, so the two agree.
+  defp polled(:idle, _registration), do: nil
+  defp polled(_waited, %{state: state}), do: state
+  defp polled(_waited, nil), do: nil
+
+  defp refreshes do
+    case Store.registration() do
+      %PendingRegistration{state: :pending} -> :ok
+      _none_or_ended -> reports()
     end
   end
 
@@ -382,13 +511,23 @@ defmodule Ehos.Licensing do
     end
   end
 
+  # With no license in force that allows a report, only the poll was asked for: the decision
+  # above refused the rest while no registration waited.
+  defp reported({:ok, _license}, server, now, opts) do
+    with :ok <- refreshed(Report.run(server, now, Keyword.put(opts, :force, true))),
+         do: {:ok, :answered}
+  end
+
+  defp reported({:error, _reason}, _server, _now, _opts), do: {:ok, :none}
+
   @doc """
   The address of the license server's page to ask for Enterprise, as a decision of `scope`
   (D-251, amended on 20 December 2026): the page's address with a token in its fragment that the
   installation signs, which a person opens once within 10 minutes. The page asks for the
   company's data; the request's state comes in the answers to the reports, as before. The
-  installation must report to the license server, or that state could not arrive. While it holds
-  an EE license in force, the page asks for the next period.
+  installation must report to the license server, or that state could not arrive; it reports every
+  15 minutes for the hour after (`Ehos.Licensing.Report`). While it holds an EE license in force,
+  the page asks for the next period.
   """
   @spec enterprise_page(Scope.t() | nil) :: {:ok, enterprise_page()} | {:error, call_refusal()}
   def enterprise_page(scope) do
@@ -418,8 +557,12 @@ defmodule Ehos.Licensing do
 
   # The token goes in the fragment, which a browser never sends, so no log and no `Referer`
   # carries it.
-  defp page_opened({:ok, page}),
-    do: {:ok, %{url: page.url, expires_at: DateTime.from_unix!(page.exp)}}
+  # The installation reports every 15 minutes for the hour after, so the request a person sends
+  # there shows without a click.
+  defp page_opened({:ok, page}) do
+    :ok = Report.enterprise_page_opened(Clock.unix_now())
+    {:ok, %{url: page.url, expires_at: DateTime.from_unix!(page.exp)}}
+  end
 
   defp page_opened(refused), do: refused
 
@@ -428,6 +571,7 @@ defmodule Ehos.Licensing do
   defp refreshed(reason), do: {:error, reason}
 
   defp called({:ok, value}), do: {:ok, value}
+  defp called({:error, :replaced}), do: {:error, :replaced}
   defp called({:error, error}), do: {:error, {:license_server, error}}
 
   # The decision to call: the capability, an address to call, and what `check` adds. The call is
@@ -508,10 +652,13 @@ defmodule Ehos.Licensing do
   Whether the installation waits for a license: the chart sets the address of the license server,
   and no license is in force, as the process `node` holds the licenses
   (`Ehos.Licensing.Node.in_force?/1`). It says nothing about the licenses themselves, so any
-  person who opens the console may be told. It reads no database while a license is in force, so
-  a page can ask it on each request; a license revoked meanwhile counts until the node's hourly
-  check, as for `enabled?/1`. An installation with no license server holds its licenses from
-  files by choice, so it waits for nothing.
+  person who opens the console may be told. The caller reads no database, so a page can ask it on
+  each request; a license revoked or dropped through this node counts no more once the writer has
+  told the node, or, when the reload takes longer than the writer's 2 seconds or fails, once that
+  reload or a later one succeeds;
+  through another node, once a question with a read due has had the version read, as for
+  `enabled?/1`. An installation with
+  no license server holds its licenses from files by choice, so it waits for nothing.
   """
   @spec waits_for_license?(atom()) :: boolean()
   def waits_for_license?(node \\ Node),

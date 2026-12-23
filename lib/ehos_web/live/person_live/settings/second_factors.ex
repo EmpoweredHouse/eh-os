@@ -1,0 +1,434 @@
+defmodule EhosWeb.PersonLive.Settings.SecondFactors do
+  @moduledoc """
+  A person's own second factors (D-257): the phones they added, which they name again or remove, a
+  new phone with its QR code, and new recovery codes, each shown once. Every change needs a recent
+  sign-in, with the second factor if they have one, and ends their other sessions. The first phone
+  also needs their mailbox: the link this page mails, or a people manager's code. After the first
+  phone, the session in use counts its code as its second factor.
+
+  It is built, not yet reachable: the step that lets a person add a factor opens its route, with
+  the address of the link it mails (#2832).
+  """
+
+  use EhosWeb, :live_view
+
+  on_mount {EhosWeb.PersonAuth, :require_sudo_mode}
+
+  alias Ehos.Accounts
+
+  # The route the step that opens this page gives it, and the link it mails (#2832).
+  @path "/account/second-factor"
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope}>
+      <section
+        id="second-factors"
+        aria-labelledby="second-factors-title"
+        class="rounded-lg border border-line-faint bg-surface-1"
+      >
+        <div class="eh-card-head">
+          <div class="eh-card-head-text">
+            <h2 id="second-factors-title" class="text-base font-medium tracking-[-0.012em] text-fg">
+              Second factor
+            </h2>
+            <p class="mt-0.5 text-sm text-fg-secondary">
+              With a second factor, EHOS asks for a code from your phone after your password or a link from your mail. A stolen password alone then opens nothing.
+            </p>
+          </div>
+        </div>
+
+        <.notice :if={@recovery_codes} id="recovery-codes" class="mx-4 my-4">
+          <p class="font-medium">Copy your recovery codes now. EHOS does not show them again.</p>
+          <p class="mt-1 text-sm">
+            Each code works once, in place of a code from your phone. Keep them where you keep your passwords.
+          </p>
+          <ul class="mt-2 grid grid-cols-2 gap-1 font-mono text-sm">
+            <li :for={code <- @recovery_codes}>{code}</li>
+          </ul>
+        </.notice>
+
+        <.row title="Your phones" about="The phones whose app makes your codes.">
+          <p :if={@factors == []} id="no-factors" class="text-sm text-fg-secondary">
+            No phones. A phone shows here when you add it.
+          </p>
+          <div :for={factor <- @factors} id={"factor-#{factor.id}"} class="mb-4">
+            <.form
+              for={to_form(%{"name" => factor.name}, as: "factor")}
+              id={"rename-#{factor.id}"}
+              phx-submit="rename"
+            >
+              <input type="hidden" name="factor[id]" value={factor.id} />
+              <.input
+                name="factor[name]"
+                id={"factor-name-#{factor.id}"}
+                value={factor.name}
+                label="Name of the phone"
+                type="text"
+                required
+              />
+              <.button phx-disable-with="Saving...">Save name</.button>
+              <.button
+                type="button"
+                id={"remove-#{factor.id}"}
+                phx-click="remove"
+                phx-value-id={factor.id}
+                data-confirm={"Remove the phone #{factor.name}? EHOS no longer accepts its codes, and signs out your other sessions and your terminals."}
+              >
+                Remove phone
+              </.button>
+            </.form>
+          </div>
+        </.row>
+
+        <.row
+          title="Add a phone"
+          about="Install an app that makes codes, such as an authenticator app. EHOS signs out your other sessions and your terminals when you add a phone."
+        >
+          <div :if={@mailbox_needed?} id="mailbox-needed" class="mb-4 text-sm">
+            <p>
+              Before your first phone, show that you can open your mailbox. EHOS mails you a link: open it in this browser.
+            </p>
+            <div class="mt-2">
+              <.button id="mail-link" phx-click="mail_link" phx-disable-with="Sending...">
+                Mail me a link
+              </.button>
+            </div>
+            <p class="mt-3">
+              If EHOS sends no mail, ask a people manager for a code, and enter it with your phone's code below.
+            </p>
+          </div>
+
+          <.button :if={!@phone} id="start-phone" phx-click="start_phone">
+            Add a phone
+          </.button>
+
+          <div :if={@phone} id="new-phone">
+            <p class="text-sm">Scan this QR code with the app on your phone.</p>
+            <.qr_code id="phone-qr" qr={@phone.qr} />
+            <p class="text-xs text-fg-tertiary">
+              If you cannot scan it, enter this key in the app:
+              <code id="phone-key">{@phone.key}</code>
+            </p>
+            <.form for={@phone_form} id="phone_form" phx-submit="add_phone" class="mt-3">
+              <.input
+                field={@phone_form[:name]}
+                type="text"
+                label="Name of the phone"
+                placeholder="My phone"
+                required
+              />
+              <.input
+                field={@phone_form[:code]}
+                type="text"
+                label="Code from your app"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                required
+              />
+              <.input
+                :if={@mailbox_needed?}
+                field={@phone_form[:mailbox_code]}
+                type="text"
+                label="Code from a people manager"
+                autocomplete="off"
+              />
+              <.button variant="primary" phx-disable-with="Adding...">Add phone</.button>
+            </.form>
+          </div>
+        </.row>
+
+        <.row
+          :if={@factors != []}
+          title="Recovery codes"
+          about="Each code works once, in place of a code from your phone. New codes end the old ones."
+        >
+          <.button
+            id="new-recovery-codes"
+            phx-click="new_recovery_codes"
+            data-confirm="Make new recovery codes? Your old codes stop working, and EHOS signs out your other sessions and your terminals."
+          >
+            Make new recovery codes
+          </.button>
+        </.row>
+      </section>
+    </Layouts.app>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :qr, :map, required: true, doc: "the size of the QR code and the path of its dark modules"
+
+  # Drawn with attributes, not the inline styles `EQRCode.svg/2` writes, which the console's
+  # Content-Security-Policy refuses. A quiet zone of 2 modules, white in both themes.
+  defp qr_code(assigns) do
+    ~H"""
+    <svg
+      id={@id}
+      viewBox={"-2 -2 #{@qr.size + 4} #{@qr.size + 4}"}
+      class="my-3 size-48"
+      shape-rendering="crispEdges"
+      role="img"
+      aria-label="QR code of the new phone's key"
+    >
+      <rect x="-2" y="-2" width={@qr.size + 4} height={@qr.size + 4} fill="#ffffff" />
+      <path d={@qr.path} fill="#000000" />
+    </svg>
+    """
+  end
+
+  defp qr(uri) do
+    %EQRCode.Matrix{matrix: matrix} = EQRCode.encode(uri)
+    rows = Tuple.to_list(matrix)
+
+    path =
+      for {row, y} <- Enum.with_index(rows),
+          {1, x} <- row |> Tuple.to_list() |> Enum.with_index(),
+          into: "",
+          do: "M#{x} #{y}h1v1h-1z"
+
+    %{size: length(rows), path: path}
+  end
+
+  attr :id, :string, default: nil
+  attr :title, :string, required: true
+  attr :about, :string, required: true
+  slot :inner_block, required: true
+
+  defp row(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class="grid gap-3 border-t border-line-faint px-4 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6"
+    >
+      <div>
+        <h3 class="text-[13.5px] font-medium text-fg">{@title}</h3>
+        <p class="mt-0.5 text-xs text-fg-tertiary">{@about}</p>
+      </div>
+      <div class="min-w-0 max-w-md">{render_slot(@inner_block)}</div>
+    </div>
+    """
+  end
+
+  @impl true
+  def mount(params, session, socket) do
+    scope = socket.assigns.current_scope
+
+    if Accounts.own_second_factors_changeable?(scope) do
+      {:ok,
+       socket
+       |> assign(:page_title, "Second factor")
+       |> assign(:keep, session["person_token"])
+       |> assign(:mailbox, mailbox(scope, params))
+       |> assign(:limits, Accounts.own_second_factor_limits())
+       |> assign(:phone, nil)
+       |> assign(:recovery_codes, nil)
+       |> assign(:phone_form, to_form(%{}, as: "phone"))
+       |> read()}
+    else
+      {:ok, sign_in_again(socket)}
+    end
+  end
+
+  # D-257: the link the page mails opens it again with its token, in the browser that opens it.
+  defp mailbox(scope, %{"token" => token}) do
+    if Accounts.second_factor_link_valid?(scope, token), do: {:link, token}
+  end
+
+  defp mailbox(_scope, _params), do: nil
+
+  defp read(socket) do
+    factors = Accounts.list_own_second_factors(socket.assigns.current_scope)
+
+    socket
+    |> assign(:factors, factors)
+    |> assign(:mailbox_needed?, factors == [] and is_nil(socket.assigns.mailbox))
+  end
+
+  @impl true
+  def handle_event("start_phone", _params, socket) do
+    %{secret: secret, uri: uri} =
+      Accounts.new_phone(socket.assigns.current_scope, EhosWeb.Endpoint.host())
+
+    phone = %{
+      secret: secret,
+      key: secret |> Base.encode32(padding: false) |> grouped(),
+      qr: qr(uri)
+    }
+
+    {:noreply, socket |> assign(:phone, phone) |> assign(:recovery_codes, nil)}
+  end
+
+  def handle_event("add_phone", %{"phone" => params}, %{assigns: %{phone: %{}}} = socket)
+      when is_map(params) do
+    %{current_scope: scope, phone: phone, keep: keep} = socket.assigns
+    added = {phone.secret, params["name"], params["code"]}
+
+    case Accounts.add_own_phone(scope, added, mailbox_given(socket, params), keep) do
+      {:ok, %{recovery_codes: codes, ended: ended}} ->
+        :ok = EhosWeb.PersonAuth.disconnect_sessions(ended)
+
+        {:noreply,
+         socket
+         |> assign(phone: nil, recovery_codes: codes, mailbox: nil)
+         |> assign(:current_scope, with_second_factor(scope))
+         |> assign(:phone_form, to_form(%{}, as: "phone"))
+         |> put_flash(:info, "You added the phone #{String.trim(params["name"] || "")}.")
+         |> read()}
+
+      {:error, refusal} ->
+        {:noreply,
+         socket
+         |> assign(:phone_form, to_form(Map.delete(params, "code"), as: "phone"))
+         |> link_dropped(refusal)
+         |> refused(refusal)}
+    end
+  end
+
+  def handle_event("add_phone", _params, socket), do: {:noreply, socket}
+
+  def handle_event("mail_link", _params, socket) do
+    url_fun = &(EhosWeb.Endpoint.url() <> @path <> "/" <> &1)
+
+    case Accounts.request_second_factor_link(socket.assigns.current_scope, url_fun) do
+      :ok ->
+        {:noreply,
+         put_flash(
+           socket,
+           :info,
+           "EHOS mailed you a link. Open it in this browser within " <>
+             "#{socket.assigns.limits.link_minutes} minutes."
+         )}
+
+      {:error, refusal} ->
+        {:noreply, refused(socket, refusal)}
+    end
+  end
+
+  def handle_event("rename", %{"factor" => %{"id" => id, "name" => name}}, socket) do
+    case Accounts.rename_own_second_factor(socket.assigns.current_scope, id, name) do
+      {:ok, factor} ->
+        {:noreply, socket |> put_flash(:info, "You named the phone #{factor.name}.") |> read()}
+
+      {:error, refusal} ->
+        {:noreply, refused(socket, refusal)}
+    end
+  end
+
+  def handle_event("remove", %{"id" => id}, socket) do
+    %{current_scope: scope, keep: keep} = socket.assigns
+
+    case Accounts.remove_own_second_factor(scope, id, keep) do
+      {:ok, %{ended: ended, last: last}} ->
+        :ok = EhosWeb.PersonAuth.disconnect_sessions(ended)
+
+        {:noreply,
+         socket
+         |> assign(:recovery_codes, nil)
+         |> put_flash(:info, removed(last))
+         |> read()}
+
+      {:error, refusal} ->
+        {:noreply, refused(socket, refusal)}
+    end
+  end
+
+  def handle_event("new_recovery_codes", _params, socket) do
+    %{current_scope: scope, keep: keep} = socket.assigns
+
+    case Accounts.new_own_recovery_codes(scope, keep) do
+      {:ok, %{recovery_codes: codes, ended: ended}} ->
+        :ok = EhosWeb.PersonAuth.disconnect_sessions(ended)
+        {:noreply, assign(socket, :recovery_codes, codes)}
+
+      {:error, refusal} ->
+        {:noreply, refused(socket, refusal)}
+    end
+  end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  # The mailbox of the first phone: the link's, or a people manager's code.
+  defp mailbox_given(%{assigns: %{mailbox: mailbox}}, _params) when not is_nil(mailbox),
+    do: mailbox
+
+  defp mailbox_given(_socket, %{"mailbox_code" => typed}) when typed != "", do: {:code, typed}
+  defp mailbox_given(_socket, _params), do: nil
+
+  # A link that expired meanwhile: the page asks for the mailbox again.
+  defp link_dropped(socket, :mailbox_required), do: socket |> assign(:mailbox, nil) |> read()
+  defp link_dropped(socket, _refusal), do: socket
+
+  # The session in use now counts the code just given, as `Ehos.Accounts.add_own_phone/4` keeps it.
+  defp with_second_factor(%{person: person} = scope) do
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+    factors = %{person.factors | second: :totp, second_at: now}
+    %{scope | person: %{person | factors: factors}}
+  end
+
+  defp removed(true),
+    do:
+      "You removed your last phone. EHOS no longer asks for a code, and your recovery codes end."
+
+  defp removed(false), do: "You removed the phone. EHOS no longer accepts its codes."
+
+  defp refused(socket, :sign_in_again), do: sign_in_again(socket)
+
+  defp refused(socket, %Ecto.Changeset{}),
+    do:
+      put_flash(
+        socket,
+        :error,
+        "Give the phone a name of #{socket.assigns.limits.name_length} characters or fewer."
+      )
+
+  defp refused(socket, refusal),
+    do: put_flash(socket, :error, message(refusal, socket.assigns.limits))
+
+  defp message(:invalid_code, _limits),
+    do:
+      "EHOS did not add the phone. The code is not correct. Enter the code that your app shows now."
+
+  defp message(:mailbox_required, _limits),
+    do:
+      "EHOS did not add the phone. Open the link that EHOS mailed you in this browser, or enter a code from a people manager."
+
+  defp message(:platform_administrator, _limits),
+    do:
+      "EHOS did not add the phone. Only another administrator of the platform gives you a code. Ask one of them."
+
+  defp message(:wrong_key, _limits),
+    do:
+      "EHOS did not add the phone. This installation runs with another key of second factors than the one its database was made with. Tell the installation administrator."
+
+  defp message(:too_many_factors, limits),
+    do: "EHOS did not add the phone. You have #{limits.phones} phones. Remove one first."
+
+  defp message(:too_many_links, limits),
+    do:
+      "EHOS did not mail a link. You asked for #{limits.links_an_hour} links in the last hour. Use one of them, or try again later."
+
+  defp message(:mail_required, _limits),
+    do:
+      "EHOS sends no mail here. Ask a people manager for a code, and enter it with your phone's code."
+
+  defp message(:has_second_factor, _limits),
+    do: "You have a phone already. Add another one without a link."
+
+  defp message(:not_mailed, _limits),
+    do: "EHOS could not send the mail. Try again later, or ask a people manager for a code."
+
+  defp message(:not_found, _limits), do: "This phone is not one of yours. Reload the page."
+
+  defp message(:no_second_factor, _limits),
+    do: "You have no phone. Add a phone first: EHOS then makes your recovery codes."
+
+  defp sign_in_again(socket) do
+    socket
+    |> put_flash(:error, "Sign in again to change your second factor.")
+    |> redirect(to: ~p"/people/reauthenticate")
+  end
+
+  defp grouped(key), do: key |> String.graphemes() |> Enum.chunk_every(4) |> Enum.join(" ")
+end

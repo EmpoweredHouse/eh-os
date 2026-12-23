@@ -23,6 +23,7 @@ alias Ehos.RoleBindings
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
+    database_awaited.()
     admin = Scope.for_person(administrator.())
     ledger = Applications.get_application_by_name("ledger") || raise "there is no ledger"
 

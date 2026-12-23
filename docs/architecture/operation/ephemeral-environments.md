@@ -175,10 +175,6 @@ may approve the application's releases agreed to those hosts ([D-188](../../adr/
   agreement does not refuse their reads
   ([#1478](https://github.com/EmpoweredHouse/eh-os/issues/1478)).
 
-- **A real application cannot send a seed yet.** ehos_contract's generator does not write the
-  version of the application manifest that carries one
-  ([EmpoweredHouse/ehos_contract#306](https://github.com/EmpoweredHouse/ehos_contract/issues/306)).
-
 ## Where the detail is
 
 The calls, the limits and their refusals: [environments-api.md](../../environments-api.md). The

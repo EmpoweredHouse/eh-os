@@ -61,6 +61,9 @@ defmodule EhosWeb.PersonLive.Confirmation do
             autocomplete="new-password"
             required
           />
+          <%!-- D-257: a person who has a second factor gives it with the link, which is used only
+          once the code is accepted. --%>
+          <.second_factor_code :if={@second_factor} id="invitation_code" />
           <.input
             name="person[remember_me]"
             id="invitation_remember_me"
@@ -76,7 +79,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
         <%!-- D-163: a form of its own, never a link a mail scanner could follow. Only for someone who
         may open the console: a person brought in through an application sets a password. --%>
         <.form
-          :if={@may_skip}
+          :if={@may_skip && !@second_factor}
           for={@skip_form}
           id="without_password_form"
           action={~p"/people/log-in?_action=joined_without_password"}
@@ -155,6 +158,9 @@ defmodule EhosWeb.PersonLive.Confirmation do
           phx-trigger-action={@trigger_submit}
         >
           <input type="hidden" name={@form[:token].name} value={@form[:token].value} />
+          <%!-- D-257: a person who has a second factor gives it with the link, which is used only
+          once the code is accepted. --%>
+          <.second_factor_code :if={@second_factor} id="login_code" />
           <%= if @current_scope && !@signed_in_as do %>
             <.button phx-disable-with="Signing in..." class="btn btn-primary w-full">
               Sign in
@@ -182,6 +188,32 @@ defmodule EhosWeb.PersonLive.Confirmation do
         </p>
       </div>
     </Layouts.app>
+    """
+  end
+
+  attr :id, :string, required: true
+
+  # The code from an app, or a recovery code: Ehos.Accounts tells them apart. The page renders the
+  # form again on each change and submission, which would empty a field it does not hold, so the
+  # field is left to the browser.
+  defp second_factor_code(assigns) do
+    ~H"""
+    <div id={"#{@id}-field"} phx-update="ignore">
+      <.input
+        name="person[code]"
+        id={@id}
+        type="text"
+        label="Code from your app"
+        value=""
+        autocomplete="one-time-code"
+        spellcheck="false"
+        required
+      />
+      <p class="-mt-1 mb-4 text-sm text-fg-secondary">
+        Your account has a second factor. Enter the 6-digit code that your app shows, or one of
+        your recovery codes.
+      </p>
+    </div>
     """
   end
 
@@ -231,6 +263,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
       form: password_form(person, %{}, nil),
       remember_me: true,
       may_skip: may_skip,
+      second_factor: Accounts.second_factor?(person),
       skip_form: to_form(%{"token" => token}, as: "person"),
       trigger_submit: false,
       signed_in_as: signed_in_as(socket.assigns.current_scope, person)
@@ -263,6 +296,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
        assign(socket,
          person: person,
          form: form,
+         second_factor: Accounts.second_factor?(person),
          trigger_submit: false,
          signed_in_as: signed_in_as(socket.assigns.current_scope, person)
        ), temporary_assigns: [form: nil]}

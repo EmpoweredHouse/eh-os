@@ -1019,7 +1019,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
   # A console session of `person`, as the console's sign-in gives it: its scope and its token.
   defp console(person) do
-    session = Accounts.generate_person_session_token(person)
+    session = Ehos.AccountsFixtures.person_session_token(person)
     {signed_in, _inserted_at} = Accounts.get_person_by_session_token(session)
     {Scope.for_person(signed_in), session}
   end

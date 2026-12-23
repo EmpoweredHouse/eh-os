@@ -2,13 +2,17 @@ defmodule EhosWeb.Endpoint do
   @moduledoc """
   Takes every HTTP request of the console and the API: it serves the static files and the
   LiveView socket, reads the session and the body, and hands the rest to `EhosWeb.Router`. Every
-  request, a socket's included, is wrapped by `EhosWeb.Endpoint.ForceSSLFirst` and
+  request, a socket's included, is wrapped by `EhosWeb.Endpoint.ForceSSLFirst`,
+  `EhosWeb.Plugs.LongPollBody`, `EhosWeb.Plugs.CloseAfterLargeBody` and
   `EhosWeb.Endpoint.Nosniff`, and over HTTPS the session cookie is `Secure` and named `__Host-`.
   """
   use Phoenix.Endpoint, otp_app: :ehos
 
   alias EhosWeb.Plugs.BodyReader
 
+  # D-46: after `use Phoenix.Endpoint`, whose sockets it answers before, and first, so what the
+  # others below add to an answer reaches its refusal too.
+  @before_compile EhosWeb.Plugs.LongPollBody
   # #847: after `use Phoenix.Endpoint`, so a request over plain HTTP is only redirected, before
   # Phoenix dispatches the sockets; before Nosniff, which then wraps the redirect too.
   @before_compile EhosWeb.Endpoint.ForceSSLFirst
@@ -31,13 +35,14 @@ defmodule EhosWeb.Endpoint do
   # The session's options are read when a connection arrives: the cookie is `Secure` whenever the
   # console's public address is HTTPS, which the release learns at start. A frame from the browser
   # is an event or an upload's chunk of 64 kB, so it is refused beyond 256 KiB, where WebSockAdapter
-  # would take 10 MB. A message sent across frames is bounded in config.exs. The long-poll fallback
-  # reads a request of up to 8 MB, which Phoenix offers no option to lower (D-46). #2306: a message
+  # would take 10 MB. A message sent across frames is bounded in config.exs. A request of the
+  # long-poll fallback, which may join several messages, is refused beyond 512 KiB before Phoenix,
+  # which would read 8 MB, sees it (EhosWeb.Plugs.LongPollBody, D-46). #2306: a message
   # larger than 250,000 bytes (the bound / 16) is decoded in a process of its own whose heap stops
   # at 4,000,000 words, 32 MB, and the socket closes past it. The costliest shapes of a 256 KiB
   # WebSocket message measured, a list of empty objects and deep nesting, need about 1,750,000
-  # words: the bound is twice that, and a long-poll request of 8 MB that needs more closes its
-  # socket.
+  # words: the bound is twice that, and a long-poll message of up to 512 KiB that needs more closes
+  # its socket.
   # D-233: nor does a socket's connection, for the same reason as a request's.
   socket "/live", Phoenix.LiveView.Socket,
     websocket: [
@@ -135,16 +140,19 @@ defmodule EhosWeb.Endpoint do
   # D-250: every body is read up to 64 KiB; an API request whose credential verifies reads a JSON
   # body up to 1 MiB, past 64 KiB in one of the node's places (EhosWeb.Plugs.BodyReader). The
   # multipart parser reads its parts itself, so its own limit is 64 KiB, and so is each of its
-  # reads, which Plug makes 1 MB by default: the routes that take parts read them in their own
-  # plugs. D-140: EhosWeb.Plugs.Parsers reads a message's
-  # attachments, at POST /api/v1/mail alone, past those limits.
+  # reads, which Plug makes 1 MB by default. It takes no file, which Plug would count apart from
+  # that limit and write to the disk: the routes that take parts read them in their own plugs.
+  # D-140: EhosWeb.Plugs.Parsers reads a message's attachments, at POST /api/v1/mail alone, past
+  # those limits.
   plug EhosWeb.Plugs.OAuthRefusals,
     plug:
       {EhosWeb.Plugs.Parsers,
        parsers: [
          {:urlencoded, length: BodyReader.default_bytes()},
          {:multipart,
-          length: BodyReader.default_bytes(), read_length: BodyReader.default_bytes()},
+          length: BodyReader.default_bytes(),
+          file_length: 0,
+          read_length: BodyReader.default_bytes()},
          {:json, length: BodyReader.api_bytes()}
        ],
        pass: ["*/*"],

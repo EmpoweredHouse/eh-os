@@ -69,6 +69,7 @@ defmodule Ehos.SignIn do
       Ehos.RateLimit,
       Ehos.Repo,
       Ehos.RoleBindings,
+      Ehos.SignIn.Settings,
       Ehos.SignInSessions,
       Ehos.Workloads
     ],
@@ -92,7 +93,7 @@ defmodule Ehos.SignIn do
   alias Attesto.EndSession
   alias Attesto.ResourceIndicator
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Accounts.{Factors, Person, Scope}
   alias Ehos.Applications
   alias Ehos.Audit
   alias Ehos.Authority
@@ -427,17 +428,19 @@ defmodule Ehos.SignIn do
   @doc """
   Ends the console session that `token` belongs to (D-64): what it signed in to through EHOS, as
   `sign_out/1` does, then every token it was reissued as, since a session is its sign-in id. A
-  token of a session with no sign-in id is deleted alone.
+  token of a session with no sign-in id is deleted alone. Returns the tokens of the sign-in it
+  deleted, whose open pages the caller disconnects.
   """
-  @spec end_console_session(binary()) :: :ok
+  @spec end_console_session(binary()) :: {:ok, [Accounts.PersonToken.t()]}
   def end_console_session(token) when is_binary(token) do
     case Accounts.session_sign_in_sid(token) do
       nil ->
-        Accounts.delete_person_session_token(token)
+        :ok = Accounts.delete_person_session_token(token)
+        {:ok, []}
 
       sid ->
         :ok = sign_out(sid)
-        Accounts.delete_session_tokens(sid)
+        {:ok, Accounts.delete_session_tokens(sid)}
     end
   end
 
@@ -1005,6 +1008,10 @@ defmodule Ehos.SignIn do
     end
   end
 
+  # A person read from a session carries its factors; one read otherwise counts as one factor.
+  defp factors(%Person{factors: %Factors{} = factors}), do: factors
+  defp factors(_person), do: Factors.before_recorded()
+
   # A session token keeps the time its person signed in, through every reissue: that is auth_time.
   defp auth_time(%Person{authenticated_at: %DateTime{} = at}), do: DateTime.to_unix(at)
   defp auth_time(_person), do: nil
@@ -1176,7 +1183,9 @@ defmodule Ehos.SignIn do
           "sid" => if(Client.public?(client), do: nil, else: sid),
           # D-89: when the code was issued, to the microsecond, against which a signing-out of the
           # person's terminals is compared.
-          "issued_us" => DateTime.to_unix(Clock.current().utc_now(), :microsecond)
+          "issued_us" => DateTime.to_unix(Clock.current().utc_now(), :microsecond),
+          # D-257: how the person signed in to the session the code is issued from.
+          "factors" => Factors.to_claims(factors(person))
         }
         |> maybe_put("environment", environment)
     }

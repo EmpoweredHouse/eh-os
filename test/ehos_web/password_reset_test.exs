@@ -281,10 +281,19 @@ defmodule EhosWeb.PasswordResetTest do
       {:ok, _person} =
         Accounts.request_email_change(scope, %{"email" => new_email}, &"https://x/#{&1}")
 
-      assert_received {:email, %Swoosh.Email{text_body: body}}
-      [_, change] = Regex.run(~r{https://x/(\S+)}, body)
+      for email <- [c.person.email, new_email] do
+        assert_received {:email, %Swoosh.Email{to: [{"", ^email}], text_body: body}}
+        [_, link] = Regex.run(~r{https://x/(\S+)}, body)
+        send(self(), {:link, link})
+      end
 
-      assert {:ok, %Person{email: ^new_email}} = Accounts.update_person_email(scope, change)
+      assert_received {:link, old}
+      assert_received {:link, new}
+      {:ok, {:waiting, _change}} = Accounts.confirm_email_change(scope, old)
+
+      assert {:ok, {:changed, %Person{email: ^new_email}}} =
+               Accounts.confirm_email_change(scope, new)
+
       assert tokens(c.person, "reset") == []
       assert tokens(c.person, "login") == []
     end
@@ -417,7 +426,8 @@ defmodule EhosWeb.PasswordResetTest do
                  "id" => c.person.id,
                  "email" => c.person.email,
                  "name" => nil,
-                 "state" => "joined"
+                 "state" => "joined",
+                 "second_factor" => false
                },
                "delivery" => "mailed"
              }

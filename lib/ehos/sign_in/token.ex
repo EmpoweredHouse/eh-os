@@ -666,7 +666,11 @@ defmodule Ehos.SignIn.Token do
           resource: grant.resource,
           auth_time: auth_time,
           # D-215: an assistant's environment, by id, beside the address it was consented for.
-          claims: grant.claims |> Map.take(["granted", "sid", "environment"]) |> keyed(client)
+          # D-257: how the person signed in, which every renewal copies.
+          claims:
+            grant.claims
+            |> Map.take(["granted", "sid", "environment", "factors"])
+            |> keyed(client)
         },
         ttl: refresh_ttl(client, auth_time),
         now: Clock.unix_now()

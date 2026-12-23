@@ -75,6 +75,17 @@ checkout, and a release does not contain the tasks. `mix check` also runs the ga
 their compile, tests, credo, sobelow and dialyzer. To run their tests alone, run `mix test` in
 `tools/ehos_dev`.
 
+To read what the modules in `lib/` do, build the code's reference and open it in a browser:
+
+```bash
+mix docs --open
+```
+
+ExDoc makes the pages from the `@moduledoc`, `@doc` and `@spec` of the code, and writes them to
+`doc/`, which git ignores. The sidebar groups the modules by their directory. EHOS does not publish
+the reference. `mix check` builds it too, and finds some names in the docs that are out of date:
+[CONTRIBUTING.md](../CONTRIBUTING.md#code) says which.
+
 The operator can run the same way, against the local cluster below:
 
 ```bash
@@ -341,9 +352,7 @@ and hands the checkout to the full shard as an artifact for 1 day. The token can
 `ehos-ledger`, for 1 hour. The job gets it through `.github/actions/ci-token`, and only that job
 holds `actions: write`, which asking for the token needs. No other workflow names the key of the
 App.
-The key is only in the `ci-app` environment, which admits `main` alone; its three older keys are
-not revoked yet
-([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)).
+The key is only in the `ci-app` environment, which admits `main` alone.
 
 `--from-release` installs the newest EHOS release first, from GHCR by digest, and invites the
 cluster tests' administrator into it; the build is then deployed over it, so every pull request runs

@@ -64,6 +64,19 @@ defmodule EhosWeb.TLSCertificateTest do
     %{keeper: keeper, port: port}
   end
 
+  # What the listener serves once it serves `expected`, or after 10 seconds: a busy machine makes the
+  # periodic check late.
+  defp served_soon(port, expected, attempts \\ 200) do
+    served = served(port)
+
+    if served == expected or attempts == 0 do
+      served
+    else
+      Process.sleep(50)
+      served_soon(port, expected, attempts - 1)
+    end
+  end
+
   # The certificate served for the console's name.
   defp served(port) do
     {:ok, socket} =
@@ -92,12 +105,13 @@ defmodule EhosWeb.TLSCertificateTest do
     write_pair(dir)
     %{port: port} = listen(dir, check_ms: 20)
 
-    # A second later, so the files' modification times differ at a second's resolution.
-    Process.sleep(1_100)
     renewed = write_pair(dir)
-    Process.sleep(200)
 
-    assert served(port) == renewed
+    # As written a minute later: the files' modification times are read to the second.
+    later = System.os_time(:second) + 60
+    for file <- ["tls.crt", "tls.key"], do: File.touch!(Path.join(dir, file), later)
+
+    assert served_soon(port, renewed) == renewed
   end
 
   test "keeps the last good pair when the files do not read", %{tmp_dir: dir} do
@@ -210,7 +224,7 @@ defmodule EhosWeb.TLSCertificateTest do
       :ssl.connect(
         tcp,
         [verify: :verify_none, server_name_indication: ~c"ehos.localhost"] ++ tls_options,
-        5_000
+        10_000
       )
     end
 
@@ -272,7 +286,7 @@ defmodule EhosWeb.TLSCertificateTest do
 
       # Thousand Island asks for the peer before the handshake, and the header is waited for then,
       # within the same bound.
-      assert :gen_tcp.recv(socket, 0, 10_000) == {:error, :closed}
+      assert :gen_tcp.recv(socket, 0, 20_000) == {:error, :closed}
     end
 
     test "closes a connection that does not finish its handshake", %{tmp_dir: dir} do
@@ -281,7 +295,7 @@ defmodule EhosWeb.TLSCertificateTest do
       :ok = :gen_tcp.send(socket, proxy_header({203, 0, 113, 7}))
 
       # The header, then nothing; the listener gives up within the bound config/test.exs sets.
-      assert :gen_tcp.recv(socket, 0, 10_000) == {:error, :closed}
+      assert :gen_tcp.recv(socket, 0, 20_000) == {:error, :closed}
     end
 
     # config/test.exs allows three per client.

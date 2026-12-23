@@ -122,6 +122,8 @@ password manager that the installation administrators share:
   command. Keep the passphrase of the file beside it;
 - the backup of the key of OpenBao
   ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
+- the key of second factors
+  ([Back up the key of second factors](#back-up-the-key-of-second-factors));
 - the sign-in of the machine account that the cluster pulls images with, and its current token
   ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
   the machine account can make the next one.
@@ -286,12 +288,30 @@ without `--replace`. A resize the provider refuses after stopping the server, su
 zone does not offer, can leave it stopped: start it in the provider's console, or run `up` again
 with the size it had.
 
+**The smallest server** has 2 CPUs and 4952 MiB of memory
+([D-241](adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)).
+The memory is what the server reports, which is less than the size the provider sells: a server
+sold as 5 GB is too small. Every size that `up` takes by default is above this minimum. The number
+comes from a measurement of EHOS with one small application, in production and in one ephemeral
+environment, with 30% added. At this size, little memory is left for more pods. Add memory in these
+cases:
+
+- For each ephemeral environment that you keep above one, add 220 MiB.
+- If your application requests more than 240 MiB in an environment, add the difference for each
+  environment.
+- For each application above one, add the memory that it requests in each environment.
+
+A server made with the modules of this EHOS release or later reserves 1 GiB of its memory for k3s
+and the system. The minimum includes the reserve. The scheduler does not give this memory to pods.
+The reserve does not limit k3s, which can use more. To add it to a server that runs without it, see
+[Reserve memory for k3s on a server that runs](#reserve-memory-for-k3s-on-a-server-that-runs).
+
 **A second installation in the same account** takes another `--installation`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
 installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
-whole tenancy, which is one installation: EHOS's own pods request about one CPU, so on a server
-with 1 OCPU an application's grants Job and rollouts can wait for good, and `ehosctl install`
-warns of it (#892,
+whole tenancy, which is one installation, since each needs 2 CPUs: EHOS's own pods request about
+one CPU, so on a server with 1 OCPU an application's grants Job and rollouts can wait for good, and
+`ehosctl install` warns of it (#892,
 [D-138](adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
 A second installation is billed beyond the free tier on a Pay As You Go account. Two
 installations in one account have not been run yet (#253).
@@ -363,9 +383,10 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   few times a month takes longer ones, such as `--sign-in-absolute 30d --sign-in-idle 14d`.
   - Disabling a person, or removing their last role in an application, still ends their sign-in to
     it at its next renewal, within ten minutes.
-  - The absolute limit counts from the sign-in at EHOS, and the console keeps a person signed in
-    while they use it: a console left signed in on a shared computer signs whoever uses it in to
-    every application, without the password, for as long as the absolute limit.
+  - The absolute limit counts from the sign-in at EHOS. A session of the console ends 14 days
+    after its sign-in, or at the absolute limit when that is longer, and its open pages close then.
+    Until then, a console left signed in on a shared computer signs whoever uses it in to every
+    application, without the password.
   - Raise them only once every application runs `eh_os_contract_auth` 0.4.0 or later, or any
     `ehos_contract_auth`. Both ask EHOS for no sign-in older than their own limit. An earlier
     version, past twelve hours, sends the person between itself and EHOS without end.
@@ -412,15 +433,15 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     address, since a relay such as Google's publishes none of its own; the chart's
     `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known, and
     must name them for a server on a private address, which is not reached otherwise. Over HTTPS,
-    EHOS reaches only GitHub's token host outside the cluster, through a proxy of its own
+    EHOS reaches only named hosts outside the cluster, through a proxy of its own: GitHub's token
+    host, by default the hosts of the known AI assistants and the license server
     ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
     and `github.com` and `api.github.com` when the installation has a GitHub App (below).
 - `--github-app` registers a GitHub App for the installation, so that each developer links their
   own GitHub account by signing in with GitHub
   ([D-222](adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
   A run of GitHub Actions deploys for a person only through a linked account
-  ([Deploy an application](#6--deploy-an-application)). It comes with an `ehosctl` release after
-  EHOS's first release with the GitHub accounts page.
+  ([Deploy an application](#6--deploy-an-application)). It needs EHOS 0.41.0 or later.
   - `ehosctl` opens GitHub in the browser, and you confirm the app there. GitHub makes the app
     under your account, or under the organization that `--github-app-owner` names.
   - With `--github-app-owner` (`ehosctl` 0.72.0 and later), EHOS 0.42.0 and later allow the images
@@ -947,9 +968,12 @@ that alone, on the application in production. Until then, **For you** on **Home*
 promotion as waiting for them, nor are they mailed about it; the application's own promotions page still shows it, and its
 review says what is missing.
 
-**Hosts outside the installation.** An application reaches nothing outside the installation but
-the hosts its `ehos.yaml` names in `needs.egress` ([`ehos.yaml`](ehos-yaml.md#the-fields-of-ehosyamlv5)),
-each through a proxy of its own. A deployment that adds, removes or changes one needs
+**Hosts outside the installation.** An application is meant to reach only the
+hosts its `ehos.yaml` names in `needs.egress` ([`ehos.yaml`](ehos-yaml.md#the-fields-of-ehosyamlv5)),
+each through a proxy of its own, and a database outside the installation that it is bound to.
+Some ways out stay open: read
+[where what runs falls short](architecture/operation/hosts-outside.md#where-what-runs-falls-short)
+before you rely on this. A deployment that adds, removes or changes one needs
 `ehos.application.register` as well as `ehos.application.deploy` in its environment, so bind
 `ehos.registrar` on the application in the ephemeral environment too to whoever deploys there;
 a promotion that does needs it as above.
@@ -963,8 +987,9 @@ the Elastic IP on AWS, the static address on GCP and the floating IP on OVHcloud
 checked the other providers yet. A service that admits its callers by address, such as one that
 binds an API key to it, can be given it, with two cautions:
 
-- **It is the installation's address, not the application's.** Every application on the server
-  that names a host, and EHOS itself, leaves from it, so a service that admits it admits them all.
+- **It is the installation's address, not the application's.** Whatever leaves the server
+  leaves from it: every pod, EHOS's and the cluster's own included. A service that admits it admits
+  them all.
   Keep the key that service gives the application in that application's secrets alone, and take the
   address as a second check, never as the caller's identity.
 - **It goes with the server.** Note each service you give it to. Before `ehosctl server down`, which
@@ -1655,6 +1680,9 @@ right to end connections.
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
+- **The secrets of second factors**: the governance database keeps them, encrypted with a key that
+  the installation keeps in a Secret. Back the key up, apart from the database, as
+  [Back up the key of second factors](#back-up-the-key-of-second-factors) says.
 - **AI assistants** sign people in to EHOS through the clients that an administrator lists, as
   [Allow an AI assistant](#allow-an-ai-assistant) says. A developer can also use the built-in
   client `mcp-inspector`, only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
@@ -1777,6 +1805,175 @@ right to end connections.
   its address cannot reach the internet either: run `up` again within fifteen minutes, while its
   first boot still waits for the network. Past them its first boot has failed, and
   `up --replace` makes it again.
+
+### Reserve memory for k3s on a server that runs
+
+A server made with the modules of an earlier EHOS release gives all of its memory to pods. If the
+pods fill it, k3s can run out of memory. `ehosctl` does not add the reserve to a server that runs,
+so you add it by hand. An installation keeps the release of its modules: if you make its server
+again, give `ehosctl server up` this release or later as `--version`, or do these steps again.
+
+1. [Open the tunnel](#2--open-the-tunnel), and read the memory of the node:
+
+   ```bash
+   KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes \
+     -o custom-columns=CAPACITY:.status.capacity.memory,ALLOCATABLE:.status.allocatable.memory
+   ```
+
+   If `ALLOCATABLE` is 1048576Ki (1 GiB) less than `CAPACITY`, the server has the reserve. Stop here.
+
+2. Read the memory that the pods request, in the line `memory` under *Allocated resources*:
+
+   ```bash
+   KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial describe nodes
+   ```
+
+3. Read the memory that the pods use, in the last line:
+
+   ```bash
+   KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial top pods -A --sum
+   ```
+
+4. Add 1024Mi to each of the two numbers. Compare each sum with `CAPACITY`, where 1Mi is 1024Ki.
+
+   **Do not continue if one of the sums is more than `CAPACITY`.** Leave about 800 MiB between the sum
+   for use and `CAPACITY`: in our measurement, an upgrade of EHOS used that much more than normal
+   traffic. After the restart in step 6, all pods together can use at most the new `ALLOCATABLE`:
+
+   - If the pods request more, k3s stops running pods that do not fit, production's among them. A
+     stopped pod starts again only when there is room for it.
+   - If the pods use more, the kernel stops processes in pods, a database's among them.
+
+   Give the server more memory first ([Make the server](#1--make-the-server)), or remove ephemeral
+   environments.
+
+5. Sign in to the server with your SSH key. `ehosctl server status` gives its address:
+
+   ```bash
+   ssh -i <your key> ubuntu@<address of the server>
+   ```
+
+   Then add the reserve:
+
+   ```bash
+   sudo mkdir -p /etc/rancher/k3s/config.yaml.d
+   printf 'kubelet-arg+:\n  - system-reserved=memory=1Gi\n' | sudo tee /etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml
+   ```
+
+6. Restart k3s on the server, at a time when no deployment runs:
+
+   ```bash
+   sudo systemctl restart k3s
+   ```
+
+   If both sums fit, the pods continue to run, so the console and the applications stay up. The
+   Kubernetes API does not answer for some seconds. In that time, EHOS cannot deploy.
+
+   If the command fails, or step 7 gets no answer after 2 minutes, delete
+   `/etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml` and restart k3s again.
+   `sudo journalctl -u k3s` gives the reason.
+
+7. Do step 1 again. `ALLOCATABLE` is now 1048576Ki less than `CAPACITY`.
+
+To remove the reserve, delete `ehos-reserve.yaml` and restart k3s again.
+
+### Collect the server's own logs on a server that runs
+
+The security logs also hold the lines that the server writes for SSH, sudo and k3s. They show who
+signed in to the server, who used sudo, and what k3s did. A server made with the modules of this
+EHOS release or later writes these lines to a file that EHOS collects. A server made with an earlier
+release does not, and `ehosctl` does not change a server that runs. So you add three files by hand.
+EHOS removes the arguments and the variables of a sudo command before it keeps the line.
+
+You need this EHOS release or later on the installation, and your SSH key for the server. The steps
+do not restart k3s, EHOS or an application.
+
+1. Sign in to the server with your SSH key. `ehosctl server status` gives its address:
+
+   ```bash
+   ssh -i <your key> ubuntu@<address of the server>
+   ```
+
+2. Check that the server uses rsyslog. The command prints `active`:
+
+   ```bash
+   systemctl is-active rsyslog
+   ```
+
+   If it prints another word, stop here: without rsyslog, the server writes no line for EHOS.
+
+3. Write the three files. The first makes the directory, the second writes the lines, and the third
+   keeps the file small:
+
+   ```bash
+   sudo tee /etc/tmpfiles.d/ehos.conf >/dev/null <<'EOF'
+   d /var/log/ehos 2750 syslog root -
+   EOF
+   sudo tee /etc/rsyslog.d/40-ehos.conf >/dev/null <<'EOF'
+   template(name="ehos_node" type="list" option.jsonf="on") {
+     property(outname="time" name="timereported" dateFormat="rfc3339" format="jsonf")
+     property(outname="host" name="hostname" format="jsonf")
+     property(outname="program" name="programname" format="jsonf")
+     property(outname="pid" name="procid" format="jsonf")
+     property(outname="level" name="syslogseverity-text" format="jsonf")
+     property(outname="message" name="msg" format="jsonf")
+   }
+   if ($programname == ["sshd", "sshd-session", "sudo", "k3s"]) then {
+     action(type="omfile" file="/var/log/ehos/node.log" template="ehos_node" fileOwner="syslog" fileGroup="root" fileCreateMode="0640")
+   }
+   EOF
+   sudo tee /etc/logrotate.d/ehos >/dev/null <<'EOF'
+   /var/log/ehos/node.log {
+     daily
+     rotate 7
+     missingok
+     notifempty
+     compress
+     delaycompress
+     create 0640 syslog root
+     postrotate
+       /usr/lib/rsyslog/rsyslog-rotate
+     endscript
+   }
+   EOF
+   ```
+
+4. Make the directory, then restart rsyslog. The system's journal keeps the lines that arrive
+   during the restart:
+
+   ```bash
+   sudo systemd-tmpfiles --create /etc/tmpfiles.d/ehos.conf
+   sudo systemctl restart rsyslog
+   ```
+
+5. Read the newest sudo command in the file. It is a line of JSON with the command that you ran:
+
+   ```bash
+   sudo grep COMMAND= /var/log/ehos/node.log | tail -n 1
+   ```
+
+   If there is no line, run `sudo rsyslogd -N1`, which gives an error in the rule. Then run
+   `ls -ld /var/log/ehos`. It must show the owner `syslog` and the group `root`.
+
+6. In the console, open **Installation**, **Logs**, **Security**. Search for `COMMAND=`. The line
+   shows the name of the node, who ran the command and the program, without its arguments.
+
+   If the installation keeps no logs of its own (`telemetry.store.enabled` is `false`), the console
+   says that EHOS cannot read the logs. Search for the same line at the destination of the logs.
+
+EHOS does not tell you when these lines stop. If you make the server again, give `ehosctl server up`
+this release or later as `--version`, or do these steps again.
+
+To stop the lines, delete the three files and restart rsyslog. Then delete the file with the lines
+that the server still keeps:
+
+```bash
+sudo rm /etc/tmpfiles.d/ehos.conf /etc/rsyslog.d/40-ehos.conf /etc/logrotate.d/ehos
+sudo systemctl restart rsyslog
+sudo sh -c 'rm -f /var/log/ehos/node.log*'
+```
+
+EHOS keeps the lines that it already took until the retention of the security logs ends.
 
 ### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
 
@@ -2423,6 +2620,98 @@ longer knows the token and answers 403, which is expected:
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
 
+### Back up the key of second factors
+
+A person can protect their account with a code from an app on their phone. EHOS keeps the secret
+of each phone in the governance database, encrypted with a key of its own. So a copy of the
+database alone gives nobody the codes. The key is in the Secret `ehos-governance-second-factor-key`,
+or in the Secret that `governance.secondFactorKey.existingSecret` names.
+
+Copy the key once to the recovery kit of the company
+([The recovery kit](#the-recovery-kit)), apart from any copy of the governance database. Do it
+before the first person adds a phone. With the tunnel open and
+`KUBECONFIG=~/.ehos/trial/kubeconfig`. If you named a Secret of your own, use its name:
+
+```bash
+(set -o pipefail; umask 077; kubectl -n ehos-system get secret ehos-governance-second-factor-key -o jsonpath='{.data.second-factor-key}' | base64 -d > /somewhere/else/second-factor-key)
+```
+
+Put the file in the password manager of the recovery kit, then delete it from your computer. A
+copy of the key beside a copy of the database reads the secrets of the phones.
+
+```bash
+rm /somewhere/else/second-factor-key
+```
+
+If you restore a copy of the governance database, give EHOS the key that it was made with. Take
+the file from the recovery kit and put the key in a Secret of your own. Name that Secret in the
+chart's `governance.secondFactorKey.existingSecret` before you install or upgrade:
+
+```bash
+kubectl -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=/somewhere/else/second-factor-key
+```
+
+Then delete the file from your computer:
+
+```bash
+rm /somewhere/else/second-factor-key
+```
+
+**A restore without the key refuses every code from an app.** EHOS starts with a new key, and the
+secrets of the phones added before can no longer be read. Each person who added a phone then needs
+one of their recovery codes. The recovery codes do not depend on the key.
+
+EHOS adds no phone while it runs with another key than the one that wrote the secrets already in
+its database. A person who tries sees "This installation runs with another key of second factors",
+and the governance plane writes an error to its log as it starts. Give EHOS the key from the
+recovery kit, as above, and upgrade. Then the phones work again, and people can add new ones.
+
+If the key is lost for good, the phones added before the restore never work again. Each of those
+people removes their phone on their account page, after a sign-in with a recovery code. A person
+who manages people removes the second factors of the others, as
+[Get a person back in after a lost phone](#get-a-person-back-in-after-a-lost-phone) says. When no
+phone from before the restore is left, people can add new phones.
+
+### Get a person back in after a lost phone
+
+A person who lost the phone of their second factor, and their recovery codes, cannot sign in. In
+most cases a people manager helps them on the console's **People** page: they remove the second
+factors of the person. A people manager cannot do it for an administrator of the platform, nor for
+themselves. If no other administrator of the platform can help, run the command below on the
+server. It also helps a person who forgot their password where the installation sends no email.
+
+Make sure first that the request comes from the person. Then, with the tunnel open and
+`KUBECONFIG=~/.ehos/trial/kubeconfig`:
+
+```bash
+kubectl -n ehos-system exec deployment/ehos-governance --container governance -- bin/ehos eval 'Ehos.Release.reset_second_factor("you@example.com")'
+```
+
+The command removes the second factors and the recovery codes of the person. It ends their
+sessions and their terminals. It mails no link and no code. It prints two things:
+
+- A link that sets a new password and signs the person in, one time, within 60 minutes. For a
+  person who has not joined yet, it is an invitation link instead.
+- A code of 10 letters and digits, which works one time, for 60 minutes. The person enters it
+  when they add a new phone, in place of the link that EHOS would mail.
+
+Give both to the person alone, as for an invitation link: whoever has them can take the account.
+The old password of the person no longer signs them in. If the link or the code expires, run the
+command again.
+
+The command runs apart from the governance plane, so a console page that the person still has open
+stays open until the end that its sign-in would have had
+([#2860](https://github.com/EmpoweredHouse/eh-os/issues/2860)). If someone else may hold the
+phone, restart the governance plane after the command. Each open page then signs in again, and
+fails:
+
+```bash
+kubectl -n ehos-system rollout restart deployment/ehos-governance
+```
+
+EHOS records the change as made on the server, and tells the person at their next
+sign-in, or by email where the installation sends it.
+
 ### Rotate the key of OpenBao
 
 > **`ehosctl` cannot rotate the key of OpenBao yet.** Do not rotate it with Helm by hand. The chart
@@ -2508,7 +2797,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
-| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2 --memory-gb 12` on Oracle, since `up` keeps the memory it was given (D-138) |
+| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server, with at least the CPUs and memory of [the smallest server](#1--make-the-server). On Oracle, `ehosctl server up --ocpus 2 --memory-gb 12` gives the default size. Name both: `up` keeps the memory it was given (D-138). If the server already has that, give it more than it has now, or remove ephemeral environments |
 | `install` refuses: Traefik's release *still has cluster-wide rights*, or Traefik's service account *may list the Secrets of every namespace* or *may read the Secrets in ehos-system* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed. A binding outside the release is not named: it is a ClusterRoleBinding, or a RoleBinding in `ehos-system`, whose subjects are `ehos-ingress`'s `traefik` or a group it is in (`system:serviceaccounts`, `system:serviceaccounts:ehos-ingress`, `system:authenticated`); `kubectl get clusterrolebinding -o wide` and `kubectl -n ehos-system get rolebinding -o wide` list them. Remove that one; the RoleBindings in `ehos-ingress` and `ehos-addresses` are Traefik's own, which it needs |
 | `This machine's network answers DNS itself` from `install`, or `The name server … gave no answer to check: it answered servfail` for each name server of the zone | The network of your machine can answer each question to a name server with its own resolver. The name servers can also fail to serve the zone | `dig example.com @198.51.100.53`: an answer shows that the network answers DNS, since no DNS server runs at that address. Then run `install` from another network, such as the hotspot of a phone |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
@@ -2551,8 +2840,10 @@ Each is an issue, and none of it is needed for a trial:
 - **A move from public certificates to another host**, or back to sslip.io: `install` moves an
   installation only from its own CA ([Move an installation to public
   certificates](#move-an-installation-to-public-certificates)).
-- **Backups** of the databases to object storage (#249), and of OpenBao's snapshots, which are taken
-  by hand above.
+- **Backups** of the databases that EHOS runs on its server (#249), and of OpenBao's snapshots, which are
+  taken by hand above. A [database outside the
+  installation](#use-a-database-outside-the-installation) gets its backups from its provider, as
+  you set them.
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
 - **`ehosctl` on Windows**: it has no Windows build.
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).

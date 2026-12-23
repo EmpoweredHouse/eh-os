@@ -19,8 +19,9 @@ Two platform capabilities govern it, both held only at the whole platform
 
 - **`ehos.people.read`** lists people and reads one. It is held by the platform's administrator and
   by a role that does nothing else, for whoever needs only to read.
-- **`ehos.people.manage`** also invites a person, renames them, disables and enables them, and
-  signs their terminals out. It includes reading.
+- **`ehos.people.manage`** also invites a person, renames them, disables and enables them, signs
+  their terminals out, and gives them a one-time code in place of a mailbox they lost
+  ([a second factor](second-factor.md)). It includes reading.
 
 A person in the directory is their id, email address, name, and whether they are invited, joined
 or disabled. The directory says nothing about their roles. Through the API the list leaves out

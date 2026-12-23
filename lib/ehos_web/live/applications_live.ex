@@ -1,8 +1,8 @@
 defmodule EhosWeb.ApplicationsLive do
   @moduledoc """
-  Lists the applications EHOS governs, each with its kind, what runs in production, its open
-  previews and its last deployment (`Ehos.Deployments.facts/2`), as a table card with a search past 8
-  rows, and, at `?new` under the head of the card, uploads an application manifest (D-32), or the
+  Lists the applications EHOS governs, each with its kind, what runs in its production
+  environments, its open previews and its last deployment (`Ehos.Deployments.facts/2`), as a table
+  card with a search past 8 rows, and, at `?new` under the head of the card, uploads an application manifest (D-32), or the
   `ehos.yaml` of a utility service, from which EHOS writes its manifest (D-175). The upload links
   to the check of an `ehos.yaml` (D-223). An upload creates the application when it is new, or adds a
   version; the same document twice changes nothing. The page offers it to register a new application: after that,
@@ -15,6 +15,7 @@ defmodule EhosWeb.ApplicationsLive do
 
   alias Ehos.Applications
   alias Ehos.Deployments
+  alias EhosWeb.ApplicationFacts
   alias EhosWeb.ApplicationLive.Format
 
   @impl true
@@ -102,16 +103,18 @@ defmodule EhosWeb.ApplicationsLive do
           row_link={fn {_id, application} -> {:navigate, ~p"/applications/#{application.name}"} end}
           row_label={fn {_id, application} -> application.name end}
         >
-          <:col :let={{_id, application}} label="Name">{application.name}</:col>
-          <:col :let={{_id, application}} label="Kind">{Format.kind(application.kind)}</:col>
-          <:col :let={{_id, application}} label="In production">
-            <span class="font-mono text-[12.5px]">
-              {application.facts.in_production}
-            </span>
+          <:col :let={{_id, application}} label="Name">
+            <span class="whitespace-nowrap">{application.name}</span>
           </:col>
-          <:col :let={{_id, application}} label="Previews">{application.facts.previews}</:col>
+          <:col :let={{_id, application}} label="Kind">{Format.kind(application.kind)}</:col>
+          <:col :let={{_id, application}} label="Production environments">
+            <ApplicationFacts.production application={application.name} facts={application.facts} />
+          </:col>
+          <:col :let={{_id, application}} label="Previews">
+            <ApplicationFacts.previews facts={application.facts} />
+          </:col>
           <:col :let={{_id, application}} label="Last deployed">
-            {application.facts.last_deployed}
+            <ApplicationFacts.last_deployed facts={application.facts} />
           </:col>
         </.table>
       </.table_card>
@@ -161,7 +164,7 @@ defmodule EhosWeb.ApplicationsLive do
     shown =
       Enum.map(
         shown,
-        &%{id: &1.id, name: &1.name, kind: &1.kind, facts: Format.facts(Map.fetch!(facts, &1.id))}
+        &%{id: &1.id, name: &1.name, kind: &1.kind, facts: Map.fetch!(facts, &1.id)}
       )
 
     socket

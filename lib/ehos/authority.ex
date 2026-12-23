@@ -118,6 +118,17 @@ defmodule Ehos.Authority do
       description: "Read the logs of EHOS itself.",
       stage: 15
     },
+    # D-244: the security logs, the ingress controller's access log and the cluster's own
+    # components, at the whole platform. An access line's path can hold the token of an
+    # application's link, so no role but the administrator's holds it. The plan that builds it runs
+    # beside the stages, after Stage 16.
+    %{
+      name: "ehos.security_telemetry.read",
+      description:
+        "Read the security logs: each request to an application, with the address of the " <>
+          "client, and the logs of the cluster. A path can hold a token of an application.",
+      stage: 16
+    },
     # D-116: a person's database session on an application's data, reading its rows or writing
     # them too, never changing its structure. D-149, D-203: in a production environment each holds
     # only from a role binding of the two data roles at that application × environment, until it
