@@ -158,21 +158,39 @@ defmodule Ehos.EiReads do
   Decides a recipient's request for the whole domain description of an application in a production
   environment (`Ehos.DomainFeed.current/2`), from `params`: `subjectToken`, `keyFingerprint`,
   `environment` and `application`. Checks as `feed/2` does; `:no_document` before the feed has an
-  item, `:rendering` while it is rendered.
+  item, `:rendering` while it is rendered. Waits for the render once the recipient is verified,
+  before the decision's transaction. `opts` as `catalog/2`'s, and `domain_feed:`, the options of
+  `Ehos.DomainFeed.current/2`.
   """
   @spec current(map(), keyword()) ::
           {:ok, %{recipient: recipient(), answer: map()}} | {:error, refusal()}
   def current(params, opts \\ []) when is_map(params), do: domain_read(:current, params, opts)
 
   defp domain_read(kind, params, opts) do
+    feed_opts = Keyword.get(opts, :domain_feed, [])
+
     Repo.on_pool(Keyword.get(opts, :repo), fn ->
       with {:ok, asked} <- asked(params),
            {:ok, target} <- domain_target(kind, params),
            {:ok, recipient, _expires} <- recipient(asked.token) do
-        decide(recipient, %{asked | target: target})
+        :ok = rendered_before(target, feed_opts)
+        decide(recipient, Map.merge(asked, %{target: target, domain_feed: feed_opts}))
       end
     end)
   end
+
+  # D-EI: a reader of the whole description waits for its render here, before the decision opens
+  # its transaction, so that no connection of the role's pool waits with it; the decision then
+  # reads what was rendered, or answers `:rendering`. The recipient is live, and nothing is
+  # answered yet.
+  defp rendered_before({:current, environment, application}, feed_opts) do
+    with {:ok, feed} <- domain_feed(environment, application),
+         {:ok, _current} <- DomainFeed.current(feed, feed_opts),
+         do: :ok,
+         else: (_not_yet -> :ok)
+  end
+
+  defp rendered_before(_target, _feed_opts), do: :ok
 
   defp domain_target(kind, %{"environment" => environment, "application" => application} = params)
        when is_binary(environment) and is_binary(application) do
@@ -422,9 +440,9 @@ defmodule Ehos.EiReads do
     end
   end
 
-  defp answer(recipient, %{target: {:current, environment, application}}, _id) do
+  defp answer(recipient, %{target: {:current, environment, application}} = asked, _id) do
     with {:ok, feed} <- domain_feed(environment, application),
-         {:ok, current} <- DomainFeed.current(feed) do
+         {:ok, current} <- DomainFeed.current(feed, Keyword.put(asked.domain_feed, :wait, 0)) do
       {:ok, %{recipient: shown(recipient), answer: current}, scope: scope(feed)}
     end
   end

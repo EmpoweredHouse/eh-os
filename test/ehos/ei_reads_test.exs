@@ -18,6 +18,7 @@ defmodule Ehos.EiReadsTest do
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.DomainFeed.{RenderImpl, RenderMock}
   alias Ehos.EiExport
   alias Ehos.EiExportFixtures
   alias Ehos.EiReads
@@ -640,6 +641,30 @@ defmodule Ehos.EiReadsTest do
 
       assert {:ok, %{answer: %{item: ^item}}} = EiReads.current(c.named)
       assert [_catalog, %Event{details: %{"kind" => "current"}}] = rows(:allowed)
+    end
+
+    # The role's pool has 3 connections, each dropped past 4 seconds; a render takes up to 30.
+    test "waits for the whole description's render before its decision holds a connection", c do
+      stub(RenderMock, :digest, fn -> "sha256:" <> String.duplicate("e", 64) end)
+      test = self()
+
+      expect(RenderMock, :document, 1, fn documents, budget ->
+        send(test, {:rendering, self()})
+
+        receive do
+          :go -> RenderImpl.document(documents, budget)
+        end
+      end)
+
+      reader = Task.async(fn -> EiReads.current(c.named, domain_feed: [render: RenderMock]) end)
+      assert_receive {:rendering, render}, 5_000
+      query = Task.async(fn -> Repo.query!("SELECT 1") end)
+      answered = Task.yield(query, 1_000)
+      send(render, :go)
+
+      assert {:ok, %{rows: [[1]]}} = answered
+      assert {:ok, %{answer: %{item: item}}} = Task.await(reader, 10_000)
+      assert item == c.item
     end
 
     test "refuses a request it does not read, and an application not in production", c do

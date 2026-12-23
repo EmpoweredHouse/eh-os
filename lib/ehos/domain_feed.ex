@@ -57,6 +57,11 @@ defmodule Ehos.DomainFeed do
   @max_heap_words 8_388_608
   # How long a reader of `current/2` waits for its render before it is answered `:rendering`.
   @current_wait 5_000
+  # The renders of whole descriptions that readers start at once, each also a task of
+  # `Ehos.DomainFeed.Tasks`, which the renderer shares: past it, a reader is answered `:rendering`.
+  @current_tasks Ehos.DomainFeed.CurrentTasks
+  # Each render of a whole description in progress, by its key, so that one key renders once.
+  @renders Ehos.DomainFeed.Renders
 
   @typedoc """
   A feed: an application in a production environment, by id, and by the names its items carry.
@@ -500,9 +505,12 @@ defmodule Ehos.DomainFeed do
   @doc """
   The whole description of the deployment the newest item `page/3` serves of `feed` names, rendered
   now in a task bounded as `render_next/1`'s, and kept by item and renderer, so that every read of
-  it gives the same parts. `:no_document` when the feed has no item yet; `:rendering` when the
-  render takes longer than a reader waits, and goes on, so a later read finds it; `:unavailable`
-  when it fails. `opts` as `render_next/1`'s, and `wait:`, in milliseconds.
+  it gives the same parts. One key renders once at a time: a reader that finds its render in
+  progress waits for that one. `:no_document` when the feed has no item yet; `:rendering` when the
+  render takes longer than a reader waits, and goes on, so a later read finds it, or when as many
+  renders as allowed are in progress; `:unavailable` when it fails. `opts` as `render_next/1`'s,
+  `wait:`, in milliseconds (5 seconds), and `current_tasks:`, the `Task.Supervisor` a reader's
+  render starts under.
   """
   @spec current(feed(), keyword()) ::
           {:ok, map()} | {:error, :no_document | :rendering | :unavailable}
@@ -540,22 +548,72 @@ defmodule Ehos.DomainFeed do
     end
   end
 
-  # The render goes on past the reader's wait, and keeps what it rendered for the next read. The
-  # documents are read by the reader, whose connection may be in a transaction, so the task needs
-  # none.
+  # The render goes on past the reader's wait, and keeps what it rendered for the next read.
   defp rendering(key, activation, render, opts) do
-    documents = documents(activation)
+    with {:ok, pid} <- render_of(key, activation, render, opts) do
+      awaited(pid, key, Keyword.get(opts, :wait, @current_wait))
+    end
+  end
 
-    task =
-      Task.Supervisor.async_nolink(Keyword.get(opts, :tasks, Ehos.DomainFeed.Tasks), fn ->
-        fn -> render.document(documents, @budget) end |> bounded(opts) |> kept(key)
-      end)
+  defp render_of(key, activation, render, opts) do
+    case Registry.lookup(@renders, key) do
+      [{pid, _value}] -> {:ok, pid}
+      [] -> render_started(key, documents(activation), render, opts)
+    end
+  end
 
-    case Task.yield(task, Keyword.get(opts, :wait, @current_wait)) do
-      {:ok, {:ok, parts}} -> {:ok, parts}
-      {:ok, {:error, _reason}} -> {:error, :unavailable}
-      {:exit, _reason} -> {:error, :unavailable}
-      nil -> rendering_on(task)
+  # The documents are read by the reader, whose connection may be in a transaction, so the task
+  # needs none.
+  defp render_started(key, documents, render, opts) do
+    case Task.Supervisor.start_child(Keyword.get(opts, :current_tasks, @current_tasks), fn ->
+           rendered_once(key, documents, render, opts)
+         end) do
+      {:ok, pid} -> {:ok, pid}
+      {:error, :max_children} -> {:error, :rendering}
+    end
+  end
+
+  # Two readers that missed one key at once both start a task; the one that registers second ends.
+  defp rendered_once(key, documents, render, opts) do
+    case Registry.register(@renders, key, nil) do
+      {:ok, _owner} ->
+        _kept = fn -> render.document(documents, @budget) end |> bounded(opts) |> kept(key)
+        :ok
+
+      {:error, {:already_registered, _render}} ->
+        :ok
+    end
+  end
+
+  defp awaited(pid, key, wait) do
+    monitor = Process.monitor(pid)
+    since = System.monotonic_time(:millisecond)
+
+    receive do
+      {:DOWN, ^monitor, :process, ^pid, _reason} ->
+        rendered(key, pid, wait - (System.monotonic_time(:millisecond) - since))
+    after
+      wait ->
+        true = Process.demonitor(monitor, [:flush])
+        {:error, :rendering}
+    end
+  end
+
+  # A render that ended kept its parts, or failed. A task that ended second leaves the key to the
+  # render that registered it, which the reader waits for in the time left.
+  defp rendered(key, ended, left) do
+    case {Cachex.get(Ehos.DomainFeed.Current, key), Registry.lookup(@renders, key)} do
+      {{:ok, nil}, [{render, _value}]} when render != ended and left > 0 ->
+        awaited(render, key, left)
+
+      {{:ok, nil}, [_render]} ->
+        {:error, :rendering}
+
+      {{:ok, nil}, []} ->
+        {:error, :unavailable}
+
+      {{:ok, parts}, _renders} ->
+        {:ok, parts}
     end
   end
 
@@ -565,11 +623,6 @@ defmodule Ehos.DomainFeed do
   end
 
   defp kept(failed, _key), do: failed
-
-  defp rendering_on(task) do
-    _running = Task.ignore(task)
-    {:error, :rendering}
-  end
 
   @doc """
   For each of `deployment_ids`, deployments in force in production environments, the deployment

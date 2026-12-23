@@ -386,6 +386,45 @@ defmodule Ehos.DomainFeedTest do
       read = fn -> DomainFeed.current(feed, render: RenderMock, wait: 50) end
       assert {:ok, _current} = eventually(read, &match?({:ok, _current}, &1))
     end
+
+    test "current renders a description once while readers wait for it", %{feed: feed} do
+      _first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      stub(RenderMock, :digest, fn -> "sha256:" <> String.duplicate("e", 64) end)
+      test = self()
+
+      expect(RenderMock, :document, 1, fn documents, budget ->
+        send(test, {:rendering, self()})
+
+        receive do
+          :go -> RenderImpl.document(documents, budget)
+        end
+      end)
+
+      read = fn -> DomainFeed.current(feed, render: RenderMock, wait: 5_000) end
+      one = Task.async(read)
+      assert_receive {:rendering, render}, 5_000
+      other = Task.async(read)
+      Process.sleep(100)
+      send(render, :go)
+
+      assert {:ok, current} = Task.await(one, 10_000)
+      assert Task.await(other, 10_000) == {:ok, current}
+    end
+
+    test "current answers rendering when as many renders as allowed run, and starts none", %{
+      feed: feed
+    } do
+      _first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      stub(RenderMock, :digest, fn -> "sha256:" <> String.duplicate("f", 64) end)
+      expect(RenderMock, :document, 0, &RenderImpl.document/2)
+      tasks = start_supervised!({Task.Supervisor, max_children: 1})
+      {:ok, _busy} = Task.Supervisor.start_child(tasks, fn -> Process.sleep(:infinity) end)
+
+      assert DomainFeed.current(feed, render: RenderMock, current_tasks: tasks) ==
+               {:error, :rendering}
+    end
   end
 
   property "items are served in the order of their activations, each that changed the business",

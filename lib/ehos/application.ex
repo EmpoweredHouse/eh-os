@@ -248,8 +248,12 @@ defmodule Ehos.Application do
       {Task.Supervisor, name: Ehos.Deployments.Rotations, max_children: 8},
       # D-163: what the log-in page asks for, after it answers (EhosWeb.LinkRequests).
       {Task.Supervisor, name: EhosWeb.LinkRequests, max_children: 32},
-      # D-EI: the domain feed's renders, each bounded, and the whole descriptions read last.
+      # D-EI: the domain feed's renders, each bounded, and the whole descriptions read last. The
+      # renders that readers start are at most 4 at once, and one for each description, so the
+      # renderer's own renders always find a task.
       {Task.Supervisor, name: Ehos.DomainFeed.Tasks, max_children: 16},
+      {Task.Supervisor, name: Ehos.DomainFeed.CurrentTasks, max_children: 4},
+      {Registry, keys: :unique, name: Ehos.DomainFeed.Renders},
       domain_feed_cache(),
       # D-151: the mail a requested promotion sends to the people it waits for, after it commits.
       {Task.Supervisor, name: Ehos.Promotions.WaitingMail, max_children: 8},
