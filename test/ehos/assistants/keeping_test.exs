@@ -173,7 +173,7 @@ defmodule Ehos.Assistants.KeepingTest do
       assert preview.diff.capabilities_opened == ["ledger.record_entry"]
 
       assert preview.refusals == [
-               "it opens to an assistant what the current deployment in #{c.target.name} " <>
+               "it opens to an assistant what a deployment in #{c.target.name} that is pending, activating or active " <>
                  "hides (ledger.record_entry), which also needs ehos.application.register there"
              ]
     end
@@ -198,7 +198,7 @@ defmodule Ehos.Assistants.KeepingTest do
 
       assert preview.refusals == [
                "it changes the authority of the application in #{c.target.name}, and opens to an " <>
-                 "assistant what the current deployment there hides (ledger.record_entry), " <>
+                 "assistant what a deployment there that is pending, activating or active hides (ledger.record_entry), " <>
                  "which also needs ehos.application.register there"
              ]
     end

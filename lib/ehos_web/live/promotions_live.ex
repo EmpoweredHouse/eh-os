@@ -554,7 +554,10 @@ defmodule EhosWeb.PromotionsLive do
             {@review.in_force || "none"}
           </span>
         </:item>
-        <:item :if={@review.promotion.state != :requested} title="Version at the request">
+        <:item
+          :if={@review.promotion.state != :requested}
+          title={"Version in #{@review.promotion.environment.name} at the request"}
+        >
           <span
             id="review-in-force-asked"
             class={@review.promotion.in_force_digest && "font-mono text-xs break-all"}

@@ -276,7 +276,7 @@ defmodule EhosWeb.DeployLive do
           This deployment changes the authority of {@pending.preview.application} in {@pending.preview.environment.name}.
         </span>
         <span :if={@pending.preview.diff.capabilities_opened != []}>
-          This deployment opens to an assistant what the current deployment in {@pending.preview.environment.name} hides: {Enum.join(
+          This deployment opens to an assistant what a deployment in {@pending.preview.environment.name} that is pending, activating or active hides: {Enum.join(
             @pending.preview.diff.capabilities_opened,
             ", "
           )}.
