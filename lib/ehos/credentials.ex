@@ -590,7 +590,8 @@ defmodule Ehos.Credentials do
   by `client_id`, `recipient:<id>`, with its key `key_id` (D-EI): D-33's for the audience
   `address`, the `ei` role's, ten minutes, its subject the recipient's principal, an empty `cap`,
   the `client_id`, and `ehos_key`, the key it signed with, which every read checks is still live.
-  It carries no authority: what the recipient reads is fixed by the export documents in force.
+  It carries no authority: the recipient reads what the export documents in force export, and the
+  domain feed.
   Recorded as the recipient's.
   """
   @spec issue_for_recipient(%{id: Ecto.UUID.t()}, String.t(), String.t(), String.t()) ::

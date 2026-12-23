@@ -42,8 +42,9 @@ The record is proposed, so this page describes a plan. "What runs today" says wh
 
 The export documents in force in production fix which views and fields a recipient can read. No
 role binding names a recipient, so its reach changes only with a deployment. The domain feed is
-open to every recipient for each application in force in production, whatever its export: it
-describes the business, not its data.
+open to every recipient for each application in force in production, whatever its export. EHOS
+renders it from the deployment's graph documents, which the application's team writes, and does
+not check what they say.
 
 ## How one page of a view is read
 
