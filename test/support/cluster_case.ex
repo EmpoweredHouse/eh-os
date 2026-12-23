@@ -953,7 +953,7 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   The pods, as `{namespace, "pod/<name>"}`, that `json`, the output of `kubectl get pods -o json`,
-  shows not ready, the one made last first: running or pending, not being deleted, and with no
+  shows not ready, the one made last first: not finished, not being deleted, and with no
   `Ready` condition that is `True`. None when the output is no JSON.
   """
   @spec unready(String.t()) :: [pod()]
