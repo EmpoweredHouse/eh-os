@@ -51,13 +51,8 @@ defmodule Ehos.Accounts.SessionReissueRaceTest do
 
     assert {:ok, %{recovery_codes: [_ | _]}} = Task.await(added)
 
-    live =
-      case reissued do
-        {:ok, token} -> Unboxed.run(fn -> Accounts.get_person_by_session_token(token) end)
-        :error -> nil
-      end
-
-    assert live == nil
+    assert {:ok, token} = reissued
+    assert Unboxed.run(fn -> Accounts.get_person_by_session_token(token) end) == nil
     assert {_person, _at} = Unboxed.run(fn -> Accounts.get_person_by_session_token(keep) end)
   end
 
