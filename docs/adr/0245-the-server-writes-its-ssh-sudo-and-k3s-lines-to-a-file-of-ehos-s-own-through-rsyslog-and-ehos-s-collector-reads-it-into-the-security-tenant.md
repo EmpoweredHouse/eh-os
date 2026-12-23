@@ -99,7 +99,8 @@ Chosen option: **"A file of EHOS's own that rsyslog writes"**, decided by the us
   sudo's own JSON format, which a server's sudoers can turn on, so nothing passes uncut. rsyslog writes only the fields above, so no journal field such as `_CMDLINE` reaches the
   collector. In sudo's message, three things can hold an argument:
   - the variables a person sets for the command, `ENV=...`, which are removed whole, to the end of
-    the line when no command follows;
+    the line when no command follows, except the word after a ` ; COMMAND=` in a value
+    (Consequences);
   - what follows the command's path: `COMMAND=/usr/bin/psql -c ...` keeps `COMMAND=/usr/bin/psql`.
     The cut takes the first `COMMAND=` after `USER=`, where sudo writes it, so a working directory
     with `COMMAND=` in its name does not stand for the command;
@@ -148,17 +149,19 @@ Chosen option: **"A file of EHOS's own that rsyslog writes"**, decided by the us
   and `sudo -i` or `su` leave no line for each command run as root. The line still names who ran
   sudo, when, from which terminal, and which program. A person can forge the program's name with a
   working directory that copies sudo's whole order, `USER=root ; COMMAND=...`. They gain little:
-  whoever may run `sudo bash` hides more. A variable whose value holds `; COMMAND=` does the same:
+  whoever may run `sudo bash` hides more. A variable whose value holds ` ; COMMAND=` does the same:
   the line keeps the one word after it, and loses the program that ran. Dropping the program from
   each line with a variable would lose it for every honest `sudo NAME=value program`, and leave the
-  directory's way open. The server's own file and Ubuntu's logs have the whole line.
+  directory's way open. Counting the `COMMAND=` of a line does not close it either: sudo splits a
+  long line, and its first part then looks honest. The server's own file and Ubuntu's logs have the whole line.
 - Bad, because the lines of sshd and k3s leave as they were written: the credential redaction
   matches a field's name, and these are plain text. They hold people's user names and addresses.
 - Bad, because the node keeps the lines once more than Ubuntu does already, up to 8 days of three
   programs with no limit in bytes between two rotations, and `k3s.service` writes a line for much
   of what Kubernetes' components do. No volume was measured; the security store's own limit bounds
   what it keeps. A server whose rsyslog stopped rotates an empty file no more, so its older copies,
-  with sudo's arguments uncut, stay until rsyslog writes again or a person deletes them.
+  with sudo's arguments uncut, stay until rsyslog writes again and the daily rotation removes them, about 8 days later, or a
+  person deletes them.
 - Bad, because rsyslog folds equal lines that follow each other into one, with how many and not
   when.
 

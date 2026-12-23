@@ -437,8 +437,8 @@ An access line holds the address of a person, so do not keep it longer than your
 Anyone who reaches the installation adds a line with each request. A flood of requests pushes the
 oldest lines of the security store out, the server's own among them, and not the lines of the other
 stores. The server keeps its own file for about 8 days while rsyslog writes to it. If rsyslog stops,
-the older copies stay on the server until rsyslog writes again. They hold the arguments of the sudo
-commands.
+the older copies stay on the server. When rsyslog writes again, the server deletes one copy each
+day. The copies hold the arguments of the sudo commands.
 
 A person who holds `ehos.security_telemetry.read` reads the security logs: in the console under
 **Logs**, **Security**, or through the API at `/api/v1/platform/security-logs`. Only the
