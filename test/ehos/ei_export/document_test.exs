@@ -54,6 +54,18 @@ defmodule Ehos.EiExport.DocumentTest do
              {:ok, %{entry: entries(), dropped: ["hint"]}}
   end
 
+  # The role names each field it leaves out, so such a field has a name all the same.
+  test "refuses a field whose exit it does not know when it has no name, or not a name" do
+    for nameless <- [
+          %{"schema" => %{"oneOf" => []}, "exit" => "sealed"},
+          %{"name" => 42, "label" => "Hint", "schema" => %{}, "exit" => "sealed"},
+          field("Hint", %{}, "sealed")
+        ] do
+      document = with_view(0, &update_in(&1, ["fields"], fn fields -> fields ++ [nameless] end))
+      assert {:error, [_reason | _]} = read(document)
+    end
+  end
+
   test "gives the role each exportable view by its table, and no other" do
     document = export_document()
 
@@ -156,6 +168,34 @@ defmodule Ehos.EiExport.DocumentTest do
               [
                 "export document: /views/0/key/0: names lines, a field of more than one value; " <>
                   "a key's part is one"
+              ]}
+  end
+
+  test "refuses a key or a title that names an array or an object of one value" do
+    codes = field("codes", %{"type" => "array", "items" => leaf("string", "string")})
+    keyed = with_view(0, &%{&1 | "fields" => &1["fields"] ++ [codes], "key" => ["codes"]})
+
+    assert read(keyed) ==
+             {:error,
+              [
+                "export document: /views/0/key/0: names codes, a field of more than one value; " <>
+                  "a key's part is one"
+              ]}
+
+    name = %{
+      "type" => "object",
+      "properties" => %{"text" => leaf("string", "string")},
+      "required" => ["text"],
+      "additionalProperties" => false
+    }
+
+    titled = with_field(1, 1, &Map.put(&1, "schema", name))
+
+    assert read(titled) ==
+             {:error,
+              [
+                "export document: /views/1/title: names name, a field of more than one value; " <>
+                  "a title is one"
               ]}
   end
 

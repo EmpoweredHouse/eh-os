@@ -54,9 +54,12 @@ defmodule Ehos.EiExport.FieldSchema do
   @spec marked?(map()) :: boolean()
   def marked?(schema), do: schema |> nodes([]) |> Enum.any?(fn {node, _} -> marker?(node) end)
 
-  @doc "The number of leaves of `schema`, a field's schema the meta-schema accepted."
-  @spec leaves(map()) :: non_neg_integer()
-  def leaves(schema), do: schema |> nodes([]) |> Enum.count(fn {node, _} -> leaf?(node) end)
+  @doc """
+  Whether `schema`, a field's schema the meta-schema accepted, is one value: neither an array nor an
+  object, even of one leaf.
+  """
+  @spec single?(map()) :: boolean()
+  def single?(schema), do: leaf?(schema)
 
   @doc """
   The entity the one leaf of `schema` refers to, when `schema` is a single leaf that refers to one;

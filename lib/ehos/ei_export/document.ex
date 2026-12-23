@@ -46,6 +46,8 @@ defmodule Ehos.EiExport.Document do
   @max_reasons 50
   @max_reason_length 256
   @exits ~w(plain pseudonym)
+  # The schema's `name`: what the role may name as a field left out.
+  @field_name ~r/\A[a-z][a-z0-9_]{0,254}\z/
 
   @typedoc "What is kept of a document: the document as given and decoded, and its digest."
   @type kept :: %{document: map(), digest: String.t()}
@@ -157,8 +159,8 @@ defmodule Ehos.EiExport.Document do
   end
 
   # A field whose exit a later version of the format gives, which EHOS does not know: it does not
-  # leave, so neither the schema nor EHOS's checks read it. Read whatever the shape, which the
-  # schema refuses after.
+  # leave, so neither the schema nor EHOS's checks read it, but the role names it as left out, so it
+  # has a name as the schema's `name` is. Read whatever the shape, which the schema refuses after.
   defp pruned(%{"views" => views} = decoded) when is_list(views),
     do: %{decoded | "views" => Enum.map(views, &pruned_view/1)}
 
@@ -169,7 +171,9 @@ defmodule Ehos.EiExport.Document do
 
   defp pruned_view(view), do: view
 
-  defp unknown_exit?(%{"exit" => exit}) when is_binary(exit), do: exit not in @exits
+  defp unknown_exit?(%{"exit" => exit, "name" => name}) when is_binary(exit) and is_binary(name),
+    do: exit not in @exits and name =~ @field_name
+
   defp unknown_exit?(_field), do: false
 
   defp validate(decoded) do
@@ -237,7 +241,7 @@ defmodule Ehos.EiExport.Document do
   defp key_reason(nil, name), do: "names #{name}, which is not a field of the view that leaves"
 
   defp key_reason(field, name) do
-    if FieldSchema.leaves(field["schema"]) == 1,
+    if FieldSchema.single?(field["schema"]),
       do: nil,
       else: "names #{name}, a field of more than one value; a key's part is one"
   end
@@ -272,7 +276,7 @@ defmodule Ehos.EiExport.Document do
       field["personal_allowed"] ->
         [{path, "names #{title}, a personal field; a title is not personal"}]
 
-      FieldSchema.leaves(field["schema"]) != 1 ->
+      not FieldSchema.single?(field["schema"]) ->
         [{path, "names #{title}, a field of more than one value; a title is one"}]
 
       true ->
