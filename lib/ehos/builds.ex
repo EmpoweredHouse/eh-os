@@ -16,12 +16,16 @@ defmodule Ehos.Builds do
   pinned by digest, and `stated`, the fields the run or the person stated
   (`Ehos.Builds.Stated`); `bundle`, its `bundle.json`; `manifest`; `graph`, each graph
   document in the order `bundle.json` lists them; `assistant`, an application's assistant
-  document, when the index names one (D-214); and `openapi`, a utility service's OpenAPI file,
-  when the index names one (D-175). Each file is checked against the index's size and SHA-256,
-  the index against its schema (`Ehos.Bundle`), the manifest as a deployment's is and for this
-  application, the graph documents as `Ehos.Landscape.read/2` reads them, and the assistant
-  document as `Ehos.Assistants.read/2` reads it, against the manifest, kept with the build and only
-  an application's build carrying one. The OpenAPI file is
+  document, when the index names one (D-214); `ei_export`, an application's export document, when
+  the index names one (D-EI); and `openapi`, a utility service's OpenAPI file, when the index names
+  one (D-175). Each file is checked against the index's size and SHA-256, the index against its
+  schema (`Ehos.Bundle`), the manifest as a deployment's is and for this application, the graph
+  documents as `Ehos.Landscape.read/2` reads them, and the assistant document as
+  `Ehos.Assistants.read/2` reads it, against the manifest, kept with the build and only an
+  application's build carrying one. The export document is read as `Ehos.EiExport.read/2` reads a
+  deployment's, and only an application's build carries one; one EHOS refuses does not refuse the
+  build, which keeps its reasons, as `build.register`'s details do, and a deployment of the build
+  pauses its export with them. The OpenAPI file is
   kept as it came, never read, and only a utility service's build may carry one; `openapi/3`
   gives it back.
 
@@ -51,6 +55,7 @@ defmodule Ehos.Builds do
       Ehos.Authority,
       Ehos.Bundle,
       Ehos.Clock,
+      Ehos.EiExport,
       Ehos.Images,
       Ehos.Installation,
       Ehos.Landscape,
@@ -71,6 +76,7 @@ defmodule Ehos.Builds do
   alias Ehos.Authority
   alias Ehos.Builds.{Build, Source, Stated}
   alias Ehos.Bundle
+  alias Ehos.EiExport
   alias Ehos.Images
   alias Ehos.Installation
   alias Ehos.Landscape
@@ -94,6 +100,7 @@ defmodule Ehos.Builds do
   @typedoc "The parts of a registration, each as its bytes."
   @type parts :: %{
           optional(:assistant) => binary() | nil,
+          optional(:ei_export) => binary() | nil,
           optional(:openapi) => binary() | nil,
           required(:build) => binary(),
           required(:bundle) => binary(),
@@ -211,11 +218,12 @@ defmodule Ehos.Builds do
          :ok <- files(index, parts.manifest, parts.graph),
          {:ok, openapi} <- openapi_part(index, Map.get(parts, :openapi)),
          {:ok, assistant} <- assistant_part(index, Map.get(parts, :assistant)),
-         :ok <- no_export(index),
+         {:ok, ei_export} <- ei_export_part(index, Map.get(parts, :ei_export)),
          {:ok, parsed} <- manifest(application, parts.manifest),
          :ok <- described(parsed, openapi),
          {:ok, graph} <- Landscape.read(application.name, parts.graph),
-         {:ok, assistant} <- assistant(parsed, assistant) do
+         {:ok, assistant} <- assistant(parsed, assistant),
+         {:ok, ei_export} <- ei_export(parsed, ei_export) do
       build = %{
         application_id: application.id,
         image: image,
@@ -232,7 +240,7 @@ defmodule Ehos.Builds do
         registered_at: now
       }
 
-      decide(scope, application, Map.merge(build, token), graph, assistant)
+      decide(scope, application, Map.merge(build, token), graph, {assistant, ei_export})
     else
       {:error, refusal} -> refused(scope, application, refusal, %{})
     end
@@ -373,17 +381,33 @@ defmodule Ehos.Builds do
   defp openapi_part(_index, _bytes),
     do: {:error, ["openapi: was sent, and bundle.json names no OpenAPI file"]}
 
-  # D-EI: a build does not keep an export document, so an index that names one is refused rather
-  # than registered without it.
-  defp no_export(%{"ei_export" => _file}),
-    do:
-      {:error,
-       [
-         "ei_export: a build keeps no export document; register the build with a bundle.json " <>
-           "that names none, or deploy the bundle's files with it"
-       ]}
+  # D-EI: the export document the index names, sent after the assistant document, or none on
+  # either side.
+  defp ei_export_part(%{"ei_export" => file}, bytes) when is_binary(bytes) do
+    if same?(file, bytes),
+      do: {:ok, bytes},
+      else: {:error, ["ei_export: is not the one bundle.json names, by its size and SHA-256"]}
+  end
 
-  defp no_export(_index), do: :ok
+  defp ei_export_part(%{"ei_export" => file}, nil),
+    do: {:error, ["ei_export: bundle.json names #{file["path"]}, and none was sent"]}
+
+  defp ei_export_part(_index, nil), do: {:ok, nil}
+
+  defp ei_export_part(_index, _bytes),
+    do: {:error, ["ei_export: was sent, and bundle.json names no export document"]}
+
+  # D-EI: an application's document, read as a deployment's: one EHOS refuses is kept as its
+  # reasons, and refuses nothing; a utility service has no export query (D-175), so its part
+  # refuses the build, as a deployment's refuses the deployment.
+  defp ei_export(_parsed, nil), do: {:ok, nil}
+
+  defp ei_export(parsed, bytes) do
+    case Manifest.kind(parsed.manifest) do
+      :application -> {:ok, EiExport.read(bytes, parsed.manifest.application)}
+      :service -> {:error, ["export document: a utility service carries none"]}
+    end
+  end
 
   # D-214: the assistant document the index names, sent after the graph documents, or none on
   # either side.
@@ -462,10 +486,10 @@ defmodule Ehos.Builds do
   end
 
   # D-146: one build per run attempt of a repository, whoever wins a race to register it.
-  defp decide(scope, application, build, graph, assistant) do
-    Audit.decide(scope, @action, entry(application, build), fn ->
+  defp decide(scope, application, build, graph, documents) do
+    Audit.decide(scope, @action, entry(application, build, documents), fn ->
       case image_allowed(scope, build) do
-        :ok -> registered(application, build, graph, assistant)
+        :ok -> registered(application, build, graph, documents)
         {:error, _reason, _details} = refused -> kept_or(build, refused)
       end
     end)
@@ -481,9 +505,14 @@ defmodule Ehos.Builds do
          do: within_repository(scope, build)
   end
 
-  defp registered(application, build, graph, assistant) do
-    # D-214: kept first, since a build is written once and names it as it is.
-    build = Map.put(build, :assistant_document_id, assistant_kept(application, assistant))
+  defp registered(application, build, graph, {assistant, ei_export}) do
+    # D-214, D-EI: kept first, since a build is written once and names them as they are; the
+    # assistant document before the export document, the order a deployment keeps them in
+    # (`Ehos.Deployments.Locks`).
+    build =
+      build
+      |> Map.put(:assistant_document_id, assistant_kept(application, assistant))
+      |> Map.merge(ei_export_kept(application, ei_export))
 
     case insert(build) do
       {:ok, kept} ->
@@ -508,6 +537,15 @@ defmodule Ehos.Builds do
 
   defp assistant_kept(_application, nil), do: nil
   defp assistant_kept(application, kept), do: Assistants.keep(application.id, kept)
+
+  defp ei_export_kept(application, {:ok, kept}),
+    do: %{ei_export_document_id: EiExport.keep(application.id, kept), ei_export_refusal: nil}
+
+  defp ei_export_kept(_application, {:error, reasons}),
+    do: %{ei_export_document_id: nil, ei_export_refusal: reasons}
+
+  defp ei_export_kept(_application, nil),
+    do: %{ei_export_document_id: nil, ei_export_refusal: nil}
 
   defp insert(build) do
     {count, kept} =
@@ -540,7 +578,8 @@ defmodule Ehos.Builds do
       else: {:error, :already_registered, details: %{"build_id" => kept.id}}
   end
 
-  defp entry(application, build) do
+  # D-EI: the reasons an export document was refused, which the build's record carries too.
+  defp entry(application, build, {_assistant, ei_export}) do
     [
       capability: @deploy,
       scope: {:application, application.id},
@@ -553,12 +592,16 @@ defmodule Ehos.Builds do
             "ref" => build[:ref],
             "commit" => build[:commit],
             "run_id" => build[:run_id],
-            "run_attempt" => build[:run_attempt]
+            "run_attempt" => build[:run_attempt],
+            "ei_export_refusal" => refusal(ei_export)
           },
           fn {_key, value} -> is_nil(value) end
         )
     ]
   end
+
+  defp refusal({:error, reasons}), do: reasons
+  defp refusal(_kept_or_none), do: nil
 
   # A request's reasons, as a manifest's are: at most 50, each cut, and a line for the rest.
   defp bounded_reasons(reasons) do
@@ -1079,15 +1122,19 @@ defmodule Ehos.Builds do
         )
       )
 
-    # The assistant documents' lock before the build's row is deleted, and before the graph
-    # documents' lock: the order a deployment and a registration take them, so neither waits on
-    # the other.
+    # The assistant documents' lock, then the export documents', before the build's row is
+    # deleted, and before the graph documents' lock: the order a deployment and a registration
+    # take them, so neither waits on the other.
     if build.assistant_document_id, do: Assistants.lock_for_removal(build.application_id)
+    if build.ei_export_document_id, do: EiExport.lock_for_removal(build.application_id)
 
     Repo.delete!(build)
 
     _assistant_removed =
       Assistants.remove_unkept(build.application_id, List.wrap(build.assistant_document_id))
+
+    _export_removed =
+      EiExport.remove_unkept(build.application_id, List.wrap(build.ei_export_document_id))
 
     removed = Landscape.remove_unkept(build.application_id, links)
 

@@ -1,17 +1,19 @@
 defmodule Ehos.EiExport do
   @moduledoc """
   What of each application's read models leaves for the `ei` role (D-EI): its export document,
-  `ehos.ei_export/v1`, read with the deployment that brings it, and kept with it.
+  `ehos.ei_export/v1`, read with the deployment or the build that brings it, and kept with it.
 
   `read/2` reads a document against the application the manifest deploys
   (`Ehos.EiExport.Document`). `keep/2` keeps it once per application, by its digest, inside the
-  decision that records the deployment, which then names it; a promotion's deployment and a
-  rotation name the one they were made from. A document refused does not refuse the deployment:
-  the deployment keeps the reasons, and its export is paused. The export of an application in an
-  environment is that of the deployment in force there (`export_state/1`).
+  decision that records the deployment or the build, which then names it; a promotion's
+  deployment, a rotation and a build's deployment name the one they were made from. A document
+  refused refuses neither the deployment nor the build: each keeps the reasons, and the export is
+  paused. The export of an application in an environment is that of the deployment in force there
+  (`export_state/1`).
 
-  A build carries no export document, and a deployment is never removed, so a document is never
-  removed either.
+  A deployment is never removed. A build that expires is, and with it each document it named that
+  no deployment and no other build names (`remove_unkept/2`), under the application's export
+  documents' lock, which `keep/2` takes shared.
   """
 
   use Boundary,
@@ -42,7 +44,7 @@ defmodule Ehos.EiExport do
   defdelegate read(bytes, application), to: Document
 
   @doc """
-  The export of a deployment, from what it keeps: `ei_export_document_id` and
+  The export of a deployment or a build, from what it keeps: `ei_export_document_id` and
   `ei_export_refusal` (`t:state/0`).
   """
   @spec export_state(%{
@@ -56,11 +58,14 @@ defmodule Ehos.EiExport do
 
   @doc """
   Keeps `kept` as the application `application_id`'s, inside the transaction that records the
-  deployment that brought it, and returns its id: one the application has under its digest
-  already is the same row.
+  deployment or the build that brought it, and returns its id: one the application has under its
+  digest already is the same row. It takes the application's export documents' lock shared, after
+  the assistant documents' (`Ehos.Deployments.Locks`), so a removal waits for the row that names it.
   """
   @spec keep(Ecto.UUID.t(), Document.kept()) :: Ecto.UUID.t()
   def keep(application_id, %{document: document, digest: digest}) do
+    :ok = documents_lock(application_id, :shared)
+
     # on_conflict decides against a deployment keeping the same document at the same time.
     {_count, _} =
       Repo.insert_all(
@@ -96,5 +101,64 @@ defmodule Ehos.EiExport do
   def documents(ids) do
     Repo.all(from e in ExportDocument, where: e.id in ^ids, select: {e.id, e.document})
     |> Map.new()
+  end
+
+  @doc """
+  Takes the application's export documents' lock for a removal, before the row that names a
+  document is deleted: a registration takes it shared before it writes its build, so it waits here
+  rather than on a build row that a removal has deleted and still holds.
+  """
+  @spec lock_for_removal(Ecto.UUID.t()) :: :ok
+  def lock_for_removal(application_id), do: documents_lock(application_id, :exclusive)
+
+  @doc """
+  Removes, of the application `application_id`'s documents `ids`, each that no deployment and no
+  build names: inside the transaction that removed a build, under the documents' lock. Returns how
+  many were removed.
+  """
+  @spec remove_unkept(Ecto.UUID.t(), [Ecto.UUID.t()]) :: non_neg_integer()
+  def remove_unkept(_application_id, []), do: 0
+
+  def remove_unkept(application_id, ids) do
+    :ok = documents_lock(application_id, :exclusive)
+
+    {removed, _} =
+      Repo.delete_all(
+        from e in ExportDocument,
+          as: :e,
+          where: e.id in ^ids and e.application_id == ^application_id,
+          where:
+            not exists(
+              from d in "deployments",
+                where: d.ei_export_document_id == parent_as(:e).id,
+                select: 1
+            ) and
+              not exists(
+                from b in "application_builds",
+                  where: b.ei_export_document_id == parent_as(:e).id,
+                  select: 1
+              )
+      )
+
+    removed
+  end
+
+  # A transaction's advisory lock on the application's export documents, released when it ends.
+  defp documents_lock(application_id, :shared) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", [
+        "ei_export_documents:" <> application_id
+      ])
+
+    :ok
+  end
+
+  defp documents_lock(application_id, :exclusive) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        "ei_export_documents:" <> application_id
+      ])
+
+    :ok
   end
 end

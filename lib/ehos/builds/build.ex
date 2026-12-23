@@ -6,8 +6,9 @@ defmodule Ehos.Builds.Build do
     `manifest_digest`, `bundle_digest`, the SHA-256 of `bundle.json`, and the graph documents, kept
     once per application and linked by `build_graph_documents`, with the versions skipped; and a
     utility service's OpenAPI file, `openapi` as its bytes with the name `openapi_path` the bundle
-    gave it, or neither (D-175); and an application's assistant document, by
-    `assistant_document_id` (D-214), or none.
+    gave it, or neither (D-175); an application's assistant document, by
+    `assistant_document_id` (D-214), or none; and its export document, by `ei_export_document_id`,
+    or the reasons EHOS refused it, `ei_export_refusal`, or neither (D-EI).
   - From GitHub's token, when a pipeline registered it: `repository_id`, `repository`, `ref`,
     `commit`, `event`, `workflow` (`job_workflow_ref`), `run_id` and `run_attempt`, taken from the
     exchange that issued the credential, never from the request. A person's build has none.
@@ -39,6 +40,10 @@ defmodule Ehos.Builds.Build do
     field :openapi_path, :string
     # D-214: an application's assistant document, kept once per application (`Ehos.Assistants`).
     field :assistant_document_id, :binary_id
+    # D-EI: its export document, kept once per application (`Ehos.EiExport`), or the reasons EHOS
+    # refused it, which a deployment of the build pauses its export with.
+    field :ei_export_document_id, :binary_id
+    field :ei_export_refusal, {:array, :string}
     field :graph_skipped_versions, {:array, :integer}, default: []
     field :repository_id, :integer
     field :repository, :string

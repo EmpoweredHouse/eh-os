@@ -415,7 +415,7 @@ defmodule Ehos.Deployments do
           "image" => image
         })
         |> Map.merge(if(build, do: %{"build_id" => build.id}, else: %{}))
-        |> Map.merge(ei_export_refused(ei_export))
+        |> Map.merge(ei_export_refused(ei_export, build))
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
@@ -798,9 +798,14 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-EI: the reasons an export document was refused, which the deployment's record carries.
-  defp ei_export_refused({:error, reasons}), do: %{"ei_export_refusal" => reasons}
-  defp ei_export_refused(_kept_or_none), do: %{}
+  # D-EI: the reasons an export document was refused, which the deployment's record carries: the
+  # one read with its files, or its build's.
+  defp ei_export_refused({:error, reasons}, _build), do: %{"ei_export_refusal" => reasons}
+
+  defp ei_export_refused(nil, %Build{ei_export_refusal: [_ | _] = reasons}),
+    do: %{"ei_export_refusal" => reasons}
+
+  defp ei_export_refused(_kept_or_none, _build), do: %{}
 
   @doc """
   The assistant document in force for the application `application_id` in the environment
@@ -1031,12 +1036,14 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-EI: the export a deployment carries: its candidate's for a promotion, or the one read with
-  # its files, kept or refused; a build's deployment carries none until builds carry one.
+  # D-EI: the export a deployment carries: its candidate's for a promotion, its build's, or the one
+  # read with its files, kept or refused.
   defp carried_ei_export(opts) do
-    case {Keyword.get(opts, :carried_from), Keyword.get(opts, :ei_export)} do
-      {%Deployment{} = from, _read} -> {:carried, from}
-      {nil, read} -> read
+    case {Keyword.get(opts, :carried_from), Keyword.get(opts, :build),
+          Keyword.get(opts, :ei_export)} do
+      {%Deployment{} = from, _build, _read} -> {:carried, from}
+      {nil, %Build{} = build, _read} -> {:carried, build}
+      {nil, nil, read} -> read
     end
   end
 

@@ -207,10 +207,11 @@ and the part that faces the internet holds nothing that opens the database.
 ### The export document
 
 - `ehos.ei_export/v1`, which ehos_contract writes from the same commit as the image. The pipeline
-  sends it as a part of `ehos.bundle/v4`. EHOS keeps it once per application, by digest, and carries
-  it with the deployment, as it does the assistant document (D-214).
-- EHOS reads it strictly. **A refused document does not refuse the deployment**: EHOS keeps the
-  reasons, exports nothing from that deployment, and says why. A field whose way out EHOS does not
+  sends it as a part of `ehos.bundle/v4`, with a build or a deployment. EHOS keeps it once per
+  application, by digest, with the build or the deployment that brought it, and a deployment of a
+  build carries the build's, as it does the assistant document (D-214).
+- EHOS reads it strictly. **A refused document refuses neither the build nor the deployment**: EHOS
+  keeps the reasons, exports nothing from that deployment, and says why. A field whose way out EHOS does not
   know leaves nothing, and the export never falls back to an older deployment's document. A
   deployment without one exports nothing. A client that sends a bundle to an EHOS that does not
   know v4 sends v3, without the part.
@@ -225,6 +226,10 @@ and the part that faces the internet holds nothing that opens the database.
   does not show what the candidate would let out. A promotion that starts to export a field marked
   personal does not yet ask for an approver who also holds `ehos.application.register`. No release
   of EHOS is cut between the pull request that adds the role and the one that builds both.
+- **Released together.** The pull request that adds the role serves
+  `/schemas/ehos.bundle/v4.json`, and a client takes that schema as the promise that a build takes
+  the export document. So the pull request that lets a build keep it is in the same release of
+  EHOS.
 
 ### The domain feed
 
@@ -338,9 +343,10 @@ These tests would fail if the decision stopped holding:
 - the cursor: `test/ehos/ei/cursor_test.exs`; the pseudonyms: `test/ehos/ei/pseudonyms_test.exs`;
   each value against its schema, and a read by changes: `test/ehos/ei/view_page_test.exs`,
   `test/ehos/ei/views_test.exs`;
-- the export document, refused without the deployment, and its field schemas:
+- the export document, refused without the deployment or the build, and its field schemas:
   `test/ehos/ei_export/document_test.exs`, `test/ehos/ei_export/field_schema_test.exs`,
-  `test/ehos/ei_export/keeping_test.exs`, `test/ehos_web/controllers/deployment_documents_test.exs`;
+  `test/ehos/ei_export/keeping_test.exs`, `test/ehos_web/controllers/deployment_documents_test.exs`,
+  `test/ehos_web/controllers/build_export_test.exs`, `test/ehos/builds/expirer_test.exs`;
 - the approval bound to production's export document: `test/ehos/promotions_test.exs`, "an export
   document";
 - the domain feed: `test/ehos/domain_feed_test.exs`, `test/ehos/domain_activations_test.exs`;

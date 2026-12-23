@@ -2,9 +2,9 @@ defmodule Ehos.Repo.Migrations.CreateEiExportDocuments do
   use Ecto.Migration
 
   # D-EI: each export document a deployment brought, kept once per application by the digest of its
-  # canonical form, never changed, and named by each deployment that carried it. A build carries
-  # none. A document EHOS refused is not kept: its reasons are, on the deployment, and its export is
-  # paused.
+  # canonical form, never changed, and named by each deployment that carried it. A document EHOS
+  # refused is not kept: its reasons are, on the deployment, and its export is paused. A build
+  # carries one from a later migration.
   @role "ehos_app"
 
   def up do

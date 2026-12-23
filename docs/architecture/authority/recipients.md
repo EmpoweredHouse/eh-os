@@ -102,7 +102,7 @@ These run, and stay off until an administrator turns the role on:
 
 - the role, its chart and its network rule;
 - the recipients and their keys, through EHOS's API;
-- the export document, which EHOS takes with a deployment;
+- the export document, which EHOS takes with a build or a deployment;
 - the views, read whole or by changes;
 - the domain feed.
 
