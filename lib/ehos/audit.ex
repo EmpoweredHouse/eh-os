@@ -67,6 +67,12 @@ defmodule Ehos.Audit do
     "person.second_factor_rename" => "Name a second factor of one's own again (D-257)",
     "person.second_factor_remove" => "Remove a second factor of one's own (D-257)",
     "person.recovery_codes" => "Make new recovery codes of one's own (D-257)",
+    "person.second_factors_remove" =>
+      "Remove all second factors of another person, as a people manager or with a command on " <>
+        "the server, after a lost phone (D-257)",
+    "person.second_factor_count" =>
+      "Let another person enter the codes of their second factor again, after too many wrong " <>
+        "codes (D-257)",
     "person.password_reset" => "Have EHOS mail a person a link that resets their password",
     "person.invite" => "Invite a person",
     "person.invitation_resend" =>

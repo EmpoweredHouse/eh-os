@@ -67,6 +67,7 @@ defmodule EhosWeb.PersonAuth do
     to = person_return_to || after_log_in_path(conn, person)
 
     started
+    |> told_of_second_factor_changes(person, to)
     |> signed_in_for(pending, person_return_to)
     |> delete_session(:person_return_to)
     |> delete_session(:sign_in)
@@ -76,6 +77,53 @@ defmodule EhosWeb.PersonAuth do
     |> landing(to, Keyword.get(opts, :landing))
     |> redirect(to: to)
   end
+
+  # D-257: where EHOS sends no mail, the console tells the person of each change to their second
+  # factors at their next sign-in to the console. A sign-in that returns to an application keeps
+  # them for the next one, which shows a page of the console.
+  defp told_of_second_factor_changes(conn, person, to) do
+    with nil <- EhosWeb.SignInController.returning_client(to),
+         [_ | _] = notices <- Accounts.take_second_factor_notices(person) do
+      put_flash(conn, :error, second_factor_notices(notices))
+    else
+      _none -> conn
+    end
+  end
+
+  defp second_factor_notices(notices) do
+    changes =
+      Enum.map_join(notices, " ", fn %{change: change, at: at} ->
+        "On #{Calendar.strftime(at, "%d %B %Y at %H:%M")} UTC, #{second_factor_change(change)}."
+      end)
+
+    "The second factors of your account changed since you last signed in. #{changes} " <>
+      what_to_do(Enum.map(notices, & &1.change))
+  end
+
+  # A change made as the person asks them to set a new password if it was not them. One that a
+  # person who manages people, or the server, made needed a new password already.
+  defp what_to_do(changes) do
+    if Enum.any?(changes, &(&1 in [:added, :removed, :recovery_codes])),
+      do: "If it was not you, set a new password now, and tell a person who manages people.",
+      else: "If you did not ask for it, tell a person who manages people."
+  end
+
+  defp second_factor_change(:added), do: "someone signed in as you added a phone"
+  defp second_factor_change(:removed), do: "someone signed in as you removed a phone"
+
+  defp second_factor_change(:recovery_codes),
+    do: "someone signed in as you made new recovery codes"
+
+  defp second_factor_change(:removed_by_manager),
+    do: "a person who manages people removed your second factors"
+
+  defp second_factor_change(:count_again),
+    do: "a person who manages people started your count of wrong codes again"
+
+  defp second_factor_change(:removed_on_server),
+    do:
+      "the installation administrator reset your sign-in on the server, and removed your " <>
+        "second factors if you had any"
 
   # #2823: the password changed, or the person was disabled, while they signed in. Nothing started,
   # and the session the browser held stays as it was.
@@ -89,6 +137,11 @@ defmodule EhosWeb.PersonAuth do
 
   defp not_started_message(:changed),
     do: "EHOS did not sign you in. Your account changed meanwhile. Sign in again."
+
+  defp not_started_message(:new_password_required),
+    do:
+      "EHOS did not sign you in. The second factors of your account were removed. Set a new " <>
+        "password first."
 
   defp not_started_message(:second_factor_required),
     do:

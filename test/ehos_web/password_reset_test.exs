@@ -426,7 +426,8 @@ defmodule EhosWeb.PasswordResetTest do
                  "id" => c.person.id,
                  "email" => c.person.email,
                  "name" => nil,
-                 "state" => "joined"
+                 "state" => "joined",
+                 "second_factor" => false
                },
                "delivery" => "mailed"
              }

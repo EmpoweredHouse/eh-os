@@ -104,6 +104,12 @@ defmodule EhosWeb.PeopleLive do
               {state(person)}
             </EhosDesign.Components.badge>
           </:col>
+          <%!-- D-257: whether a person has a second factor, never which. --%>
+          <:col :let={{id, person}} label="Second factor">
+            <span id={"#{id}-second-factor"} class="text-fg-secondary">
+              {if MapSet.member?(@with_factor, person.id), do: "Yes", else: "No"}
+            </span>
+          </:col>
           <%!-- Only the places where the reader manages role bindings, as their page lists them. --%>
           <:col :let={{id, person}} :if={@binder?} label="Roles in">
             <span id={"#{id}-roles"} class="text-fg-secondary">
@@ -122,6 +128,7 @@ defmodule EhosWeb.PeopleLive do
         resendable?={@resendable?}
         binder?={@binder?}
         mailbox_code={@mailbox_code}
+        second_factor?={@second_factor?}
       />
 
       <%!-- D-222: the accounts the person linked, for a people manager, whom alone this page opens. --%>
@@ -191,6 +198,7 @@ defmodule EhosWeb.PeopleLive do
   attr :resendable?, :boolean, required: true
   attr :binder?, :boolean, required: true
   attr :mailbox_code, :map, default: nil
+  attr :second_factor?, :boolean, required: true
 
   # The page of one person, for a people manager: their name, then their terminals and their
   # sign-in. One's own sign-in is not offered: disabling oneself is refused. Their roles are on
@@ -308,10 +316,94 @@ defmodule EhosWeb.PeopleLive do
           </.button>
         <% end %>
       </div>
-      <.notice :if={@mailbox_code} id="mailbox-code" class="mt-3">
+      <.notice
+        :if={@mailbox_code && @mailbox_code.purpose == :email_change}
+        id="mailbox-code"
+        class="mt-3"
+      >
         <p>
           Tell this code to {@person.email} yourself, for example by telephone. It works one time,
           until {Calendar.strftime(@mailbox_code.expires_at, "%H:%M")} UTC. EHOS does not show it again.
+        </p>
+        <code class="block font-mono text-base text-fg">{@mailbox_code.code}</code>
+      </.notice>
+    </.section>
+
+    <.second_factor
+      :if={not @self? and not Person.disabled?(@person) and joined?(@person)}
+      person={@person}
+      mail?={@mail?}
+      second_factor?={@second_factor?}
+      mailbox_code={@mailbox_code}
+    />
+    """
+  end
+
+  attr :person, Person, required: true
+  attr :mail?, :boolean, required: true
+  attr :second_factor?, :boolean, required: true
+  attr :mailbox_code, :map, default: nil
+
+  # D-257: after a lost phone, a people manager removes the person's factors, or starts their
+  # count of wrong codes again; where EHOS sends no mail, the person needs a code from them for a
+  # new password and a first factor.
+  defp second_factor(assigns) do
+    ~H"""
+    <.section id="second-factor" title="Second factor">
+      <:description>
+        <%= if @second_factor? do %>
+          This person signs in with a second factor. If they lost it, remove their second
+          factors. EHOS then signs them out everywhere, and they must set a new password before
+          they sign in again. If they entered too many wrong codes, let them enter codes again.
+        <% else %>
+          This person has no second factor.
+        <% end %>
+        <%= if not @mail? do %>
+          This installation does not send email. To set a new password after a removal, or to add
+          a first second factor, this person needs a code from you.
+        <% end %>
+      </:description>
+      <div class="flex flex-wrap gap-3">
+        <.button
+          :if={@second_factor?}
+          variant="danger"
+          id={"remove-second-factors-#{@person.id}"}
+          phx-click="remove_second_factors"
+          phx-value-id={@person.id}
+          data-confirm={"Remove the second factors of #{@person.email}? EHOS signs them out everywhere, and they must set a new password and add a second factor again. You cannot undo this."}
+        >
+          Remove second factors
+        </.button>
+        <.button
+          :if={@second_factor?}
+          id={"count-again-#{@person.id}"}
+          phx-click="count_again"
+          phx-value-id={@person.id}
+          data-confirm={"Let #{@person.email} enter codes again? Make sure that it is them who asks."}
+        >
+          Allow codes again
+        </.button>
+        <.button
+          :if={not @mail? and not @second_factor?}
+          id={"give-second-factor-code-#{@person.id}"}
+          phx-click="give_second_factor_code"
+          phx-value-id={@person.id}
+          data-confirm={"Give a code to #{@person.email}? With it, they set a new password if needed, and add a second factor. Make sure that it is them before you tell them the code."}
+        >
+          Give code
+        </.button>
+      </div>
+      <.notice
+        :if={@mailbox_code && @mailbox_code.purpose == :second_factor}
+        id="second-factor-code"
+        class="mt-3"
+      >
+        <p>
+          Tell this code to {@person.email} yourself, for example by telephone. It works until {Calendar.strftime(
+            @mailbox_code.expires_at,
+            "%H:%M"
+          )} UTC, for a new password and for
+          their first second factor. EHOS does not show it again.
         </p>
         <code class="block font-mono text-base text-fg">{@mailbox_code.code}</code>
       </.notice>
@@ -411,7 +503,8 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:mailbox_code, nil)
      |> assign(:github_accounts, nil)
      |> assign(:inviting?, false)
-     |> assign(query: "", count: 0, reading: [], places: %{})
+     |> assign(query: "", count: 0, reading: [], places: %{}, with_factor: MapSet.new())
+     |> assign(:second_factor?, false)
      # D-163: a password reset is mailed only, so it is offered only with mail.
      |> assign(:mail?, Ehos.Mailer.enabled?())
      # Defined empty, so an event for the list sent while the form is open finds it.
@@ -463,6 +556,7 @@ defmodule EhosWeb.PeopleLive do
          |> assign(editing: person, page_title: person.name || person.email)
          |> assign(:github_accounts, person_accounts(socket.assigns.current_scope, person.id))
          |> assign(:resendable?, Accounts.invited_through_application?(person))
+         |> assign(:second_factor?, Accounts.second_factor?(person))
          |> assign(:name_form, name_form(person))}
 
       {:editing, nil} ->
@@ -504,6 +598,7 @@ defmodule EhosWeb.PeopleLive do
 
     socket
     |> assign(query: query, count: length(shown), places: places)
+    |> assign(:with_factor, Accounts.with_second_factor(Enum.map(shown, & &1.id)))
     |> stream(:people, shown, reset: true)
   end
 
@@ -641,9 +736,61 @@ defmodule EhosWeb.PeopleLive do
 
     with {:ok, person} <- Accounts.person_to_manage(scope, "person.mailbox_code", id),
          {:ok, {code, expires_at}} <- Accounts.give_mailbox_code(scope, person, :email_change) do
-      {:noreply, assign(socket, :mailbox_code, %{code: code, expires_at: expires_at})}
+      {:noreply,
+       assign(socket, :mailbox_code, %{
+         code: code,
+         expires_at: expires_at,
+         purpose: :email_change
+       })}
     else
       {:error, reason} -> {:noreply, put_flash(socket, :error, mailbox_code_refusal(reason))}
+    end
+  end
+
+  # D-257: shown once, as the code for a change of address is.
+  def handle_event("give_second_factor_code", %{"id" => id}, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.mailbox_code", id),
+         {:ok, {code, expires_at}} <- Accounts.give_mailbox_code(scope, person, :second_factor) do
+      {:noreply,
+       assign(socket, :mailbox_code, %{
+         code: code,
+         expires_at: expires_at,
+         purpose: :second_factor
+       })}
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, mailbox_code_refusal(reason))}
+    end
+  end
+
+  def handle_event("remove_second_factors", %{"id" => id}, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.second_factors_remove", id),
+         {:ok, tokens} <- Accounts.remove_second_factors(scope, person) do
+      :ok = PersonAuth.disconnect_sessions(tokens)
+
+      {:noreply,
+       socket
+       |> assign(:second_factor?, false)
+       |> put_flash(
+         :info,
+         "You removed the second factors of #{person.email}. EHOS signed them out everywhere."
+       )}
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, second_factor_refusal(reason))}
+    end
+  end
+
+  def handle_event("count_again", %{"id" => id}, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.second_factor_count", id),
+         {:ok, person} <- Accounts.start_second_factor_count_again(scope, person) do
+      {:noreply, put_flash(socket, :info, "#{person.email} can enter codes again.")}
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, second_factor_refusal(reason))}
     end
   end
 
@@ -880,7 +1027,39 @@ defmodule EhosWeb.PeopleLive do
       "EHOS did not give a code. The person has no change of email address that waits for " <>
         "their present mailbox. Ask them to ask for the change first."
 
+  def mailbox_code_refusal(:mail_enabled),
+    do:
+      "EHOS did not give a code. This installation sends email, so EHOS mails the person a " <>
+        "link when they add their first second factor."
+
+  def mailbox_code_refusal(:has_second_factor),
+    do:
+      "EHOS did not give a code. The person has a second factor already. If they lost it, " <>
+        "remove their second factors first."
+
   def mailbox_code_refusal(:not_found), do: "That person no longer exists."
+
+  @doc """
+  What the console and the API say when a people manager's change to another person's second
+  factors is refused (D-257).
+  """
+  @spec second_factor_refusal(atom()) :: String.t()
+  def second_factor_refusal(:forbidden), do: manage_refusal()
+
+  def second_factor_refusal(:self),
+    do:
+      "You cannot change your own second factors here. Use your account page, or ask another " <>
+        "person who manages people."
+
+  def second_factor_refusal(:platform_administrator),
+    do:
+      "You cannot change the second factors of an administrator of the platform. Ask another " <>
+        "administrator of the platform."
+
+  def second_factor_refusal(:no_second_factor),
+    do: "EHOS changed nothing. The person has no second factor."
+
+  def second_factor_refusal(:not_found), do: "That person no longer exists."
 
   @doc """
   What the console and the API say when a people manager's reset of a password is refused (D-163).

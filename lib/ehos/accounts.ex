@@ -55,6 +55,8 @@ defmodule Ehos.Accounts do
   @read "ehos.people.read"
   @second_factor_mark_seconds 10 * 60
   @wrong_codes_for_new_password 10
+  # D-257: a people manager's code at the question after a password, for one person on each node.
+  @mailbox_code_attempts 10
   # D-257: a change to one's own factors needs a sign-in this recent, as the account's pages do.
   @own_factors_minutes 10
 
@@ -1487,8 +1489,8 @@ defmodule Ehos.Accounts do
 
   @doc """
   Gives `person` a code that stands in for their mailbox once, for `purpose` (D-257): the old
-  address of a change of email address that they lost, or the mailbox before their first second
-  factor. The caller holds `ehos.people.manage`, and
+  address of a change of email address that they lost, or, where the installation sends no mail,
+  the mailbox before their first second factor. The caller holds `ehos.people.manage`, and
   reads the code to the person; EHOS keeps only its hash. It works for
   `MailboxCode.validity_in_minutes/0`, and ends the person's earlier code for the same purpose.
 
@@ -1497,7 +1499,8 @@ defmodule Ehos.Accounts do
   of the platform (`:platform_administrator`). A disabled person gets none, and a code for a change of
   address needs mail, which the new address must still confirm (`:mail_required`), and a change
   that waits for its old mailbox (`:no_change`). A code before a second factor is for a person who
-  has none yet (`:has_second_factor`). It is recorded with its purpose, never the code.
+  has none yet (`:has_second_factor`), where the installation sends no mail (`:mail_enabled`). It
+  is recorded with its purpose, never the code.
   """
   @spec give_mailbox_code(Scope.t() | nil, Person.t(), MailboxCode.purpose()) ::
           {:ok, {String.t(), DateTime.t()}}
@@ -1509,7 +1512,8 @@ defmodule Ehos.Accounts do
              | :not_found
              | :mail_required
              | :no_change
-             | :has_second_factor}
+             | :has_second_factor
+             | :mail_enabled}
   def give_mailbox_code(scope, %Person{} = person, purpose) do
     entry = [
       capability: @manage,
@@ -1533,16 +1537,17 @@ defmodule Ehos.Accounts do
 
   @doc """
   What a people manager may give a code from `give_mailbox_code/3` for, through the people page and
-  the API: a change of email address. A code before a first second factor waits for the page that
-  adds one (#2832).
+  the API: a change of email address, and the mailbox before a first second factor.
   """
   @spec mailbox_code_purposes() :: [MailboxCode.purpose()]
-  def mailbox_code_purposes, do: [:email_change]
+  def mailbox_code_purposes, do: MailboxCode.purposes()
 
-  # A change of address still needs the new mailbox; a code before a first second factor stands in
-  # for the mailbox where no mail can reach it.
+  # A change of address still needs the new mailbox. A code before a first second factor stands in
+  # for the mailbox only where no mail can reach it (D-257): with mail, the page mails a link.
   defp mail_for(:email_change), do: mail_enabled()
-  defp mail_for(:second_factor), do: :ok
+
+  defp mail_for(:second_factor),
+    do: if(Ehos.Mailer.enabled?(), do: {:error, :mail_enabled}, else: :ok)
 
   # Locked, so that two codes given at once leave one.
   defp enabled_now_locked(person_id) do
@@ -1629,7 +1634,10 @@ defmodule Ehos.Accounts do
 
   # D-257 holds when the code is used too: a person who became an administrator of the platform
   # after the code was given uses only one that another administrator gave. The refusal rolls the
-  # use back with the decision.
+  # use back with the decision. A code that names nobody comes from the release command, which the
+  # installation administrator runs on the server.
+  defp given_by_may_stand_in(nil, _person), do: :ok
+
   defp given_by_may_stand_in(given_by_id, person) do
     if platform_administrator?(person.id) and not platform_administrator?(given_by_id),
       do: {:error, :platform_administrator},
@@ -1782,6 +1790,27 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
+  What follows a correct password of `person` (D-257): `:session`, a session at once;
+  `:second_factor`, the question for their code; or `:mailbox_code`, the question for a people
+  manager's code and a new password, after someone else removed their factors where the
+  installation sends no mail. With mail, such a person sets a new password with a reset link: the
+  password is refused as `:new_password_required`, and the refusal is recorded.
+  """
+  @spec after_password(Person.t()) ::
+          :session | :second_factor | :mailbox_code | {:error, :new_password_required}
+  def after_password(%Person{new_password_required_at: nil} = person),
+    do: if(SecondFactor.has_second_factor?(person), do: :second_factor, else: :session)
+
+  def after_password(%Person{} = person), do: new_password_asked(person, Ehos.Mailer.enabled?())
+
+  defp new_password_asked(_person, false), do: :mailbox_code
+
+  defp new_password_asked(person, true) do
+    _ = record_second_factor_refused(person, nil, "password", :new_password_required)
+    {:error, :new_password_required}
+  end
+
+  @doc """
   The mark a browser keeps between a correct password and the question for the second factor
   (D-257): who gave the password, when, and a digest of its hash, so that a new password ends the
   mark. It opens nothing: only `sign_in_with_second_factor/3` reads it, for
@@ -1800,18 +1829,26 @@ defmodule Ehos.Accounts do
     do: :sha256 |> :crypto.hash(hashed || "") |> Base.url_encode64(padding: false)
 
   @doc """
-  What the question after a password asks of the person that `mark` names (D-257): their code,
-  and also a new password when more than #{@wrong_codes_for_new_password} wrong codes came after
-  their password since that count last started again: with a correct code or a recovery code
-  after a password, or with a new password. `:expired` for a mark that is too old, of a password
-  changed since, of a person disabled since, or of a person who has no second factor now.
+  What the question after a password asks of the person that `mark` names (D-257). `ask` is
+  `:second_factor` for their code, with a new password too when more than
+  #{@wrong_codes_for_new_password} wrong codes came after their password since that count last
+  started again: with a correct code or a recovery code after a password, or with a new password.
+  It is `:mailbox_code` for a people manager's code and a new password, after someone else removed
+  their factors where the installation sends no mail. `:expired` for a mark that is too old, of a
+  password changed since, of a person disabled since, or of a person whom neither asks now.
   """
   @spec second_factor_question(term()) ::
-          {:ok, %{person: Person.t(), new_password: boolean()}} | {:error, :expired}
+          {:ok,
+           %{person: Person.t(), ask: :second_factor | :mailbox_code, new_password: boolean()}}
+          | {:error, :expired}
   def second_factor_question(mark) do
-    with {:ok, person} <- marked_person(mark),
-         do: {:ok, %{person: person, new_password: new_password?(person)}}
+    with {:ok, person} <- marked_person(mark), do: {:ok, question(person)}
   end
+
+  defp question(%Person{new_password_required_at: nil} = person),
+    do: %{person: person, ask: :second_factor, new_password: new_password?(person)}
+
+  defp question(person), do: %{person: person, ask: :mailbox_code, new_password: true}
 
   @doc """
   Signs in the person that `mark` names, from `second_factor_mark/1`, once `typed` is their code
@@ -1826,6 +1863,12 @@ defmodule Ehos.Accounts do
 
   A refused code is recorded, never with the code, within a bound; past the limit, the person is
   mailed once in each window.
+
+  After someone else removed the person's factors, where the installation sends no mail, `typed`
+  is a people manager's code instead, and `new_password` is required: the code shows that the
+  person may set a new password with the old one. EHOS checks the code and does not use it, so the
+  same code adds their first factor next. At most #{@mailbox_code_attempts} codes in
+  #{div(@password_attempts_window_ms, 60_000)} minutes are checked for one person on each node.
   """
   @spec sign_in_with_second_factor(term(), term(), map() | nil) ::
           {:ok, {Authentication.t(), [PersonToken.t()]}}
@@ -1836,10 +1879,68 @@ defmodule Ehos.Accounts do
              | Ecto.Changeset.t()
              | second_factor_refusal()}
   def sign_in_with_second_factor(mark, typed, new_password) do
-    with {:ok, person} <- marked_person(mark),
-         {:ok, attrs} <- password_asked(person, new_password),
+    with {:ok, person} <- marked_person(mark), do: answered(person, typed, new_password)
+  end
+
+  defp answered(%Person{new_password_required_at: nil} = person, typed, new_password) do
+    with {:ok, attrs} <- password_asked(person, new_password),
          {:ok, factors} <- second_factor_given(person, :password, typed, "password") do
       signed_in_with(person, attrs, factors)
+    end
+  end
+
+  defp answered(person, typed, new_password) do
+    with {:ok, attrs} <- new_password_given(new_password),
+         {:ok, attrs} <- valid_password(person, attrs),
+         :ok <- mailbox_code_shown(person, typed) do
+      signed_in_with(person, attrs, Factors.first_only(:password))
+    end
+  end
+
+  defp new_password_given(%{} = attrs), do: {:ok, attrs}
+  defp new_password_given(_none), do: {:error, :new_password_required}
+
+  # Counted before it is checked, as a code from an app is; a correct one is given back.
+  defp mailbox_code_shown(person, typed) do
+    key = "accounts:mailbox_code_attempts:#{person.id}"
+
+    case Ehos.RateLimit.current().hit(
+           key,
+           @password_attempts_window_ms,
+           @mailbox_code_attempts,
+           1
+         ) do
+      {:allow, _count} -> checked_mailbox_code(person, typed, key)
+      {:deny, retry_after_ms} -> {:error, {:too_many_attempts, retry_after_ms}}
+    end
+  end
+
+  defp checked_mailbox_code(person, typed, key) do
+    case valid_mailbox_code(person, :second_factor, typed) do
+      :ok ->
+        Ehos.RateLimit.current().give_back(key)
+
+      {:error, reason} ->
+        _ = record_second_factor_refused(person, nil, "password", reason)
+        {:error, :invalid_code}
+    end
+  end
+
+  # Checked, not used: the person adds their first factor with the same code.
+  defp valid_mailbox_code(person, purpose, typed) do
+    now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+
+    with {:ok, hash} <- MailboxCode.typed_hash(typed),
+         [given_by_id] <-
+           Repo.all(
+             from c in MailboxCode,
+               where: c.person_id == ^person.id and c.purpose == ^purpose,
+               where: c.code_hash == ^hash and is_nil(c.used_at) and c.expires_at > ^now,
+               select: c.given_by_id
+           ) do
+      given_by_may_stand_in(given_by_id, person)
+    else
+      _none -> {:error, :invalid_mailbox_code}
     end
   end
 
@@ -1850,7 +1951,7 @@ defmodule Ehos.Accounts do
     with true <- age in 0..@second_factor_mark_seconds,
          %Person{disabled_at: nil} = person <- get_person(id),
          true <- password_version(person) == version,
-         true <- SecondFactor.has_second_factor?(person) do
+         true <- asked?(person) do
       {:ok, person}
     else
       _expired -> {:error, :expired}
@@ -1858,6 +1959,11 @@ defmodule Ehos.Accounts do
   end
 
   defp marked_person(_not_a_mark), do: {:error, :expired}
+
+  defp asked?(%Person{new_password_required_at: nil} = person),
+    do: SecondFactor.has_second_factor?(person)
+
+  defp asked?(_person), do: not Ehos.Mailer.enabled?()
 
   defp new_password?(person),
     do: SecondFactor.wrong_codes(person, :password) > @wrong_codes_for_new_password
@@ -1897,8 +2003,13 @@ defmodule Ehos.Accounts do
 
   defp password_changed(changeset, factors) do
     with {:ok, {person, expired}} <- update_and_expire_tokens(changeset),
-         do: {:ok, {proof(person, factors), expired}, details: %{"second_factor" => true}}
+         do: {:ok, {proof(person, factors), expired}, details: password_details(factors)}
   end
+
+  # Set at the question after a password: with a second factor, or with a people manager's code
+  # after a removal (D-257).
+  defp password_details(%Factors{second: nil}), do: %{"mailbox_code" => true}
+  defp password_details(%Factors{}), do: %{"second_factor" => true}
 
   # The factors a sign-in after `first` gives: the first alone for a person who has no second
   # factor, and both once `typed` is accepted for one who has.
@@ -2163,7 +2274,7 @@ defmodule Ehos.Accounts do
         bounded: true
       )
 
-    with {:ok, _added} <- decided, do: changed_mailed(person, :added, decided)
+    with {:ok, _added} <- decided, do: told(person, :added, decided)
   end
 
   defp locked_factors?(person) do
@@ -2210,10 +2321,15 @@ defmodule Ehos.Accounts do
     :ok
   end
 
-  # D-257: each change to one's factors is mailed to the person, naming the change, never a secret.
-  # The relay's refusal is logged by the notifier, and changes nothing that was decided.
-  defp changed_mailed(person, change, decided) do
-    _mailed = PersonNotifier.deliver_second_factor_changed(person, change)
+  # D-257: each change to one's factors is mailed to the person, naming the change, never a secret;
+  # where the installation sends no mail, the console tells them at their next sign-in. The relay's
+  # refusal is logged by the notifier, and changes nothing that was decided.
+  defp told(person, change, decided) do
+    _told =
+      if Ehos.Mailer.enabled?(),
+        do: PersonNotifier.deliver_second_factor_changed(person, change),
+        else: SecondFactor.keep_notice!(person, change)
+
     decided
   end
 
@@ -2263,7 +2379,7 @@ defmodule Ehos.Accounts do
         bounded: true
       )
 
-    with {:ok, _removed} <- decided, do: changed_mailed(person, :removed, decided)
+    with {:ok, _removed} <- decided, do: told(person, :removed, decided)
   end
 
   @doc """
@@ -2293,11 +2409,186 @@ defmodule Ehos.Accounts do
         bounded: true
       )
 
-    with {:ok, _codes} <- decided, do: changed_mailed(person, :recovery_codes, decided)
+    with {:ok, _codes} <- decided, do: told(person, :recovery_codes, decided)
   end
 
   defp has_factor(true), do: :ok
   defp has_factor(false), do: {:error, :no_second_factor}
+
+  ## Another person's second factors
+
+  @doc """
+  The ids among `ids` of the people who have a second factor (D-257), for a list of people that a
+  holder of `ehos.people.read` reads: who has one, never what it is.
+  """
+  @spec with_second_factor([Ecto.UUID.t()]) :: MapSet.t(Ecto.UUID.t())
+  def with_second_factor(ids) when is_list(ids), do: SecondFactor.people_with_factor(ids)
+
+  @doc """
+  Removes every second factor of `person` and their recovery codes, for a caller who holds
+  `ehos.people.manage`, as after a lost phone (D-257). It ends the person's sessions, what they
+  signed in to through EHOS and their terminals, and no sign-in starts a session until the person
+  sets a new password: a thief who has the old one may have asked for the removal. The person is
+  mailed, or told at their next sign-in where there is no mail.
+
+  It refuses for oneself (`:self`), for an administrator of the platform unless the caller is one
+  (`:platform_administrator`), and for a person with no second factor (`:no_second_factor`). It
+  is recorded, allowed or refused, with how many factors it removed. Returns the session tokens it
+  ended, for their pages.
+  """
+  @spec remove_second_factors(Scope.t() | nil, Person.t()) ::
+          {:ok, [PersonToken.t()]}
+          | {:error,
+             :forbidden | :self | :platform_administrator | :not_found | :no_second_factor}
+  def remove_second_factors(scope, %Person{} = person) do
+    entry = [capability: @manage, subject_id: person.id]
+
+    decided =
+      Audit.decide(scope, "person.second_factors_remove", entry, fn ->
+        # D-47: before the manager's own bindings are read; shared, as it binds nothing.
+        :ok = Authority.lock_bindings(:shared)
+
+        with :ok <- authorize_manager(scope),
+             :ok <- not_self(scope, person),
+             {:ok, current} <- found_locked(person.id),
+             :ok <- may_stand_in_for(scope, current),
+             {:ok, ended, removed} <- factors_removed(current, true) do
+          {:ok, ended, details: %{"removed" => removed}}
+        end
+      end)
+
+    with {:ok, _ended} <- decided, do: told(person, :removed_by_manager, decided)
+  end
+
+  @doc """
+  Starts the count of wrong codes of `person` again, for a caller who holds `ehos.people.manage`
+  (D-257): after 100 wrong codes in a row, codes from an app are refused until it starts again.
+  The factors stay. It refuses as `remove_second_factors/2` does, and is recorded and told to the
+  person the same way.
+  """
+  @spec start_second_factor_count_again(Scope.t() | nil, Person.t()) ::
+          {:ok, Person.t()}
+          | {:error,
+             :forbidden | :self | :platform_administrator | :not_found | :no_second_factor}
+  def start_second_factor_count_again(scope, %Person{} = person) do
+    entry = [capability: @manage, subject_id: person.id]
+
+    decided =
+      Audit.decide(scope, "person.second_factor_count", entry, fn ->
+        # D-47: before the manager's own bindings are read; shared, as it binds nothing.
+        :ok = Authority.lock_bindings(:shared)
+
+        with :ok <- authorize_manager(scope),
+             :ok <- not_self(scope, person),
+             {:ok, current} <- found_locked(person.id),
+             :ok <- may_stand_in_for(scope, current),
+             :ok <- has_factor(SecondFactor.has_second_factor?(current)) do
+          :ok = SecondFactor.start_count_again(current)
+          {:ok, current, []}
+        end
+      end)
+
+    with {:ok, _person} <- decided, do: told(person, :count_again, decided)
+  end
+
+  @doc """
+  Removes every second factor of the person who has `email`, for the release command that the
+  installation administrator runs on the server (D-257), so that the only administrator of the
+  platform gets back in where there is no mail and nobody else can help. It works for any person
+  who is not disabled, with or without a factor: it is also the way back after a lost password
+  where there is no mail.
+
+  As a people manager's removal does, it ends the person's sessions, and no sign-in starts a
+  session until they set a new password. It returns what the command prints: a link that sets a
+  new password, or an invitation link for a person who has not joined, and a code that stands in
+  for the mailbox when they add their first factor, with the time it ends. It is recorded as the
+  release's decision, which says that a code was printed, never the code. It refuses `:not_found`
+  and `:disabled`.
+  """
+  @spec release_second_factors(term()) ::
+          {:ok,
+           %{
+             person: Person.t(),
+             link: {:reset | :invitation, String.t()},
+             code: {String.t(), DateTime.t()},
+             ended: [PersonToken.t()]
+           }}
+          | {:error, :not_found | :disabled}
+  def release_second_factors(email) do
+    decided =
+      Audit.decide(Scope.release(), "person.second_factors_remove", [], fn ->
+        with {:ok, current} <- enabled_by_email_locked(email),
+             {:ok, ended, removed} <- factors_removed(current, false) do
+          link = reset_token!(current)
+          code = server_mailbox_code!(current)
+
+          {:ok, %{person: current, link: link, code: code, ended: ended},
+           subject_id: current.id,
+           details: %{"removed" => removed, "by" => "release", "code" => "printed"}}
+        end
+      end)
+
+    with {:ok, %{person: person}} <- decided do
+      _told = told(person, :removed_on_server, decided)
+      decided
+    end
+  end
+
+  defp enabled_by_email_locked(email) do
+    case person_for_link(email) do
+      %Person{id: id} -> enabled_now_locked(id)
+      nil -> {:error, :not_found}
+    end
+  end
+
+  # D-257: a code that the release command prints names nobody as its giver: the installation
+  # administrator runs the command, and it stands in for the mailbox of anyone, an administrator
+  # of the platform too. Made after the removal's own change, which ends the codes there were.
+  defp server_mailbox_code!(person) do
+    end_mailbox_codes!(person, :second_factor)
+    {code, row} = MailboxCode.build(person, :second_factor, nil, Ehos.Clock.current().utc_now())
+    row = Repo.insert!(row)
+    {code, row.expires_at}
+  end
+
+  defp found_locked(person_id) do
+    case lock_person(person_id) do
+      %Person{} = person -> {:ok, person}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  # Under the person's lock, which adding a factor and starting a session take. A people manager's
+  # removal needs a factor to remove; the release command's works without one.
+  defp factors_removed(person, needs_factor) do
+    removed = SecondFactor.remove_all(person)
+
+    if removed == 0 and needs_factor do
+      {:error, :no_second_factor}
+    else
+      now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+
+      with {:ok, {_person, ended}} <-
+             person
+             |> Ecto.Changeset.change(new_password_required_at: new_password_mark(person, now))
+             |> update_and_expire_tokens(),
+           do: {:ok, ended, removed}
+    end
+  end
+
+  # A person without a password, as one invited who has not joined, has no old password to
+  # distrust: marked, the link that lets them in would end without a session.
+  defp new_password_mark(%Person{hashed_password: nil}, _now), do: nil
+  defp new_password_mark(%Person{}, now), do: now
+
+  @doc """
+  The changes to the second factors of `person` that the console has not told them yet, oldest
+  first, each with its time; where the installation sends no mail, the console tells them once,
+  at their next sign-in (D-257). Reading them takes them.
+  """
+  @spec take_second_factor_notices(Person.t()) ::
+          [%{change: SecondFactor.Notice.change(), at: DateTime.t()}]
+  def take_second_factor_notices(%Person{} = person), do: SecondFactor.take_notices(person)
 
   defp changeable(%Scope{person: person}),
     do: changeable(person, SecondFactor.has_second_factor?(person))
@@ -2363,10 +2654,12 @@ defmodule Ehos.Accounts do
   starts nothing and records the refusal: as `:changed` when the person's password changed since
   the sign-in checked it, or the person was disabled or removed meanwhile, and as
   `:second_factor_required` for a proof without a second factor of a person who has one, so that
-  no way in can skip the question (D-257).
+  no way in can skip the question, and as `:new_password_required` for a person whose second
+  factors someone else removed, until they set a new password (D-257).
   """
   @spec generate_person_session_token(Authentication.t(), String.t() | nil, String.t()) ::
-          {:ok, binary()} | {:error, :changed | :second_factor_required}
+          {:ok, binary()}
+          | {:error, :changed | :second_factor_required | :new_password_required}
   def generate_person_session_token(
         %Authentication{person: person} = authentication,
         sign_in_sid,
@@ -2414,10 +2707,19 @@ defmodule Ehos.Accounts do
          factors: factors
        }) do
     case lock_person(id) do
-      %Person{disabled_at: nil, hashed_password: ^checked} = person -> enough(person, factors)
+      %Person{disabled_at: nil, hashed_password: ^checked} = person -> may_start(person, factors)
       _changed_or_gone -> {:error, :changed}
     end
   end
+
+  defp may_start(person, factors) do
+    with :ok <- enough(person, factors), do: password_current(person)
+  end
+
+  # D-257: after a removal by someone else, no sign-in starts a session until a new password is
+  # set, since a thief who has the old one may have caused the removal.
+  defp password_current(%Person{new_password_required_at: nil}), do: :ok
+  defp password_current(%Person{}), do: {:error, :new_password_required}
 
   # D-257: under the same lock, which adding a factor takes, so a factor added meanwhile is seen.
   defp enough(_person, %Factors{second: second}) when not is_nil(second), do: :ok
@@ -2628,11 +2930,14 @@ defmodule Ehos.Accounts do
   Signs in by the sign-in link `token`, as `login_person_by_magic_link/1` does, and returns the
   proof of the sign-in with the session tokens to disconnect (D-257). A person who has a second
   factor gives it as `typed`, a code from an app or a recovery code, which is checked before the
-  link is used: a refused one leaves the link unused.
+  link is used: a refused one leaves the link unused. A person whose second factors someone else
+  removed is refused as `:new_password_required` until they set a new password, and the link
+  stays unused.
   """
   @spec log_in_by_link(term(), term()) ::
           {:ok, {Authentication.t(), [PersonToken.t()]}}
-          | {:error, :not_found | Ecto.Changeset.t() | second_factor_refusal()}
+          | {:error,
+             :not_found | :new_password_required | Ecto.Changeset.t() | second_factor_refusal()}
   def log_in_by_link(token, _typed) when not is_binary(token), do: {:error, :not_found}
 
   def log_in_by_link(token, typed) do
@@ -2646,6 +2951,7 @@ defmodule Ehos.Accounts do
   defp used_sign_in_link(token, factors) do
     with {:ok, person, row} <- link_locked(:sign_in, token),
          :ok <- enough(person, factors),
+         :ok <- password_current(person),
          do: logged_in(person, row)
   end
 
@@ -2906,12 +3212,19 @@ defmodule Ehos.Accounts do
   # Without a transaction of its own, for a decision's: a refusal returned from one nested in
   # `Audit.decide/4` would abort the outer one and lose its reason.
   defp update_and_expire_tokens(changeset) do
+    new_password? = Ecto.Changeset.changed?(changeset, :hashed_password)
+    # D-257: the code a people manager, or the release command, gave for the first factor after a
+    # removal outlives the new password that the removal asked for, which the person sets first.
+    keep_code? = new_password? and not is_nil(changeset.data.new_password_required_at)
+
+    changeset =
+      if new_password?,
+        do: Ecto.Changeset.put_change(changeset, :new_password_required_at, nil),
+        else: changeset
+
     with {:ok, person} <- Repo.update(changeset) do
       # D-257: a new password starts the count of wrong codes again.
-      :ok =
-        if Ecto.Changeset.changed?(changeset, :hashed_password),
-          do: SecondFactor.start_count_again(person),
-          else: :ok
+      :ok = if new_password?, do: SecondFactor.start_count_again(person), else: :ok
 
       # D-64: every session ended here ends what it signed in to through EHOS, on every browser.
       # Its sign-in ends before its tokens are deleted, as a sign-out's does, so a reissue that
@@ -2949,7 +3262,7 @@ defmodule Ehos.Accounts do
       Repo.delete_all(from c in EmailChange, where: c.person_id == ^person.id)
       end_mailbox_codes!(person, :email_change)
       # D-257: a code given in place of the mailbox before a first phone ends with the password.
-      end_mailbox_codes!(person, :second_factor)
+      _ended = if not keep_code?, do: end_mailbox_codes!(person, :second_factor)
 
       {:ok, {Repo.reload!(person), tokens_to_expire}}
     end

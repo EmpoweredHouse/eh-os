@@ -22,7 +22,7 @@ defmodule Ehos.Accounts.SecondFactor do
   import Ecto.Query
 
   alias Ehos.Accounts.{Factors, Person}
-  alias Ehos.Accounts.SecondFactor.{Factor, RecoveryCode, WrongCodes}
+  alias Ehos.Accounts.SecondFactor.{Factor, Notice, RecoveryCode, WrongCodes}
   alias Ehos.Repo
 
   @step_seconds 30
@@ -183,8 +183,9 @@ defmodule Ehos.Accounts.SecondFactor do
 
   @doc """
   Removes the factor `id` of `person`. With the person's last factor, their recovery codes end too,
-  so a code kept from before does not stand in for a factor added later. It refuses with
-  `:not_found` for a factor that is not the person's.
+  so a code kept from before does not stand in for a factor added later. A removal starts the
+  count of wrong codes again, as D-257 says of any removal. It refuses with `:not_found` for a
+  factor that is not the person's.
   """
   @spec remove_factor(Person.t(), term()) :: {:ok, %{last: boolean()}} | {:error, :not_found}
   def remove_factor(person, id) do
@@ -194,9 +195,47 @@ defmodule Ehos.Accounts.SecondFactor do
 
       with %Factor{} = factor <- own_factor(person, id) || {:error, :not_found} do
         Repo.delete!(factor)
+        :ok = start_count_again(person)
         {:ok, %{last: recovery_codes_ended_with_last(person)}}
       end
     end)
+  end
+
+  @doc """
+  Removes every second factor of `person`, their recovery codes and their counts of wrong codes,
+  and answers how many factors it removed. It checks nobody's capability: its caller does, inside
+  the transaction that holds the person's lock.
+  """
+  @spec remove_all(Person.t()) :: non_neg_integer()
+  def remove_all(person) do
+    {removed, _rows} = Repo.delete_all(from f in Factor, where: f.person_id == ^person.id)
+    {_count, _rows} = Repo.delete_all(from r in RecoveryCode, where: r.person_id == ^person.id)
+    :ok = start_count_again(person)
+    removed
+  end
+
+  @doc """
+  Keeps `change` for `person` to read at their next sign-in, where the installation sends no
+  mail (D-257).
+  """
+  @spec keep_notice!(Person.t(), Notice.change()) :: Notice.t()
+  def keep_notice!(person, change),
+    do: Repo.insert!(%Notice{person_id: person.id, change: change, inserted_at: now()})
+
+  @doc """
+  The changes kept for `person` since they last signed in, oldest first, each with its time. They
+  are gone once read, so each is told once.
+  """
+  @spec take_notices(Person.t()) :: [%{change: Notice.change(), at: DateTime.t()}]
+  def take_notices(person) do
+    {_count, notices} =
+      Repo.delete_all(
+        from n in Notice,
+          where: n.person_id == ^person.id,
+          select: %{change: n.change, at: n.inserted_at}
+      )
+
+    Enum.sort_by(notices, & &1.at, DateTime)
   end
 
   defp recovery_codes_ended_with_last(person) do
@@ -213,6 +252,14 @@ defmodule Ehos.Accounts.SecondFactor do
       {:ok, id} -> Repo.get_by(Factor, id: id, person_id: person.id)
       :error -> nil
     end
+  end
+
+  @doc "The ids among `ids` of the people who have a second factor."
+  @spec people_with_factor([Ecto.UUID.t()]) :: MapSet.t(Ecto.UUID.t())
+  def people_with_factor(ids) do
+    from(f in Factor, where: f.person_id in ^ids, distinct: true, select: f.person_id)
+    |> Repo.all()
+    |> MapSet.new()
   end
 
   @doc "Whether `person` has a second factor."

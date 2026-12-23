@@ -131,6 +131,9 @@ defmodule EhosWeb.PersonSessionController do
         )
         |> redirect(to: ~p"/people/log-in")
 
+      {:error, :invalid_code} ->
+        second_factor_refused(conn, invalid_code(pending["mark"]), ~p"/people/second-factor")
+
       {:error, refusal} ->
         second_factor_refused(conn, refusal, ~p"/people/second-factor")
     end
@@ -156,6 +159,12 @@ defmodule EhosWeb.PersonSessionController do
 
       {:error, refusal} when second_factor_refusal?(refusal) ->
         second_factor_refused(conn, refusal, ~p"/people/log-in/#{token}")
+
+      # D-257: the link stays unused; a reset link sets the new password and signs in.
+      {:error, :new_password_required} ->
+        conn
+        |> put_flash(:error, new_password_message())
+        |> redirect(to: ~p"/people/log-in")
 
       _ ->
         _ = PersonAuth.refused_link(token)
@@ -192,31 +201,44 @@ defmodule EhosWeb.PersonSessionController do
     end
   end
 
-  # D-257: a person who has a second factor is asked for it next; the browser keeps only a mark
-  # of the password, which opens nothing, and the choice to stay signed in.
+  # D-257: a person who has a second factor is asked for it next, and so is a person whose factors
+  # someone else removed, for a people manager's code and a new password, where there is no mail.
+  # The browser keeps only a mark of the password, which opens nothing, and the choice to stay
+  # signed in.
   defp signed_in_with_password(conn, person, params, info) do
-    if Accounts.second_factor?(person) do
-      remember_me = get_in(params, ["person", "remember_me"])
+    case Accounts.after_password(person) do
+      :session ->
+        # D-89: only a password typed on EHOS's page, which names the client, counts for the
+        # terminal.
+        conn
+        |> put_flash(:info, switched(conn, person, info))
+        |> PersonAuth.log_in_person(
+          Accounts.authenticated(person, :password),
+          params["person"],
+          password: true
+        )
 
-      conn
-      |> put_session(:second_factor, %{
-        "mark" => Accounts.second_factor_mark(person),
-        "remember_me" => remember_me,
-        "for" => PersonAuth.password_typed_for(conn)
-      })
-      |> redirect(to: ~p"/people/second-factor")
-    else
-      # D-89: only a password typed on EHOS's page, which names the client, counts for the
-      # terminal.
-      conn
-      |> put_flash(:info, switched(conn, person, info))
-      |> PersonAuth.log_in_person(
-        Accounts.authenticated(person, :password),
-        params["person"],
-        password: true
-      )
+      {:error, :new_password_required} ->
+        not_signed_in(conn, person.email, new_password_message())
+
+      _question ->
+        conn
+        |> put_session(:second_factor, %{
+          "mark" => Accounts.second_factor_mark(person),
+          "remember_me" => get_in(params, ["person", "remember_me"]),
+          "for" => PersonAuth.password_typed_for(conn)
+        })
+        |> redirect(to: ~p"/people/second-factor")
     end
   end
+
+  # D-257: after someone else removed the person's second factors, the old password alone opens
+  # nothing; with mail, a reset link sets the new one.
+  defp new_password_message,
+    do:
+      "EHOS did not sign you in. The second factors of your account were removed, and your " <>
+        "old password alone no longer signs you in. Set a new password first: select " <>
+        "\"Forgot your password?\" and open the link that EHOS sends you."
 
   defp typed_for_this?(conn, %{"for" => for_request}) when is_binary(for_request),
     do: PersonAuth.password_typed_for(conn) == for_request
@@ -227,6 +249,14 @@ defmodule EhosWeb.PersonSessionController do
     do: Map.take(params, ["password", "password_confirmation"])
 
   defp new_password(_params), do: nil
+
+  # D-257: the question asks for a people manager's code after a removal, and says so on refusal.
+  defp invalid_code(mark) do
+    case Accounts.second_factor_question(mark) do
+      {:ok, %{ask: :mailbox_code}} -> :invalid_mailbox_code
+      _other -> :invalid_code
+    end
+  end
 
   defp second_factor_refused(conn, refusal, back_to) do
     conn
@@ -242,6 +272,11 @@ defmodule EhosWeb.PersonSessionController do
       "EHOS did not sign you in. The code is not correct, or it was used before. " <>
         "Enter the code that your app shows now."
 
+  defp second_factor_message(:invalid_mailbox_code),
+    do:
+      "EHOS did not sign you in. The code is not correct, or it expired. " <>
+        "Ask the person who manages people for a new code."
+
   defp second_factor_message({:too_many_attempts, retry_after_ms}),
     do:
       "EHOS did not sign you in. It refused too many codes. " <>
@@ -253,9 +288,7 @@ defmodule EhosWeb.PersonSessionController do
         "code from your app now. Enter a recovery code."
 
   defp second_factor_message(:new_password_required),
-    do:
-      "EHOS did not sign you in. Someone entered many wrong codes after your password. " <>
-        "Set a new password with your code."
+    do: "EHOS did not sign you in. Set a new password with your code."
 
   defp second_factor_message(%Ecto.Changeset{}),
     do: "EHOS did not sign you in. Enter a valid new password two times."
