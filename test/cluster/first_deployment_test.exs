@@ -58,8 +58,7 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   @tag evidence: "D-65"
   test "the deployment becomes active once its pods run its digest, and the next one supersedes it",
        %{deployment: deployment} do
-    # DO NOT MERGE (#2797): a state it never reaches, to show what a failed wait prints.
-    await_deployment(deployment, "failed", 60)
+    await_deployment(deployment, "active", 60)
 
     %{deployment: again} = Ehos.FirstDeployment.deploy!()
 
