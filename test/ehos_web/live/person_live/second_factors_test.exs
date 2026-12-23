@@ -128,10 +128,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     test "adds no phone while EHOS runs with another key than the database's", c do
       {:ok, lv, _html} = open(c.person, {:password, :totp})
 
-      Ehos.Repo.query!("UPDATE second_factors SET totp_secret = $1 WHERE id = $2", [
-        foreign_ciphertext(),
-        Ecto.UUID.dump!(c.factor.id)
-      ])
+      under_another_key(c.factor)
 
       lv |> element("#start-phone") |> render_click()
       secret = phone_secret(lv)
@@ -150,18 +147,6 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       assert {:error, {:redirect, %{to: "/people/reauthenticate"}}} =
                open(c.person, {:password, nil})
     end
-  end
-
-  # A secret encrypted under a key the vault does not hold, as a restore without its key leaves.
-  defp foreign_ciphertext do
-    {:ok, ciphertext} =
-      Cloak.Ciphers.AES.GCM.encrypt(:crypto.strong_rand_bytes(20),
-        key: :crypto.strong_rand_bytes(32),
-        tag: "AES.GCM.V1",
-        iv_length: 12
-      )
-
-    ciphertext
   end
 
   defp open(person, factors) do

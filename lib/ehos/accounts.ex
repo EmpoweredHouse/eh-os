@@ -1761,22 +1761,24 @@ defmodule Ehos.Accounts do
 
   @doc """
   Writes an error to the server's log when the key of second factors in use cannot read the
-  secrets of the phones in the database (D-257), as after a restore without its key. EHOS then adds
-  no phone, and accepts no code from the phones added before. It writes nothing otherwise.
+  secret of a phone in the database (D-257), as after a restore without its key, with how many.
+  EHOS accepts no code from such a phone, and adds no phone while the phone added last is one. It
+  writes nothing when every phone reads.
   """
   @spec log_second_factor_key() :: :ok
   def log_second_factor_key do
-    case SecondFactor.key_check() do
-      :wrong_key ->
-        Logger.error(
-          "The key of second factors is not the one this database was made with. EHOS adds " <>
-            "no phone and accepts no code from an app until it runs with that key again: see " <>
-            "\"Back up the key of second factors\" in docs/INSTALLING.md."
-        )
+    SecondFactor.unread_phones()
+    |> log_unread_phones()
+  end
 
-      _ok_or_none ->
-        :ok
-    end
+  defp log_unread_phones(%{unread: 0}), do: :ok
+
+  defp log_unread_phones(%{unread: unread, phones: phones}) do
+    Logger.error(
+      "The key of second factors does not read #{unread} of the #{phones} phones in the " <>
+        "database. EHOS accepts no code from those phones until it runs with their key again: " <>
+        "see \"Back up the key of second factors\" in docs/INSTALLING.md."
+    )
   end
 
   @doc """

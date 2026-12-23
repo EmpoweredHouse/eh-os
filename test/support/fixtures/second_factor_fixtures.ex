@@ -22,6 +22,27 @@ defmodule Ehos.SecondFactorFixtures do
     %{secret: secret, recovery_codes: recovery_codes}
   end
 
+  @doc """
+  Writes the secret of `factor` as a restore without its key leaves it: encrypted under a key the
+  vault does not hold (#2831). The column's type would encrypt it again with the vault's key, so
+  the bytes go in as they are.
+  """
+  def under_another_key(factor) do
+    {:ok, ciphertext} =
+      Cloak.Ciphers.AES.GCM.encrypt(SecondFactor.new_app_secret(),
+        key: :crypto.strong_rand_bytes(32),
+        tag: "AES.GCM.V1",
+        iv_length: 12
+      )
+
+    Ehos.Repo.query!("UPDATE second_factors SET totp_secret = $1 WHERE id = $2", [
+      ciphertext,
+      Ecto.UUID.dump!(factor.id)
+    ])
+
+    :ok
+  end
+
   @doc "The code that the phone with `secret` shows `offset` seconds from now."
   def app_code(secret, offset \\ 0) do
     NimbleTOTP.verification_code(secret,

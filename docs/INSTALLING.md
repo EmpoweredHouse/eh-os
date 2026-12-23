@@ -2668,8 +2668,9 @@ recovery kit, as above, and upgrade. Then the phones work again, and people can 
 
 If the key is lost for good, the phones added before the restore never work again. Each of those
 people removes their phone on their account page, after a sign-in with a recovery code. A person
-who manages people removes the second factors of the others on the **People** page. When no phone
-from before the restore is left, people can add new phones.
+who manages people will remove the second factors of the others on the **People** page
+([#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851)). When no phone from before the
+restore is left, people can add new phones.
 
 ### Rotate the key of OpenBao
 

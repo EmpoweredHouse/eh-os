@@ -123,6 +123,17 @@ defmodule Ehos.Accounts.SecondFactor do
     |> read_by_key()
   end
 
+  @doc """
+  How many phones there are, and how many of them the key of second factors in use cannot read
+  (D-257). It reads every phone's secret, at most #{@factors_a_person} a person: a server calls it
+  once, as it starts.
+  """
+  @spec unread_phones() :: %{phones: non_neg_integer(), unread: non_neg_integer()}
+  def unread_phones do
+    secrets = Repo.all(from f in Factor, where: f.kind == :totp, select: f.totp_secret)
+    %{phones: length(secrets), unread: Enum.count(secrets, &(not is_binary(&1)))}
+  end
+
   defp read_by_key(nil), do: :none
   defp read_by_key(secret) when is_binary(secret), do: :ok
   defp read_by_key(_unread), do: :wrong_key

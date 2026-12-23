@@ -102,11 +102,12 @@ defmodule Ehos.ApplicationTest do
 
       assert logger == (&Ehos.Accounts.log_second_factor_key/0)
 
-      # Each child of the start has an id of its own: the supervisor refuses two of one id.
+      # Each child of a governance server has an id of its own: the supervisor refuses two of one.
       ids =
-        (Application.four_eyes_recorded(true) ++ Application.second_factor_key_logged(true))
+        Application.children(release(:governance))
         |> Enum.map(&Supervisor.child_spec(&1, []).id)
 
+      assert :second_factor_key_logged in ids
       assert ids == Enum.uniq(ids)
 
       assert Application.second_factor_key_logged(false) == []

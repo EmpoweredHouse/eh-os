@@ -46,8 +46,9 @@ EHOS must read the secret of a phone back to check a code, so it cannot keep onl
 keeps the secret encrypted with a key of its own, which only the governance plane's server is
 given. A copy of EHOS's database alone then gives nobody the codes, and a restore without the key
 refuses them all. EHOS keeps only the hashes of recovery codes, which do not depend on that key.
-While the key in use cannot read the phone added last, EHOS adds no phone, so one database never
-holds secrets under two keys, and the server says so as it starts.
+While the key in use cannot read the phone added last, EHOS adds no phone under it, and the server
+says as it starts how many phones its key does not read. This keeps the secrets of one database
+under one key while the servers of an installation share one key.
 
 ## Where it is asked
 
