@@ -1,7 +1,7 @@
 ---
-status: proposed
-date: 2026-12-22
-decision-makers: []
+status: accepted
+date: 2026-12-23
+decision-makers: [Emil]
 consulted: [D-77, D-93, D-96, D-225, D-238, D-244, D-246, "the red team of the earlier draft"]
 ---
 

@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-15.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-96](../../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md), [D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md), [D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md), [D-238](../../adr/0238-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md), [D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md), [D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md), [D-252](../../adr/0252-the-log-collector-cuts-a-record-to-what-the-store-takes-whole-and-marks-it-rather-than-letting-the-store-drop-it.md)
+**Records:** [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-96](../../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md), [D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md), [D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md), [D-238](../../adr/0238-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md), [D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md), [D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md), [D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md), [D-252](../../adr/0252-the-log-collector-cuts-a-record-to-what-the-store-takes-whole-and-marks-it-rather-than-letting-the-store-drop-it.md)
 
 <!-- /generated -->
 
@@ -12,7 +12,8 @@ What every workload writes to its standard output is collected, kept in the inst
 while, and read through EHOS by people who may, one application in one environment at a time
 ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). So is what the ingress controller and the cluster's own components write:
 who reached the installation, and what the cluster did, read by the platform's administrator
-([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)). These are log lines, kept apart from an application's own log of events, which this
+([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)). The server's own lines for SSH, sudo and k3s are kept with them
+([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)). These are log lines, kept apart from an application's own log of events, which this
 page does not cover.
 
 ## Collected
@@ -21,7 +22,11 @@ Two **log collectors** run on every node ([D-246](../../adr/0246-ehos-s-own-line
 collector reads each environment's workloads' standard output and error from the node's own files,
 takes log lines a workload sends to it, and takes traces when a destination for them is bound.
 EHOS's collector reads the files of EHOS's namespace and, into a pipeline of their own, those of
-the ingress controller and the cluster's own components, and takes nothing a workload sends. Each
+the ingress controller and the cluster's own components, and takes nothing a workload sends. It
+also reads one file that the server itself writes, through a pipeline of its own: the lines of SSH,
+sudo and k3s, which rsyslog, the system's own log program, copies there from the system's journal.
+The collector removes the arguments and the variables of a sudo command before the line leaves the
+server, and keeps who ran it, when and which program ([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)). Each
 has its own memory and queues, so a workload that floods the applications' collector, or has it
 killed, does not stop EHOS's collector. Each collector works out which application, environment and image a line belongs to from the
 labels of the pod it came from and of its namespace, never from what the line says: a
@@ -55,7 +60,8 @@ fewer when a store reaches its own limit in bytes. Each keeps one tenant
   plane, the operator, OpenBao and EHOS's database among them;
 - **the security store** keeps the security tenant: the ingress controller's access log, a line for
   each HTTP request to an application with the address it came from, and the lines of the cluster's
-  own components, the controllers the installation brings among them.
+  own components, the controllers the installation brings among them, and the server's own lines for
+  SSH, sudo and k3s, under the name of the node.
 
 A store drops its oldest days when its own data passes its limit, so neither the applications'
 lines nor a stranger's requests push EHOS's lines out. The console writes no line for each well-formed request or connection, so
@@ -119,6 +125,15 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   than the collector may read them. The store keeps its last two days whatever its limit, so it
   stops taking lines while its volume's filesystem, the node's disk on k3s's own storage class, has
   less than a set amount free, before the disk the databases share is full; then no new access line is kept ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
+- **Nobody is told when a server's own lines stop.** They depend on three files that a new server
+  gets at its first boot and that a person adds to an older one, and on rsyslog. A server without
+  them, or one where rsyslog stopped, sends no line of SSH, sudo or k3s, and EHOS does not say so
+  ([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)).
+- **The server's lines show what the server said.** A person with a shell on the server can write a
+  line under the name of SSH, and a person with root can stop the lines. A command that runs in a
+  shell opened through sudo leaves no line of its own, and a password typed in place of a user's
+  name is kept. These lines share the security store, so a flood of requests can push them out of it
+  ([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)).
 - **The console's own requests over HTTPS are not in the access log** where the governance plane
   ends the console's TLS. The ingress controller passes them on without reading them, so it writes no
   line for them. It writes one for a request over plain HTTP, which is only redirected, and for each
@@ -157,7 +172,8 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   EHOS's own, OpenBao's audit, the ingress controller's requests, the API server's actions and the
   server's own logs, are evidence, sent to a receiver for evidence the company holds
   ([D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md)). Today they leave only when the installation binds a destination, and the API
-  server's actions and the server's own logs are not collected.
+  server's actions are not collected
+  ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 
 ## Where the detail is
 
