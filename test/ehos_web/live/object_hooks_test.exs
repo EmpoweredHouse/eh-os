@@ -178,6 +178,7 @@ defmodule EhosWeb.ObjectHooksTest do
                {"roles", "/account/roles"},
                {"profile", "/account/profile"},
                {"sign-ins", "/account/sign-ins"},
+               {"second-factor", "/account/second-factor"},
                {"assistants", "/account/assistants"},
                {"credentials", "/account/credentials"},
                {"data-sessions", "/account/data-sessions"},
@@ -189,7 +190,8 @@ defmodule EhosWeb.ObjectHooksTest do
     test "someone who may not open the console sees only its settings" do
       assert tabs(mount(:account, person_fixture())) == [
                {"profile", "/account/profile"},
-               {"sign-ins", "/account/sign-ins"}
+               {"sign-ins", "/account/sign-ins"},
+               {"second-factor", "/account/second-factor"}
              ]
     end
 

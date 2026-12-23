@@ -28,6 +28,11 @@ defmodule EhosWeb.PeopleLiveTest do
     view
   end
 
+  # The code in its own element: a pattern over the whole page can match another text first.
+  defp shown_code(view, notice) do
+    view |> element("#{notice} code") |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
+  end
+
   test "someone who holds ehos.people.manage sees everyone, invited or joined", %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -298,9 +303,8 @@ defmodule EhosWeb.PeopleLiveTest do
       {view, _administrator} = administer(c.conn)
       view = edit(view, person)
 
-      html = view |> element("#give-mailbox-code-#{person.id}") |> render_click()
-      [_, code] = Regex.run(~r/([A-Z2-9]{5}-[A-Z2-9]{5})/, html)
-      assert has_element?(view, "#mailbox-code", code)
+      view |> element("#give-mailbox-code-#{person.id}") |> render_click()
+      code = shown_code(view, "#mailbox-code")
 
       assert {:ok, {:waiting, %{old_confirmed?: true}}} =
                Accounts.confirm_email_change_with_code(
@@ -397,9 +401,8 @@ defmodule EhosWeb.PeopleLiveTest do
       {view, _administrator} = administer(c.conn)
       view = edit(view, person)
 
-      html = view |> element("#give-second-factor-code-#{person.id}") |> render_click()
-      [_, code] = Regex.run(~r/([A-Z2-9]{5}-[A-Z2-9]{5})/, html)
-      assert has_element?(view, "#second-factor-code", code)
+      view |> element("#give-second-factor-code-#{person.id}") |> render_click()
+      assert shown_code(view, "#second-factor-code") =~ ~r/\A[A-Z2-9]{5}-[A-Z2-9]{5}\z/
       refute has_element?(view, "#mailbox-code")
 
       view |> render_patch(~p"/people?edit=#{person.id}")

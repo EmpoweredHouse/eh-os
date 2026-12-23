@@ -21,8 +21,10 @@ only once its code is accepted. The start of a session refuses a sign-in without
 for a person who has one, so a way in that does not ask starts nothing, and only the check of a
 code makes a proof of one
 ([`second_factor_sign_in_test.exs`](../../../test/ehos/accounts/second_factor_sign_in_test.exs)).
-But no page lets a person add a phone yet, so nobody has a second factor. A password or a mailed
-link alone still signs everyone in ([the plan](../../plans/a-second-factor-at-sign-in.md)).
+A person adds a phone on the account's page Second factor, after a recent sign-in
+([`second_factors_test.exs`](../../../test/ehos_web/live/person_live/second_factors_test.exs)).
+Nothing requires one yet: a password or a mailed link alone still signs in a person who has not
+added a phone ([the plan](../../plans/a-second-factor-at-sign-in.md)).
 
 Other parts run too. A change of email address waits for a link from the old mailbox and a link
 from the new one ([`email_change_test.exs`](../../../test/ehos/accounts/email_change_test.exs)), so

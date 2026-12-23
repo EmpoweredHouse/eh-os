@@ -953,6 +953,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     # A token, or the id of a record the run makes, names no page known before the run.
     unknown = [
       "/account/profile/confirm-email/:token",
+      "/account/second-factor/:token",
       "/applications/:name/promotions/:id",
       "/applications/:name/deployments/:id/graph",
       "/domains/:name",
