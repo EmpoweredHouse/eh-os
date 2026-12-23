@@ -17,6 +17,7 @@ defmodule Ehos.ClusterCase do
 
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.ServerCheck
+  alias Ehos.Operator.Environment
   alias Ehos.Operator.Workload
 
   # #2797: how often a wait for a deployment reads its application's pods, and the longest log
@@ -920,7 +921,7 @@ defmodule Ehos.ClusterCase do
 
   # Every workload the operator made, in any environment, whose pod is not ready: the first two.
   defp unready_pods do
-    {managed_by, operator} = Ehos.Operator.Environment.managed_by()
+    {managed_by, operator} = Environment.managed_by()
     selector = "#{managed_by}=#{operator},app.kubernetes.io/component=workload"
 
     case kubectl_stdout([
