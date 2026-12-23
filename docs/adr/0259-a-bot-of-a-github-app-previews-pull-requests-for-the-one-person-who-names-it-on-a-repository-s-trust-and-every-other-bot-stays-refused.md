@@ -11,7 +11,8 @@ consulted: [D-07, D-37, D-39, D-47, D-52, D-74, D-105, D-110, D-121, D-128, D-13
 [What the decision-maker is asked](#what-the-decision-maker-is-asked) waits for an answer. Nothing here
 was built or tried. If accepted, it amends
 [D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md),
-where it says that a bot's run is refused and that its pull request gets no environment, and
+where it says that a bot's run is refused, that its pull request gets no environment and that a refusal
+gives no detail, and
 [D-156](0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md),
 where it says that a bot's pull request registers no build.
 [D-222](0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)
@@ -33,10 +34,10 @@ EH-Envoy's agent, Hermes, writes code and opens pull requests as the bot of a Gi
 company owns, `<name>[bot]`. The company wants a person to try such a change in a preview, as they
 try a colleague's. Today they cannot, for two reasons, one in each repository:
 
-- **EHOS knows nobody to act for.** The exchange does not refuse a bot by its name. It refuses an
-  account that is linked to no person (`actor_unknown`, `lib/ehos/deployment_identities/exchange.ex`).
-  Since D-222 an account is linked only by signing in with GitHub, and the bot of a GitHub App has
-  no sign-in. D-110 let a person claim an account from a refused run. That way is gone.
+- **EHOS knows nobody to act for.** The exchange does not refuse a bot by its name. It refuses an account
+  that is linked to no person (`actor_unknown`, `lib/ehos/deployment_identities/exchange.ex`). Since D-222
+  an account is linked only by signing in with GitHub, and the bot of a GitHub App has no sign-in. D-110
+  let a person claim an account from a refused run, though never a bot's. That way is gone.
 - **The application template skips every bot.** `ci.yml` in ehos-tools
   ([`ci.yml.eex`](https://github.com/EmpoweredHouse/ehos-tools/blob/8294f83c27c618497471f6a672b99d2c4d80c3f4/packages/ehos_app/priv/templates/ehos_app.install/ci.yml.eex))
   has `!endsWith(github.actor, '[bot]')` on the push of the image, and on the jobs `publish`,
@@ -68,7 +69,7 @@ only on whose behalf a bot's run acts, and who decides that.
 
 1. **A trust names one bot, which acts for the person who named it.**
 2. **A bot is linked to a person for the whole installation**, claimed from a refused run, as D-110
-   linked accounts before D-222.
+   linked people's accounts before D-222.
 3. **A bot is linked to an agent of a person** ([D-37](0037-principals-share-one-key.md),
    [D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)), which is bound a role on
    the application.
@@ -96,11 +97,13 @@ one place, in EHOS, by the person who answers for it.
   another application or repository needs the bot named there too.
 - **What it may do.** The person chooses one of two, and EHOS holds the bot to it at each call:
   - **builds only**, which the page has selected at first. The bot's run registers a build and reaches
-    no environment. A person who may deploy the application deploys that build, or does not;
+    no environment. A person who may deploy the application deploys that build, or does not. A person's own
+    run on the bot's branch is not held to this, below;
   - **builds and previews.** The run also makes, extends and removes the preview of its pull request,
     and deploys there. The permission is given once, for every later push.
 - **On which branches.** One pattern, such as `hermes/*`, written as a trust's refs are: `*` stands for
-  one whole segment, and a name comes before it. `*` alone is refused.
+  one whole segment, and a name comes before it. So `hermes/fix-12` matches, and `hermes/fix/12` does not.
+  `*` alone is refused.
 - **What is given.** The bot's login, `<name>[bot]`, and its numeric id, which
   `gh api 'users/<name>[bot]' --jq .id` prints. EHOS makes no call to GitHub for it, as for a
   repository's ids. A login that does not end in `[bot]` is refused, and so are GitHub's own
@@ -129,18 +132,35 @@ Then all of these must hold, or the run is refused:
   application, as for any run. The right to name a bot is not asked again, as a trust outlives its
   setter's right to set it.
 
-**The preview is always that of a pull request from the bot's own branches.** The branch is asked
-because GitHub's token says who started the run, not who opened the pull request (D-110). Without it, a
-bot that pushes to a colleague's pull request, or reopens it, would deploy over their candidate, which
-withdraws a promotion that waits for it
-([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
-Now that run gets nothing from EHOS. A person who pushes to one of the bot's branches starts a run of
-their own, with their own rights. A person who gives their own branch such a name lets the bot in. A
-fork can hold a branch of that name too, but its runs get no token while the repository sends none to
-forks, which D-110 already asks.
+**The bot deploys only for a pull request from its own branches.** The branch is asked because GitHub's
+token says who started the run, not who opened the pull request (D-110). Without it, a bot that pushes to
+a colleague's pull request, or reopens it, would deploy over their candidate, which withdraws a promotion
+that waits for it ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). Now that run gets nothing from EHOS. A fork can hold a branch of that name
+too, but its runs get no token while the repository sends none to forks, which D-110 already asks.
 
-A credential of a bot that may only make builds reaches no environment. With it the bot can register a
-build, and EHOS refuses each route of an environment or a deployment, with a code of its own. For a bot
+**A branch's name does not say who wrote what is on it.** Two things follow:
+
+- A person who pushes to the bot's branch, selects "Update branch" there or reopens its pull request starts
+  a run of their own, with their own rights. Where `EHOS_PREVIEWS` is on, that run deploys the bot's code to
+  the preview, **also when the bot may only make builds**. It is one click, on a page that says nothing of
+  EHOS.
+- A colleague who may push to the repository, and may deploy nothing, can put a commit on the bot's branch,
+  or give their own branch such a name. The bot's next push there then deploys it, for the person who named
+  the bot. A ruleset on the bot's branches closes this (step 4 [below](#the-application-template)).
+
+One gap stays. A preview is known by its name, `<application>-pr-<n>`, so where two repositories trust one
+application, their pull requests with one number share it (D-121,
+[#660](https://github.com/EmpoweredHouse/eh-os/issues/660)). There the bot's pull request 12 could deploy
+over a colleague's pull request 12 of the other repository, as it could over a preview that a person made by
+hand under that name. The page warns of it before somebody names a bot that may deploy
+on such an application.
+
+Each credential of a bot keeps which entry it was issued under, and ends with that entry. To name the
+same bot again does not bring an older credential back.
+
+A credential of a bot that may only make builds reaches no environment. It names none, as
+D-121's does for a ref with no number, so `Ehos.Authority` refuses every one. With it the bot can register a
+build, and each route of an environment or a deployment gives the refusal a code of its own. For a bot
 that may also deploy, the credential, its 10 minutes, its routes and its two capabilities are those of any
 pull request. **Production, promotions and role bindings stay out of reach, and so does a secret's value
 through EHOS's API**, by the plug and by `Ehos.Authority`, as for each pipeline. The code that runs in the
@@ -152,8 +172,12 @@ which an application's administrator does. With that right the bot's `ehos.yaml`
 another authority in force in the preview, a new outside host among it, and no person approves it
 there. It is so for a person's own pull request too.
 
-A run that EHOS refuses says in its message who can name the bot, and where, or which branches the bot
-may use.
+**A refusal of a bot says why**, since a bot cannot link its account, which is all that the message of
+today advises. There are four messages, each with what to do: nobody named this bot, and who can; the
+event is not a pull request's; the branch is outside the bot's; or the person who named it may no longer
+deploy the application. None names a person: the first names the right that is needed. Only the bot that
+the trust names reads which branches it may use. The log of a public repository is public, so a refusal
+tells no more. A person's refusal says what it says today.
 
 ### Undoing it
 
@@ -166,18 +190,21 @@ may use.
 | An owner of the GitHub organization | Suspend or uninstall the GitHub App | The bot can push nothing more |
 
 None of these removes a preview that runs. A person removes it, or it expires: the template's 8 hours
-after its last push. A person who leaves the company takes the bot's access with them, and someone
-else names it again.
+after its last push. A person who leaves the company takes the bot's access with them. Someone else then
+removes the entry and names the bot again. If the first person is enabled again before that, the bot's
+access returns with theirs, as it does for their own runs.
 
 ### What the record shows, and who answers
 
 - **Naming and removing** are rows in the application's scope, allowed or refused: who, which bot,
   which trust, which branches, and builds only or previews too.
-- **Each exchange** is already a row with the login and id that GitHub signed, the pull request's ref,
-  the commit and the run. For a bot it also names the person it acted for.
-- **Each deployment, preview and build** has that person as its deployer, creator or registrant, as a
-  pipeline's has today, and also keeps the bot. The console says "by `<name>[bot]`, for Anna", never
-  "by Anna" alone. The review of a promotion says it too, before a person approves.
+- **Each exchange that EHOS accepts** is already a row with the login and id that GitHub signed, the pull
+  request's ref, the commit and the run. For a bot it also names the person it acted for. It holds the
+  branch, read with a limit as the ref is. A bot's refused runs, for any reason, count as an unlinked
+  account's do today: at most one row for a repository and a bot in 10 minutes, and the rest counted.
+- **Each deployment, preview and build that the bot's run made** has that person as its deployer, creator
+  or registrant, as a pipeline's has today, and also keeps the bot. The console says "by `<name>[bot]`,
+  for Anna", never "by Anna" alone. The review of a promotion says it too, before a person approves.
 - **The person who named the bot answers for all of it.** EHOS does not know who told the bot what to
   do. That stays in EH-Envoy and on the pull request.
 
@@ -193,8 +220,9 @@ A bot cannot ask for a promotion or approve one. People do both, as today.
   promotion. The build still names both them and the bot.
 - **What it does not see.** A process owner who told the bot what to write, and did not name it, may
   approve the result. D-110 has the same limit for a pull request that someone else merged or
-  reopened. The review of a promotion shows that a bot made the candidate, and the review of the code
-  stays with the repository's branch protection.
+  reopened. The review of a promotion names the bot when its own run registered the build.
+  After a merge, or a person's push to the bot's branch, the build is that person's and names no bot: only
+  the authors of the commits show it. The review of the code stays with the repository's branch protection.
 - **Where four eyes is off**, which is the default, nothing changes: one person may ask and approve.
 
 ### The application template
@@ -209,26 +237,36 @@ A bot cannot ask for a promotion or approve one. People do both, as today.
 - **A bot that may only make builds does not fail its pull request.** The `preview` job knows EHOS's
   answer by its code and passes. The comment on the pull request says how a person deploys the build, as
   it does today when there is no room for a preview.
-- **A bot's run that EHOS refuses does not fail it either.** It registers no build, and the job passes
-  with a warning that holds EHOS's message, as a push to `main` does today. Otherwise the bot's push
-  would turn a colleague's pull request red.
+- **A bot's run that EHOS refuses does not fail it either.** `publish` registers no build and passes
+  with a warning that holds EHOS's message, as a push to `main` does today. `preview` then does not run,
+  since it has no build. `preview-remove` passes with the same warning, and the preview expires by itself.
+  Otherwise the bot's push to a colleague's pull request, or its close, would turn it red.
+- **`preview-remove` also runs when a person closes a pull request that the named bot opened**, whatever
+  `EHOS_PREVIEWS` says, with that person's rights. Otherwise the preview would hold a place until it
+  expires.
 - **A build that a person deploys gets more than one a pipeline deploys.** It reads the company's
   people directory if its `ehos.yaml` asks and the environment template holds a standing people
   agreement, which a pipeline's deployment never does
   ([D-161](0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md),
   rule 6). So "builds only" is safer only if that person reads the change first.
+- **A repository that wants a person before each deployment leaves `EHOS_PREVIEWS` off.** With it on,
+  "builds only" stops the bot's runs and not a person's on the same branch.
 
 **What an existing application does**, in this order. An application that wants no bot does nothing.
 
 1. The installation runs the release of EHOS that has this.
 2. A developer runs the installer again and takes the new `ci.yml`.
 3. An administrator of the repository sets `EHOS_BOT`.
-4. Whoever runs the agent has it make its branches under one name, such as `hermes/`.
-5. An administrator of the application names the bot on the trust, which must accept
+4. Whoever runs the agent has it make its branches under one name with one segment after it, such as
+   `hermes/fix-12`. The repository's administrator protects that name with a ruleset that lets only the
+   GitHub App create and update such branches.
+5. The owner of the GitHub App checks that it has no permission for workflows, Actions, variables, secrets
+   or administration. EHOS cannot see this, and nothing warns when it is missed, so it comes before the
+   bot is let in. With the permission for workflows, the bot could change the gates and give any job a
+   token for EHOS. With the one for Actions, it could run a colleague's old run again, and EHOS would see
+   only the colleague.
+6. An administrator of the application names the bot on the trust, which must accept
    `refs/pull/*/merge`, with that name and with what the bot may do.
-6. The owner of the GitHub App checks that it has no permission for workflows, variables, secrets or
-   administration. EHOS cannot see this. With the permission for workflows, the bot could change the
-   gates and give any job a token for EHOS.
 
 ### Consequences
 
@@ -248,7 +286,8 @@ A bot cannot ask for a promotion or approve one. People do both, as today.
   ([D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)),
   so it can send them there. Mitigation: a preview never gets production's secrets
   ([FM-23](../TESTING.md)), the environment template holds only what the company can lose, and "builds
-  only" puts a person before each deployment.
+  only" puts a person before each deployment, though with `EHOS_PREVIEWS` on that person may only have
+  updated the branch.
 - Bad, because whoever holds the private key of the GitHub App, or a token made with it, deploys
   previews as that person. A token lasts an hour, and in EH-Envoy it lies where the repository's code
   and its dependencies run. Mitigation: the reach above, a row for each exchange, and one removal ends it.
@@ -257,6 +296,12 @@ A bot cannot ask for a promotion or approve one. People do both, as today.
   [G-3](../ADR.md#g-3)'s.
 - Bad, because a bot that helps on a colleague's pull request gets no build or preview there. The preview
   stays at the older commit until a person pushes. Mitigation: the bot opens a pull request of its own.
+  The reverse is so where `EHOS_PREVIEWS` is off: a person's push to the bot's branch makes a build and
+  leaves the preview at the bot's last commit, until the bot pushes or a person deploys that build.
+- Bad, because where two repositories trust one application, the bot can deploy over the preview of a
+  colleague's pull request with the same number (#660). Mitigation: the warning when the bot is named;
+  most applications have one repository.
+- Bad, because a bot's runs share the repository's limit of 60 exchanges in a minute with people's.
 - Bad, because a busy bot can take all 3 of the application's previews, and 6 fill the installation.
   Mitigation: a full count does not fail the pull request's checks (D-156), and a person can remove a
   preview.
@@ -264,10 +309,13 @@ A bot cannot ask for a promotion or approve one. People do both, as today.
   companies, whose bot has one id everywhere. Mitigation: the bot acts only in the trusted repository,
   and the page asks who holds the app's key.
 - Bad, because the application's administrator, the repository's administrator and the app's owner
-  each do one step, and a missed one shows only as a warning in the run. Mitigation: the warning and the
-  job's summary name the step.
+  each do one step, and only one of the three says that it was missed. A bot that nobody named, or that
+  uses another branch, gets a warning in the run. With `EHOS_BOT` empty the jobs are skipped, as today,
+  with no word. The app's permissions are the owner's alone to check. Mitigation: the page where the bot
+  is named lists the other two, and asks whether they are done.
 - Neutral: a re-run still acts for the first run's actor. A person who runs a bot's run again does not
-  make it theirs.
+  make it theirs. A bot that may run a person's run again acts as that person, today too: step 5 keeps that
+  permission from it.
 
 ### Confirmation
 
@@ -280,20 +328,26 @@ Tests that the step has to write; none exists yet:
   `dependabot[bot]`. A person's account with the id of a named bot is
   not taken for it.
 - A bot that may only make builds registers one, and EHOS refuses it on each route of an
-  environment or a deployment. A person's run is asked for no `head_ref`.
-- The credential is refused at the next call after each row of [Undoing it](#undoing-it) that EHOS
-  sees.
+  environment or a deployment. A person's run on that bot's branch deploys. The review of a promotion names
+  the bot for its build, also when a person deployed it. A person's run is asked for no `head_ref`.
+- The credential is refused at the next call, and the next exchange too, after each row of
+  [Undoing it](#undoing-it) that EHOS sees. A credential issued before the bot was removed and named
+  again stays refused.
+- A deployment, a preview and a build that a bot made keep the bot beside the person, in the API and in
+  the console.
 - Naming is refused without either capability, for another person, with a sign-in older than 10
   minutes, for a second bot on one trust, for a login with no `[bot]`, and for the pattern `*`; each
   refusal is recorded
-  ([FM-21](../TESTING.md#authority)).
+  ([FM-21](../TESTING.md#authority)). So is naming `dependabot[bot]` or `github-actions[bot]`, by id. The
+  person who names a bot gets the mail.
 - The person who named the bot is refused as `self_approval` for its candidate where four eyes is on,
   and the review of the promotion names the bot.
 - [FM-17](../TESTING.md#authority) holds with a bot's credential: production and every promotion route
   refuse it.
 - In ehos-tools, the tests of the generated `ci.yml` hold that each of the 4 places skips a bot with
   `EHOS_BOT` empty, and lets in only the one it names; that its preview does not depend on
-  `EHOS_PREVIEWS`; and that both answers of EHOS above leave the pull request's checks green.
+  `EHOS_PREVIEWS`; that each answer of EHOS above leaves the pull request's checks green, in
+  `preview-remove` too; and that a person's close of the bot's pull request removes its preview.
 - One trial from end to end, on a real installation: the company's own GitHub App opens a pull
   request, its run pushes the image to `ghcr.io` and registers the build, and the preview answers.
   Every test above makes GitHub's token itself.
@@ -348,7 +402,9 @@ Each has the answer that this record proposes.
    - **Builds and previews:** the bot's push deploys by itself. The administrator who named the bot gave
      the permission, once, for every later push.
    - **Builds only:** the bot deploys nothing. A person who may deploy the application gives the
-     permission each time, and deploys the build.
+     permission each time, and deploys the build. Where `EHOS_PREVIEWS` is on, a person who updates or
+     reopens the bot's pull request deploys it too, perhaps with no thought of it. The reviews of the pull
+     request found this last point after the answer below.
 
    **Answer, 23 December 2026, Michał Kurkowski**, who decides on this record: to go on as
    proposed, with the bot held to its own branches. That does not accept the record.
@@ -452,7 +508,9 @@ One round on 23 December 2026, by the steps of `ehos-core:red-team`. One session
 since it could start no subagent that only reads. It corrected facts: what a build deployed by hand may
 read, and what GitHub signs. It also changed the design in two places, both agreed to by the
 decision-maker. In the first draft the repository's `EHOS_PREVIEWS` decided whether the bot deploys, and
-the bot reached the preview of any pull request that it pushed to.
+the bot reached the preview of any pull request that it pushed to. Two reviews of the pull request then
+found that a person's click deploys the bot's code, that a branch's name is no proof of who wrote it, and
+the preview that two repositories can share. The text says each.
 
 GitHub's documentation it relies on:
 
