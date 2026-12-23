@@ -17,6 +17,7 @@ defmodule Ehos.ClusterCase do
 
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.ServerCheck
+  alias Ehos.Operator.Workload
 
   # The chart's data namespace, where its PostgreSQL instances run.
   @data "ehos-data"
@@ -989,7 +990,7 @@ defmodule Ehos.ClusterCase do
 
     selector =
       %{application: application}
-      |> Ehos.Operator.Workload.selector()
+      |> Workload.selector()
       |> Enum.map_join(",", fn {label, value} -> "#{label}=#{value}" end)
 
     case kubectl_stdout(
