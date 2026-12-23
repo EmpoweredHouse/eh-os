@@ -1128,17 +1128,29 @@ defmodule Ehos.Dev.Cluster do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp kept_or_new({:error, :enoent}, path) do
-    key = 32 |> :crypto.strong_rand_bytes() |> Base.encode64()
     File.mkdir_p!(Path.dirname(path))
-    File.write!(path, key)
-    File.chmod!(path, 0o600)
-    {:ok, key}
+    path |> File.open([:write, :exclusive, :binary]) |> new_key(path)
   end
 
   defp kept_or_new({:error, reason}, path),
     do:
       {:error,
        "Could not read the role ei's pseudonym key, #{path}: #{:file.format_error(reason)}"}
+
+  # Made only where no file is, and closed to other users before the key is in it.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp new_key({:ok, io}, path) do
+    File.chmod!(path, 0o600)
+    key = 32 |> :crypto.strong_rand_bytes() |> Base.encode64()
+    :ok = IO.binwrite(io, key)
+    :ok = File.close(io)
+    {:ok, key}
+  end
+
+  defp new_key({:error, reason}, path),
+    do:
+      {:error,
+       "Could not write the role ei's pseudonym key, #{path}: #{:file.format_error(reason)}"}
 
   # A LimitRange's items, as the chart gives them, with a container's default CPU request made
   # small; Helm replaces a list whole, so each item is repeated.
