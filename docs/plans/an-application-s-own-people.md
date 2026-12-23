@@ -49,7 +49,9 @@ starts.
 EHOS can be released at any time, also between two steps. So a deployment that asks in the new form
 reads nobody, by list or by id, until step 3 is merged, whatever is agreed. Until step 2, nobody can
 agree to it: an agreement with no parts would become one to the whole company. The check is refused
-until step 4.
+until step 4. A deployment in the old form reads as today, but only while the agreement is for
+`company`: from step 2 an agreement can be narrowed, and until step 3 EHOS cannot give it the
+narrower list.
 
 ## Outcome
 
@@ -81,7 +83,7 @@ P-6 and P-7 with D-81's exception, which step 4 widens by one call.
   application still reads their name.
 - A withdrawn agreement refuses the next call.
 - An application with `people: read` and an agreement made before this gives the same answers as
-  before, and an `ehosctl` of today changes no agreement that stands.
+  before, and an `ehosctl` of today changes neither part of an agreement that stands.
 
 ## Decisions
 
@@ -155,8 +157,10 @@ a credential, each reading of the people is refused, and so is an agreement to i
   `manifest_v2_test.exs` there: the accepted, refused and converted files.
   `test/ehos_web/workload_own_people_api_test.exs` (new): a new-form workload gets a credential and
   is refused every reading, and an agreement to it is refused.
+  `test/ehos/template_entries_test.exs`: a template's agreement gives nothing to a new-form
+  deployment.
 - Docs: [ehos-yaml.md](../ehos-yaml.md), [manifest.md](../manifest.md). A changelog fragment.
-- [ ] `mix test test/ehos/applications test/ehos_web/workload_own_people_api_test.exs`
+- [ ] `mix test test/ehos/applications test/ehos/template_entries_test.exs test/ehos_web/workload_own_people_api_test.exs`
 - [ ] `mix precommit`
 - [ ] CI's Cluster job, since the custom resource changes
 
@@ -166,8 +170,9 @@ A people manager agrees to a list and, apart from it, to the check: for an envir
 advance on an environment template.
 
 Done when: both parts are given, lowered and withdrawn through the console and the API with the same
-record, a wider one than asked is refused, a request with no part changes neither part, and a
-new-form workload with an agreement still reads nobody. Stop after: yes.
+record, a wider one than asked is refused, a request with no part changes neither part, a new-form
+workload with an agreement still reads nobody, and so does an old-form one whose agreement was
+narrowed to `application`. Stop after: yes.
 
 - A migration (new, in `priv/repo/migrations/`): both parts on `people_agreements` and on the
   template's agreements. Each row that exists becomes `company` with no check.
@@ -175,7 +180,8 @@ new-form workload with an agreement still reads nobody. Stop after: yes.
 - `lib/ehos/people/agreements.ex` (modified): `agree` takes the parts. What may be agreed is what
   any deployment in force there asks. What holds is, for each part, the lower of the active
   deployment's and the agreed one, and is ready for step 3. `reading?/2`, which `lib/ehos/people.ex`
-  asks before it lists everyone, stays false for the new form.
+  asks before it lists everyone, stays false for the new form, and is true for the old form only
+  where the agreed list is `company`.
 - `lib/ehos/template_entries.ex`, `lib/ehos/template_entries/given_agreement.ex` (modified): setting
   again changes both parts and the setter; an environment gets the template's parts.
 - `lib/ehos/deployments/preview.ex`, `lib/ehos/review.ex`, `lib/ehos/deployments.ex`,
@@ -192,7 +198,8 @@ new-form workload with an agreement still reads nobody. Stop after: yes.
   still rolling out, an agreement made before the migration, and today's `ehosctl`, which names no
   part: over a standing agreement, over a template's, and on a template.
   `test/ehos_web/workload_own_people_api_test.exs`: with `list: application` agreed, the list,
-  `?in=application` and one person by id are still 403.
+  `?in=application` and one person by id are still 403. The same for an old-form workload whose
+  agreement was narrowed, by hand or on its template.
 - An issue in ehos-tools for the two parts in `ehosctl`, which step 5 builds, and the agree routes'
   rows in [ehosctl.md](../ehosctl.md) naming it.
 - Docs: [agreements-api.md](../agreements-api.md), [refusals.md](../refusals.md). A changelog

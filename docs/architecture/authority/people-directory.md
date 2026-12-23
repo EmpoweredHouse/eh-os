@@ -79,11 +79,8 @@ Since nothing is copied, a page that lists people needs EHOS to be up.
 
 ## Whose people, and what they may do
 
-This is decided and not built. Today a people agreement opens the whole directory, and an
-application cannot ask what a person may do
-([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
-
-An application is to ask for one of two lists: the whole company, for a record about anyone in it, or
+Decided and not built yet ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)): an
+application asks for one of two lists: the whole company, for a record about anyone in it, or
 only the people with a role in that application in that environment, for a choice among those who
 work in it. It says in each request which list it wants, and EHOS refuses one that is not agreed
 rather than give the other. Apart from the list, it can ask whether people hold capabilities of its
@@ -95,6 +92,9 @@ Two things stay the application's: whether the person who asks may see the answe
 person may see a particular record. An application agreed only to its own people can still read
 anyone whose id it already has, so that an old record can show a name. One that may ask can learn
 which of its capabilities each person holds, and no row records an answer.
+
+Today a people agreement opens the whole directory, and an application cannot ask what a person may
+do.
 
 ## Who sees the platform
 

@@ -320,8 +320,8 @@ To be written with the code:
 - An application that asks in the new form still signs in as a client and reads what it is agreed,
   in a preview by its template's agreement too, and through the operator on a cluster.
 - Agreeing again raises and lowers each part, in an environment and on a template; naming neither
-  part changes no standing agreement; anything wider than asked is refused, and what a deployment
-  still rolling out asks can be agreed, and does not hold until it is active.
+  part changes neither part of a standing agreement; anything wider than asked is refused, and what
+  a deployment still rolling out asks can be agreed, and does not hold until it is active.
 - The preview of a deployment shows a wider list, and the check, as an addition.
 - With no agreement, with one that lacks the part, and after a withdrawal, the call is 403 and
   recorded within D-145's bound ([FM-20](../TESTING.md#authority), [FM-21](../TESTING.md#authority));
