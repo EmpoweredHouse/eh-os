@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: A session of the console ends 14 days after its sign-in, or at the installation's limit for a sign-in to an application when that is longer, and its open pages close then. A person who uses the console every day signs in again every two weeks. A change of password keeps the time of the sign-in.
-time: 2026-12-22T19:10:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2816

@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: When a page of the console stops in a function that no clause matched, the server's log names the function, and no longer holds the values the page gave it, such as what a person typed into a form.
-time: 2026-12-23T08:00:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2843

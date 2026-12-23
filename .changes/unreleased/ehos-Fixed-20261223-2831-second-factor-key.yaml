@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: EHOS adds no phone for a second factor while it runs with another key than the one that wrote the phones already in its database, as after a restore without the key. Before, a phone added then stopped working when the right key came back. The governance plane writes an error to its log as it starts with such a key.
-time: 2026-12-23T10:00:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2831
