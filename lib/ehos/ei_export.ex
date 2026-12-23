@@ -60,7 +60,8 @@ defmodule Ehos.EiExport do
   Keeps `kept` as the application `application_id`'s, inside the transaction that records the
   deployment or the build that brought it, and returns its id: one the application has under its
   digest already is the same row. It takes the application's export documents' lock shared, after
-  the assistant documents' (`Ehos.Deployments.Locks`), so a removal waits for the row that names it.
+  the assistant documents', in the order Ehos.Deployments.Locks gives, so a removal waits for the
+  row that names it.
   """
   @spec keep(Ecto.UUID.t(), Document.kept()) :: Ecto.UUID.t()
   def keep(application_id, %{document: document, digest: digest}) do
