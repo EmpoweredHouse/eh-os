@@ -195,7 +195,8 @@ defmodule Ehos.People.Agreements do
   raising or lowering one is agreeing again, and it becomes this person's.
 
   A request that names no part, as an `ehosctl` older than the parts sends it, changes neither part
-  of an agreement that stands, and makes one from an environment template this person's. Where none
+  of an agreement that stands, and makes one from an environment template this person's, unless a
+  part of it is wider than asked, which is refused as when it is named. Where none
   stands, it agrees to the whole company with no check, only if a deployment in force there asks
   `people: read`.
 
@@ -253,8 +254,9 @@ defmodule Ehos.People.Agreements do
 
   defp to_agree(nil, %Agreement{from_template_id: nil}, _asked, _specs), do: :as_it_stands
   # D-161, rule 6: one from an environment template becomes this person's, so it reads whoever
-  # deploys.
-  defp to_agree(nil, %Agreement{} = standing, _asked, _specs), do: Parts.of(standing)
+  # deploys. It has nothing wider than asked, as one whose parts are named.
+  defp to_agree(nil, %Agreement{} = standing, asked, specs),
+    do: to_agree(Parts.of(standing), standing, asked, specs)
 
   defp to_agree(%Parts{} = named, _standing, asked, _specs),
     do: if(Parts.within?(named, asked), do: named, else: :wider_than_asked)
@@ -552,6 +554,9 @@ defmodule Ehos.People.Agreements do
           g.application_id == ^application_id and g.environment_id == ^environment_id and
             is_nil(g.withdrawn_at) and is_nil(e.removed_at) and d.state == "active",
         where: is_nil(g.from_template_id) or not exists(pipeline_in_force()),
+        # One is active; the newest decides should two ever be.
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1,
         select: {d.spec, g}
     )
   end

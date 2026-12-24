@@ -98,8 +98,11 @@ application whose agreement a person lowered to `application`.
 
 An `ehosctl` older than the two parts sends no body. Such a request changes neither part of an
 agreement that stands. If that agreement came from an environment template, it becomes the
-sender's. Where no agreement stands, the request agrees to `company` with no check, only if a
-deployment there asks with `people: read`. Otherwise it is refused as `invalid`.
+sender's, unless a part of it is wider than asked: then the request is refused as
+`wider_than_asked`. Where no agreement stands, the request agrees to `company` with no check, only if a
+deployment there asks with `people: read`. Otherwise it is refused as `invalid`. A body
+that EHOS does not parse, because its content type is missing or is not JSON or a form, is refused
+as `invalid` too.
 
 ## Mail (D-140)
 

@@ -72,6 +72,16 @@ defmodule Ehos.TemplatePeopleAgreementTest do
   end
 
   # An ehos.manifest/v3 of ledger, asking to read the people when `people?`.
+  # What needs.people asks: true for `read`, false for nothing, or the parts of ehos.yaml/v9.
+  defp manifest(%{} = parts) do
+    true
+    |> manifest()
+    |> Jason.decode!()
+    |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+    |> put_in(["needs", "people"], parts)
+    |> Jason.encode!()
+  end
+
   defp manifest(people?) do
     @v2
     |> File.read!()
@@ -98,13 +108,13 @@ defmodule Ehos.TemplatePeopleAgreementTest do
     environment
   end
 
-  defp deploy(scope, environment, people?, image \\ @image) do
+  defp deploy(scope, environment, people, image \\ @image) do
     {:ok, deployment} =
       Deployments.deploy(
         scope,
         environment,
         image,
-        manifest(people?),
+        manifest(people),
         credential(scope, "EmpoweredHouse/ledger")
       )
 
@@ -259,17 +269,8 @@ defmodule Ehos.TemplatePeopleAgreementTest do
     parts = %{"list" => "company", "capabilities" => "check"}
     {:ok, _} = TemplateEntries.agree_people(c.admin, "ledger", c.template.name, parts)
 
-    document =
-      true
-      |> manifest()
-      |> Jason.decode!()
-      |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
-      |> put_in(["needs", "people"], %{"list" => "application"})
-      |> Jason.encode!()
-
     environment = ephemeral(c)
-    {:ok, deployment} = Deployments.deploy(c.admin, environment, @image, document)
-    activate(deployment)
+    activate(deploy(c.admin, environment, %{"list" => "application"}))
 
     assert [%Agreement{list: :company, checks_capabilities: true, agreed_by_id: by}] =
              Repo.all(from g in Agreement, where: g.environment_id == ^environment.id)
@@ -370,6 +371,20 @@ defmodule Ehos.TemplatePeopleAgreementTest do
                {nil, :application, false}
 
       refute Agreements.reading?(c.application_id, environment.id)
+    end
+
+    @tag evidence: "D-259"
+    test "with no part named is refused where the template gave more than is asked", c do
+      environment = ephemeral(c)
+      activate(deploy(c.admin, environment, %{"list" => "application"}))
+      assert [{_by, template_id, _at}] = agreements(environment)
+
+      assert Agreements.agree(c.admin, c.application_id, environment.id) ==
+               {:error, :wider_than_asked}
+
+      # Still the template's, so a pipeline's version that asks for everyone reads nobody by it.
+      assert [{_by, ^template_id, _at}] = agreements(environment)
+      assert template_id == c.template.id
     end
   end
 

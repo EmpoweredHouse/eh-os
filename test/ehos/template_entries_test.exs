@@ -479,7 +479,7 @@ defmodule Ehos.TemplateEntriesTest do
   end
 
   describe "the agreement an environment gets from its template" do
-    # D-259: a template's agreement has no parts yet, and means the whole company.
+    # What the deployment asks bounds what it reads, not what the environment gets (D-259).
     @tag evidence: "D-259"
     test "is given to a deployment that asks for the people, in either form, and to no other",
          context do
