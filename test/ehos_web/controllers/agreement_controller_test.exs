@@ -53,6 +53,13 @@ defmodule EhosWeb.AgreementControllerTest do
     |> dispatch(@endpoint, method, path, body && Jason.encode!(body))
   end
 
+  # Through the endpoint with these headers alone: Phoenix's `dispatch/5` needs a content type.
+  defp unparsed(person, path, body, headers) do
+    conn = Plug.Test.conn(:post, path, body)
+    headers = [{"authorization", "Bearer #{credential(person)}"} | headers]
+    @endpoint.call(%{conn | req_headers: headers}, @endpoint.init([]))
+  end
+
   defp v2(name) do
     @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(name)
   end
@@ -324,6 +331,12 @@ defmodule EhosWeb.AgreementControllerTest do
       assert build_conn()
              |> call(c.administrator, :post, path <> "?lists=application")
              |> json_response(422)
+
+      # A body no parser read is not a request that names no part, which agrees to the company.
+      for headers <- [[{"content-type", "text/plain"}], []] do
+        conn = unparsed(c.administrator, path, ~s({"list": "application"}), headers)
+        assert %{"error" => "invalid"} = json_response(conn, 422)
+      end
 
       assert %{"requests" => [%{"agreed" => false, "agreement" => nil}]} =
                build_conn()

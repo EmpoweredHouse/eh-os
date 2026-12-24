@@ -24,6 +24,7 @@ defmodule EhosWeb.TemplateEntryController do
   alias Ehos.Environments.{TemplatePeopleAgreement, TemplateRoleEntry}
   alias Ehos.People.Parts
   alias Ehos.TemplateEntries
+  alias EhosWeb.NamedParts
   alias EhosWeb.PeopleLive
 
   @doc """
@@ -101,8 +102,7 @@ defmodule EhosWeb.TemplateEntryController do
   @spec people_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people_agree(conn, %{"name" => application, "template" => template} = params) do
     scope = conn.assigns.current_scope
-    # Everything the caller sent but the place, so a misspelt part is refused and not passed over.
-    named = Map.drop(params, Map.keys(conn.path_params))
+    named = NamedParts.given(conn, params)
 
     case TemplateEntries.agree_people(scope, application, template, named) do
       {:ok, agreement} -> json(conn, agreed(application, template, shown(agreement)))

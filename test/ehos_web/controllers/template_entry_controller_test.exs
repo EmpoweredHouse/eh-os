@@ -154,6 +154,14 @@ defmodule EhosWeb.TemplateEntryControllerTest do
       assert message =~ "company or application"
     end
 
+    # A body no parser read is not a request that names no part.
+    assert %{"error" => "invalid"} =
+             c.conn
+             |> as(c.administrator)
+             |> put_req_header("content-type", "text/plain")
+             |> post(people_path(c), ~s({"list": "company"}))
+             |> json_response(422)
+
     assert %{"people_agreement" => %{"list" => "application"}} =
              c.conn |> as(c.administrator) |> get(people_path(c)) |> json_response(200)
   end

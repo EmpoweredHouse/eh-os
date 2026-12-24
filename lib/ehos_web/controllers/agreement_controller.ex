@@ -26,9 +26,10 @@ defmodule EhosWeb.AgreementController do
 
   An application and an environment are named by their names. A refusal answers
   `{"error", "message"}` with `docs/refusals.md`'s code and the console's own sentence: 403
-  `forbidden`, 404 `not_found`, 409 `not_requested` when no deployment in force asks, and for mail
-  409 `wider_than_asked` or `domain_not_asked` beyond what it asks and 422 `invalid` for a level or
-  domains that are none. Nothing is
+  `forbidden`, 404 `not_found`, 409 `not_requested` when no deployment in force asks, and
+  409 `wider_than_asked` for people and mail, or `domain_not_asked` for mail, beyond what it asks.
+  It answers 422 `invalid` for what is not the parts of a people agreement, or a level or domains
+  that are none. Nothing is
   looked up before the caller is checked: a people agreement is decided, and recorded, by the
   context from the first step, as the people page's is; a sign-in name that is none is refused as
   one that exists, but for someone who may deploy across the platform, who hears 404.
@@ -47,6 +48,7 @@ defmodule EhosWeb.AgreementController do
   alias Ehos.SignIn.Agreements, as: SignIn
   alias EhosWeb.ApplicationLive
   alias EhosWeb.InstallationMailLive
+  alias EhosWeb.NamedParts
   alias EhosWeb.PeopleLive
 
   @doc "Each application whose pages ask for the application there, or are agreed to."
@@ -124,8 +126,7 @@ defmodule EhosWeb.AgreementController do
   @doc "Agrees how far the application's workload may read the people there, or changes it."
   @spec people_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people_agree(conn, params) do
-    # Everything the caller sent but the place, so a misspelt part is refused and not passed over.
-    named = Map.drop(params, Map.keys(conn.path_params))
+    named = NamedParts.given(conn, params)
     people_decide(conn, params, "agree", &People.agree(&1, &2, &3, named))
   end
 
