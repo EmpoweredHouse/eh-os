@@ -138,8 +138,9 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   The passkey that `assertion` names, among `factors`, once `assertion` answers its `:challenge` at
   `rp`, with user verification, under the passkey's key. The caller puts the challenge there, once
   it has checked that `sign_in_options/2` made it in the last #{div(@challenge_seconds, 60)}
-  minutes. A challenge that a passkey answered is kept until then, and a second answer to it is
-  refused, on any node. It moves the passkey's signature count
+  minutes; `EhosWeb.Passkeys` is the only caller that does, and another caller must check the same.
+  A challenge that a passkey answered is kept until then, and a second answer to it is refused, on
+  any node. It moves the passkey's signature count
   forward, and refuses one that does not grow, unless the authenticator counts nothing, as a
   passkey that syncs between devices does.
 
@@ -218,7 +219,9 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   end
 
   # Only one node keeps a challenge answered: the primary key refuses a second answer to it,
-  # until the challenge would have ended anyway. Each one kept also clears those that ended.
+  # until the challenge would have ended anyway. The row outlives the challenge by a minute, since
+  # the caller checked its age on another node's clock. Each one kept also clears those that
+  # ended. It is kept before the count is checked, so a refused count still uses the challenge.
   defp answered_once(bytes) do
     now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
     {_count, _rows} = Repo.delete_all(from c in PasskeyChallenge, where: c.expires_at <= ^now)
@@ -229,7 +232,7 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
         [
           %{
             challenge_hash: hash(bytes),
-            expires_at: DateTime.add(now, @challenge_seconds),
+            expires_at: DateTime.add(now, @challenge_seconds + 60),
             inserted_at: now
           }
         ],

@@ -84,8 +84,11 @@ const signIn = hook => {
     }
     hook.busy = true
 
+    const restore = () =>
+      optional.forEach(input => { input.required = input.dataset.passkeyRequired === "true" })
+
     hook.pushEvent("passkey_options", {}, reply => {
-      if (!reply || !reply.options) { hook.busy = false; return }
+      if (!reply || !reply.options) { hook.busy = false; restore(); return }
 
       navigator.credentials.get({publicKey: requestOptions(reply.options)})
         .then(credential => {
@@ -106,7 +109,7 @@ const signIn = hook => {
         })
         .catch(error => {
           hook.busy = false
-          optional.forEach(input => { input.required = input.dataset.passkeyRequired === "true" })
+          restore()
           hook.pushEvent("passkey_failed", {name: error.name || "Error"})
         })
     })

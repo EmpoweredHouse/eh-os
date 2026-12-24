@@ -92,7 +92,7 @@ defmodule Ehos.Accounts.PasskeyTest do
                Repo.all(PasskeyChallenge)
 
       assert {hash, expires_at} ==
-               {:crypto.hash(:sha256, bytes(:discoverable)), DateTime.add(@now, 300)}
+               {:crypto.hash(:sha256, bytes(:discoverable)), DateTime.add(@now, 360)}
     end
 
     test "accepts a passkey among those the options allowed, with a count that grew", c do
@@ -104,11 +104,13 @@ defmodule Ehos.Accounts.PasskeyTest do
       assert Repo.get!(Factor, c.factor.id).passkey_sign_count == 3
     end
 
-    test "accepts an answer once", c do
-      assert {:ok, _factor} = Passkey.used(@rp, answer(:discoverable), finder(c.factor))
+    # A passkey that counts nothing would pass the count again: only the kept challenge refuses.
+    test "accepts an answer once" do
+      {soft, factor} = soft_factor(Ehos.SoftAuthenticator.new(sign_count: 0))
+      answer = soft_assertion(soft)
 
-      assert Passkey.used(@rp, answer(:discoverable), finder(c.factor)) ==
-               {:error, :invalid_passkey}
+      assert {:ok, _factor} = Passkey.used(@rp, answer, finder(factor))
+      assert Passkey.used(@rp, answer, finder(factor)) == {:error, :invalid_passkey}
     end
 
     test "clears the challenges answered that ended, as it keeps one", c do
