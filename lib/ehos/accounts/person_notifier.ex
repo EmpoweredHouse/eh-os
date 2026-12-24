@@ -217,11 +217,12 @@ defmodule Ehos.Accounts.PersonNotifier do
       "If it was not you, tell a person who manages people now. Set a new password. Then " <>
         "remove the phone that you do not know, on the tab Second factor of your account."
 
-  # A passkey alone signs in, so a new password does not shut its holder out: it goes first.
+  # As for a phone, whoever added it may hold the recovery codes. A passkey alone signs in, so a
+  # new password does not shut its holder out: its removal comes before the password.
   defp not_you(:passkey_added),
     do:
-      "If it was not you, remove the passkey that you do not know now, on the tab Second factor " <>
-        "of your account. Then set a new password, and tell a person who manages people."
+      "If it was not you, tell a person who manages people now. Remove the passkey that you do " <>
+        "not know, on the tab Second factor of your account. Then set a new password."
 
   defp not_you(_change),
     do: "If it was not you, set a new password now. Then tell a person who manages people."
