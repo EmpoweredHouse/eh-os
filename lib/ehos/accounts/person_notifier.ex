@@ -169,7 +169,9 @@ defmodule Ehos.Accounts.PersonNotifier do
     })
   end
 
-  defp preview(change) when change in [:added, :removed, :recovery_codes],
+  @own_changes [:added, :removed, :passkey_added, :passkey_removed, :recovery_codes]
+
+  defp preview(change) when change in @own_changes,
     do: "If it was you, do nothing."
 
   defp preview(:count_again), do: "If you asked for it, do nothing."
@@ -183,7 +185,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   defp next_step(_change, console), do: reset_link(console)
 
-  defp what_happened(person, change, what) when change in [:added, :removed, :recovery_codes],
+  defp what_happened(person, change, what) when change in @own_changes,
     do: [
       "Someone signed in as #{person.email} #{what}. EHOS signed out your other sessions and " <>
         "your terminals.",
@@ -214,6 +216,11 @@ defmodule Ehos.Accounts.PersonNotifier do
       "If it was not you, tell a person who manages people now. Set a new password. Then " <>
         "remove the phone that you do not know, on the tab Second factor of your account."
 
+  defp not_you(:passkey_added),
+    do:
+      "If it was not you, set a new password now. Then remove the passkey that you do not know, " <>
+        "on the tab Second factor of your account. Then tell a person who manages people."
+
   defp not_you(_change),
     do: "If it was not you, set a new password now. Then tell a person who manages people."
 
@@ -221,6 +228,12 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   defp second_factor_change(:removed),
     do: {"A phone was removed", "removed a phone from your account"}
+
+  defp second_factor_change(:passkey_added),
+    do: {"A passkey was added", "added a passkey to your account"}
+
+  defp second_factor_change(:passkey_removed),
+    do: {"A passkey was removed", "removed a passkey from your account"}
 
   defp second_factor_change(:recovery_codes),
     do: {"New recovery codes", "made new recovery codes, and the old ones stopped working"}

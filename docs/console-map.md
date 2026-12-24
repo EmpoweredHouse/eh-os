@@ -216,9 +216,15 @@ or `JS.push`. The module is the one whose code sends the event.
 | `validate` | `EhosWeb.PersonLive.Confirmation` | Checks the form of an invited person. | Stays on the sign-in page. |
 | `join` | `EhosWeb.PersonLive.Confirmation` | Accepts the invitation. | Stays on the sign-in page. |
 | `submit` | `EhosWeb.PersonLive.Confirmation` | Signs in with the link. | Stays on the sign-in page. |
+| `passkey_options` | `EhosWeb.PersonLive.Confirmation` | Gives the browser a challenge for the person's passkey, which stands for the code. | Stays on the sign-in page. |
+| `passkey_failed` | `EhosWeb.PersonLive.Confirmation` | Says why the browser used no passkey. | Stays on the sign-in page. |
 | `submit` | `EhosWeb.PersonLive.ForgotPassword` | Asks for a link to set a new password. | Stays on the sign-in page. |
 | `submit_magic` | `EhosWeb.PersonLive.Login` | Asks for a sign-in link by email. | Stays on the sign-in page. |
 | `submit_password` | `EhosWeb.PersonLive.Login` | Signs in with a password. | Stays on the sign-in page. |
+| `passkey_options` | `EhosWeb.PersonLive.Login` | Gives the browser a challenge for any passkey of this console, which signs in alone. | Stays on the sign-in page. |
+| `passkey_failed` | `EhosWeb.PersonLive.Login` | Says why the browser used no passkey. | Stays on the sign-in page. |
+| `passkey_options` | `EhosWeb.PersonLive.SecondFactor` | Gives the browser a challenge for the person's passkey, after their password. | Stays on the sign-in page. |
+| `passkey_failed` | `EhosWeb.PersonLive.SecondFactor` | Says why the browser used no passkey. | Stays on the sign-in page. |
 | `update_name` | `EhosWeb.PersonLive.Settings.Profile` | Changes your name. | Account › Profile, the row "Name" (Account-Profile). |
 | `validate_email` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new email while you type it. | Account › Profile, the row "Email" (Account-Profile). |
 | `update_email` | `EhosWeb.PersonLive.Settings.Profile` | Asks to change your email. EHOS mails a link to the old address and to the new address. | Account › Profile, the row "Email" (Account-Profile). |
