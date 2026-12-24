@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: 'EHOS accepts `ehos.yaml/v9` and `ehos.manifest/v11`, in which `needs.people` says whose people an application lists (`company` or `application`) and whether it asks to check what they may do. EHOS deploys such an application and refuses each of its readings of the people for now, so an application that reads the people today stays at `people: read`.'
-time: 2026-12-24T03:32:09.481694+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2883
