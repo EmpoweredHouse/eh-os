@@ -83,60 +83,72 @@ defmodule Ehos.Accounts.PasskeyTest do
     end
 
     test "accepts a passkey the browser found itself, and keeps its signature count", c do
-      live_challenge(:discoverable)
-
-      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
-               {:ok, c.factor}
+      assert Passkey.used(@rp, answer(:discoverable), finder(c.factor)) == {:ok, c.factor}
 
       # The recorded authenticator counted 1 at the registration, and 2 here.
       assert Repo.get!(Factor, c.factor.id).passkey_sign_count == 2
-      assert Repo.all(PasskeyChallenge) == []
+
+      assert [%PasskeyChallenge{challenge_hash: hash, expires_at: expires_at}] =
+               Repo.all(PasskeyChallenge)
+
+      assert {hash, expires_at} ==
+               {:crypto.hash(:sha256, bytes(:discoverable)), DateTime.add(@now, 300)}
     end
 
     test "accepts a passkey among those the options allowed, with a count that grew", c do
-      live_challenge(:discoverable)
-
-      assert {:ok, _factor} =
-               Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor))
-
-      live_challenge(:allowed)
+      assert {:ok, _factor} = Passkey.used(@rp, answer(:discoverable), finder(c.factor))
       found = Repo.get!(Factor, c.factor.id)
 
-      assert Passkey.used(@rp, @recorded["verified"]["allowed"], finder(c.factor)) == {:ok, found}
+      assert Passkey.used(@rp, answer(:allowed), finder(c.factor)) == {:ok, found}
 
       assert Repo.get!(Factor, c.factor.id).passkey_sign_count == 3
     end
 
     test "accepts an answer once", c do
-      live_challenge(:discoverable)
+      assert {:ok, _factor} = Passkey.used(@rp, answer(:discoverable), finder(c.factor))
 
-      assert {:ok, _factor} =
-               Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor))
-
-      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
+      assert Passkey.used(@rp, answer(:discoverable), finder(c.factor)) ==
                {:error, :invalid_passkey}
     end
 
-    test "refuses an answer to a challenge EHOS did not give", c do
-      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
-               {:error, :invalid_passkey}
+    test "clears the challenges answered that ended, as it keeps one", c do
+      Repo.insert!(%PasskeyChallenge{
+        challenge_hash: :crypto.hash(:sha256, "old"),
+        expires_at: @now,
+        inserted_at: DateTime.add(@now, -300)
+      })
+
+      assert {:ok, _factor} = Passkey.used(@rp, answer(:discoverable), finder(c.factor))
+
+      assert [%PasskeyChallenge{challenge_hash: hash}] = Repo.all(PasskeyChallenge)
+      assert hash == :crypto.hash(:sha256, bytes(:discoverable))
     end
 
-    test "refuses an answer to a challenge that ended, and uses nothing", c do
-      live_challenge(:discoverable, DateTime.add(@now, -1))
+    test "refuses an answer to another challenge than the caller's, and keeps nothing", c do
+      answer = %{answer(:discoverable) | challenge: bytes(:allowed)}
 
-      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
-               {:error, :invalid_passkey}
+      assert Passkey.used(@rp, answer, finder(c.factor)) == {:error, :invalid_passkey}
+      assert Repo.all(PasskeyChallenge) == []
+    end
 
-      assert Repo.get!(Factor, c.factor.id).passkey_sign_count == c.factor.passkey_sign_count
+    test "refuses an answer without the caller's challenge", c do
+      answer = Map.delete(answer(:discoverable), :challenge)
+
+      assert Passkey.used(@rp, answer, finder(c.factor)) == {:error, :invalid_passkey}
+    end
+
+    test "refuses client data that holds no challenge, and does not fail", c do
+      for client_data <- [~s({}), ~s({"challenge":5}), ~s([1000]), ~s("text")] do
+        answer = %{answer(:discoverable) | "client_data_json" => encode(client_data)}
+
+        assert Passkey.used(@rp, answer, finder(c.factor)) == {:error, :invalid_passkey}
+      end
     end
 
     test "refuses a count that did not grow, as from a copy of the passkey", c do
       Repo.update_all(Factor, set: [passkey_sign_count: 5])
-      live_challenge(:allowed)
 
-      assert Passkey.used(@rp, @recorded["verified"]["allowed"], finder(c.factor)) ==
-               {:error, :invalid_passkey}
+      assert Passkey.used(@rp, answer(:allowed), finder(c.factor)) == {:error, :invalid_passkey}
     end
 
     test "accepts a passkey that counts nothing, each time" do
@@ -156,70 +168,51 @@ defmodule Ehos.Accounts.PasskeyTest do
 
     test "refuses an authenticator that did not verify its user" do
       factor = factor(:unverified)
-      live_challenge(:allowed)
 
-      assert Passkey.used(@rp, @recorded["unverified"]["allowed"], finder(factor)) ==
+      assert Passkey.used(@rp, answer(:allowed, "unverified"), finder(factor)) ==
                {:error, :invalid_passkey}
     end
 
     test "refuses a passkey that names another person than its own", c do
-      live_challenge(:discoverable)
-      assertion = %{@recorded["verified"]["discoverable"] | "user_handle" => encode(<<9::128>>)}
+      answer = %{answer(:discoverable) | "user_handle" => encode(<<9::128>>)}
 
-      assert Passkey.used(@rp, assertion, finder(c.factor)) == {:error, :invalid_passkey}
+      assert Passkey.used(@rp, answer, finder(c.factor)) == {:error, :invalid_passkey}
     end
 
     test "refuses an answer made at another address", c do
-      live_challenge(:discoverable)
       rp = %{@rp | origin: "https://console.other.example", id: "other.example"}
 
-      assert Passkey.used(rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
+      assert Passkey.used(rp, answer(:discoverable), finder(c.factor)) ==
                {:error, :invalid_passkey}
     end
 
     test "answers :unknown_passkey for a passkey that no factor holds" do
-      live_challenge(:discoverable)
-
-      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], fn _id -> nil end) ==
+      assert Passkey.used(@rp, answer(:discoverable), fn _id -> nil end) ==
                {:error, :unknown_passkey}
     end
 
     test "refuses what is not an answer", c do
-      assert Passkey.used(
-               @rp,
-               %{"client_data_json" => String.duplicate("A", 20_000)},
-               finder(c.factor)
-             ) ==
-               {:error, :invalid_passkey}
+      answer = %{"client_data_json" => String.duplicate("A", 20_000), challenge: bytes(:allowed)}
 
+      assert Passkey.used(@rp, answer, finder(c.factor)) == {:error, :invalid_passkey}
       assert Passkey.used(@rp, "an answer", finder(c.factor)) == {:error, :invalid_passkey}
     end
   end
 
   describe "sign_in_options/2" do
-    test "gives a new challenge, kept as its hash, with the passkeys allowed" do
-      options = Passkey.sign_in_options(@rp, ["id-1"])
+    test "gives a new challenge with the passkeys allowed, and keeps nothing" do
+      {bytes, options} = Passkey.sign_in_options(@rp, ["id-1"])
 
-      assert %{options | "challenge" => byte_size(decode(options["challenge"]))} == %{
-               "challenge" => 32,
+      assert options == %{
+               "challenge" => encode(bytes),
                "rpId" => "localhost",
                "allowCredentials" => [%{"type" => "public-key", "id" => encode("id-1")}],
                "userVerification" => "required",
                "timeout" => 120_000
              }
 
-      assert [%PasskeyChallenge{challenge_hash: hash, expires_at: expires_at}] =
-               Repo.all(PasskeyChallenge)
-
-      assert {hash, expires_at} ==
-               {:crypto.hash(:sha256, decode(options["challenge"])), DateTime.add(@now, 300)}
-    end
-
-    test "clears the challenges that ended" do
-      live_challenge(:allowed, DateTime.add(@now, -1))
-      _options = Passkey.sign_in_options(@rp, [])
-
-      assert length(Repo.all(PasskeyChallenge)) == 1
+      assert byte_size(bytes) == 32
+      assert Repo.all(PasskeyChallenge) == []
     end
   end
 
@@ -229,14 +222,9 @@ defmodule Ehos.Accounts.PasskeyTest do
     %{challenge | bytes: bytes(name)}
   end
 
-  # The recorded challenge of `name`, as `sign_in_options/2` keeps one.
-  defp live_challenge(name, expires_at \\ DateTime.add(@now, 300)) do
-    Repo.insert!(%PasskeyChallenge{
-      challenge_hash: :crypto.hash(:sha256, bytes(name)),
-      expires_at: expires_at,
-      inserted_at: @now
-    })
-  end
+  # The recorded answer of `authenticator` to the challenge `name`, which the caller put back.
+  defp answer(name, authenticator \\ "verified"),
+    do: Map.put(@recorded[authenticator][Atom.to_string(name)], :challenge, bytes(name))
 
   # The recorded authenticator's passkey, kept as a factor of a person. One that does not verify
   # its user is checked without asking for it, as EHOS never checks one.
@@ -270,9 +258,9 @@ defmodule Ehos.Accounts.PasskeyTest do
   end
 
   defp soft_assertion(soft) do
-    options = Passkey.sign_in_options(@rp, [])
+    {bytes, options} = Passkey.sign_in_options(@rp, [])
     {_soft, assertion} = Ehos.SoftAuthenticator.assert(soft, options, @rp.origin)
-    assertion
+    Map.put(assertion, :challenge, bytes)
   end
 
   defp finder(factor) do

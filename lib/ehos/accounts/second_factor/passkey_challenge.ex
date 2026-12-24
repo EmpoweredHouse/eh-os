@@ -1,7 +1,7 @@
 defmodule Ehos.Accounts.SecondFactor.PasskeyChallenge do
   @moduledoc """
-  A challenge that EHOS gave a browser for a sign-in with a passkey (D-257), kept as its hash
-  until it is answered or ends, so that it is accepted once, on any node.
+  A challenge of a sign-in with a passkey that a passkey answered (D-257), kept as its hash until
+  it would have ended, so that a second answer to it is refused, on any node.
   """
 
   use Ecto.Schema

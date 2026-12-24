@@ -2513,13 +2513,19 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  The options of a sign-in with a passkey at `rp` (D-257), with a challenge that works once, for
-  #{div(SecondFactor.Passkey.challenge_seconds(), 60)} minutes. For `person`, the browser may use
-  only that person's passkeys; for `nil`, as on the log-in page, any passkey it holds for the
-  console's address.
+  A new challenge and the options of a sign-in with a passkey at `rp` (D-257). For `person`, the
+  browser may use only that person's passkeys; for `nil`, as on the log-in page, any passkey it
+  holds for the console's address. EHOS keeps nothing: the caller gives the challenge to the
+  browser signed, and puts it back as the answer's `:challenge` within
+  `passkey_challenge_seconds/0`.
   """
-  @spec passkey_options(Person.t() | nil, SecondFactor.Passkey.relying_party()) :: map()
+  @spec passkey_options(Person.t() | nil, SecondFactor.Passkey.relying_party()) ::
+          {binary(), map()}
   def passkey_options(person, rp), do: SecondFactor.passkey_sign_in(person, rp)
+
+  @doc "The time a challenge of `passkey_options/2` is accepted for, in seconds (D-257)."
+  @spec passkey_challenge_seconds() :: pos_integer()
+  def passkey_challenge_seconds, do: SecondFactor.Passkey.challenge_seconds()
 
   @doc """
   Signs in the person whose passkey `assertion` is, from the log-in page (D-257). A passkey with
@@ -2527,8 +2533,8 @@ defmodule Ehos.Accounts do
   password and no code: the proof counts it as the first factor and the second. It starts the
   person's counts of wrong codes again.
 
-  It refuses with `:invalid_passkey` for an answer that is not to a live challenge of
-  `passkey_options/2`, that a passkey EHOS does not know made, that does not verify, or whose
+  It refuses with `:invalid_passkey` for an answer that is not to its `:challenge`, that a
+  passkey EHOS does not know made, that does not verify, or whose
   person is disabled. Each refusal is recorded within a bound, as a wrong password is.
   """
   @spec log_in_by_passkey(SecondFactor.Passkey.relying_party(), term()) ::

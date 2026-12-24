@@ -48,7 +48,7 @@ defmodule Ehos.SecondFactorFixtures do
   @doc """
   A passkey added as `person`'s second factor (D-257), made by `authenticator` at the console as
   `EhosWeb.Passkeys.relying_party/0` names it. It answers the authenticator, which uses the
-  passkey with `passkey_answer/2`.
+  passkey with `passkey_answer/3`.
   """
   def passkey_fixture(person, authenticator \\ Ehos.SoftAuthenticator.new(), name \\ "Laptop") do
     rp = EhosWeb.Passkeys.relying_party()
@@ -62,14 +62,16 @@ defmodule Ehos.SecondFactorFixtures do
   end
 
   @doc """
-  What the browser posts when `authenticator` answers a new challenge of a sign-in for `person`,
-  or of the log-in page for `nil`, at the console.
+  What the browser posts when `authenticator` answers a new challenge that a page gave for
+  `purpose`: by default, the question for a second factor of `person`, or the log-in page for
+  `nil`. The answer carries the signed challenge, as the hook posts it.
   """
-  def passkey_answer(authenticator, person) do
+  def passkey_answer(authenticator, person, purpose \\ nil) do
+    purpose = purpose || if(person, do: :second_factor, else: :sign_in)
     rp = EhosWeb.Passkeys.relying_party()
-    options = Accounts.passkey_options(person, rp)
+    %{options: options, token: token} = EhosWeb.Passkeys.options(person, purpose)
     {_authenticator, answer} = Ehos.SoftAuthenticator.assert(authenticator, options, rp.origin)
-    answer
+    Map.put(answer, "token", token)
   end
 
   @doc "The code that the phone with `secret` shows `offset` seconds from now."

@@ -2,7 +2,7 @@ defmodule Ehos.Repo.Migrations.AddPasskeys do
   use Ecto.Migration
 
   # D-257 (#2898): a passkey as a second factor, with its public key and no secret, and the
-  # challenges of sign-ins with a passkey, each accepted once.
+  # challenges of sign-ins that a passkey answered, so that each is accepted once.
   def change do
     alter table(:second_factors) do
       # The id the authenticator gave the passkey, unique among all people's (WebAuthn, 7.1).

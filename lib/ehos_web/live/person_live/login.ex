@@ -341,9 +341,7 @@ defmodule EhosWeb.PersonLive.Login do
 
   @impl true
   def handle_event("passkey_options", _params, socket),
-    do:
-      {:reply, %{options: Accounts.passkey_options(nil, EhosWeb.Passkeys.relying_party())},
-       socket}
+    do: {:reply, EhosWeb.Passkeys.options(nil, :sign_in), socket}
 
   def handle_event("passkey_failed", %{"name" => name}, socket),
     do: {:noreply, put_flash(socket, :error, EhosWeb.Passkeys.failed(name))}

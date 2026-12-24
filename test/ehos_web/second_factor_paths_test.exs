@@ -346,7 +346,7 @@ defmodule EhosWeb.SecondFactorPathsTest do
       other = passkey_fixture(person_fixture())
       asked = post_password(build_conn(), c.person)
 
-      refused = answer_with_passkey(asked, passkey_answer(other, nil))
+      refused = answer_with_passkey(asked, passkey_answer(other, nil, :second_factor))
 
       assert redirected_to(refused) == ~p"/people/second-factor"
       refute get_session(refused, :person_token)
@@ -426,6 +426,45 @@ defmodule EhosWeb.SecondFactorPathsTest do
       assert redirected_to(returned) == ~p"/people/log-in"
     end
 
+    test "alone, is accepted once: the same answer posted again starts nothing", c do
+      answer = passkey_answer(c.passkey, nil)
+      assert get_session(post_passkey(build_conn(), answer), :person_token)
+
+      refused = post_passkey(build_conn(), answer)
+      refute get_session(refused, :person_token)
+    end
+
+    # The challenge is signed for a page's purpose and kept nowhere: one for the log-in page does
+    # not stand for a second factor, and one for a second factor does not sign in alone.
+    test "is refused with a challenge given for another purpose, without one, or too old", c do
+      asked = post_password(build_conn(), c.person)
+      for_sign_in = passkey_answer(c.passkey, c.person, :sign_in)
+      refute get_session(answer_with_passkey(asked, for_sign_in), :person_token)
+
+      for_second_factor = passkey_answer(c.passkey, nil, :second_factor)
+      refute get_session(post_passkey(build_conn(), for_second_factor), :person_token)
+
+      without = Map.delete(passkey_answer(c.passkey, nil), "token")
+      refute get_session(post_passkey(build_conn(), without), :person_token)
+
+      old = passkey_answer(c.passkey, nil)
+
+      expired = %{
+        old
+        | "token" => resign(old["token"], -Accounts.passkey_challenge_seconds() - 1)
+      }
+
+      refute get_session(post_passkey(build_conn(), expired), :person_token)
+    end
+
+    test "alone, refuses an answer that is not one, and does not fail", c do
+      answer = %{passkey_answer(c.passkey, nil) | "client_data_json" => "e30"}
+      refused = post_passkey(build_conn(), answer)
+
+      assert redirected_to(refused) == ~p"/people/log-in"
+      refute get_session(refused, :person_token)
+    end
+
     test "gives each page the options of a sign-in, for the person it asks", c do
       {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in")
       render_hook(lv, "passkey_options", %{})
@@ -480,6 +519,13 @@ defmodule EhosWeb.SecondFactorPathsTest do
       "_action" => "second_factor",
       "person" => %{"code" => "", "passkey" => passkey}
     })
+  end
+
+  # `token` signed again as though `seconds` from now, as Phoenix.Token reads the system's clock.
+  defp resign(token, seconds) do
+    {:ok, data} = Phoenix.Token.verify(EhosWeb.Endpoint, "passkey challenge", token)
+    signed_at = System.system_time(:second) + seconds
+    Phoenix.Token.sign(EhosWeb.Endpoint, "passkey challenge", data, signed_at: signed_at)
   end
 
   defp post_passkey(conn, passkey) do

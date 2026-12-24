@@ -9,6 +9,7 @@ defmodule EhosWeb.Passkeys do
   use Phoenix.Component
 
   @fields ~w(id authenticator_data client_data_json signature user_handle)
+  @salt "passkey challenge"
 
   @doc """
   The console as a relying party: its host, its origin as a browser sends it, and the name of the
@@ -24,15 +25,57 @@ defmodule EhosWeb.Passkeys do
     }
 
   @doc """
+  What a page replies to the hook's "passkey_options": a new challenge's options for `person`, or
+  for any passkey with `nil`, and the challenge signed for `purpose`, which the form posts back
+  with the answer. EHOS keeps nothing until a passkey answers, so a page anyone opens writes
+  nothing. `:sign_in` is the log-in page's passkey alone; `:second_factor` is a passkey after a
+  first factor. A challenge given for one is not accepted for the other.
+  """
+  @spec options(Ehos.Accounts.Person.t() | nil, :sign_in | :second_factor) :: map()
+  def options(person, purpose) do
+    {bytes, options} = Ehos.Accounts.passkey_options(person, relying_party())
+    %{options: options, token: Phoenix.Token.sign(EhosWeb.Endpoint, @salt, {purpose, bytes})}
+  end
+
+  @doc """
   The second factor that a form posted: `{:passkey, relying_party, answer}` when its hidden fields
-  hold a passkey's answer, or else its code, which may be `nil`.
+  hold a passkey's answer, or else its code, which may be `nil`. The answer carries its challenge
+  as `:challenge` only when the form posted one that `options/2` signed for `:second_factor` in
+  its time; `Ehos.Accounts` refuses an answer without one.
   """
   @spec second_factor(term()) :: {:passkey, map(), map()} | term()
-  def second_factor(%{"passkey" => %{"id" => id} = answer}) when is_binary(id) and id != "",
-    do: {:passkey, relying_party(), Map.take(answer, @fields)}
+  def second_factor(%{"passkey" => %{"id" => id}} = params) when is_binary(id) and id != "",
+    do: {:passkey, relying_party(), answer(params, :second_factor)}
 
   def second_factor(%{} = params), do: params["code"]
   def second_factor(_params), do: nil
+
+  @doc """
+  The passkey's answer that a form posted, with its challenge as `:challenge` when `options/2`
+  signed it for `purpose` in its time, as `second_factor/1` reads it.
+  """
+  @spec answer(term(), :sign_in | :second_factor) :: map()
+  def answer(%{"passkey" => %{} = answer}, purpose) do
+    answer
+    |> Map.take(@fields)
+    |> with_challenge(challenge(answer["token"], purpose))
+  end
+
+  def answer(_params, _purpose), do: %{}
+
+  defp challenge(token, purpose) when is_binary(token) do
+    max_age = Ehos.Accounts.passkey_challenge_seconds()
+
+    case Phoenix.Token.verify(EhosWeb.Endpoint, @salt, token, max_age: max_age) do
+      {:ok, {^purpose, bytes}} when is_binary(bytes) -> bytes
+      _other -> nil
+    end
+  end
+
+  defp challenge(_token, _purpose), do: nil
+
+  defp with_challenge(answer, nil), do: answer
+  defp with_challenge(answer, bytes), do: Map.put(answer, :challenge, bytes)
 
   @doc """
   What a page says when the browser made or used no passkey, by the name of the browser's error:
@@ -62,7 +105,7 @@ defmodule EhosWeb.Passkeys do
 
   @spec passkey_button(map()) :: Phoenix.LiveView.Rendered.t()
   def passkey_button(assigns) do
-    assigns = assign(assigns, :fields, @fields)
+    assigns = assign(assigns, :fields, @fields ++ ["token"])
 
     ~H"""
     <div id={"#{@id}-fields"} phx-update="ignore">

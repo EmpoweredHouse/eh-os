@@ -6,7 +6,10 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   console's address, which `relying_party` names.
 
   The challenge of a registration stays with the caller, which keeps it on the server. The
-  challenge of a sign-in is a row that the check takes, so it is accepted once, on any node.
+  challenge of a sign-in also goes to the caller, which gives it to the browser signed, and gives
+  it back with the answer once it has checked that EHOS made it in the last
+  5 minutes. A challenge is kept only once a passkey's signature
+  answers it, so it is accepted once, on any node, and what anyone can ask for writes nothing.
   Values that come from the browser are base64url, as `assets/js/passkey.js` sends them.
   """
 
@@ -113,37 +116,30 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   def registered(_challenge, _user_handle, _registration), do: {:error, :invalid_passkey}
 
   @doc """
-  The options of a sign-in with a passkey at `rp`, with a new challenge kept for
-  #{div(@challenge_seconds, 60)} minutes. `allowed` holds the ids of the passkeys the browser may
-  use; empty, the browser offers the passkeys it holds for the console's address.
+  A new challenge and the options of a sign-in with a passkey at `rp`. `allowed` holds the ids of
+  the passkeys the browser may use; empty, the browser offers the passkeys it holds for the
+  console's address. It keeps nothing: the caller keeps the challenge for `used/3`.
   """
-  @spec sign_in_options(relying_party(), [binary()]) :: map()
+  @spec sign_in_options(relying_party(), [binary()]) :: {binary(), map()}
   def sign_in_options(rp, allowed) do
     bytes = :crypto.strong_rand_bytes(32)
-    now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
 
-    # Each new challenge also clears the ones that ended, so the table keeps only live ones.
-    {_count, _rows} = Repo.delete_all(from c in PasskeyChallenge, where: c.expires_at <= ^now)
-
-    Repo.insert!(%PasskeyChallenge{
-      challenge_hash: hash(bytes),
-      expires_at: DateTime.add(now, @challenge_seconds),
-      inserted_at: now
-    })
-
-    %{
-      "challenge" => encode(bytes),
-      "rpId" => rp.id,
-      "allowCredentials" => Enum.map(allowed, &credential_descriptor/1),
-      "userVerification" => "required",
-      "timeout" => @timeout_ms
-    }
+    {bytes,
+     %{
+       "challenge" => encode(bytes),
+       "rpId" => rp.id,
+       "allowCredentials" => Enum.map(allowed, &credential_descriptor/1),
+       "userVerification" => "required",
+       "timeout" => @timeout_ms
+     }}
   end
 
   @doc """
-  The passkey that `assertion` names, among `factors`, once `assertion` answers a live challenge of
-  `sign_in_options/2` at `rp`, with user verification, under the passkey's key. The challenge is
-  used whatever the answer, so no answer is checked twice. It moves the passkey's signature count
+  The passkey that `assertion` names, among `factors`, once `assertion` answers its `:challenge` at
+  `rp`, with user verification, under the passkey's key. The caller puts the challenge there, once
+  it has checked that `sign_in_options/2` made it in the last #{div(@challenge_seconds, 60)}
+  minutes. A challenge that a passkey answered is kept until then, and a second answer to it is
+  refused, on any node. It moves the passkey's signature count
   forward, and refuses one that does not grow, unless the authenticator counts nothing, as a
   passkey that syncs between devices does.
 
@@ -152,14 +148,14 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   """
   @spec used(relying_party(), term(), (binary() -> Factor.t() | nil)) ::
           {:ok, Factor.t()} | {:error, :invalid_passkey | :unknown_passkey}
-  def used(rp, %{} = assertion, find) do
+  def used(rp, %{challenge: bytes} = assertion, find) when is_binary(bytes) do
     with {:ok, client_data} <- decoded(assertion["client_data_json"]),
-         {:ok, bytes} <- challenge_of(client_data),
-         :ok <- take_challenge(bytes),
+         :ok <- answers(client_data, bytes),
          {:ok, credential_id} <- decoded(assertion["id"]),
          %Factor{} = factor <- find.(credential_id) || {:error, :unknown_passkey},
          :ok <- user_handle(assertion["user_handle"], factor),
          {:ok, auth_data} <- verified(rp, assertion, client_data, bytes, factor),
+         :ok <- answered_once(bytes),
          :ok <- counted(factor, auth_data.sign_count) do
       {:ok, factor}
     else
@@ -170,15 +166,10 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
 
   def used(_rp, _assertion, _find), do: {:error, :invalid_passkey}
 
-  @doc "The id of the passkey an answer names, decoded, or `:error`."
-  @spec credential_id(term()) :: {:ok, binary()} | :error
-  def credential_id(%{"id" => id}), do: decoded(id)
-  def credential_id(_assertion), do: :error
-
   defp verified(rp, assertion, client_data, bytes, factor) do
     with {:ok, auth_data} <- decoded(assertion["authenticator_data"]),
          {:ok, signature} <- decoded(assertion["signature"]) do
-      # The bytes are the challenge just taken. They are set on the struct: the type of wax_'s
+      # The bytes are the caller's challenge. They are set on the struct: the type of wax_'s
       # options leaves `:bytes` out, so dialyzer would take the option for a call that fails.
       challenge =
         Wax.new_authentication_challenge(
@@ -189,11 +180,30 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
           allow_credentials: [{factor.passkey_credential_id, factor.passkey_public_key}],
           timeout: @challenge_seconds
         )
-        |> Map.put(:bytes, bytes)
+
+      challenge = %{challenge | bytes: bytes}
 
       Wax.authenticate(factor.passkey_credential_id, auth_data, signature, client_data, challenge)
     end
   end
+
+  # The client data of a sign-in, for the caller's challenge. `wax_` raises on client data that is
+  # JSON without the fields a browser writes, so their shape is checked first.
+  defp answers(client_data, bytes) do
+    case JSON.decode(client_data) do
+      {:ok, %{"type" => "webauthn.get", "challenge" => challenge}} when is_binary(challenge) ->
+        same(decoded(challenge), bytes)
+
+      _other ->
+        :error
+    end
+  end
+
+  defp same({:ok, given}, bytes) do
+    if Plug.Crypto.secure_compare(given, bytes), do: :ok, else: :error
+  end
+
+  defp same(:error, _bytes), do: :error
 
   # The browser names the person in `userHandle` for a passkey it found by itself: it must be the
   # passkey's own.
@@ -207,14 +217,24 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
     end
   end
 
-  # Only one node takes a challenge: a second answer to it is refused.
-  defp take_challenge(bytes) do
+  # Only one node keeps a challenge answered: the primary key refuses a second answer to it,
+  # until the challenge would have ended anyway. Each one kept also clears those that ended.
+  defp answered_once(bytes) do
     now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+    {_count, _rows} = Repo.delete_all(from c in PasskeyChallenge, where: c.expires_at <= ^now)
 
     {count, _rows} =
-      Repo.delete_all(
-        from c in PasskeyChallenge,
-          where: c.challenge_hash == ^hash(bytes) and c.expires_at > ^now
+      Repo.insert_all(
+        PasskeyChallenge,
+        [
+          %{
+            challenge_hash: hash(bytes),
+            expires_at: DateTime.add(now, @challenge_seconds),
+            inserted_at: now
+          }
+        ],
+        on_conflict: :nothing,
+        conflict_target: :challenge_hash
       )
 
     if count == 1, do: :ok, else: {:error, :invalid_passkey}
@@ -234,10 +254,6 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
       )
 
     if updated == 1, do: :ok, else: {:error, :invalid_passkey}
-  end
-
-  defp challenge_of(client_data) do
-    with {:ok, %{"challenge" => challenge}} <- JSON.decode(client_data), do: decoded(challenge)
   end
 
   defp credential_descriptor(id), do: %{"type" => "public-key", "id" => encode(id)}

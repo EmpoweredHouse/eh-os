@@ -145,7 +145,9 @@ defmodule EhosWeb.PersonSessionController do
   # D-257: a passkey alone, from the log-in page, is both factors. It counts for the terminal, as a
   # password typed on EHOS's page does: the passkey answered a challenge of this console only.
   def create(conn, %{"_action" => "passkey", "person" => %{} = person_params}) do
-    case Accounts.log_in_by_passkey(Passkeys.relying_party(), person_params["passkey"]) do
+    answer = Passkeys.answer(person_params, :sign_in)
+
+    case Accounts.log_in_by_passkey(Passkeys.relying_party(), answer) do
       {:ok, authentication} ->
         conn
         |> put_flash(:info, switched(conn, authentication.person, "You are signed in."))

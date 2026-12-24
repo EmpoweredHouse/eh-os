@@ -270,11 +270,11 @@ defmodule Ehos.Accounts.SecondFactor do
   defp known_passkey(inserted), do: inserted
 
   @doc """
-  The options of a sign-in with a passkey at `rp` (D-257), with a challenge that works once. For
-  `person`, the browser may use only that person's passkeys; for `nil`, as on the log-in page, any
-  passkey it holds for the console's address.
+  A new challenge and the options of a sign-in with a passkey at `rp` (D-257). For `person`, the
+  browser may use only that person's passkeys; for `nil`, as on the log-in page, any passkey it
+  holds for the console's address.
   """
-  @spec passkey_sign_in(Person.t() | nil, Passkey.relying_party()) :: map()
+  @spec passkey_sign_in(Person.t() | nil, Passkey.relying_party()) :: {binary(), map()}
   def passkey_sign_in(nil, rp), do: Passkey.sign_in_options(rp, [])
   def passkey_sign_in(person, rp), do: Passkey.sign_in_options(rp, passkey_ids(person))
 

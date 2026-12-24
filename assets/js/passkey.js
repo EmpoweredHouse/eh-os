@@ -96,7 +96,7 @@ const signIn = hook => {
             signature: encode(credential.response.signature),
             user_handle: credential.response.userHandle ? encode(credential.response.userHandle) : "",
           }
-          for (const [key, value] of Object.entries(answer)) {
+          for (const [key, value] of Object.entries({...answer, token: reply.token || ""})) {
             const input = form.querySelector(`input[name="person[passkey][${key}]"]`)
             if (input) input.value = value
           }
@@ -106,6 +106,7 @@ const signIn = hook => {
         })
         .catch(error => {
           hook.busy = false
+          optional.forEach(input => { input.required = input.dataset.passkeyRequired === "true" })
           hook.pushEvent("passkey_failed", {name: error.name || "Error"})
         })
     })
