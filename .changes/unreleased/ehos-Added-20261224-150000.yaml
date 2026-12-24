@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'A person can add a passkey as a second factor: a fingerprint, a face, a PIN or a USB security key. A passkey stands for the code wherever EHOS asks for one, and alone signs a person in from the log-in page, also for `ehosctl login`.'
+time: 2026-12-24T15:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2898
