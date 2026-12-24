@@ -41,7 +41,7 @@ defmodule EhosWeb.PersonAuth do
   or falls back to the `signed_in_path/1`. `landing: {application_id, environment_id}` names the
   application environment the home page takes them to, when nothing else returns (D-163).
   `method:` names how they signed in, for the audit record: `"password"` or `"magic_link"` by the
-  first factor when not given, or `"reset"` or `"invitation"`.
+  first factor when not given (`"passkey"` for a passkey alone), or `"reset"` or `"invitation"`.
   """
   @spec log_in_person(Plug.Conn.t(), Authentication.t(), map(), keyword()) :: Plug.Conn.t()
   def log_in_person(
@@ -60,6 +60,7 @@ defmodule EhosWeb.PersonAuth do
 
   defp method(%Authentication{factors: %{first: :password}}), do: "password"
   defp method(%Authentication{factors: %{first: :mailbox}}), do: "magic_link"
+  defp method(%Authentication{factors: %{first: :passkey}}), do: "passkey"
 
   defp signed_in(started, conn, person, opts) do
     person_return_to = return_to(conn)
@@ -101,15 +102,26 @@ defmodule EhosWeb.PersonAuth do
   end
 
   # A change made as the person asks them to set a new password if it was not them. One that a
-  # person who manages people, or the server, made needed a new password already.
+  # person who manages people, or the server, made needed a new password already. A passkey added
+  # signs in alone, past a new password, so it goes first, as in the mail.
   defp what_to_do(changes) do
-    if Enum.any?(changes, &(&1 in [:added, :removed, :recovery_codes])),
-      do: "If it was not you, set a new password now, and tell a person who manages people.",
-      else: "If you did not ask for it, tell a person who manages people."
+    cond do
+      :passkey_added in changes ->
+        "If it was not you, tell a person who manages people now. Remove the passkey that you " <>
+          "do not know, on the tab Second factor of your account. Then set a new password."
+
+      Enum.any?(changes, &(&1 in Accounts.own_second_factor_changes())) ->
+        "If it was not you, set a new password now, and tell a person who manages people."
+
+      true ->
+        "If you did not ask for it, tell a person who manages people."
+    end
   end
 
   defp second_factor_change(:added), do: "someone signed in as you added a phone"
   defp second_factor_change(:removed), do: "someone signed in as you removed a phone"
+  defp second_factor_change(:passkey_added), do: "someone signed in as you added a passkey"
+  defp second_factor_change(:passkey_removed), do: "someone signed in as you removed a passkey"
 
   defp second_factor_change(:recovery_codes),
     do: "someone signed in as you made new recovery codes"

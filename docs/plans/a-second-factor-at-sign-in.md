@@ -34,19 +34,21 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | 3 · Codes from an app: the key, the tables and the check | ☑ | [#2828](https://github.com/EmpoweredHouse/eh-os/issues/2828): [#2830](https://github.com/EmpoweredHouse/eh-os/pull/2830) |
 | 4 · Every way in asks for the second factor | ☑ | [#2832](https://github.com/EmpoweredHouse/eh-os/issues/2832): [#2833](https://github.com/EmpoweredHouse/eh-os/pull/2833), [#2838](https://github.com/EmpoweredHouse/eh-os/pull/2838), [#2846](https://github.com/EmpoweredHouse/eh-os/pull/2846), which closed [#2818](https://github.com/EmpoweredHouse/eh-os/issues/2818), [#2819](https://github.com/EmpoweredHouse/eh-os/issues/2819) and [#2823](https://github.com/EmpoweredHouse/eh-os/issues/2823) too |
 | 5 · A lost phone, and the page that adds a factor opens | ☑ | [#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851): [#2859](https://github.com/EmpoweredHouse/eh-os/pull/2859), which closed [#2843](https://github.com/EmpoweredHouse/eh-os/issues/2843), [#2862](https://github.com/EmpoweredHouse/eh-os/pull/2862), which closed [#2831](https://github.com/EmpoweredHouse/eh-os/issues/2831), [#2863](https://github.com/EmpoweredHouse/eh-os/pull/2863), [ehos-tools#1781](https://github.com/EmpoweredHouse/ehos-tools/pull/1781), [#2867](https://github.com/EmpoweredHouse/eh-os/pull/2867) |
-| 6 · The release, and the run on ehos.empowered.house | ◐ | [#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873) |
-| 7 · Passkeys | ☐ | |
+| 6 · The release, and the run on ehos.empowered.house | ☑ | [#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873): [#2878](https://github.com/EmpoweredHouse/eh-os/pull/2878), which closed [#2869](https://github.com/EmpoweredHouse/eh-os/issues/2869), [#2879](https://github.com/EmpoweredHouse/eh-os/pull/2879) (EHOS 0.48.0) |
+| 7 · Passkeys | ◐ | [#2898](https://github.com/EmpoweredHouse/eh-os/issues/2898) |
 | 8 · The requirement, with an Enterprise license | ☐ | |
 | 9 · The judge, and the architecture | ☐ | |
 
-**Current:** step 5 is merged: a person adds a phone on the account's tab Second factor, and EHOS
-then asks for its code at every way in. A people manager removes another person's second factors
-after a lost phone, on the People page, through the API and with `ehosctl`, and the person sets a
-new password first. A command on the server does the same for anyone, so the only administrator
-gets back in with mail off. Nothing requires a second factor yet.
+**Current:** step 6 is done: EHOS 0.48.0 is released with the second factor, and
+ehos.empowered.house runs it. There a person with a phone showed that the password alone opens
+neither the console, nor an application, nor `ehosctl login`; that the password with a code opens
+each; that a recovery code works once; and that after a removal by another administrator the old
+password opens nothing until a new one is set. Nothing requires a second factor yet, and there are
+no passkeys.
 
-**Next:** step 6 is under way in [#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873): the release, and the run on
-ehos.empowered.house. The closing comment of [#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851) lists what that run needs.
+**Next:** step 7, passkeys, is under way in
+[#2898](https://github.com/EmpoweredHouse/eh-os/issues/2898). The user decided on 24 December 2026
+that steps 7 and 9 run on ehos.empowered.house too, and gave the go for step 7.
 
 The steps run in order: nearly all of them change the same sign-in code. Step 8 also needs phases
 2, 3 and 4 of [enterprise-features-off.md](enterprise-features-off.md).
@@ -67,9 +69,9 @@ key of second factors (`docs/INSTALLING.md`), since people can now add phones.
 
 1. The tests that D-257's *Confirmation* lists, tagged `D-257`, in `mix precommit` and in CI, with
    the tests of `ehosctl` in ehos-tools' CI. The assistant runs them.
-2. A run on a real installation: the one at ehos.empowered.house at step 6, which the user chose on
-   23 December 2026 ([#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873)), and Kestrow at steps 7 and 9. The user adds
-   a real phone and a passkey on a MacBook. The assistant reads the audit record.
+2. A run on a real installation, the one at ehos.empowered.house, at steps 6, 7 and 9. The user
+   chose it instead of Kestrow ([#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873)). The
+   user adds a real phone and a passkey on a MacBook. The assistant reads the audit record.
 
 No row of [TESTING.md](../TESTING.md), "What closes each stage", fits a plan outside the roadmap.
 The refusals fall under [FM-21](../TESTING.md#authority).
@@ -82,7 +84,8 @@ The refusals fall under [FM-21](../TESTING.md#authority).
   - the password with a code opens each of them, and so does a passkey;
   - a recovery code works once;
   - after a removal by someone else, the old password opens nothing.
-- On Kestrow with the requirement on, a person with no factor gets only the page that adds one.
+- On the installation of the run, with the requirement on, a person with no factor gets only the
+  page that adds one.
 - The audit record names the factors of each sign-in, each removal and each refused factor. It holds
   no code and no secret.
 
@@ -251,8 +254,8 @@ page warns against a passkey on an account of the operating system that several 
 library is `wax_`, with a small hook in the browser. It has a release of its own.
 
 Done when: the tests of `wax_`'s part pass with a recorded authenticator; `ehosctl login` is accepted
-after a passkey and refused after a mailed link; the user signs in to Kestrow with a fingerprint on a
-MacBook. Stop after: yes.
+after a passkey and refused after a mailed link; the user signs in to ehos.empowered.house with a
+fingerprint on a MacBook. Stop after: yes.
 
 - `mix.exs`, `lib/ehos/accounts/second_factor.ex`, `lib/ehos_web/live/person_live/login.ex`,
   `lib/ehos_web/live/person_live/second_factor.ex`,
@@ -285,9 +288,15 @@ precommit` is green, and `ehosctl`'s pull request in ehos-tools is merged. Stop 
 
 ## Step 9: the judge, and the architecture
 
-The last release, the whole of "Expected" on Kestrow, the badge of
+The last release, the whole of "Expected" on ehos.empowered.house, the badge of
 [A second factor at sign-in](../architecture/authority/second-factor.md) set to Built, and the
 retro (`ehos-core:retro`).
+
+The requirement applies to everyone on that installation, and people use it. Before the run:
+
+- Check that the installation has an Enterprise license with the feature `required_second_factor`.
+- Tell each person there the date, and give them time to add a factor.
+- Agree with the user whether the requirement stays on after the run.
 
 Done when: the judge shows what is expected, on the step's issue. Stop after: yes.
 

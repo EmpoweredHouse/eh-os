@@ -115,7 +115,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     end
 
     @tag evidence: "D-81"
-    test "says a deployment stops reading the people the deployment in force reads", c do
+    test "says a deployment does not ask for the people that another one there asks for", c do
       reading =
         "tax"
         |> manifest(nil)
@@ -127,7 +127,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       {:ok, _} = Deployments.deploy(c.admin, c.target, @image, reading)
 
       view = preview(c, manifest("tax", nil))
-      assert has_element?(view, "#deploy-people", "does not ask to read the company's people")
+      assert has_element?(view, "#deploy-people", "and this one does not")
     end
 
     @tag evidence: "D-259"
@@ -156,7 +156,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
         )
 
       # The one in force reads the people, which one that asks in parts does not yet.
-      assert has_element?(preview(c, in_parts), "#deploy-people", "stops reading the people")
+      assert has_element?(preview(c, in_parts), "#deploy-people", "tax cannot read the people")
     end
 
     @tag evidence: "D-259"

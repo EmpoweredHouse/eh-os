@@ -144,7 +144,7 @@ defmodule Ehos.Deployments.Preview do
         "(#{Enum.join(opened, ", ")}), which also needs #{@register} there"
     ]
 
-  # D-214: what the assistant document opens that the one in force hides, read as the deployment
+  # D-214: what the assistant document opens that one that may be in force hides, read as the deployment
   # reads it, from its bytes or, for a build, as it was kept; one refused opens nothing, and its
   # reasons say why the deployment would be refused. The third element says whether there was one
   # to read.

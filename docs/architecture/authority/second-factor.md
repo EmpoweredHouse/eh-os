@@ -21,10 +21,12 @@ only once its code is accepted. The start of a session refuses a sign-in without
 for a person who has one, so a way in that does not ask starts nothing, and only the check of a
 code makes a proof of one
 ([`second_factor_sign_in_test.exs`](../../../test/ehos/accounts/second_factor_sign_in_test.exs)).
-A person adds a phone on the account's page Second factor, after a recent sign-in
+A person adds a phone or a passkey on the account's page Second factor, after a recent sign-in
 ([`second_factors_test.exs`](../../../test/ehos_web/live/person_live/second_factors_test.exs)).
-Nothing requires one yet: a password or a mailed link alone still signs in a person who has not
-added a phone ([the plan](../../plans/a-second-factor-at-sign-in.md)).
+A passkey stands for the code on every way in, and alone signs a person in from the log-in page,
+for a terminal too; a mailed link with a passkey still does not sign in a terminal.
+Nothing requires a second factor yet: a password or a mailed link alone still signs in a person
+who has not added one ([the plan](../../plans/a-second-factor-at-sign-in.md)).
 
 Other parts run too. A change of email address waits for a link from the old mailbox and a link
 from the new one ([`email_change_test.exs`](../../../test/ehos/accounts/email_change_test.exs)), so
@@ -34,7 +36,11 @@ fixed time after its sign-in, whatever its reissues, and its open pages close th
 ([`person_auth_test.exs`](../../../test/ehos_web/person_auth_test.exs), "the end of a session").
 EHOS keeps the secret of a phone encrypted with a key of its own. A code is accepted once, on every
 node, wrong codes are limited, and a recovery code works once
-([`second_factor_test.exs`](../../../test/ehos/accounts/second_factor_test.exs)).
+([`second_factor_test.exs`](../../../test/ehos/accounts/second_factor_test.exs)). A passkey is
+accepted only with user verification, at the console's address, as the answer to a challenge that
+works once on any node, and with a signature count that grows, or that stays 0 for a passkey that
+counts nothing; EHOS keeps its public key and no secret ([`passkey_test.exs`](../../../test/ehos/accounts/passkey_test.exs), on answers that a
+browser's authenticator gave).
 
 After a lost phone, a person who manages people removes the person's factors, and their sessions
 end. Their old password alone then starts no session, with mail or without it, until they set a new
@@ -49,7 +55,8 @@ A person chooses between a code from an app on their phone and a passkey, and ma
 ([D-257](../../adr/0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md)).
 A passkey stands for the password as well, and the browser offers it only at the console's own
 address, so a false page cannot use it. A code from an app can be passed on by a false page.
-Recovery codes stand in when a phone is lost.
+Recovery codes stand in when a phone is lost. For the same reason, a change of the console's
+address ends every passkey, and each person adds a new one at the new address.
 
 EHOS must read the secret of a phone back to check a code, so it cannot keep only a hash of it. It
 keeps the secret encrypted with a key of its own, which only the governance plane's server is

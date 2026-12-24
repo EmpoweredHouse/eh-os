@@ -213,7 +213,9 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       assert SecondFactor.check_recovery_code(c.person, :password, code) ==
                {:error, :invalid_code}
 
-      assert events(c.person, "person.second_factor_remove") == [{:allowed, nil, %{}}]
+      assert events(c.person, "person.second_factor_remove") == [
+               {:allowed, nil, %{"second_factor" => "totp"}}
+             ]
     end
 
     test "makes new recovery codes, and the old ones end", c do
@@ -237,6 +239,98 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     end
   end
 
+  describe "add_own_passkey/4" do
+    test "the first, with a password alone, is refused and adds nothing", c do
+      {scope, keep} = signed_in(c.person, {:password, nil})
+
+      assert Accounts.add_own_passkey(scope, new_passkey(scope, "Laptop"), nil, keep) ==
+               {:error, :mailbox_required}
+
+      assert Accounts.list_own_second_factors(scope) == []
+    end
+
+    test "the first, with a people manager's code, shows recovery codes and counts for the session",
+         c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      {scope, keep} = signed_in(c.person, {:password, nil})
+
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
+
+      assert {:ok, %{recovery_codes: codes, ended: []}} =
+               Accounts.add_own_passkey(scope, new_passkey(scope, "Laptop"), {:code, code}, keep)
+
+      assert length(codes) == 10
+
+      assert scope |> Accounts.list_own_second_factors() |> Enum.map(&{&1.name, &1.kind}) == [
+               {"Laptop", :passkey}
+             ]
+
+      assert Accounts.passkey?(c.person)
+      assert Accounts.own_second_factors_changeable?(scope_of(keep))
+      assert keep |> session_row() |> PersonToken.factors() |> Map.get(:second) == :passkey
+
+      assert events(c.person, "person.second_factor_add") == [
+               {:allowed, nil, %{"second_factor" => "passkey"}}
+             ]
+
+      assert [%{change: :passkey_added}] = SecondFactor.take_notices(c.person)
+    end
+
+    test "beside a phone, needs no mailbox, ends the other sessions and mails the person", c do
+      second_factor_fixture(c.person)
+      other = session_token_with(c.person, {:password, :totp})
+      {scope, keep} = signed_in(c.person, {:password, :totp})
+
+      assert {:ok, %{recovery_codes: nil, ended: [ended]}} =
+               Accounts.add_own_passkey(scope, new_passkey(scope, "Key"), nil, keep)
+
+      assert ended.token == other
+      assert_received {:email, %Swoosh.Email{subject: "A passkey was added on " <> _}}
+    end
+
+    test "refuses an answer that is not to its challenge, and adds nothing", c do
+      second_factor_fixture(c.person)
+      {scope, keep} = signed_in(c.person, {:password, :totp})
+      {_challenge, name, registration} = new_passkey(scope, "Key")
+      {other, _name, _registration} = new_passkey(scope, "Other")
+
+      assert Accounts.add_own_passkey(scope, {other, name, registration}, nil, keep) ==
+               {:error, :invalid_passkey}
+
+      assert [%{kind: :totp}] = Accounts.list_own_second_factors(scope)
+    end
+
+    test "refuses a passkey that EHOS holds already", c do
+      second_factor_fixture(c.person)
+      {scope, keep} = signed_in(c.person, {:password, :totp})
+      authenticator = passkey_fixture(person_fixture())
+      rp = EhosWeb.Passkeys.relying_party()
+      {challenge, options} = Accounts.new_passkey(scope, rp)
+      {_authenticator, again} = Ehos.SoftAuthenticator.register(authenticator, options, rp.origin)
+
+      assert Accounts.add_own_passkey(scope, {challenge, "Key", again}, nil, keep) ==
+               {:error, :known_passkey}
+    end
+
+    test "is removed as a phone is, and the mail and the record name a passkey", c do
+      second_factor_fixture(c.person)
+      passkey_fixture(c.person)
+      {scope, keep} = signed_in(c.person, {:password, :passkey})
+      [_phone, passkey] = Accounts.list_own_second_factors(scope)
+
+      assert {:ok, %{last: false, kind: :passkey}} =
+               Accounts.remove_own_second_factor(scope, passkey.id, keep)
+
+      refute Accounts.passkey?(c.person)
+      assert_received {:email, %Swoosh.Email{subject: "A passkey was removed on " <> _}}
+
+      assert events(c.person, "person.second_factor_remove") == [
+               {:allowed, nil, %{"second_factor" => "passkey"}}
+             ]
+    end
+  end
+
   test "a link is mailed at most 3 times an hour", c do
     key = "accounts:second_factor_links:#{c.person.id}"
     Ehos.RateLimits.stub_hits(%{key => {:deny, 60_000}})
@@ -247,6 +341,19 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
   end
 
   defp phone(c, name), do: {c.secret, name, app_code(c.secret)}
+
+  # What the settings page passes for a new passkey that a software authenticator made.
+  defp new_passkey(scope, name) do
+    rp = EhosWeb.Passkeys.relying_party()
+    {challenge, options} = Accounts.new_passkey(scope, rp)
+
+    {_authenticator, registration} =
+      Ehos.SoftAuthenticator.register(Ehos.SoftAuthenticator.new(), options, rp.origin)
+
+    {challenge, name, registration}
+  end
+
+  defp session_row(token), do: Repo.get_by!(PersonToken, token: token, context: "session")
 
   defp signed_in(person, factors) do
     token = session_token_with(person, factors)

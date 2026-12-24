@@ -85,8 +85,10 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
 
     assert has_element?(lv, "#no-factors")
     assert has_element?(lv, "#mailbox-needed")
+    assert has_element?(lv, "#start-phone", "Add a phone")
 
     lv |> element("#start-phone") |> render_click()
+    refute has_element?(lv, "#other-phones-stay")
     assert has_element?(lv, "svg#phone-qr path")
     key = lv |> element("#phone-key") |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
     secret = key |> String.replace(" ", "") |> Base.decode32!(padding: false)
@@ -206,14 +208,74 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       %{factor: factor}
     end
 
+    # #2896: one phone is a list of one row, and the button says that it adds a phone to it.
+    test "shows it as a row of the list, and adds another phone beside it", c do
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+      added = Calendar.strftime(c.factor.inserted_at, "%Y-%m-%d %H:%M")
+
+      assert has_element?(lv, "#factor-list #factor-#{c.factor.id}", "Phone")
+      assert has_element?(lv, "#factor-#{c.factor.id}", added)
+      assert has_element?(lv, "#factor-#{c.factor.id} #remove-#{c.factor.id}")
+      refute has_element?(lv, "#rename-#{c.factor.id}")
+      assert has_element?(lv, "#start-phone", "Add another phone")
+
+      lv |> element("#start-phone") |> render_click()
+
+      assert has_element?(lv, "#other-phones-stay")
+      assert has_element?(lv, "#factor-#{c.factor.id}")
+    end
+
     test "names it again", c do
       {:ok, lv, _html} = open(c.person, {:password, :totp})
+
+      lv |> element("#edit-name-#{c.factor.id}") |> render_click()
 
       lv
       |> form("#rename-#{c.factor.id}", factor: %{id: c.factor.id, name: "Old phone"})
       |> render_submit()
 
       assert [%{name: "Old phone"}] = factors(c.person)
+      refute has_element?(lv, "#rename-#{c.factor.id}")
+      assert has_element?(lv, "#factor-#{c.factor.id}", "Old phone")
+    end
+
+    # A phone that another tab removed leaves no rename form open for it.
+    test "closes the rename form of a phone that is gone", c do
+      token = session_token_with(c.person, {:password, :totp})
+      {:ok, lv, _html} = open_with(token)
+      {:ok, other, _html} = open_with(token)
+
+      lv |> element("#edit-name-#{c.factor.id}") |> render_click()
+      other |> element("#remove-#{c.factor.id}") |> render_click()
+
+      html =
+        lv
+        |> form("#rename-#{c.factor.id}", factor: %{id: c.factor.id, name: "Old phone"})
+        |> render_submit()
+
+      assert html =~ "This second factor is not one of yours"
+      refute has_element?(lv, "#rename-#{c.factor.id}")
+      assert has_element?(lv, "#no-factors")
+    end
+
+    test "drops the row of a phone that another tab removed when it is removed again", c do
+      token = session_token_with(c.person, {:password, :totp})
+      {:ok, lv, _html} = open_with(token)
+      {:ok, other, _html} = open_with(token)
+
+      other |> element("#remove-#{c.factor.id}") |> render_click()
+      html = lv |> element("#remove-#{c.factor.id}") |> render_click()
+
+      assert html =~ "This second factor is not one of yours"
+      refute has_element?(lv, "#factor-#{c.factor.id}")
+    end
+
+    test "offers no other phone once the person has as many as EHOS allows", c do
+      for _ <- 2..Accounts.own_second_factor_limits().phones, do: second_factor_fixture(c.person)
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+
+      refute has_element?(lv, "#start-phone")
+      assert has_element?(lv, "#phones-at-limit")
     end
 
     test "removes it", c do
@@ -263,9 +325,113 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     end
   end
 
-  defp open(person, factors, path \\ ~p"/account/second-factor") do
-    token = session_token_with(person, factors)
+  describe "a passkey" do
+    test "names a passkey in a refused name, not a phone", c do
+      second_factor_fixture(c.person)
+      passkey_fixture(c.person)
+      passkey = Enum.find(factors(c.person), &(&1.kind == :passkey))
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
 
+      lv |> element("#edit-name-#{passkey.id}") |> render_click()
+
+      html =
+        lv
+        |> form("#rename-#{passkey.id}",
+          factor: %{id: passkey.id, name: String.duplicate("a", 200)}
+        )
+        |> render_submit()
+
+      assert html =~ "Give the passkey a name of"
+    end
+
+    test "is added as a first factor with a people manager's code, with the warning first", c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      {:ok, lv, _html} = open(c.person, {:password, nil})
+
+      {:ok, {mailbox_code, _at}} =
+        Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
+
+      lv |> element("#start-passkey") |> render_click()
+      assert has_element?(lv, "#passkey-shared-account")
+      assert has_element?(lv, "#passkey_form[phx-hook='Passkey'][data-passkey='register']")
+      assert has_element?(lv, "#passkey_form input[name='passkey[mailbox_code]']")
+
+      registration = make_passkey(lv, Ehos.SoftAuthenticator.new())
+
+      render_hook(
+        lv,
+        "add_passkey",
+        Map.merge(registration, %{"name" => "Laptop", "mailbox_code" => mailbox_code})
+      )
+
+      assert has_element?(lv, "#recovery-codes li")
+      assert [%{name: "Laptop", kind: :passkey} = factor] = factors(c.person)
+      assert has_element?(lv, "#factor-#{factor.id} td:nth-child(2)", "Passkey")
+      assert has_element?(lv, "#remove-#{factor.id}", "Remove passkey")
+      refute has_element?(lv, "#new-passkey")
+    end
+
+    test "is refused for an authenticator that does not verify its user, and adds nothing", c do
+      second_factor_fixture(c.person)
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+      lv |> element("#start-passkey") |> render_click()
+
+      registration = make_passkey(lv, Ehos.SoftAuthenticator.new(verified: false))
+      html = render_hook(lv, "add_passkey", Map.put(registration, "name", "Laptop"))
+
+      assert html =~ "EHOS did not add the passkey"
+      assert [%{kind: :totp}] = factors(c.person)
+      assert has_element?(lv, "#new-passkey")
+    end
+
+    test "is not added from an answer without a challenge of this page", c do
+      second_factor_fixture(c.person)
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+      lv |> element("#start-passkey") |> render_click()
+
+      render_hook(lv, "add_passkey", %{"name" => "Laptop", "attestation_object" => "AA"})
+
+      assert [%{kind: :totp}] = factors(c.person)
+    end
+
+    test "says why the browser made none", c do
+      second_factor_fixture(c.person)
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+      lv |> element("#start-passkey") |> render_click()
+
+      assert render_hook(lv, "passkey_failed", %{"name" => "NotAllowedError"}) =~
+               "EHOS got no passkey"
+    end
+
+    test "is removed from its row, and the page says it is no longer accepted", c do
+      second_factor_fixture(c.person)
+      passkey_fixture(c.person)
+      {:ok, lv, _html} = open(c.person, {:password, :passkey})
+      [_phone, passkey] = factors(c.person)
+
+      lv |> element("#remove-#{passkey.id}") |> render_click()
+
+      assert render(lv) =~ "You removed the passkey"
+      assert [%{kind: :totp}] = factors(c.person)
+    end
+  end
+
+  # What the hook sends once `authenticator` made a passkey from the options the page gave.
+  defp make_passkey(lv, authenticator) do
+    render_hook(lv, "passkey_options", %{})
+    assert_reply(lv, %{options: options})
+
+    {_authenticator, registration} =
+      Ehos.SoftAuthenticator.register(authenticator, options, EhosWeb.Endpoint.url())
+
+    registration
+  end
+
+  defp open(person, factors, path \\ ~p"/account/second-factor") do
+    person |> session_token_with(factors) |> open_with(path)
+  end
+
+  defp open_with(token, path \\ ~p"/account/second-factor") do
     build_conn()
     |> Phoenix.ConnTest.init_test_session(%{person_token: token})
     |> live(path)
