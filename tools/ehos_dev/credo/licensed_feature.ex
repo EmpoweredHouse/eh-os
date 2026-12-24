@@ -98,6 +98,12 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   defp scope?({block, _body}) when block in @blocks, do: true
   defp scope?(_ast), do: false
 
+  # A module named from the root, `Elixir.A.B`, is A.B wherever it is defined, and no alias.
+  defp visit({:defmodule, _meta, [{:__aliases__, _, [:"Elixir" | names]}, _body]} = ast, acc) do
+    [top | _] = acc.stack
+    {ast, %{acc | stack: [%{top | module: names} | acc.stack]}}
+  end
+
   # A nested module is also an alias of its last name in the scope around it, as Elixir makes it.
   defp visit({:defmodule, _meta, [{:__aliases__, _, [first | _] = names}, _body]} = ast, acc) do
     [top | rest] = acc.stack
@@ -205,7 +211,7 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   defp visit({:__aliases__, meta, names} = ast, acc), do: {ast, referenced(acc, meta, names)}
 
   defp visit(atom, acc) when is_atom(atom) and is_map_key(@modules, atom),
-    do: {atom, referenced(acc, [line: hd(acc.lines)], Map.fetch!(@modules, atom))}
+    do: {atom, reference(acc, [line: hd(acc.lines)], Map.fetch!(@modules, atom))}
 
   defp visit(ast, acc), do: {ast, acc}
 
@@ -303,8 +309,14 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   defp referenced(acc, meta, names) do
     [top | _] = acc.stack
+    reference(acc, meta, expand(names, top))
+  end
 
-    case {inside_licensing?(top), expand(names, top)} do
+  # `names` is a full module name: a module atom is one already, and no alias renames it.
+  defp reference(acc, meta, names) do
+    [top | _] = acc.stack
+
+    case {inside_licensing?(top), names} do
       {false, @licensing} ->
         add(
           acc,
@@ -349,7 +361,8 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   defp put_alias(top, _short, _names), do: top
 
-  defp expand([:"Elixir" | names], top), do: expand(names, top)
+  # `Elixir.A` names the module A from the root: an alias of A does not rename it.
+  defp expand([:"Elixir" | names], _top), do: names
 
   defp expand([first | rest] = names, top) when is_atom(first) do
     case Map.fetch(top.aliases, first) do

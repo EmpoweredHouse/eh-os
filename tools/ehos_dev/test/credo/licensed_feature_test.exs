@@ -442,6 +442,39 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     end)
   end
 
+  test "reads a name from the root, Elixir.A, as A, whatever alias A has" do
+    """
+    defmodule EhosWeb.Rooted do
+      alias Ehos.Licensing
+      alias Ehos.Licensing.Features
+      alias EhosWeb, as: Ehos
+
+      def a, do: Licensing.enabled?(Elixir.Features.sso())
+      def b(feature), do: apply(:"Elixir.Ehos.Licensing", :enabled?, [feature])
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
+               {6, "enabled?"},
+               {7, "Ehos.Licensing"}
+             ]
+    end)
+  end
+
+  test "passes enterprise_off called inside its own module, when the module is named from the root" do
+    """
+    defmodule Elixir.EhosWeb.LicenseComponents do
+      def enterprise_off(assigns), do: assigns
+      def wrapped(assigns), do: enterprise_off(assigns)
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> refute_issues()
+  end
+
   test "names the line of an atom that refers to Feature, not of the node before it" do
     """
     defmodule EhosWeb.Lines do
