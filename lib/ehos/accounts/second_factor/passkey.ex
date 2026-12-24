@@ -218,8 +218,9 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
     if count == 1, do: :ok, else: {:error, :invalid_passkey}
   end
 
-  # Any count but 0 must grow, and only one node moves it. An authenticator that keeps no count answers 0 each time; one that kept a count and answers 0
-  # is a copy of it (WebAuthn, "signCount").
+  # Any count but 0 must grow, and only one node moves it. An authenticator that keeps no count
+  # answers 0 each time; one that kept a count and answers 0 is a copy of it (WebAuthn,
+  # "signCount").
   defp counted(%Factor{passkey_sign_count: 0}, 0), do: :ok
   defp counted(_factor, 0), do: {:error, :invalid_passkey}
 

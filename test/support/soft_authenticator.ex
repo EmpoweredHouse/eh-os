@@ -8,7 +8,14 @@ defmodule Ehos.SoftAuthenticator do
   """
 
   @enforce_keys [:credential_id, :private_key, :public_key]
-  defstruct [:credential_id, :private_key, :public_key, :user_handle, sign_count: 0, verified: true]
+  defstruct [
+    :credential_id,
+    :private_key,
+    :public_key,
+    :user_handle,
+    sign_count: 0,
+    verified: true
+  ]
 
   @type t :: %__MODULE__{}
 
@@ -41,8 +48,8 @@ defmodule Ehos.SoftAuthenticator do
       CBOR.encode(%{1 => 2, 3 => -7, -1 => 1, -2 => bytes(x), -3 => bytes(y)})
 
     attested =
-      <<0::128, byte_size(authenticator.credential_id)::16,
-        authenticator.credential_id::binary, cose_key::binary>>
+      <<0::128, byte_size(authenticator.credential_id)::16, authenticator.credential_id::binary,
+        cose_key::binary>>
 
     auth_data = auth_data(authenticator, rp_id, 0x40) <> attested
 

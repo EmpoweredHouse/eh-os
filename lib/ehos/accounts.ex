@@ -2475,7 +2475,12 @@ defmodule Ehos.Accounts do
              | :too_many_factors
              | :platform_administrator
              | Ecto.Changeset.t()}
-  def add_own_passkey(%Scope{person: person} = scope, {challenge, name, registration}, mailbox, keep) do
+  def add_own_passkey(
+        %Scope{person: person} = scope,
+        {challenge, name, registration},
+        mailbox,
+        keep
+      ) do
     decided =
       Audit.decide(
         scope,
