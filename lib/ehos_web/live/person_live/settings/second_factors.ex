@@ -48,8 +48,15 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
           With a second factor, EHOS asks for a code from your phone after your password or a link from your mail. A stolen password alone then opens nothing. You can add more than one phone.
         </:description>
         <:actions>
+          <p
+            :if={length(@factors) >= @limits.phones}
+            id="phones-at-limit"
+            class="text-sm text-fg-secondary"
+          >
+            You have {@limits.phones} phones, the most EHOS accepts. Remove one to add another.
+          </p>
           <.button
-            :if={!@phone}
+            :if={!@phone and length(@factors) < @limits.phones}
             id="start-phone"
             variant="primary"
             phx-click="start_phone"
@@ -129,11 +136,18 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             </span>
           </:col>
           <:action :let={factor}>
-            <.button id={"edit-name-#{factor.id}"} phx-click="edit_name" phx-value-id={factor.id}>
+            <.button
+              id={"edit-name-#{factor.id}"}
+              phx-click="edit_name"
+              phx-value-id={factor.id}
+              aria-label={"Rename the #{noun(factor.kind)} #{factor.name}"}
+            >
               Rename
             </.button>
             <.button
               id={"remove-#{factor.id}"}
+              variant="danger"
+              aria-label={"Remove the #{noun(factor.kind)} #{factor.name}"}
               phx-click="remove"
               phx-value-id={factor.id}
               data-confirm={"Remove the #{noun(factor.kind)} #{factor.name}? EHOS no longer accepts its codes, and signs out your other sessions and your terminals."}
@@ -286,11 +300,14 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp mailbox(_scope, _params), do: nil
 
+  # A factor that is gone, removed in another tab, keeps no rename form open.
   defp read(socket) do
     factors = Accounts.list_own_second_factors(socket.assigns.current_scope)
+    renaming = socket.assigns[:renaming]
 
     socket
     |> assign(:factors, factors)
+    |> assign(:renaming, renaming && Enum.find(factors, &(&1.id == renaming.id)))
     |> assign(:mailbox_needed?, factors == [] and is_nil(socket.assigns.mailbox))
   end
 
@@ -370,6 +387,9 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
          |> assign(:renaming, nil)
          |> put_flash(:info, "You named the #{noun(factor.kind)} #{factor.name}.")
          |> read()}
+
+      {:error, :not_found} ->
+        {:noreply, socket |> refused(:not_found) |> read()}
 
       {:error, refusal} ->
         {:noreply, refused(socket, refusal)}

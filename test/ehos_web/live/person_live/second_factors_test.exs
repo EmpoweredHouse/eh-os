@@ -239,6 +239,32 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       assert has_element?(lv, "#factor-#{c.factor.id}", "Old phone")
     end
 
+    # A phone that another tab removed leaves no rename form open for it.
+    test "closes the rename form of a phone that is gone", c do
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+      {:ok, other, _html} = open(c.person, {:password, :totp})
+
+      lv |> element("#edit-name-#{c.factor.id}") |> render_click()
+      other |> element("#remove-#{c.factor.id}") |> render_click()
+
+      html =
+        lv
+        |> form("#rename-#{c.factor.id}", factor: %{id: c.factor.id, name: "Old phone"})
+        |> render_submit()
+
+      assert html =~ "This phone is not one of yours"
+      refute has_element?(lv, "#rename-#{c.factor.id}")
+      assert has_element?(lv, "#no-factors")
+    end
+
+    test "offers no other phone once the person has as many as EHOS allows", c do
+      for _ <- 2..Accounts.own_second_factor_limits().phones, do: second_factor_fixture(c.person)
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+
+      refute has_element?(lv, "#start-phone")
+      assert has_element?(lv, "#phones-at-limit")
+    end
+
     test "removes it", c do
       {:ok, lv, _html} = open(c.person, {:password, :totp})
 
