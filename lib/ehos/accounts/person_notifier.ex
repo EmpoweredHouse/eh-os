@@ -505,7 +505,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
     Map.merge(base, %{
       subject: "Too many wrong codes for #{installation}",
-      preview: "If it was not you, set a new password now.",
+      preview: "If it was you, wait. Then enter a new code.",
       label: "Sign-in",
       heading: "EHOS refused too many codes",
       body: [

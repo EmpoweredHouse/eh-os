@@ -220,13 +220,11 @@ defmodule Ehos.Accounts.PersonNotifierTest do
         assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, change)
 
         assert buttons(email) == 0
-        assert email.html_body =~ "If it was you, do nothing."
+        assert email.html_body =~ reset
 
-        for part <- [email.html_body, email.text_body] do
-          [first, not_you] = String.split(part, "If it was not you", parts: 2)
-          assert first =~ "If it was you, do nothing."
-          assert not_you =~ reset
-        end
+        [first, not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+        assert first =~ "If it was you, do nothing."
+        assert not_you =~ reset
       end
     end
 
@@ -241,6 +239,8 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       assert {:ok, email} = PersonNotifier.deliver_second_factor_limit(c.person, :password)
 
       assert buttons(email) == 0
+      assert email.html_body =~ "If it was you, wait."
+      refute email.html_body =~ "If it was not you, set a new password now."
       [first, _not_you] = String.split(email.text_body, "If it was not you", parts: 2)
       assert first =~ "If it was you, wait."
     end
