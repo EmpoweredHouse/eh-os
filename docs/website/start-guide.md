@@ -81,13 +81,30 @@ Docker that is running. On Windows, use WSL 2, and tell me that nobody has teste
 Check the ports too: 4000, 4001 and 5435 for the application, and 443, 5111 and 5434 for stage 7.
 Tell me which ones are in use, and by what. Stages 3 and 7 say what to do then.
 
-If something is missing, ask for my yes and install it. Put Erlang and Elixir in the same list:
-`ehosctl init` installs them with mise if they are not there. `ehosctl` comes from
+If something other than Docker is missing, ask for my yes and install it. Put Erlang and Elixir in
+the same list: `ehosctl init` installs them with mise if they are not there. `ehosctl` comes from
 `mise use -g github:EmpoweredHouse/ehos-tools`. If the shell then does not find it, run it as
 `mise exec github:EmpoweredHouse/ehos-tools -- ehosctl`, and tell me how to add mise to my shell. If
 everything is there, say so and go on.
 
-**Done when** `ehosctl --version` prints a version and `docker info` reaches the server.
+If mise is missing, install it with `curl -fsSL https://mise.run | sh`. It goes to
+`~/.local/bin/mise`: use that full path until my shell finds `mise`. Other ways are on
+[its page](https://mise.jdx.dev/installing-mise.html).
+
+If Docker is there but does not answer, ask me to start it. If it is missing, I install it, because
+it needs my password or my yes to its terms. Give me these steps one at a time:
+
+- **macOS:** I install [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/),
+  open it from Applications, and accept its terms. Tell me before that: a company with more than 250
+  employees, or more than 10 million US dollars of revenue in a year, must pay for it. So must a
+  government body.
+- **Linux:** I install [Docker Engine](https://docs.docker.com/engine/install/) with the steps for
+  my distribution. If `docker info` then works only with `sudo`, show me
+  [how to change that](https://docs.docker.com/engine/install/linux-postinstall/). Tell me that the
+  group `docker` gives my user the rights of root.
+
+**Done when** `ehosctl --version` prints a version and `docker info` reaches the server without
+`sudo`.
 
 ### 2. Learn my process
 
