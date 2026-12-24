@@ -105,7 +105,7 @@ defmodule Ehos.Audit do
       "Bind roles in an ephemeral environment from its environment template's role entries",
     "manifest.read" => "Read an application's versions (recorded only when refused)",
     "manifest.submit" => "Submit an application manifest",
-    "manifest.review" => "Compare a manifest version with the one in force",
+    "manifest.review" => "Compare a manifest version with the current one",
     "manifest.activate" => "Activate a manifest version in an environment",
     "deployment.read" =>
       "Read an application's deployments in an environment (recorded only when refused)",
@@ -124,7 +124,7 @@ defmodule Ehos.Audit do
     "promotion.read" =>
       "Read an application's candidates and promotions (recorded only when refused)",
     "deployment.rotate" =>
-      "Roll a deployment in force to a secret's new version, as that secret's setting decided",
+      "Roll a current deployment to a secret's new version, as that secret's setting decided",
     "environment.create" => "Create an environment",
     "environment.remove" => "Remove an environment",
     "environment.extend" => "Extend an ephemeral environment's life",

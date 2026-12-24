@@ -961,7 +961,7 @@ does too.
   whoever deployed the candidate nor whoever asked for the promotion may then approve it. Invite
   the process owner (step 4) and bind them.
 
-The application's first promotion puts its roles and capabilities in force in production, as does
+The application's first promotion makes its roles and capabilities the current ones in production, as does
 any later one that changes them. Approving such a promotion also needs `ehos.application.register`
 there ([D-119](adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). So bind the process owner `ehos.registrar` as well, the role that holds
 that alone, on the application in production. Until then, **For you** on **Home** does not list the
@@ -1050,7 +1050,7 @@ ehosctl deploy <application> --env <application>-try \
    EmpoweredHouse/ehos-tools#246).
 
 `ehosctl deploy --env production` is refused (`promotion_required`), the first time included.
-`ehosctl apps show <application>` says, later, which version is in force in each environment and
+`ehosctl apps show <application>` says, later, which version is the current one in each environment and
 whether it is active. A later version is tried and promoted the same way, and production's data is
 kept.
 

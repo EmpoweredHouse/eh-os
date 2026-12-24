@@ -222,7 +222,7 @@ defmodule Ehos.Operator.BusProxy do
          "This version publishes and subscribes to more events than its bus proxy can hold: " <>
            "their names take #{size} bytes, and one version may take #{@max_version_rights}. " <>
            "Publish or subscribe to fewer events, or give them shorter names, and deploy " <>
-           "again. The version in force keeps running."}
+           "again. A version that runs now keeps running."}
   end
 
   @doc """
@@ -238,8 +238,8 @@ defmodule Ehos.Operator.BusProxy do
       else:
         {:error,
          "The bus proxy would hold the events of every version whose pods may run, " <>
-           "#{size} bytes of names, and it may hold #{@max_rights}. The version in force keeps " <>
-           "running, and this one is applied once only the last available version's pods " <>
+           "#{size} bytes of names, and it may hold #{@max_rights}. A version that runs now " <>
+           "keeps running, and this one is applied once only the last available version's pods " <>
            "run; if that does not come, deploy the version whose pods run again."}
   end
 
