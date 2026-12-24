@@ -106,8 +106,8 @@ these steps one at a time:
 - **Linux:** I install [Docker Engine](https://docs.docker.com/engine/install/) with the steps for
   my distribution. If `docker info` then works only with `sudo`, tell me first what the group
   `docker` does: every program that I run, you too, gets the rights of root. If I agree, show me
-  [how to join it](https://docs.docker.com/engine/install/linux-postinstall/). Do not change the
-  permissions of the Docker socket.
+  [how to join it](https://docs.docker.com/engine/install/linux-postinstall/). If I do not, stop
+  here, and say that the next stages need it. Do not change the permissions of the Docker socket.
 
 If Docker then works in my terminal but not for you, this session is older than the change. On
 macOS, try `~/.docker/bin` in the `PATH`, then ask me to restart you. On Linux, ask me to sign out
