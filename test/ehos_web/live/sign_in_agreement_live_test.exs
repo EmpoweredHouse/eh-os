@@ -116,7 +116,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       {:ok, _} = Deployments.deploy(c.admin, c.target, @image, reading)
 
       view = preview(c, manifest("tax", nil))
-      assert has_element?(view, "#deploy-people", "does not ask to read the company's people")
+      assert has_element?(view, "#deploy-people", "and this one does not")
     end
 
     test "says a deployment adds sign-in, and that the application it names waits", c do

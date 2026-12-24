@@ -410,7 +410,7 @@ defmodule EhosWeb.DeployLive do
       <.notice :if={@pending.preview.people} id="deploy-people">
         <%= cond do %>
           <% Map.get(@pending.preview.people, :removes) -> %>
-            This deployment does not ask to read the company's people, and a deployment of {@pending.preview.application} that runs or starts in {@pending.preview.environment.name} does. Once this deployment is active, {@pending.preview.application} cannot read them.
+            A deployment of {@pending.preview.application} that runs or starts in {@pending.preview.environment.name} asks to read the company's people with <code class="font-mono">people: read</code>, and this one does not. Once this deployment is active, {@pending.preview.application} cannot read them.
           <% @pending.preview.people.adds -> %>
             This deployment asks to read the company's people. EHOS gives {@pending.preview.application} a key to identify itself in {@pending.preview.environment.name}. {@pending.preview.application} reads the people only after a person who manages people agrees there.
           <% true -> %>

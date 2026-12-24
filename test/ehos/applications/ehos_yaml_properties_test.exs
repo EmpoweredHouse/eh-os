@@ -3,7 +3,7 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
   use ExUnitProperties
 
   alias Ehos.Applications.EhosYaml
-  alias Ehos.Applications.EhosYaml.{Health, Serve}
+  alias Ehos.Applications.EhosYaml.{Health, People, Serve}
 
   @moduletag evidence: "D-51"
 
@@ -104,7 +104,11 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
 
         assert converted["schema"] == EhosYaml.latest()
         assert {:ok, model} = EhosYaml.read(document)
-        assert EhosYaml.read(converted) == {:ok, %{model | version: EhosYaml.latest()}}
+        # D-259: `read`, the one value before v9, is the whole company and no check.
+        people = if model.people == :read, do: %People{list: :company}, else: model.people
+
+        assert EhosYaml.read(converted) ==
+                 {:ok, %{model | version: EhosYaml.latest(), people: people}}
       end
     end
   end
@@ -171,12 +175,20 @@ defmodule Ehos.Applications.EhosYamlPropertiesTest do
   # people from v3.
   defp needs(version) do
     gen all database <- one_of([constant(nil), database(version)]),
-            people <- member_of([nil, "read"]) do
+            people <- member_of([nil | people(version)]) do
       %{}
       |> maybe_put("database", database)
       |> maybe_put("people", if(EhosYaml.needs_people?(version), do: people))
     end
   end
+
+  defp people("ehos.yaml/v9") do
+    for list <- ~w(company application),
+        check <- [nil, "check"],
+        do: maybe_put(%{"list" => list}, "capabilities", check)
+  end
+
+  defp people(_version), do: ["read"]
 
   defp database(version) do
     command =

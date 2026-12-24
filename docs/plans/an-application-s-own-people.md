@@ -25,20 +25,18 @@ accepted on 23 December 2026, for [#2689](https://github.com/EmpoweredHouse/eh-o
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689), [#2882](https://github.com/EmpoweredHouse/eh-os/pull/2882) |
-| 1 · `ehos.yaml/v9` asks for a list and the check | ☐ | |
+| 1 · `ehos.yaml/v9` asks for a list and the check | ☑ | [#2883](https://github.com/EmpoweredHouse/eh-os/issues/2883), [#2888](https://github.com/EmpoweredHouse/eh-os/pull/2888) |
 | 2 · A people agreement has two parts | ☐ | |
 | 3 · The list names whose people it holds | ☐ | |
 | 4 · An application asks what people may do | ☐ | |
 | 5 · The release, the client and `ehosctl` | ☐ | |
 | 6 · The judge | ☐ | |
 
-**Current:** step 0 is done: the user accepted D-259 on 23 December 2026, and it was merged with this
-plan on 24 December 2026. No step is under way, and no code is written. The user continues the work
-on another computer.
+**Current:** none. Step 1 was merged on 24 December 2026, and the plan waits for the user's go.
 
-**Next:** step 1, from an issue of its own, on the user's go. First read
+**Next:** step 2, from an issue of its own, on the user's go. First read
 [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816): CRM's developer
-had not answered when D-259 was accepted. An answer that changes the form of `needs.people` needs a
+had not answered when step 1 was merged. An answer that changes the form of `needs.people` needs a
 new record, and must come before the release that carries `ehos.yaml/v9`, since a released version
 does not change.
 
@@ -187,7 +185,9 @@ narrowed to `application`. Stop after: yes.
 
 - A migration (new, in `priv/repo/migrations/`): the two columns lose their defaults, so each new
   agreement names both parts. Each row that exists is `company` with no check, from step 1. It also
-  stops the release of step 1, which does not read the columns (decision 4).
+  stops the release of step 1, which does not read the columns (decision 4). Its rollback is
+  refused while an agreement that stands, or a template's, is narrowed to `application`: step 1's
+  rollback drops the column, and an older EHOS would then read it as the whole company.
 - `lib/ehos/people/agreement.ex`, `lib/ehos/environments/template_people_agreement.ex` (modified).
 - `lib/ehos/people/agreements.ex` (modified): `agree` takes the parts. What may be agreed is what
   any deployment in force there asks. What holds is, for each part, the lower of the active

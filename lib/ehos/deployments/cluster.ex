@@ -130,7 +130,8 @@ defmodule Ehos.Deployments.Cluster do
   to migrate; the seed command, with its profile, when the manifest declares one and `deployment`
   may be seeded, which only one in an ephemeral environment may (D-98); the data binding; `signIn` when the manifest declares `sign_in` (D-69), with the
   other applications it names, sorted; `people: read` when its `needs` asks to read the people
-  (D-81), and the operator gives the workload a client key for either; `compute`, the CPU and
+  (D-81), with `peopleAccess`, what it asks of them, when it asks in the form of `ehos.yaml/v9`
+  (D-259), and the operator gives the workload a client key for either; `compute`, the CPU and
   memory it asks for, the keys it names (D-143); `egress`, the hosts outside
   the installation it names, each with its port, sorted (D-135); `services`, the utility services
   it asks for, by name, sorted (D-175); `publishes`, the integration events it publishes, each
@@ -304,6 +305,14 @@ defmodule Ehos.Deployments.Cluster do
   # D-81: the workload asks to read the people; the operator gives it a client key for it.
   defp put_people(spec, nil), do: spec
   defp put_people(spec, :read), do: Map.put(spec, "people", "read")
+
+  # D-259: `people` still says that it asks at all, which is what gives it its key and its client.
+  # Whatever opens the people by `people` alone must first look for `peopleAccess`, which narrows it.
+  defp put_people(spec, %EhosYaml.People{list: list, capabilities: capabilities}) do
+    access = %{"list" => Atom.to_string(list)}
+    access = if capabilities == :check, do: Map.put(access, "capabilities", "check"), else: access
+    Map.merge(spec, %{"people" => "read", "peopleAccess" => access})
+  end
 
   # D-140: the mail the workload asks to send; the operator gives it a client key for it, and it
   # sends only as far as a mail agreement allows (`Ehos.Mail.Agreements.sending/2`).

@@ -5,7 +5,7 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
   people (D-161, rules 6 and 7).
 
   First a read without a lock, which only decides to do nothing: a deployment made through a
-  deployment identity, one whose spec does not ask `people: read`, an environment that is not an
+  deployment identity, one whose spec does not ask `people: read`, or asks it in parts, an environment that is not an
   ephemeral one made with its template's entries, a template with no standing agreement for the
   application, or an environment where an agreement of the application is kept, given or
   withdrawn. None of these takes D-47's lock, which every sign-in and every deployment waits for.
@@ -58,13 +58,22 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
       else: {:ok, nil}
   end
 
-  # A person: not an agent, which a scope can also carry, nor a deployment identity.
+  # A person: not an agent, which a scope can also carry, nor a deployment identity. A spec with
+  # `peopleAccess` (D-259) asks in parts, which a template's agreement does not have yet.
   defp wanted?(%Scope{person: %Person{}, deployment_identity: nil}, %{
          deployed_through_id: nil,
-         spec: %{"people" => "read"},
+         spec: spec,
          application_id: application_id,
          environment_id: environment_id
        }) do
+    Agreements.asks_for_everyone?(spec) and
+      template_agrees?(application_id, environment_id) and
+      not Agreements.any?(application_id, environment_id)
+  end
+
+  defp wanted?(_scope, _deployment), do: false
+
+  defp template_agrees?(application_id, environment_id) do
     Repo.exists?(
       from e in Environment,
         join: t in TemplatePeopleAgreement,
@@ -72,10 +81,8 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
         where:
           e.id == ^environment_id and e.application_id == ^application_id and
             e.type == :ephemeral and is_nil(e.removed_at) and e.template_entries
-    ) and not Agreements.any?(application_id, environment_id)
+    )
   end
-
-  defp wanted?(_scope, _deployment), do: false
 
   defp given(scope, deployment) do
     Repo.transact(fn ->

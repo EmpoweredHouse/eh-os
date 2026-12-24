@@ -531,6 +531,19 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           "Present when the manifest's needs.people asks to read the company's people (D-81): " <>
             "the workload is given a client key to identify itself to EHOS with, as for signIn."
       },
+      peopleAccess: %{
+        type: :object,
+        description:
+          "What the workload asks of the people, beside people, when its ehos.yaml says it in " <>
+            "parts (D-259): whose people it lists, and whether it asks what they may do in it. " <>
+            "The governance plane reads it; the operator does not. Without it, people asks for " <>
+            "everyone in the company.",
+        required: ["list"],
+        properties: %{
+          list: %{type: :string, enum: ["company", "application"]},
+          capabilities: %{type: :string, enum: ["check"]}
+        }
+      },
       mail: %{
         type: :object,
         description:

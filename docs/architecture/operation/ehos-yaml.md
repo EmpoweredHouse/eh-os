@@ -23,7 +23,8 @@ it, does not belong here; that comes from its contract, through the application 
 - **Secrets**, by name only. A value is never in the file.
 - **What it serves**: each entry a port, and whether it is public; and how its health is checked.
 - **Whether people sign in to it**, and which other applications' pages it calls.
-- **Whether it reads the people directory.**
+- **Whether it reads the people directory**, whose people it lists, and whether it asks what they
+  may do in it ([the people directory](../authority/people-directory.md#whose-people-and-what-they-may-do)).
 - **Whether it sends mail**, to the company's people only or to anyone, and the domains where it
   receives the answers.
 - **The utility services it calls**, by name.
