@@ -35,7 +35,7 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | 4 · Every way in asks for the second factor | ☑ | [#2832](https://github.com/EmpoweredHouse/eh-os/issues/2832): [#2833](https://github.com/EmpoweredHouse/eh-os/pull/2833), [#2838](https://github.com/EmpoweredHouse/eh-os/pull/2838), [#2846](https://github.com/EmpoweredHouse/eh-os/pull/2846), which closed [#2818](https://github.com/EmpoweredHouse/eh-os/issues/2818), [#2819](https://github.com/EmpoweredHouse/eh-os/issues/2819) and [#2823](https://github.com/EmpoweredHouse/eh-os/issues/2823) too |
 | 5 · A lost phone, and the page that adds a factor opens | ☑ | [#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851): [#2859](https://github.com/EmpoweredHouse/eh-os/pull/2859), which closed [#2843](https://github.com/EmpoweredHouse/eh-os/issues/2843), [#2862](https://github.com/EmpoweredHouse/eh-os/pull/2862), which closed [#2831](https://github.com/EmpoweredHouse/eh-os/issues/2831), [#2863](https://github.com/EmpoweredHouse/eh-os/pull/2863), [ehos-tools#1781](https://github.com/EmpoweredHouse/ehos-tools/pull/1781), [#2867](https://github.com/EmpoweredHouse/eh-os/pull/2867) |
 | 6 · The release, and the run on ehos.empowered.house | ☑ | [#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873): [#2878](https://github.com/EmpoweredHouse/eh-os/pull/2878), which closed [#2869](https://github.com/EmpoweredHouse/eh-os/issues/2869), [#2879](https://github.com/EmpoweredHouse/eh-os/pull/2879) (EHOS 0.48.0) |
-| 7 · Passkeys | ☐ | |
+| 7 · Passkeys | ◐ | [#2898](https://github.com/EmpoweredHouse/eh-os/issues/2898) |
 | 8 · The requirement, with an Enterprise license | ☐ | |
 | 9 · The judge, and the architecture | ☐ | |
 
@@ -46,8 +46,9 @@ each; that a recovery code works once; and that after a removal by another admin
 password opens nothing until a new one is set. Nothing requires a second factor yet, and there are
 no passkeys.
 
-**Next:** step 7, passkeys. The user decided on 24 December 2026 that steps 7 and 9 run on
-ehos.empowered.house too, and gave the go for step 7.
+**Next:** step 7, passkeys, is under way in
+[#2898](https://github.com/EmpoweredHouse/eh-os/issues/2898). The user decided on 24 December 2026
+that steps 7 and 9 run on ehos.empowered.house too, and gave the go for step 7.
 
 The steps run in order: nearly all of them change the same sign-in code. Step 8 also needs phases
 2, 3 and 4 of [enterprise-features-off.md](enterprise-features-off.md).
