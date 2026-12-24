@@ -96,6 +96,7 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   def registered(%Wax.Challenge{} = challenge, user_handle, %{} = registration) do
     with {:ok, attestation} <- decoded(registration["attestation_object"]),
          {:ok, client_data} <- decoded(registration["client_data_json"]),
+         :ok <- answers(client_data, "webauthn.create", challenge.bytes),
          {:ok, {auth_data, _attestation}} <- Wax.register(attestation, client_data, challenge) do
       data = auth_data.attested_credential_data
 
@@ -151,7 +152,7 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
           {:ok, Factor.t()} | {:error, :invalid_passkey | :unknown_passkey}
   def used(rp, %{challenge: bytes} = assertion, find) when is_binary(bytes) do
     with {:ok, client_data} <- decoded(assertion["client_data_json"]),
-         :ok <- answers(client_data, bytes),
+         :ok <- answers(client_data, "webauthn.get", bytes),
          {:ok, credential_id} <- decoded(assertion["id"]),
          %Factor{} = factor <- find.(credential_id) || {:error, :unknown_passkey},
          :ok <- user_handle(assertion["user_handle"], factor),
@@ -190,9 +191,9 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
 
   # The client data of a sign-in, for the caller's challenge. `wax_` raises on client data that is
   # JSON without the fields a browser writes, so their shape is checked first.
-  defp answers(client_data, bytes) do
+  defp answers(client_data, type, bytes) do
     case JSON.decode(client_data) do
-      {:ok, %{"type" => "webauthn.get", "challenge" => challenge}} when is_binary(challenge) ->
+      {:ok, %{"type" => ^type, "challenge" => challenge}} when is_binary(challenge) ->
         same(decoded(challenge), bytes)
 
       _other ->

@@ -326,6 +326,24 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
   end
 
   describe "a passkey" do
+    test "names a passkey in a refused name, not a phone", c do
+      second_factor_fixture(c.person)
+      passkey_fixture(c.person)
+      passkey = Enum.find(factors(c.person), &(&1.kind == :passkey))
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+
+      lv |> element("#edit-name-#{passkey.id}") |> render_click()
+
+      html =
+        lv
+        |> form("#rename-#{passkey.id}",
+          factor: %{id: passkey.id, name: String.duplicate("a", 200)}
+        )
+        |> render_submit()
+
+      assert html =~ "Give the passkey a name of"
+    end
+
     test "is added as a first factor with a people manager's code, with the warning first", c do
       Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
       {:ok, lv, _html} = open(c.person, {:password, nil})

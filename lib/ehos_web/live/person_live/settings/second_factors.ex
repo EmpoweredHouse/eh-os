@@ -518,7 +518,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
          |> read()}
 
       {:error, refusal} ->
-        {:noreply, refused(socket, refusal)}
+        {:noreply, refused(socket, refusal, noun_of(socket, id))}
     end
   end
 
@@ -581,6 +581,14 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   defp removed(kind, false), do: "You removed the #{noun(kind)}. #{no_longer(kind)}"
 
   # `noun` names what the person was adding, for the refusals of an addition.
+  # The noun of a listed factor, for a refusal that names it.
+  defp noun_of(socket, id) do
+    case Enum.find(socket.assigns.factors, &(&1.id == id)) do
+      %{kind: kind} -> noun(kind)
+      nil -> "second factor"
+    end
+  end
+
   defp refused(socket, refusal, noun \\ "phone")
 
   defp refused(socket, :sign_in_again, _noun), do: sign_in_again(socket)

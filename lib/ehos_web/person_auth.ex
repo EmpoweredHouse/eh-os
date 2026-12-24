@@ -102,11 +102,20 @@ defmodule EhosWeb.PersonAuth do
   end
 
   # A change made as the person asks them to set a new password if it was not them. One that a
-  # person who manages people, or the server, made needed a new password already.
+  # person who manages people, or the server, made needed a new password already. A passkey added
+  # signs in alone, past a new password, so it goes first, as in the mail.
   defp what_to_do(changes) do
-    if Enum.any?(changes, &(&1 in Accounts.own_second_factor_changes())),
-      do: "If it was not you, set a new password now, and tell a person who manages people.",
-      else: "If you did not ask for it, tell a person who manages people."
+    cond do
+      :passkey_added in changes ->
+        "If it was not you, tell a person who manages people now. Remove the passkey that you " <>
+          "do not know, on the tab Second factor of your account. Then set a new password."
+
+      Enum.any?(changes, &(&1 in Accounts.own_second_factor_changes())) ->
+        "If it was not you, set a new password now, and tell a person who manages people."
+
+      true ->
+        "If you did not ask for it, tell a person who manages people."
+    end
   end
 
   defp second_factor_change(:added), do: "someone signed in as you added a phone"

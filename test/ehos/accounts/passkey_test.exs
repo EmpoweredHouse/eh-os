@@ -75,6 +75,17 @@ defmodule Ehos.Accounts.PasskeyTest do
       assert Passkey.registered(challenge(:registration), handle(), registration) ==
                {:error, :invalid_passkey}
     end
+
+    test "refuses client data that is not a registration's, and does not fail" do
+      verified = @recorded["verified"]["registration"]
+
+      for client_data <- [~s({}), ~s({"type":"webauthn.get","challenge":"x"}), ~s([1000])] do
+        registration = %{verified | "client_data_json" => encode(client_data)}
+
+        assert Passkey.registered(challenge(:registration), handle(), registration) ==
+                 {:error, :invalid_passkey}
+      end
+    end
   end
 
   describe "used/3" do

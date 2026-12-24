@@ -54,7 +54,8 @@ const register = hook => {
     if (hook.busy) return
     hook.busy = true
 
-    hook.pushEvent("passkey_options", fields(hook.el), reply => {
+    // A push that cannot reach the server rejects, and the next submit may try again.
+    hook.pushEvent("passkey_options", fields(hook.el)).catch(() => null).then(reply => {
       if (!reply || !reply.options) { hook.busy = false; return }
 
       navigator.credentials.create({publicKey: creationOptions(reply.options)})
@@ -87,7 +88,7 @@ const signIn = hook => {
     const restore = () =>
       optional.forEach(input => { input.required = input.dataset.passkeyRequired === "true" })
 
-    hook.pushEvent("passkey_options", {}, reply => {
+    hook.pushEvent("passkey_options", {}).catch(() => null).then(reply => {
       if (!reply || !reply.options) { hook.busy = false; restore(); return }
 
       navigator.credentials.get({publicKey: requestOptions(reply.options)})
