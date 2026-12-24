@@ -410,12 +410,11 @@ defmodule EhosWeb.DeployLive do
       <.notice :if={@pending.preview.people} id="deploy-people">
         <%= cond do %>
           <% Map.get(@pending.preview.people, :removes) -> %>
-            With this deployment, {@pending.preview.application} stops reading the company's people. The current deployment in {@pending.preview.environment.name} asks to read them, and this one does not.
+            With this deployment, {@pending.preview.application} stops reading the company's people. A deployment of {@pending.preview.application} that runs or starts in {@pending.preview.environment.name} asks to read them, and this one does not.
           <% @pending.preview.people.adds -> %>
             This deployment asks to read the company's people. EHOS gives {@pending.preview.application} a key to identify itself in {@pending.preview.environment.name}. {@pending.preview.application} reads the people only after a person who manages people agrees there.
           <% true -> %>
-            {@pending.preview.application} reads the company's people, as the current deployment
-            there does, after a person who manages people agrees.
+            This deployment asks to read the company's people, as a deployment of {@pending.preview.application} that runs or starts in {@pending.preview.environment.name} does. {@pending.preview.application} reads the people only after a person who manages people agrees there.
         <% end %>
       </.notice>
 
@@ -1400,10 +1399,13 @@ defmodule EhosWeb.DeployLive do
 
   # D-140: what the deployment asks of mail, against the deployments in force there, which the
   # authority digest does not show. A mail agreement bounds what is sent whatever is asked.
+  # `mail_in_force` is the widest that those deployments ask together, so the words give it to the
+  # application, never to one deployment: no single one may ask for all of it.
 
-  defp mail_said(%{mail: nil, mail_in_force: in_force, environment: environment}) do
-    "This deployment asks to send no mail. The current deployment in #{environment.name} " <>
-      "asks to #{Mail.asked(struct!(Mail, in_force))}. The workload stops sending mail through EHOS."
+  defp mail_said(%{mail: nil, mail_in_force: in_force} = preview) do
+    "This deployment asks to send no mail. Now, #{preview.application} asks in " <>
+      "#{preview.environment.name} to #{Mail.asked(struct!(Mail, in_force))}. " <>
+      "#{mail_counted(preview)} The workload stops sending mail through EHOS."
   end
 
   defp mail_said(%{mail: mail, mail_in_force: nil, environment: environment}) do
@@ -1412,10 +1414,12 @@ defmodule EhosWeb.DeployLive do
       "sends only what that mail agreement allows."
   end
 
-  defp mail_said(%{mail: mail, mail_in_force: in_force, environment: environment}) do
+  defp mail_said(%{mail: mail, mail_in_force: in_force} = preview) do
+    asks_now = "what #{preview.application} asks in #{preview.environment.name} now"
+
     changes =
       [
-        level_change(in_force.level, mail.level),
+        level_change(in_force.level, mail.level, asks_now),
         domains_change("adds replies to", mail.reply_domains -- in_force.reply_domains),
         domains_change("drops replies to", in_force.reply_domains -- mail.reply_domains)
       ]
@@ -1423,21 +1427,27 @@ defmodule EhosWeb.DeployLive do
 
     said =
       case changes do
-        [] -> "as the current deployment there does"
+        [] -> "the same as #{asks_now}"
         changes -> Enum.join(changes, "; ")
       end
 
-    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}: #{said}. The mail " <>
-      "agreement in #{environment.name} still limits what the workload sends."
+    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}: #{said}. " <>
+      "#{mail_counted(preview)} The mail agreement in #{preview.environment.name} still " <>
+      "limits what the workload sends."
   end
 
-  defp level_change(:internal, :external),
-    do: "wider than the current deployment, which writes to people in EHOS's directory only"
+  defp mail_counted(preview) do
+    "For what it asks now, EHOS counts each deployment of #{preview.application} that runs or " <>
+      "starts in #{preview.environment.name}."
+  end
 
-  defp level_change(:external, :internal),
-    do: "narrower than the current deployment, which writes to any address"
+  defp level_change(:internal, :external, asks_now),
+    do: "wider than #{asks_now}, which is mail to people in EHOS's directory only"
 
-  defp level_change(_same, _level), do: nil
+  defp level_change(:external, :internal, asks_now),
+    do: "narrower than #{asks_now}, which is mail to any address"
+
+  defp level_change(_same, _level, _asks_now), do: nil
 
   defp domains_change(_verb, []), do: nil
   defp domains_change(verb, domains), do: "#{verb} #{Enum.join(Enum.sort(domains), ", ")}"

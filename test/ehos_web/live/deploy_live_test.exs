@@ -427,13 +427,123 @@ defmodule EhosWeb.DeployLiveTest do
     end
 
     wider = said.(%{"level" => "external", "reply_domains" => ~w(b.example.org)})
-    assert wider =~ "wider than the current deployment"
+
+    assert wider =~
+             "wider than what ledger asks in #{c.target.name} now, which is mail to people"
+
     assert wider =~ "adds replies to b.example.org; drops replies to a.example.org"
 
     assert said.(%{"level" => "internal", "reply_domains" => ~w(a.example.org)}) =~
-             "as the current deployment there does"
+             "a.example.org: the same as what ledger asks in #{c.target.name} now."
 
     assert said.(nil) =~ "asks to send no mail"
+  end
+
+  # #2881: while two deployments overlap, the review compares with both: the newest, which starts,
+  # may ask for less than the one that still runs.
+  @tag evidence: "D-140"
+  test "compares mail with an older active deployment while a newer one starts", c do
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+
+    active = %{"level" => "internal", "reply_domains" => ~w(a.example.org)}
+    deploy_active!(c, mailing(active))
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, mailing(nil))
+
+    now = "ledger asks in #{c.target.name} now"
+
+    counted =
+      "For what it asks now, EHOS counts each deployment of ledger that runs or starts in " <>
+        "#{c.target.name}."
+
+    assert mail_notice(c, nil) ==
+             "This deployment asks to send no mail. Now, ledger asks in #{c.target.name} to " <>
+               "send mail through EHOS to people in EHOS's directory only, with replies to " <>
+               "a.example.org. #{counted} The workload stops sending mail through EHOS."
+
+    limits = "The mail agreement in #{c.target.name} still limits what the workload sends."
+
+    assert mail_notice(c, active) ==
+             "This deployment asks to send mail through EHOS to people in EHOS's directory " <>
+               "only, with replies to a.example.org: the same as what #{now}. " <>
+               "#{counted} #{limits}"
+
+    assert mail_notice(c, %{"level" => "external", "reply_domains" => []}) ==
+             "This deployment asks to send mail through EHOS to any address: wider than what " <>
+               "#{now}, which is mail to people in EHOS's directory only; drops replies to " <>
+               "a.example.org. #{counted} #{limits}"
+  end
+
+  # #2881: what two deployments ask is compared as one, and neither is said to ask for all of it.
+  @tag evidence: "D-140"
+  test "compares mail with the widest that two deployments ask together", c do
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+
+    deploy_active!(c, mailing(%{"level" => "external", "reply_domains" => ~w(a.example.org)}))
+
+    newer = %{"level" => "internal", "reply_domains" => ~w(b.example.org)}
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, mailing(newer))
+
+    assert mail_notice(c, nil) =~
+             "Now, ledger asks in #{c.target.name} to send mail through EHOS to any address, " <>
+               "with replies to a.example.org, b.example.org."
+
+    assert mail_notice(c, newer) =~
+             "narrower than what ledger asks in #{c.target.name} now, which is mail to any " <>
+               "address; drops replies to a.example.org."
+  end
+
+  # #2881: the same for reading the people.
+  @tag evidence: "D-81"
+  test "compares people with an older active deployment while a newer one starts", c do
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+
+    reading = v2() |> with_need("ehos.manifest/v3", "ehos.yaml/v3", "people", "read")
+    deploy_active!(c, reading)
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2())
+
+    assert notice(c, "#deploy-people", v2()) ==
+             "With this deployment, ledger stops reading the company's people. A deployment of " <>
+               "ledger that runs or starts in #{c.target.name} asks to read them, and this one " <>
+               "does not."
+
+    assert notice(c, "#deploy-people", reading) ==
+             "This deployment asks to read the company's people, as a deployment of ledger that " <>
+               "runs or starts in #{c.target.name} does. ledger reads the people only after a " <>
+               "person who manages people agrees there."
+  end
+
+  defp mailing(mail), do: with_need(v2(), "ehos.manifest/v7", "ehos.yaml/v6", "mail", mail)
+
+  defp with_need(document, schema, ehos_yaml, need, value) do
+    document
+    |> Jason.decode!()
+    |> Map.merge(%{"schema" => schema, "ehos_yaml" => ehos_yaml})
+    |> then(&if(value, do: put_in(&1, ["needs", need], value), else: &1))
+    |> Jason.encode!()
+  end
+
+  defp deploy_active!(c, document) do
+    {:ok, %{id: id}} = Deployments.deploy(c.admin, c.target, @image, document)
+    Repo.update_all(from(d in Deployment, where: d.id == ^id), set: [state: :active])
+  end
+
+  defp mail_notice(c, mail), do: notice(c, "#deploy-mail", mailing(mail))
+
+  # The words of a notice of the preview, each run of white space as one space.
+  defp notice(c, selector, document) do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.target, %{image: @image, manifest: document})
+
+    view
+    |> element(selector)
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.text()
+    |> String.split()
+    |> Enum.join(" ")
   end
 
   # D-41 (#1918): the events a version publishes and subscribes to are authority, so the review
