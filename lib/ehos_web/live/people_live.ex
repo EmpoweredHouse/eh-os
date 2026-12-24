@@ -420,7 +420,7 @@ defmodule EhosWeb.PeopleLive do
       <:description>
         These applications ask to read the people listed above, each in one environment. An
         application reads the people only after a people manager agrees. It stops when its
-        deployment there no longer asks.
+        deployment there no longer asks with <code class="font-mono">people: read</code>.
       </:description>
 
       <.table id="reading" rows={@requests} row_id={&"reading-#{key(&1)}"}>
@@ -986,9 +986,9 @@ defmodule EhosWeb.PeopleLive do
 
   def reading_refusal(:not_requested),
     do:
-      "No deployment in force of that application asks for `people: read` there. " <>
-        "EHOS does not accept a request in the form of `ehos.yaml/v9` yet. " <>
-        "Deploy a version whose `ehos.yaml` has `people: read`, then agree again."
+      "No deployment in force of that application asks for people: read there. " <>
+        "EHOS refuses a request in the form of ehos.yaml/v9 for now. " <>
+        "Deploy a version with an ehos.yaml/v8 that has people: read, then agree."
 
   # Step 5 records the refusals.
   @doc """

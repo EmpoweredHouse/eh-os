@@ -410,11 +410,11 @@ defmodule EhosWeb.ApplicationLive.Environment do
     <.section id="people-reading" title="People" explained="people-reading-why">
       <:description>
         <%= if @request.asks do %>
-          {@application.name} asks to read the company's people in {@environment.name}. It reads them only after a person who manages people agrees on the People page. It stops when its deployment here no longer asks.
+          {@application.name} asks to read the company's people in {@environment.name}. It reads them only after a person who manages people agrees on the People page. It stops when its deployment here no longer asks with <code class="font-mono">people: read</code>.
         <% else %>
-          {@application.name} reads none of the company's people in {@environment.name}, because its deployment here does not ask with <code class="font-mono">people: read</code>. EHOS does not accept a request in the form of
+          {@application.name} reads none of the company's people in {@environment.name}, because no deployment in force here asks with <code class="font-mono">people: read</code>. EHOS refuses a request in the form of
           <code class="font-mono">ehos.yaml/v9</code>
-          yet. The agreement stays for a later deployment that asks with <code class="font-mono">people: read</code>. A person who manages people can withdraw it on the People page.
+          for now. The agreement stays for a later deployment that asks with <code class="font-mono">people: read</code>. A person who manages people can withdraw it on the People page.
         <% end %>
       </:description>
       <p id="people-reading-state" class="text-sm">

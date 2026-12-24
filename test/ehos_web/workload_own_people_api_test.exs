@@ -79,7 +79,9 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
 
         assert [%{reason: "not_requested"}] = events("people.agree", :refused)
         # What the console and the API answer: it asks, in a form EHOS does not accept yet.
-        assert EhosWeb.PeopleLive.reading_refusal(:not_requested) =~ "form of `ehos.yaml/v9` yet"
+        assert EhosWeb.PeopleLive.reading_refusal(:not_requested) =~
+                 "form of ehos.yaml/v9 for now"
+
         assert_reads_nobody(c, credential(c))
       end
     end

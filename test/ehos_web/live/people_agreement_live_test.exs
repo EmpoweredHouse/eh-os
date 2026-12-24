@@ -138,7 +138,13 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
     tab = ~p"/applications/ledger/environments/#{c.target.name}"
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
     assert has_element?(view, "#people-reading-state", "agreed, not in use")
-    assert has_element?(view, "#people-reading-why", "does not ask with people: read")
-    assert has_element?(view, "#people-reading-why", "form of ehos.yaml/v9 yet")
+
+    assert has_element?(
+             view,
+             "#people-reading-why",
+             "no deployment in force here asks with people: read"
+           )
+
+    assert has_element?(view, "#people-reading-why", "form of ehos.yaml/v9 for now")
   end
 end

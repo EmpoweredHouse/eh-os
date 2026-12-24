@@ -24,7 +24,7 @@ An application's server can read the people as itself
 when its `ehos.yaml/v3` asks `needs.people: read` and a people manager has agreed, on the people
 page, for that environment. A workload that asks in the form of
 [`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9) gets its credential in the same way, and
-EHOS refuses each of its readings for now. The workload takes a credential at `/oauth/token` with OAuth's client
+EHOS refuses each of its readings for now, from when that deployment is active. The workload takes a credential at `/oauth/token` with OAuth's client
 credentials grant, proving itself with the key EHOS gave it (`private_key_jwt`):
 
 ```http
