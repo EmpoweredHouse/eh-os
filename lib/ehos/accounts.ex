@@ -2530,8 +2530,9 @@ defmodule Ehos.Accounts do
   @doc """
   Signs in the person whose passkey `assertion` is, from the log-in page (D-257). A passkey with
   user verification is something the person holds and something they are or know, so it needs no
-  password and no code: the proof counts it as the first factor and the second. It starts the
-  person's counts of wrong codes again.
+  password and no code: the proof counts it as the first factor and the second. It leaves the
+  counts of wrong codes after a password or a link as they are: wrong codes after a password are
+  the sign of a stolen password, and the next sign-in with it still asks for a new one.
 
   It refuses with `:invalid_passkey` for an answer that is not to its `:challenge`, that a
   passkey EHOS does not know made, that does not verify, or whose
@@ -2546,7 +2547,6 @@ defmodule Ehos.Accounts do
   defp passkey_person({:ok, id}) do
     case get_person(id) do
       %Person{disabled_at: nil} = person ->
-        :ok = SecondFactor.start_count_again(person)
         at = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
         {:ok, proof(person, %Factors{first: :passkey, second: :passkey, second_at: at})}
 

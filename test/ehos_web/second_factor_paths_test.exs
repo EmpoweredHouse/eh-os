@@ -426,6 +426,17 @@ defmodule EhosWeb.SecondFactorPathsTest do
       assert redirected_to(returned) == ~p"/people/log-in"
     end
 
+    # Wrong codes after a password are the sign of a stolen password: the owner's passkey does
+    # not wipe it, and the next sign-in with the password still asks for a new one.
+    test "alone, leaves the wrong codes after a password, which still ask for a new one", c do
+      wrong_codes(c.person, 11)
+      assert get_session(post_passkey(build_conn(), passkey_answer(c.passkey, nil)), :person_token)
+
+      asked = post_password(build_conn(), c.person)
+      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
+      assert has_element?(lv, "#second-factor-new-password")
+    end
+
     test "alone, is accepted once: the same answer posted again starts nothing", c do
       answer = passkey_answer(c.passkey, nil)
       assert get_session(post_passkey(build_conn(), answer), :person_token)
