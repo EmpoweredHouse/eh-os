@@ -1,4 +1,4 @@
-# The application manifest, `ehos.manifest/v1` to `v10`
+# The application manifest, `ehos.manifest/v1` to `v11`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
@@ -13,14 +13,15 @@ generator writes against, and what EHOS checks. The rules for the digest are in
 from its `ehos.yaml`, in the application's CI (`mix ehos_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
-All ten versions are accepted. A v1 registers an application as it always has; a v2 or later can
+All eleven versions are accepted. A v1 registers an application as it always has; a v2 or later can
 also be deployed, since a v1 says nothing about the workload. A v3 is a v2 that may carry an
 `ehos.yaml/v3`, a v4 one that may carry an `ehos.yaml/v4`, a v5 a v4 whose roles may say which
 other roles they may grant, a v6 a v5 that may carry an `ehos.yaml/v5`, a v7 a v6 that may carry
 an `ehos.yaml/v6`, a v8 a v7 that may carry an `ehos.yaml/v7`, and a v9 a v8 that may carry an
 `ehos.yaml/v8`, and so may be the manifest of a utility service, which offers no capability and
 no role. A v10 is a v9 that may also name the events the application publishes to other
-applications and the events of other applications it subscribes to.
+applications and the events of other applications it subscribes to. A v11 is a v10 that may
+carry an `ehos.yaml/v9`.
 
 ## Submitting one
 
@@ -293,7 +294,7 @@ which also adds `offers.publishes` to the authority form. A test fails while a k
 | Key of `needs` | Comes from | In the authority form |
 | --- | --- | --- |
 | `database` | `ehos.yaml` | no |
-| `people` | `ehos.yaml/v3` ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | no: a people manager agrees to it on its own |
+| `people` | `ehos.yaml/v3` ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | no: a people manager agrees to it on its own. A mapping from `ehos.yaml/v9` |
 | `secrets` | `ehos.yaml/v4` ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | no: people set each value per environment |
 | `egress` | `ehos.yaml/v5` ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)) | yes: a host is somewhere the application may send data |
 | `mail` | `ehos.yaml/v6` ([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)) | no: someone who holds `ehos.mail.manage` agrees to it per environment |
@@ -501,6 +502,20 @@ Both keys are authority. The authority form holds each publication whole, and ea
 its name alone. A version that adds or removes a publication, adds, removes or retypes a field of
 one, changes its `idempotent_on`, or adds or removes a subscription has another authority digest.
 A version that changes only the consumers of a subscription keeps it.
+
+## `ehos.manifest/v11`
+
+`ehos.manifest/v10` with one difference: `ehos_yaml` may also be `"ehos.yaml/v9"`, whose
+`needs.people` is a mapping, with `list` and `capabilities`
+([D-259](adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
+Every other field, check and rule of v10 holds for v11 as written above, `schema` aside, which is
+`"ehos.manifest/v11"`. An earlier manifest that names `ehos.yaml/v9` is refused. A manifest that
+carries an older file can keep its version.
+
+`needs.people` stays outside the authority form in its new form too. A version that asks for another
+list, or for the check, has another manifest digest and the same authority digest. EHOS deploys a
+workload that asks in this form and refuses each of its readings of the people for now
+([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)).
 
 ## The digests
 

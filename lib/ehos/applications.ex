@@ -26,6 +26,7 @@ defmodule Ehos.Applications do
       EhosYaml.Compute,
       EhosYaml.Database,
       EhosYaml.Mail,
+      EhosYaml.People,
       EhosYaml.Schema,
       EhosYaml.Secret,
       EhosYaml.Service,

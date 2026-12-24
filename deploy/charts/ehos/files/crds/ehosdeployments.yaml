@@ -268,6 +268,21 @@ spec:
                   enum:
                     - read
                   type: string
+                peopleAccess:
+                  description: 'What the workload asks of the people, beside people, when its ehos.yaml says it in parts (D-259): whose people it lists, and whether it asks what they may do in it. The governance plane reads it; the operator does not. Without it, people asks for everyone in the company.'
+                  properties:
+                    capabilities:
+                      enum:
+                        - check
+                      type: string
+                    list:
+                      enum:
+                        - company
+                        - application
+                      type: string
+                  required:
+                    - list
+                  type: object
                 publishes:
                   description: 'The integration events the manifest publishes (D-41), each with the fields it carries: the bus proxy lets the application publish these alone (D-206).'
                   items:
@@ -855,6 +870,21 @@ spec:
                       enum:
                         - read
                       type: string
+                    peopleAccess:
+                      description: 'What the workload asks of the people, beside people, when its ehos.yaml says it in parts (D-259): whose people it lists, and whether it asks what they may do in it. The governance plane reads it; the operator does not. Without it, people asks for everyone in the company.'
+                      properties:
+                        capabilities:
+                          enum:
+                            - check
+                          type: string
+                        list:
+                          enum:
+                            - company
+                            - application
+                          type: string
+                      required:
+                        - list
+                      type: object
                     publishes:
                       description: 'The integration events the manifest publishes (D-41), each with the fields it carries: the bus proxy lets the application publish these alone (D-206).'
                       items:

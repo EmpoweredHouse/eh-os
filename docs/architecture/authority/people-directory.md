@@ -94,7 +94,10 @@ anyone whose id it already has, so that an old record can show a name. One that 
 which of its capabilities each person holds, and no row records an answer.
 
 Today a people agreement opens the whole directory, and an application cannot ask what a person may
-do.
+do. An application can already say in its `ehos.yaml` which list it wants and whether it asks the
+question. EHOS then deploys it. Once that deployment is active, EHOS refuses each of its reads, and nobody
+can agree to them yet
+([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
 
 ## Who sees the platform
 
