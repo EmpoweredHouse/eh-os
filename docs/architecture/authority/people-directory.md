@@ -54,11 +54,12 @@ credential ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-i
 
 1. Its `ehos.yaml` asks to read people.
 2. A person who manages people gives a **people agreement** for that application in that
-   environment. It lasts until it is withdrawn, and only while the deployment in force still asks.
+   environment, to what the application asks or to less. It lasts until it is withdrawn, and only
+   while the deployment in force still asks.
 3. The workload proves itself with its own key and takes a ten-minute credential for EHOS's API,
    which grants nothing by itself.
 4. EHOS decides each read at the moment it is made: there must be a people agreement, and the running
-   deployment must ask for it.
+   deployment must ask for it. For each part, the lower of the two holds.
 
 A person who manages people for the whole platform can also give a people agreement in advance, on
 an environment template. An ephemeral environment made from it gets that people agreement when a
@@ -79,7 +80,7 @@ Since nothing is copied, a page that lists people needs EHOS to be up.
 
 ## Whose people, and what they may do
 
-Decided and not built yet ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)): an
+Decided, and built only in part ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)): an
 application asks for one of two lists: the whole company, for a record about anyone in it, or
 only the people with a role in that application in that environment, for a choice among those who
 work in it. It says in each request which list it wants, and EHOS refuses one that is not agreed
@@ -93,10 +94,12 @@ person may see a particular record. An application agreed only to its own people
 anyone whose id it already has, so that an old record can show a name. One that may ask can learn
 which of its capabilities each person holds, and no row records an answer.
 
-Today a people agreement opens the whole directory, and an application cannot ask what a person may
-do. An application can already say in its `ehos.yaml` which list it wants and whether it asks the
-question. EHOS then deploys it. Once that deployment is active, EHOS refuses each of its reads, and nobody
-can agree to them yet
+Today an application can say in its `ehos.yaml` which list it wants and whether it asks the
+question, and a person who manages people can agree to each part, or to less, and never to more than
+is asked. EHOS does not answer by the parts yet. It gives the whole directory to an application that
+asks in the older form, under a people agreement for the whole company. It refuses every other read:
+those of an application that asks in parts, whatever is agreed, and those under a people agreement
+lowered to the application's own people
 ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
 
 ## Who sees the platform
