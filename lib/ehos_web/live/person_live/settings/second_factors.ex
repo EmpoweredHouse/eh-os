@@ -41,70 +41,42 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         email={@current_scope.person.email}
         active="second-factor"
       />
-      <section
-        id="second-factors"
-        aria-labelledby="second-factors-title"
-        class="rounded-lg border border-line-faint bg-surface-1"
-      >
-        <div class="eh-card-head">
-          <div class="eh-card-head-text">
-            <h2 id="second-factors-title" class="text-base font-medium tracking-[-0.012em] text-fg">
-              Second factor
-            </h2>
-            <p class="mt-0.5 text-sm text-fg-secondary">
-              With a second factor, EHOS asks for a code from your phone after your password or a link from your mail. A stolen password alone then opens nothing.
+      <%!-- #2896: each second factor is a row of one list, so that a person sees that a new
+      phone adds a row and the others stay. Another kind of factor is another row. --%>
+      <.table_card id="second-factors" title="Second factors" count={length(@factors)}>
+        <:description>
+          With a second factor, EHOS asks for a code from your phone after your password or a link from your mail. A stolen password alone then opens nothing. You can add more than one phone.
+        </:description>
+        <:actions>
+          <p
+            :if={length(@factors) >= @limits.phones}
+            id="phones-at-limit"
+            class="text-sm text-fg-secondary"
+          >
+            You have {@limits.phones} second factors, the most EHOS accepts. Remove one to add another.
+          </p>
+          <.button
+            :if={!@phone and length(@factors) < @limits.phones}
+            id="start-phone"
+            variant="primary"
+            phx-click="start_phone"
+          >
+            {if(@factors == [], do: "Add a phone", else: "Add another phone")}
+          </.button>
+        </:actions>
+        <:notice :if={@recovery_codes}>
+          <.notice id="recovery-codes">
+            <p class="font-medium">Copy your recovery codes now. EHOS does not show them again.</p>
+            <p class="mt-1 text-sm">
+              Each code works once, in place of a code from your phone. Keep them where you keep your passwords.
             </p>
-          </div>
-        </div>
-
-        <.notice :if={@recovery_codes} id="recovery-codes" class="mx-4 my-4">
-          <p class="font-medium">Copy your recovery codes now. EHOS does not show them again.</p>
-          <p class="mt-1 text-sm">
-            Each code works once, in place of a code from your phone. Keep them where you keep your passwords.
-          </p>
-          <ul class="mt-2 grid grid-cols-2 gap-1 font-mono text-sm">
-            <li :for={code <- @recovery_codes}>{code}</li>
-          </ul>
-        </.notice>
-
-        <.row title="Your phones" about="The phones whose app makes your codes.">
-          <p :if={@factors == []} id="no-factors" class="text-sm text-fg-secondary">
-            No phones. A phone shows here when you add it.
-          </p>
-          <div :for={factor <- @factors} id={"factor-#{factor.id}"} class="mb-4">
-            <.form
-              for={to_form(%{"name" => factor.name}, as: "factor")}
-              id={"rename-#{factor.id}"}
-              phx-submit="rename"
-            >
-              <input type="hidden" name="factor[id]" value={factor.id} />
-              <.input
-                name="factor[name]"
-                id={"factor-name-#{factor.id}"}
-                value={factor.name}
-                label="Name of the phone"
-                type="text"
-                required
-              />
-              <.button phx-disable-with="Saving...">Save name</.button>
-              <.button
-                type="button"
-                id={"remove-#{factor.id}"}
-                phx-click="remove"
-                phx-value-id={factor.id}
-                data-confirm={"Remove the phone #{factor.name}? EHOS no longer accepts its codes, and signs out your other sessions and your terminals."}
-              >
-                Remove phone
-              </.button>
-            </.form>
-          </div>
-        </.row>
-
-        <.row
-          title="Add a phone"
-          about="Install an app that makes codes, such as an authenticator app. EHOS signs out your other sessions and your terminals when you add a phone."
-        >
-          <div :if={@mailbox_needed?} id="mailbox-needed" class="mb-4 text-sm">
+            <ul class="mt-2 grid grid-cols-2 gap-1 font-mono text-sm">
+              <li :for={code <- @recovery_codes}>{code}</li>
+            </ul>
+          </.notice>
+        </:notice>
+        <:notice :if={@mailbox_needed?}>
+          <div id="mailbox-needed" class="max-w-xl text-sm">
             <p>
               Before your first phone, show that you can open your mailbox. EHOS mails you a link: open it in this browser.
             </p>
@@ -114,63 +86,94 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
               </.button>
             </div>
             <p class="mt-3">
-              If EHOS sends no mail, ask a people manager for a code, and enter it with your phone's code below.
+              If EHOS sends no mail, ask a people manager for a code, and enter it with your phone's code.
             </p>
           </div>
-
-          <.button :if={!@phone} id="start-phone" phx-click="start_phone">
-            Add a phone
-          </.button>
-
-          <div :if={@phone} id="new-phone">
-            <p class="text-sm">Scan this QR code with the app on your phone.</p>
-            <.qr_code id="phone-qr" qr={@phone.qr} />
-            <p class="text-xs text-fg-tertiary">
-              If you cannot scan it, enter this key in the app:
-              <code id="phone-key">{@phone.key}</code>
-            </p>
-            <.form for={@phone_form} id="phone_form" phx-submit="add_phone" class="mt-3">
-              <.input
-                field={@phone_form[:name]}
-                type="text"
-                label="Name of the phone"
-                placeholder="My phone"
-                required
-              />
-              <.input
-                field={@phone_form[:code]}
-                type="text"
-                label="Code from your app"
-                inputmode="numeric"
-                autocomplete="one-time-code"
-                required
-              />
-              <.input
-                :if={@mailbox_needed?}
-                field={@phone_form[:mailbox_code]}
-                type="text"
-                label="Code from a people manager"
-                autocomplete="off"
-              />
-              <.button variant="primary" phx-disable-with="Adding...">Add phone</.button>
-            </.form>
-          </div>
-        </.row>
-
-        <.row
-          :if={@factors != []}
-          title="Recovery codes"
-          about="Each code works once, in place of a code from your phone. New codes end the old ones."
-        >
-          <.button
-            id="new-recovery-codes"
-            phx-click="new_recovery_codes"
-            data-confirm="Make new recovery codes? Your old codes stop working, and EHOS signs out your other sessions and your terminals."
+        </:notice>
+        <:form :if={@phone}>
+          <.new_phone
+            phone={@phone}
+            form={@phone_form}
+            others?={@factors != []}
+            mailbox_needed?={@mailbox_needed?}
+          />
+        </:form>
+        <:form :if={@renaming}>
+          <.form
+            for={to_form(%{"name" => @renaming.name}, as: "factor")}
+            id={"rename-#{@renaming.id}"}
+            phx-submit="rename"
+            class="max-w-md"
           >
-            Make new recovery codes
-          </.button>
-        </.row>
-      </section>
+            <input type="hidden" name="factor[id]" value={@renaming.id} />
+            <.input
+              name="factor[name]"
+              id={"factor-name-#{@renaming.id}"}
+              value={@renaming.name}
+              label={"Name of the #{noun(@renaming.kind)}"}
+              type="text"
+              required
+            />
+            <div class="flex gap-3">
+              <.button variant="primary" phx-disable-with="Saving...">Save name</.button>
+              <.button type="button" id="cancel-rename" phx-click="cancel">Cancel</.button>
+            </div>
+          </.form>
+        </:form>
+        <:empty>
+          <span id="no-factors">
+            No second factors. A phone shows here when you add it.
+          </span>
+        </:empty>
+        <.table id="factor-list" rows={@factors} row_id={&"factor-#{&1.id}"} align="middle">
+          <:col :let={factor} label="Name">
+            <span id={"factor-name-text-#{factor.id}"} class="text-fg">{factor.name}</span>
+          </:col>
+          <:col :let={factor} label="Kind">{kind(factor.kind)}</:col>
+          <:col :let={factor} label="Added, UTC">
+            <span class="whitespace-nowrap">
+              {Calendar.strftime(factor.inserted_at, "%Y-%m-%d %H:%M")}
+            </span>
+          </:col>
+          <:action :let={factor}>
+            <.button
+              id={"edit-name-#{factor.id}"}
+              phx-click="edit_name"
+              phx-value-id={factor.id}
+              aria-label={"Rename the #{noun(factor.kind)} #{factor.name}"}
+            >
+              Rename
+            </.button>
+            <.button
+              id={"remove-#{factor.id}"}
+              variant="danger"
+              aria-label={"Remove #{noun(factor.kind)} #{factor.name}"}
+              phx-click="remove"
+              phx-value-id={factor.id}
+              data-confirm={"Remove the #{noun(factor.kind)} #{factor.name}? EHOS no longer accepts its codes, and signs out your other sessions and your terminals."}
+            >
+              Remove {noun(factor.kind)}
+            </.button>
+          </:action>
+        </.table>
+        <:foot :if={@factors != []}>
+          <div id="recovery-codes-row" class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-[13.5px] font-medium text-fg">Recovery codes</h3>
+              <p class="mt-0.5 text-xs text-fg-tertiary">
+                Each code works once, in place of a code from your phone. New codes end the old ones.
+              </p>
+            </div>
+            <.button
+              id="new-recovery-codes"
+              phx-click="new_recovery_codes"
+              data-confirm="Make new recovery codes? Your old codes stop working, and EHOS signs out your other sessions and your terminals."
+            >
+              Make new recovery codes
+            </.button>
+          </div>
+        </:foot>
+      </.table_card>
     </Layouts.app>
     """
   end
@@ -209,25 +212,62 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     %{size: length(rows), path: path}
   end
 
-  attr :id, :string, default: nil
-  attr :title, :string, required: true
-  attr :about, :string, required: true
-  slot :inner_block, required: true
+  attr :phone, :map, required: true, doc: "the new phone's key and QR code"
+  attr :form, Phoenix.HTML.Form, required: true
+  attr :others?, :boolean, required: true, doc: "whether the person has a phone already"
+  attr :mailbox_needed?, :boolean, required: true
 
-  defp row(assigns) do
+  defp new_phone(assigns) do
     ~H"""
-    <div
-      id={@id}
-      class="grid gap-3 border-t border-line-faint px-4 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6"
-    >
-      <div>
-        <h3 class="text-[13.5px] font-medium text-fg">{@title}</h3>
-        <p class="mt-0.5 text-xs text-fg-tertiary">{@about}</p>
-      </div>
-      <div class="min-w-0 max-w-md">{render_slot(@inner_block)}</div>
+    <div id="new-phone" class="max-w-md">
+      <p class="text-sm">
+        Install an app that makes codes, such as an authenticator app, on the phone. Then scan this QR code with the app.
+      </p>
+      <p :if={@others?} id="other-phones-stay" class="mt-1 text-sm">
+        Your other phones keep working.
+      </p>
+      <.qr_code id="phone-qr" qr={@phone.qr} />
+      <p class="text-xs text-fg-tertiary">
+        If you cannot scan it, enter this key in the app: <code id="phone-key">{@phone.key}</code>
+      </p>
+      <.form for={@form} id="phone_form" phx-submit="add_phone" class="mt-3">
+        <.input
+          field={@form[:name]}
+          type="text"
+          label="Name of the phone"
+          placeholder="My phone"
+          required
+        />
+        <.input
+          field={@form[:code]}
+          type="text"
+          label="Code from your app"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          required
+        />
+        <.input
+          :if={@mailbox_needed?}
+          field={@form[:mailbox_code]}
+          type="text"
+          label="Code from a people manager"
+          autocomplete="off"
+        />
+        <p class="mb-3 text-xs text-fg-tertiary">
+          EHOS signs out your other sessions and your terminals when you add a phone.
+        </p>
+        <div class="flex gap-3">
+          <.button variant="primary" phx-disable-with="Adding...">Add phone</.button>
+          <.button type="button" id="cancel-phone" phx-click="cancel">Cancel</.button>
+        </div>
+      </.form>
     </div>
     """
   end
+
+  # What a row of the list says of a kind of factor, and calls it in its actions.
+  defp kind(:totp), do: "Phone, with an app that makes codes"
+  defp noun(:totp), do: "phone"
 
   @impl true
   def mount(params, session, socket) do
@@ -244,6 +284,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
        |> assign(:mailbox, mailbox(scope, params))
        |> assign(:limits, Accounts.own_second_factor_limits())
        |> assign(:phone, nil)
+       |> assign(:renaming, nil)
        |> assign(:recovery_codes, nil)
        |> assign(:phone_form, to_form(%{}, as: "phone"))
        |> read()}
@@ -259,11 +300,14 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp mailbox(_scope, _params), do: nil
 
+  # A factor that is gone, removed in another tab, keeps no rename form open.
   defp read(socket) do
     factors = Accounts.list_own_second_factors(socket.assigns.current_scope)
+    renaming = socket.assigns.renaming
 
     socket
     |> assign(:factors, factors)
+    |> assign(:renaming, renaming && Enum.find(factors, &(&1.id == renaming.id)))
     |> assign(:mailbox_needed?, factors == [] and is_nil(socket.assigns.mailbox))
   end
 
@@ -278,8 +322,16 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       qr: qr(uri)
     }
 
-    {:noreply, socket |> assign(:phone, phone) |> assign(:recovery_codes, nil)}
+    {:noreply, assign(socket, phone: phone, renaming: nil, recovery_codes: nil)}
   end
+
+  def handle_event("edit_name", %{"id" => id}, socket) do
+    renaming = Enum.find(socket.assigns.factors, &(&1.id == id))
+    {:noreply, assign(socket, renaming: renaming, phone: nil)}
+  end
+
+  def handle_event("cancel", _params, socket),
+    do: {:noreply, assign(socket, renaming: nil, phone: nil)}
 
   def handle_event("add_phone", %{"phone" => params}, %{assigns: %{phone: %{}}} = socket)
       when is_map(params) do
@@ -330,7 +382,11 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   def handle_event("rename", %{"factor" => %{"id" => id, "name" => name}}, socket) do
     case Accounts.rename_own_second_factor(socket.assigns.current_scope, id, name) do
       {:ok, factor} ->
-        {:noreply, socket |> put_flash(:info, "You named the phone #{factor.name}.") |> read()}
+        {:noreply,
+         socket
+         |> assign(:renaming, nil)
+         |> put_flash(:info, "You named the #{noun(factor.kind)} #{factor.name}.")
+         |> read()}
 
       {:error, refusal} ->
         {:noreply, refused(socket, refusal)}
@@ -346,7 +402,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
         {:noreply,
          socket
-         |> assign(:recovery_codes, nil)
+         |> assign(recovery_codes: nil, renaming: nil)
          |> put_flash(:info, removed(last))
          |> read()}
 
@@ -395,6 +451,10 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   defp removed(false), do: "You removed the phone. EHOS no longer accepts its codes."
 
   defp refused(socket, :sign_in_again), do: sign_in_again(socket)
+
+  # A factor that another tab removed: the list is read again, so its row and form go.
+  defp refused(socket, :not_found),
+    do: socket |> put_flash(:error, message(:not_found, socket.assigns.limits)) |> read()
 
   defp refused(socket, %Ecto.Changeset{}),
     do:

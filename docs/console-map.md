@@ -107,12 +107,14 @@ or `JS.push`. The module is the one whose code sends the event.
 | Event | Module | Does | Place |
 | --- | --- | --- | --- |
 | `lv:clear-flash` | `EhosWeb.CoreComponents` | Closes a flash message. | Every page, the notices (Notices). |
-| `start_phone` | `EhosWeb.PersonLive.Settings.SecondFactors` | Shows the QR code and the key of a new phone. | Account › Second factor, the row "Add a phone". |
-| `add_phone` | `EhosWeb.PersonLive.Settings.SecondFactors` | Adds the phone with a code from its app, and shows the recovery codes once with the first phone. | Account › Second factor, the row "Add a phone". |
-| `mail_link` | `EhosWeb.PersonLive.Settings.SecondFactors` | Mails the person a link that shows they open their mailbox, before a first phone. | Account › Second factor, the row "Add a phone". |
-| `rename` | `EhosWeb.PersonLive.Settings.SecondFactors` | Names a phone again. | Account › Second factor, the row "Your phones". |
-| `remove` | `EhosWeb.PersonLive.Settings.SecondFactors` | Removes a phone, after a confirmation, and signs out the other sessions. | Account › Second factor, the row "Your phones". |
-| `new_recovery_codes` | `EhosWeb.PersonLive.Settings.SecondFactors` | Makes new recovery codes, shows them once, and ends the old ones. | Account › Second factor, the row "Recovery codes". |
+| `start_phone` | `EhosWeb.PersonLive.Settings.SecondFactors` | Shows the QR code and the key of a new phone. | Account › Second factor, the button "Add a phone" or "Add another phone" in the head of the list. |
+| `add_phone` | `EhosWeb.PersonLive.Settings.SecondFactors` | Adds the phone with a code from its app, and shows the recovery codes once with the first phone. | Account › Second factor, the form of a new phone. |
+| `mail_link` | `EhosWeb.PersonLive.Settings.SecondFactors` | Mails the person a link that shows they open their mailbox, before a first phone. | Account › Second factor, the notice above an empty list. |
+| `edit_name` | `EhosWeb.PersonLive.Settings.SecondFactors` | Opens the form that names a phone again. | Account › Second factor, "Rename" in the row of a phone. |
+| `rename` | `EhosWeb.PersonLive.Settings.SecondFactors` | Names a phone again. | Account › Second factor, the form that "Rename" opens. |
+| `cancel` | `EhosWeb.PersonLive.Settings.SecondFactors` | Closes the form of a new phone or of a name, and changes nothing. | Account › Second factor, "Cancel" in either form. |
+| `remove` | `EhosWeb.PersonLive.Settings.SecondFactors` | Removes a phone, after a confirmation, and signs out the other sessions. | Account › Second factor, "Remove phone" in the row of a phone. |
+| `new_recovery_codes` | `EhosWeb.PersonLive.Settings.SecondFactors` | Makes new recovery codes, shows them once, and ends the old ones. | Account › Second factor, the foot of the list. |
 | `end_data_session` | `EhosWeb.DataSessionComponents` | Ends a data session. | The page of an environment, the card "Data sessions" (Environment). Account › Data sessions (Account-Data). |
 | `parked` | `EhosWeb.EnvironmentComponents` | Delivers a parked message again, or drops it. | The card "Parked messages" on the page of an environment and of a shared environment (Environment, Platform-Environment). |
 | `shown` | `EhosWeb.EnvironmentComponents` | Tells the page whether the browser shows its tab: when the page opens, after a reconnect, and when it changes. A page in a hidden tab reads nothing from the cluster. | Sent by the browser, not by a person, on the page of an environment and of a shared environment (Environment, Platform-Environment). |
@@ -270,7 +272,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
 | `no-console-applications` | `/` | The page of a person without the console, the card "Applications" (No-console). | the applications, no applications |
 | `application-continue` | `/` | The page that continues to an application after sign-in (No-console). | the application, its link |
-| `second-factors` | `/account/second-factor` | Account › Second factor, a card with a row for the phones, a new phone and the recovery codes. | no phones, the mailbox needed before a first phone, the code from a people manager without mail, the QR code of a new phone, the recovery codes shown once |
+| `second-factors` | `/account/second-factor` | Account › Second factor, a list with a row for each phone, a new phone and the recovery codes. | no phones, as many phones as EHOS accepts, the mailbox needed before a first phone, the code from a people manager without mail, the QR code of a new phone, the recovery codes shown once |
 | `theme` | `/account/profile/theme` | Account › Profile, the row "Theme" alone (Account-Profile). | your system, light, dark |
 | `confirm-email-change` | `/account/profile/confirm-email/:token` | Account › Profile, a card above the profile that shows a change of email address and confirms it (Account-Profile). | from the old address, from the new address |
 | `profile` | `/account/profile` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, a change of email that waits, with the code field while the old address has not confirmed, the errors of each form, GitHub for a person who may open the console, your system, light, dark |

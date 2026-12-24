@@ -202,6 +202,72 @@ defmodule Ehos.Accounts.PersonNotifierTest do
     end
   end
 
+  # D-257: most who get a notice made the change themselves and must do nothing. A button would
+  # read as what EHOS asks of them, so the way to a new password, for someone who did not make
+  # the change, is a link written out under its sentence (#2897).
+  describe "the notices of a second factor" do
+    @describetag evidence: "D-257"
+
+    setup do
+      mock_description("office")
+      %{person: %Person{email: unique_person_email(), confirmed_at: DateTime.utc_now()}}
+    end
+
+    test "a change the owner made says first that they do nothing, and shows no button", c do
+      reset = "#{Ehos.Console.description().console}/people/reset-password"
+
+      for change <- [:added, :removed, :recovery_codes] do
+        assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, change)
+
+        assert buttons(email) == 0
+        assert email.html_body =~ reset
+
+        [first, not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+        assert first =~ "If it was you, do nothing."
+        assert not_you =~ reset
+      end
+    end
+
+    test "an added phone that the owner did not add is one they remove", c do
+      assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, :added)
+
+      [_first, not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+      assert not_you =~ "remove the phone that you do not know"
+      # Whoever added a first phone holds its recovery codes too: the owner may not sign in again.
+      [before_remove, _] = String.split(not_you, "remove the phone", parts: 2)
+      assert before_remove =~ "tell a person who manages people"
+    end
+
+    test "a count started again for the owner shows no button", c do
+      assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, :count_again)
+
+      assert buttons(email) == 0
+      assert email.text_body =~ "#{Ehos.Console.description().console}/people/reset-password"
+    end
+
+    test "too many wrong codes say first what to do if it was the owner, and show no button", c do
+      assert {:ok, email} = PersonNotifier.deliver_second_factor_limit(c.person, :password)
+
+      assert buttons(email) == 0
+      assert email.html_body =~ "If it was you, wait."
+      refute email.html_body =~ "If it was not you, set a new password now."
+      [first, _not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+      assert first =~ "If it was you, wait."
+    end
+
+    # Removed by someone else, the factors leave a password alone: everyone who gets this sets one.
+    test "factors someone else removed keep the button that sets a new password", c do
+      for change <- [:removed_by_manager, :removed_on_server] do
+        assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, change)
+        assert buttons(email) == 1
+      end
+    end
+
+    defp buttons(email),
+      do:
+        email.html_body |> LazyHTML.from_document() |> LazyHTML.query("a.button") |> Enum.count()
+  end
+
   describe "a relay that refuses" do
     setup do
       mock_deliver_refused()
