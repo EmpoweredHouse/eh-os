@@ -572,9 +572,8 @@ defmodule Ehos.Applications.ManifestV2Test do
     test "a document whose schema names no version is read as v1, and told every version" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
                 "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6 or ehos.manifest/v7 or " <>
-                "ehos.manifest/v8 or ehos.manifest/v9 or ehos.manifest/v10") in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v11")
-             )
+                "ehos.manifest/v8 or ehos.manifest/v9 or ehos.manifest/v10 or " <>
+                "ehos.manifest/v11") in refused(Map.put(fixture(), "schema", "ehos.manifest/v12"))
     end
   end
 
@@ -717,6 +716,55 @@ defmodule Ehos.Applications.ManifestV2Test do
       refute with.digest == without.digest
       assert with.authority_digest == without.authority_digest
       refute Map.has_key?(with.authority["needs"] || %{}, "people")
+    end
+  end
+
+  describe "ehos.manifest/v11 (D-259)" do
+    @describetag evidence: "D-259"
+
+    defp v11(people) do
+      fixture()
+      |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+      |> then(&if(people, do: put_in(&1, ["needs", "people"], people), else: &1))
+    end
+
+    test "takes an ehos.yaml/v9 with the parts of needs.people, which v10 refuses" do
+      asked = v11(%{"list" => "application", "capabilities" => "check"})
+
+      assert parsed(asked).manifest.runtime.people ==
+               %EhosYaml.People{list: :application, capabilities: :check}
+
+      assert ["ehos_yaml: must be a version of ehos.yaml ehos.manifest/v10 takes: " <> _] =
+               refused(Map.put(asked, "schema", "ehos.manifest/v10"))
+    end
+
+    test "takes what v10 takes: every older ehos.yaml, grant rules and events" do
+      assert V2.ehos_yamls("ehos.manifest/v11") ==
+               V2.ehos_yamls("ehos.manifest/v10") ++ ["ehos.yaml/v9"]
+
+      [first | rest] = fixture()["offers"]["roles"]
+
+      document =
+        nil
+        |> v11()
+        |> put_in(["offers", "roles"], [Map.put(first, "may_grant", [hd(rest)["name"]]) | rest])
+        |> put_in(["offers", "publishes"], [])
+
+      assert [%{may_grant: [_role]} | _] = parsed(document).manifest.offers.roles
+    end
+
+    test "what it asks of people is in the manifest's digest and not in its authority form" do
+      manifests =
+        for people <- [
+              nil,
+              %{"list" => "company"},
+              %{"list" => "application"},
+              %{"list" => "application", "capabilities" => "check"}
+            ],
+            do: parsed(v11(people))
+
+      assert manifests |> Enum.map(& &1.digest) |> Enum.uniq() |> length() == 4
+      assert [_one] = manifests |> Enum.map(& &1.authority_digest) |> Enum.uniq()
     end
   end
 

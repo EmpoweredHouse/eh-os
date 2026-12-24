@@ -25,20 +25,19 @@ accepted on 23 December 2026, for [#2689](https://github.com/EmpoweredHouse/eh-o
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689), [#2882](https://github.com/EmpoweredHouse/eh-os/pull/2882) |
-| 1 · `ehos.yaml/v9` asks for a list and the check | ☐ | |
+| 1 · `ehos.yaml/v9` asks for a list and the check | ◐ | [#2883](https://github.com/EmpoweredHouse/eh-os/issues/2883) |
 | 2 · A people agreement has two parts | ☐ | |
 | 3 · The list names whose people it holds | ☐ | |
 | 4 · An application asks what people may do | ☐ | |
 | 5 · The release, the client and `ehosctl` | ☐ | |
 | 6 · The judge | ☐ | |
 
-**Current:** step 0 is done: the user accepted D-259 on 23 December 2026, and it was merged with this
-plan on 24 December 2026. No step is under way, and no code is written. The user continues the work
-on another computer.
+**Current:** step 1, [#2883](https://github.com/EmpoweredHouse/eh-os/issues/2883), started on 24
+December 2026.
 
-**Next:** step 1, from an issue of its own, on the user's go. First read
+**Next:** step 2, from an issue of its own, on the user's go. First read
 [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816): CRM's developer
-had not answered when D-259 was accepted. An answer that changes the form of `needs.people` needs a
+had not answered when step 1 started. An answer that changes the form of `needs.people` needs a
 new record, and must come before the release that carries `ehos.yaml/v9`, since a released version
 does not change.
 

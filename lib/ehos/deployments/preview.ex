@@ -239,8 +239,9 @@ defmodule Ehos.Deployments.Preview do
     # An application EHOS does not know yet has no deployment there, so nothing reads.
     case {people, application != nil and reads_people?(environment, application)} do
       {:read, reads?} -> %{adds: not reads?}
-      {nil, true} -> %{removes: true}
-      {nil, _none} -> nil
+      # D-259: a deployment that asks in parts reads nobody yet, so it stops what reads now.
+      {_nobody, true} -> %{removes: true}
+      {_nobody, _none} -> nil
     end
   end
 
@@ -249,7 +250,8 @@ defmodule Ehos.Deployments.Preview do
       from d in Deployment,
         where:
           d.application_id == ^application.id and d.environment_id == ^environment.id and
-            d.state in @in_force and fragment("?->>'people' = 'read'", d.spec)
+            d.state in @in_force and
+            fragment("?->>'people' = 'read' AND ?->'peopleAccess' IS NULL", d.spec, d.spec)
     )
   end
 end

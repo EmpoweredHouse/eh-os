@@ -4,7 +4,8 @@ defmodule Ehos.People.Agreements do
   people, in one environment (D-81).
 
   A workload asks by `needs.people: read` in its `ehos.yaml/v3`, which its deployment's spec
-  carries as `people`. Asking is not having: it reads only while an agreement is recorded and its
+  carries as `people`. One that asks in parts, in its `ehos.yaml/v9` (D-259), reads nobody, is
+  not listed and cannot be agreed to: an agreement has no parts yet. Asking is not having: it reads only while an agreement is recorded and its
   active deployment there still asks (`reading?/2`). The deployment that asks is not held for it,
   as sign-in agreements do not hold one.
 
@@ -47,6 +48,19 @@ defmodule Ehos.People.Agreements do
   # force, as `Ehos.Deployments.Deployment.in_force/0` names them, are literal in the queries for
   # the partial indexes on them.
   @in_force ["pending", "activating", "active"]
+
+  # A spec that asks in the form of `ehos.yaml/v3` to `v8`, for everyone in the company. One that
+  # says its parts in `peopleAccess` (D-259) is not agreed to and reads nobody: an agreement has no
+  # parts yet, so one given to it would open the whole company to a request for less.
+  defmacrop asks_for_everyone(spec) do
+    quote do
+      fragment(
+        "(?->>'people' = 'read' AND ?->'peopleAccess' IS NULL)",
+        unquote(spec),
+        unquote(spec)
+      )
+    end
+  end
 
   @typedoc """
   An application asking to read the people in an environment, or agreed to: whether a deployment
@@ -109,7 +123,7 @@ defmodule Ehos.People.Agreements do
       on: e.id == d.environment_id,
       where:
         d.state in @in_force and is_nil(e.removed_at) and
-          fragment("?->>'people' = 'read'", d.spec),
+          asks_for_everyone(d.spec),
       select: {a, e}
   end
 
@@ -274,7 +288,7 @@ defmodule Ehos.People.Agreements do
         where:
           d.application_id == type(^application.id, :binary_id) and
             d.environment_id == type(^environment.id, :binary_id) and
-            d.state in @in_force and fragment("?->>'people' = 'read'", d.spec)
+            d.state in @in_force and asks_for_everyone(d.spec)
     )
   end
 
@@ -399,7 +413,7 @@ defmodule Ehos.People.Agreements do
         where:
           g.application_id == ^application_id and g.environment_id == ^environment_id and
             is_nil(g.withdrawn_at) and is_nil(e.removed_at) and d.state == "active" and
-            fragment("?->>'people' = 'read'", d.spec),
+            asks_for_everyone(d.spec),
         where: is_nil(g.from_template_id) or not exists(pipeline_in_force())
     )
   end

@@ -10,7 +10,8 @@ defmodule Ehos.TemplateEntriesTest do
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
-  alias Ehos.Environments.{TemplatePeopleAgreement, TemplateRoleEntry, Templates}
+  alias Ehos.Environments.{Environment, TemplatePeopleAgreement, TemplateRoleEntry, Templates}
+  alias Ehos.People.{Agreement, Agreements}
   alias Ehos.{RateLimits, TemplateEntries}
 
   @moduletag evidence: "D-161"
@@ -474,6 +475,54 @@ defmodule Ehos.TemplateEntriesTest do
 
       assert TemplateEntries.agree_people(Scope.for_person(local), app, template.name) ==
                {:error, :forbidden}
+    end
+  end
+
+  describe "the agreement an environment gets from its template" do
+    # D-259: a template's agreement has no parts yet, and means the whole company.
+    @tag evidence: "D-259"
+    test "is given to a deployment that asks to read the people, and to none that asks in parts",
+         context do
+      %{application: app, template: template, administrator: administrator} = context
+      {:ok, _standing} = TemplateEntries.agree_people(administrator, app, template.name)
+
+      environment =
+        Repo.insert!(%Environment{
+          name: "own#{System.unique_integer([:positive])}",
+          type: :ephemeral,
+          application_id: context.application_id,
+          template_id: template.id,
+          created_by_id: administrator.person.id,
+          expires_at: DateTime.add(DateTime.utc_now(:second), 1, :day)
+        })
+
+      deployment = fn spec ->
+        %{
+          application_id: context.application_id,
+          environment_id: environment.id,
+          deployed_through_id: nil,
+          spec: spec
+        }
+      end
+
+      for access <- [
+            %{"list" => "application"},
+            %{"list" => "company"},
+            %{"list" => "company", "capabilities" => "check"}
+          ] do
+        spec = %{"people" => "read", "peopleAccess" => access}
+
+        assert TemplateEntries.give_people_agreement(administrator, deployment.(spec)) ==
+                 {:ok, nil}
+      end
+
+      refute Agreements.any?(context.application_id, environment.id)
+
+      assert {:ok, %Agreement{}} =
+               TemplateEntries.give_people_agreement(
+                 administrator,
+                 deployment.(%{"people" => "read"})
+               )
     end
   end
 
