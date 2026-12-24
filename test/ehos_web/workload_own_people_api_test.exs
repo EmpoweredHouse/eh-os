@@ -87,21 +87,27 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
     end
   end
 
-  test "an agreement given to a deployment in the old form opens nothing to one in the new", c do
-    c = deployed(c, "read", 1)
-    {:ok, _agreement} = Agreements.agree(c.admin, c.application_id, c.target.id)
-    assert c |> credential() |> api(~p"/api/v1/people") |> json_response(200)
+  for {people, index} <- Enum.with_index(@asked, 1) do
+    @people people
+    @index index
 
-    c = deployed(c, %{"list" => "company", "capabilities" => "check"}, 2)
-    assert_reads_nobody(c, credential(c))
+    test "an agreement to the old form opens nothing to one that asks for #{inspect(people)}",
+         c do
+      c = deployed(c, "read", 5)
+      {:ok, _agreement} = Agreements.agree(c.admin, c.application_id, c.target.id)
+      assert c |> credential() |> api(~p"/api/v1/people") |> json_response(200)
 
-    # The agreement stands, asked for no longer, so a people manager still sees it and can
-    # withdraw it.
-    assert {:ok, [%{asks: false, agreement: %{}}]} = Agreements.requests(c.admin)
+      c = deployed(c, @people, @index)
+      assert_reads_nobody(c, credential(c))
 
-    # A deployment in the old form reads again, as before.
-    c = deployed(c, "read", 3)
-    assert c |> credential() |> api(~p"/api/v1/people") |> json_response(200)
+      # The agreement stands, asked for no longer, so a people manager still sees it and can
+      # withdraw it.
+      assert {:ok, [%{asks: false, agreement: %{}}]} = Agreements.requests(c.admin)
+
+      # A deployment in the old form reads again, as before.
+      c = deployed(c, "read", 6)
+      assert c |> credential() |> api(~p"/api/v1/people") |> json_response(200)
+    end
   end
 
   defp assert_reads_nobody(c, token) do
