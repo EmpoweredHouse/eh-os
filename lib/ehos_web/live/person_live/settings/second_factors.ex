@@ -580,7 +580,6 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp removed(kind, false), do: "You removed the #{noun(kind)}. #{no_longer(kind)}"
 
-  # `noun` names what the person was adding, for the refusals of an addition.
   # The noun of a listed factor, for a refusal that names it.
   defp noun_of(socket, id) do
     case Enum.find(socket.assigns.factors, &(&1.id == id)) do
@@ -589,6 +588,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     end
   end
 
+  # `noun` names the factor the refusal is about: what the person was adding, or a listed one.
   defp refused(socket, refusal, noun \\ "phone")
 
   defp refused(socket, :sign_in_again, _noun), do: sign_in_again(socket)
