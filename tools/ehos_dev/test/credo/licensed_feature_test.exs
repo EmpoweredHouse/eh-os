@@ -473,6 +473,35 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     |> to_source_file()
     |> run_check(LicensedFeature)
     |> refute_issues()
+
+    # Nested in another module, it is still the same module, and the outer one comes back after it.
+    """
+    defmodule EhosWeb.Outer do
+      defmodule Elixir.EhosWeb.LicenseComponents do
+        def wrapped(assigns), do: enterprise_off(assigns)
+      end
+
+      def outer(assigns), do: enterprise_off(assigns)
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issue(fn issue ->
+      assert {issue.line_no, issue.trigger} == {6, "enterprise_off"}
+    end)
+  end
+
+  test "reads a module at the top of a file through the aliases there" do
+    """
+    alias EhosWeb, as: Ehos
+
+    defmodule Ehos.Licensing.Hidden do
+      def check(feature), do: Elixir.Ehos.Licensing.enabled?(feature)
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issue(fn issue -> assert {issue.line_no, issue.trigger} == {4, "enabled?"} end)
   end
 
   test "names the line of an atom that refers to Feature, not of the node before it" do

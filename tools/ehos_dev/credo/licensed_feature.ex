@@ -20,7 +20,8 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   The check reads each `alias` in its lexical scope: a module, a function, an anonymous function,
   a clause, a `quote` and a block of `if`, `case`, `for` or `try`, and the name a nested module
-  takes in the scope around it. It reads `<.enterprise_off>`
+  takes in the scope around it. A name from the root, `Elixir.A`, is `A`, whatever alias `A` has.
+  It reads `<.enterprise_off>`
   inside `~H` (`Ehos.Dev.EnterpriseOff`), from the text alone; `mix ehos.gen.licensing_places`
   reads the `.heex` files, which Credo does not. A call on a module held in a variable, and a
   module name built from a string, are not read: review sees them. `.credo.exs` leaves the tests
@@ -113,7 +114,9 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
         do: top,
         else: %{top | aliases: Map.put(top.aliases, first, top.module ++ [first])}
 
-    {ast, %{acc | stack: [%{top | module: top.module ++ names}, top | rest]}}
+    # At the top of a file the name is read through the aliases there, as Elixir reads it.
+    module = if top.module == [], do: expand(names, top), else: top.module ++ names
+    {ast, %{acc | stack: [%{top | module: module}, top | rest]}}
   end
 
   # The names an alias reads are not references; an alias of Feature outside Ehos.Licensing is.
