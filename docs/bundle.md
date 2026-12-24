@@ -163,8 +163,8 @@ which `mix ehos_contract.assistant` writes from its contracts. `v3` is `v2` with
   If a deployment has no assistant document, the application opens nothing to an assistant in
   that environment.
 - If a deployment opens a capability to an assistant that a deployment there hides, the
-  deployment needs `ehos.application.register` as well as `ehos.application.deploy`. A
-  promotion that does so needs an approver who holds `ehos.application.register` too. A capability
+  deployment needs `ehos.application.register` as well as `ehos.application.deploy`. EHOS counts
+  each deployment there that is pending, activating or active. A promotion that does so needs an approver who holds `ehos.application.register` too. A capability
   that changes from listed to featured does not count.
 
 ```json

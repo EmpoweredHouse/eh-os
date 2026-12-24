@@ -148,7 +148,7 @@ defmodule Ehos.Deployments.Preview do
         "(#{Enum.join(opened, ", ")}), which also needs #{@register} there"
     ]
 
-  # D-214: what the assistant document opens that the one in force hides, read as the deployment
+  # D-214: what the assistant document opens that one that may be in force hides, read as the deployment
   # reads it, from its bytes or, for a build, as it was kept; one refused opens nothing, and its
   # reasons say why the deployment would be refused. The third element says whether there was one
   # to read.
@@ -233,7 +233,7 @@ defmodule Ehos.Deployments.Preview do
   defp sign_in_names(%EhosYaml{sign_in: %EhosYaml.SignIn{applications: names}}),
     do: Enum.sort(names)
 
-  # D-81: what the deployment asks of the people, against the deployment in force there, which the
+  # D-81: what the deployment asks of the people, against the deployments in force there, which the
   # authority digest does not show: needs.people is not part of a manifest's authority.
   defp people(environment, application, %EhosYaml{people: people}) do
     # An application EHOS does not know yet has no deployment there, so nothing reads.
