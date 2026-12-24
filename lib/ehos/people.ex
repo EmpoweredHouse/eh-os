@@ -20,7 +20,7 @@ defmodule Ehos.People do
       Ehos.RoleBindings,
       Ehos.Workloads
     ],
-    exports: [Agreement, Agreements]
+    exports: [Agreement, Agreements, Parts]
 
   import Ecto.Query
 

@@ -22,7 +22,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
   alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.Templates
-  alias Ehos.People.{Agreement, Agreements}
+  alias Ehos.People.{Agreement, Agreements, Parts}
   alias Ehos.RoleBindings
   alias Ehos.TemplateEntries
   alias Ehos.Workloads
@@ -187,7 +187,9 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       "environment" => environment.name,
       "template" => c.template.name,
       "template_id" => c.template.id,
-      "set_by" => c.setter.id
+      "set_by" => c.setter.id,
+      "list" => "company",
+      "capabilities" => nil
     }
 
   describe "a version that asks to read the people, put in force by a person" do
@@ -248,6 +250,39 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       assert agreements(environment) == []
       assert given(environment) == []
     end
+  end
+
+  # D-259: an environment gets both parts of the template's agreement, also when they are wider
+  # than what its deployment asks, which bounds what holds.
+  @tag evidence: "D-259"
+  test "a version that asks in parts gets the parts of the template, held to what it asks", c do
+    parts = %{"list" => "company", "capabilities" => "check"}
+    {:ok, _} = TemplateEntries.agree_people(c.admin, "ledger", c.template.name, parts)
+
+    document =
+      true
+      |> manifest()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+      |> put_in(["needs", "people"], %{"list" => "application"})
+      |> Jason.encode!()
+
+    environment = ephemeral(c)
+    {:ok, deployment} = Deployments.deploy(c.admin, environment, @image, document)
+    activate(deployment)
+
+    assert [%Agreement{list: :company, checks_capabilities: true, agreed_by_id: by}] =
+             Repo.all(from g in Agreement, where: g.environment_id == ^environment.id)
+
+    assert by == c.admin.person.id
+
+    assert [{:allowed, nil, _actor, _workload, %{"list" => "company", "capabilities" => "check"}}] =
+             given(environment)
+
+    assert %Parts{list: :application, checks_capabilities: false} =
+             Agreements.holding(c.application_id, environment.id)
+
+    refute Agreements.reading?(c.application_id, environment.id)
   end
 
   describe "a pipeline" do
@@ -319,6 +354,22 @@ defmodule Ehos.TemplatePeopleAgreementTest do
 
       activate(deploy(pipeline(c), environment, true, @later))
       assert Agreements.reading?(c.application_id, environment.id)
+    end
+
+    # As an ehosctl older than the parts asks it.
+    @tag evidence: "D-259"
+    test "with no part named keeps the parts the template gave", c do
+      narrower = %{"list" => "application"}
+      {:ok, _} = TemplateEntries.agree_people(c.admin, "ledger", c.template.name, narrower)
+      environment = ephemeral(c)
+      activate(deploy(c.admin, environment, true))
+
+      {:ok, agreement} = Agreements.agree(c.admin, c.application_id, environment.id)
+
+      assert {agreement.from_template_id, agreement.list, agreement.checks_capabilities} ==
+               {nil, :application, false}
+
+      refute Agreements.reading?(c.application_id, environment.id)
     end
   end
 

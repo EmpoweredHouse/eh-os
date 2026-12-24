@@ -5,8 +5,7 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
   people (D-161, rules 6 and 7).
 
   First a read without a lock, which only decides to do nothing: a deployment made through a
-  deployment identity, one whose spec does not ask `people: read`, or asks it in parts, an environment that is not an
-  ephemeral one made with its template's entries, a template with no standing agreement for the
+  deployment identity, one whose spec asks nothing of the people, an environment that is not an ephemeral one made with its template's entries, a template with no standing agreement for the
   application, or an environment where an agreement of the application is kept, given or
   withdrawn. None of these takes D-47's lock, which every sign-in and every deployment waits for.
 
@@ -17,7 +16,8 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
      which a withdrawal takes shared, so a withdrawal either committed first and is seen, or waits.
   2. The same conditions, read again; the setter still holds `ehos.people.manage` at the whole
      platform and is not disabled.
-  3. One row, agreed by the setter, with the template as its origin, and one row of the audit
+  3. One row, agreed by the setter, with both parts of the template's agreement (D-259), which
+     what the deployment asks bounds, and the template as its origin; and one row of the audit
      record naming the template and the setter; a setter who lost the authority is recorded as a
      refusal, and nothing is given.
   """
@@ -29,7 +29,7 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
   alias Ehos.Audit
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Template, TemplatePeopleAgreement}
-  alias Ehos.People.{Agreement, Agreements}
+  alias Ehos.People.{Agreement, Agreements, Parts}
   alias Ehos.Repo
   alias Ehos.TemplateEntries.Locks
   alias Ehos.Workloads
@@ -58,15 +58,14 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
       else: {:ok, nil}
   end
 
-  # A person: not an agent, which a scope can also carry, nor a deployment identity. A spec with
-  # `peopleAccess` (D-259) asks in parts, which a template's agreement does not have yet.
+  # A person: not an agent, which a scope can also carry, nor a deployment identity.
   defp wanted?(%Scope{person: %Person{}, deployment_identity: nil}, %{
          deployed_through_id: nil,
          spec: spec,
          application_id: application_id,
          environment_id: environment_id
        }) do
-    Agreements.asks_for_everyone?(spec) and
+    Agreements.asked(spec) != nil and
       template_agrees?(application_id, environment_id) and
       not Agreements.any?(application_id, environment_id)
   end
@@ -134,26 +133,27 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
     agreed(holds?, scope, environment, standing)
   end
 
-  defp agreed(true, scope, environment, %{template: template, agreed_by_id: set_by_id}) do
-    agreement = Agreements.give_from_template(environment, template.id, set_by_id)
+  defp agreed(true, scope, environment, %{template: template, agreed_by_id: set_by_id} = standing) do
+    agreement =
+      Agreements.give_from_template(environment, template.id, set_by_id, Parts.of(standing))
 
     _ =
       Audit.allowed!(scope, @action,
         capability: @manage,
         scope: {:application, environment.application_id, environment.id},
         subject_id: workload_id(environment),
-        details: details(environment, template, set_by_id)
+        details: details(environment, standing)
       )
 
     {:ok, agreement}
   end
 
-  defp agreed(false, scope, environment, %{template: template, agreed_by_id: set_by_id}) do
+  defp agreed(false, scope, environment, standing) do
     _ =
       Audit.refused(scope, @action, :setter_lost_authority,
         capability: @manage,
         scope: {:application, environment.application_id, environment.id},
-        details: details(environment, template, set_by_id)
+        details: details(environment, standing)
       )
 
     {:ok, nil}
@@ -167,15 +167,18 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
     end
   end
 
-  defp details(environment, %Template{} = template, set_by_id) do
+  defp details(
+         environment,
+         %TemplatePeopleAgreement{template: %Template{} = template} = standing
+       ) do
     %{application: application} = Repo.preload(environment, [:application])
 
-    %{
+    Map.merge(Parts.details(Parts.of(standing)), %{
       "application" => application.name,
       "environment" => environment.name,
       "template" => template.name,
       "template_id" => template.id,
-      "set_by" => set_by_id
-    }
+      "set_by" => standing.agreed_by_id
+    })
   end
 end

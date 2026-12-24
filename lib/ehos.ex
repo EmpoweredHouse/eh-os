@@ -93,6 +93,7 @@ defmodule Ehos do
       People,
       People.Agreement,
       People.Agreements,
+      People.Parts,
       Principals,
       Promotions,
       RateLimit,
