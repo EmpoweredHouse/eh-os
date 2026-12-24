@@ -53,11 +53,10 @@ defmodule EhosWeb.PeopleParts do
 
   attr :id, :string, required: true, doc: "the start of each item's id"
   attr :menu, :string, required: true, doc: "the id of the `actions_menu/1` that holds the items"
-  attr :event, :string, required: true
   attr :bound, Parts, default: nil, doc: "what is asked, or nil where nothing bounds it"
   attr :agreed, Parts, default: nil, doc: "what stands now, which is not offered again"
   attr :confirm, :string, default: nil, doc: "asked before the list is lowered from everyone"
-  attr :values, :list, required: true, doc: "the `phx-value-*` attributes that name the place"
+  attr :rest, :global, doc: "the event, as `phx-click`, and the `phx-value-*` that name the place"
 
   @doc """
   An item for each agreement a person can give: every combination of the two parts, no wider than
@@ -74,12 +73,11 @@ defmodule EhosWeb.PeopleParts do
       id={"#{@id}-#{key(parts)}"}
       popovertarget={"#{@menu}-menu"}
       popovertargetaction="hide"
-      phx-click={@event}
       phx-value-list={parts.list}
       phx-value-capabilities={Parts.to_map(parts).capabilities}
       data-confirm={if lowers?(@agreed, parts), do: @confirm}
       class={menu_item_class()}
-      {@values}
+      {@rest}
     >
       <.icon name={item_icon(parts)} class="size-4" /> {item(parts)}
     </button>

@@ -475,14 +475,12 @@ defmodule EhosWeb.PeopleLive do
         :if={@request.asked}
         id={"agree-#{key(@request)}"}
         menu={"reading-actions-#{key(@request)}"}
-        event="agree"
+        phx-click="agree"
         bound={@request.asked}
         agreed={@request.agreement && Parts.of(@request.agreement)}
         confirm={"Agree only to the people with a role in #{@request.application.name}? EHOS cannot give this list yet. From its next request, #{@request.application.name} reads nobody in #{@request.environment.name}. While it asks for everyone, you can agree to everyone again."}
-        values={[
-          "phx-value-application": @request.application.id,
-          "phx-value-environment": @request.environment.id
-        ]}
+        phx-value-application={@request.application.id}
+        phx-value-environment={@request.environment.id}
       />
       <button
         :if={@request.agreement}

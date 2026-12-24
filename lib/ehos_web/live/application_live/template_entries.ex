@@ -131,9 +131,9 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
               <PeopleParts.agree_items
                 id={"give-template-people-#{@template}"}
                 menu={"template-people-actions-#{@template}"}
-                event="agree_template_people"
+                phx-click="agree_template_people"
                 agreed={@held.agreement && Parts.of(@held.agreement.agreement)}
-                values={["phx-value-template": @template]}
+                phx-value-template={@template}
               />
             </.actions_menu>
             <.button
