@@ -20,10 +20,10 @@ defmodule Ehos.Applications.EhosYaml do
 
   A refusal lists every reason with the path of the value it is about and the line it is on.
 
-  `ehos.yaml/v1` to `ehos.yaml/v8` exist; v2 adds `sign_in`, v3 `needs.people`, v4
+  `ehos.yaml/v1` to `ehos.yaml/v9` exist; v2 adds `sign_in`, v3 `needs.people`, v4
   `needs.database.seed` and `needs.secrets`, v5 `needs.egress`, v6 `needs.mail`, v7
-  `needs.compute`, v8 `kind` and `needs.services`. Each later version adds a schema, a parser and a conversion from the one before
-  it, which changes no meaning: `converted/1` gives a document of an older version in the newest.
+  `needs.compute`, v8 `kind` and `needs.services`, and v9 makes `needs.people` a mapping. Each later
+  version adds a schema, a parser and a conversion from the one before it, which changes no meaning: `converted/1` gives a document of an older version in the newest.
   """
 
   alias Ehos.Applications.EhosYaml.{
@@ -33,6 +33,7 @@ defmodule Ehos.Applications.EhosYaml do
     Health,
     Mail,
     Path,
+    People,
     Secret,
     Serve,
     Service,
@@ -45,6 +46,7 @@ defmodule Ehos.Applications.EhosYaml do
     V6,
     V7,
     V8,
+    V9,
     Yaml
   }
 
@@ -70,7 +72,7 @@ defmodule Ehos.Applications.EhosYaml do
   @typedoc """
   A file as EHOS reads it: the version it was written in, whether it is an application's or a
   utility service's (D-175), the application it names, if any, the database it needs, if any, what it serves, where it is probed, whether it signs people in,
-  whether it reads the people (`:read`, D-81), the secrets it is given (D-99), the hosts
+  what it asks of the people (`:read` to v8, D-81; its parts from v9, D-259), the secrets it is given (D-99), the hosts
   outside the installation it reaches (D-135), the mail it asks to send (D-140), the CPU and
   memory it asks for (D-143), and the utility services it calls (D-175).
   """
@@ -82,7 +84,7 @@ defmodule Ehos.Applications.EhosYaml do
           serves: [Serve.t()],
           health: Health.t(),
           sign_in: SignIn.t() | nil,
-          people: :read | nil,
+          people: :read | People.t() | nil,
           mail: Mail.t() | nil,
           compute: Compute.t() | nil,
           secrets: [Secret.t()],
@@ -104,9 +106,10 @@ defmodule Ehos.Applications.EhosYaml do
     "ehos.yaml/v5" => V5,
     "ehos.yaml/v6" => V6,
     "ehos.yaml/v7" => V7,
-    "ehos.yaml/v8" => V8
+    "ehos.yaml/v8" => V8,
+    "ehos.yaml/v9" => V9
   }
-  @latest "ehos.yaml/v8"
+  @latest "ehos.yaml/v9"
   @max_bytes 65_536
   @max_errors 50
   @max_length 256
@@ -204,6 +207,7 @@ defmodule Ehos.Applications.EhosYaml do
   def converted(%{"schema" => "ehos.yaml/v5"} = document), do: converted(V6.from_v5(document))
   def converted(%{"schema" => "ehos.yaml/v6"} = document), do: converted(V7.from_v6(document))
   def converted(%{"schema" => "ehos.yaml/v7"} = document), do: converted(V8.from_v7(document))
+  def converted(%{"schema" => "ehos.yaml/v8"} = document), do: converted(V9.from_v8(document))
   def converted(%{"schema" => @latest} = document), do: {:ok, document}
   def converted(_document), do: :error
 
@@ -238,19 +242,28 @@ defmodule Ehos.Applications.EhosYaml do
   end
 
   # Every key the version's needs has, as the file gives it or nil: database as a mapping of the
-  # keys the version's database has, people as its one value, mail as its level and reply domains,
-  # compute as the keys it names, secrets, egress and services as lists, empty for none.
+  # keys the version's database has, people as its one value or, from v9, its parts, mail as its
+  # level and reply domains, compute as the keys it names, secrets, egress and services as lists,
+  # empty for none.
   defp needs(model) do
     for key <- need_keys(model.version), into: %{}, do: {key, need(key, model)}
   end
 
   defp need("database", model), do: model.database && database(model.database, model.version)
-  defp need("people", model), do: model.people && Atom.to_string(model.people)
+  defp need("people", model), do: model.people && people(model.people)
   defp need("mail", model), do: model.mail && mail(model.mail)
   defp need("compute", model), do: model.compute && Compute.to_map(model.compute)
   defp need("secrets", model), do: Enum.map(model.secrets, &Map.from_struct/1)
   defp need("egress", model), do: Enum.map(model.egress, &Map.from_struct/1)
   defp need("services", model), do: Enum.map(model.services, &Map.from_struct/1)
+
+  defp people(:read), do: "read"
+
+  defp people(%People{list: list, capabilities: capabilities}),
+    do: %{
+      "list" => Atom.to_string(list),
+      "capabilities" => capabilities && Atom.to_string(capabilities)
+    }
 
   defp mail(%Mail{level: level, reply_domains: domains}),
     do: %{"level" => Atom.to_string(level), "reply_domains" => domains}

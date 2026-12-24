@@ -30,11 +30,11 @@ one. A phase gets its issue from the "Stage step" template when it starts.
 | 1 · The demo installations run the newest release | ☐, paused | the user's access to both servers | |
 | 2 · A long-poll request is bounded before it is read | ☑ | | [#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799), [#2810](https://github.com/EmpoweredHouse/eh-os/pull/2810) |
 | 3 · EHOS runs on a corrected Erlang | ☑ | | [#2800](https://github.com/EmpoweredHouse/eh-os/issues/2800), [#2811](https://github.com/EmpoweredHouse/eh-os/pull/2811) |
-| 4 · The applications take the corrected libraries | ☐ | | |
+| 4 · The applications take the corrected libraries | ◐ | | [#2839](https://github.com/EmpoweredHouse/eh-os/issues/2839) |
 | 5 · A release with phases 2, 3 and 6, on every installation | ☐ | 2, 3, 6; the user's access to the servers | |
 | 6 · Limits, an alert and headers for callers without an account | ◐ | | [#2840](https://github.com/EmpoweredHouse/eh-os/issues/2840), first [#2808](https://github.com/EmpoweredHouse/eh-os/issues/2808) |
 | 7 · The shared libraries and the application template | ☐ | 4 | |
-| 8 · The other repositories, the storage and the domain | ◐ | the merge of ehos_contract#828; for the storage and the domain (M2, M6, M7): the user's access to GCP, DNS and mail | [#2842](https://github.com/EmpoweredHouse/eh-os/issues/2842), [eh-ksef#16](https://github.com/EmpoweredHouse/eh-ksef/pull/16), [accrete#8](https://github.com/EmpoweredHouse/accrete/pull/8), [eh-surveys#8](https://github.com/EmpoweredHouse/eh-surveys/pull/8), [process-native-starter#10](https://github.com/EmpoweredHouse/process-native-starter/pull/10), [ehos_contract#828](https://github.com/EmpoweredHouse/ehos_contract/pull/828) |
+| 8 · The other repositories, the storage and the domain | ◐ | for the storage and the domain (M2, M6, M7): the user's access to GCP, DNS and mail | [#2842](https://github.com/EmpoweredHouse/eh-os/issues/2842), [eh-ksef#16](https://github.com/EmpoweredHouse/eh-ksef/pull/16), [accrete#8](https://github.com/EmpoweredHouse/accrete/pull/8), [eh-surveys#8](https://github.com/EmpoweredHouse/eh-surveys/pull/8), [process-native-starter#10](https://github.com/EmpoweredHouse/process-native-starter/pull/10), [ehos_contract#828](https://github.com/EmpoweredHouse/ehos_contract/pull/828) |
 | 9 · The retest and the report | ☐ | all the others | |
 
 **Current:** phase 2 is merged (#2810): a long-poll request past 512 KiB, or one that does not say its length, is refused before EHOS reads it. The remaining long-poll memory, from the number of sessions, is #2808, routed to phase 6. Phase 3 is merged (#2811): `main` runs on Erlang/OTP 28.5.0.11 and Elixir 1.20.5. No release has either phase yet.

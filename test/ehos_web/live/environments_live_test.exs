@@ -726,7 +726,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       refute has_element?(view, "#deployed-ledger8")
       assert has_element?(view, "#environment-deployments-empty #nothing-deployed")
-      assert has_element?(view, "#environment-deployments-explained", "deployment in force")
+      assert has_element?(view, "#environment-deployments-explained", "current deployment")
     end
 
     # #2107: how each application there takes its events, as the operator read it.
