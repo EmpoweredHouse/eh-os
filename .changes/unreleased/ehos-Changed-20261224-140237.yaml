@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: The account's tab **Second factor** lists each phone as a row, with its name, its kind and when it was added. Its button reads **Add another phone** once a phone exists, and the form says that the other phones keep working. A phone is renamed with **Rename** on its row.
-time: 2026-12-24T14:02:37.586164+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2896
