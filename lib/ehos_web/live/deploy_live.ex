@@ -414,7 +414,7 @@ defmodule EhosWeb.DeployLive do
           <% @pending.preview.people.adds -> %>
             This deployment asks to read the company's people. EHOS gives {@pending.preview.application} a key to identify itself in {@pending.preview.environment.name}. {@pending.preview.application} reads the people only after a person who manages people agrees there.
           <% true -> %>
-            This deployment asks to read the company's people, as a deployment of {@pending.preview.application} that runs or starts in {@pending.preview.environment.name} does. {@pending.preview.application} reads the people only while a people agreement for it holds there. An agreement that holds now also covers this deployment.
+            This deployment asks to read the company's people, as a deployment of {@pending.preview.application} that runs or starts in {@pending.preview.environment.name} does. {@pending.preview.application} reads the people only while a people agreement for it holds there. A people agreement that holds now also covers this deployment.
         <% end %>
       </.notice>
 
