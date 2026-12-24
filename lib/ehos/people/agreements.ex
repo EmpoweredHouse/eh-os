@@ -213,21 +213,30 @@ defmodule Ehos.People.Agreements do
     named = Parts.named(named)
 
     # What a refusal records: the parts asked for, when they are parts.
-    details = with({:ok, parts} <- named, do: Parts.details(parts), else: (_invalid -> %{}))
+    details = Parts.details(named)
 
-    decide(scope, "people.agree", application_id, environment_id, details, fn application,
-                                                                              environment ->
-      with {:ok, named} <- named do
-        standing = agreement(application.id, environment.id)
-        asked = specs_in_force(application.id, environment.id)
+    decide(
+      scope,
+      "people.agree",
+      application_id,
+      environment_id,
+      details,
+      &agree_decided(scope, &1, &2, named)
+    )
+  end
 
-        case to_agree(named, standing, asked) do
-          :as_it_stands -> {:ok, standing}
-          %Parts{} = parts -> {:ok, give(scope, application, environment, parts)}
-          reason -> {:error, reason}
-        end
-      end
-    end)
+  defp agree_decided(_scope, _application, _environment, {:error, :invalid}),
+    do: {:error, :invalid}
+
+  defp agree_decided(scope, application, environment, {:ok, named}) do
+    standing = agreement(application.id, environment.id)
+    specs = specs_in_force(application.id, environment.id)
+
+    case to_agree(named, standing, specs) do
+      :as_it_stands -> {:ok, standing}
+      %Parts{} = parts -> {:ok, give(scope, application, environment, parts)}
+      reason -> {:error, reason}
+    end
   end
 
   # The parts to give, for those `named`, the agreement that stands and the specs in force.

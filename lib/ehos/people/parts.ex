@@ -120,9 +120,15 @@ defmodule Ehos.People.Parts do
   def to_map(%__MODULE__{list: list, checks_capabilities: check}),
     do: %{list: list, capabilities: if(check, do: :check)}
 
-  @doc "The parts as the audit record keeps them, by the names of `to_map/1`; none for nil."
-  @spec details(t() | nil) :: %{optional(String.t()) => String.t() | nil}
+  @doc """
+  The parts as the audit record keeps them, by the names of `to_map/1`; none for nil. Given what
+  `named/1` answered, the parts a request named, and none when it named none or no such parts.
+  """
+  @spec details(t() | nil | {:ok, t() | nil} | {:error, :invalid}) ::
+          %{optional(String.t()) => String.t() | nil}
   def details(nil), do: %{}
+  def details({:error, :invalid}), do: %{}
+  def details({:ok, parts}), do: details(parts)
 
   def details(%__MODULE__{list: list, checks_capabilities: check}),
     do: %{"list" => Atom.to_string(list), "capabilities" => if(check, do: "check")}

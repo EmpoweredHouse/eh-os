@@ -514,7 +514,7 @@ defmodule Ehos.TemplateEntries do
     named = Parts.named(named)
 
     # What a refusal records: the parts asked for, when they are parts.
-    asked = with({:ok, parts} <- named, do: Parts.details(parts), else: (_invalid -> %{}))
+    asked = Parts.details(named)
 
     with {:ok, app, template} <- found(scope, application, template, @people, action, given),
          entry = [

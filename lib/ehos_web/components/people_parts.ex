@@ -9,7 +9,7 @@ defmodule EhosWeb.PeopleParts do
 
   alias Ehos.People.Parts
 
-  @doc "What the parts let an application do, after \"asks to\" or \"may\"."
+  @doc ~s(What the parts let an application do, after "asks to" or "may".)
   @spec said(Parts.t()) :: String.t()
   def said(%Parts{list: list, checks_capabilities: check}) do
     "list #{listed(list)}" <>
