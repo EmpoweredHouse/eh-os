@@ -78,7 +78,7 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     end)
   end
 
-  test "fails a feature built outside Ehos.Licensing, by a struct, struct/2 or __struct__" do
+  test "fails a feature built outside Ehos.Licensing, and an alias of its module" do
     """
     defmodule EhosWeb.Unlocked do
       alias Ehos.Licensing
@@ -99,7 +99,7 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     |> to_source_file()
     |> run_check(LicensedFeature)
     |> assert_issues(fn issues ->
-      assert issues |> Enum.map(& &1.line_no) |> Enum.sort() == [7, 8, 9, 10, 11, 12]
+      assert issues |> Enum.map(& &1.line_no) |> Enum.sort() == [3, 7, 8, 9, 10, 11, 12]
     end)
   end
 
@@ -147,8 +147,8 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
       assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
                {2, "import"},
                {5, "all"},
-               {6, "apply"},
-               {7, "apply"},
+               {6, "Ehos.Licensing"},
+               {7, "Ehos.Licensing"},
                {8, "enabled?"},
                {9, "all"}
              ]
@@ -184,5 +184,119 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     |> to_source_file()
     |> run_check(LicensedFeature)
     |> refute_issues()
+  end
+
+  test "fails each other reference to Ehos.Licensing than a call of one of its functions by name" do
+    """
+    defmodule EhosWeb.Around do
+      require Ehos.Licensing, as: L
+
+      defdelegate check(f), to: Ehos.Licensing, as: :enabled?
+
+      def prefixed(f), do: Elixir.Ehos.Licensing.enabled?(f)
+      def captured, do: Function.capture(Ehos.Licensing, :enabled?, 1)
+      def erlang(f), do: :erlang.apply(Ehos.Licensing, :enabled?, [f])
+      def concat(f), do: Module.concat([Ehos, Licensing]).enabled?(f)
+      def aliased(f), do: L.enabled?(f)
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
+               {2, "Ehos.Licensing"},
+               {4, "Ehos.Licensing"},
+               {6, "enabled?"},
+               {7, "Ehos.Licensing"},
+               {8, "Ehos.Licensing"},
+               {9, "enabled?"}
+             ]
+    end)
+  end
+
+  test "passes the calls the console and the application make of Ehos.Licensing today" do
+    """
+    defmodule EhosWeb.LicenseLive do
+      alias Ehos.Licensing
+
+      @spec refusal(Licensing.refusal() | :invalid_report) :: String.t()
+      def show(scope), do: Licensing.show(scope)
+      def max, do: Licensing.max_license_bytes()
+      def children, do: [Ehos.Licensing.keys_child() | Ehos.Licensing.node_children(%{})]
+      def shown(scopes), do: Enum.map(scopes, &Licensing.show/1)
+      def mail?, do: Ehos.Mailer.Settings.current().enabled?()
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> refute_issues()
+  end
+
+  test "fails any reference to Ehos.Licensing.Feature outside Ehos.Licensing, a __struct__ key included" do
+    """
+    defmodule EhosWeb.Forged do
+      alias Ehos.Licensing.Feature
+
+      def updated(map), do: %{map | __struct__: Feature}
+      def put(map), do: Map.put(map, :__struct__, Ehos.Licensing.Feature)
+      def atom(map), do: Map.put(map, :__struct__, :"Elixir.Ehos.Licensing.Feature")
+      def read(%{__struct__: module}), do: module
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(& &1.line_no) |> Enum.sort() == [2, 4, 5, 6]
+    end)
+  end
+
+  test "fails an import of Features and a call of enterprise_off as a function, outside their modules" do
+    """
+    defmodule EhosWeb.Imported do
+      import Ehos.Licensing.Features
+      import EhosWeb.LicenseComponents
+
+      def on, do: Enum.map(all(), & &1)
+      def off(assigns), do: enterprise_off(%{feature: assigns.feature})
+      def remote(assigns), do: EhosWeb.LicenseComponents.enterprise_off(assigns)
+      def captured, do: &enterprise_off/1
+    end
+
+    defmodule EhosWeb.LicenseComponents do
+      def enterprise_off(assigns), do: assigns
+      def card(assigns), do: enterprise_off(assigns)
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
+               {2, "import"},
+               {6, "enterprise_off"},
+               {7, "enterprise_off"},
+               {8, "enterprise_off"}
+             ]
+    end)
+  end
+
+  test "says why a tag with Features under another name is refused" do
+    ~S'''
+    defmodule EhosWeb.AliasedLive do
+      use EhosWeb, :live_view
+      alias Ehos.Licensing.Features, as: F
+
+      def render(assigns) do
+        ~H"""
+        <.enterprise_off feature={F.sso()} />
+        """
+      end
+    end
+    '''
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issue(fn issue ->
+      assert issue.line_no == 7
+      assert issue.message =~ "under its own name, as Features.idp_sign_in()"
+    end)
   end
 end
