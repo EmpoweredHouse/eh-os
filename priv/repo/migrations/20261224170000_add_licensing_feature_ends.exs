@@ -45,8 +45,9 @@ defmodule Ehos.Repo.Migrations.AddLicensingFeatureEnds do
 
     # Before this migration, a revocation by jti deleted the license's row and left `ee_exp` as it
     # was: the end of such a license is the earlier of its `exp` and the moment it was revoked. Only
-    # a revoked license within the `ee_exp` the installation held counts: one it never held has no
-    # end here.
+    # a revocation of an EE license within the `ee_exp` the installation held counts. The rows
+    # cannot tell a license revoked before its `nbf`, or never installed, from one that ran: such a
+    # revocation gives an end too, which counts only where nothing else ended (#2907).
     execute """
     UPDATE licensing_version
     SET ee_ended_at = GREATEST(ee_ended_at, (

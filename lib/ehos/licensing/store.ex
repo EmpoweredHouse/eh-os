@@ -78,18 +78,19 @@ defmodule Ehos.Licensing.Store do
       |> Map.new()
 
     stored = Repo.all(from(l in StoredLicense, where: l.edition == "ee"), opts)
+    known = known()
     revoked = revoked_at(stored, opts)
 
     stored
     |> Enum.map(&{&1, ended_at(&1, revoked, nil)})
     |> Enum.filter(fn {_stored, ended} -> ended != nil and ended <= now end)
-    |> Enum.reduce(%{enterprise: enterprise, features: features}, &later_end(&1, &2, known()))
+    |> Enum.reduce(%{enterprise: enterprise, features: features}, &later_end(&1, &2, known))
   end
 
   @doc """
   When the stored EE license `stored` stopped turning its features on, or `nil` if it never
   started: its `exp`, the moment the installation stored the revocation of its `jti` or its
-  `kid` (`revoked`, as `revoked_at/1` reads them), or `now` when it goes now, whichever came
+  `kid` (`revoked`, by `{kind, value}`), or `now` when it goes now, whichever came
   first. `now` is `nil` for a license that does not go: one still running then answers its `exp`.
   A license whose end comes before its `nbf` answers `nil`: it never turned anything on.
   """
@@ -107,15 +108,12 @@ defmodule Ehos.Licensing.Store do
     if stored.edition == "ee" and stored.nbf <= ended, do: ended, else: nil
   end
 
-  @doc """
-  When the installation stored each revocation of a license among `stored` or of its key, by
-  `{kind, value}`, in Unix seconds. It reads only those rows, by the unique index of revocations.
-  """
-  @spec revoked_at([StoredLicense.t()], keyword()) :: %{{String.t(), String.t()} => integer()}
-  def revoked_at(stored, opts \\ [])
-  def revoked_at([], _opts), do: %{}
+  # When the installation stored each revocation of a license among `stored` or of its key, by
+  # `{kind, value}`, in Unix seconds: only those rows, by the unique index of revocations.
+  defp revoked_at(stored, opts \\ [])
+  defp revoked_at([], _opts), do: %{}
 
-  def revoked_at(stored, opts) do
+  defp revoked_at(stored, opts) do
     jtis = Enum.map(stored, & &1.jti)
     kids = stored |> Enum.map(& &1.kid) |> Enum.uniq()
 

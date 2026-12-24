@@ -93,6 +93,10 @@ defmodule Ehos.Licensing.StoreTest do
   test "a feature this release does not know gets no end", c do
     claims = install(c, ee_claims(c.sub, @start, features: ["sso", "unknown"]))
 
+    # Stored, ended by its exp, and not dropped yet.
+    assert Store.ends(claims["exp"] + @day) ==
+             %{enterprise: claims["exp"], features: %{"sso" => claims["exp"]}}
+
     at(@start + @day)
     :ok = Store.revoke(:jti, claims["jti"], claims["exp"])
 
