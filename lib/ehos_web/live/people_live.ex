@@ -433,7 +433,7 @@ defmodule EhosWeb.PeopleLive do
             <% request.agreement && request.asks -> %>
               <.badge kind={:accent}>agreed</.badge>
             <% request.agreement -> %>
-              <.badge kind={:neutral}>agreed, no longer asked</.badge>
+              <.badge kind={:neutral}>agreed, not in use</.badge>
             <% true -> %>
               <.badge kind={:neutral}>asks</.badge>
           <% end %>
@@ -985,7 +985,10 @@ defmodule EhosWeb.PeopleLive do
     do: "That application, environment or people agreement no longer exists."
 
   def reading_refusal(:not_requested),
-    do: "That application no longer asks to read the people there."
+    do:
+      "No deployment in force of that application asks for `people: read` there. " <>
+        "EHOS does not accept a request in the form of `ehos.yaml/v9` yet. " <>
+        "Deploy a version whose `ehos.yaml` has `people: read`, then agree again."
 
   # Step 5 records the refusals.
   @doc """

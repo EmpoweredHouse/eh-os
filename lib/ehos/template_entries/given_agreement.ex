@@ -62,11 +62,18 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
   # `peopleAccess` (D-259) asks in parts, which a template's agreement does not have yet.
   defp wanted?(%Scope{person: %Person{}, deployment_identity: nil}, %{
          deployed_through_id: nil,
-         spec: %{"people" => "read"} = spec,
+         spec: spec,
          application_id: application_id,
          environment_id: environment_id
-       })
-       when not is_map_key(spec, "peopleAccess") do
+       }) do
+    Agreements.asks_for_everyone?(spec) and
+      template_agrees?(application_id, environment_id) and
+      not Agreements.any?(application_id, environment_id)
+  end
+
+  defp wanted?(_scope, _deployment), do: false
+
+  defp template_agrees?(application_id, environment_id) do
     Repo.exists?(
       from e in Environment,
         join: t in TemplatePeopleAgreement,
@@ -74,10 +81,8 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
         where:
           e.id == ^environment_id and e.application_id == ^application_id and
             e.type == :ephemeral and is_nil(e.removed_at) and e.template_entries
-    ) and not Agreements.any?(application_id, environment_id)
+    )
   end
-
-  defp wanted?(_scope, _deployment), do: false
 
   defp given(scope, deployment) do
     Repo.transact(fn ->

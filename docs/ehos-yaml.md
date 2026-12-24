@@ -75,9 +75,9 @@ needs:
 | `capabilities` | `check` | To ask whether a person holds capabilities of this application, in the environment it runs in |
 
 **This version of EHOS refuses these requests.** It accepts and deploys a v9 file, and gives the
-workload its client key. But a workload that asks in this form reads nobody, and a people manager
-cannot agree to it. This is so for `list: company` too, and also where an agreement from an earlier
-deployment stands. If the application reads the people today, keep its file at v8 with
+workload its client key. But when such a deployment is active, its workload reads nobody, and a
+people manager cannot agree to it. This is so for `list: company` too, and also where an agreement
+from an earlier deployment stands. If the application reads the people today, keep its file at v8 with
 `people: read`. The parts of the agreement and of the API come in later versions
 ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
 
@@ -683,8 +683,8 @@ The console's **Check an ehos.yaml** page, open to anyone signed in, checks a fi
 **Register an application** on **Applications** links to it.
 It shows every reason a file is refused, with the path of the value and its line, or what EHOS reads
 from it, defaults applied, and the keys that the manifest adds to the file. For an
-`ehos.yaml/v8` it also shows the kind of the workload and the utility services it asks for. Given a manifest
-instead, it shows the application's name, its two digests and its roles, and for an
+`ehos.yaml/v8` or later it also shows the kind of the workload and the utility services it asks for,
+and for an `ehos.yaml/v9` both parts of `needs.people`. Given a manifest instead, it shows the application's name, its two digests and its roles, and for an
 `ehos.manifest/v2` what EHOS reads from its `needs`, `serves`, `health` and `sign_in`. It records
 nothing.
 

@@ -242,8 +242,9 @@ defmodule Ehos.Applications.EhosYaml do
   end
 
   # Every key the version's needs has, as the file gives it or nil: database as a mapping of the
-  # keys the version's database has, people as its one value or, from v9, its parts, mail as its level and reply domains,
-  # compute as the keys it names, secrets, egress and services as lists, empty for none.
+  # keys the version's database has, people as its one value or, from v9, its parts, mail as its
+  # level and reply domains, compute as the keys it names, secrets, egress and services as lists,
+  # empty for none.
   defp needs(model) do
     for key <- need_keys(model.version), into: %{}, do: {key, need(key, model)}
   end

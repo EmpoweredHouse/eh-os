@@ -5,13 +5,15 @@ defmodule Ehos.People.Agreements do
 
   A workload asks by `needs.people: read` in its `ehos.yaml/v3`, which its deployment's spec
   carries as `people`. One that asks in parts, in its `ehos.yaml/v9` (D-259), reads nobody, is
-  not listed and cannot be agreed to: an agreement has no parts yet. Asking is not having: it reads only while an agreement is recorded and its
-  active deployment there still asks (`reading?/2`). The deployment that asks is not held for it,
-  as sign-in agreements do not hold one.
+  not listed and cannot be agreed to: an agreement has no parts yet. Asking is not having: it reads
+  only while an agreement is recorded and its active deployment there still asks (`reading?/2`).
+  The deployment that asks is not held for it, as sign-in agreements do not hold one.
 
   - `requests/1` lists, for the people page, each application and environment where a deployment
     in force asks, and each agreement given, asked for or no longer;
   - `status/3` says, for the application's environment tab, whether it asks there and is agreed;
+  - `asks?/2` says whether a deployment in force there asks, and `asks_for_everyone?/1` whether a
+    spec does;
   - `agree/3` records an agreement, for someone who holds `ehos.people.manage` at the platform,
     and only to a request a deployment in force makes;
   - `withdraw/3` withdraws one, for the same people, and keeps its row marked withdrawn. It takes
@@ -52,6 +54,7 @@ defmodule Ehos.People.Agreements do
   # A spec that asks in the form of `ehos.yaml/v3` to `v8`, for everyone in the company. One that
   # says its parts in `peopleAccess` (D-259) is not agreed to and reads nobody: an agreement has no
   # parts yet, so one given to it would open the whole company to a request for less.
+  # `asks_for_everyone?/1` is the same rule for a spec already read: change the two together.
   defmacrop asks_for_everyone(spec) do
     quote do
       fragment(
@@ -190,7 +193,7 @@ defmodule Ehos.People.Agreements do
           {:ok, Agreement.t()} | {:error, refusal()}
   def agree(scope, application_id, environment_id) do
     decide(scope, "people.agree", application_id, environment_id, fn application, environment ->
-      if requested?(application, environment),
+      if asks?(application.id, environment.id),
         do: {:ok, insert(scope, application, environment)},
         else: {:error, :not_requested}
     end)
@@ -280,16 +283,6 @@ defmodule Ehos.People.Agreements do
     if Authority.allowed?(scope && scope.person, @manage, :platform),
       do: :ok,
       else: {:error, :forbidden}
-  end
-
-  defp requested?(application, environment) do
-    Repo.exists?(
-      from d in "deployments",
-        where:
-          d.application_id == type(^application.id, :binary_id) and
-            d.environment_id == type(^environment.id, :binary_id) and
-            d.state in @in_force and asks_for_everyone(d.spec)
-    )
   end
 
   # One given by hand is kept as it is; one withdrawn, or given from an environment template, is
@@ -388,6 +381,29 @@ defmodule Ehos.People.Agreements do
 
     List.first(given)
   end
+
+  @doc """
+  Whether a deployment in force of `application_id` in `environment_id` asks to read everyone in
+  the company, agreed to or not. One that asks in parts (D-259) does not.
+  """
+  @spec asks?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
+  def asks?(application_id, environment_id) do
+    Repo.exists?(
+      from d in "deployments",
+        where:
+          d.application_id == type(^application_id, :binary_id) and
+            d.environment_id == type(^environment_id, :binary_id) and
+            d.state in @in_force and asks_for_everyone(d.spec)
+    )
+  end
+
+  @doc """
+  Whether a deployment's `spec` asks to read everyone in the company, as `asks?/2` asks it of the
+  deployments in force.
+  """
+  @spec asks_for_everyone?(map() | nil) :: boolean()
+  def asks_for_everyone?(%{"people" => "read"} = spec), do: not is_map_key(spec, "peopleAccess")
+  def asks_for_everyone?(_spec), do: false
 
   @doc """
   Whether the workload of `application_id` in `environment_id` may read the people now (D-81): an

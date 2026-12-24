@@ -105,12 +105,25 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
     refute has_element?(view, "#people-reading-state", "not agreed")
   end
 
-  test "the application's tab says when it no longer asks", c do
+  test "the application's tab says when its deployment does not ask for everyone", c do
+    # One that asks nothing of the people, and one that asks in the parts of ehos.yaml/v9 (D-259).
+    in_parts =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+      |> put_in(["needs", "people"], %{"list" => "company"})
+      |> Jason.encode!()
+
     {:ok, _} =
       Agreements.agree(Scope.for_person(c.administrator), c.ledger.id, c.target.id)
 
-    document = File.read!(@v2)
-    later = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+    for {document, digit} <- [{File.read!(@v2), "b"}, {in_parts, "c"}],
+        do: assert_not_in_use(c, document, String.duplicate(digit, 64))
+  end
+
+  defp assert_not_in_use(c, document, digest) do
+    later = "ghcr.io/empoweredhouse/ledger@sha256:" <> digest
 
     {:ok, _} =
       Deployments.deploy(Scope.for_person(c.administrator), c.target, later, document)
@@ -124,7 +137,8 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
 
     tab = ~p"/applications/ledger/environments/#{c.target.name}"
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
-    assert has_element?(view, "#people-reading-state", "agreed, no longer asked")
-    assert has_element?(view, "#people-reading-why", "no longer asks")
+    assert has_element?(view, "#people-reading-state", "agreed, not in use")
+    assert has_element?(view, "#people-reading-why", "does not ask with people: read")
+    assert has_element?(view, "#people-reading-why", "form of ehos.yaml/v9 yet")
   end
 end

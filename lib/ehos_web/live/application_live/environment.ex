@@ -412,7 +412,9 @@ defmodule EhosWeb.ApplicationLive.Environment do
         <%= if @request.asks do %>
           {@application.name} asks to read the company's people in {@environment.name}. It reads them only after a person who manages people agrees on the People page. It stops when its deployment here no longer asks.
         <% else %>
-          {@application.name} no longer asks to read the company's people in {@environment.name}, so it reads none. The agreement stays for a later deployment that asks again. A person who manages people can withdraw it on the People page.
+          {@application.name} reads none of the company's people in {@environment.name}, because its deployment here does not ask with <code class="font-mono">people: read</code>. EHOS does not accept a request in the form of
+          <code class="font-mono">ehos.yaml/v9</code>
+          yet. The agreement stays for a later deployment that asks with <code class="font-mono">people: read</code>. A person who manages people can withdraw it on the People page.
         <% end %>
       </:description>
       <p id="people-reading-state" class="text-sm">
@@ -420,7 +422,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
           <% @request.agreement && @request.asks -> %>
             <.badge kind={:accent}>agreed</.badge>
           <% @request.agreement -> %>
-            <.badge kind={:neutral}>agreed, no longer asked</.badge>
+            <.badge kind={:neutral}>agreed, not in use</.badge>
           <% true -> %>
             <.badge kind={:neutral}>asks, not agreed</.badge>
         <% end %>
