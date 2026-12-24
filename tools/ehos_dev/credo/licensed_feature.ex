@@ -44,6 +44,8 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   @features [:Ehos, :Licensing, :Features]
   @feature [:Ehos, :Licensing, :Feature]
   @components [:EhosWeb, :LicenseComponents]
+  # As atoms, built from the names so this module does not refer to them itself.
+  @modules [Module.concat(@licensing), Module.concat(@feature)]
   @checks [:require, :enabled?]
   # The functions of Map that answer a map made from the one they are given.
   @map_writes [:put, :put_new, :replace, :replace!, :merge, :update, :update!, :delete, :drop]
@@ -144,7 +146,7 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   defp visit({:__aliases__, meta, names} = ast, acc), do: {ast, referenced(acc, meta, names)}
 
-  defp visit(atom, acc) when is_atom(atom) and atom in [Ehos.Licensing, Ehos.Licensing.Feature],
+  defp visit(atom, acc) when is_atom(atom) and atom in @modules,
     do:
       {atom,
        referenced(acc, [line: acc.line], atom |> Module.split() |> Enum.map(&String.to_atom/1))}
@@ -257,7 +259,7 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   # `Ehos.Licensing` through an alias, or written as an atom.
   defp licensing?({:__aliases__, _, names}, top), do: expand(names, top) == @licensing
-  defp licensing?(module, _top), do: module == Ehos.Licensing
+  defp licensing?(module, top), do: module?(module, top, @licensing)
 
   defp module?({:__aliases__, _, names}, top, full), do: expand(names, top) == full
   defp module?(module, _top, full), do: is_atom(module) and module == Module.concat(full)
