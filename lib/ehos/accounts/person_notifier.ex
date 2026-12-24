@@ -191,15 +191,6 @@ defmodule Ehos.Accounts.PersonNotifier do
       not_you(change)
     ]
 
-  # A phone someone else added makes codes for them until the owner removes it.
-  defp not_you(:added),
-    do:
-      "If it was not you, set a new password now. Then remove the phone that you do not know, " <>
-        "on the tab Second factor of your account. Then tell a person who manages people."
-
-  defp not_you(_change),
-    do: "If it was not you, set a new password now. Then tell a person who manages people."
-
   defp what_happened(_person, :count_again, what),
     do: [
       "#{what}.",
@@ -214,6 +205,15 @@ defmodule Ehos.Accounts.PersonNotifier do
         "second factor again.",
       "If you did not ask for it, tell a person who manages people now."
     ]
+
+  # A phone someone else added makes codes for them until the owner removes it.
+  defp not_you(:added),
+    do:
+      "If it was not you, set a new password now. Then remove the phone that you do not know, " <>
+        "on the tab Second factor of your account. Then tell a person who manages people."
+
+  defp not_you(_change),
+    do: "If it was not you, set a new password now. Then tell a person who manages people."
 
   defp second_factor_change(:added), do: {"A phone was added", "added a phone to your account"}
 
