@@ -301,7 +301,7 @@ cases:
   environment.
 - For each application above one, add the memory that it requests in each environment.
 
-A server made with the modules of this EHOS release or later reserves 1 GiB of its memory for k3s
+A server made with the modules of EHOS 0.47.0 or later reserves 1 GiB of its memory for k3s
 and the system. The minimum includes the reserve. The scheduler does not give this memory to pods.
 The reserve does not limit k3s, which can use more. If your server runs without
 the reserve and the eviction threshold below, see
@@ -1881,7 +1881,7 @@ this release or later as `--version`, or do these steps again.
      two for the disks too.
    - `enable-admission-plugins` lets a pod that requests memory or CPU start after an eviction. It
      replaces the list that k3s sets itself, so it names `NodeRestriction` too.
-   - `terminated-pod-gc-threshold` limits the evicted pods that k3s keeps.
+   - `terminated-pod-gc-threshold` limits the pods that have ended, evicted ones too, that k3s keeps.
 
    ```bash
    sudo mkdir -p /etc/rancher/k3s/config.yaml.d
