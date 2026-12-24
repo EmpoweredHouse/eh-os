@@ -420,7 +420,7 @@ defmodule EhosWeb.PeopleLive do
       <:description>
         These applications ask to read the people listed above, each in one environment. An
         application reads the people only after a people manager agrees. It stops when its
-        deployment there no longer asks.
+        deployment there no longer asks with <code class="font-mono">people: read</code>.
       </:description>
 
       <.table id="reading" rows={@requests} row_id={&"reading-#{key(&1)}"}>
@@ -433,7 +433,7 @@ defmodule EhosWeb.PeopleLive do
             <% request.agreement && request.asks -> %>
               <.badge kind={:accent}>agreed</.badge>
             <% request.agreement -> %>
-              <.badge kind={:neutral}>agreed, no longer asked</.badge>
+              <.badge kind={:neutral}>agreed, not in use</.badge>
             <% true -> %>
               <.badge kind={:neutral}>asks</.badge>
           <% end %>
@@ -443,7 +443,7 @@ defmodule EhosWeb.PeopleLive do
             id={"from-template-#{key(request)}"}
             class="mt-1 block text-fg-tertiary"
           >
-            From the environment template {request.from_template}. While a deployment by a pipeline is in force there, or one failed after the active deployment, the application cannot read the people through it.
+            From the environment template {request.from_template}. While a deployment by a pipeline is pending, activating or active there, or one failed after the active deployment, the application cannot read the people through it.
           </span>
         </:col>
         <:col :let={request} label="">
@@ -985,7 +985,10 @@ defmodule EhosWeb.PeopleLive do
     do: "That application, environment or people agreement no longer exists."
 
   def reading_refusal(:not_requested),
-    do: "That application no longer asks to read the people there."
+    do:
+      "No pending, activating or active deployment of that application asks for people: read there. " <>
+        "EHOS refuses a request in the form of ehos.yaml/v9 for now. " <>
+        "Deploy a version with an ehos.yaml/v8 that has people: read, then agree."
 
   # Step 5 records the refusals.
   @doc """

@@ -33,6 +33,7 @@ defmodule Ehos.Deployments do
       Ehos.Installation,
       Ehos.Landscape,
       Ehos.Mailer,
+      Ehos.People,
       Ehos.Principals,
       Ehos.RateLimit,
       Ehos.Repo,
@@ -143,8 +144,9 @@ defmodule Ehos.Deployments do
   - `people`, what the deployment changes of reading the people against the deployments in force
     there: `%{adds: true}` when it asks and none of them does, `%{adds: false}` when it asks as
     they do, `%{removes: true}` when it does not ask and one of them does, and nil when neither.
-    The authority digest does not show it, so it is said here; the reading itself waits for a
-    people manager (D-81);
+    One that asks in parts (D-259) counts as not asking: EHOS refuses its reads for now. The
+    authority digest does not show it, so it is said here; the reading itself waits for a people
+    manager (D-81);
   - `mail`, the mail the manifest asks to send, nil when it asks none: its level and the domains
     where it receives the answers, sorted (D-140); `Ehos.Review.preview/4` adds what the
     deployments in force there ask;

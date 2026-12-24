@@ -152,7 +152,7 @@ defmodule EhosWeb.EnvironmentLive do
 
         <.table_card id="environment-deployments" title="Deployed here" count={@deployed_count}>
           <:description>
-            The deployment in force of each application in {@environment.name}. The list shows
+            The current deployment of each application in {@environment.name}. The list shows
             only the applications whose deployments you can see here.
           </:description>
           <:empty>

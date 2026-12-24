@@ -101,7 +101,7 @@ defmodule EhosWeb.DeploymentTrustController do
       conn,
       :conflict,
       :too_many_trusts,
-      "#{application} has as many trusts in force as it may have; remove one first."
+      "#{application} has as many current trusts as it may have; remove one first."
     )
   end
 
@@ -110,7 +110,7 @@ defmodule EhosWeb.DeploymentTrustController do
       conn,
       :not_found,
       :not_found,
-      "No application is named #{application}, or it has no such trust in force."
+      "No application is named #{application}, or it has no such current trust."
     )
   end
 end

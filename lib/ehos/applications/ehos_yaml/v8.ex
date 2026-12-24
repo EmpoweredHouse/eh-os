@@ -60,13 +60,24 @@ defmodule Ehos.Applications.EhosYaml.V8 do
   end
 
   defp checked(valid) do
-    model = model(valid)
+    model = model(valid, @version)
 
-    case V7.beside_the_schema(valid, model) ++ each_service_once(model) ++ not_its_own(model) do
+    case beside_the_schema(valid, model) do
       [] -> {:ok, model}
       errors -> {:error, errors}
     end
   end
+
+  @doc false
+  # What v9 says of the values it shares with v8.
+  @spec words() :: map()
+  def words, do: @words
+
+  @doc false
+  # The rules beside the schema v9 shares with v8.
+  @spec beside_the_schema(map(), EhosYaml.t()) :: [Schema.error()]
+  def beside_the_schema(valid, model),
+    do: V7.beside_the_schema(valid, model) ++ each_service_once(model) ++ not_its_own(model)
 
   @doc """
   A v7 document as v8 (D-51): the same keys with the same values, `schema` naming v8. v7 has no
@@ -77,8 +88,11 @@ defmodule Ehos.Applications.EhosYaml.V8 do
   def from_v7(%{"schema" => "ehos.yaml/v7"} = document),
     do: Map.put(document, "schema", @version)
 
-  defp model(valid) do
-    model = V7.model(valid, @version)
+  @doc false
+  # v8's model, under `version`: v9 reads what it shares with v8 as v8 does.
+  @spec model(map(), String.t()) :: EhosYaml.t()
+  def model(valid, version) do
+    model = V7.model(valid, version)
 
     services =
       for service <- get_in(valid, ["needs", "services"]) || [],

@@ -255,8 +255,8 @@ defmodule EhosWeb.EnvironmentComponents do
         get it.
       </:description>
       <:empty>
-        No application here subscribes to events. A row shows here when a deployment that takes
-        events is in force.
+        No application here subscribes to events. A row shows here when the current
+        deployment of an application takes events.
       </:empty>
       <.table
         id={"#{@id}-list"}

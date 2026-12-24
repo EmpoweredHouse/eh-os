@@ -1,5 +1,5 @@
 # A workload that needs nothing and serves nothing but its health port.
-schema: ehos.yaml/v8
+schema: ehos.yaml/v9
 health:
   port: 4001
   ready: /health/ready

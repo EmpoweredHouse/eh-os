@@ -2632,8 +2632,15 @@ defmodule Ehos.Accounts do
       )
 
     :ok = sign_out_terminals(person.id)
-    ended
+    Enum.map(ended, &retired(&1, keep_sid))
   end
+
+  # A token `keep` was reissued from ends, but its sign-in goes on in `keep`: the caller closes
+  # the pages of each ended token's sign-in, and must not close the page that made the change.
+  defp retired(%PersonToken{sign_in_sid: sid} = token, sid) when is_binary(sid),
+    do: %{token | sign_in_sid: nil}
+
+  defp retired(token, _keep_sid), do: token
 
   ## Session
 
@@ -2754,14 +2761,30 @@ defmodule Ehos.Accounts do
   # Whatever ends a session, a sign-out or a change of password, ends its sign-in (D-64) before it
   # deletes its tokens, and `session_ended?/1` waits on the lock that ending holds: an end that
   # meets this reissue either is seen here or deletes the reissued token after it.
-  defp reissue({_person, %PersonToken{} = row}) do
-    if SignInSessions.session_ended?(row.sign_in_sid) do
-      {:error, :ended}
-    else
-      {new_token, reissued} = PersonToken.build_reissued_token(row)
-      Repo.insert!(reissued)
-      {:ok, new_token}
+  #
+  # A change to the person's factors ends their other tokens under the person's lock (#2869): the
+  # reissue takes that lock first, as the change does before it ends sign-ins, and reads its row
+  # again under it: a token the change deleted meanwhile is not reissued, and one it kept is
+  # reissued with the factors the change gave it.
+  defp reissue({person, %PersonToken{id: id}}) do
+    _locked = lock_person!(person.id)
+
+    case Repo.get(PersonToken, id) do
+      nil -> {:error, :ended}
+      %PersonToken{} = row -> reissue_unless_ended(row)
     end
+  end
+
+  defp reissue_unless_ended(row) do
+    if SignInSessions.session_ended?(row.sign_in_sid),
+      do: {:error, :ended},
+      else: {:ok, reissued_token!(row)}
+  end
+
+  defp reissued_token!(row) do
+    {new_token, reissued} = PersonToken.build_reissued_token(row)
+    Repo.insert!(reissued)
+    new_token
   end
 
   @doc """

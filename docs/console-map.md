@@ -17,7 +17,7 @@ bottom of the menu opens the account. Three objects have one row of tabs each:
 | --- | --- |
 | An application | Overview, Promotions, Environments, Previews, Access, Domains, Secrets, Logs, Settings |
 | The installation | Overview, Environments, Templates, Resources, Domains, AI assistant clients, License, Mail, Logs, Audit |
-| The account | Roles, Profile, Sign-ins, AI assistants, Credentials, Data sessions, Activity |
+| The account | Roles, Profile, Sign-ins, Second factor, AI assistants, Credentials, Data sessions, Activity |
 
 A place is written as a path: `Application › Secrets` is the Secrets tab of an application. A
 sub-object has a page of its own. Under a tab of an application or of the installation, the page
@@ -39,6 +39,8 @@ earlier address sends the browser to the new one (D-230).
 | `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main), led by "No license is in force" while the installation waits for a license. A person without the console gets the page "Your applications" alone (No-console). |
 | `/account/profile` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). |
 | `/account/sign-ins` | `EhosWeb.MySignInsLive` | Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
+| `/account/second-factor` | `EhosWeb.PersonLive.Settings.SecondFactors` | Account › Second factor, with the phones, a new phone and new recovery codes. It opens only after a recent sign-in. |
+| `/account/second-factor/:token` | `EhosWeb.PersonLive.Settings.SecondFactors` | Account › Second factor, after the link that EHOS mails before a first phone. The link shows that the person opens their mailbox. |
 | `/account/profile/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile, led by the card that confirms a change of email address. The link in each confirmation email opens it. |
 | `/account/profile/theme` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" alone. This page asks for no recent sign-in (Account-Profile). |
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |
@@ -105,6 +107,12 @@ or `JS.push`. The module is the one whose code sends the event.
 | Event | Module | Does | Place |
 | --- | --- | --- | --- |
 | `lv:clear-flash` | `EhosWeb.CoreComponents` | Closes a flash message. | Every page, the notices (Notices). |
+| `start_phone` | `EhosWeb.PersonLive.Settings.SecondFactors` | Shows the QR code and the key of a new phone. | Account › Second factor, the row "Add a phone". |
+| `add_phone` | `EhosWeb.PersonLive.Settings.SecondFactors` | Adds the phone with a code from its app, and shows the recovery codes once with the first phone. | Account › Second factor, the row "Add a phone". |
+| `mail_link` | `EhosWeb.PersonLive.Settings.SecondFactors` | Mails the person a link that shows they open their mailbox, before a first phone. | Account › Second factor, the row "Add a phone". |
+| `rename` | `EhosWeb.PersonLive.Settings.SecondFactors` | Names a phone again. | Account › Second factor, the row "Your phones". |
+| `remove` | `EhosWeb.PersonLive.Settings.SecondFactors` | Removes a phone, after a confirmation, and signs out the other sessions. | Account › Second factor, the row "Your phones". |
+| `new_recovery_codes` | `EhosWeb.PersonLive.Settings.SecondFactors` | Makes new recovery codes, shows them once, and ends the old ones. | Account › Second factor, the row "Recovery codes". |
 | `end_data_session` | `EhosWeb.DataSessionComponents` | Ends a data session. | The page of an environment, the card "Data sessions" (Environment). Account › Data sessions (Account-Data). |
 | `parked` | `EhosWeb.EnvironmentComponents` | Delivers a parked message again, or drops it. | The card "Parked messages" on the page of an environment and of a shared environment (Environment, Platform-Environment). |
 | `shown` | `EhosWeb.EnvironmentComponents` | Tells the page whether the browser shows its tab: when the page opens, after a reconnect, and when it changes. A page in a hidden tab reads nothing from the cluster. | Sent by the browser, not by a person, on the page of an environment and of a shared environment (Environment, Platform-Environment). |
@@ -262,6 +270,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
 | `no-console-applications` | `/` | The page of a person without the console, the card "Applications" (No-console). | the applications, no applications |
 | `application-continue` | `/` | The page that continues to an application after sign-in (No-console). | the application, its link |
+| `second-factors` | `/account/second-factor` | Account › Second factor, a card with a row for the phones, a new phone and the recovery codes. | no phones, the mailbox needed before a first phone, the code from a people manager without mail, the QR code of a new phone, the recovery codes shown once |
 | `theme` | `/account/profile/theme` | Account › Profile, the row "Theme" alone (Account-Profile). | your system, light, dark |
 | `confirm-email-change` | `/account/profile/confirm-email/:token` | Account › Profile, a card above the profile that shows a change of email address and confirms it (Account-Profile). | from the old address, from the new address |
 | `profile` | `/account/profile` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, a change of email that waits, with the code field while the old address has not confirmed, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
@@ -270,21 +279,21 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, with "Send invitation again", joined, with "Give code" and the code shown once, disabled, invited by an application, no mail, your own page without the card |
 | `second-factor` | `/people` | The page of a person, the card "Second factor" (Person). | with a second factor, without one, no mail with "Give code" and the code shown once, disabled or invited without the card, your own page without the card |
 | `person-github` | `/people` | The page of a person, the card "GitHub", for a people manager, at `?edit=` and at `/bindings/:principal` (Person). | the GitHub accounts linked to the person, how each was proved, no GitHub accounts |
-| `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
+| `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and not in use |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), what runs in production, the open previews and the last deployment, nothing deployed, never deployed, no applications, the upload errors, the reasons the manifest is refused |
 | `next-step` | `/applications/:name` | Application › Overview and Application › Promotions, the card "Newest build" at the top, for a reader of the tab Promotions: the newest build that is not of a pull request, and its next step on the way to production (Application, Releases). | runs nowhere with "Deploy it", starts, a candidate with "Ask to promote it" (Promotions) or "Promote it", which opens Promotions (Overview), a candidate the reader cannot promote, a promotion that waits with "Review the promotion", approved, none when production runs it |
 | `in-production` | `/applications/:name` | Application › Overview, the card "Production environments", for a reader of the tab Promotions (Application). | one row for each production environment: what it runs, the same version as the one above, how long ago and by whom, a promotion that waits, all versions and promotions, no production environment |
 | `production-card` | `/applications/:name/promotions` | Application › Promotions, the card "Production environments" above the versions (Releases). | as `in-production` |
 | `waiting` | `/applications/:name` | Application › Overview, the card "Waiting for a decision", for a reader of the tab Promotions, when something waits (Application). | each promotion that waits for approval, review it, each candidate with no promotion asked for, ask to promote it |
 | `ephemeral` | `/applications/:name` | Application › Overview, the card "Ephemeral environments", one line each (Application). | what runs there, nothing, when it expires, all environments, no ephemeral environments |
-| `application-environments` | `/applications/:name/environments` | Application › Environments, a table card: production first, then the ephemeral environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, no environments |
+| `application-environments` | `/applications/:name/environments` | Application › Environments, a table card: production first, then the ephemeral environments (Application). | the image of the current deployment, nothing deployed, the state, when an ephemeral environment expires, no environments |
 | `builds` | `/applications/:name/promotions` | Application › Promotions, the versions (Builds). | the 50 newest and each build that runs as a candidate, a candidate by hand, deploying, candidate, promotion asked for, approved and deploying, in production, the ref filter, no builds, no builds from that ref, removing, the OpenAPI document of a utility service, by email, the details of a version: what GitHub's token named and the short image |
-| `roles-in-force` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | the version in force in each environment, how it came there, activated by hand, no environments |
-| `all-versions` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | latest, in force, deployed, how it arrived, what changed, the roles and hosts of a version, no versions |
-| `in-force` | `/applications/:name/environments/:environment` | The page of an environment, the card of the deployment in force (Environment). | image, manifest, source, state, waits for a database outside the installation, contracts, promotion, addresses, no address, no deployment |
+| `roles-in-force` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | the current version in each environment, how it came there, activated by hand, no environments |
+| `all-versions` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | latest, current, deployed, how it arrived, what changed, the roles and hosts of a version, no versions |
+| `in-force` | `/applications/:name/environments/:environment` | The page of an environment, the card of the current deployment (Environment). | image, manifest, source, state, waits for a database outside the installation, contracts, promotion, addresses, no address, no deployment |
 | `before` | `/applications/:name/environments/:environment` | The page of an environment, the card "Before" (Environment). | refused, the failure, replaced by a new secret version, the promotion, no other deployments |
 | `sign-in-requests` | `/applications/:name/environments/:environment` | The page of an environment, the card "Agreements", the rows of sign-in (Environment). | asks, agreed, agreed and no longer asked |
-| `people-reading` | `/applications/:name/environments/:environment` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks and not agreed, agreed, agreed and no longer asked, from an environment template |
+| `people-reading` | `/applications/:name/environments/:environment` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks and not agreed, agreed, agreed and not in use, from an environment template |
 | `mail-sending` | `/applications/:name/environments/:environment` | The page of an environment, the card "Agreements", the row "Send mail to people" (Environment). | asks and not agreed, agreed with its level, the reply domains |
 | `service-callers` | `/applications/:name/environments/:environment` | The page of an environment of a utility service, the card "Callers" (Environment). | asks, agreed, withdrawn, no callers |
 | `services-called` | `/applications/:name/environments/:environment` | The page of an environment, the card "Utility services" that it calls (Environment). | the 6 states of the two sides, the address variable, from an environment template, the hosts |

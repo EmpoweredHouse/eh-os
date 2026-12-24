@@ -112,7 +112,7 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
 
     assert json_response(conn, 404) == %{
              "error" => "not_found",
-             "message" => "No application is named nothing, or it has no such trust in force."
+             "message" => "No application is named nothing, or it has no such current trust."
            }
 
     conn =
@@ -122,7 +122,7 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
 
     assert json_response(conn, 404) == %{
              "error" => "not_found",
-             "message" => "No application is named office, or it has no such trust in force."
+             "message" => "No application is named office, or it has no such current trust."
            }
   end
 

@@ -264,7 +264,7 @@ defmodule EhosWeb.DeployLive do
       </.notice>
 
       <.notice :if={@pending.preview.authority == "unchanged"} id="deploy-authority-unchanged">
-        This manifest grants the same capabilities as the version in force. The deployment changes
+        This manifest grants the same capabilities as the current version. The deployment changes
         the authority of no person in {@pending.preview.environment.name}.
       </.notice>
 
@@ -273,10 +273,10 @@ defmodule EhosWeb.DeployLive do
         id="deploy-register-needed"
       >
         <span :if={@pending.preview.authority != "unchanged"}>
-          This deployment puts another authority of {@pending.preview.application} in force in {@pending.preview.environment.name}.
+          This deployment changes the authority of {@pending.preview.application} in {@pending.preview.environment.name}.
         </span>
         <span :if={@pending.preview.diff.capabilities_opened != []}>
-          This deployment opens to an assistant what the deployment in force in {@pending.preview.environment.name} hides: {Enum.join(
+          This deployment opens these capabilities to an assistant in {@pending.preview.environment.name}: {Enum.join(
             @pending.preview.diff.capabilities_opened,
             ", "
           )}.
@@ -332,7 +332,7 @@ defmodule EhosWeb.DeployLive do
         <:item title="Authority">
           <span class="font-mono text-xs break-all">{@pending.preview.authority_digest}</span>
         </:item>
-        <:item title="In force now">
+        <:item title="Current version">
           <span id="deploy-in-force" class="font-mono text-xs break-all">
             {@pending.preview.in_force || "none"}
           </span>
@@ -410,11 +410,11 @@ defmodule EhosWeb.DeployLive do
       <.notice :if={@pending.preview.people} id="deploy-people">
         <%= cond do %>
           <% Map.get(@pending.preview.people, :removes) -> %>
-            With this deployment, {@pending.preview.application} stops reading the company's people. The deployment in force in {@pending.preview.environment.name} asks to read them, and this one does not.
+            With this deployment, {@pending.preview.application} stops reading the company's people. The current deployment in {@pending.preview.environment.name} reads them after a person who manages people agrees, and this one does not.
           <% @pending.preview.people.adds -> %>
             This deployment asks to read the company's people. EHOS gives {@pending.preview.application} a key to identify itself in {@pending.preview.environment.name}. {@pending.preview.application} reads the people only after a person who manages people agrees there.
           <% true -> %>
-            {@pending.preview.application} reads the company's people, as the deployment in force
+            {@pending.preview.application} reads the company's people, as the current deployment
             there does, after a person who manages people agrees.
         <% end %>
       </.notice>
@@ -1246,15 +1246,15 @@ defmodule EhosWeb.DeployLive do
      |> put_flash(
        :error,
        "EHOS accepted a later deployment of #{preview.application} there first, so it did " <>
-         "not record this one. Look at the deployment in force before you deploy again."
+         "not record this one. Look at the current deployment before you deploy again."
      )
      |> push_navigate(to: tab(preview))}
   end
 
   defp deployed({:error, :changed}, socket, preview) do
     message =
-      "The version or the assistant document in force in #{preview.environment.name} " <>
-        "changed after the preview. Preview again."
+      "The current version or the current assistant document in " <>
+        "#{preview.environment.name} changed after the preview. Preview again."
 
     {:noreply, refused(socket, [message])}
   end
@@ -1317,7 +1317,7 @@ defmodule EhosWeb.DeployLive do
   def refusal(:forbidden, environment) do
     "You cannot deploy this application to #{environment}. Ask a person who manages role " <>
       "bindings for a role that grants ehos.application.deploy there. A manifest that changes " <>
-      "the roles in force also needs ehos.application.register."
+      "the current roles also needs ehos.application.register."
   end
 
   def refusal(:not_found, environment),
@@ -1402,7 +1402,7 @@ defmodule EhosWeb.DeployLive do
   # authority digest does not show. A mail agreement bounds what is sent whatever is asked.
 
   defp mail_said(%{mail: nil, mail_in_force: in_force, environment: environment}) do
-    "This deployment asks to send no mail. The deployment in force in #{environment.name} " <>
+    "This deployment asks to send no mail. The current deployment in #{environment.name} " <>
       "asks to #{Mail.asked(struct!(Mail, in_force))}. The workload stops sending mail through EHOS."
   end
 
@@ -1423,7 +1423,7 @@ defmodule EhosWeb.DeployLive do
 
     said =
       case changes do
-        [] -> "as the deployment in force there does"
+        [] -> "as the current deployment there does"
         changes -> Enum.join(changes, "; ")
       end
 
@@ -1432,10 +1432,10 @@ defmodule EhosWeb.DeployLive do
   end
 
   defp level_change(:internal, :external),
-    do: "wider than the deployment in force, which writes to people in EHOS's directory only"
+    do: "wider than the current deployment, which writes to people in EHOS's directory only"
 
   defp level_change(:external, :internal),
-    do: "narrower than the deployment in force, which writes to any address"
+    do: "narrower than the current deployment, which writes to any address"
 
   defp level_change(_same, _level), do: nil
 
