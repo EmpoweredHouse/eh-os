@@ -334,17 +334,17 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     end)
   end
 
-  test "fails Features passed as a value, a check on a module a call answers, and each way to call enterprise_off" do
+  test "fails Features passed as a value or read through reflection, and a check on a module a call answers" do
     """
     defmodule EhosWeb.Values do
       alias Ehos.Licensing.Features
 
       def any(name), do: apply(Features, name, [])
       def built(f), do: licensing().enabled?(f)
-      def applied(a), do: apply(EhosWeb.LicenseComponents, :enterprise_off, [a])
-      def field(settings), do: settings.enterprise_off
-      def piped, do: Features.sso() |> struct(name: "other")
-      def kernel, do: Kernel.struct!(Features.sso(), name: "other")
+      def captured(fs), do: Enum.filter(fs, &licensing().enabled?/1)
+      def module, do: Features.__info__(:module)
+      def names, do: Ehos.Licensing.module_info(:exports)
+      def field(settings), do: settings.enterprise.enabled?
       def mail?, do: Ehos.Mailer.Settings.current().enabled?()
     end
     """
@@ -354,9 +354,90 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
       assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
                {4, "Ehos.Licensing.Features"},
                {5, "enabled?"},
-               {6, "enterprise_off"},
-               {8, "Ehos.Licensing.Feature"},
-               {9, "Ehos.Licensing.Feature"}
+               {6, "enabled?"},
+               {7, "__info__"},
+               {8, "module_info"}
+             ]
+    end)
+  end
+
+  test "fails enterprise_off named to apply/3 or Function.capture/3, and passes it as a key" do
+    """
+    defmodule EhosWeb.Off do
+      import EhosWeb.LicenseComponents, only: [enterprise_off: 1]
+
+      def applied(a), do: apply(EhosWeb.LicenseComponents, :enterprise_off, [a])
+      def kernel(a), do: Kernel.apply(EhosWeb.LicenseComponents, :enterprise_off, [a])
+      def captured, do: Function.capture(EhosWeb.LicenseComponents, :enterprise_off, 1)
+      def field(settings), do: settings.enterprise_off
+      def assigned(socket), do: assign(socket, :enterprise_off, true)
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
+               {4, "enterprise_off"},
+               {5, "enterprise_off"},
+               {6, "enterprise_off"}
+             ]
+    end)
+  end
+
+  test "fails a feature given to struct/2 or a Map function in a pipe, by any name of the module" do
+    """
+    defmodule EhosWeb.Forged do
+      alias Ehos.Licensing.Features
+      alias Map, as: M
+
+      def piped, do: Features.sso() |> struct(name: "other")
+      def kernel, do: Kernel.struct!(Features.sso(), name: "other")
+      def kernel_piped, do: Features.sso() |> Kernel.struct(name: "other")
+      def map_piped, do: Features.sso() |> Elixir.Map.put(:name, "other")
+      def aliased, do: Features.sso() |> M.put(:name, "other")
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(& &1.line_no) |> Enum.sort() == [5, 6, 7, 8, 9]
+    end)
+  end
+
+  test "ends an alias with the clause, block or quote that makes it" do
+    """
+    defmodule EhosWeb.Scopes do
+      alias Ehos.Licensing
+      alias EhosWeb.Fake, as: Features
+
+      def a(x) do
+        if x do
+          alias Ehos.Licensing.Features
+        end
+
+        case x do
+          _ -> alias Ehos.Licensing.Features
+        end
+
+        quote do: alias(Ehos.Licensing.Features)
+        fn -> alias Ehos.Licensing.Features end
+        Licensing.enabled?(Features.sso())
+      end
+
+      defp b(x) when is_atom(x) do
+        alias Ehos.Licensing.Features
+        Licensing.enabled?(Features.sso())
+      end
+
+      def c, do: Licensing.enabled?(Features.sso())
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
+               {16, "enabled?"},
+               {24, "enabled?"}
              ]
     end)
   end

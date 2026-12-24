@@ -9,16 +9,18 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   ehos.gen.licensing_places` lists each place by the call it finds. So outside `Ehos.Licensing`
   the check refuses any reference to `Ehos.Licensing` other than a call of one of its functions by
   name, through an alias or not: an `import`, `require`, `defdelegate`, `apply/3`,
-  `Function.capture/3` and the module passed as a value. It refuses `Ehos.Licensing.Features`
-  passed as a value and its `all/0`, which reach a feature by a name made at run time, and an
-  `import` of it. It refuses any reference to `Ehos.Licensing.Feature`, so a feature is not built
-  with `struct/2`, a map's `__struct__` or `Map.put/3`, and an update of a feature, piped or not;
-  a check called on a module that a call answers, as `Module.concat/1` does; and `enterprise_off`
-  called as a function or named to `apply/3`, outside `EhosWeb.LicenseComponents`. A `__struct__`
-  key alone is not refused: a pattern that reads the module of any struct uses it.
+  `Function.capture/3`, `__info__/1`, `module_info/1` and the module passed as a value. It refuses
+  `Ehos.Licensing.Features` passed as a value, its `all/0`, `__info__/1` and `module_info/1`,
+  which reach a feature by a name made at run time, and an `import` of it. It refuses any reference
+  to `Ehos.Licensing.Feature`, so a feature is not built with `struct/2`, a map's `__struct__` or
+  `Map.put/3`, and an update of a feature, piped or not; a check called on a module that a call
+  answers, as `Module.concat/1` does, captured or not; and `enterprise_off` called as a function
+  or named to `apply/3` or `Function.capture/3`, outside `EhosWeb.LicenseComponents`. A
+  `__struct__` key alone is not refused: a pattern that reads the module of any struct uses it.
 
-  The check reads each `alias` in its lexical scope: a module, a function or an anonymous
-  function, and the name a nested module takes in the scope around it. It reads `<.enterprise_off>`
+  The check reads each `alias` in its lexical scope: a module, a function, an anonymous function,
+  a clause, a `quote` and a block of `if`, `case`, `for` or `try`, and the name a nested module
+  takes in the scope around it. It reads `<.enterprise_off>`
   inside `~H` (`Ehos.Dev.EnterpriseOff`), from the text alone; `mix ehos.gen.licensing_places`
   reads the `.heex` files, which Credo does not. A call on a module held in a variable, and a
   module name built from a string, are not read: review sees them. `.credo.exs` leaves the tests
@@ -53,6 +55,11 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
     Module.concat(@feature) => @feature
   }
   @definitions [:def, :defp, :defmacro, :defmacrop]
+  # The forms and blocks whose body ends the aliases made in it, as Elixir's lexical scope does.
+  @scopes [:fn, :->, :quote]
+  @blocks [:do, :else, :after, :rescue, :catch]
+  @reflection [:__info__, :module_info]
+  @capturing [:apply, :capture]
   @checks [:require, :enabled?]
   # The functions of Map that answer a map made from the one they are given.
   @map_writes [:put, :put_new, :replace, :replace!, :merge, :update, :update!, :delete, :drop]
@@ -77,9 +84,19 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   # An atom carries no line, so the line of the node around it names it: each node pushes its
   # line, or its parent's, and pops it when it is left.
   defp enter({_form, meta, _args} = ast, acc) when is_list(meta),
-    do: visit(ast, %{acc | lines: [meta[:line] || hd(acc.lines) | acc.lines]})
+    do: visit(ast, scope(ast, %{acc | lines: [meta[:line] || hd(acc.lines) | acc.lines]}))
 
-  defp enter(ast, acc), do: visit(ast, %{acc | lines: [hd(acc.lines) | acc.lines]})
+  defp enter(ast, acc), do: visit(ast, scope(ast, %{acc | lines: [hd(acc.lines) | acc.lines]}))
+
+  # A function, an anonymous function, a clause, a `quote` and a block of `if`, `case`, `for` or
+  # `try` are lexical scopes: an alias made inside one ends with it.
+  defp scope(ast, acc),
+    do: if(scope?(ast), do: %{acc | stack: [hd(acc.stack) | acc.stack]}, else: acc)
+
+  defp scope?({form, _meta, args}) when form in @definitions, do: is_list(args)
+  defp scope?({form, _meta, args}) when form in @scopes, do: is_list(args)
+  defp scope?({block, _body}) when block in @blocks, do: true
+  defp scope?(_ast), do: false
 
   # A nested module is also an alias of its last name in the scope around it, as Elixir makes it.
   defp visit({:defmodule, _meta, [{:__aliases__, _, [first | _] = names}, _body]} = ast, acc) do
@@ -92,11 +109,6 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
     {ast, %{acc | stack: [%{top | module: top.module ++ names}, top | rest]}}
   end
-
-  # A function and an anonymous function are lexical scopes: an alias made inside one ends with it.
-  defp visit({form, _meta, args} = ast, acc)
-       when (form in @definitions and is_list(args)) or form == :fn,
-       do: {ast, %{acc | stack: [hd(acc.stack) | acc.stack]}}
 
   # The names an alias reads are not references; an alias of Feature outside Ehos.Licensing is.
   defp visit({:alias, meta, [_ | _] = args}, acc) do
@@ -153,8 +165,14 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   defp visit({:enterprise_off, meta, args} = ast, acc) when is_list(args),
     do: {ast, called_off(acc, meta)}
 
-  # The name given to apply/3 or Function.capture/3.
-  defp visit(:enterprise_off, acc), do: {:enterprise_off, called_off(acc, line: hd(acc.lines))}
+  # The name given to apply/3.
+  defp visit({:apply, meta, [_module, :enterprise_off, _args]} = ast, acc),
+    do: {ast, called_off(acc, meta)}
+
+  # A check captured on a module that a call answers, as `&licensing().enabled?/1`.
+  defp visit({:&, _, [{:/, _, [{{:., _, [{form, _, args}, fun]}, meta, []}, _arity]}]} = ast, acc)
+       when fun in @checks and form != :__aliases__ and is_list(args),
+       do: {ast, issue(acc, meta, Atom.to_string(fun), "#{fun}/1")}
 
   defp visit({:/, meta, [{:enterprise_off, _, context}, arity]} = ast, acc)
        when is_atom(context) and is_integer(arity),
@@ -171,9 +189,10 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   defp visit({:%{}, meta, [{:|, _, [base, _fields]}]} = ast, acc),
     do: {ast, updated(acc, meta, base)}
 
-  defp visit({:|>, meta, [base, {{:., _, [{:__aliases__, _, [:Map]}, fun]}, _, _}]} = ast, acc)
-       when fun in @map_writes,
-       do: {ast, updated(acc, meta, base)}
+  defp visit({:|>, meta, [base, {{:., _, [module, fun]}, _, _}]} = ast, acc) do
+    [top | _] = acc.stack
+    if writes?(module, fun, top), do: {ast, updated(acc, meta, base)}, else: {ast, acc}
+  end
 
   defp visit({:|>, meta, [base, {fun, _, args}]} = ast, acc)
        when fun in [:struct, :struct!] and is_list(args),
@@ -190,25 +209,49 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   defp visit(ast, acc), do: {ast, acc}
 
-  defp leave(ast, acc), do: {ast, left(ast, %{acc | lines: tl(acc.lines)})}
+  defp leave(ast, acc) do
+    acc = left(ast, %{acc | lines: tl(acc.lines)})
+    {ast, if(scope?(ast), do: %{acc | stack: tl(acc.stack)}, else: acc)}
+  end
 
   defp left({:defmodule, _meta, [{:__aliases__, _, _names}, _body]}, acc),
     do: %{acc | stack: tl(acc.stack)}
 
-  defp left({form, _meta, args}, acc)
-       when (form in @definitions and is_list(args)) or form == :fn,
-       do: %{acc | stack: tl(acc.stack)}
-
   defp left(_ast, acc), do: acc
 
-  # `map.key` reads a field; `Module.fun` with no parentheses, as a capture writes it, is a call.
-  defp field?({:__aliases__, _, _}, _meta, _args), do: false
-  defp field?(module, _meta, _args) when is_atom(module), do: false
-  defp field?(_module, meta, args), do: meta[:no_parens] == true and args == []
+  # `map.key` and `map.key.other` read a field; `Module.fun` with no parentheses, as a capture
+  # writes it, is a call.
+  defp field?({_name, _, context}, meta, args) when is_atom(context),
+    do: meta[:no_parens] == true and args == []
+
+  defp field?({{:., _, [receiver, _key]}, inner, []}, meta, args),
+    do: meta[:no_parens] == true and args == [] and field?(receiver, inner, [])
+
+  defp field?(_module, _meta, _args), do: false
+
+  # Map functions that answer a changed map, and Kernel.struct/2, make a value from another.
+  defp writes?({:__aliases__, _, names}, fun, top) do
+    case expand(names, top) do
+      [:Map] -> fun in @map_writes
+      [:Kernel] -> fun in [:struct, :struct!]
+      _other -> false
+    end
+  end
+
+  defp writes?(_module, _fun, _top), do: false
 
   defp licensing_call(acc, meta, fun, args) when fun in @checks do
     [top | _] = acc.stack
     if direct?(args, top), do: acc, else: issue(acc, meta, Atom.to_string(fun), "#{fun}/1")
+  end
+
+  # `__info__/1` and `module_info/1` hand out the module and its functions without a name.
+  defp licensing_call(acc, meta, fun, _args) when fun in @reflection do
+    [top | _] = acc.stack
+
+    if inside_licensing?(top),
+      do: acc,
+      else: add(acc, meta, Atom.to_string(fun), "#{fun} of Ehos.Licensing: #{@by_name}")
   end
 
   defp licensing_call(acc, _meta, _fun, _args), do: acc
@@ -227,14 +270,25 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
       else: acc
   end
 
-  defp remote(acc, meta, {:__aliases__, _, [:Map]}, fun, [base | _]) when fun in @map_writes,
-    do: updated(acc, meta, base)
+  defp remote(acc, meta, module, fun, _args) when fun in @reflection do
+    [top | _] = acc.stack
 
-  defp remote(acc, meta, {:__aliases__, _, [:Kernel]}, fun, [base | _])
-       when fun in [:struct, :struct!],
-       do: updated(acc, meta, base)
+    if module?(module, top, @features) and not inside_licensing?(top),
+      do: add(acc, meta, Atom.to_string(fun), "#{fun} of Features: #{@name_one}"),
+      else: acc
+  end
 
   defp remote(acc, meta, _module, :enterprise_off, _args), do: called_off(acc, meta)
+
+  # The name given to Kernel.apply/3, :erlang.apply/3 or Function.capture/3.
+  defp remote(acc, meta, _module, fun, [_module_arg, :enterprise_off, _arity])
+       when fun in @capturing,
+       do: called_off(acc, meta)
+
+  defp remote(acc, meta, module, fun, [base | _]) do
+    [top | _] = acc.stack
+    if writes?(module, fun, top), do: updated(acc, meta, base), else: acc
+  end
   defp remote(acc, _meta, _module, _fun, _args), do: acc
 
   # `<.enterprise_off>` is read in templates; called as a function, its feature is not.
