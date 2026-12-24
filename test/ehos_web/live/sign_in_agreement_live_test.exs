@@ -97,7 +97,8 @@ defmodule EhosWeb.SignInAgreementLiveTest do
         |> Jason.encode!()
 
       view = preview(c, document)
-      assert has_element?(view, "#deploy-people", "asks to read the company's people")
+      assert has_element?(view, "#deploy-people", "asks to list everyone in the company")
+      assert has_element?(view, "#deploy-people", "with this deployment: the list.")
       refute has_element?(view, "#deploy-refusals")
 
       refute has_element?(preview(c, manifest("ledger", nil)), "#deploy-people")
@@ -116,7 +117,45 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       {:ok, _} = Deployments.deploy(c.admin, c.target, @image, reading)
 
       view = preview(c, manifest("tax", nil))
-      assert has_element?(view, "#deploy-people", "stops reading the company's people")
+      assert has_element?(view, "#deploy-people", "does not ask to read the company's people")
+    end
+
+    @tag evidence: "D-259"
+    test "names both parts a deployment asks, what each adds, and that EHOS refuses them for now",
+         c do
+      asking = fn schema, manifest_schema, people ->
+        "tax"
+        |> manifest(nil)
+        |> Jason.decode!()
+        |> Map.merge(%{"schema" => manifest_schema, "ehos_yaml" => schema})
+        |> put_in(["needs", "people"], people)
+        |> Jason.encode!()
+      end
+
+      both = %{"list" => "application", "capabilities" => "check"}
+      in_parts = asking.("ehos.yaml/v9", "ehos.manifest/v11", both)
+
+      view = preview(c, in_parts)
+
+      assert has_element?(
+               view,
+               "#deploy-people",
+               "list only the people with a role in it, and check which of its capabilities"
+             )
+
+      assert has_element?(view, "#deploy-people", "the list and the check.")
+      assert has_element?(view, "#deploy-people", "It refuses the other requests")
+
+      {:ok, _} =
+        Deployments.deploy(
+          c.admin,
+          c.target,
+          @image,
+          asking.("ehos.yaml/v3", "ehos.manifest/v3", "read")
+        )
+
+      # The one in force reads the people, which one that asks in parts does not yet.
+      assert has_element?(preview(c, in_parts), "#deploy-people", "stops reading the people")
     end
 
     test "says a deployment adds sign-in, and that the application it names waits", c do

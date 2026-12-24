@@ -11,10 +11,12 @@ defmodule EhosWeb.AgreementController do
     withdrawn with `DELETE` on `…/sign-in/:client`, for someone who holds
     `ehos.application.deploy` for the application there, or, to list, `ehos.application.register`
     (`Ehos.SignIn.Agreements`);
-  - **The people**: that an application's workload may read the company's people in an
+  - **The people**: how far an application's workload may read the company's people in an
     environment, as the people page agrees. Listed with `GET /api/v1/people-agreements`, agreed with
     `POST` and withdrawn with `DELETE` on `/api/v1/applications/:name/environments/:environment/people`,
-    for someone who holds `ehos.people.manage` at the platform (`Ehos.People.Agreements`);
+    for someone who holds `ehos.people.manage` at the platform (`Ehos.People.Agreements`). `POST`'s
+    body is `list`, `company` or `application`, and `capabilities`, `check` or left out; a request
+    with neither leaves an agreement that stands as it is;
   - **Mail**: how far an application's workload may send mail through EHOS in an
     environment, as the Installation page agrees. Listed with `GET /api/v1/mail-agreements`, agreed
     or changed with `POST` and withdrawn with `DELETE` on
@@ -40,6 +42,7 @@ defmodule EhosWeb.AgreementController do
   alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.Mail.Agreements, as: Mail
+  alias Ehos.People.{Agreement, Parts}
   alias Ehos.People.Agreements, as: People
   alias Ehos.SignIn.Agreements, as: SignIn
   alias EhosWeb.ApplicationLive
@@ -118,9 +121,13 @@ defmodule EhosWeb.AgreementController do
     end
   end
 
-  @doc "Agrees that the application's workload may read the people there."
+  @doc "Agrees how far the application's workload may read the people there, or changes it."
   @spec people_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def people_agree(conn, params), do: people_decide(conn, params, "agree", &People.agree/3)
+  def people_agree(conn, params) do
+    # Everything the caller sent but the place, so a misspelt part is refused and not passed over.
+    named = Map.drop(params, Map.keys(conn.path_params))
+    people_decide(conn, params, "agree", &People.agree(&1, &2, &3, named))
+  end
 
   @doc "Withdraws that agreement."
   @spec people_withdraw(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -140,8 +147,17 @@ defmodule EhosWeb.AgreementController do
            (application && application.id) || name,
            (environment && environment.id) || environment_name
          ) do
-      {:ok, _agreement} ->
-        json(conn, %{application: name, environment: environment_name, agreed: action == "agree"})
+      {:ok, agreement} ->
+        parts = if action == "agree", do: parts(agreement), else: %{list: nil, capabilities: nil}
+
+        json(
+          conn,
+          Map.merge(parts, %{
+            application: name,
+            environment: environment_name,
+            agreed: action == "agree"
+          })
+        )
 
       {:error, reason} ->
         refused(conn, reason, PeopleLive.reading_refusal(reason))
@@ -282,10 +298,14 @@ defmodule EhosWeb.AgreementController do
       application: request.application.name,
       environment: request.environment.name,
       asks: request.asks,
+      asked: request.asked && Parts.to_map(request.asked),
       agreed: request.agreement != nil,
+      agreement: request.agreement && parts(request.agreement),
       agreed_at: request.agreement && request.agreement.inserted_at,
       by: request.by,
       from_template: request.from_template
     }
   end
+
+  defp parts(%Agreement{} = agreement), do: agreement |> Parts.of() |> Parts.to_map()
 end
