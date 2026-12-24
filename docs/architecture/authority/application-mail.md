@@ -64,8 +64,9 @@ Writing to the company's people and writing to anyone are two decisions, each ma
 
 EHOS reads the request: `ehos.yaml/v6` asks for mail, and a deployment's review shows the level and
 the reply domains it asks for. The review also shows what the deployment changes. It compares with
-the widest that the application's deployments there that are pending, activating or active ask
-together. A deployment that asks for mail makes the workload principal and gives it its client key. Someone who holds
+the widest that the application's deployments in force there ask together. The entry "Current" of
+the [glossary](../glossary.md) says in which states a deployment counts. A deployment that asks for
+mail makes the workload principal and gives it its client key. Someone who holds
 `ehos.mail.manage` gives, changes and withdraws a mail agreement on the Installation page or
 through EHOS's API, and the page of the application's environment shows it. The workload sends through
 [the mail API](../../mail-api.md), attachments included.

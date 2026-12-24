@@ -104,7 +104,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     end
 
     @tag evidence: "D-81"
-    test "says a deployment stops reading the people the deployment in force reads", c do
+    test "says a deployment does not ask for the people that another one there asks for", c do
       reading =
         "tax"
         |> manifest(nil)
