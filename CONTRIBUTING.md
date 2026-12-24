@@ -488,7 +488,10 @@ checks the workflows (`actionlint`, `zizmor`).
   A commit that changes no code goes to `main` directly: a plan's row and its "Current" and "Next"
   (the user, 12 October 2026, while EHOS has one developer and no one using it). A release is the
   exception: it goes through the pull request that the release workflow opens
-  ([Versions and releases](#versions-and-releases)). `mix ehos.docs.check` passes first.
+  ([Versions and releases](#versions-and-releases)). So are the two files behind the website's button
+  "Copy prompt", `docs/website/start-guide.md` and `docs/website/start-prompt.txt`: an agent on a
+  visitor's computer follows them, so they change through a reviewed pull request.
+  `mix ehos.docs.check` passes first.
 - The author merges their own pull request once its checks pass, with no one else's approval:
   Check, Conformance, Docs, Workflows, Image, Changelog, Pins, Architecture issues and the issue
   link. It waits for Cluster only when the change touches what Cluster installs or runs: `deploy/`, `tools/ehos_dev/`,

@@ -36,8 +36,8 @@ The order of the technical pages:
 
 ## Use the pages
 
-- Each page of `story/` and `technical/` is Markdown. Its front matter has a title, a description and `visibility`. Publish only a
-  page with `visibility: public`.
+- Each page of `story/` and `technical/` is Markdown. Its front matter has a title, a description
+  and `visibility`. Publish only a page with `visibility: public`.
 - Each picture is one SVG file with its fonts inside. It follows the light or the dark theme of the
   reader's device. Copy the picture with the page, and correct its path.
 - Delete the comment at the start of each SVG file before you publish it. It names internal files.
@@ -47,22 +47,24 @@ The order of the technical pages:
 
 ## The button "Copy prompt"
 
-A visitor copies [`start-prompt.txt`](start-prompt.txt) into an AI coding agent on their own computer,
-such as Claude Code or Codex. The text sends the agent to [`start-guide.md`](start-guide.md). The agent
-then asks about one process of the company, and generates an application for it. It shows the
-application to the visitor, and runs it on a complete EHOS on that computer.
+A visitor copies [`start-prompt.txt`](start-prompt.txt) into an AI coding agent on their own
+computer, such as Claude Code or Codex. The text sends the agent to
+[`start-guide.md`](start-guide.md). The agent then asks about one process of the company, and
+generates an application for it. It shows the application to the visitor, and runs it on a complete
+EHOS on that computer.
 
 - Copy the whole of `start-prompt.txt`, with no change. Show the text beside the button, so that the
   visitor sees what they paste.
-- Say what the visitor needs: macOS or Linux, Docker, and an AI coding agent that can run commands. The
-  visitor needs no GitHub account.
-- Publish the button after the code of EHOS is public. Before that, the address in the text answers 404.
-- If the website serves the guide at an address of its own, serve the file as plain text, and change the
-  address in `start-prompt.txt`. Each change of the guide must then reach the website too.
-- A change to `start-guide.md` on `main` reaches every visitor at once, and an agent follows it on their
-  computer. Change the two files only through a pull request that was reviewed, never directly on
-  `main`. If a release of `ehosctl` or of
-  the application template changes a step, try the guide in an empty folder before you merge the change.
+- Say what the visitor needs: macOS or Linux, Docker, and an AI coding agent that can run commands.
+  The visitor needs no GitHub account.
+- Publish the button after the code of EHOS is public. Before that, the address in the text answers
+  404.
+- If the website serves the guide at an address of its own, serve the file as plain text, and change
+  the address in `start-prompt.txt`. Each change of the guide must then reach the website too.
+- A change to `start-guide.md` on `main` reaches every visitor at once, and an agent follows it on
+  their computer. Change the two files only through a pull request that was reviewed, never directly
+  on `main`. If a release of `ehosctl` or of the application template changes a step, try the guide
+  in an empty folder before you merge the change.
 
 ## Before you publish the page about the license
 

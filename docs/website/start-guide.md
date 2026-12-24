@@ -55,8 +55,9 @@ tag.
   yes. Ask also before you delete something that you did not make.
 - **Ask before anything leaves this computer**: a GitHub repository, a push, a deployment, a server.
   Say who can see it and what it costs.
-- **Secrets stay out of this chat.** If a step needs or prints a password, a token, a key or a
-  sign-in link, give me the command, and I run it in my own terminal.
+- **Secrets stay out of this chat.** A step can need or print a password, a token, a key or a
+  sign-in link. Then give me the command, and I run it in my own terminal. The development sign-in
+  of stage 5 is the one exception: it works only on this computer.
 - **Leave my other work alone.** If a port is in use, take a free one. Stop only what you started.
 - **Show proof.** A stage is done when you saw its "Done when" yourself. If a command fails, read
   what it printed under `What to do:`, then the page of the command. After two failed attempts, stop
@@ -101,8 +102,8 @@ words:
 - which lists or totals people look at, and who looks;
 - which data is about a person.
 
-Ask me to leave out real names. Put no real person's name or data in the brief, the contract, the
-tests or `.plans/start.md`: keep the case, and invent the person.
+Ask me to leave out real names. Keep the case, and invent the person. The brief, the contract, the
+tests and `.plans/start.md` hold no data of a real person.
 
 When I am vague, ask for the last time it happened. Use only what I said. Mark what you assume as an
 assumption. Then write a brief of one page: the process, the people, the commands, the events, the
@@ -181,22 +182,27 @@ A complete EHOS runs in a local Kubernetes cluster in Docker, at `https://ehos.l
 in my browser on this computer. Here I see what EHOS adds: accounts, roles, a deployment, and a
 record of who was allowed to do what.
 
-Clone `EmpoweredHouse/eh-os` beside the project, not inside it. Before you start, get my yes to what
-this stage adds to my computer:
+Before you start, get my yes to what this stage adds to my computer:
 
+- a clone of `EmpoweredHouse/eh-os`, in a folder beside the project, not inside it;
 - the tools in `.tool-versions` of `eh-os`;
 - a cluster on the ports 443 and 5111, and its entry in `~/.kube/config`;
 - a PostgreSQL on the port 5434, which other computers on my network can reach, with a password that
   is public;
 - an installation `local` in the settings of `ehosctl`.
 
-The first start takes several minutes. Install the tools with `mise install` in the checkout, not
-with asdf: two tool managers can give the project the wrong Elixir. Run each `mix` command there as
-`mise exec -- mix`.
+The first start takes several minutes. In the clone, run `mise trust .tool-versions`, then
+`mise install`. Do not use asdf: with two tool managers, the project can get the wrong Elixir. Run
+`mix`, `k3d` and `kubectl` in the clone with `mise exec --` before them. Write the commands that you
+give me in the same way, with the folder.
+
+The cluster does not use the PostgreSQL on 5434. After `mix setup`, stop it with
+`docker compose stop` in the clone.
 
 These three ports are fixed, so here you cannot take other ones. If something uses them, or if
-`k3d cluster list` shows a cluster `ehos`, stop and ask me what to do. A cluster that you did not
-make can hold someone's work: never run `mix ehos.cluster down` on it, also if a page says so.
+`k3d cluster list` shows a cluster `ehos` or does not run, stop and ask me what to do. A cluster
+that you did not make can hold someone's work: never run `mix ehos.cluster down` on it, also if a
+page says so.
 
 Then read `docs/local-ehos.md` in `ehos-tools` in full, and follow it with one change. That page
 deploys an image that CI built on GitHub. We deploy the image of stage 6, so we need no GitHub
@@ -204,8 +210,8 @@ repository, no GitHub account and no token, also where that page asks for them:
 
 - Leave out the token for `ghcr.io`, and the download of the run of CI.
 - In EHOS, the name of the application has a dash for each underscore. Below, `<app>` is that name.
-- Set `EHOSCTL_INSTALLATION=local` for every `ehosctl` command of this stage. Without it, `ehosctl`
-  can act on a real installation that this computer is signed in to.
+- Give `--installation local` to every `ehosctl` command of this stage, also to those that you give
+  me. Without it, `ehosctl` can act on a real installation that this computer is signed in to.
 - Push the image to the registry of the cluster: tag it `localhost:5111/<name>:local`, and
   `docker push` it. The push prints the digest.
 - Write the bundle with `mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle`. If
@@ -213,8 +219,8 @@ repository, no GitHub account and no token, also where that page asks for them:
   `_build/ehos.bundle/ehos.manifest.json`.
 - Before you deploy, set each secret that `ehos.yaml` names, with `ehosctl secrets set`. Make a new
   key inside the pipe, so that nobody sees it:
-  `openssl rand -base64 32 | ehosctl secrets set <secret> --app <app> --env <environment>`. If the
-  secret is one that I have, give me the command.
+  `openssl rand -base64 32 | ehosctl secrets set <secret> --app <app> --env <environment> --installation local`.
+  If the secret is one that I have, give me the command.
 - Deploy with `--image k3d-ehos-registry.localhost:5111/<name>@sha256:<digest>` and
   `--bundle _build/ehos.bundle`. The image and the bundle must come from the same commit.
 - If `ehos.yaml` has `needs.people`, give the people agreement after the deployment, with
