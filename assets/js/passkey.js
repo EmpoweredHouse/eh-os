@@ -41,8 +41,11 @@ const requestOptions = options => ({
 const supported = () =>
   typeof window.PublicKeyCredential === "function" && !!navigator.credentials
 
+// The form's fields by their own names: "passkey[name]" is sent as "name".
 const fields = form => Object.fromEntries(
-  [...new FormData(form)].filter(([, value]) => typeof value === "string")
+  [...new FormData(form)]
+    .filter(([key, value]) => typeof value === "string" && !key.startsWith("_"))
+    .map(([key, value]) => [key.replace(/^[^[]+\[([^\]]+)\]$/, "$1"), value])
 )
 
 const register = hook => {
