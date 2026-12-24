@@ -313,11 +313,13 @@ server, or all pods together use more than the server gives to pods (`ALLOCATABL
 - k3s first evicts a pod that uses more memory than it requests. The pod has 1 second to stop.
   `kubectl describe pod` shows its reason as `Evicted`.
 - For at least 5 minutes after that, the server starts a new pod only if the pod requests memory or CPU.
-  EHOS's own pods do, and an application takes the default of its environment. A pod without a request
-  waits. `kubectl describe nodes` shows `MemoryPressure` as
-  `True` for that time.
+  EHOS's own pods do, and an application takes the default of its environment. `kubectl describe nodes`
+  shows `MemoryPressure` as `True` for that time.
+- While `MemoryPressure` is `True`, k3s cannot make or remove a volume, because its own pod for that has
+  no request. Wait until it is `False` before you install or upgrade EHOS.
 - An application that fills the memory again after it starts is evicted again. This repeats until you
   correct the application, or set the memory that it needs as `needs.compute.memory` in its `ehos.yaml`.
+  k3s keeps at most about 200 pods that have ended, and removes the evicted ones first.
 - If the use of memory grows fast, the kernel can stop a process in a pod before k3s acts.
 
 **A second installation in the same account** takes another `--installation`: its server, network, key
@@ -1822,14 +1824,13 @@ right to end connections.
 
 ### Reserve memory for k3s on a server that runs
 
-A server made with the modules of an EHOS release before 0.48.0 gives all of its memory to pods. If the
-pods fill it, k3s can run out of memory. A server made with the modules of 0.48.0 has the reserve,
-but not the threshold at which [k3s evicts pods](#1--make-the-server). `ehosctl` does not change a
+A server made with the modules of an EHOS release before 0.47.0 gives all of its memory to pods. If the
+pods fill it, k3s can run out of memory. A server made with the modules of 0.47.0 or 0.48.0 has the
+reserve, but not the threshold at which [k3s evicts pods](#1--make-the-server). `ehosctl` does not change a
 server that runs, so you add them by hand. The steps below set both, and
-[let pods start after an eviction](#1--make-the-server). They also apply to a server that has only the
-reserve. An installation keeps the release of its modules: if you make
-its server again, give `ehosctl server up` this release or later as `--version`, or do these steps
-again.
+let pods start after an eviction. They also apply to a server that has only the reserve. An
+installation keeps the release of its modules: if you make its server again, give `ehosctl server up`
+this release or later as `--version`, or do these steps again.
 
 1. [Open the tunnel](#2--open-the-tunnel), and read the memory of the node:
 
@@ -1873,13 +1874,14 @@ again.
    ssh -i <your key> ubuntu@<address of the server>
    ```
 
-   Then add the three settings:
+   Then add the four settings:
 
    - `system-reserved` is the reserve.
    - `eviction-hard` is the threshold. It replaces the thresholds that k3s sets itself, so it names the
      two for the disks too.
    - `enable-admission-plugins` lets a pod that requests memory or CPU start after an eviction. It
      replaces the list that k3s sets itself, so it names `NodeRestriction` too.
+   - `terminated-pod-gc-threshold` limits the evicted pods that k3s keeps.
 
    ```bash
    sudo mkdir -p /etc/rancher/k3s/config.yaml.d
@@ -1889,6 +1891,8 @@ again.
      - eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%
    kube-apiserver-arg+:
      - enable-admission-plugins=NodeRestriction,PodTolerationRestriction
+   kube-controller-manager-arg+:
+     - terminated-pod-gc-threshold=200
    EOF
    ```
 
@@ -1908,7 +1912,7 @@ again.
 7. Do step 1 again. `ALLOCATABLE` is now 1150976Ki less than `CAPACITY`.
 
 To remove what you added, delete `ehos-reserve.yaml` and restart k3s again. A server made with the
-modules of 0.48.0 keeps its reserve.
+modules of 0.47.0 or later keeps its reserve.
 
 ### Collect the server's own logs on a server that runs
 

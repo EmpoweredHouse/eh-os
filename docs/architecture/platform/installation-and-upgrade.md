@@ -50,8 +50,9 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    it does not cap what k3s uses. When the server or its pods run low on memory, the kubelet evicts
    pods, those above their request first, and the server still starts a new pod that has a request;
    when use rises fast, the kernel can stop a process before the kubelet acts. The smallest server
-   holds the reference installation's measured peak with 30% to spare, and 2 CPUs so that the requests fit. The margin is not reserved: an application's requests can take
-   it, and holding them to the node is
+   holds the reference installation's measured peak with 30% to spare, and 2 CPUs so that the
+   requests fit. The margin is not reserved: an application's requests can take it, and holding them
+   to the node is
    [#1736](https://github.com/EmpoweredHouse/eh-os/issues/1736)'s. `ehosctl install` and `upgrade`
    warn below that size rather than refuse
    ([D-241](../../adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)).

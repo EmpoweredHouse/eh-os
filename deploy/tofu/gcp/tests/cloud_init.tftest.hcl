@@ -91,3 +91,22 @@ run "starts_new_pods_after_an_eviction" {
     error_message = "k3s's configuration does not turn on PodTolerationRestriction beside k3s's own NodeRestriction: kube-apiserver-arg has no such enable-admission-plugins."
   }
 }
+
+# #952: each eviction leaves a pod that has ended, and Kubernetes removes them only past 12500.
+run "removes_ended_pods" {
+  command = plan
+
+  assert {
+    condition = contains(
+      lookup(
+        yamldecode(one([
+          for file in yamldecode(google_compute_instance.server.metadata["user-data"]).write_files :
+          file.content if file.path == "/etc/rancher/k3s/config.yaml"
+        ])),
+        "kube-controller-manager-arg", []
+      ),
+      "terminated-pod-gc-threshold=200"
+    )
+    error_message = "k3s's configuration does not bound the pods that have ended: kube-controller-manager-arg has no terminated-pod-gc-threshold=200."
+  }
+}
