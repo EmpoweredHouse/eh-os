@@ -14,6 +14,9 @@ defmodule Ehos.Accounts.SecondFactor do
   or a recovery code after that kind, or `start_count_again/1`. Recovery codes have a count of
   their own on each node, with the same limits.
 
+  A passkey is checked by `Ehos.Accounts.SecondFactor.Passkey`, with user verification, and is
+  not counted: each answer is to a challenge EHOS gave once, signed by a key nobody can guess.
+
   This module answers; it asks nobody, checks no capability and records nothing. `Ehos.Accounts`
   calls it: the question at a sign-in, the mail at the limit, the audit record of a refused factor,
   and who may start another person's count again are decided there.
@@ -22,7 +25,7 @@ defmodule Ehos.Accounts.SecondFactor do
   import Ecto.Query
 
   alias Ehos.Accounts.{Factors, Person}
-  alias Ehos.Accounts.SecondFactor.{Factor, Notice, RecoveryCode, WrongCodes}
+  alias Ehos.Accounts.SecondFactor.{Factor, Notice, Passkey, RecoveryCode, WrongCodes}
   alias Ehos.Repo
 
   @step_seconds 30
@@ -182,12 +185,13 @@ defmodule Ehos.Accounts.SecondFactor do
   end
 
   @doc """
-  Removes the factor `id` of `person`. With the person's last factor, their recovery codes end too,
+  Removes the factor `id` of `person`, and answers its kind. With the person's last factor, their recovery codes end too,
   so a code kept from before does not stand in for a factor added later. A removal starts the
   count of wrong codes again, as D-257 says of any removal. It refuses with `:not_found` for a
   factor that is not the person's.
   """
-  @spec remove_factor(Person.t(), term()) :: {:ok, %{last: boolean()}} | {:error, :not_found}
+  @spec remove_factor(Person.t(), term()) ::
+          {:ok, %{last: boolean(), kind: Factor.kind()}} | {:error, :not_found}
   def remove_factor(person, id) do
     Repo.transact(fn ->
       # Under the person's lock, as adding is: two removals at once both see who is last.
@@ -196,7 +200,7 @@ defmodule Ehos.Accounts.SecondFactor do
       with %Factor{} = factor <- own_factor(person, id) || {:error, :not_found} do
         Repo.delete!(factor)
         :ok = start_count_again(person)
-        {:ok, %{last: recovery_codes_ended_with_last(person)}}
+        {:ok, %{last: recovery_codes_ended_with_last(person), kind: factor.kind}}
       end
     end)
   end
@@ -213,6 +217,124 @@ defmodule Ehos.Accounts.SecondFactor do
     :ok = start_count_again(person)
     removed
   end
+
+  @doc """
+  The challenge and the options of a new passkey for `person` at `rp` (D-257). The passkey keeps
+  the person's id as its user handle; the person's passkeys are excluded, so an authenticator does
+  not make a second one for the same person. The caller keeps the challenge on the server.
+  """
+  @spec passkey_registration(Person.t(), Passkey.relying_party()) :: {Wax.Challenge.t(), map()}
+  def passkey_registration(person, rp),
+    do: Passkey.registration(rp, {user_handle(person), person.email}, passkey_ids(person))
+
+  @doc """
+  Adds a passkey for `person`, named `name`, once `registration`, the browser's answer to
+  `challenge` from `passkey_registration/2`, shows a passkey made with user verification at the
+  address of `challenge`. As with `add_app/4`, the person's first factor also makes
+  #{@recovery_codes} recovery codes, which the answer holds once.
+
+  It refuses with `:invalid_passkey` for an answer that does not show such a passkey, with
+  `:known_passkey` for a passkey that a factor holds already, with `:too_many_factors` once the
+  person has #{@factors_a_person}, and with the changeset when the name is missing or too long. A
+  refusal keeps nothing.
+  """
+  @spec add_passkey(Person.t(), term(), Wax.Challenge.t(), term()) ::
+          {:ok, %{factor: Factor.t(), recovery_codes: [String.t()] | nil}}
+          | {:error, :invalid_passkey | :known_passkey | :too_many_factors | Ecto.Changeset.t()}
+  def add_passkey(person, name, %Wax.Challenge{} = challenge, registration) do
+    with {:ok, credential} <- Passkey.registered(challenge, user_handle(person), registration),
+         do: Repo.transact(fn -> passkey_added(person, name, credential) end)
+  end
+
+  # Under the lock of the person's row, as `added/4` is.
+  defp passkey_added(person, name, credential) do
+    factors = locked_factor_count(person)
+
+    with :ok <- below_cap(factors),
+         {:ok, factor} <-
+           person
+           |> Factor.passkey_changeset(%{name: name}, credential)
+           |> Repo.insert()
+           |> known_passkey() do
+      {:ok,
+       %{factor: factor, recovery_codes: if(factors == 0, do: replaced_recovery_codes(person))}}
+    end
+  end
+
+  defp known_passkey({:error, %Ecto.Changeset{errors: errors} = changeset}) do
+    if Keyword.has_key?(errors, :passkey_credential_id),
+      do: {:error, :known_passkey},
+      else: {:error, changeset}
+  end
+
+  defp known_passkey(inserted), do: inserted
+
+  @doc """
+  The options of a sign-in with a passkey at `rp` (D-257), with a challenge that works once. For
+  `person`, the browser may use only that person's passkeys; for `nil`, as on the log-in page, any
+  passkey it holds for the console's address.
+  """
+  @spec passkey_sign_in(Person.t() | nil, Passkey.relying_party()) :: map()
+  def passkey_sign_in(nil, rp), do: Passkey.sign_in_options(rp, [])
+  def passkey_sign_in(person, rp), do: Passkey.sign_in_options(rp, passkey_ids(person))
+
+  @doc """
+  Checks `assertion`, the browser's answer with one of `person`'s passkeys, after the first factor
+  `first` (D-257), as `Ehos.Accounts.SecondFactor.Passkey.used/3` does. An accepted passkey starts
+  the count of wrong codes from an app after `first` again, as a recovery code does. It refuses
+  with `:invalid_passkey`, also for a passkey that is not the person's.
+  """
+  @spec check_passkey(Person.t(), Factors.first(), Passkey.relying_party(), term()) ::
+          {:ok, %{}} | {:error, :invalid_passkey}
+  def check_passkey(person, first, rp, assertion) do
+    case Passkey.used(rp, assertion, &own_passkey(person, &1)) do
+      {:ok, _factor} ->
+        :ok = count_again(person, first)
+        {:ok, %{}}
+
+      {:error, _refusal} ->
+        {:error, :invalid_passkey}
+    end
+  end
+
+  @doc """
+  The id of the person whose passkey `assertion` is, once it is accepted as `check_passkey/4`
+  accepts one: the sign-in with a passkey alone, from the log-in page (D-257). It refuses with
+  `:unknown_passkey` for a passkey that no factor holds, and with `:invalid_passkey`.
+  """
+  @spec passkey_holder(Passkey.relying_party(), term()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :invalid_passkey | :unknown_passkey}
+  def passkey_holder(rp, assertion) do
+    with {:ok, factor} <- Passkey.used(rp, assertion, &any_passkey/1),
+         do: {:ok, factor.person_id}
+  end
+
+  @doc "Whether `person` has a passkey."
+  @spec has_passkey?(Person.t()) :: boolean()
+  def has_passkey?(person),
+    do: Repo.exists?(from f in Factor, where: f.person_id == ^person.id and f.kind == :passkey)
+
+  defp own_passkey(person, credential_id),
+    do:
+      Repo.get_by(Factor,
+        kind: :passkey,
+        passkey_credential_id: credential_id,
+        person_id: person.id
+      )
+
+  defp any_passkey(credential_id),
+    do: Repo.get_by(Factor, kind: :passkey, passkey_credential_id: credential_id)
+
+  defp passkey_ids(person),
+    do:
+      Repo.all(
+        from f in Factor,
+          where: f.person_id == ^person.id and f.kind == :passkey,
+          order_by: [asc: f.inserted_at],
+          select: f.passkey_credential_id
+      )
+
+  defp user_handle(%Person{id: id}), do: Ecto.UUID.dump!(id)
 
   @doc """
   Keeps `change` for `person` to read at their next sign-in, where the installation sends no

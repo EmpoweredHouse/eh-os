@@ -11,6 +11,8 @@ defmodule Ehos.Accounts.SecondFactor.Notice do
   @type change ::
           :added
           | :removed
+          | :passkey_added
+          | :passkey_removed
           | :recovery_codes
           | :removed_by_manager
           | :count_again
@@ -21,6 +23,8 @@ defmodule Ehos.Accounts.SecondFactor.Notice do
   @changes [
     :added,
     :removed,
+    :passkey_added,
+    :passkey_removed,
     :recovery_codes,
     :removed_by_manager,
     :count_again,

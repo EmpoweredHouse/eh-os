@@ -1,0 +1,151 @@
+{
+  "origin": "http://localhost:4123",
+  "rp_id": "localhost",
+  "user_handle": "AQIDBAUGBwgJCgsMDQ4PEA",
+  "challenges": {
+    "registration": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+    ],
+    "discoverable": [
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95
+    ],
+    "allowed": [
+      128,
+      129,
+      130,
+      131,
+      132,
+      133,
+      134,
+      135,
+      136,
+      137,
+      138,
+      139,
+      140,
+      141,
+      142,
+      143,
+      144,
+      145,
+      146,
+      147,
+      148,
+      149,
+      150,
+      151,
+      152,
+      153,
+      154,
+      155,
+      156,
+      157,
+      158,
+      159
+    ]
+  },
+  "verified": {
+    "registration": {
+      "id": "vvrAk8fCoWVrNg4DooePbCg63mAnWmN5fzAmCFq5RSI",
+      "attestation_object": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVikSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAQECAwQFBgcIAQIDBAUGBwgAIL76wJPHwqFlazYOA6KHj2woOt5gJ1pjeX8wJghauUUipQECAyYgASFYIJoXEKn3GToZ7ZGYmtDNLiuG1NWRj0rRM2VdsI9p_E2OIlggEObT7AsRZb58GRBWvSzQh0iTXuFFiuy5QWC5pdwQ0p8",
+      "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOCIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NDEyMyIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "transports": [
+        "internal"
+      ]
+    },
+    "discoverable": {
+      "id": "vvrAk8fCoWVrNg4DooePbCg63mAnWmN5fzAmCFq5RSI",
+      "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAg",
+      "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUUVGQ1EwUkZSa2RJU1VwTFRFMU9UMUJSVWxOVVZWWlhXRmxhVzF4ZFhsOCIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NDEyMyIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIQCkQhl9pw3Eml5vxNwsesX5lmpZam_DmRUJSnaxjTt20AIgRI_6X8-tq8rJ4nK0EGTsyIlmA56nj0ctTpTB65RJLN4",
+      "user_handle": "AQIDBAUGBwgJCgsMDQ4PEA"
+    },
+    "allowed": {
+      "id": "vvrAk8fCoWVrNg4DooePbCg63mAnWmN5fzAmCFq5RSI",
+      "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAw",
+      "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZ0lHQ2c0U0Zob2VJaVlxTGpJMk9qNUNSa3BPVWxaYVhtSm1hbTV5ZG5wOCIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NDEyMyIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEYCIQCA6nsO6XqgRoXPuzqHCtEz9quSg7ZhX0UA-irTBJOi7wIhAN6ATSc5_x7tDQLZpzoPPpqM9NnQEkjZCpizQOIJVk6I",
+      "user_handle": "AQIDBAUGBwgJCgsMDQ4PEA"
+    }
+  },
+  "unverified": {
+    "registration": {
+      "id": "m5eimy8muYIylf1CcuzQze_LFKh_cWFBQICHogD_Ubc",
+      "attestation_object": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVikSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NBAAAAAQECAwQFBgcIAQIDBAUGBwgAIJuXopsvJrmCMpX9QnLs0M3vyxSof3FhQUCAh6IA_1G3pQECAyYgASFYIOt64Ict1eyGz2lDh2VuTEH7io0kaabdAJ-hL_aUOFOdIlggkZ9fxSLFlI0iObMB5XI5cANb368PtjHE-0xPUiD6ZL8",
+      "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOCIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NDEyMyIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "transports": [
+        "internal"
+      ]
+    },
+    "discoverable": null,
+    "allowed": {
+      "id": "m5eimy8muYIylf1CcuzQze_LFKh_cWFBQICHogD_Ubc",
+      "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MBAAAAAg",
+      "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZ0lHQ2c0U0Zob2VJaVlxTGpJMk9qNUNSa3BPVWxaYVhtSm1hbTV5ZG5wOCIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NDEyMyIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9",
+      "signature": "MEUCIQDTl_Loul4wIA8IlA0alLQYcp82IK3FHnEdZ1Tp7sE9KwIgBFiykVue0QErUn0rpUo3omMD-KZR0FD2Pj1plOTaEAg",
+      "user_handle": "AQIDBAUGBwgJCgsMDQ4PEA"
+    }
+  }
+}

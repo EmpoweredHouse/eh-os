@@ -181,6 +181,8 @@ defmodule Ehos.MixProject do
       {:cloak_ecto, "~> 1.3"},
       # D-257: the QR code of a phone's secret, drawn as an SVG on the server.
       {:eqrcode, "~> 0.3.0"},
+      # D-257: passkeys (WebAuthn): the check of a registration and of each assertion.
+      {:wax_, "~> 0.7.2"},
       {:phoenix, "~> 1.8.0"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},

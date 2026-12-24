@@ -68,6 +68,7 @@ defmodule Ehos.Accounts do
   @type second_factor_refusal ::
           :second_factor_required
           | :invalid_code
+          | :invalid_passkey
           | :stopped
           | {:too_many_attempts, non_neg_integer()}
 
@@ -215,7 +216,7 @@ defmodule Ehos.Accounts do
 
   # The page is open to anyone: a refusal for an address nobody holds is recorded at most 60 a
   # minute for the installation, and one naming a person at most 60 a minute for that person.
-  defp refused_password(reason, subject_id) do
+  defp refused_password(reason, subject_id, method \\ "password") do
     bound_key =
       if subject_id,
         do: "accounts:refused_passwords:#{subject_id}",
@@ -225,7 +226,7 @@ defmodule Ehos.Accounts do
       do:
         Audit.refused(nil, "session.sign_in", reason,
           subject_id: subject_id,
-          details: %{"method" => "password"}
+          details: %{"method" => method}
         )
   end
 
@@ -2024,6 +2025,12 @@ defmodule Ehos.Accounts do
     {:error, :second_factor_required}
   end
 
+  defp second_factor_given(person, first, {:passkey, rp, assertion}, method) do
+    person
+    |> SecondFactor.check_passkey(first, rp, assertion)
+    |> second_factor_answer(person, first, :passkey, method)
+  end
+
   defp second_factor_given(person, first, typed, method) do
     kind = SecondFactor.kind_of(typed)
 
@@ -2063,6 +2070,9 @@ defmodule Ehos.Accounts do
     do: nil
 
   defp second_factor_refused(person, _first, kind, method, :invalid_code),
+    do: record_second_factor_refused(person, kind, method, :invalid_second_factor)
+
+  defp second_factor_refused(person, _first, kind, method, :invalid_passkey),
     do: record_second_factor_refused(person, kind, method, :invalid_second_factor)
 
   defp second_factor_refused(person, _first, kind, method, :stopped),
@@ -2264,7 +2274,7 @@ defmodule Ehos.Accounts do
                :ok <- kept_live(person, keep),
                :ok <- mailbox_given(person, has_factor, mailbox),
                {:ok, %{recovery_codes: codes}} <- SecondFactor.add_app(person, name, secret, code) do
-            :ok = second_factor_kept(person, keep)
+            :ok = second_factor_kept(person, keep, :totp)
             end_mailbox_codes!(person, :second_factor)
 
             {:ok, %{recovery_codes: codes, ended: other_sessions_ended(person, keep)},
@@ -2307,7 +2317,7 @@ defmodule Ehos.Accounts do
 
   # The code just accepted is the second factor of the session in use, which then changes the
   # factors again without a new sign-in.
-  defp second_factor_kept(person, keep) do
+  defp second_factor_kept(person, keep, kind) do
     now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
 
     {_count, _rows} =
@@ -2315,7 +2325,7 @@ defmodule Ehos.Accounts do
         from(t in PersonToken,
           where: t.person_id == ^person.id and t.token == ^keep and t.context == "session"
         ),
-        set: [second_factor: :totp, second_factor_at: now]
+        set: [second_factor: kind, second_factor_at: now]
       )
 
     :ok
@@ -2361,7 +2371,7 @@ defmodule Ehos.Accounts do
   the answer holds the rows it ended. It refuses with `:not_found` for a factor that is not theirs.
   """
   @spec remove_own_second_factor(Scope.t(), term(), String.t()) ::
-          {:ok, %{last: boolean(), ended: [PersonToken.t()]}}
+          {:ok, %{last: boolean(), kind: SecondFactor.Factor.kind(), ended: [PersonToken.t()]}}
           | {:error, :sign_in_again | :not_found}
   def remove_own_second_factor(%Scope{person: person} = scope, id, keep) do
     decided =
@@ -2372,14 +2382,15 @@ defmodule Ehos.Accounts do
         fn ->
           with :ok <- changeable(person, locked_factors?(person)),
                :ok <- kept_live(person, keep),
-               {:ok, %{last: last}} <- SecondFactor.remove_factor(person, id) do
-            {:ok, %{last: last, ended: other_sessions_ended(person, keep)}, []}
+               {:ok, %{last: last, kind: kind}} <- SecondFactor.remove_factor(person, id) do
+            {:ok, %{last: last, kind: kind, ended: other_sessions_ended(person, keep)},
+             details: %{"second_factor" => Atom.to_string(kind)}}
           end
         end,
         bounded: true
       )
 
-    with {:ok, _removed} <- decided, do: told(person, :removed, decided)
+    with {:ok, %{kind: kind}} <- decided, do: told(person, removed(kind), decided)
   end
 
   @doc """
@@ -2414,6 +2425,128 @@ defmodule Ehos.Accounts do
 
   defp has_factor(true), do: :ok
   defp has_factor(false), do: {:error, :no_second_factor}
+
+  defp removed(:totp), do: :removed
+  defp removed(:passkey), do: :passkey_removed
+
+  @doc """
+  The changes to one's second factors that the person made, signed in as themselves: one they did
+  not make asks them to set a new password (D-257).
+  """
+  @spec own_second_factor_changes() :: [SecondFactor.Notice.change()]
+  def own_second_factor_changes,
+    do: [:added, :removed, :passkey_added, :passkey_removed, :recovery_codes]
+
+  ## Passkeys
+
+  @doc "Whether `person` has a passkey, which the question for a second factor then offers (D-257)."
+  @spec passkey?(Person.t()) :: boolean()
+  def passkey?(%Person{} = person), do: SecondFactor.has_passkey?(person)
+
+  @doc """
+  The challenge and the options of a new passkey for the person `scope` names, at `rp`, the
+  console as a relying party (D-257). The caller keeps the challenge on the server and passes it
+  to `add_own_passkey/4`; the browser gets the options.
+  """
+  @spec new_passkey(Scope.t(), SecondFactor.Passkey.relying_party()) ::
+          {Wax.Challenge.t(), map()}
+  def new_passkey(%Scope{person: person}, rp), do: SecondFactor.passkey_registration(person, rp)
+
+  @doc """
+  Adds a passkey for the person `scope` names (D-257), named `name`, once `registration`, what the
+  browser answered to `challenge` from `new_passkey/2`, shows a passkey made at the console's
+  address with user verification. The rest is as `add_own_phone/4`: a first factor needs the
+  mailbox, the other sessions and terminals end, the session `keep` counts the passkey as its
+  second factor, and EHOS mails the person. It refuses with `:invalid_passkey` for an answer that
+  does not show such a passkey, and with `:known_passkey` for a passkey EHOS holds already.
+  """
+  @spec add_own_passkey(
+          Scope.t(),
+          {Wax.Challenge.t(), term(), term()},
+          {:link, term()} | {:code, term()} | nil,
+          String.t()
+        ) ::
+          {:ok, %{recovery_codes: [String.t()] | nil, ended: [PersonToken.t()]}}
+          | {:error,
+             :sign_in_again
+             | :mailbox_required
+             | :invalid_passkey
+             | :known_passkey
+             | :too_many_factors
+             | :platform_administrator
+             | Ecto.Changeset.t()}
+  def add_own_passkey(%Scope{person: person} = scope, {challenge, name, registration}, mailbox, keep) do
+    decided =
+      Audit.decide(
+        scope,
+        "person.second_factor_add",
+        [subject_id: person.id],
+        fn ->
+          has_factor = locked_factors?(person)
+
+          with :ok <- changeable(person, has_factor),
+               :ok <- kept_live(person, keep),
+               :ok <- mailbox_given(person, has_factor, mailbox),
+               {:ok, %{recovery_codes: codes}} <-
+                 SecondFactor.add_passkey(person, name, challenge, registration) do
+            :ok = second_factor_kept(person, keep, :passkey)
+            end_mailbox_codes!(person, :second_factor)
+
+            {:ok, %{recovery_codes: codes, ended: other_sessions_ended(person, keep)},
+             details: %{"second_factor" => "passkey"}}
+          end
+        end,
+        bounded: true
+      )
+
+    with {:ok, _added} <- decided, do: told(person, :passkey_added, decided)
+  end
+
+  @doc """
+  The options of a sign-in with a passkey at `rp` (D-257), with a challenge that works once, for
+  #{div(SecondFactor.Passkey.challenge_seconds(), 60)} minutes. For `person`, the browser may use
+  only that person's passkeys; for `nil`, as on the log-in page, any passkey it holds for the
+  console's address.
+  """
+  @spec passkey_options(Person.t() | nil, SecondFactor.Passkey.relying_party()) :: map()
+  def passkey_options(person, rp), do: SecondFactor.passkey_sign_in(person, rp)
+
+  @doc """
+  Signs in the person whose passkey `assertion` is, from the log-in page (D-257). A passkey with
+  user verification is something the person holds and something they are or know, so it needs no
+  password and no code: the proof counts it as the first factor and the second. It starts the
+  person's counts of wrong codes again.
+
+  It refuses with `:invalid_passkey` for an answer that is not to a live challenge of
+  `passkey_options/2`, that a passkey EHOS does not know made, that does not verify, or whose
+  person is disabled. Each refusal is recorded within a bound, as a wrong password is.
+  """
+  @spec log_in_by_passkey(SecondFactor.Passkey.relying_party(), term()) ::
+          {:ok, Authentication.t()} | {:error, :invalid_passkey}
+  def log_in_by_passkey(rp, assertion) do
+    rp |> SecondFactor.passkey_holder(assertion) |> passkey_person()
+  end
+
+  defp passkey_person({:ok, id}) do
+    case get_person(id) do
+      %Person{disabled_at: nil} = person ->
+        :ok = SecondFactor.start_count_again(person)
+        at = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
+        {:ok, proof(person, %Factors{first: :passkey, second: :passkey, second_at: at})}
+
+      person ->
+        _ = refused_password(:disabled, person && person.id, "passkey")
+        {:error, :invalid_passkey}
+    end
+  end
+
+  defp passkey_person({:error, refusal}) do
+    _ = refused_password(passkey_refusal(refusal), nil, "passkey")
+    {:error, :invalid_passkey}
+  end
+
+  defp passkey_refusal(:unknown_passkey), do: :unknown_passkey
+  defp passkey_refusal(:invalid_passkey), do: :invalid_passkey
 
   ## Another person's second factors
 

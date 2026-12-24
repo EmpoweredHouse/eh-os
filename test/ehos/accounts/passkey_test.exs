@@ -1,0 +1,286 @@
+defmodule Ehos.Accounts.PasskeyTest do
+  # D-257: `wax_`'s part of a passkey, on answers that Chromium's virtual authenticator gave to
+  # known challenges (`test/support/fixtures/passkeys/recorded.json`): one authenticator that
+  # verifies its user, and one that does not. The answers name the origin and the user handle they
+  # were made for, so these tests use those, not the console's.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+
+  alias Ehos.Accounts.SecondFactor.{Factor, Passkey, PasskeyChallenge}
+
+  @moduletag evidence: "D-257"
+
+  @recorded "test/support/fixtures/passkeys/recorded.json" |> File.read!() |> JSON.decode!()
+  @rp %{id: @recorded["rp_id"], origin: @recorded["origin"], name: "EHOS"}
+  @now ~U[2026-12-24 12:00:00Z]
+
+  setup do
+    Hammox.stub(Ehos.ClockMock, :utc_now, fn -> @now end)
+    :ok
+  end
+
+  describe "registered/3" do
+    test "answers the passkey of a registration with user verification, with the user handle" do
+      registration = @recorded["verified"]["registration"]
+
+      assert {:ok, credential} =
+               Passkey.registered(challenge(:registration), handle(), registration)
+
+      assert %{
+               credential_id: credential.credential_id,
+               transports: credential.transports,
+               user_handle: credential.user_handle,
+               sign_count: credential.sign_count,
+               algorithm: credential.public_key[3]
+             } == %{
+               credential_id: decode(registration["id"]),
+               transports: ["internal"],
+               user_handle: handle(),
+               sign_count: 1,
+               algorithm: -7
+             }
+    end
+
+    test "refuses an authenticator that did not verify its user" do
+      assert Passkey.registered(
+               challenge(:registration),
+               handle(),
+               @recorded["unverified"]["registration"]
+             ) == {:error, :invalid_passkey}
+    end
+
+    test "refuses an answer to another challenge" do
+      {other, _options} = Passkey.registration(@rp, {handle(), "a@example.com"}, [])
+
+      assert Passkey.registered(other, handle(), @recorded["verified"]["registration"]) ==
+               {:error, :invalid_passkey}
+    end
+
+    test "refuses a passkey made at another address" do
+      challenge =
+        %{
+          challenge(:registration)
+          | origin: "https://console.other.example",
+            rp_id: "other.example"
+        }
+
+      assert Passkey.registered(challenge, handle(), @recorded["verified"]["registration"]) ==
+               {:error, :invalid_passkey}
+    end
+
+    test "refuses an answer that does not decode" do
+      registration = %{@recorded["verified"]["registration"] | "attestation_object" => "%%%"}
+
+      assert Passkey.registered(challenge(:registration), handle(), registration) ==
+               {:error, :invalid_passkey}
+    end
+  end
+
+  describe "used/3" do
+    setup do
+      %{factor: factor(:verified)}
+    end
+
+    test "accepts a passkey the browser found itself, and keeps its signature count", c do
+      live_challenge(:discoverable)
+
+      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
+               {:ok, c.factor}
+
+      # The recorded authenticator counted 1 at the registration, and 2 here.
+      assert Repo.get!(Factor, c.factor.id).passkey_sign_count == 2
+      assert Repo.all(PasskeyChallenge) == []
+    end
+
+    test "accepts a passkey among those the options allowed, with a count that grew", c do
+      live_challenge(:discoverable)
+
+      assert {:ok, _factor} =
+               Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor))
+
+      live_challenge(:allowed)
+      found = Repo.get!(Factor, c.factor.id)
+
+      assert Passkey.used(@rp, @recorded["verified"]["allowed"], finder(c.factor)) == {:ok, found}
+
+      assert Repo.get!(Factor, c.factor.id).passkey_sign_count == 3
+    end
+
+    test "accepts an answer once", c do
+      live_challenge(:discoverable)
+
+      assert {:ok, _factor} =
+               Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor))
+
+      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
+               {:error, :invalid_passkey}
+    end
+
+    test "refuses an answer to a challenge EHOS did not give", c do
+      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
+               {:error, :invalid_passkey}
+    end
+
+    test "refuses an answer to a challenge that ended, and uses nothing", c do
+      live_challenge(:discoverable, DateTime.add(@now, -1))
+
+      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
+               {:error, :invalid_passkey}
+
+      assert Repo.get!(Factor, c.factor.id).passkey_sign_count == c.factor.passkey_sign_count
+    end
+
+    test "refuses a count that did not grow, as from a copy of the passkey", c do
+      Repo.update_all(Factor, set: [passkey_sign_count: 5])
+      live_challenge(:allowed)
+
+      assert Passkey.used(@rp, @recorded["verified"]["allowed"], finder(c.factor)) ==
+               {:error, :invalid_passkey}
+    end
+
+    test "accepts a passkey that counts nothing, each time" do
+      {soft, factor} = soft_factor(Ehos.SoftAuthenticator.new(sign_count: 0))
+
+      for _use <- 1..2 do
+        assert {:ok, _factor} = Passkey.used(@rp, soft_assertion(soft), finder(factor))
+      end
+    end
+
+    test "refuses a count of 0 from a passkey that counted before" do
+      {soft, factor} = soft_factor(Ehos.SoftAuthenticator.new(sign_count: 0))
+      Repo.update_all(from(f in Factor, where: f.id == ^factor.id), set: [passkey_sign_count: 5])
+
+      assert Passkey.used(@rp, soft_assertion(soft), finder(factor)) == {:error, :invalid_passkey}
+    end
+
+    test "refuses an authenticator that did not verify its user" do
+      factor = factor(:unverified)
+      live_challenge(:allowed)
+
+      assert Passkey.used(@rp, @recorded["unverified"]["allowed"], finder(factor)) ==
+               {:error, :invalid_passkey}
+    end
+
+    test "refuses a passkey that names another person than its own", c do
+      live_challenge(:discoverable)
+      assertion = %{@recorded["verified"]["discoverable"] | "user_handle" => encode(<<9::128>>)}
+
+      assert Passkey.used(@rp, assertion, finder(c.factor)) == {:error, :invalid_passkey}
+    end
+
+    test "refuses an answer made at another address", c do
+      live_challenge(:discoverable)
+      rp = %{@rp | origin: "https://console.other.example", id: "other.example"}
+
+      assert Passkey.used(rp, @recorded["verified"]["discoverable"], finder(c.factor)) ==
+               {:error, :invalid_passkey}
+    end
+
+    test "answers :unknown_passkey for a passkey that no factor holds" do
+      live_challenge(:discoverable)
+
+      assert Passkey.used(@rp, @recorded["verified"]["discoverable"], fn _id -> nil end) ==
+               {:error, :unknown_passkey}
+    end
+
+    test "refuses what is not an answer", c do
+      assert Passkey.used(
+               @rp,
+               %{"client_data_json" => String.duplicate("A", 20_000)},
+               finder(c.factor)
+             ) ==
+               {:error, :invalid_passkey}
+
+      assert Passkey.used(@rp, "an answer", finder(c.factor)) == {:error, :invalid_passkey}
+    end
+  end
+
+  describe "sign_in_options/2" do
+    test "gives a new challenge, kept as its hash, with the passkeys allowed" do
+      options = Passkey.sign_in_options(@rp, ["id-1"])
+
+      assert %{options | "challenge" => byte_size(decode(options["challenge"]))} == %{
+               "challenge" => 32,
+               "rpId" => "localhost",
+               "allowCredentials" => [%{"type" => "public-key", "id" => encode("id-1")}],
+               "userVerification" => "required",
+               "timeout" => 120_000
+             }
+
+      assert [%PasskeyChallenge{challenge_hash: hash, expires_at: expires_at}] =
+               Repo.all(PasskeyChallenge)
+
+      assert {hash, expires_at} ==
+               {:crypto.hash(:sha256, decode(options["challenge"])), DateTime.add(@now, 300)}
+    end
+
+    test "clears the challenges that ended" do
+      live_challenge(:allowed, DateTime.add(@now, -1))
+      _options = Passkey.sign_in_options(@rp, [])
+
+      assert length(Repo.all(PasskeyChallenge)) == 1
+    end
+  end
+
+  # The recorded challenge of `name`, as a registration's challenge that EHOS made.
+  defp challenge(name) do
+    {challenge, _options} = Passkey.registration(@rp, {handle(), "a@example.com"}, [])
+    %{challenge | bytes: bytes(name)}
+  end
+
+  # The recorded challenge of `name`, as `sign_in_options/2` keeps one.
+  defp live_challenge(name, expires_at \\ DateTime.add(@now, 300)) do
+    Repo.insert!(%PasskeyChallenge{
+      challenge_hash: :crypto.hash(:sha256, bytes(name)),
+      expires_at: expires_at,
+      inserted_at: @now
+    })
+  end
+
+  # The recorded authenticator's passkey, kept as a factor of a person. One that does not verify
+  # its user is checked without asking for it, as EHOS never checks one.
+  defp factor(authenticator) do
+    challenge = %{challenge(:registration) | user_verification: "discouraged"}
+
+    {:ok, credential} =
+      Passkey.registered(
+        challenge,
+        handle(),
+        @recorded[Atom.to_string(authenticator)]["registration"]
+      )
+
+    person_fixture()
+    |> Factor.passkey_changeset(%{name: "Laptop"}, credential)
+    |> Repo.insert!()
+  end
+
+  # A passkey of the software authenticator, kept as a factor of a person.
+  defp soft_factor(soft) do
+    {challenge, options} = Passkey.registration(@rp, {handle(), "a@example.com"}, [])
+    {soft, registration} = Ehos.SoftAuthenticator.register(soft, options, @rp.origin)
+    {:ok, credential} = Passkey.registered(challenge, handle(), registration)
+
+    factor =
+      person_fixture()
+      |> Factor.passkey_changeset(%{name: "Key"}, credential)
+      |> Repo.insert!()
+
+    {soft, factor}
+  end
+
+  defp soft_assertion(soft) do
+    options = Passkey.sign_in_options(@rp, [])
+    {_soft, assertion} = Ehos.SoftAuthenticator.assert(soft, options, @rp.origin)
+    assertion
+  end
+
+  defp finder(factor) do
+    fn id -> if id == factor.passkey_credential_id, do: Repo.get!(Factor, factor.id) end
+  end
+
+  defp bytes(name), do: :binary.list_to_bin(@recorded["challenges"][Atom.to_string(name)])
+  defp handle, do: decode(@recorded["user_handle"])
+  defp decode(value), do: Base.url_decode64!(value, padding: false)
+  defp encode(bytes), do: Base.url_encode64(bytes, padding: false)
+end
