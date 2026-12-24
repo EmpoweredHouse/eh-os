@@ -85,8 +85,10 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
 
     assert has_element?(lv, "#no-factors")
     assert has_element?(lv, "#mailbox-needed")
+    assert has_element?(lv, "#start-phone", "Add a phone")
 
     lv |> element("#start-phone") |> render_click()
+    refute has_element?(lv, "#other-phones-stay")
     assert has_element?(lv, "svg#phone-qr path")
     key = lv |> element("#phone-key") |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
     secret = key |> String.replace(" ", "") |> Base.decode32!(padding: false)
@@ -206,14 +208,35 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       %{factor: factor}
     end
 
+    # #2896: one phone is a list of one row, and the button says that it adds a phone to it.
+    test "shows it as a row of the list, and adds another phone beside it", c do
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+      added = Calendar.strftime(c.factor.inserted_at, "%Y-%m-%d %H:%M")
+
+      assert has_element?(lv, "#factor-list #factor-#{c.factor.id}", "Phone")
+      assert has_element?(lv, "#factor-#{c.factor.id}", added)
+      assert has_element?(lv, "#factor-#{c.factor.id} #remove-#{c.factor.id}")
+      refute has_element?(lv, "#rename-#{c.factor.id}")
+      assert has_element?(lv, "#start-phone", "Add another phone")
+
+      lv |> element("#start-phone") |> render_click()
+
+      assert has_element?(lv, "#other-phones-stay")
+      assert has_element?(lv, "#factor-#{c.factor.id}")
+    end
+
     test "names it again", c do
       {:ok, lv, _html} = open(c.person, {:password, :totp})
+
+      lv |> element("#edit-name-#{c.factor.id}") |> render_click()
 
       lv
       |> form("#rename-#{c.factor.id}", factor: %{id: c.factor.id, name: "Old phone"})
       |> render_submit()
 
       assert [%{name: "Old phone"}] = factors(c.person)
+      refute has_element?(lv, "#rename-#{c.factor.id}")
+      assert has_element?(lv, "#factor-#{c.factor.id}", "Old phone")
     end
 
     test "removes it", c do

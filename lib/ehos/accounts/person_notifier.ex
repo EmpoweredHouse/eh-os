@@ -160,25 +160,41 @@ defmodule Ehos.Accounts.PersonNotifier do
 
     Map.merge(base, %{
       subject: "#{subject} on #{installation}",
-      preview: "If it was not you, change your password now.",
+      preview: preview(change),
       label: "Second factor",
       heading: subject,
       body:
         Enum.map(what_happened(person, change, what), &{:paragraph, &1}) ++
-          [action("Set a new password", "#{console}/people/reset-password")]
+          [next_step(change, console)]
     })
   end
 
+  defp preview(change) when change in [:added, :removed, :recovery_codes],
+    do: "If it was you, do nothing."
+
+  defp preview(:count_again), do: "If you asked for it, do nothing."
+  defp preview(_removed), do: "Set a new password before you sign in again."
+
+  # #2897: most who get a notice made the change and do nothing, so the way to a new password, for
+  # someone who did not, is a link under its sentence, not a button that reads as EHOS's request.
+  # Factors that someone else removed leave the password alone: everyone sets a new one.
+  defp next_step(change, console) when change in [:removed_by_manager, :removed_on_server],
+    do: action("Set a new password", reset_url(console))
+
+  defp next_step(_change, console), do: reset_link(console)
+
   defp what_happened(person, change, what) when change in [:added, :removed, :recovery_codes],
     do: [
-      "Someone signed in as #{person.email} #{what}.",
-      "EHOS signed out your other sessions and your terminals. If it was you, do nothing.",
+      "Someone signed in as #{person.email} #{what}. EHOS signed out your other sessions and " <>
+        "your terminals.",
+      "If it was you, do nothing.",
       "If it was not you, set a new password now. Then tell a person who manages people."
     ]
 
   defp what_happened(_person, :count_again, what),
     do: [
       "#{what}.",
+      "If you asked for it, do nothing.",
       "If you did not ask for it, set a new password now. Then tell a person who manages people."
     ]
 
@@ -501,7 +517,7 @@ defmodule Ehos.Accounts.PersonNotifier do
         {:paragraph,
          "If it was not you, someone may know your password or read your mail. Set a new " <>
            "password now. Your second factor still keeps them out."},
-        action("Set a new password", "#{console}/people/reset-password")
+        reset_link(console)
       ]
     })
   end
@@ -521,6 +537,13 @@ defmodule Ehos.Accounts.PersonNotifier do
        footer: ["Sent by EHOS for #{installation}, #{console}."]
      }, console}
   end
+
+  defp reset_url(console), do: "#{console}/people/reset-password"
+
+  # The way to a new password for someone who did not make a change: a link written out, which a
+  # mail program shows as a link, since the layout has no link that is not a button.
+  defp reset_link(console),
+    do: {:notice, "To set a new password, open this link: #{reset_url(console)}"}
 
   # The button, and the link written out under it for a mail program that shows no button.
   defp action(label, url),

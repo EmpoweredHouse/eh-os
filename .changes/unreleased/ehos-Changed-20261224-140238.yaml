@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: The mails about a change to a second factor that the owner made, and about too many wrong codes, say first what the owner does if it was them, often nothing. The link that sets a new password is written out under "If it was not you", not shown as a button.
+time: 2026-12-24T14:02:38.632604+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2897
