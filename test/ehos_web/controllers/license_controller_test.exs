@@ -67,6 +67,9 @@ defmodule EhosWeb.LicenseControllerTest do
              "in_force" => installed,
              "licenses" => [installed],
              "known_features" => ["sso"],
+             "features" => [
+               %{"name" => "sso", "label" => "The example feature sso", "on" => true}
+             ],
              "server" => nil,
              "registration" => nil,
              "report" => %{"full" => true, "next_at" => nil, "last" => nil},

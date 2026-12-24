@@ -37,18 +37,107 @@ defmodule Ehos.Licensing.Queue do
     end
   end
 
-  @doc """
-  What `licenses` make of the installation at `now`, where `ee_exp` is the latest `exp` of an EE
-  license it ever held, or `nil`: with a CE license in force, EE lapsed once that `exp` passed. An
-  EE license bought ahead counts, so between two EE licenses the state is CE.
+  @typedoc """
+  What the installation stored of Enterprise's ends (D-247): `enterprise`, when an EE license in
+  force last ended, or `nil`; and `features`, for each feature name, when an EE license in force
+  that named it last ended. An end is the license's `exp`, or the moment the installation learned
+  that it was revoked, if that came first. A license still held adds its own `exp` once it passes.
   """
-  @spec state([License.t()], integer(), integer() | nil) :: state()
-  def state(licenses, now, ee_exp) do
+  @type ends :: %{enterprise: integer() | nil, features: %{String.t() => integer()}}
+
+  @typedoc """
+  Whether a feature is on, or why it is off, with the date that says it (D-247): `not_licensed`,
+  no license ever turned it on; `starts_later`, an EE license held names it and starts then, as
+  in a gap between two licenses; `lapsed`, the last license that turned it on ended then.
+  """
+  @type feature_state ::
+          :on | {:not_licensed, nil} | {:starts_later, integer()} | {:lapsed, integer()}
+
+  @doc "The ends of an installation that never held an EE license."
+  @spec no_ends() :: ends()
+  def no_ends, do: %{enterprise: nil, features: %{}}
+
+  @doc """
+  What `licenses` make of the installation at `now`, with the `ends` it stored: with a CE license
+  in force, EE lapsed when an EE license ended and none held starts later (`enterprise_ended/3`).
+  """
+  @spec state([License.t()], integer(), ends()) :: state()
+  def state(licenses, now, ends) do
     case in_force(licenses, now) do
-      %License{edition: :ee} -> :ee
-      %License{edition: :ce} when is_integer(ee_exp) and ee_exp <= now -> :ee_lapsed
-      %License{edition: :ce} -> :ce
-      nil -> :unregistered
+      %License{edition: :ee} ->
+        :ee
+
+      %License{edition: :ce} ->
+        if enterprise_ended(licenses, now, ends), do: :ee_lapsed, else: :ce
+
+      nil ->
+        :unregistered
+    end
+  end
+
+  @doc """
+  When Enterprise last ended at `now`: the latest of the end stored and the `exp` of each EE
+  license held that started and has passed; `nil` while an EE license is in force, while one held
+  starts later, as in a gap, or when none ever ended.
+  """
+  @spec enterprise_ended([License.t()], integer(), ends()) :: integer() | nil
+  def enterprise_ended(licenses, now, ends) do
+    ee = Enum.filter(licenses, &(&1.edition == :ee))
+
+    if Enum.any?(ee, &(&1.nbf > now or &1.exp > now)),
+      do: nil,
+      else: latest_end([ends.enterprise | ended_exps(ee, now)])
+  end
+
+  @doc """
+  Whether the feature `name` is on at `now`, or why it is off (`t:feature_state/0`), from the
+  licenses held and the `ends` stored. An EE license held that names it and starts later wins
+  over its end: the gap before it is `starts_later`, as D-212 says.
+  """
+  @spec feature([License.t()], String.t(), integer(), ends()) :: feature_state()
+  def feature(licenses, name, now, ends) do
+    naming = Enum.filter(licenses, &(&1.edition == :ee and name in &1.features))
+    ahead = for license <- naming, license.nbf > now, do: license.nbf
+
+    cond do
+      enabled?(licenses, name, now) -> :on
+      ahead != [] -> {:starts_later, Enum.min(ahead)}
+      ended = latest_end([ends.features[name] | ended_exps(naming, now)]) -> {:lapsed, ended}
+      true -> {:not_licensed, nil}
+    end
+  end
+
+  @doc """
+  The end of cover of each feature on at `now` (D-247): the `exp` of the last license in an
+  unbroken chain of EE licenses held that name it, from the one in force, each starting no later
+  than the `exp` of the one before.
+  """
+  @spec cover_ends([License.t()], integer()) :: %{String.t() => integer()}
+  def cover_ends(licenses, now) do
+    case in_force(licenses, now) do
+      %License{edition: :ee} = ee -> Map.new(ee.features, &{&1, chained(licenses, &1, ee.exp)})
+      _ce_or_none -> %{}
+    end
+  end
+
+  defp chained(licenses, name, ends) do
+    case for(l <- licenses, carries?(l, name, ends), do: l.exp) do
+      [] -> ends
+      exps -> chained(licenses, name, Enum.max(exps))
+    end
+  end
+
+  defp carries?(license, name, ends),
+    do:
+      license.edition == :ee and name in license.features and license.nbf <= ends and
+        license.exp > ends
+
+  defp ended_exps(licenses, now), do: for(l <- licenses, l.nbf <= l.exp, l.exp <= now, do: l.exp)
+
+  defp latest_end(ends) do
+    case Enum.reject(ends, &is_nil/1) do
+      [] -> nil
+      known -> Enum.max(known)
     end
   end
 

@@ -1,18 +1,24 @@
 defmodule Ehos.Licensing.Store do
   @moduledoc """
   What the installation keeps of its licenses in its database (D-212): its key pair, the licenses
-  it holds, what its answers revoked, and the version every write raises in the same transaction,
-  which a node reads to learn cheaply whether anything changed; and its calls to the license
+  it holds, what its answers revoked, when each Enterprise feature and Enterprise itself last
+  stopped (D-247), and the version every write raises in the same transaction, which a node reads
+  to learn cheaply whether anything changed; and its calls to the license
   server: the registration it started, its report, and its Enterprise request (D-251).
   """
 
   import Ecto.Query, only: [from: 2]
 
+  alias Ehos.Clock
+
   alias Ehos.Licensing.{
     EnterpriseRequest,
+    Feature,
     InstallationKey,
     License,
     PendingRegistration,
+    Queue,
+    Release,
     ReportState,
     Revocation,
     StoredEnterpriseRequest,
@@ -57,16 +63,67 @@ defmodule Ehos.Licensing.Store do
   def version(opts \\ []), do: Repo.one!(from(v in "licensing_version", select: v.version), opts)
 
   @doc """
-  `version/1` and `ee_exp/1` in one query, from the one row that holds both: a node that reloads
-  reads the end of Enterprise with no query of its own that could fail.
+  What the installation knows of Enterprise's ends at `now` (`t:Ehos.Licensing.Queue.ends/0`): the
+  ends written when a license was revoked or dropped, and the end of each EE license still stored
+  that ended by time or whose revocation is stored, as `ended_at/3` gives it. A stored license
+  that ended counts before its row goes, so no end waits for a write. `opts` go to each query,
+  as `timeout:`.
   """
-  @spec version_and_ee_exp(keyword()) :: {non_neg_integer(), integer() | nil}
-  def version_and_ee_exp(opts \\ []),
-    do: Repo.one!(from(v in "licensing_version", select: {v.version, v.ee_exp}), opts)
+  @spec ends(integer(), keyword()) :: Queue.ends()
+  def ends(now, opts \\ []) do
+    enterprise = Repo.one!(from(v in "licensing_version", select: v.ee_ended_at), opts)
 
-  @doc "The latest `exp` of an EE license the installation ever held, or `nil`."
-  @spec ee_exp() :: integer() | nil
-  def ee_exp, do: Repo.one!(from(v in "licensing_version", select: v.ee_exp))
+    features =
+      Repo.all(from(e in "licensing_feature_ends", select: {e.name, e.ended_at}), opts)
+      |> Map.new()
+
+    revoked = revoked_at(opts)
+
+    Repo.all(from(l in StoredLicense, where: l.edition == "ee"), opts)
+    |> Enum.map(&{&1, ended_at(&1, revoked, nil)})
+    |> Enum.filter(fn {_stored, ended} -> ended != nil and ended <= now end)
+    |> Enum.reduce(%{enterprise: enterprise, features: features}, &later_end/2)
+  end
+
+  @doc """
+  When the stored EE license `stored` stopped turning its features on, or `nil` if it never
+  started: its `exp`, the moment the installation stored the revocation of its `jti` or its
+  `kid` (`revoked`, as `revoked_at/1` reads them), or `now` when it goes now, whichever came
+  first. `now` is `nil` for a license that does not go: one still running then answers its `exp`.
+  A license whose end comes before its `nbf` answers `nil`: it never turned anything on.
+  """
+  @spec ended_at(StoredLicense.t(), %{{String.t(), String.t()} => integer()}, integer() | nil) ::
+          integer() | nil
+  def ended_at(%StoredLicense{} = stored, revoked, now) do
+    ended =
+      Enum.min([
+        stored.exp,
+        revoked[{"jti", stored.jti}] || stored.exp,
+        revoked[{"kid", stored.kid}] || stored.exp,
+        now || stored.exp
+      ])
+
+    if stored.edition == "ee" and stored.nbf <= ended, do: ended, else: nil
+  end
+
+  @doc "When the installation stored each revocation, by `{kind, value}`, in Unix seconds."
+  @spec revoked_at(keyword()) :: %{{String.t(), String.t()} => integer()}
+  def revoked_at(opts \\ []) do
+    Repo.all(from(r in Revocation, select: {r.kind, r.value, r.inserted_at}), opts)
+    |> Map.new(fn {kind, value, at} -> {{kind, value}, DateTime.to_unix(at)} end)
+  end
+
+  defp later_end({stored, ended}, ends) do
+    features =
+      Enum.reduce(stored.features, ends.features, fn name, features ->
+        Map.update(features, name, ended, &max(&1, ended))
+      end)
+
+    %{enterprise: max_end(ends.enterprise, ended), features: features}
+  end
+
+  defp max_end(nil, ended), do: ended
+  defp max_end(known, ended), do: max(known, ended)
 
   @doc """
   Locks the version's row until the transaction ends, so two installs decide one after the other
@@ -119,6 +176,8 @@ defmodule Ehos.Licensing.Store do
             iat: license.iat,
             nbf: license.nbf,
             exp: license.exp,
+            kid: license.kid,
+            features: license.features,
             installed_by_id: installed_by,
             from_report: from_report
           }
@@ -131,8 +190,7 @@ defmodule Ehos.Licensing.Store do
 
     # Only what the queue dropped: a stored license this node cannot check, as one signed with a
     # key only a newer release knows, stays for the node that can.
-    {_count, _rows} = Repo.delete_all(from l in StoredLicense, where: l.jti in ^dropped)
-    _ = if license.edition == :ee, do: ee_ended(license.exp)
+    :ok = deleted(dropped)
     raised()
   end
 
@@ -142,47 +200,106 @@ defmodule Ehos.Licensing.Store do
   """
   @spec drop([String.t()]) :: :ok
   def drop(dropped) do
-    {_count, _rows} = Repo.delete_all(from l in StoredLicense, where: l.jti in ^dropped)
+    :ok = deleted(dropped)
     raised()
   end
 
-  defp ee_ended(exp) do
+  # D-247: a license is deleted only in the transaction that writes the ends of what it turned on.
+  defp deleted([]), do: :ok
+
+  defp deleted(jtis) do
+    stored = Repo.all(from l in StoredLicense, where: l.jti in ^jtis)
+    :ok = ended(stored, revoked_at(), Clock.unix_now())
+    {_count, _rows} = Repo.delete_all(from l in StoredLicense, where: l.jti in ^jtis)
+    :ok
+  end
+
+  # Writes, for each EE license of `stored` that goes now, when each feature it names that the
+  # release knows stopped, and when Enterprise did, each raised to the later of the two ends.
+  defp ended(stored, revoked, now) do
+    known = MapSet.new(Release.current().features(), &Feature.name/1)
+    ends = for license <- stored, ended = ended_at(license, revoked, now), do: {license, ended}
+
+    rows =
+      for {license, ended} <- ends,
+          name <- license.features,
+          MapSet.member?(known, name),
+          reduce: %{} do
+        rows -> Map.update(rows, name, ended, &max(&1, ended))
+      end
+
+    {_count, _rows} =
+      Repo.insert_all(
+        "licensing_feature_ends",
+        Enum.map(rows, fn {name, ended} -> %{name: name, ended_at: ended} end),
+        on_conflict:
+          from(e in "licensing_feature_ends",
+            update: [set: [ended_at: fragment("GREATEST(?, EXCLUDED.ended_at)", e.ended_at)]]
+          ),
+        conflict_target: [:name]
+      )
+
+    case ends do
+      [] -> :ok
+      ends -> enterprise_ended(ends |> Enum.map(&elem(&1, 1)) |> Enum.max())
+    end
+  end
+
+  defp enterprise_ended(ended) do
     {1, _rows} =
       Repo.update_all(
         from(v in "licensing_version",
-          update: [set: [ee_exp: fragment("GREATEST(?, ?)", v.ee_exp, ^exp)]]
+          update: [set: [ee_ended_at: fragment("GREATEST(?, ?)", v.ee_ended_at, ^ended)]]
         ),
         []
       )
+
+    :ok
   end
 
   @doc """
   Records that the key `kid`, or the license `jti`, is revoked, deletes a revoked license, and
-  raises the version. `exp` is a revoked EE license's end, `nil` otherwise.
+  raises the version. `exp` is a revoked EE license's end, `nil` otherwise. The stored EE licenses
+  it ends write when their features stopped, now (D-247); a license signed by a revoked key stays
+  stored, refused, until a later write drops it.
   """
   @spec revoke(:kid | :jti, String.t(), integer() | nil) :: :ok
   def revoke(kind, value, exp \\ nil) when kind in [:kid, :jti] and is_binary(value) do
     {:ok, :ok} =
       Repo.transact(fn ->
         :ok = lock()
+        now = Clock.unix_now()
+        kind = Atom.to_string(kind)
 
+        # Stored at the moment its ends say, so a later drop of the license writes the same ones.
         {_count, _rows} =
           Repo.insert_all(
             Revocation,
-            [%{kind: Atom.to_string(kind), value: value, exp: exp}],
+            [
+              %{
+                kind: kind,
+                value: value,
+                exp: exp,
+                inserted_at: DateTime.from_unix!(now * 1_000_000, :microsecond)
+              }
+            ],
             on_conflict: :nothing,
             conflict_target: [:kind, :value]
           )
 
-        {_count, _rows} = deleted(kind, value)
+        :ok = revoked(kind, value)
         {:ok, raised()}
       end)
 
     :ok
   end
 
-  defp deleted(:jti, jti), do: Repo.delete_all(from l in StoredLicense, where: l.jti == ^jti)
-  defp deleted(:kid, _kid), do: {0, nil}
+  defp revoked("jti", jti), do: deleted([jti])
+
+  defp revoked("kid", kid) do
+    stored = Repo.all(from l in StoredLicense, where: l.kid == ^kid)
+    ended(stored, revoked_at(), Clock.unix_now())
+  end
 
   defp raised do
     {1, _rows} = Repo.update_all("licensing_version", inc: [version: 1])

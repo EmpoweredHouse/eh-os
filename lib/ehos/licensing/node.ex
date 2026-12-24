@@ -18,9 +18,14 @@ defmodule Ehos.Licensing.Node do
     another node is gone for the questions after that read.
   - Every hour it reads and checks everything again, so that a node nobody asks holds no license
     revoked since.
-  - It also keeps the latest `exp` of an EE license ever held, for the end of Enterprise that
-    Home shows; while that end is near or past, Home's question waits for the read of the
-    version, as memory saying off does.
+  - It also keeps when each feature, and Enterprise itself, last stopped
+    (`t:Ehos.Licensing.Queue.ends/0`), for the state of a feature that is off (D-247) and the end
+    of Enterprise that Home shows; while that end is near or past, Home's question waits for the
+    read of the version, as memory saying off does.
+  - `feature/2` asks for the state of a feature, as `Ehos.Licensing.require/1` does. Memory
+    saying on counts for at most an hour after the last read of the version: past that, the
+    caller waits for a read, and raises when it fails, so a node whose reads keep failing never
+    stretches the hour (D-247).
 
   A read of the version that fails, the database away or the query past 2 seconds, keeps what
   memory holds, and the first question 5 seconds after it ended tries again. A reload that fails
@@ -51,6 +56,8 @@ defmodule Ehos.Licensing.Node do
   # caller waits for.
   @after_slot 1
   @wait_slot 2
+  # How long memory saying on counts after the last read of the version, for feature/2.
+  @fresh_ms :timer.hours(1)
 
   @doc """
   Starts the node's process. Options: `name:`, which names its table too, `#{inspect(__MODULE__)}`
@@ -101,14 +108,14 @@ defmodule Ehos.Licensing.Node do
   end
 
   @doc """
-  The licenses the process `name` holds, checked, and the latest `exp` of an EE license the
-  installation ever held. Memory answers; when `read?` says the held ones need a fresh look, as
+  The licenses the process `name` holds, checked, and the ends the installation knows
+  (`t:Ehos.Licensing.Queue.ends/0`). Memory answers; when `read?` says the held ones need a fresh look, as
   while the end of Enterprise is near or past, it waits for a read of the version, at most once
   every 5 seconds, so a renewal installed through any node shows within 5 seconds. `nil` with no such process, or
   before its first read.
   """
-  @spec held_licenses(atom(), ({[License.t()], integer() | nil} -> boolean())) ::
-          {[License.t()], integer() | nil} | nil
+  @spec held_licenses(atom(), ({[License.t()], Queue.ends()} -> boolean())) ::
+          {[License.t()], Queue.ends()} | nil
   def held_licenses(name \\ __MODULE__, read? \\ fn _held -> false end) do
     case :ets.whereis(name) do
       :undefined -> nil
@@ -132,11 +139,67 @@ defmodule Ehos.Licensing.Node do
 
   defp held_pair(table) do
     with [{:licenses, licenses}] <- :ets.lookup(table, :licenses),
-         [{:ee_exp, ee_exp}] <- :ets.lookup(table, :ee_exp) do
-      {licenses, ee_exp}
+         [{:ends, ends}] <- :ets.lookup(table, :ends) do
+      {licenses, ends}
     else
       _none -> nil
     end
+  end
+
+  @doc """
+  Whether the feature named `feature` is on, or why it is off, with its date
+  (`t:Ehos.Licensing.Queue.feature_state/0`), as the process `name` holds the licenses and their
+  ends. Read as `enabled?/2` reads, with one more rule: memory saying on that is more than an
+  hour past the last read of the version waits for a read, and raises when the read fails. A
+  feature this release does not know, and a node with no such process, answer `not_licensed`.
+  """
+  @spec feature(String.t(), atom()) :: Queue.feature_state()
+  def feature(feature, name \\ __MODULE__) when is_binary(feature) do
+    case :ets.whereis(name) do
+      :undefined ->
+        {:not_licensed, nil}
+
+      table ->
+        if known?(table, feature), do: state(name, table, feature), else: {:not_licensed, nil}
+    end
+  rescue
+    # The table went with its process between the lookups: nothing is on.
+    ArgumentError -> {:not_licensed, nil}
+  end
+
+  defp state(name, table, feature) do
+    on? = answered(name, table, &held_on?(&1, feature))
+
+    if on? and stale?(table),
+      do: read_now!(name, table, feature),
+      else: current_state(table, feature)
+  end
+
+  defp current_state(table, feature) do
+    case held_pair(table) do
+      {licenses, ends} -> Queue.feature(licenses, feature, Clock.unix_now(), ends)
+      nil -> {:not_licensed, nil}
+    end
+  end
+
+  defp stale?(table) do
+    case :ets.lookup(table, :read_at) do
+      [{:read_at, at}] -> Clock.current().monotonic_ms() - at > @fresh_ms
+      [] -> true
+    end
+  end
+
+  # As an action that writes to the same database would fail when it cannot reach it.
+  defp read_now!(name, table, feature) do
+    case GenServer.call(name, :read_now, @call_ms) do
+      :ok -> current_state(table, feature)
+      :error -> raise "The licenses' version could not be read, so the license is not confirmed"
+    end
+  catch
+    :exit, _reason ->
+      reraise RuntimeError,
+              "The licenses' version was not read in time, so the license is not confirmed",
+              __STACKTRACE__
   end
 
   defp held_in_force?(table) do
@@ -267,6 +330,13 @@ defmodule Ehos.Licensing.Node do
 
   def handle_call(:read, _from, state), do: {:reply, :ok, read(state)}
 
+  # Whatever the time: memory saying on is past its hour.
+  def handle_call(:read_now, _from, state) do
+    now = Clock.current().monotonic_ms()
+    state = read(state, true, now)
+    {:reply, if(read_since?(state.table, now), do: :ok, else: :error), state}
+  end
+
   @impl true
   def handle_cast(:read, state), do: {:noreply, read(state)}
 
@@ -286,17 +356,38 @@ defmodule Ehos.Licensing.Node do
   # behind a slow one then read nothing more.
   defp read(state, true = _due, now) do
     true = :ets.insert(state.table, {:next_read_at, now + @read_ms})
-    state = if changed?(state), do: loaded(state, @check_ms), else: state
+
+    state =
+      case version() do
+        {:ok, version} when version == state.version -> marked_read(state, now)
+        {:ok, _changed} -> loaded(state, @check_ms)
+        :error -> state
+      end
+
     true = :ets.insert(state.table, {:next_read_at, Clock.current().monotonic_ms() + @read_ms})
     state
   end
 
-  defp changed?(state) do
-    Store.version(timeout: @version_ms) != state.version
+  defp version do
+    {:ok, Store.version(timeout: @version_ms)}
   rescue
     exception ->
       Logger.warning("The licenses' version could not be read: #{inspect(exception.__struct__)}")
-      false
+      :error
+  end
+
+  # When the version was last read, on the monotonic clock: memory saying on counts for an hour
+  # after it.
+  defp marked_read(state, at) do
+    true = :ets.insert(state.table, {:read_at, at})
+    state
+  end
+
+  defp read_since?(table, at) do
+    case :ets.lookup(table, :read_at) do
+      [{:read_at, read_at}] -> read_at >= at
+      [] -> false
+    end
   end
 
   # Reads the version first: a write between the two reads raises it again, and the next read of
@@ -306,19 +397,17 @@ defmodule Ehos.Licensing.Node do
 
     {state, next} =
       try do
-        {version, ee_exp} = Store.version_and_ee_exp(timeout: @load_ms)
+        started = Clock.current().monotonic_ms()
+        version = Store.version(timeout: @load_ms)
         kid = Store.identity(timeout: @load_ms).kid
+        now = Clock.unix_now()
 
-        context =
-          context(state.keys, kid, Store.revocations(timeout: @load_ms), Clock.unix_now())
+        context = context(state.keys, kid, Store.revocations(timeout: @load_ms), now)
+        licenses = held(context, timeout: @load_ms)
+        ends = Store.ends(now, timeout: @load_ms)
 
-        true =
-          :ets.insert(state.table, [
-            {:licenses, held(context, timeout: @load_ms)},
-            {:ee_exp, ee_exp}
-          ])
-
-        {%{state | version: version}, next_ms}
+        true = :ets.insert(state.table, [{:licenses, licenses}, {:ends, ends}])
+        {marked_read(%{state | version: version}, started), next_ms}
       rescue
         exception ->
           Logger.warning("The licenses could not be read: #{inspect(exception.__struct__)}")

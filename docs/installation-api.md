@@ -452,7 +452,9 @@ The reading:
                "not_before": "2026-12-16T10:00:00Z", "expires_at": "2027-12-16T10:00:00Z",
                "in_force": true},
   "licenses": [],
-  "known_features": [],
+  "known_features": ["sso"],
+  "features": [{"name": "sso", "label": "Sign-in through the company's identity provider",
+                "on": false}],
   "server": "https://get-license.empowered.house",
   "registration": null,
   "report": {"full": true, "next_at": "2026-12-23T10:00:00Z",
@@ -477,6 +479,8 @@ The reading:
 - `expires_at` is `null` for a Community license, which has no end.
 - `known_features` lists the Enterprise features that this version of EHOS knows. A license can
   name a feature that is not in the list; the feature stays off.
+- `features` lists the same features, each with its `name`, its `label` as the console shows it,
+  and `on`. `on` is `true` while the license in force turns the feature on.
 - `server` is the address of the license server, or `null`. If it is `null`, the installation makes
   no call to the license server, and an administrator installs each license from its file.
 - `registration` is the last registration that an administrator started, or `null`. If the
@@ -511,6 +515,24 @@ The reading:
 
   After the last Enterprise license ended, and while a Community license is in force, `ended` is
   `true`, `days_left` is `0`, `renewal_open` is `true` and `notice` is `lapsed`.
+
+### An action that needs an Enterprise feature that is off
+
+If an action needs an Enterprise feature and the license in force does not turn it on, EHOS
+refuses the action with 409. The body names the feature and why it is off:
+
+```json
+{
+  "error": "enterprise_required",
+  "feature": "sso",
+  "state": "lapsed",
+  "message": "The Enterprise license ended on 18 January 2030, so sign-in through the company's identity provider adds nothing new. What it set up still holds. Install a new Enterprise license on the License page, or with `ehosctl license install <file>`."
+}
+```
+
+`state` is `not_licensed`, `starts_later` or `lapsed`. EHOS checks the capability of the action
+first. The [refusals page](refusals.md#an-enterprise-feature-that-is-off) gives the sentence of
+each state.
 
 ### Register the installation
 

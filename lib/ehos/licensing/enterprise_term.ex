@@ -40,15 +40,16 @@ defmodule Ehos.Licensing.EnterpriseTerm do
   def urgent_days, do: @urgent_days
 
   @doc """
-  The term of the Enterprise licenses among `licenses` at `now`, where `ee_exp` is the latest
-  `exp` of an EE license the installation ever held, or `nil`; `nil` when no EE license is in
-  force and none lapsed.
+  The term of the Enterprise licenses among `licenses` at `now`, where `ended` is when the last
+  Enterprise license the installation held ended, by its `exp` or its revocation
+  (`Ehos.Licensing.Queue.enterprise_ended/3`), or `nil`; `nil` when no EE license is in force and
+  none ended.
   """
   @spec of([License.t()], integer(), integer() | nil) :: t() | nil
-  def of(licenses, now, ee_exp) do
+  def of(licenses, now, ended) do
     case Queue.in_force(licenses, now) do
       %License{edition: :ee} = ee -> in_force(chained(licenses, ee.exp, ee.features), now)
-      %License{edition: :ce} when is_integer(ee_exp) and ee_exp <= now -> lapsed(ee_exp)
+      %License{edition: :ce} when is_integer(ended) and ended <= now -> lapsed(ended)
       _ce_or_none -> nil
     end
   end
@@ -85,12 +86,12 @@ defmodule Ehos.Licensing.EnterpriseTerm do
   defp notice(_days_left, true = _renewal_open), do: :ending
   defp notice(_days_left, false = _renewal_open), do: nil
 
-  defp lapsed(ee_exp) do
+  defp lapsed(ended) do
     %{
-      ends_at: ee_exp,
+      ends_at: ended,
       ended: true,
       days_left: 0,
-      renewal_from: ee_exp - @renewal_days * @day,
+      renewal_from: ended - @renewal_days * @day,
       renewal_open: true,
       notice: :lapsed
     }
