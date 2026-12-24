@@ -331,6 +331,17 @@ defmodule EhosWeb.SecondFactorPathsTest do
       assert factors(signed_in) == {:password, :passkey}
     end
 
+    test "as the only second factor, the question after a password names no phone" do
+      person = person_fixture() |> set_password()
+      passkey_fixture(person)
+
+      {:ok, lv, _html} =
+        build_conn() |> post_password(person) |> recycle() |> live(~p"/people/second-factor")
+
+      assert has_element?(lv, "header", "Use your passkey")
+      refute render(lv) =~ "the app on your phone"
+    end
+
     test "of another person, after a password, is refused", c do
       other = passkey_fixture(person_fixture())
       asked = post_password(build_conn(), c.person)

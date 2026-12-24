@@ -2443,6 +2443,11 @@ defmodule Ehos.Accounts do
   @spec passkey?(Person.t()) :: boolean()
   def passkey?(%Person{} = person), do: SecondFactor.has_passkey?(person)
 
+  @doc "The kinds of the second factors of `person`, which the question for one names (D-257)."
+  @spec second_factor_kinds(Person.t()) :: [SecondFactor.Factor.kind()]
+  def second_factor_kinds(%Person{} = person),
+    do: person |> SecondFactor.list_factors() |> Enum.map(& &1.kind) |> Enum.uniq()
+
   @doc """
   The challenge and the options of a new passkey for the person `scope` names, at `rp`, the
   console as a relying party (D-257). The caller keeps the challenge on the server and passes it

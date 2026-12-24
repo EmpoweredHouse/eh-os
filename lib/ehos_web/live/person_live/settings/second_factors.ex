@@ -69,7 +69,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             id="start-phone"
             phx-click="start_phone"
           >
-            {if(@factors == [], do: "Add a phone", else: "Add another phone")}
+            {if(phone?(@factors), do: "Add another phone", else: "Add a phone")}
           </.button>
         </:actions>
         <:notice :if={@recovery_codes}>
@@ -102,7 +102,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
           <.new_phone
             phone={@phone}
             form={@phone_form}
-            others?={@factors != []}
+            others?={phone?(@factors)}
             mailbox_needed?={@mailbox_needed?}
           />
         </:form>
@@ -336,6 +336,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   defp kind(:passkey), do: "Passkey"
   defp noun(:totp), do: "phone"
   defp noun(:passkey), do: "passkey"
+
+  defp phone?(factors), do: Enum.any?(factors, &(&1.kind == :totp))
 
   defp no_longer(:totp), do: "EHOS no longer accepts its codes."
   defp no_longer(:passkey), do: "EHOS no longer accepts it."

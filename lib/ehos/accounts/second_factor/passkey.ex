@@ -178,9 +178,10 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   defp verified(rp, assertion, client_data, bytes, factor) do
     with {:ok, auth_data} <- decoded(assertion["authenticator_data"]),
          {:ok, signature} <- decoded(assertion["signature"]) do
+      # The bytes are the challenge just taken. They are set on the struct: the type of wax_'s
+      # options leaves `:bytes` out, so dialyzer would take the option for a call that fails.
       challenge =
         Wax.new_authentication_challenge(
-          bytes: bytes,
           origin: rp.origin,
           rp_id: rp.id,
           user_verification: "required",
@@ -188,6 +189,7 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
           allow_credentials: [{factor.passkey_credential_id, factor.passkey_public_key}],
           timeout: @challenge_seconds
         )
+        |> Map.put(:bytes, bytes)
 
       Wax.authenticate(factor.passkey_credential_id, auth_data, signature, client_data, challenge)
     end

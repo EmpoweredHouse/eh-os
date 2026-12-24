@@ -17,14 +17,18 @@ defmodule EhosWeb.PersonLive.SecondFactor do
     <Layouts.app flash={@flash} log_in={false}>
       <div class="mx-auto max-w-sm space-y-4">
         <.header :if={@ask == :second_factor}>
-          Enter your code
+          {if(@phone, do: "Enter your code", else: "Use your passkey")}
           <:subtitle>
-            <%= if @passkey do %>
-              Your account {@person.email} has a second factor. Use your passkey, or enter the
-              6-digit code that the app on your phone shows for EHOS.
-            <% else %>
-              Your account {@person.email} has a second factor. Open the app on your phone, and
-              enter the 6-digit code that it shows for EHOS.
+            <%= cond do %>
+              <% @passkey and @phone -> %>
+                Your account {@person.email} has a second factor. Use your passkey, or enter the
+                6-digit code that the app on your phone shows for EHOS.
+              <% @passkey -> %>
+                Your account {@person.email} has a passkey as its second factor. Use it, or enter
+                one of your recovery codes.
+              <% true -> %>
+                Your account {@person.email} has a second factor. Open the app on your phone, and
+                enter the 6-digit code that it shows for EHOS.
             <% end %>
           </:subtitle>
         </.header>
@@ -120,12 +124,15 @@ defmodule EhosWeb.PersonLive.SecondFactor do
 
     case Accounts.second_factor_question(mark) do
       {:ok, %{person: person, ask: ask, new_password: new_password}} ->
+        kinds = Accounts.second_factor_kinds(person)
+
         {:ok,
          assign(socket,
            person: person,
            ask: ask,
            new_password: new_password,
-           passkey: ask == :second_factor and Accounts.passkey?(person),
+           passkey: ask == :second_factor and :passkey in kinds,
+           phone: :totp in kinds,
            form: to_form(%{}, as: "person")
          )}
 

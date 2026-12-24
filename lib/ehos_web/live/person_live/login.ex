@@ -215,6 +215,7 @@ defmodule EhosWeb.PersonLive.Login do
 
         <%!-- D-257: a passkey alone is both factors. The browser offers the passkeys it holds for
         this console, so the page asks for no address. --%>
+        <div class="divider">or</div>
         <.form
           for={@form}
           id="login_form_passkey"
