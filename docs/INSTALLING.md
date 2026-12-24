@@ -656,12 +656,18 @@ The move has these consequences:
   credential that it issues.
 - Each application rolls out one time, with the new address of EHOS. Its code does not change.
 - Links to the old host stop. Each address of an application moves under the new host.
+- Each passkey stops working. A browser uses a passkey only at the host that it was made for.
+  After the move, each person adds a new passkey on the tab Second factor of their account, and
+  removes the old one.
 - EHOS removes the CA of the installation and its key.
 
 Before you start:
 
 - Remove each domain that is mapped to an application. `install` refuses the move while one is
   mapped.
+- Tell each person whose only second factor is a passkey to add a phone, or to keep their
+  recovery codes. Without one of them, that person cannot sign in after the move. A person who
+  manages people can then remove the person's second factors.
 - Remove ephemeral environments that you do not need. Let's Encrypt issues at most 50
   certificates in a week for one registered domain, and each address needs one. `install` refuses
   the move above that limit. Your company's other certificates under that domain count too.
