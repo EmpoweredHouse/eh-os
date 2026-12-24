@@ -294,7 +294,7 @@ defmodule EhosWeb.AgreementControllerTest do
 
       # What an ehosctl older than the parts sends, which keeps them.
       assert %{"agreed" => true, "list" => "company", "capabilities" => nil} =
-               build_conn() |> call(c.administrator, :post, path) |> json_response(200)
+               build_conn() |> call(c.administrator, :post, path, %{}) |> json_response(200)
 
       made = allowed("people.agree")
       assert Enum.all?(made, &(&1.via == :api))

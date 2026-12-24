@@ -289,6 +289,12 @@ Look for these on purpose; each one has already happened here.
   ended in between came back. Take the rows from the write (`delete_all` with `select:`, which is
   `DELETE … RETURNING`).
 
+- A read of a request's body returns the connection's new state in the `conn` it returns, and the
+  answer goes out on that one. #2892's first fix read one byte to see whether a body was there and
+  answered on the earlier `conn`: Bandit then took the first byte of the next request on the
+  connection for that body, and read `POST` as `OST`. Plug's test adapter has no connection, so
+  only a test over a real listener sees it, as `test/ehos_web/named_parts_test.exs` is.
+
 **What a person may see**
 
 - A read for a page that lists only the environments a person holds a capability in must be

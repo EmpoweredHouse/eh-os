@@ -102,7 +102,7 @@ defmodule EhosWeb.TemplateEntryController do
   @spec people_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people_agree(conn, %{"name" => application, "template" => template} = params) do
     scope = conn.assigns.current_scope
-    named = NamedParts.given(conn, params)
+    {named, conn} = NamedParts.given(conn, params)
 
     case TemplateEntries.agree_people(scope, application, template, named) do
       {:ok, agreement} -> json(conn, agreed(application, template, shown(agreement)))

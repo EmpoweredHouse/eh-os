@@ -126,7 +126,7 @@ defmodule EhosWeb.AgreementController do
   @doc "Agrees how far the application's workload may read the people there, or changes it."
   @spec people_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def people_agree(conn, params) do
-    named = NamedParts.given(conn, params)
+    {named, conn} = NamedParts.given(conn, params)
     people_decide(conn, params, "agree", &People.agree(&1, &2, &3, named))
   end
 

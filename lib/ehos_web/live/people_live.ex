@@ -1034,7 +1034,8 @@ defmodule EhosWeb.PeopleLive do
   def reading_refusal(:wider_than_asked),
     do:
       "That application asks for less than that there. Agree to what it asks, or to less. To " <>
-        "agree to more, first deploy a version that asks for it."
+        "agree to more, first deploy a version that asks for it. To agree to less, use the " <>
+        "console, or an ehosctl that can name the parts."
 
   def reading_refusal(:invalid),
     do:
