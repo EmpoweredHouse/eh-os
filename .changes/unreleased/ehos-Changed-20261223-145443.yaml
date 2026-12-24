@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: 'The console and the messages of EHOS say "current" instead of "in force": **Current version**, the current deployment, the current roles. Texts about licenses keep "in force". The fields and the refusal codes of the API do not change.'
-time: 2026-12-23T14:54:43.154872+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2872
