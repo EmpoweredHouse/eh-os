@@ -206,11 +206,13 @@ defmodule Ehos.Accounts.PersonNotifier do
       "If you did not ask for it, tell a person who manages people now."
     ]
 
-  # A phone someone else added makes codes for them until the owner removes it.
+  # A phone someone else added makes codes for them until it is removed. Whoever added a first
+  # phone also holds its recovery codes, so the owner may not sign in again: a people manager then
+  # removes it.
   defp not_you(:added),
     do:
-      "If it was not you, set a new password now. Then remove the phone that you do not know, " <>
-        "on the tab Second factor of your account. Then tell a person who manages people."
+      "If it was not you, tell a person who manages people now. Set a new password. Then " <>
+        "remove the phone that you do not know, on the tab Second factor of your account."
 
   defp not_you(_change),
     do: "If it was not you, set a new password now. Then tell a person who manages people."

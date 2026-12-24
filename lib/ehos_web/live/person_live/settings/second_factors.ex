@@ -53,7 +53,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             id="phones-at-limit"
             class="text-sm text-fg-secondary"
           >
-            You have {@limits.phones} phones, the most EHOS accepts. Remove one to add another.
+            You have {@limits.phones} second factors, the most EHOS accepts. Remove one to add another.
           </p>
           <.button
             :if={!@phone and length(@factors) < @limits.phones}
@@ -147,7 +147,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             <.button
               id={"remove-#{factor.id}"}
               variant="danger"
-              aria-label={"Remove the #{noun(factor.kind)} #{factor.name}"}
+              aria-label={"Remove #{noun(factor.kind)} #{factor.name}"}
               phx-click="remove"
               phx-value-id={factor.id}
               data-confirm={"Remove the #{noun(factor.kind)} #{factor.name}? EHOS no longer accepts its codes, and signs out your other sessions and your terminals."}
@@ -303,7 +303,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   # A factor that is gone, removed in another tab, keeps no rename form open.
   defp read(socket) do
     factors = Accounts.list_own_second_factors(socket.assigns.current_scope)
-    renaming = socket.assigns[:renaming]
+    renaming = socket.assigns.renaming
 
     socket
     |> assign(:factors, factors)
@@ -388,9 +388,6 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
          |> put_flash(:info, "You named the #{noun(factor.kind)} #{factor.name}.")
          |> read()}
 
-      {:error, :not_found} ->
-        {:noreply, socket |> refused(:not_found) |> read()}
-
       {:error, refusal} ->
         {:noreply, refused(socket, refusal)}
     end
@@ -454,6 +451,10 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   defp removed(false), do: "You removed the phone. EHOS no longer accepts its codes."
 
   defp refused(socket, :sign_in_again), do: sign_in_again(socket)
+
+  # A factor that another tab removed: the list is read again, so its row and form go.
+  defp refused(socket, :not_found),
+    do: socket |> put_flash(:error, message(:not_found, socket.assigns.limits)) |> read()
 
   defp refused(socket, %Ecto.Changeset{}),
     do:

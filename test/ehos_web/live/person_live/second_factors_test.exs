@@ -241,8 +241,9 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
 
     # A phone that another tab removed leaves no rename form open for it.
     test "closes the rename form of a phone that is gone", c do
-      {:ok, lv, _html} = open(c.person, {:password, :totp})
-      {:ok, other, _html} = open(c.person, {:password, :totp})
+      token = session_token_with(c.person, {:password, :totp})
+      {:ok, lv, _html} = open_with(token)
+      {:ok, other, _html} = open_with(token)
 
       lv |> element("#edit-name-#{c.factor.id}") |> render_click()
       other |> element("#remove-#{c.factor.id}") |> render_click()
@@ -255,6 +256,18 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       assert html =~ "This phone is not one of yours"
       refute has_element?(lv, "#rename-#{c.factor.id}")
       assert has_element?(lv, "#no-factors")
+    end
+
+    test "drops the row of a phone that another tab removed when it is removed again", c do
+      token = session_token_with(c.person, {:password, :totp})
+      {:ok, lv, _html} = open_with(token)
+      {:ok, other, _html} = open_with(token)
+
+      other |> element("#remove-#{c.factor.id}") |> render_click()
+      html = lv |> element("#remove-#{c.factor.id}") |> render_click()
+
+      assert html =~ "This phone is not one of yours"
+      refute has_element?(lv, "#factor-#{c.factor.id}")
     end
 
     test "offers no other phone once the person has as many as EHOS allows", c do
@@ -313,8 +326,10 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
   end
 
   defp open(person, factors, path \\ ~p"/account/second-factor") do
-    token = session_token_with(person, factors)
+    person |> session_token_with(factors) |> open_with(path)
+  end
 
+  defp open_with(token, path \\ ~p"/account/second-factor") do
     build_conn()
     |> Phoenix.ConnTest.init_test_session(%{person_token: token})
     |> live(path)
