@@ -443,7 +443,7 @@ defmodule EhosWeb.PeopleLive do
             id={"from-template-#{key(request)}"}
             class="mt-1 block text-fg-tertiary"
           >
-            From the environment template {request.from_template}. While a deployment by a pipeline is in force there, or one failed after the active deployment, the application cannot read the people through it.
+            From the environment template {request.from_template}. While a deployment by a pipeline is pending, activating or active there, or one failed after the active deployment, the application cannot read the people through it.
           </span>
         </:col>
         <:col :let={request} label="">
@@ -986,7 +986,7 @@ defmodule EhosWeb.PeopleLive do
 
   def reading_refusal(:not_requested),
     do:
-      "No deployment in force of that application asks for people: read there. " <>
+      "No pending, activating or active deployment of that application asks for people: read there. " <>
         "EHOS refuses a request in the form of ehos.yaml/v9 for now. " <>
         "Deploy a version with an ehos.yaml/v8 that has people: read, then agree."
 

@@ -34,32 +34,32 @@ defmodule EhosWeb.ApplicationLive.Roles do
       class="space-y-8"
     >
       <p :if={@application.kind == :application} id="roles-explained" class="text-sm">
-        A role is a set of capabilities that a person gets through a role binding. The roles of {@application.name} come from its application manifest. A deployment puts its manifest
-        in force in its environment.
+        A role is a set of capabilities that a person gets through a role binding. The roles of {@application.name} come from its application manifest. A deployment makes its manifest
+        the current one in its environment.
       </p>
       <%!-- D-175: a utility service offers no role; its versions are still kept. --%>
       <p :if={@application.kind == :service} id="roles-explained" class="text-sm">
         {@application.name} is a utility service. It has no contract, so its manifest offers no
         role and no capability, and no person gets a role of it. EHOS keeps each version of its
-        manifest. A deployment puts its manifest in force in its environment.
+        manifest. A deployment makes its manifest the current one in its environment.
       </p>
 
       <.table_card
         id="roles-in-force"
         title={
           if(@application.kind == :service,
-            do: "Versions in force in each environment",
-            else: "Roles in force in each environment"
+            do: "Current version in each environment",
+            else: "Current roles in each environment"
           )
         }
         count={@counts.environments}
       >
         <:description>
           <%= if @application.kind == :application do %>
-            If a person gets a refusal, find the version in force in their environment. Then compare
+            If a person gets a refusal, find the current version in their environment. Then compare
             the capabilities of their role in that version with what the application asks for.
           <% else %>
-            The version of the manifest that a deployment put in force in each environment.
+            The current version of the manifest in each environment. A deployment sets it.
           <% end %>
         </:description>
         <:actions :if={@bindings?}>
@@ -80,7 +80,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
               <span class="text-fg-tertiary">({row.environment.type})</span>
             </span>
           </:col>
-          <:col :let={{_id, row}} label="In force">
+          <:col :let={{_id, row}} label="Current version">
             <.in_force row={row} application={@application} />
           </:col>
           <:col :let={{_id, row}} label="Deployed">
@@ -120,7 +120,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
                 class="version-in-force"
                 title={names(row.in_force_in)}
               >
-                in force in {environments_said(row.in_force_in)}
+                current in {environments_said(row.in_force_in)}
               </.badge>
               <.badge
                 :if={row.deployed_in != []}
@@ -168,7 +168,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
     ~H"""
     <span class="in-force">none</span>
     <span class="mt-1 block text-xs text-fg-tertiary">
-      A deployment puts its roles in force here.
+      A deployment makes its roles the current ones here.
     </span>
     """
   end
@@ -184,8 +184,8 @@ defmodule EhosWeb.ApplicationLive.Roles do
     >
       <%= case @row.put_in_force do %>
         <% %{how: :activation} = put -> %>
-          Activated by hand{by(put.by)} on {at(put.at)}. The next deployment puts its own
-          version in force.
+          Activated by hand{by(put.by)} on {at(put.at)}. The next deployment makes its own
+          version current.
         <% %{how: :deployment, deployment: %{} = deployment} = put -> %>
           With <.link
             navigate={~p"/applications/#{@application.name}/environments/#{@row.environment.name}"}
@@ -195,7 +195,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
           </.link>{if deployment.promotion,
             do: ", from a promotion"}{by(put.by)}, on {at(put.at)}.
         <% put -> %>
-          Put in force{by(put.by)} on {at(put.at)}.
+          Made current{by(put.by)} on {at(put.at)}.
       <% end %>
     </span>
     """
@@ -234,7 +234,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
         </.link>
         carries <span class="eh-record" title={@row.deployed.manifest_digest}>{short_digest(@row.deployed.manifest_digest)}</span>.
         <%= if not @match? do %>
-          The roles in force and the running code can disagree.
+          The current roles and the running code can disagree.
         <% end %>
       </span>
     </span>

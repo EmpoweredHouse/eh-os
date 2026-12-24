@@ -34,11 +34,11 @@ defmodule EhosWeb.ApplicationLive.Secrets do
     <.table_card id="secrets" title="Secrets" count={length(@secrets)}>
       <:description>
         This list shows the secrets that {@application.name} gets in {@environment.name}. EHOS does not show the value of a secret. The list shows the version of each secret, who set it, and when.
-        If you set a new value, EHOS restarts the deployments in force here that use the secret
+        If you set a new value, EHOS restarts the current deployments here that use the secret
         without a pinned version.{if(@environment.type == :production,
           do: " No promotion is necessary, because the image stays the same.",
           else: ""
-        )} You cannot delete a secret while a deployment that is in force, or about to be, uses it.
+        )} You cannot delete a secret while a deployment that is pending, activating or active uses it.
       </:description>
       <:actions :if={@manage? and is_nil(@form)}>
         <.button
@@ -72,7 +72,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
             variant="danger"
             phx-click="delete_secret"
             phx-value-name={secret.name}
-            data-confirm={"Delete the secret #{secret.name} in #{@environment.name}, with all its versions? EHOS refuses this while a deployment that is in force, or about to be, uses the secret. You cannot undo this."}
+            data-confirm={"Delete the secret #{secret.name} in #{@environment.name}, with all its versions? EHOS refuses this while a deployment that is pending, activating or active uses the secret. You cannot undo this."}
           >
             Delete secret
           </.button>
@@ -361,11 +361,11 @@ defmodule EhosWeb.ApplicationLive.Secrets do
 
   def secret_refusal({:in_use, _deployments}, name, _application, {:template, template}),
     do:
-      "A deployment that is in force, or about to be, uses #{name} from environment template #{template}, so EHOS did not delete it. Delete it when no such deployment uses it."
+      "A deployment that is pending, activating or active uses #{name} from environment template #{template}, so EHOS did not delete it. Delete it when no such deployment uses it."
 
   def secret_refusal({:in_use, _deployments}, name, _application, {:environment, environment}),
     do:
-      "A deployment that is in force, or about to be, uses #{name} in #{environment}, so EHOS did not delete it. Delete it when no such deployment uses it."
+      "A deployment that is pending, activating or active uses #{name} in #{environment}, so EHOS did not delete it. Delete it when no such deployment uses it."
 
   def secret_refusal(:secrets_unavailable, _name, _application, _place),
     do: "The secret store did not answer, so EHOS did not make the change. Try again."

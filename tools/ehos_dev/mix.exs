@@ -90,7 +90,9 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.28.0`, whose `Install.delete_external_secret/3`
+  # by the commit of its tag, `ehos_platform-v0.29.0`, whose install gives cert-manager, trust-manager
+  # and CloudNativePG a memory limit and warns on nodes below `Install.minimum_server/0` (#952),
+  # whose `Install.delete_external_secret/3`
   # deletes a database's Secret only at the version read, which the Secret delete test shows
   # (#2658), whose Traefik writes its access log as JSON with no header or query string (D-244,
   # ehos-tools#1680), whose Traefik bounds the connections of one
@@ -130,10 +132,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.28.0",
+        {:ehos_platform, "~> 0.29.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "23780d579f05883a55817724afce47fa9d016a99"}
+         ref: "faa58eca376b85eafb7054820b0170143113ab2c"}
     end
   end
 
@@ -148,11 +150,11 @@ defmodule EhosDev.MixProject do
       {:idna, "~> 8.0", override: true},
       # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
       # ehos-tools (T-21), which reads the host's ehos_design and the vocabulary Ehos.Dev.Diagrams
-      # gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.2.0`.
-      {:ehos_diagrams, "~> 0.2.0",
+      # gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.3.0`.
+      {:ehos_diagrams, "~> 0.3.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_diagrams",
-       ref: "2198050364cee447b66b010ac31dfd6df9c9262e",
+       ref: "6cd81042a4bbfa14088eda4973df701f9fe8621a",
        runtime: false},
       # D-72: what ehos_diagrams skins a diagram with. eh-os's mix.exs pins it for the console at
       # the same ref (tools/ehos_dev/test/ehos/dev/pins_test.exs), and Renovate moves the two

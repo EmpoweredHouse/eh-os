@@ -142,7 +142,7 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
     assert has_element?(
              view,
              "#people-reading-why",
-             "no deployment in force here asks with people: read"
+             "no pending, activating or active deployment here asks with people: read"
            )
 
     assert has_element?(view, "#people-reading-why", "form of ehos.yaml/v9 for now")
