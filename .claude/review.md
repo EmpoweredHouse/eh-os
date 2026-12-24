@@ -43,6 +43,10 @@ glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagra
 D-107, checked by ehos-tools' `ehos_diagrams` as D-153 says); the Markdown templates in `.github/`;
 and `.github/assets/`.
 
+The two files behind the button "Copy prompt", `docs/website/start-guide.md` and
+`docs/website/start-prompt.txt`, are always reviewed, and never go to `main` directly: an agent on a
+stranger's computer follows them as they are on `main`.
+
 Everything else is reviewed, though CI's Changes job (D-74) runs no code job for some of it: "CI
 skips its code jobs" is a different question from "needs no review". That is anything not Markdown
 (`.claude/settings.json` and its hook, `.claude/launch.json`, which runs commands,

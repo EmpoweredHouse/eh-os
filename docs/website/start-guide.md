@@ -52,11 +52,11 @@ tag.
 - **Ask one question at a time**, and wait for my answer. Offer a suggestion that I can accept.
 - **Ask before you change my computer or anything outside the project folder.** Show the list of
   what you want to install and why, and get one yes for the list. Work inside the project needs no
-  yes.
+  yes. Ask also before you delete something that you did not make.
 - **Ask before anything leaves this computer**: a GitHub repository, a push, a deployment, a server.
   Say who can see it and what it costs.
-- **Secrets stay out of this chat.** If a step needs a password or a token, give me the command to
-  run in my own terminal.
+- **Secrets stay out of this chat.** If a step needs or prints a password, a token, a key or a
+  sign-in link, give me the command, and I run it in my own terminal.
 - **Leave my other work alone.** If a port is in use, take a free one. Stop only what you started.
 - **Show proof.** A stage is done when you saw its "Done when" yourself. If a command fails, read
   what it printed under `What to do:`, then the page of the command. After two failed attempts, stop
@@ -75,11 +75,13 @@ say so, and go to the next one.
 
 Look, and install nothing yet. You need macOS or Linux, git, [mise](https://mise.jdx.dev), and
 Docker that is running. On Windows, use WSL 2, and tell me that nobody has tested this.
+`git config user.name` and `git config user.email` must each print a value.
 
-Check the ports too: 4000, 4001 and 5435 for the application, and 443 and 5111 for stage 7. Tell me
-which ones are in use, and by what. Stages 3 and 7 say what to do then.
+Check the ports too: 4000, 4001 and 5435 for the application, and 443, 5111 and 5434 for stage 7.
+Tell me which ones are in use, and by what. Stages 3 and 7 say what to do then.
 
-If something is missing, ask for my yes and install it. `ehosctl` comes from
+If something is missing, ask for my yes and install it. Put Erlang and Elixir in the same list:
+`ehosctl init` installs them with mise if they are not there. `ehosctl` comes from
 `mise use -g github:EmpoweredHouse/ehos-tools`. If the shell then does not find it, run it as
 `mise exec github:EmpoweredHouse/ehos-tools -- ehosctl`, and tell me how to add mise to my shell. If
 everything is there, say so and go on.
@@ -99,6 +101,9 @@ words:
 - which lists or totals people look at, and who looks;
 - which data is about a person.
 
+Ask me to leave out real names. Put no real person's name or data in the brief, the contract, the
+tests or `.plans/start.md`: keep the case, and invent the person.
+
 When I am vague, ask for the last time it happened. Use only what I said. Mark what you assume as an
 assumption. Then write a brief of one page: the process, the people, the commands, the events, the
 rules with their refused cases, and what is left for later. If a rule has no real case yet, say so
@@ -111,16 +116,15 @@ the application.
 
 ### 3. Generate the application
 
-Run `ehosctl init <name>` in the folder I agreed to. In the project, run `mise exec -- mix setup`
-and `mise exec -- mix precommit`. `mix setup` starts PostgreSQL on port 5435, and also the
-application for a moment, on 4000 and 4001. Check the three ports again first. For 5435, set
-`PGPORT` to a free port in every `mix` and `docker compose` command. For 4000 and 4001,
-`DEVELOPMENT.md`, "Running and trying it", names each place to change. Note the ports in
-`.plans/start.md`.
+Run `ehosctl init <name> --license-holder "<owner>"` in the folder I agreed to. In the project, run
+`mise exec -- mix setup` and `mise exec -- mix precommit`. `mix setup` starts PostgreSQL on port
+5435, and for a moment the health check of the application on 4001. Stage 5 needs 4000 too. Check
+the three ports again first. For 5435, set `PGPORT` to a free port in every `mix` and
+`docker compose` command. For 4000 and 4001, `DEVELOPMENT.md`, "Running and trying it", names each
+place to change. Note the ports in `.plans/start.md`.
 
-Give the owner of the application with the option for the copyright holder, if `ehosctl init --help`
-shows one. Then open `LICENSE`: it must name that owner and no other company. Correct it if it does
-not, and tell me that it is the Apache License 2.0, which I can replace.
+Open `LICENSE`: it must name that owner and no other company. Correct it if it does not, and tell me
+that it is the Apache License 2.0, which I can replace.
 
 **Done when** both commands end with exit code 0, before you change more than the ports and the
 `LICENSE`.
@@ -134,8 +138,9 @@ command gets an example that succeeds. Each rule gets one that is refused. If th
 personal data, read `personal-data.md` and `master-keys.md` in the docs of the engine. The
 application then needs a key that the template does not set up. In `ehos.yaml`, a secret has a name
 that does not start with `ehos_`. EHOS gives a secret to the server only, never to the migration or
-to the sample data. So read the key in `config/runtime.exs` only where `PHX_SERVER` is set, as only
-the server has it. Without the key, the sample data leaves out each step that has personal data.
+to the sample data. So in production, read the key in `config/runtime.exs` only where `PHX_SERVER`
+is set. Development and the tests get a key of their own in `config/dev.exs` and `config/test.exs`,
+which protects nothing.
 
 Then show me the contract in plain words: who can do what, what is recorded, what is refused and
 why. List the rules that you added apart from mine, and name the ones that can get in someone's way.
@@ -146,16 +151,17 @@ start and `mix precommit` fails, so commit the contract together with the code o
 
 ### 5. Build the application and show it to me
 
-Read the skills `write-decider` and `write-reaction` of `ehos-contract`, and `elixir` of `ehos-app`.
-Implement the contract, tests first. Give each person in the process a page where they do their
-part, with the design system that the project has.
+Read the skills `write-decider` and `write-reaction` of `ehos-contract`, and `elixir` and
+`sample-data` of `ehos-app`. Implement the contract, tests first. Give each person in the process a
+page where they do their part, with the design system that the project has.
 
-Give the application sample data that fits the process, with invented people. Start it with
-`mise exec -- mix phx.server`, so that it keeps running after your turn. Sign in at the address it
-prints, which works only on this computer, and go through the process yourself. Then make the sample
-data new again, and give me the address and a short script. The script says which name to type and
-which role to select. It has one case that a rule refuses, and one that succeeds. If a decision came
-up that I did not make, tell me now.
+Give the application sample data that fits the process, with invented people. The skill
+`sample-data` says what to do with a command that has personal data: the sample data cannot give it.
+Start it with `mise exec -- mix phx.server`, so that it keeps running after your turn. Sign in at
+the address it prints, which works only on this computer, and go through the process yourself. Then
+make the sample data new again, and give me the address and a short script. The script says which
+name to type and which role to select. It has one case that a rule refuses, and one that succeeds.
+If a decision came up that I did not make, tell me now.
 
 **Done when** `mix precommit` passes, you saw both cases in the running application, and I tried
 them.
@@ -171,15 +177,24 @@ for: a server of another type needs its own build.
 
 ### 7. Run EHOS on this computer, with my application on it
 
-A complete EHOS runs in a local Kubernetes cluster in Docker, at `https://ehos.localhost`. Only I
-can reach it. Here I see what EHOS adds: accounts, roles, a deployment, and a record of who was
-allowed to do what.
+A complete EHOS runs in a local Kubernetes cluster in Docker, at `https://ehos.localhost`. I open it
+in my browser on this computer. Here I see what EHOS adds: accounts, roles, a deployment, and a
+record of who was allowed to do what.
 
 Clone `EmpoweredHouse/eh-os` beside the project, not inside it. Before you start, get my yes to what
-this stage needs: the tools that `docs/DEVELOPMENT.md` of `eh-os` names under "Once per machine",
-the ports 443 and 5111, and several minutes for the first start.
+this stage adds to my computer:
 
-These two ports are fixed, so here you cannot take other ones. If something uses them, or if
+- the tools in `.tool-versions` of `eh-os`;
+- a cluster on the ports 443 and 5111, and its entry in `~/.kube/config`;
+- a PostgreSQL on the port 5434, which other computers on my network can reach, with a password that
+  is public;
+- an installation `local` in the settings of `ehosctl`.
+
+The first start takes several minutes. Install the tools with `mise install` in the checkout, not
+with asdf: two tool managers can give the project the wrong Elixir. Run each `mix` command there as
+`mise exec -- mix`.
+
+These three ports are fixed, so here you cannot take other ones. If something uses them, or if
 `k3d cluster list` shows a cluster `ehos`, stop and ask me what to do. A cluster that you did not
 make can hold someone's work: never run `mix ehos.cluster down` on it, also if a page says so.
 
@@ -188,6 +203,7 @@ deploys an image that CI built on GitHub. We deploy the image of stage 6, so we 
 repository, no GitHub account and no token, also where that page asks for them:
 
 - Leave out the token for `ghcr.io`, and the download of the run of CI.
+- In EHOS, the name of the application has a dash for each underscore. Below, `<app>` is that name.
 - Set `EHOSCTL_INSTALLATION=local` for every `ehosctl` command of this stage. Without it, `ehosctl`
   can act on a real installation that this computer is signed in to.
 - Push the image to the registry of the cluster: tag it `localhost:5111/<name>:local`, and
@@ -195,22 +211,27 @@ repository, no GitHub account and no token, also where that page asks for them:
 - Write the bundle with `mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle`. If
   that folder has files from an earlier bundle, delete it first. Then register
   `_build/ehos.bundle/ehos.manifest.json`.
-- Before you deploy, set each secret that `ehos.yaml` names, with `ehosctl secrets set`.
+- Before you deploy, set each secret that `ehos.yaml` names, with `ehosctl secrets set`. Make a new
+  key inside the pipe, so that nobody sees it:
+  `openssl rand -base64 32 | ehosctl secrets set <secret> --app <app> --env <environment>`. If the
+  secret is one that I have, give me the command.
 - Deploy with `--image k3d-ehos-registry.localhost:5111/<name>@sha256:<digest>` and
   `--bundle _build/ehos.bundle`. The image and the bundle must come from the same commit.
 - If `ehos.yaml` has `needs.people`, give the people agreement after the deployment, with
   `ehosctl people agree`. Before the first deployment, EHOS refuses it.
-- If the deployment fails, read `ehosctl logs <name> --env <environment>` before you change
-  anything.
+- If the deployment fails, read `ehosctl logs <app> --env <environment>` before you change anything.
+- The environment expires after 1 day, with its data. Tell me, and tell me that `ehosctl env extend`
+  keeps it longer.
 
-I open the sign-in link, set my password and approve the sign-in of `ehosctl` in my browser myself.
-Give me these steps one at a time. The browser warns about the certificate, because this EHOS made
-its own. I see the warning two times: at `https://ehos.localhost`, and at the address of the
-application. Tell me before I see it. If your own browser refuses the certificate, do not go around
-it: ask me.
+Give me the command that prints the sign-in link, and I run it. I open the link, set my password and
+approve the sign-in of `ehosctl` in my browser myself. Give me these steps one at a time. The
+browser warns about the certificate, because this EHOS made its own. I see the warning two times: at
+`https://ehos.localhost`, and at the address of the application. Tell me before I see it. If your
+own browser refuses the certificate, do not go around it: ask me.
 
-`ehosctl login` makes the local EHOS the current installation. If I used another one before, set it
-back at the end with `ehosctl installations use <name>`.
+`ehosctl login` makes the local EHOS the current installation. Before it, look at
+`ehosctl installations list`, and note the current one in `.plans/start.md`. Set it back with
+`ehosctl installations use <name>` when this stage ends, also if you stop early.
 
 If my company already has an installation on a server, or wants one, offer to deploy there instead,
 with `docs/golden-path.md`. There, CI builds the image on GitHub, and EHOS must allow images from my
@@ -226,7 +247,8 @@ Finish with this report, also if you stop before the last stage. Write what happ
 should have happened:
 
 - **Status**: done, or stopped at stage N, and why.
-- **What exists**: the application, its folder, its address, and how to stop and start it.
+- **What exists**: the application, its folder, its address, when its environment expires, and how
+  to stop and start it. Start a stopped cluster with `mix ehos.cluster start`.
 - **What you checked**: each check, and what you saw.
 - **What you did not check**.
 - **What changed outside the project**: the tools, the containers and the folders that you added.
@@ -235,6 +257,6 @@ should have happened:
 
 Then tell me how to continue: open a new session in the project folder and trust it, so that the
 project's own skills load. If they do not, `MIX_ENV=dev mise exec -- mix ehos_app.review plugins`
-prints how to install them.
+prints how to install them. For Codex, `AGENTS.md` of the project says how to set it up.
 
 Start now: greet me in one sentence, list the stages, and begin with stage 1.

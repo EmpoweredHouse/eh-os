@@ -129,7 +129,7 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) and
 tool and its version.
 
 ```bash
-for plugin in erlang elixir kubectl k3d helm kubeconform helm-docs opentofu; do asdf plugin add "$plugin"; done
+for plugin in erlang elixir kubectl k3d helm kubeconform helm-docs opentofu nodejs changie; do asdf plugin add "$plugin"; done
 asdf install
 mix setup
 mix phx.server
