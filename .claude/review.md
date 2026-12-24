@@ -206,7 +206,7 @@ Look for these on purpose; each one has already happened here.
   deletes an environment's namespace with no decision of its own, and a call of
   `Ehos.Audit.list_events_by/3` from anywhere but `Ehos.Principals.list_own_events/2`, which reads
   anyone's rows with no capability. So is a call of `Ehos.RoleBindings.bind_from_template/2` or
-  `Ehos.People.Agreements.give_from_template/3` from anywhere but `Ehos.TemplateEntries.Given` and
+  `Ehos.People.Agreements.give_from_template/4` from anywhere but `Ehos.TemplateEntries.Given` and
   `GivenAgreement`, which check the setter's authority under D-47's lock before they write. So is a call
   of `Ehos.Services.Agreements.agreed_by_promotion/4` from anywhere but
   `Ehos.Promotions.callers_hold/3`, which gives an application's side of a service agreement and
