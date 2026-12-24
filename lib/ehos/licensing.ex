@@ -233,7 +233,8 @@ defmodule Ehos.Licensing do
 
   @doc """
   Whether the Enterprise feature `feature` is on, from this node's memory and the clock. Called
-  only as `enabled?(Features.<name>())` (D-247).
+  only as `enabled?(Features.<name>())` (D-247), to show it: an action that widens access or adds
+  something asks `require/2`, whose memory saying on counts for an hour only.
   """
   @spec enabled?(Feature.t()) :: boolean()
   def enabled?(%Feature{} = feature), do: feature |> Feature.name() |> Node.enabled?()
@@ -365,12 +366,12 @@ defmodule Ehos.Licensing do
     sub = identifier()
     licenses = verified(sub, now)
     in_force = Queue.in_force(licenses, now)
-    ended = Queue.enterprise_ended(licenses, now, Store.ends(now))
+    ends = Store.ends(now)
     features = Release.current().features()
 
     %{
       identifier: sub,
-      state: state(in_force, ended),
+      state: Queue.state(licenses, now, ends),
       in_force: in_force && license_reading(in_force, in_force),
       licenses:
         licenses
@@ -383,14 +384,9 @@ defmodule Ehos.Licensing do
         current_registration(registration_reading(Store.registration(), now), in_force),
       report: report_reading(Store.report()),
       enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now),
-      enterprise: term_reading(EnterpriseTerm.of(licenses, now, ended), in_force)
+      enterprise: term_reading(term(licenses, now, ends), in_force)
     }
   end
-
-  defp state(nil = _in_force, _ended), do: :unregistered
-  defp state(%License{edition: :ee}, _ended), do: :ee
-  defp state(%License{edition: :ce}, nil = _ended), do: :ce
-  defp state(%License{edition: :ce}, _ended), do: :ee_lapsed
 
   defp feature_reading(feature, licenses, now) do
     %{

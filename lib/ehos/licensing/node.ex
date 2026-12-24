@@ -58,6 +58,7 @@ defmodule Ehos.Licensing.Node do
   @wait_slot 2
   # How long memory saying on counts after the last read of the version, for feature/2.
   @fresh_ms :timer.hours(1)
+  @margin_ms :timer.minutes(1)
 
   @doc """
   Starts the node's process. Options: `name:`, which names its table too, `#{inspect(__MODULE__)}`
@@ -319,7 +320,8 @@ defmodule Ehos.Licensing.Node do
     true =
       :ets.insert(table, [{:features, known}, {:next_read_at, due}, {:read_asked_at, asked}])
 
-    {:ok, %{table: table, keys: keys, version: nil, timer: nil}, {:continue, :load}}
+    {:ok, %{table: table, keys: keys, version: nil, timer: nil, failed_at: nil},
+     {:continue, :load}}
   end
 
   @impl true
@@ -330,11 +332,17 @@ defmodule Ehos.Licensing.Node do
 
   def handle_call(:read, _from, state), do: {:reply, :ok, read(state)}
 
-  # Whatever the time: memory saying on is past its hour.
+  # Memory saying on is past its hour. The callers that ask together, or behind a slow read, wait
+  # for one read: a read in the last hour answers them, and a read that failed in the last 5
+  # seconds fails them, so a slow database gets at most one query every 5 seconds from here.
   def handle_call(:read_now, _from, state) do
     now = Clock.current().monotonic_ms()
-    state = read(state, true, now)
-    {:reply, if(read_since?(state.table, now), do: :ok, else: :error), state}
+
+    cond do
+      read_within?(state.table, now, @fresh_ms) -> {:reply, :ok, state}
+      state.failed_at != nil and now - state.failed_at < @read_ms -> {:reply, :error, state}
+      true -> read_now(state, now)
+    end
   end
 
   @impl true
@@ -383,6 +391,21 @@ defmodule Ehos.Licensing.Node do
     state
   end
 
+  defp read_now(state, now) do
+    state = read(state, true, now)
+
+    if read_since?(state.table, now),
+      do: {:reply, :ok, %{state | failed_at: nil}},
+      else: {:reply, :error, %{state | failed_at: now}}
+  end
+
+  defp read_within?(table, now, ms) do
+    case :ets.lookup(table, :read_at) do
+      [{:read_at, read_at}] -> now - read_at <= ms
+      [] -> false
+    end
+  end
+
   defp read_since?(table, at) do
     case :ets.lookup(table, :read_at) do
       [{:read_at, read_at}] -> read_at >= at
@@ -392,6 +415,12 @@ defmodule Ehos.Licensing.Node do
 
   # Reads the version first: a write between the two reads raises it again, and the next read of
   # the version reads everything once more.
+  # The next load is due `next_ms` after this one started, less a margin: memory saying on, which
+  # counts for an hour after the read it marks, is then read again before its hour ends, and a
+  # quiet node does not make a caller wait for a read every hour.
+  defp from_start(next_ms, started),
+    do: max(next_ms - (Clock.current().monotonic_ms() - started) - @margin_ms, 0)
+
   defp loaded(state, next_ms) do
     _ = if state.timer, do: Process.cancel_timer(state.timer)
 
@@ -407,7 +436,7 @@ defmodule Ehos.Licensing.Node do
         ends = Store.ends(now, timeout: @load_ms)
 
         true = :ets.insert(state.table, [{:licenses, licenses}, {:ends, ends}])
-        {marked_read(%{state | version: version}, started), next_ms}
+        {marked_read(%{state | version: version}, started), from_start(next_ms, started)}
       rescue
         exception ->
           Logger.warning("The licenses could not be read: #{inspect(exception.__struct__)}")

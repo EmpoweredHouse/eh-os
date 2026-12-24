@@ -77,12 +77,13 @@ defmodule Ehos.Licensing.Store do
       Repo.all(from(e in "licensing_feature_ends", select: {e.name, e.ended_at}), opts)
       |> Map.new()
 
-    revoked = revoked_at(opts)
+    stored = Repo.all(from(l in StoredLicense, where: l.edition == "ee"), opts)
+    revoked = revoked_at(stored, opts)
 
-    Repo.all(from(l in StoredLicense, where: l.edition == "ee"), opts)
+    stored
     |> Enum.map(&{&1, ended_at(&1, revoked, nil)})
     |> Enum.filter(fn {_stored, ended} -> ended != nil and ended <= now end)
-    |> Enum.reduce(%{enterprise: enterprise, features: features}, &later_end/2)
+    |> Enum.reduce(%{enterprise: enterprise, features: features}, &later_end(&1, &2, known()))
   end
 
   @doc """
@@ -106,16 +107,32 @@ defmodule Ehos.Licensing.Store do
     if stored.edition == "ee" and stored.nbf <= ended, do: ended, else: nil
   end
 
-  @doc "When the installation stored each revocation, by `{kind, value}`, in Unix seconds."
-  @spec revoked_at(keyword()) :: %{{String.t(), String.t()} => integer()}
-  def revoked_at(opts \\ []) do
-    Repo.all(from(r in Revocation, select: {r.kind, r.value, r.inserted_at}), opts)
+  @doc """
+  When the installation stored each revocation of a license among `stored` or of its key, by
+  `{kind, value}`, in Unix seconds. It reads only those rows, by the unique index of revocations.
+  """
+  @spec revoked_at([StoredLicense.t()], keyword()) :: %{{String.t(), String.t()} => integer()}
+  def revoked_at(stored, opts \\ [])
+  def revoked_at([], _opts), do: %{}
+
+  def revoked_at(stored, opts) do
+    jtis = Enum.map(stored, & &1.jti)
+    kids = stored |> Enum.map(& &1.kid) |> Enum.uniq()
+
+    from(r in Revocation,
+      where: (r.kind == "jti" and r.value in ^jtis) or (r.kind == "kid" and r.value in ^kids),
+      select: {r.kind, r.value, r.inserted_at}
+    )
+    |> Repo.all(opts)
     |> Map.new(fn {kind, value, at} -> {{kind, value}, DateTime.to_unix(at)} end)
   end
 
-  defp later_end({stored, ended}, ends) do
+  # Only the features this release knows, as `ended/3` writes them.
+  defp later_end({stored, ended}, ends, known) do
     features =
-      Enum.reduce(stored.features, ends.features, fn name, features ->
+      stored.features
+      |> Enum.filter(&MapSet.member?(known, &1))
+      |> Enum.reduce(ends.features, fn name, features ->
         Map.update(features, name, ended, &max(&1, ended))
       end)
 
@@ -183,8 +200,9 @@ defmodule Ehos.Licensing.Store do
           }
         ],
         # The same license signed again, by a recovery key after a key is revoked, keeps its
-        # jti and its claims and replaces the token signed before, and where it came from.
-        on_conflict: {:replace, [:token, :from_report]},
+        # jti and its claims and replaces the token signed before, where it came from, and the
+        # key that signed it: a revocation of that key ends it, not one of the key before.
+        on_conflict: {:replace, [:token, :from_report, :kid, :features]},
         conflict_target: [:jti]
       )
 
@@ -209,15 +227,17 @@ defmodule Ehos.Licensing.Store do
 
   defp deleted(jtis) do
     stored = Repo.all(from l in StoredLicense, where: l.jti in ^jtis)
-    :ok = ended(stored, revoked_at(), Clock.unix_now())
+    :ok = ended(stored, revoked_at(stored), Clock.unix_now())
     {_count, _rows} = Repo.delete_all(from l in StoredLicense, where: l.jti in ^jtis)
     :ok
   end
 
   # Writes, for each EE license of `stored` that goes now, when each feature it names that the
   # release knows stopped, and when Enterprise did, each raised to the later of the two ends.
+  defp known, do: MapSet.new(Release.current().features(), &Feature.name/1)
+
   defp ended(stored, revoked, now) do
-    known = MapSet.new(Release.current().features(), &Feature.name/1)
+    known = known()
     ends = for license <- stored, ended = ended_at(license, revoked, now), do: {license, ended}
 
     rows =
@@ -298,7 +318,7 @@ defmodule Ehos.Licensing.Store do
 
   defp revoked("kid", kid) do
     stored = Repo.all(from l in StoredLicense, where: l.kid == ^kid)
-    ended(stored, revoked_at(), Clock.unix_now())
+    ended(stored, revoked_at(stored), Clock.unix_now())
   end
 
   defp raised do

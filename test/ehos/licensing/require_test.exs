@@ -112,8 +112,18 @@ defmodule Ehos.Licensing.RequireTest do
 
     advance(c.clock, 0, @hour_ms + 1)
 
-    assert {:ok, reads} = Queries.made_by(Process.whereis(@node), fn -> require_sso() end)
-    assert "licensing_version" in reads
+    # The version has not changed, so the node reads it and nothing else.
+    assert Queries.made_by(Process.whereis(@node), fn -> require_sso() end) ==
+             {:ok, ["licensing_version"]}
+  end
+
+  test "callers past the hour together wait for one read of the version", c do
+    install(c, ee_claims(c.sub, @start))
+    advance(c.clock, 0, @hour_ms + 1)
+
+    assert Queries.made_by(Process.whereis(@node), fn ->
+             1..5 |> Enum.map(fn _ -> Task.async(&require_sso/0) end) |> Task.await_many()
+           end) == {List.duplicate(:ok, 5), ["licensing_version"]}
   end
 
   test "memory saying on more than an hour after the last read fails the decision when no read comes",

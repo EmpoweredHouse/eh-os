@@ -43,6 +43,20 @@ defmodule Ehos.Repo.Migrations.AddLicensingFeatureEnds do
     WHERE ee_exp <= extract(epoch FROM now())::bigint
     """
 
+    # Before this migration, a revocation by jti deleted the license's row and left `ee_exp` as it
+    # was: the end of such a license is the earlier of its `exp` and the moment it was revoked. Only
+    # a revoked license within the `ee_exp` the installation held counts: one it never held has no
+    # end here.
+    execute """
+    UPDATE licensing_version
+    SET ee_ended_at = GREATEST(ee_ended_at, (
+      SELECT max(LEAST(r.exp, extract(epoch FROM r.inserted_at)::bigint))
+      FROM license_revocations AS r
+      WHERE r.kind = 'jti' AND r.exp IS NOT NULL AND r.exp <= licensing_version.ee_exp
+        AND LEAST(r.exp, extract(epoch FROM r.inserted_at)::bigint) <= extract(epoch FROM now())::bigint
+    ))
+    """
+
     alter table(:licensing_version) do
       remove :ee_exp
     end
