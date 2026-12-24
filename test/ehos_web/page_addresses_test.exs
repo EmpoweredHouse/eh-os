@@ -27,10 +27,6 @@ defmodule EhosWeb.PageAddressesTest do
     # The page of a promotion in its mail, built in a context; waiting_mail_test asks the router
     # for its route.
     {"lib/ehos/promotions/waiting_mail.ex", "/promotions/"},
-    # The page of one's own second factors has no route yet, so no `~p` can name it; the change
-    # that routes it builds its address with `~p` (D-257).
-    {"lib/ehos_web/live/person_live/settings/second_factors.ex",
-     "@path \"/account/second-factor\""},
     # A doctest's argument, not an address the console builds.
     {"lib/ehos_web/controllers/sign_in_controller.ex", "iex>"},
     # The prefixes the menu marks, which match an address rather than build one.

@@ -1818,10 +1818,11 @@ right to end connections.
 
 ### Reserve memory for k3s on a server that runs
 
-A server made with the modules of an earlier EHOS release gives all of its memory to pods. If the
-pods fill it, k3s can run out of memory. `ehosctl` does not add the reserve to a server that runs,
-so you add it by hand. The steps below also set the threshold at which
-[k3s evicts pods](#1--make-the-server). An installation keeps the release of its modules: if you make
+A server made with the modules of an EHOS release before 0.48.0 gives all of its memory to pods. If the
+pods fill it, k3s can run out of memory. A server made with the modules of 0.48.0 has the reserve,
+but not the threshold at which [k3s evicts pods](#1--make-the-server). `ehosctl` does not change a
+server that runs, so you add them by hand. The steps below set both, and also apply to a server that
+has only the reserve. An installation keeps the release of its modules: if you make
 its server again, give `ehosctl server up` this release or later as `--version`, or do these steps
 again.
 
@@ -1894,7 +1895,8 @@ again.
 
 7. Do step 1 again. `ALLOCATABLE` is now 1150976Ki less than `CAPACITY`.
 
-To remove both, delete `ehos-reserve.yaml` and restart k3s again.
+To remove what you added, delete `ehos-reserve.yaml` and restart k3s again. A server made with the
+modules of 0.48.0 keeps its reserve.
 
 ### Collect the server's own logs on a server that runs
 
@@ -2679,6 +2681,57 @@ rm /somewhere/else/second-factor-key
 **A restore without the key refuses every code from an app.** EHOS starts with a new key, and the
 secrets of the phones added before can no longer be read. Each person who added a phone then needs
 one of their recovery codes. The recovery codes do not depend on the key.
+
+EHOS adds no phone while it runs with another key than the one that wrote the secrets already in
+its database. A person who tries sees "This installation runs with another key of second factors",
+and the governance plane writes an error to its log as it starts. Give EHOS the key from the
+recovery kit, as above, and upgrade. Then the phones work again, and people can add new ones.
+
+If the key is lost for good, the phones added before the restore never work again. Each of those
+people removes their phone on their account page, after a sign-in with a recovery code. A person
+who manages people removes the second factors of the others, as
+[Get a person back in after a lost phone](#get-a-person-back-in-after-a-lost-phone) says. When no
+phone from before the restore is left, people can add new phones.
+
+### Get a person back in after a lost phone
+
+A person who lost the phone of their second factor, and their recovery codes, cannot sign in. In
+most cases a people manager helps them on the console's **People** page: they remove the second
+factors of the person. A people manager cannot do it for an administrator of the platform, nor for
+themselves. If no other administrator of the platform can help, run the command below on the
+server. It also helps a person who forgot their password where the installation sends no email.
+
+Make sure first that the request comes from the person. Then, with the tunnel open and
+`KUBECONFIG=~/.ehos/trial/kubeconfig`:
+
+```bash
+kubectl -n ehos-system exec deployment/ehos-governance --container governance -- bin/ehos eval 'Ehos.Release.reset_second_factor("you@example.com")'
+```
+
+The command removes the second factors and the recovery codes of the person. It ends their
+sessions and their terminals. It mails no link and no code. It prints two things:
+
+- A link that sets a new password and signs the person in, one time, within 60 minutes. For a
+  person who has not joined yet, it is an invitation link instead.
+- A code of 10 letters and digits, which works one time, for 60 minutes. The person enters it
+  when they add a new phone, in place of the link that EHOS would mail.
+
+Give both to the person alone, as for an invitation link: whoever has them can take the account.
+The old password of the person no longer signs them in. If the link or the code expires, run the
+command again.
+
+The command runs apart from the governance plane, so a console page that the person still has open
+stays open until the end that its sign-in would have had
+([#2860](https://github.com/EmpoweredHouse/eh-os/issues/2860)). If someone else may hold the
+phone, restart the governance plane after the command. Each open page then signs in again, and
+fails:
+
+```bash
+kubectl -n ehos-system rollout restart deployment/ehos-governance
+```
+
+EHOS records the change as made on the server, and tells the person at their next
+sign-in, or by email where the installation sends it.
 
 ### Rotate the key of OpenBao
 

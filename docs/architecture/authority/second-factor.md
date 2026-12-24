@@ -21,8 +21,10 @@ only once its code is accepted. The start of a session refuses a sign-in without
 for a person who has one, so a way in that does not ask starts nothing, and only the check of a
 code makes a proof of one
 ([`second_factor_sign_in_test.exs`](../../../test/ehos/accounts/second_factor_sign_in_test.exs)).
-But no page lets a person add a phone yet, so nobody has a second factor. A password or a mailed
-link alone still signs everyone in ([the plan](../../plans/a-second-factor-at-sign-in.md)).
+A person adds a phone on the account's page Second factor, after a recent sign-in
+([`second_factors_test.exs`](../../../test/ehos_web/live/person_live/second_factors_test.exs)).
+Nothing requires one yet: a password or a mailed link alone still signs in a person who has not
+added a phone ([the plan](../../plans/a-second-factor-at-sign-in.md)).
 
 Other parts run too. A change of email address waits for a link from the old mailbox and a link
 from the new one ([`email_change_test.exs`](../../../test/ehos/accounts/email_change_test.exs)), so
@@ -33,6 +35,13 @@ fixed time after its sign-in, whatever its reissues, and its open pages close th
 EHOS keeps the secret of a phone encrypted with a key of its own. A code is accepted once, on every
 node, wrong codes are limited, and a recovery code works once
 ([`second_factor_test.exs`](../../../test/ehos/accounts/second_factor_test.exs)).
+
+After a lost phone, a person who manages people removes the person's factors, and their sessions
+end. Their old password alone then starts no session, with mail or without it, until they set a new
+one ([`second_factor_recovery_test.exs`](../../../test/ehos_web/second_factor_recovery_test.exs)).
+A command on the server does the same for any person, so the only administrator gets back in
+without mail ([`release_second_factor_test.exs`](../../../test/ehos/release_second_factor_test.exs)).
+Without mail, the console tells the person of a change to their factors at their next sign-in.
 
 ## What counts as one
 
@@ -46,6 +55,9 @@ EHOS must read the secret of a phone back to check a code, so it cannot keep onl
 keeps the secret encrypted with a key of its own, which only the governance plane's server is
 given. A copy of EHOS's database alone then gives nobody the codes, and a restore without the key
 refuses them all. EHOS keeps only the hashes of recovery codes, which do not depend on that key.
+While the key in use cannot read the phone added last, EHOS adds no phone under it, and the server
+says as it starts how many phones its key does not read. This keeps the secrets of one database
+under one key while the servers of an installation share one key.
 
 ## Where it is asked
 
@@ -81,7 +93,7 @@ correct code.
 - Whoever can write to the governance database can remove a person's factors, or add one, without
   the key. The key protects the secrets of phones in a copy of the database, not from a write to it.
 - Until a person has a factor, whoever holds their mailbox can add one. Without mail, so can a person
-  who manages people, for someone they invited who has not joined yet.
+  who manages people, since the code they give the person adds it.
 - Where several people share one account of a computer's operating system, a passkey kept there opens
   for each of them.
 - It is asked at sign-in, not when a person walks away from a shared workstation

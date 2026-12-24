@@ -1,5 +1,5 @@
 defmodule EhosWeb.PersonLive.SecondFactorsTest do
-  # D-257: the page of a person's own second factors, before its route opens: a phone added with
+  # D-257: the page of a person's own second factors: a phone added with
   # its QR code, named again and removed, and new recovery codes shown once.
   use EhosWeb.ConnCase, async: true
 
@@ -9,7 +9,6 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
-  alias EhosWeb.PersonLive.Settings.SecondFactors
 
   @moduletag evidence: "D-257"
 
@@ -17,11 +16,68 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     %{person: person_fixture() |> set_password()}
   end
 
-  test "has no route yet: nobody can add a factor before the step that opens it" do
-    refute Enum.any?(Phoenix.Router.routes(EhosWeb.Router), &(&1.plug == SecondFactors))
+  # The page's sudo hook needs a person signed in: the live_session sends whoever is not to sign
+  # in first, before the hook runs.
+  test "sends someone who is not signed in to sign in, at the page and at its mailed link" do
+    for path <- [~p"/account/second-factor", ~p"/account/second-factor/a-token"] do
+      assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(build_conn(), path)
+    end
+  end
+
+  test "sends a sign-in older than 10 minutes to sign in again, at the page and at its link", c do
+    token = session_token_with(c.person, {:password, nil})
+    eleven_ago = DateTime.add(DateTime.utc_now(:second), -11, :minute)
+    override_token_authenticated_at(token, eleven_ago)
+
+    for path <- [~p"/account/second-factor", ~p"/account/second-factor/a-token"] do
+      assert {:error, {:redirect, %{to: "/people/reauthenticate"}}} =
+               build_conn()
+               |> Phoenix.ConnTest.init_test_session(%{person_token: token})
+               |> live(path)
+    end
+  end
+
+  test "a link mailed to another person does not stand in for this person's mailbox", c do
+    other = person_fixture() |> set_password()
+
+    {signed_in, _at} =
+      other |> session_token_with({:password, nil}) |> Accounts.get_person_by_session_token()
+
+    other_scope = Scope.for_person(signed_in)
+    test_pid = self()
+
+    :ok =
+      Accounts.request_second_factor_link(other_scope, fn token ->
+        send(test_pid, {:token, token})
+        "https://console.example/account/second-factor/" <> token
+      end)
+
+    assert_received {:token, token}
+
+    {:ok, lv, _html} = open(c.person, {:password, nil}, ~p"/account/second-factor/#{token}")
+
+    assert has_element?(lv, "#mailbox-needed")
+  end
+
+  test "is the tab Second factor of the account, in the console for a person who may open it",
+       c do
+    Ehos.Authority.bind_member(c.person)
+    {:ok, lv, _html} = open(c.person, {:password, nil})
+
+    assert has_element?(lv, "#second-factors")
+    assert has_element?(lv, ~s(a[href="/account/second-factor"]), "Second factor")
+    refute has_element?(lv, "#your-applications")
+  end
+
+  test "a person who may not open the console gets the page with a way back and out", c do
+    {:ok, lv, _html} = open(c.person, {:password, nil})
+
+    assert has_element?(lv, "#your-applications")
+    assert has_element?(lv, "#log-out")
   end
 
   test "adds a first phone with a people manager's code, and shows its codes once", c do
+    Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
     {:ok, lv, _html} = open(c.person, {:password, nil})
 
     {:ok, {mailbox_code, _at}} =
@@ -68,6 +124,64 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
 
     lv |> element("#mail-link") |> render_click()
     assert_received {:email, %Swoosh.Email{subject: "Add a second factor" <> _}}
+  end
+
+  # The mailed link opens this page with its token, in the browser that asked for it, and the
+  # phone is then added without a code from a people manager.
+  test "the mailed link opens the page, which then adds the first phone", c do
+    {:ok, lv, _html} = open(c.person, {:password, nil})
+    lv |> element("#mail-link") |> render_click()
+    assert_received {:email, %Swoosh.Email{text_body: body}}
+
+    [path] =
+      Regex.run(~r{#{Regex.escape(EhosWeb.Endpoint.url())}(/account/second-factor/\S+)}, body,
+        capture: :all_but_first
+      )
+
+    {:ok, lv, _html} = open(c.person, {:password, nil}, path)
+    refute has_element?(lv, "#mailbox-needed")
+
+    lv |> element("#start-phone") |> render_click()
+    secret = phone_secret(lv)
+
+    lv
+    |> form("#phone_form", phone: %{name: "Phone", code: app_code(secret)})
+    |> render_submit()
+
+    assert [%{name: "Phone"}] = factors(c.person)
+  end
+
+  # A reissue keeps the sign-in: the token this session was reissued from ends with the first
+  # phone, but the page that shows the recovery codes stays open.
+  test "keeps the page of the sign-in in use open when it ends the token it was reissued from",
+       c do
+    Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+    sign_in = Ecto.UUID.generate()
+    older = session_token_with(c.person, {:password, nil}, sign_in)
+    keep = session_token_with(c.person, {:password, nil}, sign_in)
+    EhosWeb.Endpoint.subscribe("people_sessions:sign_in:#{sign_in}")
+    EhosWeb.Endpoint.subscribe("people_sessions:#{Base.url_encode64(older)}")
+
+    {:ok, lv, _html} =
+      build_conn()
+      |> Phoenix.ConnTest.init_test_session(%{person_token: keep})
+      |> live(~p"/account/second-factor")
+
+    {:ok, {mailbox_code, _at}} =
+      Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
+
+    lv |> element("#start-phone") |> render_click()
+    secret = phone_secret(lv)
+
+    lv
+    |> form("#phone_form",
+      phone: %{name: "Phone", code: app_code(secret), mailbox_code: mailbox_code}
+    )
+    |> render_submit()
+
+    assert has_element?(lv, "#recovery-codes li")
+    assert_received %Phoenix.Socket.Broadcast{event: "disconnect", topic: "people_sessions:" <> _}
+    refute_received %Phoenix.Socket.Broadcast{topic: "people_sessions:sign_in:" <> _}
   end
 
   test "a refusal adds nothing and keeps the name", c do
@@ -124,18 +238,37 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
              |> Enum.count() == 10
     end
 
+    # #2831: a phone under the key in use would stop working when the database's key comes back.
+    test "adds no phone while EHOS runs with another key than the database's", c do
+      {:ok, lv, _html} = open(c.person, {:password, :totp})
+
+      under_another_key(c.factor)
+
+      lv |> element("#start-phone") |> render_click()
+      secret = phone_secret(lv)
+
+      html =
+        lv
+        |> form("#phone_form", phone: %{name: "New phone", code: app_code(secret)})
+        |> render_submit()
+
+      assert html =~ "runs with another key of second factors"
+      assert [%{name: name}] = factors(c.person)
+      refute name == "New phone"
+    end
+
     test "is sent to sign in again after a sign-in without the code", c do
       assert {:error, {:redirect, %{to: "/people/reauthenticate"}}} =
                open(c.person, {:password, nil})
     end
   end
 
-  defp open(person, factors) do
+  defp open(person, factors, path \\ ~p"/account/second-factor") do
     token = session_token_with(person, factors)
 
     build_conn()
     |> Phoenix.ConnTest.init_test_session(%{person_token: token})
-    |> live_isolated(SecondFactors, session: %{"person_token" => token})
+    |> live(path)
   end
 
   defp manager_scope do

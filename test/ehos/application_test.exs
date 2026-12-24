@@ -95,6 +95,24 @@ defmodule Ehos.ApplicationTest do
       assert Application.four_eyes_recorded(false) == []
     end
 
+    # #2831: a server that serves checks its key of second factors as it starts.
+    test "a server that serves checks its key of second factors; one that does not, nothing" do
+      assert [%{id: :second_factor_key_logged, start: {Task, :start_link, [logger]}}] =
+               Application.second_factor_key_logged(true)
+
+      assert logger == (&Ehos.Accounts.log_second_factor_key/0)
+
+      # Each child of a governance server has an id of its own: the supervisor refuses two of one.
+      ids =
+        Application.children(release(:governance))
+        |> Enum.map(&Supervisor.child_spec(&1, []).id)
+
+      assert :second_factor_key_logged in ids
+      assert ids == Enum.uniq(ids)
+
+      assert Application.second_factor_key_logged(false) == []
+    end
+
     test "the operator starts only its own tree: no database, no endpoint" do
       assert modules(Application.children(release(:operator))) == [Ehos.Operator]
     end

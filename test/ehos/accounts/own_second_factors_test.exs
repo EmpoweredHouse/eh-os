@@ -90,6 +90,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     end
 
     test "with a wrong code, leaves a people manager's code unused", c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
       {scope, keep} = signed_in(c.person, {:password, nil})
 
       {:ok, {code, _expires_at}} =

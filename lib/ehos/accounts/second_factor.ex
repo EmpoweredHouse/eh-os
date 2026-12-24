@@ -22,7 +22,7 @@ defmodule Ehos.Accounts.SecondFactor do
   import Ecto.Query
 
   alias Ehos.Accounts.{Factors, Person}
-  alias Ehos.Accounts.SecondFactor.{Factor, RecoveryCode, WrongCodes}
+  alias Ehos.Accounts.SecondFactor.{Factor, Notice, RecoveryCode, WrongCodes}
   alias Ehos.Repo
 
   @step_seconds 30
@@ -61,13 +61,15 @@ defmodule Ehos.Accounts.SecondFactor do
 
   With the person's first factor, it also makes #{@recovery_codes} recovery codes, which the answer
   holds once; `recovery_codes` is `nil` for a later one. It refuses with `:invalid_code` when the
-  phone did not make `code`, with `:too_many_factors` once the person has #{@factors_a_person}, and
-  with the changeset when the name is missing or too long. A refusal keeps nothing. `secret` is one
-  that `new_app_secret/0` made, kept by the caller, never one the person sends.
+  phone did not make `code`, with `:too_many_factors` once the person has #{@factors_a_person},
+  with `:wrong_key` when the key of second factors in use cannot read the phone added last
+  (`key_check/0`), and with the changeset when the name is missing or too long. A refusal keeps
+  nothing. `secret` is one that `new_app_secret/0` made, kept by the caller, never one the person
+  sends.
   """
   @spec add_app(Person.t(), String.t(), <<_::160>>, term()) ::
           {:ok, %{factor: Factor.t(), recovery_codes: [String.t()] | nil}}
-          | {:error, :invalid_code | :too_many_factors | Ecto.Changeset.t()}
+          | {:error, :invalid_code | :too_many_factors | :wrong_key | Ecto.Changeset.t()}
   def add_app(person, name, <<_::160>> = secret, typed) do
     with {:ok, code} <- app_code(typed),
          step when is_integer(step) <- matching_step(secret, code, now_step()) do
@@ -87,11 +89,54 @@ defmodule Ehos.Accounts.SecondFactor do
     factors = locked_factor_count(person)
 
     with :ok <- below_cap(factors),
+         :ok <- key_in_use(),
          {:ok, factor} <- Repo.insert(Factor.totp_changeset(person, %{name: name}, secret, step)) do
       {:ok,
        %{factor: factor, recovery_codes: if(factors == 0, do: replaced_recovery_codes(person))}}
     end
   end
+
+  # #2831: a phone is added only under the key that wrote the secrets already there, so that one
+  # database never holds secrets under two keys, which no key reads all of.
+  defp key_in_use do
+    case key_check() do
+      :wrong_key -> {:error, :wrong_key}
+      _ok_or_none -> :ok
+    end
+  end
+
+  @doc """
+  Whether the key of second factors in use reads the secret of the phone added last (D-257):
+  `:ok`, `:wrong_key` when it does not, as after a restore without the key, or `:none` when nobody
+  has a phone. One row is read: the secrets of one database are written under one key, since
+  `add_app/4` adds none under another.
+  """
+  @spec key_check() :: :ok | :wrong_key | :none
+  def key_check do
+    from(f in Factor,
+      where: f.kind == :totp,
+      order_by: [desc: f.inserted_at, desc: f.id],
+      limit: 1,
+      select: f.totp_secret
+    )
+    |> Repo.one()
+    |> read_by_key()
+  end
+
+  @doc """
+  How many phones there are, and how many of them the key of second factors in use cannot read
+  (D-257). It reads every phone's secret, at most #{@factors_a_person} a person: a server calls it
+  once, as it starts.
+  """
+  @spec unread_phones() :: %{phones: non_neg_integer(), unread: non_neg_integer()}
+  def unread_phones do
+    secrets = Repo.all(from f in Factor, where: f.kind == :totp, select: f.totp_secret)
+    %{phones: length(secrets), unread: Enum.count(secrets, &(not is_binary(&1)))}
+  end
+
+  defp read_by_key(nil), do: :none
+  defp read_by_key(secret) when is_binary(secret), do: :ok
+  defp read_by_key(_unread), do: :wrong_key
 
   defp below_cap(factors) when factors < @factors_a_person, do: :ok
   defp below_cap(_factors), do: {:error, :too_many_factors}
@@ -138,8 +183,9 @@ defmodule Ehos.Accounts.SecondFactor do
 
   @doc """
   Removes the factor `id` of `person`. With the person's last factor, their recovery codes end too,
-  so a code kept from before does not stand in for a factor added later. It refuses with
-  `:not_found` for a factor that is not the person's.
+  so a code kept from before does not stand in for a factor added later. A removal starts the
+  count of wrong codes again, as D-257 says of any removal. It refuses with `:not_found` for a
+  factor that is not the person's.
   """
   @spec remove_factor(Person.t(), term()) :: {:ok, %{last: boolean()}} | {:error, :not_found}
   def remove_factor(person, id) do
@@ -149,9 +195,47 @@ defmodule Ehos.Accounts.SecondFactor do
 
       with %Factor{} = factor <- own_factor(person, id) || {:error, :not_found} do
         Repo.delete!(factor)
+        :ok = start_count_again(person)
         {:ok, %{last: recovery_codes_ended_with_last(person)}}
       end
     end)
+  end
+
+  @doc """
+  Removes every second factor of `person`, their recovery codes and their counts of wrong codes,
+  and answers how many factors it removed. It checks nobody's capability: its caller does, inside
+  the transaction that holds the person's lock.
+  """
+  @spec remove_all(Person.t()) :: non_neg_integer()
+  def remove_all(person) do
+    {removed, _rows} = Repo.delete_all(from f in Factor, where: f.person_id == ^person.id)
+    {_count, _rows} = Repo.delete_all(from r in RecoveryCode, where: r.person_id == ^person.id)
+    :ok = start_count_again(person)
+    removed
+  end
+
+  @doc """
+  Keeps `change` for `person` to read at their next sign-in, where the installation sends no
+  mail (D-257).
+  """
+  @spec keep_notice!(Person.t(), Notice.change()) :: Notice.t()
+  def keep_notice!(person, change),
+    do: Repo.insert!(%Notice{person_id: person.id, change: change, inserted_at: now()})
+
+  @doc """
+  The changes kept for `person` since they last signed in, oldest first, each with its time. They
+  are gone once read, so each is told once.
+  """
+  @spec take_notices(Person.t()) :: [%{change: Notice.change(), at: DateTime.t()}]
+  def take_notices(person) do
+    {_count, notices} =
+      Repo.delete_all(
+        from n in Notice,
+          where: n.person_id == ^person.id,
+          select: %{change: n.change, at: n.inserted_at}
+      )
+
+    Enum.sort_by(notices, & &1.at, DateTime)
   end
 
   defp recovery_codes_ended_with_last(person) do
@@ -168,6 +252,14 @@ defmodule Ehos.Accounts.SecondFactor do
       {:ok, id} -> Repo.get_by(Factor, id: id, person_id: person.id)
       :error -> nil
     end
+  end
+
+  @doc "The ids among `ids` of the people who have a second factor."
+  @spec people_with_factor([Ecto.UUID.t()]) :: MapSet.t(Ecto.UUID.t())
+  def people_with_factor(ids) do
+    from(f in Factor, where: f.person_id in ^ids, distinct: true, select: f.person_id)
+    |> Repo.all()
+    |> MapSet.new()
   end
 
   @doc "Whether `person` has a second factor."

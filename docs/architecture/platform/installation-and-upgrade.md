@@ -179,18 +179,21 @@ What runs today departs from this in places:
 - The chart and the operator's pods request what the measurement gives, with no CPU limits, and
   `mix ehos.chart.check` holds them to it. Where a pod's worst case is not worked out yet, its memory
   limit is the one it had before the measurement. A new server leaves memory to
-  k3s and evicts pods when memory runs low; one made from an earlier release's modules does both
-  only once its administrator
-  [adds the reserve by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs). The
-  rest of the measurement is not built yet: ehos_platform's controllers have no memory limit, and
-  `ehosctl` warns only below 2 CPUs and does not check the memory. EHOS's own log store, the
+  k3s and evicts pods when memory runs low; one made from an earlier release's modules lacks one
+  or both until its administrator
+  [adds them by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs).
+  `ehosctl install` and `upgrade` warn, and go on, on a server with less memory or fewer CPUs than
+  the minimum ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)).
+  cert-manager's, trust-manager's and CloudNativePG's controllers have a memory limit taken from
+  their request, not from a worst case worked out from what they hold
+  ([ehos_platform 0.29.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_platform-v0.29.0)).
+  The rest of the measurement is not built yet: EHOS's own log store, the
   security store, the log collector of EHOS's own lines, which also reads the ingress controller's
   access log, and the operator's bus and egress proxies were not measured, and are sized from what
   they replace, from their own earlier measurements or, for the collector, from an estimate that
   keeps EHOS's requests within the smallest server
   ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952),
-  [#1972](https://github.com/EmpoweredHouse/eh-os/issues/1972),
-  [ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)).
+  [#1972](https://github.com/EmpoweredHouse/eh-os/issues/1972)).
 - The installation's state is kept on the installation administrator's workstation, encrypted, and
   is not shared or locked: one installation administrator owns it, and the others keep a copy for
   recovery ([#251](https://github.com/EmpoweredHouse/eh-os/issues/251),

@@ -96,6 +96,7 @@ end
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
+    database_awaited.()
     admin = Scope.for_person(administrator.())
 
     result =

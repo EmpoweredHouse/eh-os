@@ -7,7 +7,7 @@ defmodule EhosWeb.AuthorizeTest do
   # The pages that need no capability: signing in, with a second factor too (D-257), setting a
   # forgotten password (D-163), a person's own account and their sign-ins, the console's settings
   # in their browser, roles, credentials, activity (D-82), GitHub accounts (D-110) and data
-  # sessions (D-116), their AI assistants (#2195), and checking an ehos.yaml, which decides
+  # sessions (D-116), their AI assistants (#2195), their second factors (D-257), and checking an ehos.yaml, which decides
   # nothing (D-51).
   @no_capability [
     EhosWeb.PersonLive.Login,
@@ -15,6 +15,7 @@ defmodule EhosWeb.AuthorizeTest do
     EhosWeb.PersonLive.SecondFactor,
     EhosWeb.PersonLive.ForgotPassword,
     EhosWeb.PersonLive.Settings,
+    EhosWeb.PersonLive.Settings.SecondFactors,
     EhosWeb.MySignInsLive,
     EhosWeb.SystemSettingsLive,
     EhosWeb.MyRolesLive,

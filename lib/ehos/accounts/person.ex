@@ -23,6 +23,9 @@ defmodule Ehos.Accounts.Person do
     field :disabled_at, :utc_datetime
     # D-89: set whenever the person's terminals are signed out, never cast from input.
     field :terminals_signed_out_at, :utc_datetime_usec
+    # D-257: set when someone else removed the person's second factors, never cast; until a new
+    # password clears it, no sign-in starts a session.
+    field :new_password_required_at, :utc_datetime
     field :authenticated_at, :utc_datetime, virtual: true
     # D-257: how the person signed in to the session that read them, as its row keeps it.
     field :factors, :any, virtual: true

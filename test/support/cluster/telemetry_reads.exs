@@ -18,6 +18,8 @@ alias Ehos.Repo
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
+    database_awaited.()
+
     Repo.all(
       from e in Event,
         join: p in Person,

@@ -31,8 +31,8 @@ RUN case "$TARGETARCH" in \
 # (`Ehosctl.Template`), and moves with that pin. It can be behind eh-os's, as after #2800.
 ARG ERLANG
 ARG ELIXIR
-ARG TEMPLATE_ERLANG=28.5.0.7
-ARG TEMPLATE_ELIXIR=1.20.4-otp-28
+ARG TEMPLATE_ERLANG=28.5.0.10
+ARG TEMPLATE_ELIXIR=1.20.5-otp-28
 ENV MISE_YES=1 MISE_TRUSTED_CONFIG_PATHS=/work
 RUN for version in "$TEMPLATE_ERLANG" "$ERLANG"; do \
     mise link --force "erlang@${version}" /usr/local/lib/erlang || exit 1; \

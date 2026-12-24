@@ -33,25 +33,26 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | 2 · A session knows how the person signed in, and ends | ☑ | [#2816](https://github.com/EmpoweredHouse/eh-os/issues/2816): [#2824](https://github.com/EmpoweredHouse/eh-os/pull/2824), which closed [#1386](https://github.com/EmpoweredHouse/eh-os/issues/1386) too |
 | 3 · Codes from an app: the key, the tables and the check | ☑ | [#2828](https://github.com/EmpoweredHouse/eh-os/issues/2828): [#2830](https://github.com/EmpoweredHouse/eh-os/pull/2830) |
 | 4 · Every way in asks for the second factor | ☑ | [#2832](https://github.com/EmpoweredHouse/eh-os/issues/2832): [#2833](https://github.com/EmpoweredHouse/eh-os/pull/2833), [#2838](https://github.com/EmpoweredHouse/eh-os/pull/2838), [#2846](https://github.com/EmpoweredHouse/eh-os/pull/2846), which closed [#2818](https://github.com/EmpoweredHouse/eh-os/issues/2818), [#2819](https://github.com/EmpoweredHouse/eh-os/issues/2819) and [#2823](https://github.com/EmpoweredHouse/eh-os/issues/2823) too |
-| 5 · A lost phone, and the page that adds a factor opens | ☐ | |
-| 6 · The release, and the run on Kestrow | ☐ | |
+| 5 · A lost phone, and the page that adds a factor opens | ☑ | [#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851): [#2859](https://github.com/EmpoweredHouse/eh-os/pull/2859), which closed [#2843](https://github.com/EmpoweredHouse/eh-os/issues/2843), [#2862](https://github.com/EmpoweredHouse/eh-os/pull/2862), which closed [#2831](https://github.com/EmpoweredHouse/eh-os/issues/2831), [#2863](https://github.com/EmpoweredHouse/eh-os/pull/2863), [ehos-tools#1781](https://github.com/EmpoweredHouse/ehos-tools/pull/1781), [#2867](https://github.com/EmpoweredHouse/eh-os/pull/2867) |
+| 6 · The release, and the run on ehos.empowered.house | ◐ | [#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873) |
 | 7 · Passkeys | ☐ | |
 | 8 · The requirement, with an Enterprise license | ☐ | |
 | 9 · The judge, and the architecture | ☐ | |
 
-**Current:** step 4 is merged: every way in asks a person who has a second factor for it, and the
-page that adds a phone, names and removes one and makes new recovery codes is built, with no route.
-Nobody can add a factor yet, so EHOS can be released at any time.
+**Current:** step 5 is merged: a person adds a phone on the account's tab Second factor, and EHOS
+then asks for its code at every way in. A people manager removes another person's second factors
+after a lost phone, on the People page, through the API and with `ehosctl`, and the person sets a
+new password first. A command on the server does the same for anyone, so the only administrator
+gets back in with mail off. Nothing requires a second factor yet.
 
-**Next:** step 5, from an issue of its own: it routes that page, and starts with the notes on
-[#2832](https://github.com/EmpoweredHouse/eh-os/issues/2832) for it.
-[#2831](https://github.com/EmpoweredHouse/eh-os/issues/2831) waits for it.
+**Next:** step 6 is under way in [#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873): the release, and the run on
+ehos.empowered.house. The closing comment of [#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851) lists what that run needs.
 
 The steps run in order: nearly all of them change the same sign-in code. Step 8 also needs phases
 2, 3 and 4 of [enterprise-features-off.md](enterprise-features-off.md).
 
-EHOS can be released at any time. Until the last pull request of step 5, no page, route or
-command lets a person add a factor, because nothing could help them after a lost phone.
+EHOS can be released at any time. Before a release, the installation administrator backs up the
+key of second factors (`docs/INSTALLING.md`), since people can now add phones.
 
 ## Outcome
 
@@ -66,8 +67,9 @@ command lets a person add a factor, because nothing could help them after a lost
 
 1. The tests that D-257's *Confirmation* lists, tagged `D-257`, in `mix precommit` and in CI, with
    the tests of `ehosctl` in ehos-tools' CI. The assistant runs them.
-2. A run on the Kestrow installation, at steps 6, 7 and 9. The user adds a real phone and a passkey
-   on a MacBook. The assistant reads the audit record.
+2. A run on a real installation: the one at ehos.empowered.house at step 6, which the user chose on
+   23 December 2026 ([#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873)), and Kestrow at steps 7 and 9. The user adds
+   a real phone and a passkey on a MacBook. The assistant reads the audit record.
 
 No row of [TESTING.md](../TESTING.md), "What closes each stage", fits a plan outside the roadmap.
 The refusals fall under [FM-21](../TESTING.md#authority).
@@ -75,7 +77,7 @@ The refusals fall under [FM-21](../TESTING.md#authority).
 ## Expected
 
 - The *Confirmation* tests pass in CI.
-- On Kestrow, for a person with a second factor:
+- On the installation of the run, for a person with a second factor:
   - the password alone opens neither the console, nor an application, nor `ehosctl login`;
   - the password with a code opens each of them, and so does a passkey;
   - a recovery code works once;
@@ -232,13 +234,14 @@ green, and `ehosctl`'s pull request in ehos-tools is merged. Stop after: yes.
 - [ ] `mix precommit`
 - [ ] a changelog fragment, here and in ehos-tools
 
-## Step 6: the release, and the run on Kestrow
+## Step 6: the release, and the run on ehos.empowered.house
 
-EHOS and `ehosctl` are released (`ehos-dev:release`), and Kestrow is upgraded. The user adds a phone,
+EHOS and `ehosctl` are released (`ehos-dev:release`), and the installation at ehos.empowered.house is
+upgraded. The user chose it instead of Kestrow on 23 December 2026. The user adds a phone,
 signs in to the console, an application and `ehosctl`, uses a recovery code, and has the factors
 removed. From here, the staff of a company can use codes from an app.
 
-Done when: each line of "Expected" that needs no passkey and no requirement holds on Kestrow, with
+Done when: each line of "Expected" that needs no passkey and no requirement holds on ehos.empowered.house, with
 the audit record on the step's issue. Stop after: yes.
 
 ## Step 7: passkeys

@@ -521,6 +521,10 @@ defmodule EhosWeb.Router do
       post "/:id/invitation-resend", PeopleController, :resend_invitation
       # D-257: a code that stands in for the person's mailbox once, shown to the people manager.
       post "/:id/mailbox-codes", PeopleController, :give_mailbox_code
+      # D-257: after a lost phone, every second factor of the person removed, or their count of
+      # wrong codes started again.
+      delete "/:id/second-factors", PeopleController, :remove_second_factors
+      post "/:id/second-factor-count", PeopleController, :count_again
       # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
       delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
@@ -614,6 +618,11 @@ defmodule EhosWeb.Router do
       live "/account/profile/confirm-email/:token", PersonLive.Settings, :confirm_email
       live "/account/sign-ins", MySignInsLive, :index
       live "/account/profile/theme", SystemSettingsLive, :index
+      # D-257: one's own second factors. The live_session's `:require_authenticated` runs before
+      # the page's own sudo hook, which needs a person signed in. The link the page mails opens it
+      # with its token.
+      live "/account/second-factor", PersonLive.Settings.SecondFactors, :index
+      live "/account/second-factor/:token", PersonLive.Settings.SecondFactors, :link
     end
 
     # D-131: the console, for whoever holds `ehos.console.use`.

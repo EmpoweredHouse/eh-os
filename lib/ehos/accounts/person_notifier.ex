@@ -144,10 +144,11 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   @doc """
-  Mails `person` that their second factors changed (D-257): a phone added or removed, or new
-  recovery codes. It names the change, never a secret.
+  Mails `person` that their second factors changed (D-257): a phone added or removed, new
+  recovery codes, their factors removed by a people manager or on the server, or their count of
+  wrong codes started again. It names the change, never a secret.
   """
-  @spec deliver_second_factor_changed(Person.t(), :added | :removed | :recovery_codes) ::
+  @spec deliver_second_factor_changed(Person.t(), Ehos.Accounts.SecondFactor.Notice.change()) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_second_factor_changed(%Person{} = person, change) do
     deliver(person.email, second_factor_changed(person, change))
@@ -162,16 +163,32 @@ defmodule Ehos.Accounts.PersonNotifier do
       preview: "If it was not you, change your password now.",
       label: "Second factor",
       heading: subject,
-      body: [
-        {:paragraph, "Someone signed in as #{person.email} #{what}."},
-        {:paragraph,
-         "EHOS signed out your other sessions and your terminals. If it was you, do nothing."},
-        {:paragraph,
-         "If it was not you, set a new password now. Then tell a person who manages people."},
-        action("Set a new password", "#{console}/people/reset-password")
-      ]
+      body:
+        Enum.map(what_happened(person, change, what), &{:paragraph, &1}) ++
+          [action("Set a new password", "#{console}/people/reset-password")]
     })
   end
+
+  defp what_happened(person, change, what) when change in [:added, :removed, :recovery_codes],
+    do: [
+      "Someone signed in as #{person.email} #{what}.",
+      "EHOS signed out your other sessions and your terminals. If it was you, do nothing.",
+      "If it was not you, set a new password now. Then tell a person who manages people."
+    ]
+
+  defp what_happened(_person, :count_again, what),
+    do: [
+      "#{what}.",
+      "If you did not ask for it, set a new password now. Then tell a person who manages people."
+    ]
+
+  defp what_happened(_person, _removed, what),
+    do: [
+      "#{what}. EHOS signed you out everywhere, and your password alone no longer signs you in.",
+      "Set a new password before you sign in again: select the button below. Then add a " <>
+        "second factor again.",
+      "If you did not ask for it, tell a person who manages people now."
+    ]
 
   defp second_factor_change(:added), do: {"A phone was added", "added a phone to your account"}
 
@@ -180,6 +197,23 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   defp second_factor_change(:recovery_codes),
     do: {"New recovery codes", "made new recovery codes, and the old ones stopped working"}
+
+  defp second_factor_change(:removed_by_manager),
+    do:
+      {"Your second factors were removed",
+       "A person who manages people removed the second factors of your account"}
+
+  defp second_factor_change(:removed_on_server),
+    do:
+      {"Your sign-in was reset",
+       "The administrator of the installation reset the sign-in of your account with a command " <>
+         "on the server, and removed its second factors if it had any"}
+
+  defp second_factor_change(:count_again),
+    do:
+      {"You can enter codes again",
+       "A person who manages people let you enter the codes of your second factor again, " <>
+         "after too many wrong codes"}
 
   # D-257: whoever holds only the password cannot add a factor and shut the owner out.
   @spec second_factor_link(Person.t(), String.t()) :: Message.t()

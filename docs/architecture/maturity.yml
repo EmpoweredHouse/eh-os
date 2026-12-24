@@ -222,7 +222,7 @@ concepts:
     area: authority
     title: The people directory
     badge: built
-    records: [D-36, D-80, D-81, D-82, D-122, D-161]
+    records: [D-36, D-80, D-81, D-82, D-122, D-161, D-259]
     stages: [11]
     pulls: [1377, 1472]
   application-mail:

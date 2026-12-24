@@ -141,6 +141,8 @@ words, starting with "None:".
 | POST | /api/v1/people/:id/password-reset | `ehosctl people reset-password` (D-163, EmpoweredHouse/ehos-tools#844), which sends a person who has not joined a new invitation link (EmpoweredHouse/eh-os#2519) |
 | POST | /api/v1/people/:id/invitation-resend | `ehosctl people resend-invitation` (D-207, eh-os#1470) |
 | POST | /api/v1/people/:id/mailbox-codes | EmpoweredHouse/ehos-tools#1762, `ehosctl people mailbox-code` (D-257, eh-os#2778) |
+| DELETE | /api/v1/people/:id/second-factors | `ehosctl people remove-second-factors` (D-257, EmpoweredHouse/ehos-tools#1781, in no ehosctl release yet) |
+| POST | /api/v1/people/:id/second-factor-count | `ehosctl people allow-codes` (D-257, EmpoweredHouse/ehos-tools#1781, in no ehosctl release yet) |
 | DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
 | GET | /api/v1/platform/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform --follow` |
@@ -261,9 +263,11 @@ when an action has no row, a row names no action, or a route named here is not t
 | person.mailbox_code | `POST /api/v1/people/:id/mailbox-codes` (D-257) |
 | person.recovery_codes | None: a person makes recovery codes in the browser, which shows them once (D-257) |
 | person.second_factor_add | None: a person adds a phone in the browser, which shows its secret (D-257) |
+| person.second_factor_count | `POST /api/v1/people/:id/second-factor-count` (D-257) |
 | person.second_factor_link | None: a person asks for the link that shows their mailbox in the browser where they add a phone (D-257) |
 | person.second_factor_remove | None: a person changes their own second factors in the browser, after a recent sign-in (D-257) |
 | person.second_factor_rename | None: a person changes their own second factors in the browser, after a recent sign-in (D-257) |
+| person.second_factors_remove | `DELETE /api/v1/people/:id/second-factors` (D-257); also `Ehos.Release.reset_second_factor/1` on the server, which the installation administrator runs |
 | person.password_change | None: a password stays in the browser ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
 | person.password_reset | `POST /api/v1/people/:id/password-reset` |
 | person.read | `GET /api/v1/people`, `GET /api/v1/people/:id` |

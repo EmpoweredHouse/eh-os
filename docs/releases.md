@@ -275,6 +275,7 @@ documents already are, `<name>/v<N>`:
 | `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `ehos_contract_auth` |
 | `ehos_contract.api` | An application's routes, `/api/commands\|records\|queries/<app>.<name>` | `ehos_contract` | `ehosctl call` |
 | `ehos_contract.graph` | A contract's, a process module's or a domain's graph of what it declares, the `graph.v1` document (`mix ehos_contract.graph`) | `ehos_contract` | `ehos_contract_graph`; `ehos`, with a deployment or a build ([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)) |
+| `ehos.bundle` | The index of a bundle, `bundle.json`: the files a deployment of one image takes ([bundle.md](bundle.md)) | `ehos_contract` | `ehos`, with a build; `ehosctl`, which registers a build from a bundle |
 | `ehos.assistant` | The capabilities an application opens to AI assistants, the assistant document | `ehos_contract` | `ehos`, with a deployment or a build ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)) |
 
 A document's version is in the document (`schema:`), and the API's in its URL, `/api/v1`. Before
@@ -310,7 +311,9 @@ and the routes of `/api/v1`, read from the router:
   "commit": "<the commit the image was built from, or null>",
   "produces": ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"],
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
-              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
+              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3",
+              "ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3",
+              "ehos_contract.graph/v1", "eh_os_contract.graph/v1", "ehos.assistant/v1"],
   "requires": {"ehosctl": ">= 0.3.0"},
   "routes": [{"method": "GET", "path": "/api/v1/audit"}]
 }
@@ -319,6 +322,12 @@ and the routes of `/api/v1`, read from the router:
 - `requires.ehosctl` is the oldest `ehosctl` this EHOS serves in full. It is raised in the pull
   request that changes or removes a route `ehosctl` uses. The fragment of that change answers
   "Yes" to Breaking.
+- `accepts` lists each version of each document that EHOS reads with a deployment or a build:
+  `ehos.yaml`, the manifest, the bundle's index, the graph document under both names of the
+  contract library, and the assistant document. Each module that reads a format gives its own
+  versions, so the list and what EHOS reads agree.
+- A graph document names its version with a dot, `ehos_contract.graph.v1`. `accepts` names the
+  same version as an interface, `ehos_contract.graph/v1`.
 - `routes` lists every route below `/api/v1`, so a client can tell an EHOS that lacks one before
   calling it.
 - Without a credential the answer is 401, as for every route of the API.
@@ -353,7 +362,9 @@ EHOS's, written by `mix ehos.release.file` from `Ehos.Version`:
   "commit": "<the tag's commit>",
   "produces": ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"],
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
-              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
+              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3",
+              "ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3",
+              "ehos_contract.graph/v1", "eh_os_contract.graph/v1", "ehos.assistant/v1"],
   "requires": {"ehosctl": ">= 0.3.0"},
   "image": "ghcr.io/empoweredhouse/ehos@sha256:<64 hex>",
   "chart": "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>",
