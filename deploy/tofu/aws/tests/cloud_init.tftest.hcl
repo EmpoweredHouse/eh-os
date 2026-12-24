@@ -81,3 +81,24 @@ run "evicts_pods_before_memory_runs_out" {
     error_message = "k3s's configuration does not set the memory eviction threshold of 100Mi beside k3s's own for the disks: kubelet-arg has no such eviction-hard."
   }
 }
+
+# D-241 (#952): after an eviction the only node refuses new pods for 5 minutes. This admission plugin
+# has it take a pod that requests memory or CPU. The argument replaces the plugin k3s turns on
+# itself, so it names that one as well.
+run "starts_new_pods_after_an_eviction" {
+  command = plan
+
+  assert {
+    condition = contains(
+      lookup(
+        yamldecode(one([
+          for file in yamldecode(base64decode(aws_instance.server.user_data_base64)).write_files :
+          file.content if file.path == "/etc/rancher/k3s/config.yaml"
+        ])),
+        "kube-apiserver-arg", []
+      ),
+      "enable-admission-plugins=NodeRestriction,PodTolerationRestriction"
+    )
+    error_message = "k3s's configuration does not turn on PodTolerationRestriction beside k3s's own NodeRestriction: kube-apiserver-arg has no such enable-admission-plugins."
+  }
+}

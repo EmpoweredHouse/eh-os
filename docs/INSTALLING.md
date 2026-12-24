@@ -310,10 +310,14 @@ the reserve and the eviction threshold below, see
 **If memory runs low, k3s evicts pods.** It does so in two cases: less than 100 MiB is available on the
 server, or all pods together use more than the server gives to pods (`ALLOCATABLE`).
 
-- k3s first evicts a pod that uses more memory than it requests. The pod has 1 second to stop, and
-  shows the status `Evicted`.
-- For at least 5 minutes after that, the server starts almost no new pod. A stopped pod can stay down
-  for that time, and a deployment can fail. `kubectl describe nodes` shows `MemoryPressure` as `True`.
+- k3s first evicts a pod that uses more memory than it requests. The pod has 1 second to stop.
+  `kubectl describe pod` shows its reason as `Evicted`.
+- For at least 5 minutes after that, the server starts a new pod only if the pod requests memory or CPU.
+  EHOS's own pods do, and an application takes the default of its environment. A pod without a request
+  waits. `kubectl describe nodes` shows `MemoryPressure` as
+  `True` for that time.
+- An application that fills the memory again after it starts is evicted again. This repeats until you
+  correct the application, or set the memory that it needs as `needs.compute.memory` in its `ehos.yaml`.
 - If the use of memory grows fast, the kernel can stop a process in a pod before k3s acts.
 
 **A second installation in the same account** takes another `--installation`: its server, network, key
@@ -1821,8 +1825,9 @@ right to end connections.
 A server made with the modules of an EHOS release before 0.48.0 gives all of its memory to pods. If the
 pods fill it, k3s can run out of memory. A server made with the modules of 0.48.0 has the reserve,
 but not the threshold at which [k3s evicts pods](#1--make-the-server). `ehosctl` does not change a
-server that runs, so you add them by hand. The steps below set both, and also apply to a server that
-has only the reserve. An installation keeps the release of its modules: if you make
+server that runs, so you add them by hand. The steps below set both, and
+[let pods start after an eviction](#1--make-the-server). They also apply to a server that has only the
+reserve. An installation keeps the release of its modules: if you make
 its server again, give `ehosctl server up` this release or later as `--version`, or do these steps
 again.
 
@@ -1833,8 +1838,8 @@ again.
      -o custom-columns=CAPACITY:.status.capacity.memory,ALLOCATABLE:.status.allocatable.memory
    ```
 
-   If `ALLOCATABLE` is 1150976Ki (1 GiB and 100 MiB) less than `CAPACITY`, the server has both. Stop
-   here.
+   If `ALLOCATABLE` is 1150976Ki (1 GiB and 100 MiB) less than `CAPACITY`, the server has all of this.
+   Stop here.
 
 2. Read the memory that the pods request, in the line `memory` under *Allocated resources*:
 
@@ -1868,8 +1873,13 @@ again.
    ssh -i <your key> ubuntu@<address of the server>
    ```
 
-   Then add the reserve and the threshold. The line `eviction-hard` replaces the thresholds
-   that k3s sets itself, so it names the two for the disks too:
+   Then add the three settings:
+
+   - `system-reserved` is the reserve.
+   - `eviction-hard` is the threshold. It replaces the thresholds that k3s sets itself, so it names the
+     two for the disks too.
+   - `enable-admission-plugins` lets a pod that requests memory or CPU start after an eviction. It
+     replaces the list that k3s sets itself, so it names `NodeRestriction` too.
 
    ```bash
    sudo mkdir -p /etc/rancher/k3s/config.yaml.d
@@ -1877,6 +1887,8 @@ again.
    kubelet-arg+:
      - system-reserved=memory=1Gi
      - eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%
+   kube-apiserver-arg+:
+     - enable-admission-plugins=NodeRestriction,PodTolerationRestriction
    EOF
    ```
 
