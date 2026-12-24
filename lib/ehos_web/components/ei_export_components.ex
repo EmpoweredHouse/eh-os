@@ -27,8 +27,8 @@ defmodule EhosWeb.EiExportComponents do
         id={"#{@id}-from-paused"}
         class="mb-2 block"
       >
-        EHOS refused the export document of the deployment in {@environment}. No view of the
-        application leaves {@environment} now.
+        EHOS refused the export document of the current deployment in {@environment}. No view of
+        the application leaves {@environment} now.
       </span>
       <span :if={@export.to.state == "paused"} id={"#{@id}-paused"} class="mb-2 block">
         EHOS refused the export document of the candidate. If you approve the promotion, no view of
