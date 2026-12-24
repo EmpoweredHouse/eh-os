@@ -307,11 +307,13 @@ The reserve does not limit k3s, which can use more. If your server runs without
 the reserve and the eviction threshold below, see
 [Reserve memory for k3s on a server that runs](#reserve-memory-for-k3s-on-a-server-that-runs).
 
-**If memory runs low, k3s evicts pods.** It does so in two cases: less than 100 MiB is available on the
+**If memory runs low, k3s evicts pods.** This applies to a server made with the modules of this EHOS
+release or later, and to one with the settings
+[added by hand](#reserve-memory-for-k3s-on-a-server-that-runs). k3s evicts in two cases: less than 100 MiB is available on the
 server, or all pods together use more than the server gives to pods (`ALLOCATABLE`).
 
-- k3s first evicts a pod that uses more memory than it requests. The pod has 1 second to stop.
-  `kubectl describe pod` shows its reason as `Evicted`.
+- k3s first evicts a pod that uses more memory than it requests. The pod has 1 second to stop,
+  so its open connections break. `kubectl describe pod` shows its reason as `Evicted`.
 - For at least 5 minutes after that, the server starts a new pod only if the pod requests memory or CPU.
   EHOS's own pods do, and an application takes the default of its environment. `kubectl describe nodes`
   shows `MemoryPressure` as `True` for that time.
@@ -1885,7 +1887,7 @@ this release or later as `--version`, or do these steps again.
 
    ```bash
    sudo mkdir -p /etc/rancher/k3s/config.yaml.d
-   sudo tee /etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml <<'EOF'
+   sudo tee /etc/rancher/k3s/config.yaml.d/ehos-memory.yaml <<'EOF'
    kubelet-arg+:
      - system-reserved=memory=1Gi
      - eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%
@@ -1906,13 +1908,22 @@ this release or later as `--version`, or do these steps again.
    Kubernetes API does not answer for some seconds. In that time, EHOS cannot deploy.
 
    If the command fails, or step 7 gets no answer after 2 minutes, delete
-   `/etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml` and restart k3s again.
+   `/etc/rancher/k3s/config.yaml.d/ehos-memory.yaml` and restart k3s again.
    `sudo journalctl -u k3s` gives the reason.
 
 7. Do step 1 again. `ALLOCATABLE` is now 1150976Ki less than `CAPACITY`.
 
-To remove what you added, delete `ehos-reserve.yaml` and restart k3s again. A server made with the
-modules of 0.47.0 or later keeps its reserve.
+8. On the server, read the two other settings from the last start of k3s:
+
+   ```bash
+   sudo journalctl -u k3s | grep -oE 'enable-admission-plugins=[A-Za-z,]+|terminated-pod-gc-threshold=[0-9]+' | tail -n 2
+   ```
+
+   The output is `enable-admission-plugins=NodeRestriction,PodTolerationRestriction` and
+   `terminated-pod-gc-threshold=200`.
+
+To remove what you added, delete `ehos-memory.yaml` and restart k3s again. A server that had the
+reserve before these steps keeps it.
 
 ### Collect the server's own logs on a server that runs
 
