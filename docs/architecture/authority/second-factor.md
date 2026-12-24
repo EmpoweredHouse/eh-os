@@ -38,8 +38,8 @@ EHOS keeps the secret of a phone encrypted with a key of its own. A code is acce
 node, wrong codes are limited, and a recovery code works once
 ([`second_factor_test.exs`](../../../test/ehos/accounts/second_factor_test.exs)). A passkey is
 accepted only with user verification, at the console's address, as the answer to a challenge that
-works once on any node, and with a signature count that grows; EHOS keeps its public key and no
-secret ([`passkey_test.exs`](../../../test/ehos/accounts/passkey_test.exs), on answers that a
+works once on any node, and with a signature count that grows, or that stays 0 for a passkey that
+counts nothing; EHOS keeps its public key and no secret ([`passkey_test.exs`](../../../test/ehos/accounts/passkey_test.exs), on answers that a
 browser's authenticator gave).
 
 After a lost phone, a person who manages people removes the person's factors, and their sessions

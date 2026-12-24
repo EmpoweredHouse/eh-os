@@ -2434,8 +2434,7 @@ defmodule Ehos.Accounts do
   not make asks them to set a new password (D-257).
   """
   @spec own_second_factor_changes() :: [SecondFactor.Notice.change()]
-  def own_second_factor_changes,
-    do: [:added, :removed, :passkey_added, :passkey_removed, :recovery_codes]
+  def own_second_factor_changes, do: SecondFactor.Notice.own_changes()
 
   ## Passkeys
 

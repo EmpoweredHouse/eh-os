@@ -430,7 +430,11 @@ defmodule EhosWeb.SecondFactorPathsTest do
     # not wipe it, and the next sign-in with the password still asks for a new one.
     test "alone, leaves the wrong codes after a password, which still ask for a new one", c do
       wrong_codes(c.person, 11)
-      assert get_session(post_passkey(build_conn(), passkey_answer(c.passkey, nil)), :person_token)
+
+      assert get_session(
+               post_passkey(build_conn(), passkey_answer(c.passkey, nil)),
+               :person_token
+             )
 
       asked = post_password(build_conn(), c.person)
       {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")

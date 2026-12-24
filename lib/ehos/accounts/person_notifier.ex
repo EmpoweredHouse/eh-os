@@ -169,7 +169,8 @@ defmodule Ehos.Accounts.PersonNotifier do
     })
   end
 
-  @own_changes [:added, :removed, :passkey_added, :passkey_removed, :recovery_codes]
+  # Read at compile time, for the guards.
+  @own_changes Ehos.Accounts.SecondFactor.Notice.own_changes()
 
   defp preview(change) when change in @own_changes,
     do: "If it was you, do nothing."
@@ -216,10 +217,11 @@ defmodule Ehos.Accounts.PersonNotifier do
       "If it was not you, tell a person who manages people now. Set a new password. Then " <>
         "remove the phone that you do not know, on the tab Second factor of your account."
 
+  # A passkey alone signs in, so a new password does not shut its holder out: it goes first.
   defp not_you(:passkey_added),
     do:
-      "If it was not you, set a new password now. Then remove the passkey that you do not know, " <>
-        "on the tab Second factor of your account. Then tell a person who manages people."
+      "If it was not you, remove the passkey that you do not know now, on the tab Second factor " <>
+        "of your account. Then set a new password, and tell a person who manages people."
 
   defp not_you(_change),
     do: "If it was not you, set a new password now. Then tell a person who manages people."

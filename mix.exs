@@ -183,6 +183,8 @@ defmodule Ehos.MixProject do
       {:eqrcode, "~> 0.3.0"},
       # D-257: passkeys (WebAuthn): the check of a registration and of each assertion.
       {:wax_, "~> 0.7.2"},
+      # The public keys of passkeys are kept as CBOR (Ehos.Accounts.SecondFactor.CoseKey).
+      {:cbor, "~> 1.0"},
       {:phoenix, "~> 1.8.0"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},

@@ -93,11 +93,11 @@ defmodule Ehos.SecondFactorFixtures do
   @doc """
   A session token of `person` signed in with `factors`, with its sign-in `sign_in_sid`, as a
   sign-in through the question for a second factor leaves one: `first` and, unless `second` is
-  `nil`, a code from a phone.
+  `nil`, the second factor given.
   """
   @spec session_token_with(
           Ehos.Accounts.Person.t(),
-          {Factors.first(), :totp | :recovery_code | nil},
+          {Factors.first(), Factors.second() | nil},
           String.t() | nil
         ) :: binary()
   def session_token_with(person, {first, second}, sign_in_sid \\ nil) do

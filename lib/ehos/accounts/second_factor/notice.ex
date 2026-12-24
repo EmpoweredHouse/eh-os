@@ -31,6 +31,15 @@ defmodule Ehos.Accounts.SecondFactor.Notice do
     :removed_on_server
   ]
 
+  @own_changes [:added, :removed, :passkey_added, :passkey_removed, :recovery_codes]
+
+  @doc """
+  The changes that a person makes to their own second factors, signed in as themselves: one they
+  did not make asks them to set a new password.
+  """
+  @spec own_changes() :: [change()]
+  def own_changes, do: @own_changes
+
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
   schema "second_factor_notices" do
