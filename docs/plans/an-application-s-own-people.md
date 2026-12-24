@@ -1,6 +1,6 @@
 # An application's own people
 
-Status: planned · 2026-12-23 · target branch `main`
+Status: in progress · 2026-12-24 · target branch `main`
 
 ## In short
 
@@ -18,13 +18,13 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests. The reasons, decisions
 and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). The plan runs
-beside the stages. Its milestone is opened when step 0 is done. It builds
+beside the stages, under [its milestone](https://github.com/EmpoweredHouse/eh-os/milestone/41). It builds
 [D-259](../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md),
 accepted on 23 December 2026, for [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ☑ | [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689) |
+| 0 · The decision | ☑ | [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689), [#2882](https://github.com/EmpoweredHouse/eh-os/pull/2882) |
 | 1 · `ehos.yaml/v9` asks for a list and the check | ☐ | |
 | 2 · A people agreement has two parts | ☐ | |
 | 3 · The list names whose people it holds | ☐ | |
@@ -32,8 +32,9 @@ accepted on 23 December 2026, for [#2689](https://github.com/EmpoweredHouse/eh-o
 | 5 · The release, the client and `ehosctl` | ☐ | |
 | 6 · The judge | ☐ | |
 
-**Current:** step 0 is done with the merge of the pull request that brings D-259 and this plan. The
-user accepted D-259 on 23 December 2026.
+**Current:** step 0 is done: the user accepted D-259 on 23 December 2026, and it was merged with this
+plan on 24 December 2026. No step is under way, and no code is written. The user continues the work
+on another computer.
 
 **Next:** step 1, from an issue of its own, on the user's go. First read
 [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816): CRM's developer
