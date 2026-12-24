@@ -1415,6 +1415,13 @@ defmodule EhosWeb.DeployLive do
       "deployment, #{preview.application} stops reading the people, also under a people agreement."
   end
 
+  # The same list, in the form EHOS answers: nothing more is asked, but the reading starts.
+  defp people_change(%{added: [], adds: true}, preview) do
+    "The current deployment in #{preview.environment.name} asks for this in the form of " <>
+      "ehos.yaml/v9, which EHOS refuses for now. With this deployment, #{preview.application} " <>
+      "reads everyone in the company, if the people agreement there is for everyone."
+  end
+
   defp people_change(%{added: []}, preview),
     do: "The current deployment in #{preview.environment.name} asks for the same or for more."
 

@@ -41,7 +41,7 @@ defmodule EhosWeb.PeopleParts do
     </span>
     <span class="mt-2 block">
       <strong>Only the people with a role in it:</strong>
-      the application learns the same of these people only. If it has the id of another person, it can still read that person.
+      the application learns the name, email address and state of these people only. If it has the id of another person, it can still read that person.
     </span>
     <span class="mt-2 block">
       <strong>The check:</strong>
