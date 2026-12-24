@@ -228,6 +228,13 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       end
     end
 
+    test "an added phone that the owner did not add is one they remove", c do
+      assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, :added)
+
+      [_first, not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+      assert not_you =~ "remove the phone that you do not know"
+    end
+
     test "a count started again for the owner shows no button", c do
       assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, :count_again)
 

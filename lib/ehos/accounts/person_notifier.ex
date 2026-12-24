@@ -188,8 +188,17 @@ defmodule Ehos.Accounts.PersonNotifier do
       "Someone signed in as #{person.email} #{what}. EHOS signed out your other sessions and " <>
         "your terminals.",
       "If it was you, do nothing.",
-      "If it was not you, set a new password now. Then tell a person who manages people."
+      not_you(change)
     ]
+
+  # A phone someone else added makes codes for them until the owner removes it.
+  defp not_you(:added),
+    do:
+      "If it was not you, set a new password now. Then remove the phone that you do not know, " <>
+        "on the tab Second factor of your account. Then tell a person who manages people."
+
+  defp not_you(_change),
+    do: "If it was not you, set a new password now. Then tell a person who manages people."
 
   defp what_happened(_person, :count_again, what),
     do: [
