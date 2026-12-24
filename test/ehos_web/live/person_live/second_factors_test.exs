@@ -266,7 +266,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       other |> element("#remove-#{c.factor.id}") |> render_click()
       html = lv |> element("#remove-#{c.factor.id}") |> render_click()
 
-      assert html =~ "This phone is not one of yours"
+      assert html =~ "This second factor is not one of yours"
       refute has_element?(lv, "#factor-#{c.factor.id}")
     end
 
