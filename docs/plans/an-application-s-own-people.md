@@ -186,7 +186,9 @@ narrowed to `application`. Stop after: yes.
 
 - A migration (new, in `priv/repo/migrations/`): the two columns lose their defaults, so each new
   agreement names both parts. Each row that exists is `company` with no check, from step 1. It also
-  stops the release of step 1, which does not read the columns (decision 4).
+  stops the release of step 1, which does not read the columns (decision 4). Its rollback is
+  refused while an agreement that stands, or a template's, is narrowed to `application`: step 1's
+  rollback drops the column, and an older EHOS would then read it as the whole company.
 - `lib/ehos/people/agreement.ex`, `lib/ehos/environments/template_people_agreement.ex` (modified).
 - `lib/ehos/people/agreements.ex` (modified): `agree` takes the parts. What may be agreed is what
   any deployment in force there asks. What holds is, for each part, the lower of the active

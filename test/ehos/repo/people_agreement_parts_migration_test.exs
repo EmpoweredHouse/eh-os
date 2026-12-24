@@ -10,6 +10,7 @@ defmodule Ehos.Repo.PeopleAgreementPartsMigrationTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Deployments
+  alias Ehos.Deployments.Deployment
 
   @moduletag evidence: "D-259"
 
@@ -33,11 +34,23 @@ defmodule Ehos.Repo.PeopleAgreementPartsMigrationTest do
     assert parts?()
   end
 
-  test "is not rolled back while a deployment in force asks in the form of ehos.yaml/v9" do
-    # An older EHOS would read it as one that asks for the whole company.
-    deploy("ehos.manifest/v11", "ehos.yaml/v9", %{"list" => "application"})
+  for state <- Deployment.in_force() do
+    @state state
 
-    assert_raise Postgrex.Error, ~r/an older EHOS reads as the whole company/, &roll_back/0
+    test "is not rolled back while a deployment that is #{state} asks in the form of v9" do
+      # An older EHOS would read it as one that asks for the whole company.
+      deploy("ehos.manifest/v11", "ehos.yaml/v9", %{"list" => "application"})
+      Repo.update_all(Deployment, set: [state: @state])
+
+      assert_raise Postgrex.Error, ~r/an older EHOS reads as the whole company/, &roll_back/0
+    end
+  end
+
+  test "rolls back once the deployment that asked in the form of v9 is superseded" do
+    deploy("ehos.manifest/v11", "ehos.yaml/v9", %{"list" => "application"})
+    Repo.update_all(Deployment, set: [state: :superseded])
+
+    assert roll_back() == :ok
   end
 
   defp deploy(schema, ehos_yaml, people) do

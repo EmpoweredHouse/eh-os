@@ -10,6 +10,8 @@ defmodule Ehos.Repo.Migrations.AddPartsToPeopleAgreements do
   # asks for the whole company. While the database holds the migration, it issues no credential
   # (`Ehos.Audit.NewerDatabase`), so a release put back does not open the company to it. Rolled
   # back, it no longer stops one, so that is refused while such a deployment is in force.
+  # The check sees the moment of the rollback alone: stop every governance pod before it, and start
+  # the older release after it, or a newer one still serving can take such a deployment in between.
   def change do
     execute("", """
     DO $$
