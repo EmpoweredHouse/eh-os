@@ -77,7 +77,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     refute has_element?(view, deployed <> " .version-latest")
     # #2386: a preview is counted, so that a badge stays short; its title names each environment.
     in_force = deployed <> ~s( .version-in-force[title="#{c.target.name}"])
-    assert has_element?(view, in_force, "in force in 1 preview")
+    assert has_element?(view, in_force, "current in 1 preview")
     assert has_element?(view, deployed <> ~s( .version-deployed[title="#{c.target.name}"]))
   end
 
@@ -168,7 +168,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     refute has_element?(view, "#put-in-force-#{c.target.id}")
     refute has_element?(view, "#review-#{c.target.id}")
     refute has_element?(view, "#versions-tab form")
-    assert has_element?(view, "#roles-explained", "A deployment puts its manifest")
+    assert has_element?(view, "#roles-explained", "A deployment makes its manifest")
   end
 
   # D-154: a version activated by hand before it stays until the next deployment, and is marked.
@@ -188,7 +188,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     assert has_element?(
              view,
              row <> ~s( .put-in-force[data-how="activation"]),
-             "The next deployment puts its own"
+             "The next deployment makes its own"
            )
 
     assert has_element?(view, row <> ~s( .deployed[data-match="false"]), "can disagree")
@@ -196,7 +196,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     assert has_element?(
              view,
              ~s(#versions-#{c.submitted.id} .version-in-force[title="#{c.target.name}"]),
-             "in force in 1 preview"
+             "current in 1 preview"
            )
 
     refute has_element?(view, "#versions-#{c.submitted.id} .version-deployed")
@@ -293,7 +293,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     put = "#environments-#{other.id} .put-in-force"
-    assert has_element?(view, put, "Put in force by #{c.administrator.email}")
+    assert has_element?(view, put, "Made current by #{c.administrator.email}")
     refute has_element?(view, put <> "[data-how]")
     assert has_element?(view, "#environments-#{other.id} .deployed[data-match='none']")
   end

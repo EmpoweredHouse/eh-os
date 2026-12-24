@@ -239,8 +239,9 @@ defmodule EhosWeb.Internal.Router do
       json(conn, 404, %{
         error: :not_exported,
         message:
-          "EHOS does not export this here: the application is not in force in a production " <>
-            "environment of this name, its export is paused, or it does not export this view. " <>
+          "EHOS does not export this here: the application has no current deployment in a " <>
+            "production environment of this name, its export is paused, or it does not export " <>
+            "this view. " <>
             "Read the catalog to see what is exported."
       })
 

@@ -624,6 +624,11 @@ defmodule EhosWeb.Router do
       live "/account/profile/confirm-email/:token", PersonLive.Settings, :confirm_email
       live "/account/sign-ins", MySignInsLive, :index
       live "/account/profile/theme", SystemSettingsLive, :index
+      # D-257: one's own second factors. The live_session's `:require_authenticated` runs before
+      # the page's own sudo hook, which needs a person signed in. The link the page mails opens it
+      # with its token.
+      live "/account/second-factor", PersonLive.Settings.SecondFactors, :index
+      live "/account/second-factor/:token", PersonLive.Settings.SecondFactors, :link
     end
 
     # D-131: the console, for whoever holds `ehos.console.use`.

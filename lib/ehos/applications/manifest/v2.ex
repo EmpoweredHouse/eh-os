@@ -1,6 +1,6 @@
 defmodule Ehos.Applications.Manifest.V2 do
   @moduledoc """
-  Reads an application manifest `ehos.manifest/v2` to `v10`: an `ehos.yaml` that `ehos_contract`
+  Reads an application manifest `ehos.manifest/v2` to `v11`: an `ehos.yaml` that `ehos_contract`
   has extended with what the application's contracts offer (D-52). Every key of that `ehos.yaml`
   but `schema` is at the same path, and `ehos_yaml` names the version it was written in.
 
@@ -14,7 +14,8 @@ defmodule Ehos.Applications.Manifest.V2 do
 
   v10 takes what v9 takes, and two keys the contracts add, not `ehos.yaml` (D-41):
   `offers.publishes`, the integration events the application publishes, and `needs.subscribes`,
-  those of other applications it subscribes to. A utility service's manifest has neither.
+  those of other applications it subscribes to. A utility service's manifest has neither. v11 is v10
+  that also takes `ehos.yaml/v9`, whose `needs.people` is a mapping (D-259).
 
   From v9, a manifest whose `kind` is `service` is a utility service's (D-175): it offers no
   capability and no role, and names no contract. Every other manifest offers at least one of each.
@@ -55,7 +56,10 @@ defmodule Ehos.Applications.Manifest.V2 do
     # from the contracts.
     "ehos.manifest/v10" =>
       ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4 ehos.yaml/v5 ehos.yaml/v6 ehos.yaml/v7
-         ehos.yaml/v8)
+         ehos.yaml/v8),
+    "ehos.manifest/v11" =>
+      ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4 ehos.yaml/v5 ehos.yaml/v6 ehos.yaml/v7
+         ehos.yaml/v8 ehos.yaml/v9)
   }
   @ehos_yaml_keys ~w(needs serves health sign_in)
   # D-175: `kind` is a key of `ehos.yaml/v8`, so a manifest that takes it has it at its top level,

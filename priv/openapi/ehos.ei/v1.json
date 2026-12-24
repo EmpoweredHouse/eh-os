@@ -61,7 +61,7 @@
     "/v1/catalog/{environment}/{application}": {
       "get": {
         "operationId": "getApplicationExport",
-        "summary": "One application's export in force: its views, their fields and schemas.",
+        "summary": "The export of one application's current deployment: its views, their fields and schemas.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Environment"
@@ -72,7 +72,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The export of the deployment in force.",
+            "description": "The export of the current deployment.",
             "content": {
               "application/json": {
                 "schema": {
@@ -929,7 +929,7 @@
           "deployment": {
             "type": "string",
             "format": "uuid",
-            "description": "The deployment in force."
+            "description": "The current deployment."
           },
           "version": {
             "type": "string"

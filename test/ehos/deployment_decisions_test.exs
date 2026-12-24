@@ -829,6 +829,48 @@ defmodule Ehos.DeploymentDecisionsTest do
       {:ok, without} = Deployments.preview(c.admin, c.target, Jason.encode!(v2()))
       assert without.people == %{removes: true}
     end
+
+    # D-259: an agreement has no parts yet, so a deployment that asks in parts reads nobody.
+    @tag evidence: "D-259"
+    test "in the form of ehos.yaml/v9 is previewed as reading nobody, and carries both parts",
+         c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+
+      in_parts =
+        v2()
+        |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+        |> put_in(["needs", "people"], %{"list" => "application", "capabilities" => "check"})
+
+      {:ok, first} = Deployments.preview(c.admin, c.target, Jason.encode!(in_parts))
+      assert {first.people, first.refusals} == {nil, []}
+
+      assert {:ok, _deployment} = deploy(c.admin, c.target, reading())
+      assert_received {:deployment, %{"people" => "read"} = spec, _states}
+      refute Map.has_key?(spec, "peopleAccess")
+
+      {:ok, narrower} = Deployments.preview(c.admin, c.target, Jason.encode!(in_parts))
+      assert narrower.people == %{removes: true}
+    end
+
+    @tag evidence: "D-259"
+    test "adds the reading over one in the form of ehos.yaml/v9, which reads nobody", c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+
+      in_parts =
+        v2()
+        |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+        |> put_in(["needs", "people"], %{"list" => "company"})
+
+      assert {:ok, _deployment} = deploy(c.admin, c.target, in_parts)
+
+      assert_received {:deployment,
+                       %{"people" => "read", "peopleAccess" => %{"list" => "company"}}, _states}
+
+      {:ok, wider} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
+      assert wider.people == %{adds: true}
+    end
   end
 
   describe "a deployment that names hosts outside the installation (D-135)" do

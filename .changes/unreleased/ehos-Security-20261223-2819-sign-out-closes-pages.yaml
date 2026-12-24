@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: A sign-out closes every open page of the console of that sign-in, also a page that was opened before the session was renewed.
-time: 2026-12-23T00:10:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2819

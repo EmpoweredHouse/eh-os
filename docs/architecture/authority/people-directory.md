@@ -4,12 +4,12 @@
 
 **Maturity:** [Built](../../evidence/stage-11.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-36](../../adr/0036-mail-over-verified-smtp.md), [D-80](../../adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-122](../../adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md), [D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)
+**Records:** [D-36](../../adr/0036-mail-over-verified-smtp.md), [D-80](../../adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-122](../../adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md), [D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), [D-259](../../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)
 
 <!-- /generated -->
 
 EHOS keeps the one list of an installation's people: who has been invited, who has joined, who is
-disabled. Applications need it too, to show who a task can be assigned to, for example. They read
+disabled. Applications need it too, to name who was given a laptop, for example. They read
 it from EHOS rather than keep a copy.
 
 ## Who may read and manage it
@@ -76,6 +76,28 @@ A withdrawn people agreement refuses the next read. Of EHOS's API, the workload 
 only the directory's reads and the description the API gives of itself.
 
 Since nothing is copied, a page that lists people needs EHOS to be up.
+
+## Whose people, and what they may do
+
+Decided and not built yet ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)): an
+application asks for one of two lists: the whole company, for a record about anyone in it, or
+only the people with a role in that application in that environment, for a choice among those who
+work in it. It says in each request which list it wants, and EHOS refuses one that is not agreed
+rather than give the other. Apart from the list, it can ask whether people hold capabilities of its
+own in that environment. EHOS answers yes or no by the rule it issues credentials by, and says
+nothing about roles or other applications. The people agreement has a part for each: the list, and
+the question ([D-259](../../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
+
+Two things stay the application's: whether the person who asks may see the answer, and whether a
+person may see a particular record. An application agreed only to its own people can still read
+anyone whose id it already has, so that an old record can show a name. One that may ask can learn
+which of its capabilities each person holds, and no row records an answer.
+
+Today a people agreement opens the whole directory, and an application cannot ask what a person may
+do. An application can already say in its `ehos.yaml` which list it wants and whether it asks the
+question. EHOS then deploys it. Once that deployment is active, EHOS refuses each of its reads, and nobody
+can agree to them yet
+([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
 
 ## Who sees the platform
 

@@ -173,8 +173,8 @@ defmodule Ehos.Assistants.KeepingTest do
       assert preview.diff.capabilities_opened == ["ledger.record_entry"]
 
       assert preview.refusals == [
-               "it opens to an assistant what the deployment in force in #{c.target.name} " <>
-                 "hides (ledger.record_entry), which also needs ehos.application.register there"
+               "it opens capabilities to an assistant in #{c.target.name} " <>
+                 "(ledger.record_entry), which also needs ehos.application.register there"
              ]
     end
 
@@ -197,8 +197,8 @@ defmodule Ehos.Assistants.KeepingTest do
       assert preview.register == %{needed: true, held: false}
 
       assert preview.refusals == [
-               "it puts another authority in force in #{c.target.name}, and opens to an " <>
-                 "assistant what the deployment in force there hides (ledger.record_entry), " <>
+               "it changes the authority of the application in #{c.target.name}, and opens " <>
+                 "capabilities to an assistant there (ledger.record_entry), " <>
                  "which also needs ehos.application.register there"
              ]
     end
@@ -284,7 +284,7 @@ defmodule Ehos.Assistants.KeepingTest do
                )
 
       assert why ==
-               "the assistant document in force in #{c.target.name} changed after it was shown"
+               "the current assistant document in #{c.target.name} changed after it was shown"
 
       # Previewed again, it shows what it opens, and is deployed as shown.
       assert {:ok, again} = preview(c, c.admin, bytes([@flag]))

@@ -192,6 +192,29 @@ defmodule EhosWeb.EhosYamlLiveTest do
            |> text("#check-people") =~ "after a people manager agrees"
   end
 
+  @tag evidence: "D-259"
+  test "a v9 file shows whose people it lists, whether it asks to check them, and that neither is given yet",
+       %{conn: conn} do
+    file = """
+    schema: ehos.yaml/v9
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert conn |> open() |> paste(file) |> text("#check-people") =~
+             "does not read the people directory"
+
+    own = conn |> open() |> paste(file <> "needs:\n  people:\n    list: application\n")
+    assert text(own, "#check-people") =~ "only the people with a role in this application."
+    assert text(own, "#check-people") =~ "cannot agree to them yet"
+
+    both = "needs:\n  people:\n    list: company\n    capabilities: check\n"
+    shown = conn |> open() |> paste(file <> both) |> text("#check-people")
+    assert shown =~ "everyone in the company, and to check which capabilities"
+  end
+
   # D-98: a seed, run in an ephemeral environment only.
   @tag evidence: "D-98"
   test "a v4 file shows its seed, and that it runs in an ephemeral environment only", %{
