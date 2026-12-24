@@ -26,19 +26,18 @@ accepted on 23 December 2026, for [#2689](https://github.com/EmpoweredHouse/eh-o
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689), [#2882](https://github.com/EmpoweredHouse/eh-os/pull/2882) |
 | 1 · `ehos.yaml/v9` asks for a list and the check | ☑ | [#2883](https://github.com/EmpoweredHouse/eh-os/issues/2883), [#2888](https://github.com/EmpoweredHouse/eh-os/pull/2888) |
-| 2 · A people agreement has two parts | ☐ | |
+| 2 · A people agreement has two parts | ◐ | [#2892](https://github.com/EmpoweredHouse/eh-os/issues/2892) |
 | 3 · The list names whose people it holds | ☐ | |
 | 4 · An application asks what people may do | ☐ | |
 | 5 · The release, the client and `ehosctl` | ☐ | |
 | 6 · The judge | ☐ | |
 
-**Current:** none. Step 1 was merged on 24 December 2026, and the plan waits for the user's go.
+**Current:** step 2, [#2892](https://github.com/EmpoweredHouse/eh-os/issues/2892), started on 24 December 2026.
 
-**Next:** step 2, from an issue of its own, on the user's go. First read
-[#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816): CRM's developer
-had not answered when step 1 was merged. An answer that changes the form of `needs.people` needs a
-new record, and must come before the release that carries `ehos.yaml/v9`, since a released version
-does not change.
+**Next:** step 3, on the user's go. CRM's developer had not answered in
+[#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816) when step 2
+started. An answer that changes the form of `needs.people` needs a new record, and must come before
+the release that carries `ehos.yaml/v9`, since a released version does not change.
 
 Steps 1 to 4 run in order: they change the same files. In step 5, ehos_contract and ehos-tools can
 run at the same time, after the release of EHOS. Each step ends in a stop: the user gives a go
