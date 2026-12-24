@@ -9,18 +9,20 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   ehos.gen.licensing_places` lists each place by the call it finds. So outside `Ehos.Licensing`
   the check refuses any reference to `Ehos.Licensing` other than a call of one of its functions by
   name, through an alias or not: an `import`, `require`, `defdelegate`, `apply/3`,
-  `Function.capture/3` and the module passed as a value. It refuses any reference to
-  `Ehos.Licensing.Feature`, so a feature is not built with `struct/2`, a map's `__struct__` or
-  `Map.put/3`, and an update of a feature; a check called on a module built at run time, as
-  `Module.concat/1` answers; an `import` of `Ehos.Licensing.Features` and its `all/0`; and
-  `enterprise_off` called as a function, outside `EhosWeb.LicenseComponents`. A `__struct__` key
-  alone is not refused: a pattern that reads the module of any struct uses it.
+  `Function.capture/3` and the module passed as a value. It refuses `Ehos.Licensing.Features`
+  passed as a value and its `all/0`, which reach a feature by a name made at run time, and an
+  `import` of it. It refuses any reference to `Ehos.Licensing.Feature`, so a feature is not built
+  with `struct/2`, a map's `__struct__` or `Map.put/3`, and an update of a feature, piped or not;
+  a check called on a module that a call answers, as `Module.concat/1` does; and `enterprise_off`
+  called as a function or named to `apply/3`, outside `EhosWeb.LicenseComponents`. A `__struct__`
+  key alone is not refused: a pattern that reads the module of any struct uses it.
 
-  The check follows each module's `alias` lines to read a name, and reads `<.enterprise_off>`
-  inside `~H` (`Ehos.Dev.EnterpriseOff`); `mix ehos.gen.licensing_places` reads the
-  `.heex` files, which Credo does not. A call on a module held in a variable is not read: review
-  sees it. `.credo.exs` leaves the tests out: their example feature is not a function of
-  `Ehos.Licensing.Features`.
+  The check reads each `alias` in its lexical scope: a module, a function or an anonymous
+  function, and the name a nested module takes in the scope around it. It reads `<.enterprise_off>`
+  inside `~H` (`Ehos.Dev.EnterpriseOff`), from the text alone; `mix ehos.gen.licensing_places`
+  reads the `.heex` files, which Credo does not. A call on a module held in a variable, and a
+  module name built from a string, are not read: review sees them. `.credo.exs` leaves the tests
+  out: their example feature is not a function of `Ehos.Licensing.Features`.
   """
 
   use Credo.Check,
@@ -45,7 +47,12 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   @feature [:Ehos, :Licensing, :Feature]
   @components [:EhosWeb, :LicenseComponents]
   # As atoms, built from the names so this module does not refer to them itself.
-  @modules [Module.concat(@licensing), Module.concat(@feature)]
+  @modules %{
+    Module.concat(@licensing) => @licensing,
+    Module.concat(@features) => @features,
+    Module.concat(@feature) => @feature
+  }
+  @definitions [:def, :defp, :defmacro, :defmacrop]
   @checks [:require, :enabled?]
   # The functions of Map that answer a map made from the one they are given.
   @map_writes [:put, :put_new, :replace, :replace!, :merge, :update, :update!, :delete, :drop]
@@ -59,7 +66,7 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   @impl Credo.Check
   def run(%SourceFile{} = source_file, params) do
     issue_meta = IssueMeta.for(source_file, params)
-    acc = %{stack: [%{module: [], aliases: %{}}], issues: [], meta: issue_meta, line: 1}
+    acc = %{stack: [%{module: [], aliases: %{}}], issues: [], meta: issue_meta, lines: [1]}
 
     {_ast, %{issues: issues}} =
       source_file |> SourceFile.ast() |> Macro.traverse(acc, &enter/2, &leave/2)
@@ -67,16 +74,29 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
     Enum.reverse(issues)
   end
 
-  # An atom carries no line, so each node's line is kept for the atoms inside it.
+  # An atom carries no line, so the line of the node around it names it: each node pushes its
+  # line, or its parent's, and pops it when it is left.
   defp enter({_form, meta, _args} = ast, acc) when is_list(meta),
-    do: visit(ast, %{acc | line: meta[:line] || acc.line})
+    do: visit(ast, %{acc | lines: [meta[:line] || hd(acc.lines) | acc.lines]})
 
-  defp enter(ast, acc), do: visit(ast, acc)
+  defp enter(ast, acc), do: visit(ast, %{acc | lines: [hd(acc.lines) | acc.lines]})
 
-  defp visit({:defmodule, _meta, [{:__aliases__, _, names}, _body]} = ast, acc) do
-    [top | _] = acc.stack
-    {ast, %{acc | stack: [%{top | module: top.module ++ names} | acc.stack]}}
+  # A nested module is also an alias of its last name in the scope around it, as Elixir makes it.
+  defp visit({:defmodule, _meta, [{:__aliases__, _, [first | _] = names}, _body]} = ast, acc) do
+    [top | rest] = acc.stack
+
+    top =
+      if top.module == [] or not is_atom(first),
+        do: top,
+        else: %{top | aliases: Map.put(top.aliases, first, top.module ++ [first])}
+
+    {ast, %{acc | stack: [%{top | module: top.module ++ names}, top | rest]}}
   end
+
+  # A function and an anonymous function are lexical scopes: an alias made inside one ends with it.
+  defp visit({form, _meta, args} = ast, acc)
+       when (form in @definitions and is_list(args)) or form == :fn,
+       do: {ast, %{acc | stack: [hd(acc.stack) | acc.stack]}}
 
   # The names an alias reads are not references; an alias of Feature outside Ehos.Licensing is.
   defp visit({:alias, meta, [_ | _] = args}, acc) do
@@ -101,7 +121,7 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
          add(acc, meta, "import", "an import of Ehos.Licensing: #{@by_name}")}
 
       module?(module, top, @features) and not inside_licensing?(top) ->
-        {ast,
+        {{:import, meta, []},
          add(acc, meta, "import", "an import of Features outside Ehos.Licensing: #{@name_one}")}
 
       true ->
@@ -109,17 +129,32 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
     end
   end
 
-  # A call of a function of Ehos.Licensing by name is the one reference to it that is allowed.
+  # A call of a function of Ehos.Licensing or Features by name is the one reference to them that
+  # is allowed: the module and the name are taken out of the node, so neither is read again as a
+  # reference. A field read, `map.enterprise_off`, calls nothing.
   defp visit({{:., dot_meta, [module, fun]}, meta, args}, acc) when is_atom(fun) do
     [top | _] = acc.stack
 
-    if licensing?(module, top),
-      do: {{{:., dot_meta, [nil, fun]}, meta, args}, licensing_call(acc, meta, fun, args)},
-      else: {{{:., dot_meta, [module, fun]}, meta, args}, remote(acc, meta, module, fun, args)}
+    cond do
+      licensing?(module, top) ->
+        {{{:., dot_meta, [nil, nil]}, meta, args}, licensing_call(acc, meta, fun, args)}
+
+      field?(module, meta, args) ->
+        {{{:., dot_meta, [module, nil]}, meta, args}, acc}
+
+      module?(module, top, @features) ->
+        {{{:., dot_meta, [nil, nil]}, meta, args}, remote(acc, meta, module, fun, args)}
+
+      true ->
+        {{{:., dot_meta, [module, nil]}, meta, args}, remote(acc, meta, module, fun, args)}
+    end
   end
 
   defp visit({:enterprise_off, meta, args} = ast, acc) when is_list(args),
     do: {ast, called_off(acc, meta)}
+
+  # The name given to apply/3 or Function.capture/3.
+  defp visit(:enterprise_off, acc), do: {:enterprise_off, called_off(acc, line: hd(acc.lines))}
 
   defp visit({:/, meta, [{:enterprise_off, _, context}, arity]} = ast, acc)
        when is_atom(context) and is_integer(arity),
@@ -140,23 +175,36 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
        when fun in @map_writes,
        do: {ast, updated(acc, meta, base)}
 
+  defp visit({:|>, meta, [base, {fun, _, args}]} = ast, acc)
+       when fun in [:struct, :struct!] and is_list(args),
+       do: {ast, updated(acc, meta, base)}
+
   defp visit({fun, meta, [{{:., _, _}, _, []} = base | _]} = ast, acc)
        when fun in [:struct, :struct!],
        do: {ast, updated(acc, meta, base)}
 
   defp visit({:__aliases__, meta, names} = ast, acc), do: {ast, referenced(acc, meta, names)}
 
-  defp visit(atom, acc) when is_atom(atom) and atom in @modules,
-    do:
-      {atom,
-       referenced(acc, [line: acc.line], atom |> Module.split() |> Enum.map(&String.to_atom/1))}
+  defp visit(atom, acc) when is_atom(atom) and is_map_key(@modules, atom),
+    do: {atom, referenced(acc, [line: hd(acc.lines)], Map.fetch!(@modules, atom))}
 
   defp visit(ast, acc), do: {ast, acc}
 
-  defp leave({:defmodule, _meta, [{:__aliases__, _, _names}, _body]} = ast, acc),
-    do: {ast, %{acc | stack: tl(acc.stack)}}
+  defp leave(ast, acc), do: {ast, left(ast, %{acc | lines: tl(acc.lines)})}
 
-  defp leave(ast, acc), do: {ast, acc}
+  defp left({:defmodule, _meta, [{:__aliases__, _, _names}, _body]}, acc),
+    do: %{acc | stack: tl(acc.stack)}
+
+  defp left({form, _meta, args}, acc)
+       when (form in @definitions and is_list(args)) or form == :fn,
+       do: %{acc | stack: tl(acc.stack)}
+
+  defp left(_ast, acc), do: acc
+
+  # `map.key` reads a field; `Module.fun` with no parentheses, as a capture writes it, is a call.
+  defp field?({:__aliases__, _, _}, _meta, _args), do: false
+  defp field?(module, _meta, _args) when is_atom(module), do: false
+  defp field?(_module, meta, args), do: meta[:no_parens] == true and args == []
 
   defp licensing_call(acc, meta, fun, args) when fun in @checks do
     [top | _] = acc.stack
@@ -165,9 +213,9 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   defp licensing_call(acc, _meta, _fun, _args), do: acc
 
-  # A module that Module.concat/1 builds at run time hides that the call is a check.
-  defp remote(acc, meta, {{:., _, [{:__aliases__, _, [:Module]}, concat]}, _, _}, fun, _args)
-       when fun in @checks and concat in [:concat, :safe_concat],
+  # A module that a call answers, as Module.concat/1 does, hides that the call is a check.
+  defp remote(acc, meta, {form, _, args}, fun, [_feature])
+       when fun in @checks and form != :__aliases__ and is_list(args),
        do: issue(acc, meta, Atom.to_string(fun), "#{fun}/1")
 
   # Features.all/0 hands out every feature with no call that names one.
@@ -181,6 +229,10 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   defp remote(acc, meta, {:__aliases__, _, [:Map]}, fun, [base | _]) when fun in @map_writes,
     do: updated(acc, meta, base)
+
+  defp remote(acc, meta, {:__aliases__, _, [:Kernel]}, fun, [base | _])
+       when fun in [:struct, :struct!],
+       do: updated(acc, meta, base)
 
   defp remote(acc, meta, _module, :enterprise_off, _args), do: called_off(acc, meta)
   defp remote(acc, _meta, _module, _fun, _args), do: acc
@@ -208,6 +260,10 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
       {false, @feature} ->
         issue(acc, meta, "Ehos.Licensing.Feature", :struct)
+
+      # Like Features.all/0, the module as a value reaches every feature by a name made at run time.
+      {false, @features} ->
+        add(acc, meta, "Ehos.Licensing.Features", "Features passed as a value: #{@name_one}")
 
       _other ->
         acc

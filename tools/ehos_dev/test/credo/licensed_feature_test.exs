@@ -232,7 +232,7 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     |> refute_issues()
   end
 
-  test "fails any reference to Ehos.Licensing.Feature outside Ehos.Licensing, a __struct__ key included" do
+  test "fails any reference to Ehos.Licensing.Feature outside Ehos.Licensing, under any key; a __struct__ key alone passes" do
     """
     defmodule EhosWeb.Forged do
       alias Ehos.Licensing.Feature
@@ -298,5 +298,83 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
       assert issue.line_no == 7
       assert issue.message =~ "under its own name, as Features.idp_sign_in()"
     end)
+  end
+
+  test "reads an alias in the lexical scope that makes it, a nested module's own name included" do
+    """
+    defmodule EhosWeb.Page do
+      alias Ehos.Licensing
+      alias Ehos.Licensing.Features
+
+      defmodule Features do
+        def sso, do: :elsewhere
+      end
+
+      def on?, do: Licensing.enabled?(Features.sso())
+    end
+
+    defmodule EhosWeb.Other do
+      alias Ehos.Licensing
+
+      def a do
+        alias Ehos.Licensing.Features
+        Licensing.enabled?(Features.sso())
+      end
+
+      def b, do: Licensing.enabled?(Features.sso())
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
+               {9, "enabled?"},
+               {20, "enabled?"}
+             ]
+    end)
+  end
+
+  test "fails Features passed as a value, a check on a module a call answers, and each way to call enterprise_off" do
+    """
+    defmodule EhosWeb.Values do
+      alias Ehos.Licensing.Features
+
+      def any(name), do: apply(Features, name, [])
+      def built(f), do: licensing().enabled?(f)
+      def applied(a), do: apply(EhosWeb.LicenseComponents, :enterprise_off, [a])
+      def field(settings), do: settings.enterprise_off
+      def piped, do: Features.sso() |> struct(name: "other")
+      def kernel, do: Kernel.struct!(Features.sso(), name: "other")
+      def mail?, do: Ehos.Mailer.Settings.current().enabled?()
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
+               {4, "Ehos.Licensing.Features"},
+               {5, "enabled?"},
+               {6, "enterprise_off"},
+               {8, "Ehos.Licensing.Feature"},
+               {9, "Ehos.Licensing.Feature"}
+             ]
+    end)
+  end
+
+  test "names the line of an atom that refers to Feature, not of the node before it" do
+    """
+    defmodule EhosWeb.Lines do
+      def put(map) do
+        Map.put(
+          map,
+          :__struct__,
+          :"Elixir.Ehos.Licensing.Feature"
+        )
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issue(fn issue -> assert issue.line_no == 3 end)
   end
 end
