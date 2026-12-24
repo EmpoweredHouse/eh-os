@@ -289,6 +289,7 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
     [top | _] = acc.stack
     if writes?(module, fun, top), do: updated(acc, meta, base), else: acc
   end
+
   defp remote(acc, _meta, _module, _fun, _args), do: acc
 
   # `<.enterprise_off>` is read in templates; called as a function, its feature is not.
