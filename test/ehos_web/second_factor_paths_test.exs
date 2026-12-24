@@ -298,6 +298,136 @@ defmodule EhosWeb.SecondFactorPathsTest do
     end
   end
 
+  describe "a passkey" do
+    setup c do
+      %{passkey: passkey_fixture(c.person)}
+    end
+
+    test "alone, on the log-in page, is both factors", c do
+      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in")
+      assert has_element?(lv, "#login_form_passkey #passkey-sign-in")
+
+      signed_in = post_passkey(build_conn(), passkey_answer(c.passkey, nil))
+
+      assert redirected_to(signed_in) == ~p"/"
+      assert factors(signed_in) == {:passkey, :passkey}
+    end
+
+    test "alone, is refused when EHOS does not know it, and starts nothing" do
+      refused = post_passkey(build_conn(), passkey_answer(Ehos.SoftAuthenticator.new(), nil))
+
+      assert redirected_to(refused) == ~p"/people/log-in"
+      refute get_session(refused, :person_token)
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "EHOS does not know it"
+    end
+
+    test "stands for the code after a password", c do
+      asked = post_password(build_conn(), c.person)
+
+      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
+      assert has_element?(lv, "#second_factor_form #passkey-second-factor")
+
+      signed_in = answer_with_passkey(asked, passkey_answer(c.passkey, c.person))
+      assert factors(signed_in) == {:password, :passkey}
+    end
+
+    test "of another person, after a password, is refused", c do
+      other = passkey_fixture(person_fixture())
+      asked = post_password(build_conn(), c.person)
+
+      refused = answer_with_passkey(asked, passkey_answer(other, nil))
+
+      assert redirected_to(refused) == ~p"/people/second-factor"
+      refute get_session(refused, :person_token)
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "did not accept the answer"
+    end
+
+    test "stands for the code on the page of a sign-in link", c do
+      {token, _hashed} = generate_person_magic_link_token(c.person)
+
+      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
+      assert has_element?(lv, "#login_form #login_code-passkey")
+
+      signed_in =
+        post(build_conn(), ~p"/people/log-in", %{
+          "person" => %{"token" => token, "passkey" => passkey_answer(c.passkey, c.person)}
+        })
+
+      assert factors(signed_in) == {:mailbox, :passkey}
+    end
+
+    test "stands for the code on the page of a reset link", c do
+      token = reset_token(c.person)
+      new = %{"password" => "a new password!", "password_confirmation" => "a new password!"}
+
+      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
+      assert has_element?(lv, "#invitation_form #invitation_code-passkey")
+
+      signed_in =
+        post_link(token, "reset", Map.put(new, "passkey", passkey_answer(c.passkey, c.person)))
+
+      assert factors(signed_in) == {:mailbox, :passkey}
+    end
+
+    test "alone, signs in a terminal", c do
+      _ = Ehos.Authority.bind_member(c.person)
+      stub(ClientsMock, :fetch, fn _client_id -> :error end)
+      sent = authorize(build_conn(), "ehosctl", "http://127.0.0.1:53682/callback", "openid")
+
+      signed_in = sent |> recycle() |> post_passkey(passkey_answer(c.passkey, nil))
+
+      assert %{"client_id" => "ehosctl"} = get_session(signed_in, :signed_in_for)
+
+      returned =
+        signed_in
+        |> recycle()
+        |> authorize("ehosctl", "http://127.0.0.1:53682/callback", "openid")
+
+      assert %{"code" => _code} =
+               returned
+               |> redirected_to(302)
+               |> URI.parse()
+               |> Map.fetch!(:query)
+               |> URI.decode_query()
+    end
+
+    test "with a sign-in link, does not sign in a terminal", c do
+      _ = Ehos.Authority.bind_member(c.person)
+      stub(ClientsMock, :fetch, fn _client_id -> :error end)
+      sent = authorize(build_conn(), "ehosctl", "http://127.0.0.1:53682/callback", "openid")
+      {token, _hashed} = generate_person_magic_link_token(c.person)
+
+      signed_in =
+        sent
+        |> recycle()
+        |> post(~p"/people/log-in", %{
+          "person" => %{"token" => token, "passkey" => passkey_answer(c.passkey, c.person)}
+        })
+
+      assert factors(signed_in) == {:mailbox, :passkey}
+      refute get_session(signed_in, :signed_in_for)
+
+      returned =
+        signed_in
+        |> recycle()
+        |> authorize("ehosctl", "http://127.0.0.1:53682/callback", "openid")
+
+      assert redirected_to(returned) == ~p"/people/log-in"
+    end
+
+    test "gives each page the options of a sign-in, for the person it asks", c do
+      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in")
+      render_hook(lv, "passkey_options", %{})
+      assert_reply(lv, %{options: %{"allowCredentials" => [], "userVerification" => "required"}})
+
+      asked = post_password(build_conn(), c.person)
+      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
+      render_hook(lv, "passkey_options", %{})
+      id = Base.url_encode64(c.passkey.credential_id, padding: false)
+      assert_reply(lv, %{options: %{"allowCredentials" => [%{"id" => ^id}]}})
+    end
+  end
+
   # A new way in that does not ask fails here: the session's start refuses a proof without the
   # second factor of a person who has one, whichever page made it.
   describe "a way in that does not ask" do
@@ -330,6 +460,19 @@ defmodule EhosWeb.SecondFactorPathsTest do
       "_action" => "second_factor",
       "person" => Map.put(fields, "code", code)
     })
+  end
+
+  defp answer_with_passkey(conn, passkey) do
+    conn
+    |> recycle()
+    |> post(~p"/people/log-in", %{
+      "_action" => "second_factor",
+      "person" => %{"code" => "", "passkey" => passkey}
+    })
+  end
+
+  defp post_passkey(conn, passkey) do
+    post(conn, ~p"/people/log-in", %{"_action" => "passkey", "person" => %{"passkey" => passkey}})
   end
 
   defp wrong_codes(person, count) do

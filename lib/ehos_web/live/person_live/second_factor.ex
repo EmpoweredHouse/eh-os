@@ -1,7 +1,7 @@
 defmodule EhosWeb.PersonLive.SecondFactor do
   @moduledoc """
-  Asks a person who gave a correct password for their second factor (D-257): the code their app
-  shows, or a recovery code, and a new password too when many wrong codes came after their
+  Asks a person who gave a correct password for their second factor (D-257): their passkey, the
+  code their app shows, or a recovery code, and a new password too when many wrong codes came after their
   password since a correct one. After a person who manages people removed their factors, where
   the installation sends no mail, it asks for that person's code and a new password instead. The
   page posts to `EhosWeb.PersonSessionController`, which starts the session. The browser holds
@@ -19,8 +19,13 @@ defmodule EhosWeb.PersonLive.SecondFactor do
         <.header :if={@ask == :second_factor}>
           Enter your code
           <:subtitle>
-            Your account {@person.email} has a second factor. Open the app on your phone, and
-            enter the 6-digit code that it shows for EHOS.
+            <%= if @passkey do %>
+              Your account {@person.email} has a second factor. Use your passkey, or enter the
+              6-digit code that the app on your phone shows for EHOS.
+            <% else %>
+              Your account {@person.email} has a second factor. Open the app on your phone, and
+              enter the 6-digit code that it shows for EHOS.
+            <% end %>
           </:subtitle>
         </.header>
 
@@ -53,6 +58,13 @@ defmodule EhosWeb.PersonLive.SecondFactor do
           action={~p"/people/log-in?_action=second_factor"}
           method="post"
         >
+          <%!-- D-257: a passkey stands for the code; the code is then not required. --%>
+          <div :if={@passkey} class="mb-4">
+            <EhosWeb.Passkeys.passkey_button id="passkey-second-factor" class="btn btn-primary w-full">
+              Use your passkey
+            </EhosWeb.Passkeys.passkey_button>
+            <div class="divider">or enter a code</div>
+          </div>
           <.input
             field={@form[:code]}
             type="text"
@@ -60,7 +72,8 @@ defmodule EhosWeb.PersonLive.SecondFactor do
             autocomplete={if(@ask == :mailbox_code, do: "off", else: "one-time-code")}
             spellcheck="false"
             required
-            phx-mounted={JS.focus()}
+            data-passkey-optional
+            phx-mounted={!@passkey && JS.focus()}
           />
           <p :if={@ask == :second_factor} class="-mt-1 mb-4 text-sm text-fg-secondary">
             If you do not have your phone, enter one of your recovery codes. Each recovery code
@@ -112,6 +125,7 @@ defmodule EhosWeb.PersonLive.SecondFactor do
            person: person,
            ask: ask,
            new_password: new_password,
+           passkey: ask == :second_factor and Accounts.passkey?(person),
            form: to_form(%{}, as: "person")
          )}
 
@@ -125,4 +139,16 @@ defmodule EhosWeb.PersonLive.SecondFactor do
          |> push_navigate(to: ~p"/people/log-in")}
     end
   end
+
+  @impl true
+  def handle_event("passkey_options", _params, socket),
+    do:
+      {:reply,
+       %{
+         options:
+           Accounts.passkey_options(socket.assigns.person, EhosWeb.Passkeys.relying_party())
+       }, socket}
+
+  def handle_event("passkey_failed", %{"name" => name}, socket),
+    do: {:noreply, put_flash(socket, :error, EhosWeb.Passkeys.failed(name))}
 end

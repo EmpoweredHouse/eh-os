@@ -45,6 +45,33 @@ defmodule Ehos.SecondFactorFixtures do
     :ok
   end
 
+  @doc """
+  A passkey added as `person`'s second factor (D-257), made by `authenticator` at the console as
+  `EhosWeb.Passkeys.relying_party/0` names it. It answers the authenticator, which uses the
+  passkey with `passkey_answer/2`.
+  """
+  def passkey_fixture(person, authenticator \\ Ehos.SoftAuthenticator.new(), name \\ "Laptop") do
+    rp = EhosWeb.Passkeys.relying_party()
+    {challenge, options} = SecondFactor.passkey_registration(person, rp)
+
+    {authenticator, registration} =
+      Ehos.SoftAuthenticator.register(authenticator, options, rp.origin)
+
+    {:ok, _added} = SecondFactor.add_passkey(person, name, challenge, registration)
+    authenticator
+  end
+
+  @doc """
+  What the browser posts when `authenticator` answers a new challenge of a sign-in for `person`,
+  or of the log-in page for `nil`, at the console.
+  """
+  def passkey_answer(authenticator, person) do
+    rp = EhosWeb.Passkeys.relying_party()
+    options = Accounts.passkey_options(person, rp)
+    {_authenticator, answer} = Ehos.SoftAuthenticator.assert(authenticator, options, rp.origin)
+    answer
+  end
+
   @doc "The code that the phone with `secret` shows `offset` seconds from now."
   def app_code(secret, offset \\ 0) do
     NimbleTOTP.verification_code(secret,
