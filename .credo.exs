@@ -175,8 +175,11 @@
           #
           {Ehos.Dev.Credo.NestedCaseOrWith, []},
           {Ehos.Dev.Credo.PassThroughElse, []},
-          # D-247: the tests check with an example feature that is not in Ehos.Licensing.Features.
-          {Ehos.Dev.Credo.LicensedFeature, files: %{excluded: ["test/"]}}
+          # D-247: the tests check with an example feature that is not in Ehos.Licensing.Features;
+          # the developer tools (tools/ehos_dev's lib/ehos/dev/ and credo/, as credo sees them from
+          # there) read the license check, and are not part of it.
+          {Ehos.Dev.Credo.LicensedFeature,
+           files: %{excluded: ["test/", "lib/ehos/dev/", "credo/"]}}
         ],
         disabled: [
           #
