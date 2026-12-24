@@ -237,8 +237,10 @@ repository, no GitHub account and no token, also where that page asks for them:
 
 - Leave out the token for `ghcr.io`, and the download of the run of CI.
 - In EHOS, the name of the application has a dash for each underscore. Below, `<app>` is that name.
-- Give `--installation local` to every `ehosctl` command of this stage, also to those that you give
-  me. Without it, `ehosctl` can act on a real installation that this computer is signed in to.
+- Leave out `export EHOSCTL_INSTALLATION=local`: it stays in the shell after this stage. Give
+  `--installation local` to every `ehosctl` command of this stage that acts on EHOS, also to those
+  that you give me. Without it, `ehosctl` can act on a real installation that this computer is
+  signed in to.
 - Push the image to the registry of the cluster: tag it `localhost:5111/<name>:local`, and
   `docker push` it. The push prints the digest.
 - Write the bundle with `mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle`. If
