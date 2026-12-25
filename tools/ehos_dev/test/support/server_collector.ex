@@ -18,13 +18,13 @@ defmodule Ehos.Dev.ServerCollector do
 
   @doc """
   What `pipeline` passes on of the volume `id`, mounted read-only as `/var/log`, once it passed on
-  `expected` records. The collector has its pod's user, group and rights. What needs a cluster or a
+  `expected` records. The collector has its pod's user, group, rights and memory. What needs a cluster or a
   store is left out, and a file in `dir` takes the place of the exporters. The container, which the
   caller removes, is `<id>-collector`.
   """
   @spec collect!(String.t(), Path.t(), String.t(), pos_integer()) :: [entry()]
   def collect!(id, dir, pipeline, expected) do
-    %{config: config, image: image} = chart_collector!()
+    %{config: config, image: image, memory: memory, soft_limit: soft_limit} = chart_collector!()
     settings = Map.put(config["service"]["pipelines"][pipeline], "exporters", ["file"])
 
     config =
@@ -49,6 +49,7 @@ defmodule Ehos.Dev.ServerCollector do
         ~w(run --detach --name #{name} --user 10001:10001 --group-add 0 --cap-drop ALL
          --security-opt no-new-privileges --read-only --network none
          --tmpfs /var/lib/otelcol:uid=10001,gid=10001
+         --memory #{memory} --memory-swap #{memory} --env GOMEMLIMIT=#{soft_limit}
          --env POD_IP=127.0.0.1 --env K8S_NODE_NAME=node-1
          --volume #{id}:/var/log:ro --volume #{out}:/out
          --volume #{Path.join(dir, "config.json")}:/etc/otelcol/config.json:ro) ++
@@ -116,7 +117,16 @@ defmodule Ehos.Dev.ServerCollector do
     [container] =
       Enum.find(documents, &(&1["kind"] == "DaemonSet"))["spec"]["template"]["spec"]["containers"]
 
-    %{config: YamlElixir.read_from_string!(config), image: container["image"]}
+    # Docker writes Kubernetes' Mi as m.
+    memory = String.replace_suffix(container["resources"]["limits"]["memory"], "Mi", "m")
+    %{"value" => soft_limit} = Enum.find(container["env"], &(&1["name"] == "GOMEMLIMIT"))
+
+    %{
+      config: YamlElixir.read_from_string!(config),
+      image: container["image"],
+      memory: memory,
+      soft_limit: soft_limit
+    }
   end
 
   # The file is the collector's user's, so Docker reads it, not the test's user.

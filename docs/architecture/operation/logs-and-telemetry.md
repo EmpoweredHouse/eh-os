@@ -30,11 +30,12 @@ The collector removes the arguments and the variables of a sudo command before t
 server, and keeps who ran it, when and which program ([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)).
 
 EHOS's collector reads a second file of the server's: **the cluster's audit log**, which the
-Kubernetes API server writes ([D-261](../../adr/0261-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). It has a line for each change of the cluster
-but the states that its components report, each request for a Secret and each way into a pod, whoever asks, and for what else a person does. A
-line says who asked, for which object, when, from which address and how it ended. The API server
-writes no content of a request, and no answer to a change of a Secret, since a refusal can quote the
-value. The collector passes on only the fields it knows. It drops a URL's query and the arguments of
+Kubernetes API server writes ([D-261](../../adr/0261-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). It has a line for each
+request for a Secret, each way into a pod and each other change of the cluster, whoever asks, and for
+what else a person does. It leaves out what the cluster's components write all the time, such as
+leases, events and most states. A line says who asked, for which object, when, from which address and how it ended. The API server
+writes no content of a request, and no answer to a change of a Secret whose content it read, since
+a refusal can quote the value. The collector passes on only the fields it knows. It drops a URL's query and the arguments of
 a command run in a pod, and keeps the program.
 
 Each collector has its own memory and queues, so a workload that floods the applications' collector, or has it
@@ -147,7 +148,8 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   ([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)).
 - **The cluster's audit log shows who signed in, not always a person.** An act with k3s's own admin
   file is under the name of that file, whoever used it. What a component or a workload reads leaves no
-  line, refused or not, except a Secret, a token and a way into a pod. A change of a Secret has a line that says neither the outcome nor the value. A person with
+  line, refused or not, except a Secret, a token and a way into a pod. A change of a Secret has a line without the value, and
+  without the outcome unless it is refused before its content is read. A person with
   root can change what is recorded or stop it, and what never passes the API server is not there
   ([D-261](../../adr/0261-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)).
 - **A flood of long requests pushes the audit log off the server.** Whoever reaches the API server,

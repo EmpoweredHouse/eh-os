@@ -2065,7 +2065,7 @@ pods keep running.
    apiVersion: audit.k8s.io/v1
    kind: Policy
    rules:
-     # A refused change of a Secret can quote its value in the answer, so its answer is never written.
+     # A refused change of a Secret can quote its value in the answer, which is not written.
      - level: Metadata
        omitStages: [ResponseComplete, Panic]
        verbs: [create, update, patch]

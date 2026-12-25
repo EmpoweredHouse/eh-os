@@ -177,7 +177,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     assert Enum.any?(texts, &(&1 =~ ~r"^system:admin get pods/exec default/p3 env \d+$"))
 
     # No program where the query is written so that an argument could pass for it.
-    for pod <- ~w(p4 p5 p6) do
+    for pod <- ~w(p4 p5 p6 p10 p11) do
       assert "system:serviceaccount:default:workload get pods/exec default/#{pod} 403" in texts
     end
 
@@ -186,6 +186,8 @@ defmodule Ehos.Dev.ApiAuditLogTest do
 
     # A write to a namespace's state, which can change its labels.
     assert "system:serviceaccount:default:workload patch namespaces/status default/default 403" in texts
+
+    assert "system:serviceaccount:default:workload patch pods/status default/p9 403" in texts
 
     # A token nobody knows is nobody's, also where it asks for a Secret.
     assert "(no user) create configmaps default 401" in texts
@@ -196,10 +198,18 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     assert %{attributes: attributes} =
              Enum.find(records, &(&1.attributes["object.name"] == "p7"))
 
-    assert %{"code" => 403, "path" => _, "client" => "", "access.decision" => "forbid"} =
-             Map.put_new(attributes, "client", "")
+    assert %{
+             "code" => 403,
+             "path" => _path,
+             "client" => "raw",
+             "access.decision" => "forbid",
+             "source_addresses.0" => "::",
+             "source_addresses.15" => last
+           } = attributes
 
-    assert attributes["ehos.truncated"]
+    # The last is the connection's own, which the client does not choose.
+    refute last in ["::", "::1"]
+    refute Map.has_key?(attributes, "source_addresses.16")
   end
 
   test "a record has the fields of the list, each with its event's value, and no other",
@@ -212,7 +222,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
       |> Enum.sort()
 
     assert fields ==
-             ~w(access.decision access.reason audit_id client code ehos.truncated ehos.unparsed
+             ~w(access.decision access.reason audit_id client code ehos.unparsed
                         impersonated.name object.group object.name object.namespace object.resource
                         object.subresource path program reason source_addresses stage user.groups
                         user.key_id user.name verb)
@@ -258,6 +268,60 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     unparsed = Enum.filter(records, & &1.attributes["ehos.unparsed"])
     assert length(unparsed) == 3
     assert Enum.all?(unparsed, &(&1.body in [nil, ""]))
+  end
+
+  # Whoever reaches the API server can have it write these, with no credential, so the collector must
+  # read them within its pod's memory: a long name, which is in the line more than once, many
+  # addresses, and a URL of characters that JSON escapes.
+  @tag :tmp_dir
+  test "files full of the longest lines do not take the collector's memory", %{tmp_dir: dir} do
+    id = "ehos-audit-flood-#{System.unique_integer([:positive])}-#{System.os_time(:second)}"
+    files = Path.join(dir, "files")
+    File.mkdir_p!(files)
+
+    on_exit(fn ->
+      docker(["rm", "-f", "-v", "#{id}-collector"])
+      docker(["volume", "rm", "-f", id])
+    end)
+
+    name = String.duplicate("a", 1_000_000)
+
+    long = [
+      {5, %{"requestURI" => "/api/v1/pods/#{name}", "objectRef" => %{"name" => name}}},
+      {6, %{"requestURI" => "/x", "sourceIPs" => List.duplicate("::", 340_000)}},
+      {1, %{"requestURI" => "/x?" <> String.duplicate("&", 1_000_000)}}
+    ]
+
+    ids =
+      for file <- 1..25 do
+        {count, event} = Enum.at(long, rem(file, 3))
+        ids = Enum.map(1..count, &"#{file}-#{&1}")
+        File.write!(Path.join(files, "audit-#{file}.log"), Enum.map(ids, &flood_line(event, &1)))
+        ids
+      end
+
+    File.write!(Path.join(files, "audit.log"), flood_line(%{"requestURI" => "/after"}, "after"))
+    %{"image" => image} = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
+
+    docker!(
+      ~w(run --rm --volume #{id}:/var/log --volume #{files}:/files:ro --entrypoint cp) ++
+        [image, "-r", "/files", "/var/log/ehos-apiserver"]
+    )
+
+    expected = Enum.sort(["after" | List.flatten(ids)])
+    records = collect!(id, dir, "logs/apiserver", length(expected))
+    assert records |> Enum.map(& &1.attributes["audit_id"]) |> Enum.sort() == expected
+  end
+
+  # An `&` is written as the API server writes it.
+  defp flood_line(event, id) do
+    line =
+      %{"auditID" => id, "verb" => "get", "responseStatus" => %{"code" => 401}}
+      |> Map.merge(event)
+      |> Jason.encode!()
+      |> String.replace("&", "\\u0026")
+
+    line <> "\n"
   end
 
   # The servers' release of k3s, with the first-boot document's configuration and files. Files of
@@ -324,15 +388,20 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     assert raw!(id, token, exec.("p5", "command&command=leak-bare")) == 403
     assert raw!(id, token, exec.("p6", "x=1;command=a&command=leak-semicolon")) == 403
 
+    # The server's query parser skips a parameter written like these two, and runs the next one.
+    assert raw!(id, token, exec.("p10", "command=id;&command=leak-skipped")) == 403
+    assert raw!(id, token, exec.("p11", "command=id%zz&command=leak-skipped")) == 403
+
     # Each address of the header is one of the event's.
-    addresses = Enum.map_join(1..700, ", ", &"10.0.#{div(&1, 250)}.#{rem(&1, 250)}")
-    assert raw!(id, token, exec.("p7", "command=id"), "X-Forwarded-For: #{addresses}\r\n") == 403
+    headers = "User-Agent: raw\r\nX-Forwarded-For: #{String.duplicate("::,", 200_000)}::1\r\n"
+    assert raw!(id, token, exec.("p7", "command=id"), headers) == 403
 
     # The API server writes an `&` as six bytes, so this line is over 1 MiB.
     assert raw!(id, token, exec.("p8", "command=id" <> String.duplicate("&", 200_000))) == 403
 
     # kubectl reads the namespace first, and is refused there.
     assert raw!(id, token, "/api/v1/namespaces/default/status", "", "PATCH") == 403
+    assert raw!(id, token, "/api/v1/namespaces/default/pods/p9/status", "", "PATCH") == 403
 
     assert raw!(id, "leak-unknown-token", "/api/v1/namespaces/default/secrets/by-nobody") == 401
   end

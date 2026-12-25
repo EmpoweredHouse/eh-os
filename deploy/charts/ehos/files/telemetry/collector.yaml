@@ -114,19 +114,27 @@ receivers:
   # D-261: the API server's audit log, a JSON object a line (deploy/tofu/cloud-init/k3s.yaml.tftpl):
   # its current file and those it rotated, which it never compresses. A line that is not JSON stays
   # text, which transform/apiserver empties. A line holds the request's URL, up to 1 MiB, and writes
-  # an `&` in it as six bytes: read in pieces, it would lose who asked. Two files at once, so a flood
-  # of such lines in each of the 25 files does not take the collector's memory.
+  # an `&` in it as six bytes: read in pieces, it would lose who asked. So the longest line read is the
+  # longest the API server writes, a file's size. Whoever reaches the API server can fill all 25 files
+  # with such lines, with no credential, so two are read at once, and transform/apiserver cuts first.
   file_log/apiserver:
     include: [/var/log/ehos-apiserver/audit.log, /var/log/ehos-apiserver/audit-*.log]
     storage: file_storage
     start_at: beginning
     include_file_name: false
-    max_log_size: 8MiB
+    max_log_size: 10MiB
     max_concurrent_files: 2
     retry_on_failure:
       enabled: true
       max_elapsed_time: 0s
     operators:
+      # The client can name any number of addresses in a header, and hundreds of thousands take minutes
+      # to parse and flatten. The first 15 stay, and the last, which the client does not choose. A
+      # quote in a value is escaped, so no value can pass for the list.
+      - type: regex_replace
+        field: body
+        regex: '"sourceIPs":\[((?:"[^"]*",){15})(?:"[^"]*",)*("[^"]*")\]'
+        replace_with: '"sourceIPs":[$${1}$${2}]'
       - type: json_parser
         parse_to: body
         on_error: send_quiet
@@ -462,6 +470,11 @@ processors:
       - context: log
         conditions: [IsMap(body)]
         statements:
+          # What the client can make long is cut before it is copied, for the collector's memory: a name
+          # is also in the URL and in the answer's message.
+          - keep_keys(body["responseStatus"], ["code", "reason"]) where IsMap(body["responseStatus"])
+          - truncate_all(body["objectRef"], 1024) where IsMap(body["objectRef"])
+          - truncate_all(body, 8192)
           - set(cache["e"], body)
           - set(body, ParseJSON("{}"))
           - set(cache["ref"], ParseJSON("{}"))
@@ -495,9 +508,9 @@ processors:
           - set(cache["path"], "") where cache["ref"]["subresource"] == "proxy" and not IsMatch(cache["path"], "/proxy")
           - replace_pattern(cache["path"], "(?s)^(.*?/proxy).*$", "$$1") where cache["ref"]["subresource"] == "proxy"
           - set(body["path"], cache["path"]) where cache["path"] != ""
-          # The first `command` alone: each later one is an argument. No program where a parameter
-          # before it is written in a way that could hide a `command`.
-          - set(cache["program"], ExtractPatterns(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=[^&;]*&)*?command=(?P<name>(?:[A-Za-z0-9._/-]|%2[Ff])*)")) where (cache["ref"]["subresource"] == "exec" or cache["ref"]["subresource"] == "attach") and IsMatch(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=[^&;]*&)*?command=")
+          # The first `command` alone: each later one is an argument. No program where it, or a
+          # parameter before it, is written so that the server could skip it and run a later one.
+          - set(cache["program"], ExtractPatterns(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=(?:[^&;%]|%[0-9A-Fa-f]{2})*&)*?command=(?P<name>(?:[A-Za-z0-9._/-]|%2[Ff])*)(?:[^&;%]|%[0-9A-Fa-f]{2})*(?:&|$$)")) where (cache["ref"]["subresource"] == "exec" or cache["ref"]["subresource"] == "attach") and IsMatch(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=(?:[^&;%]|%[0-9A-Fa-f]{2})*&)*?command=(?:[^&;%]|%[0-9A-Fa-f]{2})*(?:&|$$)")
           - replace_pattern(cache["program"]["name"], "%2[Ff]", "/") where IsMap(cache["program"])
           - set(body["program"], cache["program"]["name"]) where IsMap(cache["program"]) and cache["program"]["name"] != ""
           # The line's text: its user, verb, object, program and code, for the console to show and a
@@ -515,7 +528,7 @@ processors:
           - set(cache["text"], Concat([cache["text"], body["program"]], " ")) where body["program"] != nil
           - set(cache["text"], Concat([cache["text"], body["code"]], " ")) where body["code"] != nil
           - set(body["message"], cache["text"])
-          # Last, since a record keeps 500 fields, and the client can send any number of addresses.
+          # Last, since a record keeps 500 fields, and a certificate can name any number of groups.
           - set(body["user.groups"], cache["user"]["groups"]) where IsList(cache["user"]["groups"])
           - set(body["source_addresses"], cache["e"]["sourceIPs"]) where IsList(cache["e"]["sourceIPs"])
   # D-261: last in its pipeline, as transform/node_source is in the server's lines'.

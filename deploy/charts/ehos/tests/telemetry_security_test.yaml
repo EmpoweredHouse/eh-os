@@ -148,7 +148,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "file_log/apiserver:\\s+include: \\[/var/log/ehos-apiserver/audit\\.log, /var/log/ehos-apiserver/audit-\\*\\.log\\]\\s+storage: file_storage\\s+start_at: beginning\\s+include_file_name: false\\s+max_log_size: 8MiB\\s+max_concurrent_files: 2\\s"
+          pattern: "file_log/apiserver:\\s+include: \\[/var/log/ehos-apiserver/audit\\.log, /var/log/ehos-apiserver/audit-\\*\\.log\\]\\s+storage: file_storage\\s+start_at: beginning\\s+include_file_name: false\\s+max_log_size: 10MiB\\s+max_concurrent_files: 2\\s"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "transform/apiserver:\\s+(#[^\\n]*\\s+)*error_mode: propagate\\s"

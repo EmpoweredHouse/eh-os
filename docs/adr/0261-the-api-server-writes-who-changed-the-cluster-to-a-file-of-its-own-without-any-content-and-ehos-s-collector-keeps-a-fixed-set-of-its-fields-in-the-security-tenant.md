@@ -75,8 +75,9 @@ ClusterRoleBinding, or a shell in a database's pod.
   1. Every create, update and patch of a Secret, whoever sends it, **as it arrives and with no line for
      its answer**. A refusal can quote the value: a patch of a Secret with a value that is not valid
      base64, or not text, is refused with a message that holds it, and `Metadata` keeps that message.
+     One that is refused before its content is read, as with no valid credential, has a line for that.
   2. Every other request for a Secret, a read or a delete, and every request for a service account's
-     token, whoever sends it. A watch has one line, when it ends.
+     token, whoever sends it. A watch has a line when it opens and one when it ends.
   3. Every `exec`, `attach`, `port-forward`, `proxy`, pod log and ephemeral container, whoever sends
      it, with a line when it opens and one when it ends.
   4. Nothing for what the cluster's own components, nodes and service accounts write all the time:
@@ -183,7 +184,8 @@ ClusterRoleBinding, or a shell in a database's pod.
 - Bad, because a line holds the request's whole URL, so whoever reaches the API server can fill the
   250 MB in less than a second. A line that the collector did not read yet is then lost. The review of
   the pull request found this after the decision was accepted; [#2938](https://github.com/EmpoweredHouse/eh-os/issues/2938)
-  holds it.
+  holds it. A refused request for a name of hundreds of thousands of characters can make a line longer
+  than a file, which the API server does not write.
 - Bad, because a full disk loses lines, and the API server goes on without them.
 - Bad, because nothing says when the lines stop, as with D-245's
   ([#2844](https://github.com/EmpoweredHouse/eh-os/issues/2844)).
