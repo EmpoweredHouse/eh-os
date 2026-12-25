@@ -122,8 +122,8 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
     {ast, %{acc | stack: [%{top | module: module}, top | rest]}}
   end
 
-  # A definition's scope knows its function's name, for the one function that may pass on a
-  # feature it was given.
+  # A definition's scope knows its function's name and arity, for the one function that may pass
+  # on a feature it was given.
   defp visit({form, _meta, [head | _]} = ast, acc) when form in @definitions do
     [top | rest] = acc.stack
     {ast, %{acc | stack: [%{top | function: defined(head)} | rest]}}
@@ -261,7 +261,7 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
 
   # `<.enterprise_off>` passes on the feature its tag was given, which the check reads there.
   defp licensing_call(
-         %{stack: [%{module: @components, function: :enterprise_off} | _]} = acc,
+         %{stack: [%{module: @components, function: {:enterprise_off, 1}} | _]} = acc,
          _meta,
          :off,
          _args
@@ -404,7 +404,8 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   defp feature_call?(_ast, _top), do: false
 
   defp defined({:when, _, [head | _]}), do: defined(head)
-  defp defined({name, _, _}) when is_atom(name), do: name
+  defp defined({name, _, args}) when is_atom(name) and is_list(args), do: {name, length(args)}
+  defp defined({name, _, context}) when is_atom(name) and is_atom(context), do: {name, 0}
   defp defined(_head), do: nil
 
   # `Ehos.Licensing` through an alias, or written as an atom.
