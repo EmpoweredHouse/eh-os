@@ -180,12 +180,29 @@ defmodule EhosWeb.LicenseComponentsTest do
     refute has_element?(view, "#add-button[aria-disabled]")
   end
 
-  test "the notice says what the API's body says, for each reader", c do
+  test "in each state, the notice says what the API's body says, for each reader, with a link only for one who may install",
+       c do
     install(c, ee_claims(c.sub, @start, features: []))
+    assert_says_what_the_api_says(c, "not_licensed")
 
+    install(c, ee_claims(c.sub, @start, nbf: @start + 3 * @day, exp: @start + 5 * @day))
+    assert_says_what_the_api_says(c, "starts_later")
+
+    advance(c.clock, 6 * @day, 5_000)
+    read_licenses()
+    assert_says_what_the_api_says(c, "lapsed")
+  end
+
+  defp assert_says_what_the_api_says(c, state) do
     for person <- [c.reader, c.administrator] do
-      %{"message" => message} = c.conn |> api(person) |> json_response(409)
-      assert notice(card(c, person)) == plain(message)
+      assert %{"state" => ^state, "message" => message} =
+               c.conn |> api(person) |> json_response(409)
+
+      view = card(c, person)
+      assert notice(view) == plain(message)
+
+      assert has_element?(view, "#sso-off a") ==
+               (person == c.administrator and state != "starts_later")
     end
   end
 
