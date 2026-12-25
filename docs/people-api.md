@@ -47,12 +47,13 @@ grant_type=client_credentials
   for a grant is counted apart, against that person; only one whose subject token does not verify
   as the client's own sign-in got it is counted here ([the grants API](grants-api.md)).
 
-The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of `ehos.people.read`
-does, and [checks what people may do](#what-people-may-do-in-the-application) with
-`POST /api/v1/people/capability-checks`. It does nothing else here: it is never listed the disabled, though it reads one by id as a reader
-does; every other call of EHOS's API but sending mail under a mail agreement
-([mail-api.md](mail-api.md)) answers it 403. A well-formed read is 403 too unless an agreement holds
-and the deployment there still asks, which is checked at each call. A withdrawal refuses the very next call, with a credential already issued.
+The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of
+`ehos.people.read` does, and [checks what people may do](#what-people-may-do-in-the-application)
+with `POST /api/v1/people/capability-checks`. It does nothing else here: it is never listed the
+disabled, though it reads one by id as a reader does; every other call of EHOS's API but sending
+mail under a mail agreement ([mail-api.md](mail-api.md)) answers it 403. A well-formed read is 403
+too unless an agreement holds and the deployment there still asks, which is checked at each call. A
+withdrawal refuses the very next call, with a credential already issued.
 
 ### Whose people an application lists
 
@@ -117,12 +118,13 @@ either list, also for a person who is not on it.
 To list the people who hold each of 2 capabilities:
 
 ```http
-GET /api/v1/people?in=application&capability=approve_invoice,read_invoice
+GET /api/v1/people?in=application&capability=billing.approve_invoice,billing.read_invoice
 Authorization: Bearer <the credential of the workload>
 ```
 
 - `capability` holds 1 to 20 names, with commas between them. A person is on the list when they hold
   each of them.
+- Write the full name of a capability, `<application>.<command>`, as the manifest has it.
 - The list holds only people who have joined and are not disabled. So EHOS refuses `state` beside
   `capability` (422 `invalid`).
 - `capability` goes only with `in=application`. With `in=company`, or without `in`, EHOS refuses the
@@ -136,7 +138,7 @@ POST /api/v1/people/capability-checks
 Authorization: Bearer <the credential of the workload>
 Content-Type: application/json
 
-{"people": ["6f1c…", "91b4…"], "capabilities": ["approve_invoice", "read_invoice"]}
+{"people": ["6f1c…", "91b4…"], "capabilities": ["billing.approve_invoice", "billing.read_invoice"]}
 ```
 
 ```json
@@ -157,15 +159,17 @@ to 10 minutes.
 
 | Answer | Why | What to do |
 | --- | --- | --- |
-| 403 `not_agreed` | The active deployment does not ask for the check, or no people manager agreed to it | Ask a people manager to agree on the People page |
+| 403 `not_agreed` | The active deployment does not ask for the check, or no people manager agreed to it | Ask for the check in `ehos.yaml` and deploy. Then ask a people manager to agree on the People page |
 | 403 `forbidden` | The credential is not the credential of an application | Use the credential of the workload |
 | 422 `unknown_person` | An id names no person in EHOS. The message names the ids | Correct or remove the ids |
-| 422 `unknown_capability` | The version in force does not declare a capability. The message names it | Correct the name, or wait until the version that declares it is active |
+| 422 `unknown_capability` | The version in force does not declare a capability. The message names it | Correct the name. If a newer version dropped the capability, do not repeat the request: tell the person who runs the application |
 | 422 `invalid` | The form of the request is not correct | Read the message |
 | 429 `too_many_calls` | More than 600 calls in a minute, together with the other calls here | Wait for the seconds in `Retry-After` |
 
-During a deployment, the version in force changes. A new version of your application can then get
-`unknown_capability` for a capability that it adds, until EHOS makes that version active.
+A version is in force from the decision to deploy it, also when that deployment then fails. Until
+the next deployment, the pods of the earlier version can still run. For a capability that the new
+version dropped, they get `unknown_capability`. For one that it took from a role, they can get
+`false`.
 
 If EHOS does not answer, or refuses, do not treat it as `false` or as `true`. Tell the person that
 the application cannot check it now.
@@ -367,15 +371,16 @@ Every invitation, rename, disabling and enabling, every reset of a password
 (`person.password_reset`), every invitation sent again (`person.invitation_resend`), every code
 given in place of a mailbox (`person.mailbox_code`, with its purpose and never the code), every
 removal of another person's second factors (`person.second_factors_remove`, with how many), every
-count of wrong codes started again (`person.second_factor_count`), and every
-signing out of their terminals
-(`sign_in.revoke`), allowed or refused, every refused read, and every refused check of capabilities
-(`person.check_capabilities`), with `via: api`. An allowed read is
-not recorded, and neither is the answer of a check. A request that is not well formed is answered 422 and recorded nowhere.
+count of wrong codes started again (`person.second_factor_count`), and every signing out of their
+terminals (`sign_in.revoke`), allowed or refused, every refused read, and every refused check of
+capabilities (`person.check_capabilities`), with `via: api`. An allowed read is not recorded, and
+neither is the answer of a check. A request that is not well formed is answered 422 and recorded
+nowhere.
 
 An application's workload is recorded as itself: each credential it takes (`credential.issue`), the
 reads refused to it, and the calls it makes outside reading the people (`api.call`, refused). Its
-refused reads are rows up to 60 a minute, its refused checks up to 60 a minute, and its refused calls up to 60 a minute of one
-credential and 60 of all its credentials', counted apart, each on each node of the governance
-plane; past them it is refused all the same, unrecorded, so a workload looping on what it may not
-do cannot fill the record (#974). A person's own refused reads are each recorded.
+refused reads are rows up to 60 a minute, its refused checks up to 60 a minute, and its refused
+calls up to 60 a minute of one credential and 60 of all its credentials', counted apart, each on
+each node of the governance plane; past them it is refused all the same, unrecorded, so a workload
+looping on what it may not do cannot fill the record (#974). A person's own refused reads are each
+recorded, and their refused checks are rows up to 60 a minute.

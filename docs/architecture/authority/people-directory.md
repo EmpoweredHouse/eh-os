@@ -87,17 +87,18 @@ only the people with a role in that application in that environment, for a choic
 work in it. It says in each request which list it wants, and EHOS refuses one that is not agreed
 rather than give the other. Apart from the list, it can ask whether people hold capabilities of its
 own in that environment: for people it names, or as a filter on the list of its own people. EHOS
-answers yes or no by the rule it issues credentials by, from the version in force, and says
-nothing about roles or other applications. What it cannot answer, a person or a capability it does
-not know, it refuses, and never answers no. The people agreement has a part for each: the list, and
-the question ([D-259](../../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
+answers yes or no by the rule it issues credentials by, from the version in force, and says nothing
+about roles or other applications. What it cannot answer, a person or a capability it does not know,
+it refuses, and never answers no. The people agreement has a part for each: the list, and the
+question
+([D-259](../../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
 
 A yes is not a permission. A role can grant a capability only within a scope, such as one branch,
 and EHOS answers yes without saying so. Two things therefore stay the application's: whether the
 person who asks may see the answer, and whether a person may see or change a particular record,
-which it decides on that person's own credential when they act. An application agreed only to its own people can still read
-anyone whose id it already has, so that an old record can show a name. One that may ask can learn
-which of its capabilities each person holds, and no row records an answer.
+which it decides on that person's own credential when they act. An application agreed only to its
+own people can still read anyone whose id it already has, so that an old record can show a name. One
+that may ask can learn which of its capabilities each person holds, and no row records an answer.
 
 The list of an application's own people holds whoever has a role there that the version in
 force there declares, read at each request, so a role taken away is seen at the next one. It does not
