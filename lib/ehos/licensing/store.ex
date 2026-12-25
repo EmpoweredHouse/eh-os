@@ -316,6 +316,10 @@ defmodule Ehos.Licensing.Store do
     if rows == %{} and not later?(written, latest) do
       :ok
     else
+      # The version row first, as a decision takes it (`lock/0`), before the rows of the features'
+      # ends: in the other order, a decision that drops a license naming the same feature waits
+      # for this transaction while this one waits for it.
+      :ok = lock()
       :ok = write_ends(ends, rows)
       raised()
     end
