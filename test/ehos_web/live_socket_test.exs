@@ -78,7 +78,7 @@ defmodule EhosWeb.LiveSocketTest do
       page |> recycle() |> delete(~p"/people/log-out")
 
       # A close frame with the code 1000, after which LiveView loads the page again.
-      assert {:ok, <<0x88, _length, 1000::16, _rest::binary>>} = :gen_tcp.recv(socket, 0, 5_000)
+      assert {0x88, <<1000::16, _reason::binary>>} = LiveConnection.frame(socket)
     end
 
     test "is accepted, and a sign-out ends the long-poll session" do
