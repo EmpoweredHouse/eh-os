@@ -100,7 +100,9 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       # Where EHOS sends mail, a people manager gives no code: the refusal names the link.
       html = lv |> form("#mailbox-code-form", mailbox: %{code: "WRONGCODE1"}) |> render_submit()
       assert html =~ "Use the link that EHOS mails you, or ask the installation administrator."
-      assert html =~ "That code comes with a new password, and you sign in again on each device."
+
+      assert html =~
+               "code comes with a new password, and you sign in again on each device."
     end
 
     test "where EHOS sends no mail, is asked for a people manager's code alone", c do

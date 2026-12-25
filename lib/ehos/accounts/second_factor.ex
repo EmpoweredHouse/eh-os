@@ -252,16 +252,19 @@ defmodule Ehos.Accounts.SecondFactor do
     factors = locked_factor_count(person)
 
     with :ok <- below_cap(factors),
+         {:ok, changeset} <-
+           person |> Factor.passkey_changeset(%{name: name}, credential) |> valid(),
          :ok <- new_passkey(person, credential.credential_id),
-         {:ok, factor} <-
-           person
-           |> Factor.passkey_changeset(%{name: name}, credential)
-           |> Repo.insert()
-           |> known_passkey() do
+         {:ok, factor} <- changeset |> Repo.insert() |> known_passkey() do
       {:ok,
        %{factor: factor, recovery_codes: if(factors == 0, do: replaced_recovery_codes(person))}}
     end
   end
+
+  # A name that is not valid is refused before the holder is looked up, so that its refusal does
+  # not depend on who holds the passkey.
+  defp valid(%Ecto.Changeset{valid?: true} = changeset), do: {:ok, changeset}
+  defp valid(changeset), do: {:error, changeset}
 
   # Another person's passkey is refused as one that is not valid, so that the refusal does not tell
   # whether another account holds a credential id.

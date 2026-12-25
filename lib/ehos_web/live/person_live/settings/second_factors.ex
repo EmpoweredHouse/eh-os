@@ -14,7 +14,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   use EhosWeb, :live_view
 
-  @server_code "That code comes with a new password, and you sign in again on each device."
+  @server_code "The installation administrator's code comes with a new password, and you sign in again on each device."
 
   on_mount {EhosWeb.PersonAuth, :require_sudo_mode}
   on_mount {EhosWeb.ObjectHooks, :account}

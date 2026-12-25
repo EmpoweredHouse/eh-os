@@ -401,6 +401,13 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       assert Accounts.add_own_passkey(scope, {challenge, "Key", again}, nil, keep) ==
                {:error, :invalid_passkey}
 
+      # A name that is not valid is refused first, whoever holds the passkey.
+      {challenge, options} = Accounts.new_passkey(scope, rp)
+      {_authenticator, again} = Ehos.SoftAuthenticator.register(authenticator, options, rp.origin)
+
+      assert {:error, %Ecto.Changeset{}} =
+               Accounts.add_own_passkey(scope, {challenge, "", again}, nil, keep)
+
       assert [%{kind: :totp}] = Accounts.list_own_second_factors(scope)
     end
 
