@@ -31,6 +31,7 @@ defmodule EhosWeb.LicenseLive do
   on_mount {EhosWeb.ObjectHooks, :installation}
 
   alias Ehos.Licensing
+  alias EhosWeb.EnterpriseWarning
 
   @impl true
   def render(assigns) do
@@ -68,10 +69,34 @@ defmodule EhosWeb.LicenseLive do
               <dt class="text-fg-tertiary">Enterprise until, UTC</dt>
               <dd id="license-enterprise-until">{time(@reading.enterprise.ends_at)}</dd>
             <% end %>
+            <%!-- D-247: the end of the Enterprise license in force, with the days left. --%>
+            <%= if !@reading.enterprise.ended do %>
+              <dt class="text-fg-tertiary">Enterprise ends, UTC</dt>
+              <dd id="license-enterprise-ends">
+                {day(@reading.enterprise.ends_at)}, in {days(@reading.enterprise.days_left)}
+              </dd>
+            <% end %>
             <dt class="text-fg-tertiary">Renewal</dt>
             <dd id="license-renewal">{renewal(@reading.enterprise)}</dd>
           <% end %>
+          <dt class="text-fg-tertiary">Enterprise features</dt>
+          <dd id="license-known-features">{known_features(@reading.features)}</dd>
         </dl>
+
+        <%!-- D-247: the warning while it holds, in the banner's words, and each lapse. --%>
+        <.notice
+          :if={@reading.warning}
+          id="license-warning"
+          kind={if(@reading.warning.closable, do: :info, else: :error)}
+          class="max-w-3xl"
+        >
+          {EnterpriseWarning.sentence(@reading.warning, true)}
+        </.notice>
+        <ul :if={@reading.lapses != []} id="license-lapses" class="max-w-3xl space-y-1 text-sm">
+          <li :for={lapse <- @reading.lapses} id={"license-lapse-#{Date.to_iso8601(lapse.date)}"}>
+            {EnterpriseWarning.why(lapse)}
+          </li>
+        </ul>
 
         <.table_card id="licenses" title="Licenses" count={length(@reading.licenses)}>
           <:description>
@@ -360,8 +385,9 @@ defmodule EhosWeb.LicenseLive do
             <% true -> %>
               <div id="enterprise-ask" class="space-y-3">
                 <p :if={lapsed?(@reading)} id="enterprise-lapsed">
-                  The Enterprise license ended on {day(@reading.enterprise.ends_at)}, UTC, and its
-                  features are off. Ask for a new Enterprise license to turn them on again.
+                  The Enterprise license ended on {day(@reading.enterprise.ends_at)}, UTC. Its
+                  features add nothing new, and what they set up still holds. Ask for a new
+                  Enterprise license to turn them on again.
                 </p>
                 <p>
                   Ask EmpoweredHouse for an Enterprise license. The button opens a page of the
@@ -979,10 +1005,18 @@ defmodule EhosWeb.LicenseLive do
   defp state(:ee), do: "Enterprise"
 
   defp state(:ee_lapsed),
-    do: "Community. The Enterprise license has ended, and its features are off."
+    do: "Community. The Enterprise license has ended, and its features add nothing new."
 
   defp edition(:ce), do: "Community"
   defp edition(:ee), do: "Enterprise"
+
+  defp known_features([]), do: "None in this version of EHOS"
+
+  defp known_features(features),
+    do: Enum.map_join(features, ", ", &"#{&1.label} (#{if(&1.on, do: "on", else: "off")})")
+
+  defp days(1), do: "1 day"
+  defp days(count), do: "#{count} days"
 
   defp features([]), do: "None"
   defp features(features), do: Enum.join(features, ", ")

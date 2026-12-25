@@ -22,7 +22,9 @@ defmodule Ehos.Licensing.Store do
     ReportState,
     Revocation,
     StoredEnterpriseRequest,
-    StoredLicense
+    StoredLicense,
+    WarningClose,
+    WarningMail
   }
 
   alias Ehos.Repo
@@ -235,17 +237,23 @@ defmodule Ehos.Licensing.Store do
   defp known, do: MapSet.new(Release.current().features(), &Feature.name/1)
 
   defp ended(stored, revoked, now) do
-    known = known()
     ends = for license <- stored, ended = ended_at(license, revoked, now), do: {license, ended}
+    write_ends(ends, feature_rows(ends))
+  end
 
-    rows =
-      for {license, ended} <- ends,
-          name <- license.features,
-          MapSet.member?(known, name),
-          reduce: %{} do
-        rows -> Map.update(rows, name, ended, &max(&1, ended))
-      end
+  # For each feature this release knows among `ends`' licenses, the latest end.
+  defp feature_rows(ends) do
+    known = known()
 
+    for {license, ended} <- ends,
+        name <- license.features,
+        MapSet.member?(known, name),
+        reduce: %{} do
+      rows -> Map.update(rows, name, ended, &max(&1, ended))
+    end
+  end
+
+  defp write_ends(ends, rows) do
     {_count, _rows} =
       Repo.insert_all(
         "licensing_feature_ends",
@@ -272,6 +280,148 @@ defmodule Ehos.Licensing.Store do
         []
       )
 
+    :ok
+  end
+
+  @doc """
+  Writes the ends of the stored EE licenses that ended by time at `now` (D-247): for each feature
+  this release knows, and for Enterprise, an end not yet written, or later than the one written;
+  and raises the version when it wrote one, so every node reloads. Run in the transaction of the
+  warnings loop, under `lock_warnings/0`; a license that ended stays stored until a write drops it.
+  """
+  @spec write_ends_by_time(integer()) :: :ok
+  def write_ends_by_time(now) do
+    stored = Repo.all(from l in StoredLicense, where: l.edition == "ee" and l.exp <= ^now)
+    revoked = revoked_at(stored)
+
+    ends =
+      for license <- stored,
+          ended = ended_at(license, revoked, nil),
+          ended <= now,
+          do: {license, ended}
+
+    written = Repo.one!(from(v in "licensing_version", select: v.ee_ended_at))
+
+    features =
+      Repo.all(from(e in "licensing_feature_ends", select: {e.name, e.ended_at})) |> Map.new()
+
+    rows =
+      for {name, ended} <- feature_rows(ends),
+          later?(features[name], ended),
+          into: %{},
+          do: {name, ended}
+
+    latest = ends |> Enum.map(&elem(&1, 1)) |> Enum.max(fn -> nil end)
+
+    if rows == %{} and not later?(written, latest) do
+      :ok
+    else
+      :ok = write_ends(ends, rows)
+      raised()
+    end
+  end
+
+  defp later?(_written, nil), do: false
+  defp later?(nil, _ended), do: true
+  defp later?(written, ended), do: ended > written
+
+  @doc """
+  Takes, until the transaction ends, the warnings loop's own lock (D-247): one node at a time
+  writes the ends and claims the messages.
+  """
+  @spec lock_warnings() :: :ok
+  def lock_warnings do
+    %{rows: [[_void]]} =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        "ehos.licensing.warnings"
+      ])
+
+    :ok
+  end
+
+  @doc "The warning the person `person_id` last closed, or `nil`."
+  @spec warning_closed(Ecto.UUID.t()) :: WarningClose.t() | nil
+  def warning_closed(person_id), do: Repo.get(WarningClose, person_id)
+
+  @doc "Keeps `warning` as the one the person `person_id` last closed, at `now`."
+  @spec close_warning(Ecto.UUID.t(), Queue.warning(), integer()) :: :ok
+  def close_warning(person_id, warning, now) do
+    row = %{
+      person_id: person_id,
+      ends_at: warning.ends_at,
+      threshold: warning.threshold,
+      features: warning.features,
+      closed_at: now
+    }
+
+    {1, _rows} =
+      Repo.insert_all(WarningClose, [row],
+        on_conflict: {:replace, [:ends_at, :threshold, :features, :closed_at]},
+        conflict_target: [:person_id]
+      )
+
+    :ok
+  end
+
+  @doc """
+  Adds a message of `warning`, at its `threshold`, for each person of `person_ids` that has none.
+  Run under `lock_warnings/0`; an insert that finds the message there already adds nothing, so a
+  message is made once whatever runs the loop.
+  """
+  @spec add_warning_mails([Ecto.UUID.t()], Queue.warning(), WarningMail.threshold()) :: :ok
+  def add_warning_mails([], _warning, _threshold), do: :ok
+
+  def add_warning_mails(person_ids, warning, threshold) do
+    rows =
+      for id <- person_ids do
+        %{
+          person_id: id,
+          ends_at: warning.ends_at,
+          threshold: threshold,
+          features: warning.features
+        }
+      end
+
+    {_count, _rows} =
+      Repo.insert_all(WarningMail, rows,
+        on_conflict: :nothing,
+        conflict_target: [:person_id, :ends_at, :threshold, :features]
+      )
+
+    :ok
+  end
+
+  @doc """
+  Claims at `now` each message of `warning` at `threshold` not yet sent: one never claimed, or
+  one claimed at least `reclaim` seconds before and tried fewer than `tries` times. Each claim
+  counts as a try. One `update_all` decides it, so two loops never claim one message together.
+  """
+  @spec claim_warning_mails(Queue.warning(), WarningMail.threshold(), integer(), keyword()) ::
+          [WarningMail.t()]
+  def claim_warning_mails(warning, threshold, now, limits) do
+    due = now - Keyword.fetch!(limits, :reclaim)
+    tries = Keyword.fetch!(limits, :tries)
+
+    {_count, claimed} =
+      Repo.update_all(
+        from(m in WarningMail,
+          where:
+            m.ends_at == ^warning.ends_at and m.threshold == ^threshold and
+              m.features == ^warning.features and is_nil(m.sent_at) and m.tries < ^tries and
+              (is_nil(m.claimed_at) or m.claimed_at <= ^due),
+          select: m
+        ),
+        set: [claimed_at: now],
+        inc: [tries: 1]
+      )
+
+    claimed
+  end
+
+  @doc "Marks the message `id` sent at `now`."
+  @spec warning_mail_sent(Ecto.UUID.t(), integer()) :: :ok
+  def warning_mail_sent(id, now) do
+    {1, _rows} = Repo.update_all(from(m in WarningMail, where: m.id == ^id), set: [sent_at: now])
     :ok
   end
 

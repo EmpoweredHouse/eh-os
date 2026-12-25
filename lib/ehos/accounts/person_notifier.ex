@@ -123,6 +123,21 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   @doc """
+  Mails `person`, who may install licenses, that the Enterprise license of the installation ends
+  soon or has ended (D-247): `warning` gives the state, the date in UTC, the days left and the
+  labels of the features that stop adding anything new. It leads to the License page.
+  """
+  @spec deliver_enterprise_warning(Person.t(), %{
+          state: :ending | :lapsed,
+          date: Date.t(),
+          days_left: non_neg_integer(),
+          features: [String.t()]
+        }) :: {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_enterprise_warning(%Person{} = person, warning) do
+    deliver(person.email, enterprise_warning(warning))
+  end
+
+  @doc """
   Mails `person` that EHOS refused too many codes after their first factor `first`, a password or
   a link EHOS mailed them (D-257): someone else may know that factor. The mail says how to set a
   new password, and holds no code.
@@ -500,6 +515,43 @@ defmodule Ehos.Accounts.PersonNotifier do
       ]
     })
   end
+
+  defp enterprise_warning(warning) do
+    {%{context: installation} = base, console} = base()
+    date = Calendar.strftime(warning.date, "%-d %B %Y")
+    features = Enum.join(warning.features, ", ")
+
+    {subject, opening, preview} =
+      case warning.state do
+        :ending ->
+          {"The Enterprise license of #{installation} ends on #{date}",
+           "The Enterprise license of #{installation} ends on #{date}, UTC, in #{days(warning.days_left)}. After that, these Enterprise features add nothing new: #{features}.",
+           "Install a new Enterprise license before #{date}."}
+
+        :lapsed ->
+          {"The Enterprise license of #{installation} ended on #{date}",
+           "The Enterprise license of #{installation} ended on #{date}, UTC. These Enterprise features add nothing new now: #{features}.",
+           "Install a new Enterprise license to turn its features on again."}
+      end
+
+    Map.merge(base, %{
+      subject: subject,
+      preview: preview,
+      label: "License",
+      heading: subject,
+      body: [
+        {:paragraph, opening},
+        {:paragraph, "What these features set up still holds."},
+        {:paragraph,
+         "Install a new Enterprise license on the License page, or with `ehosctl license install <file>`."},
+        action("Open the License page", "#{console}/installation/license"),
+        {:notice, ["You are told because you may install licenses in #{installation}."]}
+      ]
+    })
+  end
+
+  defp days(1), do: "1 day"
+  defp days(count), do: "#{count} days"
 
   @spec github_account_linked(String.t(), String.t()) :: Message.t()
   defp github_account_linked(login, url) do
