@@ -47,7 +47,8 @@ defmodule EhosWeb.LicenseComponents do
 
   attr :manages, :boolean,
     required: true,
-    doc: "whether the reader holds `ehos.license.manage`, from `Ehos.Licensing.manages?/1` at mount"
+    doc:
+      "whether the reader holds `ehos.license.manage`, from `Ehos.Licensing.manages?/1` at mount"
 
   attr :licensing_node, :atom,
     default: nil,

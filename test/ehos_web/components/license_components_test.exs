@@ -229,7 +229,11 @@ defmodule EhosWeb.LicenseComponentsTest do
     |> put_req_header("authorization", "Bearer #{token}")
     |> put_req_header("accept", "application/json")
     |> Plug.Conn.assign(:licensing_node, @node)
-    |> Map.merge(%{method: "POST", request_path: "/api/v1/example", path_info: ~w(api v1 example)})
+    |> Map.merge(%{
+      method: "POST",
+      request_path: "/api/v1/example",
+      path_info: ~w(api v1 example)
+    })
     |> EnterpriseRoute.call(EnterpriseRoute.init([]))
   end
 
