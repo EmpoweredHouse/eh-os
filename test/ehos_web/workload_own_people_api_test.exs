@@ -1,7 +1,8 @@
 defmodule EhosWeb.WorkloadOwnPeopleAPITest do
   # D-259, through the endpoints: an application whose ehos.yaml/v9 says whose people it lists
-  # takes a credential of its own, as one that asks `people: read` does. An agreement has no parts
-  # yet, so it reads nobody, by list or by id, and nobody can agree to it.
+  # takes a credential of its own, as one that asks `people: read` does. EHOS cannot give it the
+  # list it names yet, so it reads nobody, by list or by id, whatever is agreed; and neither does
+  # one that asks `people: read` and is agreed only the people of the application.
   use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
@@ -15,10 +16,15 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
   alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Deployments
+  alias Ehos.EnvironmentLifecycle
+  alias Ehos.Environments
+  alias Ehos.Environments.Templates
   alias Ehos.Operator.Workload, as: OperatorWorkload
-  alias Ehos.People.Agreements
+  alias Ehos.People.{Agreements, Parts}
   alias Ehos.Repo
+  alias Ehos.Resources
   alias Ehos.SignIn.{ClientsImpl, ClientsMock, Token}
+  alias Ehos.TemplateEntries
   alias Ehos.Workloads
 
   @moduletag evidence: "D-259"
@@ -45,6 +51,10 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
     mock_apply_deployment_ok()
     mock_fetch_from_deployments()
 
+    Environments.ClusterMock
+    |> stub(:environment_status, fn _name -> {:error, :not_found} end)
+    |> stub(:apply_environment, fn _environment -> :ok end)
+
     %{admin: Scope.for_person(administrator), target: target}
   end
 
@@ -69,18 +79,16 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
         assert Enum.all?(refused, &(&1.actor_id == workload.id))
       end
 
-      test "is not listed as asking, and an agreement to it is refused", c do
+      test "is listed as asking, and still reads nobody once it is agreed what it asks", c do
         c = deployed(c, @people, @index)
 
-        assert Agreements.requests(c.admin) == {:ok, []}
+        assert {:ok, [%{asks: true, asked: asked, agreement: nil}]} = Agreements.requests(c.admin)
 
-        assert Agreements.agree(c.admin, c.application_id, c.target.id) ==
-                 {:error, :not_requested}
+        assert {:ok, agreement} =
+                 Agreements.agree(c.admin, c.application_id, c.target.id, @people)
 
-        assert [%{reason: "not_requested"}] = events("people.agree", :refused)
-        # What the console and the API answer: it asks, in a form EHOS does not accept yet.
-        assert EhosWeb.PeopleLive.reading_refusal(:not_requested) =~
-                 "form of ehos.yaml/v9 for now"
+        assert Parts.of(agreement) == asked
+        assert Agreements.holding(c.application_id, c.target.id) == asked
 
         assert_reads_nobody(c, credential(c))
       end
@@ -100,14 +108,62 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
       c = deployed(c, @people, @index)
       assert_reads_nobody(c, credential(c))
 
-      # The agreement stands, asked for no longer, so a people manager still sees it and can
-      # withdraw it.
-      assert {:ok, [%{asks: false, agreement: %{}}]} = Agreements.requests(c.admin)
+      # The agreement stands, and holds as far as this deployment asks.
+      assert {:ok, [%{asks: true, agreement: %{}}]} = Agreements.requests(c.admin)
 
       # A deployment in the old form reads again, as before.
       c = deployed(c, "read", 6)
       assert c |> credential() |> api(~p"/api/v1/people") |> json_response(200)
     end
+  end
+
+  test "one that asks people: read, agreed only the people of the application, reads nobody", c do
+    c = deployed(c, "read", 1)
+    {:ok, _} = Agreements.agree(c.admin, c.application_id, c.target.id, %{"list" => "company"})
+    token = credential(c)
+    assert token |> api(~p"/api/v1/people") |> json_response(200)
+
+    {:ok, _} =
+      Agreements.agree(c.admin, c.application_id, c.target.id, %{"list" => "application"})
+
+    # The next call, with the credential it has already.
+    assert_reads_nobody(c, token)
+
+    {:ok, _} = Agreements.agree(c.admin, c.application_id, c.target.id, %{"list" => "company"})
+    assert token |> api(~p"/api/v1/people") |> json_response(200)
+  end
+
+  test "one in a preview, whose environment template agrees only to those people, reads nobody",
+       c do
+    {:ok, template} =
+      Templates.create(c.admin, %{"name" => "previews-#{System.unique_integer([:positive])}"})
+
+    {:ok, _} =
+      Resources.bind_template(c.admin, template, resource_fixture(serves: :non_production))
+
+    # The application, which the environment template's agreement names.
+    c = deployed(c, "read", 1)
+
+    {:ok, _} =
+      TemplateEntries.agree_people(c.admin, "ledger", template.name, %{"list" => "application"})
+
+    {:ok, preview} =
+      EnvironmentLifecycle.create_ephemeral(c.admin, %{
+        "name" => "try-#{System.unique_integer([:positive])}",
+        "application" => "ledger",
+        "template" => template.name
+      })
+
+    c = deployed(%{c | target: preview}, "read", 2)
+
+    assert {:ok, requests} = Agreements.requests(c.admin)
+    given = Enum.find(requests, &(&1.environment.id == preview.id))
+    assert {given.from_template, given.agreement.list} == {template.name, :application}
+    assert_reads_nobody(c, credential(c))
+
+    # By hand, the whole company: it reads, so the list alone kept it from reading.
+    {:ok, _} = Agreements.agree(c.admin, c.application_id, preview.id, %{"list" => "company"})
+    assert c |> credential() |> api(~p"/api/v1/people") |> json_response(200)
   end
 
   defp assert_reads_nobody(c, token) do

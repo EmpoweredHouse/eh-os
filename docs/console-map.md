@@ -142,7 +142,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `remove_service_entry` | `EhosWeb.ApplicationLive.ServiceEntries` | Removes that copy. | Application › Previews, the card of the environment template (Previews-12). |
 | `set_role_entry` | `EhosWeb.ApplicationLive.TemplateEntries` | Sets a role entry of an environment template. | Application › Previews, the card of the environment template (Previews-12). |
 | `remove_role_entry` | `EhosWeb.ApplicationLive.TemplateEntries` | Removes a role entry. | Application › Previews, the card of the environment template (Previews-12). |
-| `agree_template_people` | `EhosWeb.ApplicationLive.TemplateEntries` | Agrees that previews from an environment template read the people. | Application › Previews, the card of the environment template (Previews-12). |
+| `agree_template_people` | `EhosWeb.ApplicationLive.TemplateEntries` | Agrees how far previews from an environment template read the people: whose people they list, and whether they check capabilities. | Application › Previews, the card of the environment template (Previews-12). |
 | `withdraw_template_people` | `EhosWeb.ApplicationLive.TemplateEntries` | Withdraws that standing people agreement. | Application › Previews, the card of the environment template (Previews-12). |
 | `validate` | `EhosWeb.ApplicationsLive` | Checks the manifest file that a person chose. | Applications, the form "Register an application" (Applications). |
 | `upload` | `EhosWeb.ApplicationsLive` | Registers an application from its manifest. | Applications, the form "Register an application" (Applications). |
@@ -215,7 +215,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `give_second_factor_code` | `EhosWeb.PeopleLive` | Gives a person a code for a new password and their first second factor, where EHOS sends no mail, and shows it once. | The page of a person, the card "Second factor", "Give code" (Person). |
 | `disable` | `EhosWeb.PeopleLive` | Disables a person. | The page of a person, the card "Sign-in" (Person). |
 | `search` | `EhosWeb.PeopleLive` | Shows only the people whose name or email holds the text typed. | People, the search in the head of the card, past 8 rows (People). |
-| `agree` | `EhosWeb.PeopleLive` | Agrees that an application reads the people. | The page of an environment, the card "Agreements" (Environment). |
+| `agree` | `EhosWeb.PeopleLive` | Agrees how far an application reads the people: whose people it lists, and whether it checks capabilities. | The page of an environment, the card "Agreements" (Environment). |
 | `withdraw` | `EhosWeb.PeopleLive` | Withdraws that agreement. | The page of an environment, the card "Agreements" (Environment). |
 | `validate` | `EhosWeb.PersonLive.Confirmation` | Checks the form of an invited person. | Stays on the sign-in page. |
 | `join` | `EhosWeb.PersonLive.Confirmation` | Accepts the invitation. | Stays on the sign-in page. |

@@ -61,7 +61,7 @@ defmodule Ehos.Review do
               applications: [%{name: String.t(), new: boolean(), agreed: boolean()}]
             }
             | nil,
-          people: %{adds: boolean()} | %{removes: true} | nil,
+          people: Deployments.people_asked() | %{removes: true} | nil,
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           mail_in_force: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
