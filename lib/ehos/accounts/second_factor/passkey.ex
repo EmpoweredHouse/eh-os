@@ -180,6 +180,7 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
 
   defp verified(rp, assertion, client_data, bytes, factor) do
     with {:ok, auth_data} <- decoded(assertion["authenticator_data"]),
+         :ok <- assertion_data(auth_data),
          {:ok, signature} <- decoded(assertion["signature"]) do
       # The bytes are the caller's challenge. They are set on the struct: the type of wax_'s
       # options leaves `:bytes` out, so dialyzer would take the option for a call that fails.
@@ -254,6 +255,15 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   end
 
   defp new_key(_data), do: :error
+
+  # The authenticator data of a sign-in: the hash of the address, the flags with no attested
+  # credential data, the count, and the extensions when the flag ED is set, as plain CBOR.
+  defp assertion_data(
+         <<_rp_id_hash::binary-32, extensions::1, 0::1, _flags::6, _count::32, rest::binary>>
+       ),
+       do: extensions(extensions, rest)
+
+  defp assertion_data(_data), do: :error
 
   defp extensions(0, ""), do: :ok
 

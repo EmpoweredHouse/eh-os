@@ -283,6 +283,26 @@ defmodule Ehos.Accounts.PasskeyTest do
                {:error, :unknown_passkey}
     end
 
+    # `wax_` raises on CBOR in the extensions that is not what an authenticator writes.
+    test "refuses authenticator data with extensions an authenticator does not write", c do
+      answer = answer(:discoverable)
+      data = decode(answer["authenticator_data"])
+      <<rp_id_hash::binary-32, flags, rest::binary>> = data
+      extended = <<rp_id_hash::binary, Bitwise.bor(flags, 0x80), rest::binary>>
+
+      for extensions <- [
+            CBOR.encode(%{"x" => %CBOR.Tag{tag: 1, value: 1}}),
+            CBOR.encode(%{"x" => 1}) <> <<0>>,
+            <<0xFF>>,
+            ""
+          ] do
+        answer = %{answer | "authenticator_data" => encode(extended <> extensions)}
+
+        assert Passkey.used(@rp, answer, finder(c.factor)) ==
+                 {:error, {:invalid_passkey, c.factor.person_id}}
+      end
+    end
+
     test "refuses what is not an answer", c do
       answer = %{"client_data_json" => String.duplicate("A", 20_000), challenge: bytes(:allowed)}
 
