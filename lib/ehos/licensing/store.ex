@@ -15,6 +15,7 @@ defmodule Ehos.Licensing.Store do
     EnterpriseRequest,
     Feature,
     InstallationKey,
+    Keys,
     License,
     PendingRegistration,
     Queue,
@@ -440,30 +441,106 @@ defmodule Ehos.Licensing.Store do
     {:ok, :ok} =
       Repo.transact(fn ->
         :ok = lock()
-        now = Clock.unix_now()
-        kind = Atom.to_string(kind)
-
-        # Stored at the moment its ends say, so a later drop of the license writes the same ones.
-        {_count, _rows} =
-          Repo.insert_all(
-            Revocation,
-            [
-              %{
-                kind: kind,
-                value: value,
-                exp: exp,
-                inserted_at: DateTime.from_unix!(now * 1_000_000, :microsecond)
-              }
-            ],
-            on_conflict: :nothing,
-            conflict_target: [:kind, :value]
-          )
-
-        :ok = revoked(kind, value)
+        :ok = recorded({Atom.to_string(kind), value, exp}, Clock.unix_now())
         {:ok, raised()}
       end)
 
     :ok
+  end
+
+  @doc """
+  Records, as `revoke/3` does, each key and each license that the release's `keys` revoke and
+  that covers a stored license with no revocation of its own yet (D-247): the stored licenses it
+  ends write when their features stopped, now, the first time a node finds them. Writes nothing
+  and raises no version when there is none. `opts` go to each query, as `timeout:`.
+  """
+  @spec release_revocations(Keys.t(), keyword()) :: :ok
+  def release_revocations(%Keys{} = keys, opts \\ []) do
+    case unrecorded(keys, opts) do
+      [] -> :ok
+      _found -> record_release_revocations(keys, opts)
+    end
+  end
+
+  # Under the lock, again: of two nodes that find the same revocation, the second writes nothing.
+  defp record_release_revocations(keys, opts) do
+    {:ok, :ok} =
+      Repo.transact(
+        fn ->
+          :ok = lock()
+          now = Clock.unix_now()
+
+          case unrecorded(keys, opts) do
+            [] -> {:ok, :ok}
+            found -> {:ok, recorded_all(found, now)}
+          end
+        end,
+        opts
+      )
+
+    :ok
+  end
+
+  defp recorded_all(found, now) do
+    Enum.each(found, &(:ok = recorded(&1, now)))
+    raised()
+  end
+
+  # The release's revocations, as `{kind, value, exp}`, that cover a stored license and that the
+  # installation has not recorded. A release that revokes nothing reads nothing.
+  defp unrecorded(%Keys{revoked_kids: kids, revoked_jtis: jtis} = keys, opts) do
+    if MapSet.size(kids) == 0 and jtis == %{}, do: [], else: stored_unrecorded(keys, opts)
+  end
+
+  defp stored_unrecorded(%Keys{revoked_kids: kids, revoked_jtis: jtis}, opts) do
+    kid_list = MapSet.to_list(kids)
+    jti_list = Map.keys(jtis)
+
+    stored =
+      Repo.all(
+        from(l in StoredLicense,
+          where: l.kid in ^kid_list or l.jti in ^jti_list,
+          select: {l.kid, l.jti}
+        ),
+        opts
+      )
+
+    known = revocations(opts)
+
+    kid_rows =
+      for {kid, _jti} <- stored,
+          MapSet.member?(kids, kid),
+          not MapSet.member?(known.kids, kid),
+          uniq: true,
+          do: {"kid", kid, nil}
+
+    jti_rows =
+      for {_kid, jti} <- stored,
+          Map.has_key?(jtis, jti),
+          not MapSet.member?(known.jtis, jti),
+          do: {"jti", jti, Map.fetch!(jtis, jti)}
+
+    kid_rows ++ jti_rows
+  end
+
+  # Stored at the moment its ends say, so a later drop of the license writes the same ones.
+  defp recorded({kind, value, exp}, now) do
+    {_count, _rows} =
+      Repo.insert_all(
+        Revocation,
+        [
+          %{
+            kind: kind,
+            value: value,
+            exp: exp,
+            inserted_at: DateTime.from_unix!(now * 1_000_000, :microsecond)
+          }
+        ],
+        on_conflict: :nothing,
+        conflict_target: [:kind, :value]
+      )
+
+    revoked(kind, value)
   end
 
   defp revoked("jti", jti), do: deleted([jti])
