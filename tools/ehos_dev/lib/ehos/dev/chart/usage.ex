@@ -26,9 +26,10 @@ defmodule Ehos.Dev.Chart.Usage do
   @mib 1_048_576
   @step 16 * @mib
 
-  # D-241's minimum server, as ehos_platform gives it to `install`'s warning, so the two cannot
-  # differ: its memory, less k3s's 1Gi reserve and the kubelet's default eviction threshold of
-  # 100 MiB; and its CPU, of which k3s reserves none.
+  # D-241's minimum server, as the pinned ehos_platform gives it, so this check holds the chart to
+  # the number `install` warns below: its memory as the node reports it, of which the budget leaves
+  # out k3s's 1Gi reserve and the kubelet's default eviction threshold of 100 MiB; and its CPU, of
+  # which k3s reserves none.
   %{memory_mib: minimum_mib, millicores: minimum_millicores} =
     EhosPlatform.Install.minimum_server()
 
