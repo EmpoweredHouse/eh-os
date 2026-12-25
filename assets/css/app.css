@@ -119,3 +119,28 @@
     white-space: nowrap;
   }
 }
+
+/* A control that the license stops (D-247) has aria-disabled="true", not disabled, so it keeps the
+   keyboard's focus and a screen reader reads why with it. It is drawn as a disabled one, but its
+   click still reaches the page, which refuses it and says why. In the utilities layer, after
+   daisyUI's .btn and the design system's hover and press, so that this wins over them. */
+@layer utilities {
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* No hover: the design system's own rules for each kind, as they are at rest. */
+  .btn-primary[aria-disabled="true"]:hover {
+    box-shadow: 0 0 0 1px var(--border-faint), 0 0 24px -4px var(--glow-warm-soft);
+  }
+
+  .btn-secondary[aria-disabled="true"]:hover {
+    background-color: var(--btn-bg);
+    border-color: var(--border-soft);
+  }
+
+  .btn[aria-disabled="true"]:active {
+    transform: none;
+  }
+}

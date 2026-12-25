@@ -1,9 +1,10 @@
 defmodule Ehos.Dev.Credo.LicensedFeature do
   @moduledoc """
   Holds the one way to check an Enterprise feature (D-247): `Ehos.Licensing.require/1`,
-  `Ehos.Licensing.enabled?/1` and the `feature` of `<.enterprise_off>` take only a direct call of a
-  function of `Ehos.Licensing.Features`, and no code outside `Ehos.Licensing` builds an
-  `Ehos.Licensing.Feature`.
+  `Ehos.Licensing.enabled?/1`, `Ehos.Licensing.off/1` and the `feature` of `<.enterprise_off>`
+  take only a direct call of a function of `Ehos.Licensing.Features`, and no code outside
+  `Ehos.Licensing` builds an `Ehos.Licensing.Feature`. Only `EhosWeb.LicenseComponents` passes
+  `off/1` the feature its tag was given.
 
   A variable, a pipe or a capture hides which feature a place checks, and `mix
   ehos.gen.licensing_places` lists each place by the call it finds. So outside `Ehos.Licensing`
@@ -61,7 +62,7 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   @blocks [:do, :else, :after, :rescue, :catch]
   @reflection [:__info__, :module_info]
   @capturing [:apply, :capture]
-  @checks [:require, :enabled?]
+  @checks [:require, :enabled?, :off]
   # The functions of Map that answer a map made from the one they are given.
   @map_writes [:put, :put_new, :replace, :replace!, :merge, :update, :update!, :delete, :drop]
   @by_name "call Licensing.require/1, Licensing.enabled?/1 or the function you need by name."
@@ -248,6 +249,9 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   end
 
   defp writes?(_module, _fun, _top), do: false
+
+  # `<.enterprise_off>` passes on the feature its tag was given, which the check reads there.
+  defp licensing_call(%{stack: [%{module: @components} | _]} = acc, _meta, :off, _args), do: acc
 
   defp licensing_call(acc, meta, fun, args) when fun in @checks do
     [top | _] = acc.stack

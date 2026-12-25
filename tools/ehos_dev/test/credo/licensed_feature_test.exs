@@ -51,6 +51,27 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     end)
   end
 
+  test "fails off/1 with anything but a direct call, except where <.enterprise_off> passes on its feature" do
+    """
+    defmodule EhosWeb.Cards do
+      alias Ehos.Licensing
+      alias Ehos.Licensing.Features
+
+      def shown, do: Licensing.off(Features.idp_sign_in())
+      def hidden(feature), do: Licensing.off(feature)
+    end
+
+    defmodule EhosWeb.LicenseComponents do
+      alias Ehos.Licensing
+
+      def enterprise_off(assigns), do: Licensing.off(assigns.feature, assigns.node)
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> assert_issue(fn issue -> assert {issue.line_no, issue.trigger} == {6, "off"} end)
+  end
+
   test "passes <.enterprise_off> with a direct call, and fails one with anything else" do
     ~S'''
     defmodule EhosWeb.IdentityProvidersLive do
