@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: The security logs now hold the audit log of the Kubernetes API. It shows who changed what in the cluster past EHOS, who read a Secret, and which program a person ran in a pod, never the content of a request. A new server writes it from its first boot. For a server that runs, `docs/INSTALLING.md` has the steps, which restart k3s once.
+time: 2026-12-25T09:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#561

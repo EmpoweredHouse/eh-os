@@ -205,7 +205,8 @@ A compromised governance plane is the case EHOS does not contain
 It holds the keys that sign every credential, so it can speak to any application as any person. It
 can deploy a workload that is given a secret's value or a database, and read them back through
 the logs it queries, though no interface of EHOS returns a value. EHOS's own record is written by
-the governance plane, so it cannot be trusted for what a compromised one did. OpenBao's audit names
+the governance plane, so it cannot be trusted for what a compromised one did. The cluster's
+audit log shows what it wrote to the cluster, under EHOS's own account ([D-261](adr/0261-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). OpenBao's audit names
 each path the operator reads. Its lines reach EHOS's logs, which the governance plane's credential cannot write
 ([D-232](adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)). What it writes itself can push the oldest out of EHOS's own store, and a workload it deploys
 can fill the disk, so that no new line is kept ([D-233](adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md)).

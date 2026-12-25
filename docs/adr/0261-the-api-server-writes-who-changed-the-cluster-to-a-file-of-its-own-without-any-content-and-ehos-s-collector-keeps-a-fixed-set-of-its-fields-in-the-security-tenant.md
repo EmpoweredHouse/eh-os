@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-25
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-55, D-77, D-115, D-199, D-225, D-241, D-244, D-245, D-252]
 ---
 
@@ -101,8 +101,8 @@ ClusterRoleBinding, or a shell in a database's pod.
   line from staying much longer: about 10 days at the idle rate below. The API server waits for the
   write of a line, and answers also when the write fails.
 - **What EHOS's collector does.** It mounts the directory read-only, a hostPath with no type, as D-245
-  does, and reads `audit.log` and the rotated `audit-*.log` with a receiver of its own into a pipeline of its own, `logs/apiserver`. The
-  lines go to the security tenant's store and queues.
+  does, and reads `audit.log` and the rotated `audit-*.log` with a receiver of its own into a pipeline
+  of its own, `logs/apiserver`. The lines go to the security tenant's store and queues.
   - It builds each record from **a fixed list of fields**: the time, the stage, the audit ID, the user
     and their groups, the impersonated user, the ID of the certificate or token, the verb, the object
     (group, resource, subresource, namespace, name), the path, the source addresses, the client's
@@ -233,7 +233,8 @@ To be written with the code, tests first:
 ## More information
 
 Decided under [#561](https://github.com/EmpoweredHouse/eh-os/issues/561), step 2.3 of
-[logs and audit as evidence](../plans/logs-and-audit-as-evidence.md).
+[logs and audit as evidence](../plans/logs-and-audit-as-evidence.md), and accepted by the user on
+25 December 2026.
 
 Tried on 25 December 2026 in containers of `rancher/k3s:v1.37.1-k3s1`. A first draft kept the answers to
 changes of Secrets, and three refused patches put a value, or the Secret's type, in the file. With the policy

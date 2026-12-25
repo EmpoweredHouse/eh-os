@@ -404,6 +404,75 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert stored(@platform_store, @platform, marker) == 0
   end
 
+  # D-261: a person's own certificate, as `ehosctl server tunnel` gives each installation
+  # administrator, names them in the API server's audit log, whatever they do past EHOS. What the log
+  # leaves out is tools/ehos_dev/test/ehos/dev/api_audit_log_test.exs. A local cluster made before
+  # deploy/k3d/ehos.yaml had the audit log writes none: make it again with `mix ehos.cluster down`.
+  @tag :tmp_dir
+  @tag evidence: "D-261"
+  test "a kubectl write names the person of its certificate in the security tenant alone", %{
+    tmp_dir: dir
+  } do
+    person = marker()
+    ns = scratch_namespace!()
+    as_person = person_kubeconfig!(person, ns, dir)
+
+    secret = "secret-value-#{System.unique_integer([:positive])}"
+
+    kubectl!(
+      as_person ++ ["-n", ns, "create", "secret", "generic", "made", "--from-literal=k=#{secret}"]
+    )
+
+    kubectl!(as_person ++ ["-n", ns, "create", "configmap", "made", "--from-literal=k=v"])
+
+    # The request of `kubectl exec`, for no pod of that name: it is recorded all the same.
+    exec = "/api/v1/namespaces/#{ns}/pods/absent/exec?command=psql&command=#{secret}"
+    {_output, status} = kubectl(as_person ++ ["get", "--raw", exec])
+    assert status != 0
+
+    of_person = fn resource, verb ->
+      query(
+        @security,
+        ~s("user.name":="#{person}" "object.resource":="#{resource}" verb:="#{verb}")
+      )
+    end
+
+    # The last request's line, written after the others.
+    [ran | _] =
+      await("the person's requests did not reach the security tenant", 90, fn ->
+        case of_person.("pods", "get") do
+          [] -> nil
+          found -> found
+        end
+      end)
+
+    assert ran["_msg"] =~ ~r"^#{person} get pods/exec #{ns}/absent psql \d+$"
+    assert ran["program"] == "psql"
+
+    # The change of a Secret says who and where, and never what.
+    assert [%{"_msg" => made_secret}] = of_person.("secrets", "create")
+    assert made_secret == "#{person} create secrets #{ns}"
+
+    assert [created] = of_person.("configmaps", "create")
+    assert created["_msg"] == "#{person} create configmaps #{ns}/made 201"
+    assert created["ehos.source"] == "security"
+
+    person_lines =
+      Enum.flat_map(
+        [{"pods", "get"}, {"secrets", "create"}, {"configmaps", "create"}],
+        fn {resource, verb} ->
+          of_person.(resource, verb)
+        end
+      )
+
+    refute person_lines |> Jason.encode!() |> String.contains?(secret)
+    assert lines(@security, secret) == []
+
+    assert stored(@security_store, @security, person) > 0
+    assert stored(@store, @applications, person) == 0
+    assert stored(@platform_store, @platform, person) == 0
+  end
+
   # D-233: a stranger decides how many requests reach the console, so a request writes no line to
   # EHOS's own logs, which OpenBao's audit shares the store's limit with. A line EHOS wrote after
   # the requests, read by the same collector from the same node's files, shows they were read.
@@ -1181,6 +1250,65 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     on_exit(fn -> kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"]) end)
     pod
+  end
+
+  # kubectl's arguments for a person with a certificate of their own, signed by the cluster, who may
+  # change what is in `ns`.
+  defp person_kubeconfig!(person, ns, dir) do
+    key = Path.join(dir, "person.key")
+    csr = Path.join(dir, "person.csr")
+    crt = Path.join(dir, "person.crt")
+    Ehos.ClusterAcme.openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{key}))
+    Ehos.ClusterAcme.openssl!(~w(req -new -key #{key} -subj /CN=#{person} -out #{csr}))
+
+    request = %{
+      "apiVersion" => "certificates.k8s.io/v1",
+      "kind" => "CertificateSigningRequest",
+      "metadata" => %{"name" => person},
+      "spec" => %{
+        "request" => Base.encode64(File.read!(csr)),
+        "signerName" => "kubernetes.io/kube-apiserver-client",
+        "expirationSeconds" => 3600,
+        "usages" => ["client auth"]
+      }
+    }
+
+    kubectl!(["create", "-f", write!(request, dir)])
+    on_exit(fn -> kubectl(["delete", "csr", person, "--wait=false"]) end)
+    kubectl!(["certificate", "approve", person])
+
+    signed =
+      await("the cluster did not sign the person's certificate", 30, fn ->
+        case kubectl(["get", "csr", person, "-o", "jsonpath={.status.certificate}"]) do
+          {output, 0} when output != "" -> output |> last_line() |> Base.decode64!()
+          _ -> nil
+        end
+      end)
+
+    File.write!(crt, signed)
+
+    kubectl!([
+      "-n",
+      ns,
+      "create",
+      "rolebinding",
+      person,
+      "--clusterrole=admin",
+      "--user=#{person}"
+    ])
+
+    # The cluster's own configuration holds the admin's certificate, which `--client-certificate`
+    # replaces.
+    arguments = ["--client-certificate=#{crt}", "--client-key=#{key}"]
+
+    await("the person's role did not take effect in #{ns}", 30, fn ->
+      match?(
+        {_output, 0},
+        kubectl(arguments ++ ["-n", ns, "auth", "can-i", "create", "configmaps"])
+      )
+    end)
+
+    arguments
   end
 
   # A pod that adds `line` to the node's file of the server's own lines, as root, which owns the

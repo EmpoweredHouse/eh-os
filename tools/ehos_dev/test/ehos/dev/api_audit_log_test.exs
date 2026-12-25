@@ -1,0 +1,310 @@
+defmodule Ehos.Dev.ApiAuditLogTest do
+  # D-261: the API server's audit log, from real requests to the file EHOS's collector reads, and
+  # through the chart's own pipeline. A container of the k3s release the servers run has the policy,
+  # the flags and the file of the rendered first-boot document; then the pinned collector reads the
+  # same volume as its pod does.
+  #
+  # It needs Docker, so it is excluded from `mix test` and runs in CI with server_logs_test.exs:
+  #
+  #     cd tools/ehos_dev && mix test --only server_logs
+  use ExUnit.Case, async: false
+
+  import Ehos.Dev.ServerCollector, only: [await!: 2, collect!: 4, docker: 1, docker!: 1, sh!: 2]
+
+  alias Ehos.Dev.CloudInit
+
+  @moduletag :server_logs
+  @moduletag evidence: "D-261"
+  @moduletag timeout: :timer.minutes(8)
+
+  @policy "/etc/rancher/k3s/ehos-audit-policy.yaml"
+  @log "/var/log/ehos-apiserver/audit.log"
+
+  # What the API server is asked. Every word that must not leave the server starts with `leak`, and
+  # one that must not even be in its file, a Secret's value, with `leak-secret`. Each refusal of a
+  # Secret is one whose answer can quote the value.
+  @requests ~S"""
+  k() { kubectl "$@" || true; }
+  b64() { printf %s "$1" | base64; }
+  k create secret generic s1 --from-literal=k=leak-secret-create
+  k create secret generic s1 --from-literal=k=leak-secret-again
+  k patch secret s1 --type=merge -p "{\"data\":{\"k\":\"$(b64 leak-secret-patch)\"}}"
+  k patch secret s1 --type=merge -p '{"data":{"k":"leak-secret-not-base64"}}'
+  k patch secret s1 --type=merge -p '{"data":{"k":["leak-secret-type"]}}'
+  k patch secret s1 --type=merge -p '{"data":"leak-secret-no-map"}'
+  k patch secret s1 --type=json -p '[{"op":"test","path":"/data/k","value":"leak-secret-json"}]'
+  k patch secret s1 --type=merge -p '{"type":"leak-secret-immutable"}'
+  k patch secret s1 --type=merge -p '{"leak-secret-unknown":"leak-secret-field"}' --validate=strict
+  k get secret s1 -o json >/tmp/s1.json
+  sed "s/\"k\": \".*\"/\"k\": \"$(b64 leak-secret-update)\"/" /tmp/s1.json | k replace -f -
+  sed 's/"k": ".*"/"k": "leak-secret-update-refused"/' /tmp/s1.json | k replace --validate=false -f -
+  printf 'apiVersion: v1\nkind: Secret\nmetadata: {name: s2}\nstringData: {k: leak-secret-apply}\n' >/tmp/s2.yaml
+  k apply -f /tmp/s2.yaml
+  k apply --server-side --force-conflicts -f /tmp/s2.yaml
+  printf 'apiVersion: v1\nkind: Secret\nmetadata: {name: s2}\nstringData: {k: [leak-secret-apply-type]}\n' >/tmp/s3.yaml
+  k apply --validate=false -f /tmp/s3.yaml
+  k apply --server-side --validate=false -f /tmp/s3.yaml
+  k get --raw '/api/v1/namespaces/default/pods/p1/exec?command=%2Fbin%2Fecho&command=leak-argument&stdout=true'
+  k get --raw '/api/v1/namespaces/default/pods/p2/exec?command=sh%20leak-one-word&stdout=true'
+  k get --raw '/api/v1/namespaces/default/pods/p3/exec?container=c&command=env%3Dleak-variable&stdout=true'
+  k get --raw '/api/v1/namespaces/default/services/s:80/proxy/leak-path/exec?command=leak-proxied'
+  k get --raw '/api/v1/namespaces/default/configmaps?labelSelector=leak%3Dleak-query'
+  k create configmap written --from-literal=k=leak-body
+  k create configmap written --from-literal=k=leak-body
+  k patch configmap written --type=merge -p '{"data":{"k":["leak-refusal"]}}'
+  k create clusterrolebinding of-a-person --clusterrole=view --user=someone
+  k get configmap written --as=somebody-else
+  k create serviceaccount workload
+  T=$(kubectl create token workload)
+  # Without the admin file, whose certificate would be used before the token.
+  w() { kubectl --kubeconfig=/dev/null --server=https://127.0.0.1:6443 --insecure-skip-tls-verify --token="$T" "$@" || true; }
+  w create configmap by-a-workload
+  w get configmaps
+  T=leak-unknown-token
+  w create configmap by-nobody
+  """
+
+  # Lines the API server does not write, which the collector must still not pass on, and the
+  # database operator's conflict, which it drops.
+  @crafted [
+    ~s({"kind":"Event","auditID":"leak-cut-short),
+    ~s({"note":"leak-another-object"}),
+    ~s({"auditID":"a-1","verb":{"nested":"leak-verb"},"requestURI":"/x"}),
+    ~s({"auditID":"a-2","verb":"get","requestURI":"/api/v1/nodes/n/pr%6Fxy/leak-encoded","user":"leak-user","objectRef":{"resource":"nodes","name":"n","subresource":"proxy"},"later":"leak-field"})
+  ]
+
+  @conflict ~s({"auditID":"dropped","verb":"create","requestURI":"/x","user":{"username":"system:serviceaccount:cnpg-system:cnpg"},"responseStatus":{"code":409}})
+
+  setup_all do
+    id = "ehos-api-audit-#{System.unique_integer([:positive])}-#{System.os_time(:second)}"
+    dir = Path.join(System.tmp_dir!(), id)
+    File.mkdir_p!(dir)
+
+    on_exit(fn ->
+      docker(["rm", "-f", "-v", id, "#{id}-collector"])
+      docker(["volume", "rm", "-f", id])
+      File.rm_rf!(dir)
+    end)
+
+    start_server!(id, dir)
+    send_requests!(id, dir)
+    rotate!(id)
+    modes = sh!(id, "stat -c '%n %a %u:%g' /var/log/ehos-apiserver/*")
+
+    # The API server writes nothing more, so the number of lines holds.
+    docker!(["stop", "--time", "20", id])
+    server_file = volume!(id, "cat /var/log/ehos-apiserver/*")
+
+    File.write!(
+      Path.join(dir, "crafted.log"),
+      Enum.map_join(@crafted ++ [@conflict], &(&1 <> "\n"))
+    )
+
+    docker!([
+      "cp",
+      Path.join(dir, "crafted.log"),
+      "#{id}:/var/log/ehos-apiserver/audit-crafted.log"
+    ])
+
+    volume!(id, "chmod 0640 /var/log/ehos-apiserver/audit-crafted.log")
+    volume!(id, "chown 0:0 /var/log/ehos-apiserver/audit-crafted.log")
+
+    events = server_file |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1)
+
+    %{
+      server_file: server_file,
+      events: events,
+      modes: modes,
+      records: collect!(id, dir, "logs/apiserver", length(events) + length(@crafted))
+    }
+  end
+
+  test "no value of a Secret is in the server's file, whatever the API server answered",
+       %{server_file: file, events: events} do
+    refute file =~ "leak-secret"
+
+    for value <- ~w(create patch update apply) do
+      refute file =~ Base.encode64("leak-secret-#{value}")
+    end
+
+    # The changes themselves are there, so their absence is not what the test saw.
+    changes =
+      for %{"objectRef" => %{"resource" => "secrets"}} = event <- events,
+          event["verb"] in ~w(create update patch),
+          event["user"]["username"] == "system:admin",
+          do: event
+
+    assert length(changes) >= 14
+    assert changes |> Enum.map(& &1["stage"]) |> Enum.uniq() == ["RequestReceived"]
+    refute Enum.any?(changes, &Map.has_key?(&1, "responseStatus"))
+  end
+
+  test "a rotation keeps the files readable by the group root", %{modes: modes} do
+    files = String.split(modes, "\n", trim: true)
+    assert length(files) >= 2
+    assert Enum.all?(files, &String.ends_with?(&1, " 640 0:0"))
+  end
+
+  test "the chart's collector passes on each line once, and nothing a person sent",
+       %{records: records, events: events} do
+    ids = records |> Enum.map(& &1.attributes["audit_id"]) |> Enum.reject(&is_nil/1)
+
+    # The rotated file's lines and the current one's, with the crafted one that is an event.
+    assert Enum.sort(ids) == Enum.sort(["a-2" | Enum.map(events, & &1["auditID"])])
+
+    leaked = Enum.filter(records, &(&1 |> Jason.encode!() |> String.contains?("leak")))
+    assert leaked == []
+  end
+
+  test "each line says who did what to which object, and how it ended", %{records: records} do
+    texts = Enum.map(records, & &1.body)
+
+    assert "system:admin create secrets default" in texts
+    assert "system:admin get secrets default/s1 200" in texts
+    assert "system:admin create configmaps default/written 201" in texts
+    assert "system:admin create configmaps default/written 409" in texts
+    assert "system:admin create clusterrolebindings of-a-person 201" in texts
+
+    # A refused change is recorded; its reads of anything but Secrets are not.
+    assert "system:serviceaccount:default:workload create configmaps default 403" in texts
+    refute Enum.any?(texts, &(&1 =~ "workload list configmaps"))
+
+    # The program without its arguments, cut at the first character that no plain path has.
+    assert Enum.any?(texts, &(&1 =~ ~r"^system:admin get pods/exec default/p1 /bin/echo \d+$"))
+    assert Enum.any?(texts, &(&1 =~ ~r"^system:admin get pods/exec default/p2 sh \d+$"))
+    assert Enum.any?(texts, &(&1 =~ ~r"^system:admin get pods/exec default/p3 env \d+$"))
+
+    # A token nobody knows is nobody's.
+    assert "(no user) create configmaps default 401" in texts
+  end
+
+  test "a record has the fields of the list, each with its event's value, and no other",
+       %{records: records, events: events} do
+    fields =
+      records
+      |> Enum.flat_map(&Map.keys(&1.attributes))
+      |> Enum.map(&String.replace(&1, ~r/\.\d+$/, ""))
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    assert fields == ~w(access.decision access.reason audit_id client code ehos.unparsed
+                        impersonated.name object.group object.name object.namespace object.resource
+                        object.subresource path program reason source_addresses stage user.groups
+                        user.key_id user.name verb)
+
+    event =
+      Enum.find(events, &(&1["objectRef"]["name"] == "of-a-person" and &1["verb"] == "create"))
+
+    record = Enum.find(records, &(&1.attributes["audit_id"] == event["auditID"]))
+    {:ok, written, 0} = DateTime.from_iso8601(event["stageTimestamp"])
+    [key_id] = event["user"]["extra"]["authentication.kubernetes.io/credential-id"]
+
+    assert DateTime.compare(record.time, written) == :eq
+
+    assert %{
+             "stage" => "ResponseComplete",
+             "verb" => "create",
+             "user.name" => "system:admin",
+             "user.groups.0" => "system:masters",
+             "user.key_id.0" => ^key_id,
+             "object.group" => "rbac.authorization.k8s.io",
+             "object.resource" => "clusterrolebindings",
+             "object.name" => "of-a-person",
+             "path" => "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings",
+             "access.decision" => "allow"
+           } = record.attributes
+
+    assert record.attributes["client"] == event["userAgent"]
+    assert record.attributes["source_addresses.0"] == hd(event["sourceIPs"])
+
+    assert Enum.any?(records, &(&1.attributes["impersonated.name"] == "somebody-else"))
+
+    assert Enum.any?(
+             records,
+             &(&1.attributes["path"] == "/api/v1/namespaces/default/services/s:80/proxy")
+           )
+
+    for record <- records do
+      assert record.resource == %{"ehos.source" => "security", "k8s.node.name" => "node-1"}
+    end
+  end
+
+  test "a line that is no event loses its text and says so", %{records: records} do
+    unparsed = Enum.filter(records, & &1.attributes["ehos.unparsed"])
+    assert length(unparsed) == 3
+    assert Enum.all?(unparsed, &(&1.body in [nil, ""]))
+  end
+
+  # The servers' release of k3s, with the first-boot document's configuration and files. Files of
+  # 1 MB rather than 10 make a rotation cheap, and what no request here needs is left out.
+  defp start_server!(id, dir) do
+    files = CloudInit.files(dir)
+    %{"image" => image} = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
+    config = files["/etc/rancher/k3s/config.yaml"]
+    assert config =~ "audit-log-maxsize=10\n"
+
+    File.write!(
+      Path.join(dir, "config.yaml"),
+      String.replace(config, "audit-log-maxsize=10\n", "audit-log-maxsize=1\n")
+    )
+
+    File.write!(Path.join(dir, "policy.yaml"), files[@policy])
+
+    # As /etc/tmpfiles.d/ehos.conf makes them, which server_logs_test.exs shows on Ubuntu.
+    docker!(
+      ~w(run --rm --volume #{id}:/var/log --entrypoint sh) ++
+        [
+          image,
+          "-c",
+          "mkdir -m 0750 /var/log/ehos-apiserver && : >#{@log} && chmod 0640 #{@log}"
+        ]
+    )
+
+    docker!(
+      ~w(run --detach --privileged --name #{id} --volume #{id}:/var/log --tmpfs /run
+         --volume #{Path.join(dir, "config.yaml")}:/etc/rancher/k3s/config.yaml:ro
+         --volume #{Path.join(dir, "policy.yaml")}:#{@policy}:ro) ++
+        [image] ++
+        ~w(server --disable-agent --disable=coredns --disable=local-storage
+           --disable=metrics-server --disable=servicelb --disable-helm-controller)
+    )
+
+    await!("the API server did not start", fn ->
+      {_output, status} =
+        docker(~w(exec #{id} kubectl get --raw /api/v1/namespaces/default/configmaps))
+
+      status == 0
+    end)
+  rescue
+    error ->
+      {logs, _status} = docker(["logs", "--tail", "40", id])
+      IO.puts(:stderr, logs)
+      reraise error, __STACKTRACE__
+  end
+
+  defp send_requests!(id, dir) do
+    File.write!(Path.join(dir, "requests.sh"), @requests)
+    docker!(["cp", Path.join(dir, "requests.sh"), "#{id}:/requests.sh"])
+    docker!(["exec", id, "sh", "/requests.sh"])
+  end
+
+  # A URL is in its line whole, so a few long ones fill a file.
+  defp rotate!(id) do
+    sh!(id, """
+    pad=$(printf 'a%.0s' $(seq 1 60000))
+    for n in $(seq 1 20); do
+      kubectl get --raw "/api/v1/namespaces/default/configmaps?pad=$pad" >/dev/null
+    done
+    """)
+
+    await!("the API server did not rotate its file", fn ->
+      sh!(id, "ls /var/log/ehos-apiserver") =~ ~r/^audit-.*\.log$/m
+    end)
+  end
+
+  # A command on the stopped server's volume.
+  defp volume!(id, script) do
+    %{"image" => image} = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
+    docker!(~w(run --rm --volume #{id}:/var/log --entrypoint sh) ++ [image, "-c", script])
+  end
+end
