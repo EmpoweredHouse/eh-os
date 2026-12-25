@@ -231,6 +231,12 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
         assert message =~ name
       end
 
+      # The parser keeps the last, which here is the wider.
+      for {query, name} <- [{"state=joined&state=invited,joined", "state"}, {"q=anna&q=a", "q"}] do
+        body = token |> api("/api/v1/people?in=application&#{query}") |> json_response(422)
+        assert body["message"] == "EHOS takes each parameter once: #{name}."
+      end
+
       assert events("person.read", :refused) == []
     end
 

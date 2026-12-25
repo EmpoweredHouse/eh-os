@@ -461,7 +461,8 @@ defmodule EhosWeb.PeopleController do
   defp missing(key), do: {:error, "#{key} is required"}
 
   defp page_query(conn, params) do
-    with {:ok, list} <- list(conn, params["in"]),
+    with {:ok, list} <- list(params["in"]),
+         :ok <- given_once(conn, list),
          {:ok, states} <- states(params["state"]),
          {:ok, q} <- q(params["q"]),
          {:ok, limit} <- limit(params["limit"]),
@@ -478,17 +479,21 @@ defmodule EhosWeb.PeopleController do
     end
   end
 
-  # D-259: the list is the one named, so a request that names two, of which the parser keeps the
-  # last, names none.
-  defp list(_conn, nil), do: {:ok, nil}
+  defp list(nil), do: {:ok, nil}
+  defp list("company"), do: {:ok, :company}
+  defp list("application"), do: {:ok, :application}
+  defp list(_given), do: {:error, "in is company or application"}
 
-  defp list(conn, given) do
-    named = for {"in", _list} <- URI.query_decoder(conn.query_string), do: "in"
+  # D-259: the parser keeps the last value of a name given twice, which could name another list or
+  # widen a filter. A request that names no list is answered as before there were two.
+  defp given_once(_conn, nil), do: :ok
 
-    case {given, named} do
-      {"company", [_once]} -> {:ok, :company}
-      {"application", [_once]} -> {:ok, :application}
-      _other -> {:error, "in is company or application, given once"}
+  defp given_once(conn, _list) do
+    names = for {name, _value} <- URI.query_decoder(conn.query_string), do: name
+
+    case Enum.uniq(names -- Enum.uniq(names)) do
+      [] -> :ok
+      repeated -> {:error, "EHOS takes each parameter once: #{Enum.join(repeated, ", ")}"}
     end
   end
 

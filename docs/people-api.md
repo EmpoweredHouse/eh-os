@@ -50,9 +50,8 @@ grant_type=client_credentials
 The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of `ehos.people.read`
 does, and nothing else: it is never listed the disabled, though it reads one by id as a reader
 does; every other call of EHOS's API but sending mail under a mail agreement
-([mail-api.md](mail-api.md)) answers it 403,
-and both reads answer 403 unless an agreement holds and the deployment there still asks, which is
-checked at each call. A withdrawal refuses the very next call, with a credential already issued.
+([mail-api.md](mail-api.md)) answers it 403. A well-formed read is 403 too unless an agreement holds
+and the deployment there still asks, which is checked at each call. A withdrawal refuses the very next call, with a credential already issued.
 
 ### Whose people an application lists
 
@@ -76,7 +75,8 @@ Authorization: Bearer <the credential of the workload>
   of the application.
 - **With `list` in its `ehos.yaml`** ([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)), an
   application names `in` in each request for a list. EHOS refuses a request without it, or with a
-  parameter it does not know, as 422 `invalid`: a misspelt filter must not give more people.
+  parameter it does not know or that is given twice, as 422 `invalid`: a misspelt or repeated filter
+  must not give more people.
 - **With `people: read`**, an application can leave `in` out. The request is then for everyone in
   the company. If a person lowered the agreement to the people with a role, that request is refused
   (403 `forbidden`), and `in=application` gives the shorter list.
@@ -142,7 +142,8 @@ When there is another page, the answer has `Link: <…>; rel="next"`, the same q
 set, so each page is of the same list. Follow it rather than building the cursor. A person whose
 email changes between two pages may be skipped or repeated.
 
-A request that names `in` together with a parameter that EHOS does not know is 422 `invalid`.
+A request that names `in` is 422 `invalid` when it also has a parameter that EHOS does not know, or
+gives a parameter twice.
 
 ### Inviting
 
