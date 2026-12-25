@@ -511,7 +511,7 @@ defmodule Ehos.Licensing.Store do
 
     covering = for {kid, _jti} <- stored, MapSet.member?(kids, kid), uniq: true, do: {"kid", kid}
     covering = covering ++ for {_kid, jti} <- stored, Map.has_key?(jtis, jti), do: {"jti", jti}
-    known = recorded_of(covering, opts)
+    known = covering |> recorded_of(opts) |> MapSet.new()
 
     for {kind, value} = revocation <- covering,
         not MapSet.member?(known, revocation),
@@ -519,15 +519,18 @@ defmodule Ehos.Licensing.Store do
   end
 
   # Which of `revocations`, as `{kind, value}`, the installation has recorded: only those rows.
-  defp recorded_of([], _opts), do: MapSet.new()
+  defp recorded_of([], _opts), do: []
 
   defp recorded_of(revocations, opts) do
     values = revocations |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
-    from(r in Revocation, where: r.value in ^values, select: {r.kind, r.value})
+    # The kind first, so the primary key, (kind, value), serves the query.
+    from(r in Revocation,
+      where: r.kind in ["kid", "jti"] and r.value in ^values,
+      select: {r.kind, r.value}
+    )
     |> Repo.all(opts)
-    |> MapSet.new()
-    |> MapSet.intersection(MapSet.new(revocations))
+    |> Enum.filter(&(&1 in revocations))
   end
 
   # Stored at the moment its ends say, so a later drop of the license writes the same ones.

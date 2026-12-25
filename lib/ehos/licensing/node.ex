@@ -497,8 +497,8 @@ defmodule Ehos.Licensing.Node do
   @doc """
   What a license is checked against (`t:Ehos.Licensing.License.context/0`) when it is loaded again:
   the release's `keys`, the installation's identifier `sub`, the `revocations` the installation
-  recorded beside the release's, the time `now`, and a day's margin past an EE license's `exp`; as from no
-  report's answer, which `checked/1` sets for each stored license from its row.
+  recorded beside the release's, the time `now`, and a day's margin past an EE license's `exp`; as
+  from no report's answer, which `checked/1` sets for each stored license from its row.
   """
   @spec context(Keys.t(), String.t(), map(), integer()) :: License.context()
   def context(%Keys{} = keys, sub, revocations, now) do
