@@ -63,6 +63,9 @@ defmodule Ehos.Licensing.WarningsTest do
       assert subject =~ sentence
       assert text =~ "The example feature sso"
       assert text =~ "/installation/license"
+
+      assert %{phoenix_live_view: {EhosWeb.LicenseLive, _action, _opts, _session}} =
+               Phoenix.Router.route_info(EhosWeb.Router, "GET", "/installation/license", "")
     end
 
     at(@ends + 29 * @day)

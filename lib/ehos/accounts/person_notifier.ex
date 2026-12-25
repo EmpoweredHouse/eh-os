@@ -21,6 +21,9 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   # The console's page that sends a new sign-in link; a test holds it to the router.
   @log_in_path "/people/log-in"
+  # The License page, where the Enterprise warning sends its reader; the warnings test holds it to
+  # the router.
+  @license_path "/installation/license"
 
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
@@ -544,7 +547,7 @@ defmodule Ehos.Accounts.PersonNotifier do
         {:paragraph, "What these features set up still holds."},
         {:paragraph,
          "Install a new Enterprise license on the License page, or with `ehosctl license install <file>`."},
-        action("Open the License page", "#{console}/installation/license"),
+        action("Open the License page", console <> @license_path),
         {:notice, ["You are told because you may install licenses in #{installation}."]}
       ]
     })
