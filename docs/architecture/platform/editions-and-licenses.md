@@ -119,7 +119,8 @@ Where it falls short of the target:
   limit. The warnings before an Enterprise license ends are built
   ([#2924](https://github.com/EmpoweredHouse/eh-os/issues/2924)). A banner shows on every page
   of the console from 30 days before the end until 30 days after it. Mail goes to each person
-  who may install a license, at most once for each threshold, under a database lock. EHOS's API
+  who may install a license, once for each threshold, under a database lock; a delivery that
+  fails, or that a stopped node did not mark as sent, is tried again. EHOS's API
   adds the day to each answer to a person, and `ehosctl` says it once a day. The off state in the
   console is decided, not built, in the
   [plan for Enterprise features that are off](../../plans/enterprise-features-off.md).
