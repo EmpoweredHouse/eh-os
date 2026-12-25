@@ -117,8 +117,8 @@ ClusterRoleBinding, or a shell in a database's pod.
     application. For an `exec`, it keeps the program, up to the first character that is not
     a letter, a digit or one of `._/-`.
   - A line that is not such an object loses its text and is marked `ehos.unparsed` (D-245).
-  - It drops the database operator's requests answered with 409, a conflict. That operator tries to
-    create a role binding that exists at each of its rounds.
+  - It drops the database operator's creates of a role binding that are answered with 409, a conflict.
+    That operator tries to create one that exists at each of its rounds.
   - The text of a line is its user, verb, object and code, so the console shows it and a search for a
     person finds it.
 - **Who reads it.** Whoever reads the security logs (D-244): the administrator alone.

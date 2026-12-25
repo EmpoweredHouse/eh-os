@@ -189,7 +189,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     assert paths["a-4"] == "/api/v1/namespaces/proxy/pods/proxy-demo/proxy"
 
     # No program where the query is written so that an argument could pass for it.
-    for pod <- ~w(p4 p5 p6 p10 p11) do
+    for pod <- ~w(p4 p5 p6 p10 p11 p12 p13) do
       assert "system:serviceaccount:default:workload get pods/exec default/#{pod} 403" in texts
     end
 
@@ -282,9 +282,9 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     assert Enum.all?(unparsed, &(&1.body in [nil, ""]))
   end
 
-  # Whoever reaches the API server can have it write these, with no credential, so the collector must
-  # read them within its pod's memory: a long name, which is in the line more than once, many
-  # addresses, and a URL of characters that JSON escapes.
+  # Whoever reaches the API server can have it write these, all but the last with no credential, so the
+  # collector must read them within its pod's memory: a long name, which is in the line more than once,
+  # many addresses, a URL of characters that JSON escapes, and many impersonated groups.
   @tag :tmp_dir
   test "files full of the longest lines do not take the collector's memory", %{tmp_dir: dir} do
     id = "ehos-audit-flood-#{System.unique_integer([:positive])}-#{System.os_time(:second)}"
@@ -301,12 +301,17 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     long = [
       {5, %{"requestURI" => "/api/v1/pods/#{name}", "objectRef" => %{"name" => name}}},
       {6, %{"requestURI" => "/x", "sourceIPs" => List.duplicate("::", 340_000)}},
-      {1, %{"requestURI" => "/x?" <> String.duplicate("&", 1_000_000)}}
+      {1, %{"requestURI" => "/x?" <> String.duplicate("&", 1_000_000)}},
+      {40,
+       %{
+         "requestURI" => "/x",
+         "impersonatedUser" => %{"username" => "p", "groups" => List.duplicate("g", 46_000)}
+       }}
     ]
 
     ids =
       for file <- 1..25 do
-        {count, event} = Enum.at(long, rem(file, 3))
+        {count, event} = Enum.at(long, rem(file, length(long)))
         ids = Enum.map(1..count, &"#{file}-#{&1}")
         File.write!(Path.join(files, "audit-#{file}.log"), Enum.map(ids, &flood_line(event, &1)))
         ids
@@ -403,6 +408,11 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     # The server's query parser skips a parameter written like these two, and runs the next one.
     assert raw!(id, token, exec.("p10", "command=id;&command=leak-skipped")) == 403
     assert raw!(id, token, exec.("p11", "command=id%zz&command=leak-skipped")) == 403
+
+    # The same, where what makes the server skip it comes after the collector's cut.
+    long = "command=id%20" <> String.duplicate("a", 9_000)
+    assert raw!(id, token, exec.("p12", long <> ";&command=leak-skipped")) == 403
+    assert raw!(id, token, exec.("p13", long <> "%zz&command=leak-skipped")) == 403
 
     # Each address of the header is one of the event's.
     headers = "User-Agent: raw\r\nX-Forwarded-For: #{String.duplicate("::,", 200_000)}::1\r\n"

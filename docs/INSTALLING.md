@@ -2188,7 +2188,7 @@ To stop the audit log:
    print nothing:
 
    ```bash
-   sudo grep -r 'audit-policy-file' /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d
+   sudo grep -rs 'audit-policy-file' /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d
    ```
 
 3. Restart k3s, and make sure that the cluster answers:
