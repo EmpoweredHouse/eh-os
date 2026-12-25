@@ -9,7 +9,7 @@ defmodule EhosWeb.Plugs.CloseAfterLargeBody do
   costs a node no more than the 64 KiB `EhosWeb.Plugs.BodyReader` reads, whatever the route.
 
   The static files, the sockets and the plain-HTTP redirect answer before the endpoint's own plugs
-  run, so this wraps the endpoint's `call/2` from outside, as `EhosWeb.Endpoint.Nosniff` does,
+  run, so this wraps the endpoint's `call/2` from outside, as `EhosWeb.Endpoint.DefaultHeaders` does,
   with `@before_compile #{inspect(__MODULE__)}` placed after `use Phoenix.Endpoint`.
   """
 

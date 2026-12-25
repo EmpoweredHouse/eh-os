@@ -5,9 +5,9 @@ defmodule EhosWeb.Endpoint.ForceSSLFirst do
   LiveView socket's WebSocket and long-poll included.
 
   A plug in the endpoint would not reach those: `use Phoenix.Endpoint` dispatches the sockets
-  before any plug the endpoint declares. So, as `EhosWeb.Endpoint.Nosniff` does, this wraps the
+  before any plug the endpoint declares. So, as `EhosWeb.Endpoint.DefaultHeaders` does, this wraps the
   endpoint's `call/2` from outside Phoenix's own, with `@before_compile #{inspect(__MODULE__)}`
-  placed after `use Phoenix.Endpoint` and before Nosniff's, so that a redirect says nosniff too.
+  placed after `use Phoenix.Endpoint` and before DefaultHeaders', so that a redirect has them too.
   """
 
   @doc false
