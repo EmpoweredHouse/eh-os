@@ -211,23 +211,31 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
     end
   end
 
-  # The attestation object of a registration, as an authenticator writes it: `wax_` raises on CBOR
-  # that is a map without these fields, so their shape is checked first.
+  # The attestation object of a registration, as a browser sends it for a preference of "none":
+  # the format "none", or "packed" for an authenticator that attests itself, with a new passkey's
+  # key of an algorithm EHOS asked for. `wax_` raises on a map without these fields, on the other
+  # formats' statements and on a key without its parts, so their shape is checked first.
   defp attestation_object(attestation) do
-    case CBOR.decode(attestation) do
-      {:ok,
-       %{
-         "fmt" => format,
-         "attStmt" => %{},
-         "authData" => %CBOR.Tag{tag: :bytes, value: auth_data}
-       }, _rest}
-      when is_binary(format) and is_binary(auth_data) ->
-        :ok
-
-      _other ->
-        :error
+    with {:ok,
+          %{"fmt" => format, "attStmt" => %{}, "authData" => %CBOR.Tag{tag: :bytes, value: data}},
+          _rest}
+         when format in ["none", "packed"] and is_binary(data) <- CBOR.decode(attestation),
+         {:ok, %Wax.AuthenticatorData{attested_credential_data: %{credential_public_key: key}}} <-
+           Wax.AuthenticatorData.decode(data) do
+      usable_key(key)
+    else
+      _other -> :error
     end
   end
+
+  # A COSE key of ES256 on P-256, or of RS256 (RFC 9053).
+  defp usable_key(%{1 => 2, 3 => -7, -1 => 1, -2 => <<_x::256>>, -3 => <<_y::256>>}), do: :ok
+
+  defp usable_key(%{1 => 3, 3 => -257, -1 => modulus, -2 => exponent})
+       when is_binary(modulus) and is_binary(exponent),
+       do: :ok
+
+  defp usable_key(_other), do: :error
 
   defp same({:ok, given}, bytes) do
     if Plug.Crypto.secure_compare(given, bytes), do: :ok, else: :error

@@ -93,6 +93,32 @@ defmodule Ehos.Accounts.PasskeyTest do
       end
     end
 
+    # A browser asked for no attestation sends "none", or "packed" from an authenticator that
+    # attests itself: `wax_` raises on the other formats' statements and on a key without its parts.
+    test "refuses another format's statement, or a key without its parts, and does not fail" do
+      {challenge, options} = Passkey.registration(@rp, {handle(), "a@example.com"}, [])
+
+      {_soft, registration} =
+        Ehos.SoftAuthenticator.register(Ehos.SoftAuthenticator.new(), options, @rp.origin)
+
+      made = attestation(registration)
+      keyless = key_replaced(made["authData"], %{1 => 2, 3 => -7})
+      signed = %{"alg" => -7, "sig" => %CBOR.Tag{tag: :bytes, value: <<1, 2>>}}
+
+      for attestation <- [
+            %{made | "fmt" => "apple", "attStmt" => %{"x5c" => "x"}},
+            %{made | "fmt" => "apple", "attStmt" => %{"x5c" => [made["authData"]]}},
+            %{made | "fmt" => "packed", "attStmt" => signed, "authData" => keyless},
+            %{made | "authData" => keyless}
+          ] do
+        registration = %{registration | "attestation_object" => encode(CBOR.encode(attestation))}
+
+        assert Passkey.registered(challenge, handle(), registration) == {:error, :invalid_passkey}
+      end
+
+      assert {:ok, _credential} = Passkey.registered(challenge, handle(), registration)
+    end
+
     test "refuses client data that is not a registration's, and does not fail" do
       verified = @recorded["verified"]["registration"]
 
@@ -300,6 +326,17 @@ defmodule Ehos.Accounts.PasskeyTest do
 
   defp finder(factor) do
     fn id -> if id == factor.passkey_credential_id, do: Repo.get!(Factor, factor.id) end
+  end
+
+  defp attestation(registration) do
+    {:ok, attestation, ""} = registration["attestation_object"] |> decode() |> CBOR.decode()
+    attestation
+  end
+
+  # The authenticator data `tag` holds, with `key` as the new passkey's key.
+  defp key_replaced(%CBOR.Tag{value: data} = tag, key) do
+    <<head::binary-size(53), length::16, id::binary-size(length), _key::binary>> = data
+    %{tag | value: <<head::binary, length::16, id::binary, CBOR.encode(key)::binary>>}
   end
 
   defp bytes(name), do: :binary.list_to_bin(@recorded["challenges"][Atom.to_string(name)])
