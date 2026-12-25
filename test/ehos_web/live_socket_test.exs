@@ -72,6 +72,9 @@ defmodule EhosWeb.LiveSocketTest do
       page = signed_in_with_password()
       assert {"101", socket} = LiveConnection.web_socket(page, c.port)
 
+      # The server answers 101 first and starts the socket then, which an answer to a heartbeat shows.
+      :ok = LiveConnection.heartbeat(socket)
+
       page |> recycle() |> delete(~p"/people/log-out")
 
       # A close frame with the code 1000, after which LiveView loads the page again.

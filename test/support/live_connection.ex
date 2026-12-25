@@ -42,6 +42,16 @@ defmodule EhosWeb.LiveConnection do
     {status, socket}
   end
 
+  @doc "Sends a heartbeat over an open WebSocket, and waits for its answer."
+  @spec heartbeat(:gen_tcp.socket()) :: :ok
+  def heartbeat(socket) do
+    message = ~s([null,"1","phoenix","heartbeat",{}])
+    # One text frame from a client, whose mask of zeros leaves the text as it is.
+    :ok = :gen_tcp.send(socket, [<<0x81, 1::1, byte_size(message)::7, 0::32>>, message])
+    {:ok, <<0x81, _length, _reply::binary>>} = :gen_tcp.recv(socket, 0, 5_000)
+    :ok
+  end
+
   @doc "A server of the console on a port of its own, for `web_socket/3`."
   @spec server_options() :: keyword()
   def server_options,
