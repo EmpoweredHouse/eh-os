@@ -68,7 +68,7 @@ defmodule EhosWeb.EnterpriseWarning do
   that installs a renewal says the renewal's end; what a person closed in the console does not
   count.
   """
-  @spec headers(Plug.Conn.t(), Scope.t(), atom()) :: Plug.Conn.t()
+  @spec headers(Plug.Conn.t(), Scope.t(), atom() | nil) :: Plug.Conn.t()
   def headers(conn, %Scope{person: %Person{}, workload: nil, deployment_identity: nil}, node),
     do: Plug.Conn.register_before_send(conn, &warned(&1, Licensing.warning(node)))
 
