@@ -301,10 +301,28 @@ cases:
   environment.
 - For each application above one, add the memory that it requests in each environment.
 
-A server made with the modules of this EHOS release or later reserves 1 GiB of its memory for k3s
+A server made with the modules of EHOS 0.47.0 or later reserves 1 GiB of its memory for k3s
 and the system. The minimum includes the reserve. The scheduler does not give this memory to pods.
-The reserve does not limit k3s, which can use more. To add it to a server that runs without it, see
+The reserve does not limit k3s, which can use more. If your server runs without
+the reserve and the eviction threshold below, see
 [Reserve memory for k3s on a server that runs](#reserve-memory-for-k3s-on-a-server-that-runs).
+
+**If memory runs low, k3s evicts pods.** This applies to a server made with the modules of this EHOS
+release or later, and to one with the settings
+[added by hand](#reserve-memory-for-k3s-on-a-server-that-runs). k3s evicts in two cases: less than 100 MiB is available on the
+server, or all pods together use more than the server gives to pods (`ALLOCATABLE`).
+
+- k3s first evicts a pod that uses more memory than it requests. The pod has 1 second to stop,
+  so its open connections break. `kubectl describe pod` shows its reason as `Evicted`.
+- For at least 5 minutes after that, the server starts a new pod only if the pod requests memory or CPU.
+  EHOS's own pods do, and an application takes the default of its environment. `kubectl describe nodes`
+  shows `MemoryPressure` as `True` for that time.
+- While `MemoryPressure` is `True`, k3s cannot make or remove a volume, because its own pod for that has
+  no request. Wait until it is `False` before you install or upgrade EHOS.
+- An application that fills the memory again after it starts is evicted again. This repeats until you
+  correct the application, or set the memory that it needs as `needs.compute.memory` in its `ehos.yaml`.
+  k3s keeps at most about 200 pods that have ended, and removes the evicted ones first.
+- If the use of memory grows fast, the kernel can stop a process in a pod before k3s acts.
 
 **A second installation in the same account** takes another `--installation`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
@@ -1814,10 +1832,13 @@ right to end connections.
 
 ### Reserve memory for k3s on a server that runs
 
-A server made with the modules of an earlier EHOS release gives all of its memory to pods. If the
-pods fill it, k3s can run out of memory. `ehosctl` does not add the reserve to a server that runs,
-so you add it by hand. An installation keeps the release of its modules: if you make its server
-again, give `ehosctl server up` this release or later as `--version`, or do these steps again.
+A server made with the modules of an EHOS release before 0.47.0 gives all of its memory to pods. If the
+pods fill it, k3s can run out of memory. A server made with the modules of 0.47.0 or 0.48.0 has the
+reserve, but not the threshold at which [k3s evicts pods](#1--make-the-server). `ehosctl` does not change a
+server that runs, so you add them by hand. The steps below set both, and
+let pods start after an eviction. They also apply to a server that has only the reserve. An
+installation keeps the release of its modules: if you make its server again, give `ehosctl server up`
+this release or later as `--version`, or do these steps again.
 
 1. [Open the tunnel](#2--open-the-tunnel), and read the memory of the node:
 
@@ -1826,7 +1847,8 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
      -o custom-columns=CAPACITY:.status.capacity.memory,ALLOCATABLE:.status.allocatable.memory
    ```
 
-   If `ALLOCATABLE` is 1048576Ki (1 GiB) less than `CAPACITY`, the server has the reserve. Stop here.
+   If `ALLOCATABLE` is 1150976Ki (1 GiB and 100 MiB) less than `CAPACITY`, the server has all of this.
+   Stop here.
 
 2. Read the memory that the pods request, in the line `memory` under *Allocated resources*:
 
@@ -1840,15 +1862,16 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
    KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial top pods -A --sum
    ```
 
-4. Add 1024Mi to each of the two numbers. Compare each sum with `CAPACITY`, where 1Mi is 1024Ki.
+4. Add 1124Mi to each of the two numbers. Compare each sum with `CAPACITY`, where 1Mi is 1024Ki.
 
    **Do not continue if one of the sums is more than `CAPACITY`.** Leave about 800 MiB between the sum
    for use and `CAPACITY`: in our measurement, an upgrade of EHOS used that much more than normal
-   traffic. After the restart in step 6, all pods together can use at most the new `ALLOCATABLE`:
+   traffic. After the restart in step 6, all pods together must stay below the new `ALLOCATABLE`:
 
    - If the pods request more, k3s stops running pods that do not fit, production's among them. A
      stopped pod starts again only when there is room for it.
-   - If the pods use more, the kernel stops processes in pods, a database's among them.
+   - If the pods use more, k3s evicts pods, or the kernel stops processes in them, a database's among
+     them.
 
    Give the server more memory first ([Make the server](#1--make-the-server)), or remove ephemeral
    environments.
@@ -1859,11 +1882,26 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
    ssh -i <your key> ubuntu@<address of the server>
    ```
 
-   Then add the reserve:
+   Then add the four settings:
+
+   - `system-reserved` is the reserve.
+   - `eviction-hard` is the threshold. It replaces the thresholds that k3s sets itself, so it names the
+     two for the disks too.
+   - `enable-admission-plugins` lets a pod that requests memory or CPU start after an eviction. It
+     replaces the list that k3s sets itself, so it names `NodeRestriction` too.
+   - `terminated-pod-gc-threshold` limits the pods that have ended, evicted ones too, that k3s keeps.
 
    ```bash
    sudo mkdir -p /etc/rancher/k3s/config.yaml.d
-   printf 'kubelet-arg+:\n  - system-reserved=memory=1Gi\n' | sudo tee /etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml
+   sudo tee /etc/rancher/k3s/config.yaml.d/ehos-memory.yaml <<'EOF'
+   kubelet-arg+:
+     - system-reserved=memory=1Gi
+     - eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%
+   kube-apiserver-arg+:
+     - enable-admission-plugins=NodeRestriction,PodTolerationRestriction
+   kube-controller-manager-arg+:
+     - terminated-pod-gc-threshold=200
+   EOF
    ```
 
 6. Restart k3s on the server, at a time when no deployment runs:
@@ -1876,12 +1914,22 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
    Kubernetes API does not answer for some seconds. In that time, EHOS cannot deploy.
 
    If the command fails, or step 7 gets no answer after 2 minutes, delete
-   `/etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml` and restart k3s again.
+   `/etc/rancher/k3s/config.yaml.d/ehos-memory.yaml` and restart k3s again.
    `sudo journalctl -u k3s` gives the reason.
 
-7. Do step 1 again. `ALLOCATABLE` is now 1048576Ki less than `CAPACITY`.
+7. Do step 1 again. `ALLOCATABLE` is now 1150976Ki less than `CAPACITY`.
 
-To remove the reserve, delete `ehos-reserve.yaml` and restart k3s again.
+8. On the server, read the two other settings from the last start of k3s:
+
+   ```bash
+   sudo journalctl -u k3s | grep -oE 'enable-admission-plugins=[A-Za-z,]+|terminated-pod-gc-threshold=[0-9]+' | tail -n 2
+   ```
+
+   The output is `enable-admission-plugins=NodeRestriction,PodTolerationRestriction` and
+   `terminated-pod-gc-threshold=200`.
+
+To remove what you added, delete `ehos-memory.yaml` and restart k3s again. A server that had the
+reserve before these steps keeps it.
 
 ### Collect the server's own logs on a server that runs
 
