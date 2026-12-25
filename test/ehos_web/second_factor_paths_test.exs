@@ -65,6 +65,45 @@ defmodule EhosWeb.SecondFactorPathsTest do
       assert factors(signed_in) == {:password, :recovery_code}
     end
 
+    # D-261: the page names the first person, so it answers for no other sign-in, by code or passkey.
+    test "on a page left open while another person signed in, answers for nobody", c do
+      other = person_fixture() |> set_password()
+      %{secret: secret} = second_factor_fixture(other)
+      passkey = passkey_fixture(other)
+
+      # So that the page left open holds the fields of a passkey too.
+      _passkey = passkey_fixture(c.person)
+      first = post_password(build_conn(), c.person)
+      left_open = first |> recycle() |> open_page(~p"/people/second-factor")
+      second = first |> recycle() |> post_password(other)
+      left_open = %{left_open | conn: second}
+
+      for fields <- [
+            %{"person[code]" => app_code(secret)},
+            for({name, value} <- passkey_answer(passkey, other), into: %{}) do
+              {"person[passkey][#{name}]", value}
+            end
+          ] do
+        refused = submit(left_open, "#second_factor_form", fields)
+
+        assert redirected_to(refused) == ~p"/people/second-factor"
+        refute get_session(refused, :person_token)
+        assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "Another sign-in started"
+      end
+
+      old = %{"for" => "second_factor", "attempt" => attempt(first)}
+      assert second |> passkey_options(old) |> json_response(404) == %{}
+
+      # The page opened again is for the sign-in that waits, whose code nothing used up.
+      signed_in =
+        second
+        |> recycle()
+        |> open_page(~p"/people/second-factor")
+        |> submit("#second_factor_form", %{"person[code]" => app_code(secret)})
+
+      assert factors(signed_in) == {:password, :totp}
+    end
+
     test "with nobody's mark, the question sends the browser to the log-in page" do
       assert build_conn() |> get(~p"/people/second-factor") |> redirected_to() ==
                ~p"/people/log-in"
@@ -552,7 +591,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
             {build_conn(), link},
             {build_conn(), reset_token(c.person)}
           ] do
-        answer = passkey_options(conn, %{"for" => "second_factor", "token" => token})
+        params = %{"for" => "second_factor", "token" => token, "attempt" => attempt(conn)}
+        answer = passkey_options(conn, params)
 
         assert %{"options" => %{"allowCredentials" => [%{"id" => ^id}]}} =
                  json_response(answer, 200)
@@ -600,7 +640,7 @@ defmodule EhosWeb.SecondFactorPathsTest do
     |> recycle()
     |> post(~p"/people/log-in", %{
       "_action" => "second_factor",
-      "person" => Map.put(fields, "code", code)
+      "person" => Map.merge(fields, %{"code" => code, "attempt" => attempt(conn)})
     })
   end
 
@@ -609,9 +649,12 @@ defmodule EhosWeb.SecondFactorPathsTest do
     |> recycle()
     |> post(~p"/people/log-in", %{
       "_action" => "second_factor",
-      "person" => %{"code" => "", "passkey" => passkey}
+      "person" => %{"code" => "", "attempt" => attempt(conn), "passkey" => passkey}
     })
   end
+
+  # The attempt that the question's page posts, from the session that `conn` was answered with.
+  defp attempt(conn), do: conn.private[:plug_session]["second_factor"]["attempt"]
 
   # `token` signed again as though `seconds` from now, as Phoenix.Token reads the system's clock.
   defp resign(token, seconds) do

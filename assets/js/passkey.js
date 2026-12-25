@@ -7,12 +7,13 @@
 //   "passkey_failed", with its name.
 // - On a button with data-passkey="sign-in", on a page before a sign-in, which has no live
 //   connection (D-261), a click asks the server for the options of a sign-in, at
-//   data-passkey-options, for what data-passkey-for says and with the link's token in the form, if
-//   any. It uses a passkey, writes the answer into the fields person[passkey][…] of the button's
+//   data-passkey-options, for what data-passkey-for says and with the link's token or the
+//   attempt in the form, if any. It uses a passkey, writes the answer into the fields person[passkey][…] of the button's
 //   form, and submits the form. Fields marked data-passkey-optional, such as the code, are not
 //   required then. When the browser used no passkey, it shows the element of the form whose
 //   data-passkey-failed names the browser's error, or "Error" for any other. When the server gives
-//   no options, as the time to answer or the link has ended, it opens the page again, which says what to do now.
+//   no options, as the time to answer or the link has ended or
+//   another sign-in started, it opens the page again, which says what to do now.
 //
 // A browser without WebAuthn hides the control: data-passkey-unsupported names the element to show
 // instead, if any.
@@ -76,11 +77,13 @@ const register = hook => {
 
 // The options for the button's form, or null when the server gives none.
 const signInOptions = (button, form) => {
-  const token = form.querySelector('input[name="person[token]"]')?.value || ""
+  const held = name => form.querySelector(`input[name="person[${name}]"]`)?.value || ""
   return fetch(button.dataset.passkeyOptions, {
     method: "POST",
     headers: {"x-csrf-token": document.querySelector("meta[name='csrf-token']").content},
-    body: new URLSearchParams({for: button.dataset.passkeyFor, token}),
+    body: new URLSearchParams({
+      for: button.dataset.passkeyFor, token: held("token"), attempt: held("attempt"),
+    }),
   }).then(response => response.ok ? response.json() : null)
 }
 

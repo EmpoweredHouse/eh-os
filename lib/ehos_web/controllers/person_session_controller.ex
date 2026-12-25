@@ -115,47 +115,11 @@ defmodule EhosWeb.PersonSessionController do
   # D-257: the question after a password posts here, with the code and, when it asks for one, a
   # new password.
   def create(conn, %{"_action" => "second_factor", "person" => %{} = person_params}) do
-    pending = get_session(conn, :second_factor) || %{}
-    new_password = new_password(person_params)
-
-    typed = Passkeys.second_factor(person_params)
-
-    case Accounts.sign_in_with_second_factor(pending["mark"], typed, new_password) do
-      {:ok, {authentication, tokens_to_disconnect}} ->
-        PersonAuth.disconnect_sessions(tokens_to_disconnect)
-
-        conn
-        |> delete_session(:second_factor)
-        |> put_flash(:info, switched(conn, authentication.person, "You are signed in."))
-        # D-89, as amended by D-257: a password with its second factor, typed on EHOS's page,
-        # counts for the terminal, only for the request it was typed for.
-        |> PersonAuth.log_in_person(
-          authentication,
-          %{"remember_me" => pending["remember_me"]},
-          password: typed_for_this?(conn, pending)
-        )
-
-      {:error, refusal} when refusal in [:expired, :changed] ->
-        conn
-        |> delete_session(:second_factor)
-        |> put_flash(
-          :error,
-          "EHOS did not sign you in. The time to enter a code ended, or your account changed. " <>
-            "Sign in again."
-        )
-        |> redirect(to: ~p"/people/log-in")
-
-      {:error, :invalid_code} ->
-        second_factor_refused(conn, invalid_code(pending["mark"]), ~p"/people/second-factor")
-
-      {:error, %Ecto.Changeset{} = changeset} ->
-        conn
-        |> put_flash(:error, "EHOS did not sign you in. Enter a valid new password two times.")
-        |> SecondFactorController.refused_password(changeset)
-
-      {:error, refusal} ->
-        second_factor_refused(conn, refusal, ~p"/people/second-factor")
-    end
+    # D-261: a page left open while another sign-in started names the first person, so its answer
+    # is for nobody, and nothing in it is checked.
+    if SecondFactorController.current_attempt?(conn, person_params["attempt"]),
+      do: sign_in_with_second_factor(conn, person_params),
+      else: second_factor_refused(conn, :another_attempt, ~p"/people/second-factor")
   end
 
   # D-257: a passkey alone, from the log-in page, is both factors. It counts for the terminal, as a
@@ -265,10 +229,55 @@ defmodule EhosWeb.PersonSessionController do
         conn
         |> put_session(:second_factor, %{
           "mark" => Accounts.second_factor_mark(person),
+          "attempt" => Ecto.UUID.generate(),
           "remember_me" => get_in(params, ["person", "remember_me"]),
           "for" => PersonAuth.password_typed_for(conn)
         })
         |> redirect(to: ~p"/people/second-factor")
+    end
+  end
+
+  defp sign_in_with_second_factor(conn, person_params) do
+    pending = get_session(conn, :second_factor) || %{}
+    new_password = new_password(person_params)
+
+    typed = Passkeys.second_factor(person_params)
+
+    case Accounts.sign_in_with_second_factor(pending["mark"], typed, new_password) do
+      {:ok, {authentication, tokens_to_disconnect}} ->
+        PersonAuth.disconnect_sessions(tokens_to_disconnect)
+
+        conn
+        |> delete_session(:second_factor)
+        |> put_flash(:info, switched(conn, authentication.person, "You are signed in."))
+        # D-89, as amended by D-257: a password with its second factor, typed on EHOS's page,
+        # counts for the terminal, only for the request it was typed for.
+        |> PersonAuth.log_in_person(
+          authentication,
+          %{"remember_me" => pending["remember_me"]},
+          password: typed_for_this?(conn, pending)
+        )
+
+      {:error, refusal} when refusal in [:expired, :changed] ->
+        conn
+        |> delete_session(:second_factor)
+        |> put_flash(
+          :error,
+          "EHOS did not sign you in. The time to enter a code ended, or your account changed. " <>
+            "Sign in again."
+        )
+        |> redirect(to: ~p"/people/log-in")
+
+      {:error, :invalid_code} ->
+        second_factor_refused(conn, invalid_code(pending["mark"]), ~p"/people/second-factor")
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        conn
+        |> put_flash(:error, "EHOS did not sign you in. Enter a valid new password two times.")
+        |> SecondFactorController.refused_password(changeset)
+
+      {:error, refusal} ->
+        second_factor_refused(conn, refusal, ~p"/people/second-factor")
     end
   end
 
@@ -306,6 +315,11 @@ defmodule EhosWeb.PersonSessionController do
 
   defp second_factor_message(:second_factor_required),
     do: "EHOS did not sign you in. Enter the code that your app shows, or a recovery code."
+
+  defp second_factor_message(:another_attempt),
+    do:
+      "EHOS did not sign you in. Another sign-in started in this browser after you opened that " <>
+        "page. Check the account on this page, and answer for it."
 
   defp second_factor_message(:invalid_code),
     do:
