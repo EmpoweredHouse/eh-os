@@ -464,7 +464,9 @@ The reading:
                          "asked_at": "2026-12-16T10:00:00Z", "terms_agreed": false,
                          "decide_by": "2026-12-18T10:00:00Z", "license_by": null,
                          "license": null, "reason": null},
-  "enterprise": null
+  "enterprise": null,
+  "warning": null,
+  "lapses": []
 }
 ```
 
@@ -515,6 +517,29 @@ The reading:
 
   After the last Enterprise license ended, and while a Community license is in force, `ended` is
   `true`, `days_left` is `0`, `renewal_open` is `true` and `notice` is `lapsed`.
+- `warning` is the warning that EHOS shows to every person in the console, or `null`. It holds
+  from 30 days before the end of an Enterprise feature that is on, and for 30 days after an
+  Enterprise feature lapsed. It has these fields:
+  - `state` is `ending` before the end, and `lapsed` after it.
+  - `threshold` is `days_30`, `days_7` or `days_1` from that many days before the end,
+    `lapse_day` in the 24 hours after it, and `lapsed` after those.
+  - `ends_at` is the end, and `date` is its day in UTC.
+  - `days_left` is the number of whole days until the end, rounded up, and `0` after it.
+  - `closable` is `true` when a person can close the banner. A person cannot close it in the last
+    7 days, and on the day of the lapse.
+  - `features` lists the features that end then, each with its `name` and its `label`.
+  - `message` is the sentence of the banner, for a person who can install a license.
+- `lapses` lists each day on which Enterprise features stopped, the latest first. Each lapse has
+  its `date`, its `features` and its `message`, the sentence that the License page shows.
+
+### The warning before the Enterprise license ends
+
+From 30 days before an Enterprise feature that is on ends, each answer to a person's credential
+has the header `ehos-enterprise-ends` with the day of the end, as `2030-02-24`. For 30 days after
+the feature lapsed, the header is `ehos-enterprise-ended`, with the day it ended. A credential of a
+pipeline, a workload or an agent does not get these headers. The header comes from the memory of
+the node that answers, so it can show for up to an hour after a new license is installed through
+another node. `ehosctl` shows the warning in one line, at most once a day for each installation.
 
 ### An action that needs an Enterprise feature that is off
 

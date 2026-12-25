@@ -31,7 +31,7 @@ defmodule EhosWeb.EnterpriseRequired do
 
   def why(%{state: :lapsed, label: label, date: date}),
     do:
-      "The Enterprise license ended on #{day(date)}, so #{lower_first(label)} adds nothing new. What it set up still holds."
+      "The Enterprise license ended on #{day(date)}, so #{in_sentence(label)} adds nothing new. What it set up still holds."
 
   @doc """
   What to do about a feature in `state`, for a reader who may install a license when `manages?`
@@ -47,22 +47,32 @@ defmodule EhosWeb.EnterpriseRequired do
 
   def next(:starts_later, _manages?), do: nil
 
-  def next(:lapsed, true = _manages?),
+  def next(:lapsed, manages?), do: renew(manages?)
+
+  @doc """
+  What to do once an Enterprise license has ended, for a reader who may install a license when
+  `manages?` is true.
+  """
+  @spec renew(boolean()) :: String.t()
+  def renew(true = _manages?),
     do:
       "Install a new Enterprise license on the License page, or with `ehosctl license install <file>`."
 
-  def next(:lapsed, false = _manages?),
-    do: "Ask an administrator of EHOS for a new Enterprise license."
+  def renew(false = _manages?), do: "Ask an administrator of EHOS for a new Enterprise license."
 
   defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
 
-  # Inside a sentence, a label starts in lower case, unless its first word is an abbreviation.
-  defp lower_first(<<first::utf8, second::utf8, _::binary>> = label)
-       when first in ?A..?Z and second in ?A..?Z,
-       do: label
+  @doc """
+  A feature's `label` inside a sentence: in lower case at its start, unless its first word is an
+  abbreviation.
+  """
+  @spec in_sentence(String.t()) :: String.t()
+  def in_sentence(<<first::utf8, second::utf8, _::binary>> = label)
+      when first in ?A..?Z and second in ?A..?Z,
+      do: label
 
-  defp lower_first(<<first::utf8, rest::binary>>) when first in ?A..?Z,
+  def in_sentence(<<first::utf8, rest::binary>>) when first in ?A..?Z,
     do: <<first + 32::utf8, rest::binary>>
 
-  defp lower_first(label), do: label
+  def in_sentence(label), do: label
 end

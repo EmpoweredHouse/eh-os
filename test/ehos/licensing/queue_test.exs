@@ -206,6 +206,124 @@ defmodule Ehos.Licensing.QueueTest do
     assert Queue.cover_ends([], @now) == %{}
   end
 
+  # D-247 (#2924): the warning before an EE license ends, and after it lapsed.
+  describe "warning/4" do
+    test "holds from 30 days before the end of an EE license with no successor, naming its features" do
+      current =
+        ee("current", iat: @now - 300 * @day, nbf: @now - 300 * @day, exp: @now + 30 * @day)
+
+      licenses = [ce("ce", iat: @now - 300 * @day), %{current | features: ["sso", "a"]}]
+
+      assert Queue.warning(licenses, @now - 1, Queue.no_ends(), ["sso", "a"]) == nil
+
+      assert Queue.warning(licenses, @now, Queue.no_ends(), ["sso", "a"]) ==
+               %{ends_at: @now + 30 * @day, threshold: :days_30, features: ["a", "sso"]}
+
+      assert Queue.warning(licenses, @now + 23 * @day, Queue.no_ends(), ["sso", "a"]).threshold ==
+               :days_7
+
+      assert Queue.warning(licenses, @now + 29 * @day, Queue.no_ends(), ["sso", "a"]).threshold ==
+               :days_1
+    end
+
+    test "holds before a gap, and names only the features a next license with fewer drops" do
+      current =
+        ee("current", iat: @now - 300 * @day, nbf: @now - 300 * @day, exp: @now + 10 * @day)
+
+      current = %{current | features: ["sso", "a"]}
+      after_gap = ee("after-gap", iat: @now, nbf: @now + 12 * @day, exp: @now + 400 * @day)
+      fewer = ee("fewer", iat: @now, nbf: @now + 10 * @day, exp: @now + 400 * @day)
+
+      assert Queue.warning([current, after_gap], @now, Queue.no_ends(), ["sso", "a"]) ==
+               %{ends_at: @now + 10 * @day, threshold: :days_30, features: ["a", "sso"]}
+
+      assert Queue.warning([current, fewer], @now, Queue.no_ends(), ["sso", "a"]) ==
+               %{ends_at: @now + 10 * @day, threshold: :days_30, features: ["a"]}
+    end
+
+    test "does not hold when a license takes over at once with the same features, nor without EE" do
+      current =
+        ee("current", iat: @now - 300 * @day, nbf: @now - 300 * @day, exp: @now + 10 * @day)
+
+      renewal = ee("renewal", iat: @now, nbf: @now + 5 * @day, exp: @now + 375 * @day)
+
+      assert Queue.warning([current, renewal], @now, Queue.no_ends(), ["sso"]) == nil
+      assert Queue.warning([ce("ce", iat: @now)], @now, Queue.no_ends(), ["sso"]) == nil
+      assert Queue.warning([], @now, Queue.no_ends(), ["sso"]) == nil
+    end
+
+    test "names only the features this release knows, and none when it knows none of them" do
+      current =
+        ee("current", iat: @now - 300 * @day, nbf: @now - 300 * @day, exp: @now + 10 * @day)
+
+      current = %{current | features: ["sso", "later"]}
+
+      assert Queue.warning([current], @now, Queue.no_ends(), ["sso"]).features == ["sso"]
+      assert Queue.warning([current], @now, Queue.no_ends(), []) == nil
+    end
+
+    test "after the lapse, says the day of the lapse, then the lapse for 30 days" do
+      ended = ee("ended", iat: @now - 300 * @day, nbf: @now - 300 * @day, exp: @now)
+      licenses = [ce("ce", iat: @now - 300 * @day), ended]
+
+      assert Queue.warning(licenses, @now, Queue.no_ends(), ["sso"]) ==
+               %{ends_at: @now, threshold: :lapse_day, features: ["sso"]}
+
+      assert Queue.warning(licenses, @now + @day, Queue.no_ends(), ["sso"]) ==
+               %{ends_at: @now, threshold: :lapsed, features: ["sso"]}
+
+      stored = ends(@now, %{"sso" => @now})
+      dropped = [ce("ce", iat: @now - 300 * @day)]
+
+      assert Queue.warning(dropped, @now + 30 * @day - 1, stored, ["sso"]).threshold == :lapsed
+      assert Queue.warning(dropped, @now + 30 * @day, stored, ["sso"]) == nil
+    end
+
+    test "after a revocation, the lapse is dated when the installation learned of it" do
+      dropped = [ce("ce", iat: @now - 300 * @day)]
+      stored = ends(@now - 2 * @day, %{"sso" => @now - 2 * @day})
+
+      assert Queue.warning(dropped, @now, stored, ["sso"]) ==
+               %{ends_at: @now - 2 * @day, threshold: :lapsed, features: ["sso"]}
+    end
+
+    test "says nothing in a gap, and nothing once a license turns the features on again" do
+      ended = ee("ended", iat: @now - 300 * @day, nbf: @now - 300 * @day, exp: @now - @day)
+      later = ee("later", iat: @now, nbf: @now + @day, exp: @now + 400 * @day)
+      again = ee("again", iat: @now, nbf: @now - 1, exp: @now + 400 * @day)
+      stored = ends(@now - @day, %{"sso" => @now - @day})
+
+      assert Queue.warning([ended, later], @now, stored, ["sso"]) == nil
+      assert Queue.warning([ended, again], @now, stored, ["sso"]) == nil
+    end
+  end
+
+  describe "lapses/4" do
+    test "groups the lapsed features by the day each ended, the latest first" do
+      dropped = [ce("ce", iat: @now - 300 * @day)]
+      stored = ends(@now, %{"sso" => @now, "a" => @now - 90 * @day, "b" => @now})
+
+      assert Queue.lapses(dropped, @now + @day, stored, ["sso", "a", "b"]) == [
+               %{ended_at: @now, features: ["b", "sso"]},
+               %{ended_at: @now - 90 * @day, features: ["a"]}
+             ]
+
+      assert Queue.lapses(dropped, @now + @day, stored, ["sso"]) == [
+               %{ended_at: @now, features: ["sso"]}
+             ]
+    end
+  end
+
+  test "lapses/4 says two ends on one UTC day as one lapse, at the later of the two" do
+    dropped = [ce("ce", iat: @now - 300 * @day)]
+    day = div(@now, @day) * @day
+    stored = ends(@now, %{"a" => day + 3600, "b" => day + 5 * 3600})
+
+    assert Queue.lapses(dropped, @now + 2 * @day, stored, ["a", "b"]) == [
+             %{ended_at: day + 5 * 3600, features: ["a", "b"]}
+           ]
+  end
+
   test "after an EE license with report none ends, the CE license with report none issued with it holds" do
     old_ce = %{ce("old-ce", iat: @now - 60 * @day) | report: 7}
     ee = %{ee("ee", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now) | report: :none}
