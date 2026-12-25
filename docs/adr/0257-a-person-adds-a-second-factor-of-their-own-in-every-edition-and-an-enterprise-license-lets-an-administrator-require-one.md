@@ -178,11 +178,14 @@ password. The user chose all four on 22 December 2026.
   installation sends no mail, a holder of `ehos.people.manage` gives the person a code that works once
   and expires, and a link that someone handed over does not replace it. The same holds after a removal.
   *Amended on 25 December 2026 ([#2922](https://github.com/EmpoweredHouse/eh-os/issues/2922), the
-  user's decision on [#2913](https://github.com/EmpoweredHouse/eh-os/issues/2913)):* a sign-in with
-  a mailed link does not show the mailbox for a first factor. The person opens a link that EHOS mails
-  for this purpose, in the browser that adds the factor, whatever their sign-in was. So a sign-in link
-  that someone forwarded cannot add a factor and lock its owner out. The cost is one more mail, for the
-  first factor only.
+  user's decision on [#2913](https://github.com/EmpoweredHouse/eh-os/issues/2913)):* a sign-in does
+  not show the mailbox for a first factor, whatever its first factor was. Only a link that EHOS mails
+  to the person for this purpose shows it, once, or a code as above. That code is a people manager's
+  where EHOS sends no mail, or the one that the command on the server prints. So a sign-in link that
+  someone forwarded cannot add a factor and lock its owner out. The link for a first factor is bound
+  to the person, not to the browser that asked for it. A person who forwards that link too lets its
+  holder add a factor. The cost is one more mail, for the first factor only.
+  `own_second_factors_test.exs`, "with a session signed in with a link alone, is refused", holds it.
 - **A change of email address is confirmed from both mailboxes**, the old one and the new one. Today
   the new one is enough, so a thief with the password could first make the mailbox theirs. A person
   who has lost the old mailbox uses a code from a people manager instead.
