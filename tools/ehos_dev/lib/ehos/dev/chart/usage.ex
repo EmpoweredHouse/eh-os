@@ -27,8 +27,9 @@ defmodule Ehos.Dev.Chart.Usage do
   @step 16 * @mib
 
   # D-241: what the minimum server, `EhosPlatform.Install.minimum_server/0`, does not leave to
-  # pods: k3s's 1Gi reserve and the kubelet's default eviction threshold of 100 MiB. k3s reserves
-  # no CPU.
+  # pods: the 1Gi reserve and the 100 MiB eviction threshold that EHOS sets for k3s, as
+  # `system-reserved` and `eviction-hard` in `deploy/tofu/cloud-init/k3s.yaml.tftpl`. No CPU is
+  # reserved.
   @reserve_mib 1024
   @eviction_mib 100
 
