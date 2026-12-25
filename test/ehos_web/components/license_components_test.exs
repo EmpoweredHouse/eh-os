@@ -165,6 +165,21 @@ defmodule EhosWeb.LicenseComponentsTest do
              live_isolated(c.conn, EnterpriseOffNewLive, session: session(c.reader))
   end
 
+  test "the card is drawn without waiting for the licenses' read, also past the hour that memory saying on counts",
+       c do
+    install(c, ee_claims(c.sub, @start, features: ["sso"]))
+    advance(c.clock, 0, :timer.hours(2))
+    # The node's process takes no call: an action's `require/1` would wait for it, and fail.
+    :ok = :sys.suspend(@node)
+    on_exit(fn -> if Process.whereis(@node), do: :sys.resume(@node) end)
+
+    view = card(c, c.reader)
+    :ok = :sys.resume(@node)
+
+    refute has_element?(view, "#sso-off")
+    refute has_element?(view, "#add-button[aria-disabled]")
+  end
+
   test "the notice says what the API's body says, for each reader", c do
     install(c, ee_claims(c.sub, @start, features: []))
 
