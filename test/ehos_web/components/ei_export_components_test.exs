@@ -25,7 +25,8 @@ defmodule EhosWeb.EiExportComponentsTest do
       |> String.split()
       |> Enum.join(" ")
 
-    assert paused =~ "the deployment that was current in production at the request"
-    assert paused =~ "left production then"
+    assert paused ==
+             "EHOS refused the export document of the deployment that was current in " <>
+               "production at the request. No view of the application left production then."
   end
 end
