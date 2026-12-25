@@ -157,18 +157,8 @@ defmodule Ehos.Licensing.Node do
   feature this release does not know, and a node with no such process, answer `not_licensed`.
   """
   @spec feature(String.t(), atom()) :: Queue.feature_state()
-  def feature(feature, name \\ __MODULE__) when is_binary(feature) do
-    case :ets.whereis(name) do
-      :undefined ->
-        {:not_licensed, nil}
-
-      table ->
-        if known?(table, feature), do: state(name, table, feature), else: {:not_licensed, nil}
-    end
-  rescue
-    # The table went with its process between the lookups: nothing is on.
-    ArgumentError -> {:not_licensed, nil}
-  end
+  def feature(feature, name \\ __MODULE__) when is_binary(feature),
+    do: read_feature(name, feature, &state/3)
 
   @doc """
   Whether the feature named `feature` is on, or why it is off, as `feature/2` reads it, without its
@@ -177,15 +167,17 @@ defmodule Ehos.Licensing.Node do
   `Ehos.Licensing.require/2`, before it adds anything.
   """
   @spec shown(String.t(), atom()) :: Queue.feature_state()
-  def shown(feature, name \\ __MODULE__) when is_binary(feature) do
+  def shown(feature, name \\ __MODULE__) when is_binary(feature),
+    do: read_feature(name, feature, &shown_state/3)
+
+  # A feature this release does not know, and a node with no such process, are `not_licensed`.
+  defp read_feature(name, feature, state) do
     case :ets.whereis(name) do
       :undefined ->
         {:not_licensed, nil}
 
       table ->
-        if known?(table, feature),
-          do: shown_state(name, table, feature),
-          else: {:not_licensed, nil}
+        if known?(table, feature), do: state.(name, table, feature), else: {:not_licensed, nil}
     end
   rescue
     # The table went with its process between the lookups: nothing is on.

@@ -171,10 +171,13 @@ defmodule EhosWeb.LicenseComponentsTest do
     advance(c.clock, 0, :timer.hours(2))
     # The node's process takes no call: an action's `require/1` would wait for it, and fail.
     :ok = :sys.suspend(@node)
-    on_exit(fn -> if Process.whereis(@node), do: :sys.resume(@node) end)
 
-    view = card(c, c.reader)
-    :ok = :sys.resume(@node)
+    view =
+      try do
+        card(c, c.reader)
+      after
+        :sys.resume(@node)
+      end
 
     refute has_element?(view, "#sso-off")
     refute has_element?(view, "#add-button[aria-disabled]")

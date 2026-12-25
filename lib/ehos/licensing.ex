@@ -265,8 +265,10 @@ defmodule Ehos.Licensing do
   on, for its notice in the console (D-247). Called only by `EhosWeb.LicenseComponents`, whose
   `<.enterprise_off>` takes the feature as a direct `Features.<name>()` call. It reads this node's
   memory as `enabled?/1` does, so it never waits for a read of the licenses' version past
-  2 seconds and never fails: the notice says what the refusal of its action would say when the page
-  is drawn, and the action still asks `require/2`, which reads the version past memory's hour.
+  2 seconds and never fails. The notice says what the refusal of its action would say when the page
+  is drawn, with one exception: memory says on more than an hour after the last read of the
+  version, and the read fails. Then the page shows the feature on, and its action, which asks
+  `require/2`, fails with the read.
   """
   @spec off(Feature.t()) :: enterprise_required() | nil
   def off(%Feature{} = feature) do
