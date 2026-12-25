@@ -56,6 +56,7 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
+  alias Ehos.People.Parts
   alias Ehos.Promotions
   alias Ehos.Resources
   alias Ehos.Review
@@ -64,6 +65,7 @@ defmodule EhosWeb.DeployLive do
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.Forms
   alias EhosWeb.Objects
+  alias EhosWeb.PeopleParts
   alias EhosWeb.Plugs.EarlierAddresses
 
   # The choice of a new ephemeral environment: no environment's name holds a colon.
@@ -408,14 +410,8 @@ defmodule EhosWeb.DeployLive do
       </.list>
 
       <.notice :if={@pending.preview.people} id="deploy-people">
-        <%= cond do %>
-          <% Map.get(@pending.preview.people, :removes) -> %>
-            A deployment of {@pending.preview.application} that runs or starts in {@pending.preview.environment.name} asks to read the company's people with <code class="font-mono">people: read</code>, and this one does not. Once this deployment is active, {@pending.preview.application} cannot read them.
-          <% @pending.preview.people.adds -> %>
-            This deployment asks to read the company's people. EHOS gives {@pending.preview.application} a key to identify itself in {@pending.preview.environment.name}. {@pending.preview.application} reads the people only after a person who manages people agrees there.
-          <% true -> %>
-            This deployment asks to read the company's people, as a deployment of {@pending.preview.application} that runs or starts in {@pending.preview.environment.name} does. {@pending.preview.application} reads the people only while a people agreement for it holds there. A people agreement that holds now also covers this deployment.
-        <% end %>
+        {people_said(@pending.preview)}
+        <span :if={is_map_key(@pending.preview.people, :list)}><PeopleParts.answered_now /></span>
       </.notice>
 
       <%!-- D-141: a host that is the installation's mail relay, which the approver should know. --%>
@@ -1396,6 +1392,54 @@ defmodule EhosWeb.DeployLive do
 
   defp relay_hosts(preview),
     do: for(%{mail_relay: true} = host <- preview.egress, do: "#{host.host}:#{host.port}")
+
+  # D-81, D-259: what the deployment asks of the people, against the deployments in force there.
+  defp people_said(%{people: %{list: list} = people} = preview) do
+    parts = %Parts{list: list, checks_capabilities: people.capabilities == :check}
+
+    "This deployment asks to #{PeopleParts.said(parts)}. #{people_change(people, preview)} " <>
+      "EHOS gives #{preview.application} a key to identify itself in " <>
+      "#{preview.environment.name}. A person who manages people agrees to each part, or to " <>
+      "less, on the People page."
+  end
+
+  defp people_said(%{people: %{removes: true}} = preview) do
+    "#{people_in_force(preview)} asks to read people of the company, and this one does not. " <>
+      "Once this deployment is active, #{preview.application} cannot read them."
+  end
+
+  # EHOS answers only `people: read` so far, so one that asks in parts ends what is read now.
+  defp people_change(%{removes: true}, preview) do
+    "#{people_in_force(preview)} asks with people: read, and this one does not. Once this " <>
+      "deployment is active, #{preview.application} cannot read the people, also under a people " <>
+      "agreement."
+  end
+
+  # The same list, in the form EHOS answers: nothing more is asked, but the reading starts.
+  defp people_change(%{added: [], adds: true}, preview) do
+    "#{preview.application} asks for this in #{preview.environment.name} now in the form of " <>
+      "ehos.yaml/v9, which EHOS refuses for now. Once this deployment is active, " <>
+      "#{preview.application} reads everyone in the company, if the people agreement there is " <>
+      "for everyone."
+  end
+
+  defp people_change(%{added: []}, preview),
+    do:
+      "That is not more than #{preview.application} asks in #{preview.environment.name} now. " <>
+        "A people agreement that holds there also covers this deployment, in the parts it gives."
+
+  defp people_change(%{added: added}, preview) do
+    said = Enum.map_join(added, " and ", &added_part/1)
+    "New in #{preview.environment.name} with this deployment: #{said}."
+  end
+
+  # Each deployment there that is pending, activating or active counts, not only the newest (#2881).
+  defp people_in_force(preview) do
+    "A deployment of #{preview.application} that runs or starts in #{preview.environment.name}"
+  end
+
+  defp added_part(:list), do: "the list"
+  defp added_part(:capabilities), do: "the check"
 
   # D-140: what the deployment asks of mail, against the deployments in force there, which the
   # authority digest does not show. A mail agreement bounds what is sent whatever is asked.

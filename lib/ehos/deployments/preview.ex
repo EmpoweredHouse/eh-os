@@ -14,6 +14,7 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Environments.Environment
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.People.Agreements, as: PeopleAgreements
+  alias Ehos.People.Parts
   alias Ehos.Services.Agreements
 
   @deploy "ehos.application.deploy"
@@ -228,15 +229,33 @@ defmodule Ehos.Deployments.Preview do
   defp sign_in_names(%EhosYaml{sign_in: %EhosYaml.SignIn{applications: names}}),
     do: Enum.sort(names)
 
-  # D-81: what the deployment asks of the people, against the deployments in force there, which the
-  # authority digest does not show: needs.people is not part of a manifest's authority.
+  # D-81, D-259: what the deployment asks of the people, against the deployments in force there,
+  # which the authority digest does not show: needs.people is not part of a manifest's authority.
+  # An application EHOS does not know yet has no deployment there, so nothing asks or reads.
+  defp people(_environment, nil, %EhosYaml{people: people}),
+    do: people(people, %{asked: nil, read?: false})
+
   defp people(environment, application, %EhosYaml{people: people}) do
-    # An application EHOS does not know yet has no deployment there, so nothing reads.
-    case {people, application != nil and PeopleAgreements.asks?(application.id, environment.id)} do
-      {:read, reads?} -> %{adds: not reads?}
-      # D-259: a deployment that asks in parts reads nobody yet, so it stops what reads now.
-      {_nobody, true} -> %{removes: true}
-      {_nobody, _none} -> nil
+    people(people, %{
+      asked: PeopleAgreements.asked(application.id, environment.id),
+      read?: PeopleAgreements.asks_for_everyone?(application.id, environment.id)
+    })
+  end
+
+  defp people(nil, %{asked: nil}), do: nil
+  defp people(nil, _in_force), do: %{removes: true}
+
+  defp people(people, in_force) do
+    parts = Parts.of_needs(people)
+    added = Parts.added(parts, in_force.asked)
+    asks = parts |> Parts.to_map() |> Map.put(:added, added)
+
+    # EHOS answers only `people: read` so far: a deployment that asks in parts stops what reads
+    # now, and one that asks `read` over it adds the reading.
+    case {people, in_force.read?} do
+      {:read, reads?} -> Map.put(asks, :adds, added != [] or not reads?)
+      {_in_parts, true} -> Map.put(asks, :removes, true)
+      {_in_parts, false} -> Map.put(asks, :adds, added != [])
     end
   end
 end

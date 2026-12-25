@@ -130,6 +130,42 @@ defmodule EhosWeb.TemplateEntryControllerTest do
              c.conn |> as(c.administrator) |> delete(people_path(c)) |> json_response(404)
   end
 
+  @tag evidence: "D-259"
+  test "sets both parts of the standing people agreement, and refuses anything else", c do
+    for {list, capabilities} <- [{"company", "check"}, {"application", nil}] do
+      assert %{"people_agreement" => %{"list" => ^list, "capabilities" => ^capabilities}} =
+               c.conn
+               |> as(c.administrator)
+               |> post(people_path(c), %{"list" => list, "capabilities" => capabilities})
+               |> json_response(200)
+    end
+
+    # What an ehosctl older than the parts sends, which keeps them.
+    assert %{"people_agreement" => %{"list" => "application", "capabilities" => nil}} =
+             c.conn |> as(c.administrator) |> post(people_path(c)) |> json_response(200)
+
+    for body <- [%{"list" => "all"}, %{"lists" => "company"}, %{"capabilities" => "check"}] do
+      assert %{"error" => "invalid", "message" => message} =
+               c.conn
+               |> as(c.administrator)
+               |> post(people_path(c), body)
+               |> json_response(422)
+
+      assert message =~ "company or application"
+    end
+
+    # A body no parser read is not a request that names no part.
+    assert %{"error" => "invalid"} =
+             c.conn
+             |> as(c.administrator)
+             |> put_req_header("content-type", "text/plain")
+             |> post(people_path(c), ~s({"list": "company"}))
+             |> json_response(422)
+
+    assert %{"people_agreement" => %{"list" => "application"}} =
+             c.conn |> as(c.administrator) |> get(people_path(c)) |> json_response(200)
+  end
+
   test "refuses the standing people agreement to someone without ehos.people.manage", c do
     assert %{"error" => "forbidden"} =
              c.conn |> as(c.binder) |> post(people_path(c)) |> json_response(403)
