@@ -13,7 +13,7 @@ defmodule EhosWeb.EnterpriseWarning do
   the console's layout draws (`EhosWeb.Layouts.console/1`). It also takes the event that closes
   the banner: the server closes the warning it reads itself, never one the event names, and
   refuses one that may not be closed. A person's account pages are in another `live_session`,
-  so they show no banner.
+  so they show no banner, and the License page, which says the warning itself, shows none.
   """
 
   use EhosWeb, :html
@@ -30,9 +30,13 @@ defmodule EhosWeb.EnterpriseWarning do
 
     {:cont,
      socket
-     |> assign(:enterprise_banner, Licensing.banner(scope))
+     |> assign(:enterprise_banner, banner(socket.view, scope))
      |> Phoenix.LiveView.attach_hook(:enterprise_warning, :handle_event, &closed/3)}
   end
+
+  # The License page says the warning itself, with what to do there.
+  defp banner(EhosWeb.LicenseLive, _scope), do: nil
+  defp banner(_view, scope), do: Licensing.banner(scope)
 
   defp closed("close_enterprise_warning", _params, socket) do
     scope = socket.assigns.current_scope
@@ -40,7 +44,7 @@ defmodule EhosWeb.EnterpriseWarning do
     socket =
       case Licensing.close_warning(scope) do
         :ok ->
-          assign(socket, :enterprise_banner, Licensing.banner(scope))
+          assign(socket, :enterprise_banner, banner(socket.view, scope))
 
         {:error, :not_closable} ->
           Phoenix.LiveView.put_flash(

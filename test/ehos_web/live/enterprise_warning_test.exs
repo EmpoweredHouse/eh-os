@@ -149,6 +149,8 @@ defmodule EhosWeb.EnterpriseWarningTest do
     assert text(view, "#license-warning") ==
              "The Enterprise license of this installation ends on #{day(@ends)}. Then the example feature sso adds nothing new."
 
+    refute has_element?(view, "#enterprise-warning")
+
     at(@ends + 2 * @day)
     {:ok, view, _html} = open(c, c.admin, ~p"/installation/license")
 
