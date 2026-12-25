@@ -108,7 +108,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
               <p class={["mb-2", @mail? && "text-xs text-fg-tertiary"]}>
                 {if(@mail?,
                   do: "If the installation administrator gave you a code, you can enter it instead.",
-                  else: "EHOS sends no mail here. Ask a people manager for a code, and enter it here."
+                  else:
+                    "EHOS sends no mail here. Ask a people manager for a code, and enter it here. An administrator of the platform asks another administrator of the platform."
                 )}
               </p>
               <.input
@@ -629,7 +630,9 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     do:
       "Use the link that EHOS mails you, or ask the installation administrator. " <> @server_code
 
-  defp new_code(false), do: "Ask a people manager for a new code."
+  defp new_code(false),
+    do:
+      "Ask a people manager for a new code. An administrator of the platform asks another administrator of the platform."
 
   defp administrator_code(true), do: "Use the link that EHOS mails you."
 
@@ -641,8 +644,9 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   defp minutes(ms) when ms <= 60_000, do: "1 minute"
   defp minutes(ms), do: "#{div(ms + 59_999, 60_000)} minutes"
 
-  # A link or a code that ended meanwhile: the page asks for the mailbox again.
-  defp link_dropped(socket, :mailbox_required),
+  # A link or a code that ended meanwhile, or a code that no longer stands in for a person who
+  # became an administrator of the platform: the page asks for the mailbox again.
+  defp link_dropped(socket, refusal) when refusal in [:mailbox_required, :platform_administrator],
     do: socket |> assign(mailbox: nil, phone: nil, passkey: nil) |> read()
 
   defp link_dropped(socket, _refusal), do: socket
@@ -723,7 +727,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       "EHOS did not mail a link. You asked for #{limits.links_an_hour} links in the last hour. Use one of them, or try again later."
 
   defp message(:mail_required, _limits),
-    do: "EHOS sends no mail here. Ask a people manager for a code, and enter it here."
+    do:
+      "EHOS sends no mail here. Ask a people manager for a code, and enter it here. An administrator of the platform asks another administrator of the platform."
 
   defp message(:has_second_factor, _limits),
     do: "You have a second factor already. Add another one without a link."
