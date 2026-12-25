@@ -44,15 +44,16 @@ defmodule Ehos.Dev.ServerCollector do
 
     name = "#{id}-collector"
 
-    docker!(
-      ~w(run --detach --name #{name} --user 10001:10001 --group-add 0 --cap-drop ALL
+    _id =
+      docker!(
+        ~w(run --detach --name #{name} --user 10001:10001 --group-add 0 --cap-drop ALL
          --security-opt no-new-privileges --read-only --network none
          --tmpfs /var/lib/otelcol:uid=10001,gid=10001
          --env POD_IP=127.0.0.1 --env K8S_NODE_NAME=node-1
          --volume #{id}:/var/log:ro --volume #{out}:/out
          --volume #{Path.join(dir, "config.json")}:/etc/otelcol/config.json:ro) ++
-        [image, "--config=/etc/otelcol/config.json"]
-    )
+          [image, "--config=/etc/otelcol/config.json"]
+      )
 
     await!("the collector did not pass on #{expected} lines", fn ->
       found = records!(name, dir)
@@ -71,9 +72,15 @@ defmodule Ehos.Dev.ServerCollector do
 
   defp await!(message, check, attempts) do
     cond do
-      found = check.() -> found
-      attempts == 0 -> flunk(message)
-      true -> Process.sleep(250) && await!(message, check, attempts - 1)
+      found = check.() ->
+        found
+
+      attempts == 0 ->
+        flunk(message)
+
+      true ->
+        Process.sleep(250)
+        await!(message, check, attempts - 1)
     end
   end
 

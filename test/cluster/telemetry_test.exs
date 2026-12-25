@@ -439,12 +439,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     # The last request's line, written after the others.
     [ran | _] =
-      await("the person's requests did not reach the security tenant", 90, fn ->
-        case of_person.("pods", "get") do
-          [] -> nil
-          found -> found
-        end
-      end)
+      await_person_lines(person, fn -> of_person.("pods", "get") end)
 
     assert ran["_msg"] =~ ~r"^#{person} get pods/exec #{ns}/absent psql \d+$"
     assert ran["program"] == "psql"
@@ -1250,6 +1245,33 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     on_exit(fn -> kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"]) end)
     pod
+  end
+
+  # A failure says what of the person's did arrive, by its text, which names no value, and the
+  # stores' and both collectors' state.
+  defp await_person_lines(person, read) do
+    await("the person's requests did not reach the security tenant", 90, fn ->
+      case read.() do
+        [] -> nil
+        found -> found
+      end
+    end)
+  rescue
+    error in ExUnit.AssertionError ->
+      arrived = @security |> lines(person) |> Enum.map_join("\n", & &1["_msg"])
+      any = query(@security, ~s("audit_id":* | limit 1)) != []
+
+      message =
+        Enum.join(
+          [
+            error.message,
+            "any line of the audit log arrived: #{any}; the person's: #{arrived}",
+            Ehos.ClusterTelemetryStores.state()
+          ],
+          "\n"
+        )
+
+      reraise %{error | message: message}, __STACKTRACE__
   end
 
   # kubectl's arguments for a person with a certificate of their own, signed by the cluster, who may
