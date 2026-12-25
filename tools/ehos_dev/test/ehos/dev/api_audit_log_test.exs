@@ -282,11 +282,19 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     assert Enum.all?(unparsed, &(&1.body in [nil, ""]))
   end
 
-  # Whoever reaches the API server can have it write these, all but the last with no credential, so the
-  # collector must read them within its pod's memory: a long name, which is in the line more than once,
-  # many addresses, a URL of characters that JSON escapes, and many impersonated groups.
-  @tag :tmp_dir
-  test "files full of the longest lines do not take the collector's memory", %{tmp_dir: dir} do
+  # Whoever reaches the API server can have it write these, all but the groups with no credential, so
+  # the collector must read 25 full files of each within its pod's memory: a long name, which is in the
+  # line more than once, many addresses, a URL of characters that JSON escapes, and many impersonated
+  # groups.
+  for {kind, count} <- [name: 5, addresses: 6, escaped: 1, groups: 55] do
+    @tag :tmp_dir
+    @tag kind: kind, count: count
+    test "files full of long lines do not take the collector's memory: #{kind}", context do
+      assert_flood_read(context.kind, context.count, context.tmp_dir)
+    end
+  end
+
+  defp assert_flood_read(kind, count, dir) do
     id = "ehos-audit-flood-#{System.unique_integer([:positive])}-#{System.os_time(:second)}"
     files = Path.join(dir, "files")
     File.mkdir_p!(files)
@@ -296,22 +304,10 @@ defmodule Ehos.Dev.ApiAuditLogTest do
       docker(["volume", "rm", "-f", id])
     end)
 
-    name = String.duplicate("a", 1_000_000)
-
-    long = [
-      {5, %{"requestURI" => "/api/v1/pods/#{name}", "objectRef" => %{"name" => name}}},
-      {6, %{"requestURI" => "/x", "sourceIPs" => List.duplicate("::", 340_000)}},
-      {1, %{"requestURI" => "/x?" <> String.duplicate("&", 1_000_000)}},
-      {40,
-       %{
-         "requestURI" => "/x",
-         "impersonatedUser" => %{"username" => "p", "groups" => List.duplicate("g", 46_000)}
-       }}
-    ]
+    event = flood_event(kind)
 
     ids =
-      for file <- 1..25 do
-        {count, event} = Enum.at(long, rem(file, length(long)))
+      for file <- 1..24 do
         ids = Enum.map(1..count, &"#{file}-#{&1}")
         File.write!(Path.join(files, "audit-#{file}.log"), Enum.map(ids, &flood_line(event, &1)))
         ids
@@ -328,6 +324,21 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     expected = Enum.sort(["after" | List.flatten(ids)])
     records = collect!(id, dir, "logs/apiserver", length(expected))
     assert records |> Enum.map(& &1.attributes["audit_id"]) |> Enum.sort() == expected
+  end
+
+  defp flood_event(:name) do
+    name = String.duplicate("a", 1_000_000)
+    %{"requestURI" => "/api/v1/pods/#{name}", "objectRef" => %{"name" => name}}
+  end
+
+  defp flood_event(:addresses),
+    do: %{"requestURI" => "/x", "sourceIPs" => List.duplicate("::", 340_000)}
+
+  defp flood_event(:escaped), do: %{"requestURI" => "/x?" <> String.duplicate("&", 1_000_000)}
+
+  defp flood_event(:groups) do
+    impersonated = %{"username" => "p", "groups" => List.duplicate("g", 46_000)}
+    %{"requestURI" => "/x", "impersonatedUser" => impersonated}
   end
 
   # An `&` is written as the API server writes it.
