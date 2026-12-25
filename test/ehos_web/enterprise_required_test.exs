@@ -216,7 +216,7 @@ defmodule EhosWeb.EnterpriseRequiredTest do
       reaches: []
     }
 
-    warned = EnterpriseWarning.headers(build_conn(), person, @node)
+    warned = build_conn() |> EnterpriseWarning.headers(person, @node) |> sent()
     assert enterprise_headers(warned) == [{"ehos-enterprise-ends", "2030-01-25"}]
 
     for scope <- [
@@ -225,9 +225,27 @@ defmodule EhosWeb.EnterpriseRequiredTest do
           Scope.deployment_identity(identity, c.reader),
           %Scope{person: agent, via: :api}
         ] do
-      assert enterprise_headers(EnterpriseWarning.headers(build_conn(), scope, @node)) == []
+      assert build_conn()
+             |> EnterpriseWarning.headers(scope, @node)
+             |> sent()
+             |> enterprise_headers() ==
+               []
     end
   end
+
+  test "an answer says the end as it is when it is sent, so one that installs a renewal says none",
+       c do
+    install(c, claims(c.sub, @start - @day))
+    install(c, ee_claims(c.sub, @start, exp: @start + 10 * @day))
+    person = Scope.for_person(c.reader)
+
+    answer = EnterpriseWarning.headers(build_conn(), person, @node)
+    install(c, ee_claims(c.sub, @start, exp: @start + 400 * @day))
+
+    assert answer |> sent() |> enterprise_headers() == []
+  end
+
+  defp sent(conn), do: Plug.Conn.send_resp(conn, 200, "")
 
   defp enterprise_headers(conn),
     do:

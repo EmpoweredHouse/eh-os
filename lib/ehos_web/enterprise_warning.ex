@@ -59,28 +59,24 @@ defmodule EhosWeb.EnterpriseWarning do
   Adds to `conn`, an answer of EHOS's API to the credential of `scope`, the header of the warning
   while it holds (D-247): `ehos-enterprise-ends: <date>` in the 30 days before the end, and
   `ehos-enterprise-ended: <date>` in the 30 days after a lapse, each a UTC date. Only a person's
-  credential gets one: never a pipeline's, a workload's or an agent's. It reads the memory of the
-  licensing node `node` (the node's own process when `nil`) alone, so what a person closed in the
-  console does not count, and no database is read.
+  credential gets one: never a pipeline's, a workload's or an agent's. It reads the warning from
+  the licensing node `node` (`Ehos.Licensing.warning/1`) when the answer is sent, so an answer
+  that installs a renewal says the renewal's end; what a person closed in the console does not
+  count.
   """
-  @spec headers(Plug.Conn.t(), Scope.t(), atom() | nil) :: Plug.Conn.t()
-  def headers(conn, %Scope{person: %Person{}, workload: nil, deployment_identity: nil}, node) do
-    case warning(node) do
-      %{state: :ending, date: date} ->
-        Plug.Conn.put_resp_header(conn, "ehos-enterprise-ends", Date.to_iso8601(date))
-
-      %{state: :lapsed, date: date} ->
-        Plug.Conn.put_resp_header(conn, "ehos-enterprise-ended", Date.to_iso8601(date))
-
-      nil ->
-        conn
-    end
-  end
+  @spec headers(Plug.Conn.t(), Scope.t(), atom()) :: Plug.Conn.t()
+  def headers(conn, %Scope{person: %Person{}, workload: nil, deployment_identity: nil}, node),
+    do: Plug.Conn.register_before_send(conn, &warned(&1, Licensing.warning(node)))
 
   def headers(conn, _scope, _node), do: conn
 
-  defp warning(nil), do: Licensing.warning()
-  defp warning(node), do: Licensing.warning(node)
+  defp warned(conn, %{state: :ending, date: date}),
+    do: Plug.Conn.put_resp_header(conn, "ehos-enterprise-ends", Date.to_iso8601(date))
+
+  defp warned(conn, %{state: :lapsed, date: date}),
+    do: Plug.Conn.put_resp_header(conn, "ehos-enterprise-ended", Date.to_iso8601(date))
+
+  defp warned(conn, nil), do: conn
 
   @doc """
   What the warning says, from its state, its date and its features: before the end, when the

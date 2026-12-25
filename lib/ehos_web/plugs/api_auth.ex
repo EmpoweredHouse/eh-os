@@ -34,6 +34,7 @@ defmodule EhosWeb.Plugs.APIAuth do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
+  alias Ehos.Licensing
   alias Ehos.DeploymentIdentities
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
@@ -45,7 +46,7 @@ defmodule EhosWeb.Plugs.APIAuth do
       workloads: Keyword.get(opts, :workloads, false),
       deployment_identities: Keyword.get(opts, :deployment_identities, false),
       grants: Keyword.get(opts, :grants, false),
-      licensing_node: Keyword.get(opts, :licensing_node)
+      licensing_node: Keyword.get(opts, :licensing_node, Licensing.node_name())
     }
   end
 

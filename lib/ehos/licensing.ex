@@ -448,19 +448,28 @@ defmodule Ehos.Licensing do
   defp online?(%{report: report}) when report != :none, do: Server.current().address() != nil
   defp online?(_in_force), do: false
 
+  @doc "The name of the licensing node of this governance node, which a caller may replace."
+  @spec node_name() :: atom()
+  def node_name, do: Node
+
   # The thresholds at which a person may close the banner: none in the last 7 days, nor on the
   # day of the lapse (D-247).
   @closable [:days_30, :lapsed]
 
   @doc """
   The warning about the end of the Enterprise license, or `nil`, from what the node `node` holds
-  in memory alone: no database is read, so each answer of EHOS's API can ask it (D-247).
+  in memory, so each answer of EHOS's API can ask it (D-247). While a warning holds, it waits for
+  a read of the licenses' version at most once every 5 seconds, as `banner/2` does, so a renewal
+  installed through another node ends it.
   """
   @spec warning(atom()) :: warning_reading() | nil
   def warning(node \\ Node) do
     now = Clock.unix_now()
+    names = Enum.map(Release.current().features(), &Feature.name/1)
 
-    case Node.held_licenses(node) do
+    case Node.held_licenses(node, fn {licenses, ends} ->
+           Queue.warning(licenses, now, ends, names) != nil
+         end) do
       {licenses, ends} -> warning_reading(licenses, now, ends, Release.current().features())
       nil -> nil
     end
