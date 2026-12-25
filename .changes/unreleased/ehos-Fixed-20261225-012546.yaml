@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The tab Second factor refuses the answer for a new passkey that a browser did not make, and the page stays open.
+time: 2026-12-25T01:25:46.153963+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2902
