@@ -433,6 +433,25 @@ defmodule Ehos.Licensing.NodeTest do
     refute Licensing.waits_for_license?(:licensing_a)
   end
 
+  test "a node of a release that revokes the key of a stored license shows its features lapsed from its first load",
+       c do
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
+    assert Node.feature("sso", :licensing_a) == :on
+
+    advance(c.clock, @day, 0)
+    keys = %{trusted([c.key]) | revoked_kids: MapSet.new([kid(c.key, :ee)])}
+
+    _pid =
+      start_supervised!(
+        {Node, name: :licensing_c, keys: keys, features: [ExampleFeature.feature("sso")]},
+        id: :licensing_c
+      )
+
+    _state = :sys.get_state(:licensing_c)
+
+    assert Node.feature("sso", :licensing_c) == {:lapsed, @start + @day}
+  end
+
   defp start_node(name, key) do
     _pid =
       start_supervised!(

@@ -9,6 +9,7 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ClusterMocks
+  import Ehos.RateLimits, only: [stub_hits: 1]
   import Ehos.ResourcesFixtures
   import Hammox
 
@@ -16,6 +17,8 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
   alias Ehos.Accounts.Scope
   alias Ehos.Agents
   alias Ehos.Audit.Event
+  alias Ehos.Authority
+  alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.EnvironmentLifecycle
@@ -41,6 +44,10 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
     %{"list" => "company"},
     %{"list" => "company", "capabilities" => "check"}
   ]
+
+  @checks %{"list" => "application", "capabilities" => "check"}
+  @flag "ledger.flag_entry"
+  @record "ledger.record_entry"
 
   setup :verify_on_exit!
 
@@ -223,9 +230,8 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
         assert {query, refusal(token, "/api/v1/people" <> query, 422)} == {query, "invalid"}
       end
 
-      # A misspelt filter would give more people than it was meant to, and `capability` is not
-      # answered yet.
-      for name <- ["stat", "Q", "capability", "in_"] do
+      # A misspelt filter would give more people than it was meant to.
+      for name <- ["stat", "Q", "capabilities", "in_"] do
         path = "/api/v1/people?in=application&#{name}=x"
         body = token |> api(path) |> json_response(422)
         assert %{"error" => "invalid", "message" => message} = body
@@ -302,10 +308,21 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
       assert people(token, ~p"/api/v1/people?in=application") == [listed(works_here, "joined")]
 
       # A name EHOS does not know is ignored as before, but not beside a list that is named.
-      assert people(token, ~p"/api/v1/people?capability=ledger.flag_entry") == company
+      assert people(token, ~p"/api/v1/people?stat=joined") == company
+      assert refusal(token, ~p"/api/v1/people?in=application&stat=joined", 422) == "invalid"
+    end
 
-      assert refusal(token, ~p"/api/v1/people?in=application&capability=ledger.flag_entry", 422) ==
-               "invalid"
+    test "is refused the check and the filter, which it cannot ask for", c do
+      c = c |> deployed("read", 1) |> agreed(%{"list" => "company"})
+      works_here = person_with_role(c)
+      token = credential(c)
+
+      assert refusal(token, filtered([@record]), 403) == "not_agreed"
+      assert check_refusal(token, [works_here.id], [@record], 403) == "not_agreed"
+
+      # With no list named it is for the company, which takes no such filter: never ignored, as
+      # the answer would then be everyone.
+      assert refusal(token, ~p"/api/v1/people?capability=#{@record}", 422) == "invalid"
     end
 
     test "is refused the company once the agreement is lowered, and given its own people by name",
@@ -344,6 +361,377 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
 
       c = deployed(c, "read", 6)
       assert c |> credential() |> people(~p"/api/v1/people") |> length() == 2
+    end
+  end
+
+  describe "the list of those who may do it" do
+    setup c do
+      %{c: c |> deployed(@checks, 1) |> agreed(@checks)}
+    end
+
+    test "holds the joined people who hold every capability, through any of their roles", %{c: c} do
+      people = people_of_each_kind(c)
+      token = credential(c)
+
+      assert people(token, filtered([@flag, @record])) == [listed(people.both, "joined")]
+
+      assert ids_of(people(token, filtered([@record]))) == ids([people.both, people.last])
+      assert ids_of(people(token, filtered([@flag]))) == ids([people.both, people.first])
+
+      # A capability named twice is one, and the other filter still narrows.
+      assert people(token, filtered([@flag, @record, @flag])) == [listed(people.both, "joined")]
+      assert people(token, filtered([@flag, @record], %{q: people.first.email})) == []
+    end
+
+    test "is the same on each page, up to the last", %{c: c} do
+      # Taken in turn by email, so that a filter after the cut would leave short pages.
+      both =
+        for n <- 1..15, reduce: [] do
+          both ->
+            person = person_fixture(%{email: "page-#{10 + n}-#{unique()}@example.com"})
+            if rem(n, 3) != 1, do: bind(c, person, "ledger.auditor")
+            if rem(n, 3) != 2, do: bind(c, person, "ledger.clerk")
+            if rem(n, 3) == 0, do: [person | both], else: both
+        end
+
+      pages = c |> credential() |> pages(filtered([@flag, @record], %{limit: 2}))
+
+      assert Enum.map(pages, &length/1) == [2, 2, 1]
+      assert pages |> List.flatten() |> ids_of() == ids(both)
+    end
+
+    test "is refused when the filter is not one EHOS can answer", %{c: c} do
+      token = credential(c)
+      many = Enum.map_join(1..21, ",", &"ledger.c#{&1}")
+
+      for query <- [
+            "in=application&capability=",
+            "in=application&capability=,",
+            "in=application&capability[]=#{@flag}",
+            "in=application&capability=#{many}",
+            # The parser would keep the last, and answer a wider question.
+            "in=application&capability=#{@flag}&capability=#{@record}",
+            "in=application&capability=#{@flag}&state=joined",
+            "in=application&capability=#{@flag}&state=",
+            "in=company&capability=#{@flag}",
+            "capability=#{@flag}"
+          ] do
+        assert {query, refusal(token, "/api/v1/people?" <> query, 422)} == {query, "invalid"}
+      end
+
+      for unknown <- ["ledger.gone", "ehos.people.read", "Ledger.flag_entry"] do
+        body = token |> api(filtered([@flag, unknown])) |> json_response(422)
+        assert %{"error" => "unknown_capability", "message" => message} = body
+        assert message =~ unknown
+        refute message =~ @flag
+      end
+
+      assert events("person.read", :refused) == []
+    end
+
+    test "is refused where the check is not agreed, and recorded as the list it is", %{c: c} do
+      works_here = person_with_role(c)
+      agreed(c, %{"list" => "application"})
+      token = credential(c)
+
+      assert emails(token, "application") == [works_here.email]
+      body = token |> api(filtered([@record])) |> json_response(403)
+      assert %{"error" => "not_agreed", "message" => message} = body
+      assert message =~ "check"
+
+      # Before what the version declares, so an application with no check learns nothing of it.
+      assert refusal(token, filtered(["ledger.gone"]), 403) == "not_agreed"
+
+      assert [%{details: details}, _] = events("person.read", :refused)
+      assert %{"list" => "application", "capabilities" => "check"} = details
+    end
+
+    test "is not for a person's credential", %{c: c} do
+      token = person_credential(c.admin.person)
+      assert refusal(token, filtered([@flag]), 422) == "invalid"
+      assert refusal(token, ~p"/api/v1/people?capability=#{@flag}", 422) == "invalid"
+    end
+  end
+
+  describe "a check of named people" do
+    setup c do
+      %{c: c |> deployed(@checks, 1) |> agreed(@checks)}
+    end
+
+    test "is true only for a joined person who holds every capability there", %{c: c} do
+      people = people_of_each_kind(c)
+      token = credential(c)
+      asked = Map.values(people)
+
+      answered = checked(token, Enum.map(asked, & &1.id), [@flag, @record])
+
+      # In the order asked, and nothing but the answer.
+      assert answered ==
+               Enum.map(asked, &%{"person" => &1.id, "holds_all" => &1.id == people.both.id})
+
+      assert holders(token, asked, [@record]) == ids([people.both, people.last])
+      assert holders(token, asked, [@flag]) == ids([people.both, people.first])
+
+      # The list filtered by the same capabilities holds the same people.
+      for capabilities <- [[@flag], [@record], [@flag, @record]] do
+        assert token |> people(filtered(capabilities)) |> ids_of() ==
+                 holders(token, asked, capabilities)
+      end
+    end
+
+    test "answers an id given twice once, however it is written", %{c: c} do
+      %{id: id} = person_with_role(c)
+
+      assert c |> credential() |> checked([id, String.upcase(id), id], [@record, @record]) ==
+               [%{"person" => id, "holds_all" => true}]
+    end
+
+    test "is answered under the list of the company too", %{c: c} do
+      wide = %{"list" => "company", "capabilities" => "check"}
+      c = c |> deployed(wide, 2) |> agreed(wide)
+      person = person_with_role(c)
+      token = credential(c)
+
+      assert holders(token, [person, c.admin.person], [@record]) == [person.id]
+      assert people(token, filtered([@record])) == [listed(person, "joined")]
+    end
+
+    test "follows a role taken away and given back, and a person disabled and enabled", %{c: c} do
+      person = person_fixture()
+      binding = bind(c, person, "ledger.clerk")
+      token = credential(c)
+      assert_may(token, person, true)
+
+      {:ok, _} = RoleBindings.unbind(c.admin, binding.id)
+      assert_may(token, person, false)
+      assert token |> api(~p"/api/v1/people/#{person.id}") |> json_response(200)
+
+      bind(c, person, "ledger.clerk")
+      assert_may(token, person, true)
+
+      {:ok, {disabled, _tokens}} = Accounts.disable_person(c.admin, person)
+      assert_may(token, person, false)
+
+      {:ok, _} = Accounts.enable_person(c.admin, disabled)
+      assert_may(token, person, true)
+    end
+
+    test "agrees with the credential issued to a joined person at that moment", %{c: c} do
+      roles = ["ledger.auditor", "ledger.clerk", "ledger.gone"]
+      asks = [[@flag], [@record], [@flag, @record]]
+
+      people =
+        for held <- subsets(roles) do
+          person = person_fixture()
+          Enum.each(held, &bind(c, person, &1))
+          person
+        end
+
+      # The next version changes what the same roles grant.
+      moved = [
+        %{"name" => "ledger.auditor", "label" => "Auditor", "capabilities" => [@record]},
+        %{"name" => "ledger.clerk", "label" => "Clerk", "capabilities" => [@flag, @record]}
+      ]
+
+      for {index, offers} <- [{1, %{}}, {3, %{"roles" => moved}}] do
+        c = deployed(c, @checks, index, offers: offers)
+        token = credential(c)
+        caps = Map.new(people, &{&1.id, issued(c, &1)})
+
+        # Not all alike, or the comparison would show nothing.
+        assert caps |> Map.values() |> Enum.uniq() |> length() > 1
+
+        for asked <- asks do
+          expected = for {id, cap} <- caps, asked -- cap == [], do: id
+          assert holders(token, people, asked) == Enum.sort(expected)
+          assert token |> people(filtered(asked)) |> ids_of() == Enum.sort(expected)
+        end
+      end
+    end
+
+    test "is refused for what EHOS cannot answer, and never answered false", %{c: c} do
+      person = person_with_role(c)
+      {:ok, agent} = Agents.create_agent(Scope.for_person(person), "clerk")
+      token = credential(c)
+      nobody = Ecto.UUID.generate()
+
+      for unknown <- [nobody, agent.id, Workloads.get(c.application_id, c.target.id).id] do
+        body = token |> check([person.id, unknown], [@record]) |> json_response(422)
+        assert %{"error" => "unknown_person", "message" => message} = body
+        assert message =~ unknown
+        refute message =~ person.id
+      end
+
+      for unknown <- ["ledger.gone", "ehos.people.read", "office.open_month", " #{@record}"] do
+        body = token |> check([person.id], [@record, unknown]) |> json_response(422)
+        assert %{"error" => "unknown_capability", "message" => message} = body
+        assert message =~ unknown
+        refute body["checks"]
+      end
+
+      # Nothing was decided about anyone.
+      assert events("person.check_capabilities", :refused) == []
+    end
+
+    test "is refused when it is not well formed, whatever is agreed", %{c: c} do
+      person = person_with_role(c)
+      token = credential(c)
+      ids = fn count -> for _ <- 1..count, do: Ecto.UUID.generate() end
+      names = fn count -> for n <- 1..count, do: "ledger.c#{n}" end
+
+      malformed = [
+        %{},
+        %{people: [person.id]},
+        %{capabilities: [@record]},
+        %{people: [], capabilities: [@record]},
+        %{people: [person.id], capabilities: []},
+        %{people: person.id, capabilities: [@record]},
+        %{people: [person.id], capabilities: @record},
+        %{people: %{"0" => person.id}, capabilities: [@record]},
+        %{people: ["ada@example.com"], capabilities: [@record]},
+        %{people: [Ecto.UUID.dump!(person.id) |> Base.encode16()], capabilities: [@record]},
+        %{people: [person.id, 7], capabilities: [@record]},
+        %{people: [person.id], capabilities: [7]},
+        %{people: [person.id], capabilities: [""]},
+        %{people: ids.(101), capabilities: [@record]},
+        %{people: [person.id], capabilities: names.(21)},
+        # A scope EHOS does not read would make `true` say more than it does.
+        %{people: [person.id], capabilities: [@record], scope: %{branch: "1"}},
+        [person.id]
+      ]
+
+      for body <- malformed do
+        answer = token |> check_body(body) |> json_response(422)
+        assert {body, answer["error"]} == {body, "invalid"}
+      end
+
+      # The ids stay out of addresses.
+      query = URI.encode_query(%{"people[]" => person.id, "capabilities[]" => @record})
+      conn = api_post(token, "/api/v1/people/capability-checks?" <> query, %{})
+      assert json_response(conn, 422)["error"] == "invalid"
+
+      # Up to each limit it is a question, here about people and capabilities EHOS does not know.
+      assert check_refusal(token, ids.(100), [@record], 422) == "unknown_person"
+      assert check_refusal(token, [person.id], names.(20), 422) == "unknown_capability"
+
+      # Before what is agreed, and recorded nowhere.
+      {:ok, _} = Agreements.withdraw(c.admin, c.application_id, c.target.id)
+      assert token |> check_body(%{}) |> json_response(422)
+      assert events("person.check_capabilities", :refused) == []
+    end
+
+    test "is refused with no agreement, without the check in it, and after a withdrawal", %{c: c} do
+      person = person_with_role(c)
+      token = credential(c)
+      assert_may(token, person, true)
+
+      agreed(c, %{"list" => "application"})
+      assert check_refusal(token, [person.id], [@record], 403) == "not_agreed"
+
+      agreed(c, @checks)
+      assert_may(token, person, true)
+
+      {:ok, _} = Agreements.withdraw(c.admin, c.application_id, c.target.id)
+      assert check_refusal(token, [person.id], [@record], 403) == "not_agreed"
+
+      # Whom and what it names is not looked up first, so the refusal tells nothing of them.
+      assert check_refusal(token, [Ecto.UUID.generate()], ["ledger.gone"], 403) == "not_agreed"
+
+      workload = Workloads.get(c.application_id, c.target.id)
+      refused = events("person.check_capabilities", :refused)
+      assert length(refused) == 3
+      assert Enum.all?(refused, &({&1.actor_id, &1.reason} == {workload.id, "not_agreed"}))
+    end
+
+    test "is refused where the active deployment does not ask, whatever is agreed", %{c: c} do
+      person = person_with_role(c)
+      c = deployed(c, %{"list" => "application"}, 2)
+      assert c |> credential() |> check_refusal([person.id], [@record], 403) == "not_agreed"
+    end
+
+    test "is refused to a person's credential", %{c: c} do
+      person = person_with_role(c)
+
+      for caller <- [c.admin.person, person] do
+        token = person_credential(caller)
+        assert check_refusal(token, [person.id], [@record], 403) == "forbidden"
+      end
+
+      assert length(events("person.check_capabilities", :refused)) == 2
+    end
+
+    test "refused past the bound is not recorded, and does not hide the refused reads", %{c: c} do
+      person = person_with_role(c)
+      token = credential(c)
+      {:ok, _} = Agreements.withdraw(c.admin, c.application_id, c.target.id)
+      workload = Workloads.get(c.application_id, c.target.id)
+
+      stub_hits(%{
+        "person.check_capabilities_refused:workload:#{workload.id}" => {:deny, 30_000}
+      })
+
+      assert check_refusal(token, [person.id], [@record], 403) == "not_agreed"
+      assert events("person.check_capabilities", :refused) == []
+
+      assert refusal(token, ~p"/api/v1/people?in=application", 403) == "not_agreed"
+      assert [_] = events("person.read", :refused)
+    end
+
+    test "counts in the calls that the reads of the people have", %{c: c} do
+      person = person_with_role(c)
+      token = credential(c)
+      key = "people_api:#{Workloads.get(c.application_id, c.target.id).id}"
+      stub_hits(%{key => {:deny, 59_000}})
+
+      conn = check(token, [person.id], [@record])
+      assert json_response(conn, 429)["error"] == "too_many_calls"
+      assert get_resp_header(conn, "retry-after") == ["60"]
+      assert_received {:hit, ^key, 60_000, 600, 1}
+    end
+
+    test "is not served at the deprecated address", %{c: c} do
+      body = %{people: [person_with_role(c).id], capabilities: [@record]}
+      conn = c |> credential() |> api_post("/api/people/capability-checks", body)
+      assert json_response(conn, 404)["error"] == "no_route"
+    end
+
+    test "gives nothing, and leaves no row", %{c: c} do
+      people = people_of_each_kind(c)
+      token = credential(c)
+      before = {Repo.all(RoleBinding), Repo.aggregate(Event, :count)}
+
+      assert length(checked(token, Enum.map(Map.values(people), & &1.id), [@flag])) ==
+               map_size(people)
+
+      assert [_ | _] = people(token, filtered([@flag]))
+
+      assert {Repo.all(RoleBinding), Repo.aggregate(Event, :count)} == before
+    end
+
+    # D-259, point 9: a version is in force from the decision to deploy it, also when the
+    # deployment fails and the pods of the one before go on.
+    test "is refused for a capability that a failed deployment dropped", %{c: c} do
+      clerk = person_with_role(c)
+      auditor = person_fixture()
+      bind(c, auditor, "ledger.auditor")
+      token = credential(c)
+      assert holders(token, [clerk, auditor], [@flag]) == [auditor.id]
+
+      kept = fn offers ->
+        %{
+          "capabilities" => Enum.filter(offers["capabilities"], &(&1["name"] == @record)),
+          "roles" => Enum.filter(offers["roles"], &(&1["name"] == "ledger.clerk"))
+        }
+      end
+
+      deployed(c, @checks, 4, offers: kept, fails: true)
+
+      assert check_refusal(token, [auditor.id], [@flag], 422) == "unknown_capability"
+      assert refusal(token, filtered([@flag]), 422) == "unknown_capability"
+
+      # What it kept is answered, and whoever held only the role it dropped is off the list.
+      assert holders(token, [clerk, auditor], [@record]) == [clerk.id]
+      assert emails(token, "application") == [clerk.email]
     end
   end
 
@@ -404,8 +792,93 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
   end
 
   defp person_with_role(c, person \\ person_fixture()) do
-    bind_role(person, "ledger.clerk", at(c.application_id, c.target.id))
+    bind(c, person, "ledger.clerk")
     person
+  end
+
+  defp bind(c, person, role), do: bind_role(person, role, at(c.application_id, c.target.id))
+
+  # Someone who holds both capabilities through two roles, and everyone who does not hold both
+  # there: only the first, only the last, both elsewhere, both while invited or disabled, only a
+  # role that is gone, only a role of the platform, and none.
+  defp people_of_each_kind(c) do
+    elsewhere = environment_fixture()
+    both = ["ledger.auditor", "ledger.clerk"]
+
+    people = %{
+      both: person_fixture(),
+      first: person_fixture(),
+      last: person_fixture(),
+      elsewhere: person_fixture(),
+      invited: unconfirmed_person_fixture(),
+      disabled: person_fixture(),
+      gone: person_fixture(),
+      platform: person_fixture(),
+      none: person_fixture()
+    }
+
+    for person <- [people.both, people.invited, people.disabled],
+        role <- both,
+        do: bind(c, person, role)
+
+    for role <- both, do: bind_role(people.elsewhere, role, at(c.application_id, elsewhere.id))
+
+    bind(c, people.first, "ledger.auditor")
+    bind(c, people.last, "ledger.clerk")
+    bind(c, people.gone, "ledger.gone")
+    bind_role(people.platform, "ehos.administrator")
+    {:ok, _} = Accounts.disable_person(c.admin, people.disabled)
+    people
+  end
+
+  defp subsets([]), do: [[]]
+  defp subsets([one | rest]), do: Enum.flat_map(subsets(rest), &[&1, [one | &1]])
+
+  # The `cap` of a credential issued to the person now for the application, empty when EHOS issues
+  # none because they hold nothing. Its page is the console's, which a member may open.
+  defp issued(c, person) do
+    _ = Authority.bind_member(person)
+    audience = {:application, c.application_id, c.target.id}
+
+    case Credentials.issue(Scope.for_person(person), audience) do
+      {:ok, %{token: token}} ->
+        {:ok, %{"cap" => cap}} = Credentials.verify(token, "ledger/#{c.target.name}")
+        cap
+
+      {:error, :no_capability} ->
+        []
+    end
+  end
+
+  # The address of the application's list, filtered by capabilities.
+  defp filtered(capabilities, more \\ %{}) do
+    query = Map.merge(%{in: "application", capability: Enum.join(capabilities, ",")}, more)
+    ~p"/api/v1/people?#{query}"
+  end
+
+  defp check(token, people, capabilities),
+    do: check_body(token, %{people: people, capabilities: capabilities})
+
+  defp check_body(token, body), do: api_post(token, ~p"/api/v1/people/capability-checks", body)
+
+  defp checked(token, people, capabilities),
+    do: (token |> check(people, capabilities) |> json_response(200))["checks"]
+
+  defp check_refusal(token, people, capabilities, status),
+    do: (token |> check(people, capabilities) |> json_response(status))["error"]
+
+  # The ids of those a check says hold every capability.
+  defp holders(token, people, capabilities) do
+    answers = checked(token, Enum.map(people, & &1.id), capabilities)
+    for(%{"person" => id, "holds_all" => true} <- answers, do: id) |> Enum.sort()
+  end
+
+  # The check and the filtered list say the same of the person.
+  defp assert_may(token, person, may?) do
+    assert checked(token, [person.id], [@record]) ==
+             [%{"person" => person.id, "holds_all" => may?}]
+
+    assert person.id in ids_of(people(token, filtered([@record]))) == may?
   end
 
   # A person as an application that is given only its own people sees them.
@@ -413,6 +886,7 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
     do: %{"id" => person.id, "email" => person.email, "name" => person.name, "state" => state}
 
   defp ids(people), do: people |> Enum.map(& &1.id) |> Enum.sort()
+  defp ids_of(people), do: people |> Enum.map(& &1["id"]) |> Enum.sort()
 
   defp emails(token, list),
     do: token |> people(~p"/api/v1/people?#{%{in: list}}") |> Enum.map(& &1["email"])
@@ -437,8 +911,10 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
     end
   end
 
-  # Deployed, and active with the key the operator reports for the spec it was given.
-  defp deployed(c, people, index) do
+  # Deployed, and active with the key the operator reports for the spec it was given. `offers` is
+  # what the version offers in place of the fixture's, or a function of the fixture's. With
+  # `fails: true` the rollout fails, and the deployment before stays active.
+  defp deployed(c, people, index, opts \\ []) do
     {schema, ehos_yaml} =
       if people == "read",
         do: {"ehos.manifest/v3", "ehos.yaml/v3"},
@@ -451,6 +927,7 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
       |> Map.delete("sign_in")
       |> Map.merge(%{"schema" => schema, "ehos_yaml" => ehos_yaml})
       |> put_in(["needs", "people"], people)
+      |> Map.update!("offers", &offered(&1, opts[:offers]))
       |> Jason.encode!()
 
     image =
@@ -458,14 +935,27 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
 
     {:ok, deployment} = Deployments.deploy(c.admin, c.target, image, document)
     {private, public} = key(deployment.spec)
-    reconcile(deployment, public)
 
-    Map.merge(c, %{
-      application_id: deployment.application_id,
-      private: private,
-      client_id: "ledger/#{c.target.name}"
-    })
+    if opts[:fails] do
+      reconcile(deployment, stalled())
+      c
+    else
+      reconcile(deployment, available(deployment, public))
+
+      Map.merge(c, %{
+        application_id: deployment.application_id,
+        private: private,
+        client_id: "ledger/#{c.target.name}"
+      })
+    end
   end
+
+  defp offered(offers, nil), do: offers
+
+  defp offered(offers, offered) when is_function(offered, 1),
+    do: offered(offers, offered.(offers))
+
+  defp offered(offers, offered), do: Map.merge(offers, offered)
 
   # A key as the operator makes it for `spec`: its private JWK, and the public half it reports.
   defp key(spec) do
@@ -480,25 +970,40 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
     {Jason.decode!(json), public}
   end
 
-  defp reconcile(deployment, public) do
+  defp reconcile(deployment, status) do
     Deployments.reconcile(
       %{
         deployment.object => %{
           "metadata" => %{"name" => deployment.object, "generation" => 1},
           "spec" => deployment.spec,
-          "status" => %{
-            "deployment" => deployment.id,
-            "image" => deployment.image_digest,
-            "clientKey" => public,
-            "conditions" => [
-              %{"type" => "Available", "status" => "True", "reason" => "Available"},
-              %{"type" => "Progressing", "status" => "True", "reason" => "Done", "message" => "."}
-            ]
-          }
+          "status" => Map.put(status, "deployment", deployment.id)
         }
       },
       pending_after: 30_000
     )
+  end
+
+  defp available(deployment, public) do
+    %{
+      "image" => deployment.image_digest,
+      "clientKey" => public,
+      "conditions" => conditions({"True", "Available"}, {"True", "Done"})
+    }
+  end
+
+  # As the operator writes it once the rollout did not progress.
+  defp stalled do
+    %{
+      "stalled" => 1,
+      "conditions" => conditions({"False", "RollingOut"}, {"False", "ProgressDeadlineExceeded"})
+    }
+  end
+
+  defp conditions({available, why}, {progressing, reason}) do
+    [
+      %{"type" => "Available", "status" => available, "reason" => why},
+      %{"type" => "Progressing", "status" => progressing, "reason" => reason, "message" => "."}
+    ]
   end
 
   defp credential(c) do
@@ -536,6 +1041,13 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
 
   defp api(token, path),
     do: build_conn() |> put_req_header("authorization", "Bearer #{token}") |> get(path)
+
+  defp api_post(token, path, body) do
+    build_conn()
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", "application/json")
+    |> post(path, Jason.encode!(body))
+  end
 
   defp events(action, outcome),
     do: Repo.all(from e in Event, where: e.action == ^action and e.outcome == ^outcome)

@@ -269,7 +269,7 @@ documents already are, `<name>/v<N>`:
 
 | Interface | What it is | Produced by | Accepted by |
 | --- | --- | --- | --- |
-| `ehos.api` | EHOS's API | `ehos` | `ehosctl`, a workload reading the people |
+| `ehos.api` | EHOS's API | `ehos` | `ehosctl`, a workload reading the people, asking what they may do or sending mail |
 | `ehos.yaml` | An application's `ehos.yaml` ([ehos-yaml.md](ehos-yaml.md)) | `ehos_app`'s template | `ehos`, and `ehos_contract_auth`, which carries it into the manifest |
 | `ehos.manifest` | An application's manifest ([manifest.md](manifest.md)) | `ehos_contract` | `ehos` |
 | `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `ehos_contract_auth` |

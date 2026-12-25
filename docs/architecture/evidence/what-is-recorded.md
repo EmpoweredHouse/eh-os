@@ -43,7 +43,7 @@ against the gateway's replica as well. A person's refusal of a capability they l
 that a decision makes where they hold it, such as a secret name that is not valid. So refusals of
 the second kind do not hide refusals of the first. Past that they are refused unrecorded, and
 counted only in EHOS's own logs: once a minute on each node, one line for each of the 100 most refused keys, and the rest summed ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)).
-Refusals at builds, at licenses, at an AI assistant's exchange, at some sign-ins, passwords and
+Refusals to say what people may do in an application, at builds, at licenses, at an AI assistant's exchange, at some sign-ins, passwords and
 mailed links, and at linking a GitHub account are bounded in the same way ([`Ehos.Audit`](../../../lib/ehos/audit.ex)). Some other refusals write
 a row for every call
 ([#236](https://github.com/EmpoweredHouse/eh-os/issues/236),
@@ -104,8 +104,10 @@ stays and its personal fields cannot be read.
 - **An application's command and decision rows can be changed** by its own running code, and its log
   of events by the schema's owner
   ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
-- **What the cluster does is recorded nowhere**: no installation keeps the cluster's audit log
-  ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+- **The cluster's audit log has no content**: it says who changed which object outside EHOS, not what
+  the object became ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). A server made before it has none
+  until its administrator adds it
+  ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)).
 - **A person's activity page leaves out what a pipeline did for them**
   ([#555](https://github.com/EmpoweredHouse/eh-os/issues/555)).
 

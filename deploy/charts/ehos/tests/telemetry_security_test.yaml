@@ -44,7 +44,7 @@ tests:
     asserts:
       - notMatchRegex:
           path: data["config.yaml"]
-          pattern: "file_log/security|transform/security|otlp_http/security|logs/security|AccountID: \"3\"|file_log/node|transform/node|logs/node"
+          pattern: "file_log/security|transform/security|otlp_http/security|logs/security|AccountID: \"3\"|file_log/node|transform/node|logs/node|apiserver"
 
   # D-245: the server's own lines, from the one directory rsyslog writes them to. Read-only, with no
   # type, so a node without the directory starts the collector, and with no group but the one that
@@ -67,6 +67,19 @@ tests:
             name: node-logs
             mountPath: /var/log/ehos
             readOnly: true
+      # D-264: the API server's audit log, in a directory of root's alone.
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: apiserver-logs
+            hostPath:
+              path: /var/log/ehos-apiserver
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: apiserver-logs
+            mountPath: /var/log/ehos-apiserver
+            readOnly: true
       - equal:
           path: spec.template.spec.securityContext.supplementalGroups
           value: [0]
@@ -84,6 +97,11 @@ tests:
           path: spec.template.spec.volumes
           content:
             name: node-logs
+          any: true
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: apiserver-logs
           any: true
 
   # What the cut leaves of a real line is tested in the pinned collector
@@ -116,6 +134,42 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "logs/node:\\s+receivers: \\[file_log/node\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination_security\\]"
+
+  # D-264: what the pipeline makes of a real line is tested in the pinned collector
+  # (tools/ehos_dev/test/ehos/dev/api_audit_log_test.exs); here, that nothing but the filter runs
+  # before the list of fields, that an error holds a line back, and where the lines go.
+  - it: reads the API server's audit log into the security tenant, through its list of fields
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      cloudnativepgOperator.namespace: postgres-operator
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "file_log/apiserver:\\s+include: \\[/var/log/ehos-apiserver/audit\\.log, /var/log/ehos-apiserver/audit-\\*\\.log\\]\\s+storage: file_storage\\s+start_at: beginning\\s+include_file_name: false\\s+max_log_size: 10MiB\\s+max_concurrent_files: 2\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "transform/apiserver:\\s+(#[^\\n]*\\s+)*error_mode: propagate\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "HasPrefix\\(body\\[\"user\"\\]\\[\"username\"\\], \"system:serviceaccount:postgres-operator:\"\\)"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/apiserver:\\s+receivers: \\[file_log/apiserver\\]\\s+processors: \\[memory_limiter, filter/apiserver, transform/apiserver, transform/parse, transform/body, transform/redact, transform/apiserver_source, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
+
+  - it: sends the API server's audit log to the destination too, in the security tenant's queue
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/apiserver:\\s+receivers: \\[file_log/apiserver\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination_security\\]"
 
   # D-244: Traefik drops the query string itself; the collector drops what a later one keeps.
   - it: drops the query string of an access line's path before it leaves

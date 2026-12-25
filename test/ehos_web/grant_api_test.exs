@@ -581,7 +581,9 @@ defmodule EhosWeb.GrantAPITest do
              |> grant(%{"email" => "x@client.example", "role" => "office.client"})
              |> json_response(403) == %{
                "error" => "workload",
-               "message" => "An application's credential may only read the people and send mail."
+               "message" =>
+                 "An application's credential may only read the people, check what they may do in " <>
+                   "the application, and send mail."
              }
 
       assert is_nil(Accounts.get_person_by_email("x@client.example"))
@@ -599,7 +601,9 @@ defmodule EhosWeb.GrantAPITest do
              |> grant(%{"email" => "x@client.example", "role" => "office.client"})
              |> json_response(403) == %{
                "error" => "workload",
-               "message" => "An application's credential may only read the people and send mail."
+               "message" =>
+                 "An application's credential may only read the people, check what they may do in " <>
+                   "the application, and send mail."
              }
 
       refused = fn ->

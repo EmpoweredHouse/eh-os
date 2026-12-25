@@ -416,7 +416,6 @@ defmodule EhosWeb.ApplicationLive.Environment do
         <% else %>
           {@application.name} reads none of the company's people in {@environment.name}, because no pending, activating or active deployment here asks for them. The agreement stays for a later deployment that asks. A person who manages people can withdraw it on the People page.
         <% end %>
-        <PeopleParts.check_refused :if={@request.asked && @request.asked.checks_capabilities} />
       </:description>
       <p id="people-reading-state" class="text-sm">
         <%= cond do %>
