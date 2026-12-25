@@ -1411,11 +1411,14 @@ defmodule EhosWeb.DeployLive do
   defp people_change(%{added: []}, preview),
     do:
       "That is not more than #{preview.application} asks in #{preview.environment.name} now. " <>
-        "A people agreement that holds there also covers this deployment, in the parts it gives."
+        "A people agreement that holds there also covers this deployment, in the parts it gives. " <>
+        "If its ehos.yaml gives `list`, the application must name the list in each request for one."
 
   defp people_change(%{added: added}, preview) do
     said = Enum.map_join(added, " and ", &added_part/1)
-    "New in #{preview.environment.name} with this deployment: #{said}."
+
+    "New in #{preview.environment.name} with this deployment: #{said}. If a people agreement " <>
+      "there already covers this, it applies as soon as this deployment is active."
   end
 
   # Each deployment there that is pending, activating or active counts, not only the newest (#2881).

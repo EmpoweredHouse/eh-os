@@ -89,6 +89,8 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
 
       assert has_element?(view, "#agreed-#{key(c)}", "only the people with a role in it")
       assert has_element?(view, "#flash-info", "list only the people with a role in it.")
+      # It asks people: read, whose requests for no list by name are for the company.
+      assert has_element?(view, "#flash-info", "only to a request that names it")
       refute has_element?(view, "#flash-info", "EHOS refuses")
       refute has_element?(view, "#agree-#{key(c)}-application")
 
