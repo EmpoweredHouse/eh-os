@@ -33,7 +33,7 @@ their issues.
 | --- | --- | --- |
 | 0 · The MCP listener's test waits for each close | ☑ | [#2669](https://github.com/EmpoweredHouse/eh-os/issues/2669), [#2671](https://github.com/EmpoweredHouse/eh-os/pull/2671) |
 | 1 · The list of features and the one way to check one | ☑ | [#2700](https://github.com/EmpoweredHouse/eh-os/issues/2700), [#2704](https://github.com/EmpoweredHouse/eh-os/pull/2704) |
-| 2 · The state of a feature, `require/1` and the refusal | ◐ | [#2907](https://github.com/EmpoweredHouse/eh-os/issues/2907) |
+| 2 · The state of a feature, `require/1` and the refusal | ☑ | [#2907](https://github.com/EmpoweredHouse/eh-os/issues/2907), [#2908](https://github.com/EmpoweredHouse/eh-os/pull/2908), [#2912](https://github.com/EmpoweredHouse/eh-os/pull/2912), [ehos-tools#1801](https://github.com/EmpoweredHouse/ehos-tools/pull/1801) |
 | 3 · The off state in the console | ☐ | |
 | 4 · The warnings before an EE license ends | ☐ | |
 | 5 · `ehos_license` reads the list of features | ☐ | |
@@ -41,9 +41,9 @@ their issues.
 | 7 · The digest in the report, if phase 6's record says so | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2701](https://github.com/EmpoweredHouse/eh-os/pull/2701), [ehos-tools#1711](https://github.com/EmpoweredHouse/ehos-tools/pull/1711); the license server's part is [ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55) |
 | 8 · The judge, and the architecture | ☐ | |
 
-**Current:** phases 0, 1 and 6 are done: the release holds an empty list of Enterprise features, the one way to check one, and the generated list of places that check one. Phase 7's report carries the digest and the commit, also in its minimum, while the license server does not yet read them (20 December 2026).
+**Current:** phases 0, 1, 2 and 6 are done: the release holds an empty list of Enterprise features, the one way to check one, and the generated list of places that check one. A feature has a state with its dates, a widening action asks `Ehos.Licensing.require/2`, and the API refuses with `enterprise_required`, which `ehosctl` explains. Phase 7's report carries the digest and the commit, also in its minimum, while the license server does not yet read them (25 December 2026).
 
-**Next:** phase 2. [#2702](https://github.com/EmpoweredHouse/eh-os/issues/2702), the forms the Credo rule does not read yet, is best closed before its first feature. Phase 7 closes once the license server flags a build that no release has, in ehos_license#55.
+**Next:** phases 3 and 4, side by side: both need only phase 2 and touch different files. Phase 7 closes once the license server flags a build that no release has, in ehos_license#55.
 
 Phase 0 blocks nothing and runs at any time. Phase 2 needs phase 1. Phases 3 and 4 need phase 2,
 touch different files and run beside each other; phase 4 owns the License page's sentence for a
