@@ -153,7 +153,7 @@ defmodule Ehos.Accounts.SecondFactorRaceTest do
 
     commit(holder)
 
-    assert Task.await(correct) == {:ok, %{wrong_codes: 0}}
+    assert Task.await(correct) == {:ok, %{wrong_codes: 0, answered: factor.id}}
 
     assert Unboxed.run(fn ->
              Repo.all(from w in WrongCodes, where: w.person_id == ^person.id, select: w.count)

@@ -143,7 +143,7 @@ defmodule Ehos.Accounts.SecondFactorTest do
   describe "check_app_code/3" do
     test "accepts the code of the current 30 seconds", c do
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
-               {:ok, %{wrong_codes: 0}}
+               {:ok, %{wrong_codes: 0, answered: c.factor.id}}
     end
 
     test "accepts the code of the 30 seconds before, and none older", c do
@@ -154,15 +154,17 @@ defmodule Ehos.Accounts.SecondFactorTest do
                {:error, :invalid_code}
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 30)) ==
-               {:ok, %{wrong_codes: 1}}
+               {:ok, %{wrong_codes: 1, answered: c.factor.id}}
     end
 
     test "accepts a code from any of the person's phones", c do
       secret = SecondFactor.new_app_secret()
-      {:ok, _added} = SecondFactor.add_app(c.person, "Spare phone", secret, code(secret, -30))
+
+      {:ok, %{factor: spare}} =
+        SecondFactor.add_app(c.person, "Spare phone", secret, code(secret, -30))
 
       assert SecondFactor.check_app_code(c.person, :password, code(secret, 0)) ==
-               {:ok, %{wrong_codes: 0}}
+               {:ok, %{wrong_codes: 0, answered: spare.id}}
     end
 
     test "refuses a code it accepted once, and an earlier one still within the 30 seconds before",
@@ -183,7 +185,7 @@ defmodule Ehos.Accounts.SecondFactorTest do
       {head, tail} = c.secret |> code(0) |> String.split_at(3)
 
       assert SecondFactor.check_app_code(c.person, :password, " #{head} -#{tail}\n") ==
-               {:ok, %{wrong_codes: 0}}
+               {:ok, %{wrong_codes: 0, answered: c.factor.id}}
     end
 
     test "refuses on a second node a code that the first accepted", c do
@@ -229,7 +231,7 @@ defmodule Ehos.Accounts.SecondFactorTest do
       Ehos.RateLimits.stub_hits(%{key => {:allow, 1}})
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
-               {:ok, %{wrong_codes: 0}}
+               {:ok, %{wrong_codes: 0, answered: c.factor.id}}
     end
 
     test "says only of the first refusal of a window that it is the first", c do
@@ -262,12 +264,12 @@ defmodule Ehos.Accounts.SecondFactorTest do
       wrong_codes(c.person, :password, 11, c.secret)
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
-               {:ok, %{wrong_codes: 11}}
+               {:ok, %{wrong_codes: 11, answered: c.factor.id}}
 
       mock_utc_now(DateTime.add(@now, 30))
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 30)) ==
-               {:ok, %{wrong_codes: 0}}
+               {:ok, %{wrong_codes: 0, answered: c.factor.id}}
     end
   end
 
@@ -276,7 +278,7 @@ defmodule Ehos.Accounts.SecondFactorTest do
       wrong_codes(c.person, :password, 99, c.secret)
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
-               {:ok, %{wrong_codes: 99}}
+               {:ok, %{wrong_codes: 99, answered: c.factor.id}}
     end
   end
 
@@ -294,12 +296,12 @@ defmodule Ehos.Accounts.SecondFactorTest do
       :ok = SecondFactor.start_count_again(c.person)
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
-               {:ok, %{wrong_codes: 0}}
+               {:ok, %{wrong_codes: 0, answered: c.factor.id}}
     end
 
     test "leave a correct code after another kind of first factor accepted", c do
       assert SecondFactor.check_app_code(c.person, :mailbox, code(c.secret, 0)) ==
-               {:ok, %{wrong_codes: 0}}
+               {:ok, %{wrong_codes: 0, answered: c.factor.id}}
 
       # A correct code after a mailed link does not start the password's count again.
       mock_utc_now(DateTime.add(@now, 30))
@@ -313,7 +315,7 @@ defmodule Ehos.Accounts.SecondFactorTest do
                SecondFactor.check_recovery_code(c.person, :password, hd(c.recovery_codes))
 
       assert SecondFactor.check_app_code(c.person, :password, code(c.secret, 0)) ==
-               {:ok, %{wrong_codes: 0}}
+               {:ok, %{wrong_codes: 0, answered: c.factor.id}}
     end
   end
 
@@ -321,7 +323,11 @@ defmodule Ehos.Accounts.SecondFactorTest do
     test "accepts a recovery code once", c do
       [code | _rest] = c.recovery_codes
 
-      assert SecondFactor.check_recovery_code(c.person, :password, code) == {:ok, %{left: 9}}
+      {:ok, hash} = RecoveryCode.typed_hash(code)
+      used = Repo.get_by!(RecoveryCode, code_hash: hash)
+
+      assert SecondFactor.check_recovery_code(c.person, :password, code) ==
+               {:ok, %{left: 9, answered: used.id}}
 
       assert SecondFactor.check_recovery_code(c.person, :password, code) ==
                {:error, :invalid_code}
@@ -334,7 +340,8 @@ defmodule Ehos.Accounts.SecondFactorTest do
          c do
       typed = c.recovery_codes |> hd() |> String.downcase() |> String.replace("-", " ")
 
-      assert SecondFactor.check_recovery_code(c.person, :password, typed) == {:ok, %{left: 9}}
+      assert {:ok, %{left: 9, answered: _used}} =
+               SecondFactor.check_recovery_code(c.person, :password, typed)
     end
 
     test "refuses on a second node a code that the first accepted", c do
@@ -373,8 +380,8 @@ defmodule Ehos.Accounts.SecondFactorTest do
 
       assert_received {:hit, ^key, @window_ms, 10, 1}
 
-      assert SecondFactor.check_recovery_code(c.person, :password, hd(c.recovery_codes)) ==
-               {:ok, %{left: 9}}
+      assert {:ok, %{left: 9, answered: _used}} =
+               SecondFactor.check_recovery_code(c.person, :password, hd(c.recovery_codes))
     end
   end
 
@@ -387,8 +394,8 @@ defmodule Ehos.Accounts.SecondFactorTest do
       assert SecondFactor.check_recovery_code(c.person, :password, hd(c.recovery_codes)) ==
                {:error, :invalid_code}
 
-      assert SecondFactor.check_recovery_code(c.person, :password, hd(codes)) ==
-               {:ok, %{left: 9}}
+      assert {:ok, %{left: 9, answered: _used}} =
+               SecondFactor.check_recovery_code(c.person, :password, hd(codes))
     end
 
     test "keeps only the hashes of the codes", c do
