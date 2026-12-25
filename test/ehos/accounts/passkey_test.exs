@@ -103,13 +103,44 @@ defmodule Ehos.Accounts.PasskeyTest do
 
       made = attestation(registration)
       keyless = key_replaced(made["authData"], %{1 => 2, 3 => -7})
+
+      off_curve =
+        key_replaced(made["authData"], %{
+          1 => 2,
+          3 => -7,
+          -1 => 1,
+          -2 => %CBOR.Tag{tag: :bytes, value: <<1::256>>},
+          -3 => %CBOR.Tag{tag: :bytes, value: <<1::256>>}
+        })
+
+      short_rsa =
+        key_replaced(made["authData"], %{
+          1 => 3,
+          3 => -257,
+          -1 => %CBOR.Tag{tag: :bytes, value: <<255::1024>>},
+          -2 => %CBOR.Tag{tag: :bytes, value: <<1, 0, 1>>}
+        })
+
+      tagged_key =
+        key_replaced(made["authData"], %{1 => 2, 3 => -7, -1 => %CBOR.Tag{tag: 1, value: 1}})
+
+      tagged_extension = extended(made["authData"], %{"x" => %CBOR.Tag{tag: 1, value: 1}})
+
       signed = %{"alg" => -7, "sig" => %CBOR.Tag{tag: :bytes, value: <<1, 2>>}}
 
       for attestation <- [
             %{made | "fmt" => "apple", "attStmt" => %{"x5c" => "x"}},
             %{made | "fmt" => "apple", "attStmt" => %{"x5c" => [made["authData"]]}},
             %{made | "fmt" => "packed", "attStmt" => signed, "authData" => keyless},
-            %{made | "authData" => keyless}
+            %{made | "fmt" => "packed", "attStmt" => signed, "authData" => off_curve},
+            %{made | "fmt" => "packed", "attStmt" => %CBOR.Tag{tag: :bytes, value: "x"}},
+            %{made | "attStmt" => %CBOR.Tag{tag: :bytes, value: "x"}},
+            %{made | "authData" => keyless},
+            %{made | "authData" => off_curve},
+            %{made | "authData" => short_rsa},
+            %{made | "authData" => tagged_key},
+            %{made | "authData" => tagged_extension},
+            Map.put(made, "x", %CBOR.Tag{tag: 1, value: 1})
           ] do
         registration = %{registration | "attestation_object" => encode(CBOR.encode(attestation))}
 
@@ -337,6 +368,13 @@ defmodule Ehos.Accounts.PasskeyTest do
   defp key_replaced(%CBOR.Tag{value: data} = tag, key) do
     <<head::binary-size(53), length::16, id::binary-size(length), _key::binary>> = data
     %{tag | value: <<head::binary, length::16, id::binary, CBOR.encode(key)::binary>>}
+  end
+
+  # The authenticator data `tag` holds, with the flag ED set and `extensions` after the key.
+  defp extended(%CBOR.Tag{value: data} = tag, extensions) do
+    <<rp_id_hash::binary-32, flags, rest::binary>> = data
+    extended = <<rp_id_hash::binary, Bitwise.bor(flags, 0x80), rest::binary>>
+    %{tag | value: extended <> CBOR.encode(extensions)}
   end
 
   defp bytes(name), do: :binary.list_to_bin(@recorded["challenges"][Atom.to_string(name)])

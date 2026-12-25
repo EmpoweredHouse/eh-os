@@ -214,28 +214,107 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   # The attestation object of a registration, as a browser sends it for a preference of "none":
   # the format "none", or "packed" for an authenticator that attests itself, with a new passkey's
   # key of an algorithm EHOS asked for. `wax_` raises on a map without these fields, on the other
-  # formats' statements and on a key without its parts, so their shape is checked first.
+  # formats' statements, on CBOR that holds a tag other than bytes or a simple value, and on a key
+  # it cannot use, so their shape is checked first, and the authenticator data is read here.
   defp attestation_object(attestation) do
-    with {:ok,
-          %{"fmt" => format, "attStmt" => %{}, "authData" => %CBOR.Tag{tag: :bytes, value: data}},
-          _rest}
-         when format in ["none", "packed"] and is_binary(data) <- CBOR.decode(attestation),
-         {:ok, %Wax.AuthenticatorData{attested_credential_data: %{credential_public_key: key}}} <-
-           Wax.AuthenticatorData.decode(data) do
+    with {:ok, %{"fmt" => format, "attStmt" => statement, "authData" => authenticator_data} = map,
+          ""} <- CBOR.decode(attestation),
+         true <- map_size(map) == 3,
+         :ok <- statement(format, statement),
+         %CBOR.Tag{tag: :bytes, value: data} when is_binary(data) <- authenticator_data,
+         {:ok, key} <- new_key(data) do
       usable_key(key)
     else
       _other -> :error
     end
   end
 
-  # A COSE key of ES256 on P-256, or of RS256 (RFC 9053).
-  defp usable_key(%{1 => 2, 3 => -7, -1 => 1, -2 => <<_x::256>>, -3 => <<_y::256>>}), do: :ok
+  defp statement("none", statement) when statement == %{}, do: :ok
 
-  defp usable_key(%{1 => 3, 3 => -257, -1 => modulus, -2 => exponent})
-       when is_binary(modulus) and is_binary(exponent),
+  defp statement(
+         "packed",
+         %{"alg" => alg, "sig" => %CBOR.Tag{tag: :bytes, value: sig}} = statement
+       )
+       when is_integer(alg) and is_binary(sig) and map_size(statement) == 2,
+       do: :ok
+
+  defp statement(_format, _statement), do: :error
+
+  # The new passkey's key in a registration's authenticator data (WebAuthn, "Authenticator Data"):
+  # the hash of the address, the flags, the count, then the attested credential data, and the
+  # extensions when the flag ED is set. Each CBOR part holds only what `wax_` reads.
+  defp new_key(
+         <<_rp_id_hash::binary-32, extensions::1, 1::1, _flags::6, _count::32, _aaguid::binary-16,
+           length::16, _id::binary-size(length), rest::binary>>
+       ) do
+    with {:ok, key, rest} <- CBOR.decode(rest),
+         true <- plain?(key),
+         :ok <- extensions(extensions, rest),
+         do: {:ok, key}
+  end
+
+  defp new_key(_data), do: :error
+
+  defp extensions(0, ""), do: :ok
+
+  defp extensions(1, data) do
+    case CBOR.decode(data) do
+      {:ok, %{} = extensions, ""} -> if plain?(extensions), do: :ok, else: :error
+      _other -> :error
+    end
+  end
+
+  defp extensions(_flag, _rest), do: :error
+
+  # CBOR as an authenticator writes it: maps, lists, numbers, text, bytes and booleans.
+  defp plain?(%CBOR.Tag{tag: :bytes, value: bytes}), do: is_binary(bytes)
+  defp plain?(map) when is_struct(map), do: false
+
+  defp plain?(map) when is_map(map),
+    do: Enum.all?(map, fn {key, value} -> plain?(key) and plain?(value) end)
+
+  defp plain?(list) when is_list(list), do: Enum.all?(list, &plain?/1)
+  defp plain?(value), do: is_integer(value) or is_binary(value) or is_boolean(value)
+
+  # A COSE key of ES256, a point on P-256, or of RS256 with a modulus of 2048 to 4096 bits
+  # (RFC 9053). A point off the curve makes the check of a signature raise.
+  defp usable_key(
+         %{
+           1 => 2,
+           3 => -7,
+           -1 => 1,
+           -2 => %CBOR.Tag{tag: :bytes, value: <<x::256>>},
+           -3 => %CBOR.Tag{tag: :bytes, value: <<y::256>>}
+         } = key
+       )
+       when map_size(key) == 5,
+       do: on_p256(x, y)
+
+  defp usable_key(
+         %{
+           1 => 3,
+           3 => -257,
+           -1 => %CBOR.Tag{tag: :bytes, value: <<top, _::binary>> = modulus},
+           -2 => %CBOR.Tag{tag: :bytes, value: exponent}
+         } = key
+       )
+       when map_size(key) == 4 and top != 0 and byte_size(modulus) in 256..512 and
+              is_binary(exponent) and byte_size(exponent) in 1..4,
        do: :ok
 
   defp usable_key(_other), do: :error
+
+  @p256 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+  @p256_b 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+
+  # y² = x³ - 3x + b, modulo p (SEC 2, secp256r1).
+  defp on_p256(x, y) when x < @p256 and y < @p256 do
+    if rem(y * y, @p256) == Integer.mod(x * x * x - 3 * x + @p256_b, @p256),
+      do: :ok,
+      else: :error
+  end
+
+  defp on_p256(_x, _y), do: :error
 
   defp same({:ok, given}, bytes) do
     if Plug.Crypto.secure_compare(given, bytes), do: :ok, else: :error

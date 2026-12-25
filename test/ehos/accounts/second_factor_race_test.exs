@@ -161,8 +161,9 @@ defmodule Ehos.Accounts.SecondFactorRaceTest do
              [1]
   end
 
-  # #2905: the removal holds the person's lock while it ends the sessions it sees. A session's
-  # start waits on that lock, then finds the phone that answered gone, and starts nothing.
+  # #2905: the removal of a factor holds the person's lock, as the change that ends the person's
+  # other sessions does. A session's start waits on that lock, then finds the phone that answered
+  # gone, and starts nothing.
   test "a session waits on the removal of the phone that answered, and does not start", %{
     person: person,
     secret: secret
