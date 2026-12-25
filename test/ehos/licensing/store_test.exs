@@ -163,6 +163,18 @@ defmodule Ehos.Licensing.StoreTest do
              {version, %{enterprise: @start + 2 * @day, features: %{"sso" => @start + 2 * @day}}}
   end
 
+  test "a release whose revocations cover no stored license writes nothing", c do
+    install(c, ee_claims(c.sub, @start))
+    version = Store.version()
+
+    at(@start + @day)
+    :ok = Store.release_revocations(revoking(c.key, kids: ["another-key"], jtis: %{"gone" => 1}))
+
+    assert {Store.version(), Store.revocations(), Store.ends(@start + 2 * @day)} ==
+             {version, %{kids: MapSet.new(), jtis: MapSet.new()},
+              %{enterprise: nil, features: %{}}}
+  end
+
   test "a release that revokes a license before it starts gives it no end", c do
     install(c, claims(c.sub, @start))
 

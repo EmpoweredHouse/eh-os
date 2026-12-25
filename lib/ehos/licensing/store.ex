@@ -1,10 +1,10 @@
 defmodule Ehos.Licensing.Store do
   @moduledoc """
   What the installation keeps of its licenses in its database (D-212): its key pair, the licenses
-  it holds, what its answers revoked, when each Enterprise feature and Enterprise itself last
-  stopped (D-247), and the version every write raises in the same transaction, which a node reads
-  to learn cheaply whether anything changed; and its calls to the license
-  server: the registration it started, its report, and its Enterprise request (D-251).
+  it holds, what its answers and its release revoked, when each Enterprise feature and Enterprise
+  itself last stopped (D-247), and the version every write raises in the same transaction, which a
+  node reads to learn cheaply whether anything changed; and its calls to the license server: the
+  registration it started, its report, and its Enterprise request (D-251).
   """
 
   import Ecto.Query, only: [from: 2]
@@ -161,8 +161,9 @@ defmodule Ehos.Licensing.Store do
   def licenses(opts \\ []), do: Repo.all(from(l in StoredLicense, order_by: l.jti), opts)
 
   @doc """
-  The `kid`s and `jti`s the installation's answers revoked. `opts` go to the query, as
-  `timeout:`.
+  The `kid`s and `jti`s the installation recorded as revoked: by an answer, or by the release
+  when a node first found them covering a stored license (`release_revocations/2`). `opts` go to
+  the query, as `timeout:`.
   """
   @spec revocations(keyword()) :: %{kids: MapSet.t(String.t()), jtis: MapSet.t(String.t())}
   def revocations(opts \\ []) do
@@ -452,7 +453,9 @@ defmodule Ehos.Licensing.Store do
   Records, as `revoke/3` does, each key and each license that the release's `keys` revoke and
   that covers a stored license with no revocation of its own yet (D-247): the stored licenses it
   ends write when their features stopped, now, the first time a node finds them. Writes nothing
-  and raises no version when there is none. `opts` go to each query, as `timeout:`.
+  and raises no version when there is none. `opts` go to the reads and to the transaction, as
+  `timeout:`; the transaction waits at most 2 seconds for the version's lock, and fails past it,
+  so a node's load does not wait behind a long decision.
   """
   @spec release_revocations(Keys.t(), keyword()) :: :ok
   def release_revocations(%Keys{} = keys, opts \\ []) do
@@ -467,6 +470,7 @@ defmodule Ehos.Licensing.Store do
     {:ok, :ok} =
       Repo.transact(
         fn ->
+          %{num_rows: _rows} = Repo.query!("SET LOCAL lock_timeout = '2s'")
           :ok = lock()
           now = Clock.unix_now()
 
@@ -505,22 +509,25 @@ defmodule Ehos.Licensing.Store do
         opts
       )
 
-    known = revocations(opts)
+    covering = for {kid, _jti} <- stored, MapSet.member?(kids, kid), uniq: true, do: {"kid", kid}
+    covering = covering ++ for {_kid, jti} <- stored, Map.has_key?(jtis, jti), do: {"jti", jti}
+    known = recorded_of(covering, opts)
 
-    kid_rows =
-      for {kid, _jti} <- stored,
-          MapSet.member?(kids, kid),
-          not MapSet.member?(known.kids, kid),
-          uniq: true,
-          do: {"kid", kid, nil}
+    for {kind, value} = revocation <- covering,
+        not MapSet.member?(known, revocation),
+        do: {kind, value, if(kind == "jti", do: Map.fetch!(jtis, value))}
+  end
 
-    jti_rows =
-      for {_kid, jti} <- stored,
-          Map.has_key?(jtis, jti),
-          not MapSet.member?(known.jtis, jti),
-          do: {"jti", jti, Map.fetch!(jtis, jti)}
+  # Which of `revocations`, as `{kind, value}`, the installation has recorded: only those rows.
+  defp recorded_of([], _opts), do: MapSet.new()
 
-    kid_rows ++ jti_rows
+  defp recorded_of(revocations, opts) do
+    values = revocations |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    from(r in Revocation, where: r.value in ^values, select: {r.kind, r.value})
+    |> Repo.all(opts)
+    |> MapSet.new()
+    |> MapSet.intersection(MapSet.new(revocations))
   end
 
   # Stored at the moment its ends say, so a later drop of the license writes the same ones.
