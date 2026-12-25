@@ -26,12 +26,16 @@ defmodule Ehos.Dev.Chart.Usage do
   @mib 1_048_576
   @step 16 * @mib
 
-  # D-241's minimum server, until ehos_platform gives it: 4952 MiB, less k3s's 1Gi reserve and
-  # the kubelet's default eviction threshold of 100 MiB; and 2 CPUs, of which k3s reserves none.
-  @minimum_mib 4952
+  # D-241's minimum server, as ehos_platform gives it to `install`'s warning, so the two cannot
+  # differ: its memory, less k3s's 1Gi reserve and the kubelet's default eviction threshold of
+  # 100 MiB; and its CPU, of which k3s reserves none.
+  %{memory_mib: minimum_mib, millicores: minimum_millicores} =
+    EhosPlatform.Install.minimum_server()
+
+  @minimum_mib minimum_mib
   @reserve_mib 1024
   @eviction_mib 100
-  @minimum_millicores 2000
+  @minimum_millicores minimum_millicores
 
   # D-241: every role of EHOS's release starts together on an upgrade (#1984).
   @beam_millicores 50
