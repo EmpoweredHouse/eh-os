@@ -54,7 +54,7 @@ defmodule EhosWeb.DiscoveryControllerTest do
   end
 
   # Routes added after 0.5, which never had an old path to keep.
-  @v1_only [{:post, "/api/v1/mail"}]
+  @v1_only [{:post, "/api/v1/mail"}, {:post, "/api/v1/people/capability-checks"}]
 
   test "every route of /api/v1 still answers at its old path, through 0.5" do
     old =
