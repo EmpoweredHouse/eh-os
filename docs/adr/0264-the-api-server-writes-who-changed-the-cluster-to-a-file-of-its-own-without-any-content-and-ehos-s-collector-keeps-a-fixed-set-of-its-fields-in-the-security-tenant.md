@@ -18,8 +18,8 @@ records that. After this decision, the server writes one line for each such act.
 did it, what they did, to which object and when. It never holds the value of a stored password. There
 are also lines for each read of such a value and each command run inside an application. EHOS adds
 these lines to the security logs, which only the administrator reads. A new server has this from its
-first boot. On a server that runs, `ehosctl upgrade` adds it after it asks, and restarts Kubernetes
-once.
+first boot. On a server that runs, an administrator adds it by hand, and restarts Kubernetes once.
+Later, `ehosctl upgrade` will do this after it asks.
 
 ## Context and problem statement
 
