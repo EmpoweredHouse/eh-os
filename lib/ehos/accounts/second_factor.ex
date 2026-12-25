@@ -236,8 +236,9 @@ defmodule Ehos.Accounts.SecondFactor do
   It refuses with `:invalid_passkey` for an answer that does not show such a passkey, with
   `:known_passkey` for a passkey that one of the person's factors holds already, with
   `:invalid_passkey` for one that another person's factor holds, with `:too_many_factors` once the
-  person has #{@factors_a_person}, and with the changeset when the name is missing or too long. A
-  refusal keeps nothing.
+  person has #{@factors_a_person}, and with the changeset when the name is missing or too long. The
+  name is checked before who holds the passkey, so that its refusal does not depend on the holder.
+  A refusal keeps nothing.
   """
   @spec add_passkey(Person.t(), term(), Wax.Challenge.t(), term()) ::
           {:ok, %{factor: Factor.t(), recovery_codes: [String.t()] | nil}}

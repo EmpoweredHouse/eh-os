@@ -102,7 +102,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       assert html =~ "Use the link that EHOS mails you, or ask the installation administrator."
 
       assert html =~
-               "code comes with a new password, and you sign in again on each device."
+               "The installation administrator&#39;s code comes with a new password, and you sign in again on each device."
     end
 
     test "where EHOS sends no mail, is asked for a people manager's code alone", c do

@@ -405,8 +405,10 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       {challenge, options} = Accounts.new_passkey(scope, rp)
       {_authenticator, again} = Ehos.SoftAuthenticator.register(authenticator, options, rp.origin)
 
-      assert {:error, %Ecto.Changeset{}} =
+      assert {:error, %Ecto.Changeset{} = changeset} =
                Accounts.add_own_passkey(scope, {challenge, "", again}, nil, keep)
+
+      assert errors_on(changeset) == %{name: ["can't be blank"]}
 
       assert [%{kind: :totp}] = Accounts.list_own_second_factors(scope)
     end
