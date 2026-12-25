@@ -949,7 +949,7 @@ defmodule Ehos.RoleBindings do
 
     case Enum.reject(capabilities, &is_map_key(declared, &1)) do
       [] ->
-        granting = Enum.map(capabilities, &roles_granting(&1, Applications.roles(authority)))
+        granting = roles_granting(Enum.uniq(capabilities), Applications.roles(authority))
         {:ok, holding_each(held_application_roles(application_id, environment_id), granting)}
 
       unknown ->
@@ -957,11 +957,13 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  # By `granted_by/2`, as a credential's capabilities are.
-  defp roles_granting(capability, in_force) do
-    for {role, _capabilities} <- in_force,
-        capability in granted_by([role], in_force),
-        do: role
+  # For each capability, the roles that grant it, by `granted_by/2` as a credential's capabilities
+  # are. Each role's set is built once: a manifest can hold hundreds of roles.
+  defp roles_granting(capabilities, in_force) do
+    granted = Map.new(in_force, fn {role, _} -> {role, granted_by([role], in_force)} end)
+
+    for capability <- capabilities,
+        do: for({role, held} <- granted, capability in held, do: role)
   end
 
   # Whoever is bound a role from each of the lists in `granting`.
