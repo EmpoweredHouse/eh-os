@@ -686,7 +686,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       "EHOS did not add the passkey. Its device did not ask for your fingerprint, your face or a PIN, or the passkey was made for another address. Try again, or use another device."
 
   defp message(:known_passkey, _limits, _noun),
-    do: "EHOS did not add the passkey. EHOS has this passkey already."
+    do: "EHOS did not add the passkey. You have this passkey already."
 
   defp message(:mailbox_required, _limits, noun),
     do:
