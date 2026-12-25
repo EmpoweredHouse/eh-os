@@ -93,9 +93,9 @@ person may see a particular record. An application agreed only to its own people
 anyone whose id it already has, so that an old record can show a name. One that may ask can learn
 which of its capabilities each person holds, and no row records an answer.
 
-The list of an application's own people holds whoever has a role there that the running version
-declares, read at each request, so a role taken away is seen at the next one. It leaves out who has a
-second factor. An application that asks in the older form need not name a list, and its request is
+The list of an application's own people holds whoever has a role there that the version in
+force there declares, read at each request, so a role taken away is seen at the next one. It does not
+say whether a person has a second factor. An application that asks in the older form need not name a list, and its request is
 then for the whole company. EHOS refuses it once the people agreement is lowered to the
 application's own people.
 

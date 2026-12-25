@@ -79,7 +79,7 @@ A people manager agrees to each part, or to less
 people as far as both allow, and names the list in each request
 ([the people API](people-api.md#whose-people-an-application-lists)). **Before you move an
 application from `people: read` to v9, make sure that its code names the list.** When the v9
-deployment is active, EHOS refuses a request that does not.
+deployment is active, EHOS refuses a request for a list that does not name it.
 
 **This version of EHOS refuses the check**, also when a people manager agreed to it. The answer comes
 in a later version ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
