@@ -114,6 +114,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `add_passkey` | `EhosWeb.PersonLive.Settings.SecondFactors` | Adds the passkey that the browser made, and shows the recovery codes once with the first second factor. | Account › Second factor, the form of a new passkey, after the device asked for a fingerprint, a face or a PIN. |
 | `passkey_failed` | `EhosWeb.PersonLive.Settings.SecondFactors` | Says why the browser made no passkey. | Account › Second factor, the form of a new passkey. |
 | `mail_link` | `EhosWeb.PersonLive.Settings.SecondFactors` | Mails the person a link that shows they open their mailbox, before a first second factor. | Account › Second factor, the notice above an empty list. |
+| `use_code` | `EhosWeb.PersonLive.Settings.SecondFactors` | Checks a code from a people manager that shows the person opens their mailbox, before a first second factor. | Account › Second factor, the form "Code for your mailbox" in the notice above an empty list. |
 | `edit_name` | `EhosWeb.PersonLive.Settings.SecondFactors` | Opens the form that names a phone or a passkey again. | Account › Second factor, "Rename" in the row of a factor. |
 | `rename` | `EhosWeb.PersonLive.Settings.SecondFactors` | Names a phone or a passkey again. | Account › Second factor, the form that "Rename" opens. |
 | `cancel` | `EhosWeb.PersonLive.Settings.SecondFactors` | Closes the form of a new phone, of a new passkey or of a name, and changes nothing. | Account › Second factor, "Cancel" in either form. |
