@@ -996,12 +996,10 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  # D-259: EHOS does not answer the check yet, so an agreement to it is not read as an answer.
   defp reading_done("agree", %Parts{} = parts),
     do:
       "You gave the people agreement: the application may #{PeopleParts.said(parts)}." <>
-        PeopleParts.named_only(parts) <>
-        if(parts.checks_capabilities, do: " For now, EHOS refuses the check.", else: "")
+        PeopleParts.named_only(parts)
 
   defp reading_done("withdraw", _parts),
     do:

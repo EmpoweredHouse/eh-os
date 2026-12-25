@@ -79,6 +79,8 @@ defmodule Ehos.Audit do
       "Have EHOS mail an invited person the invitation link of their application again",
     "person.rename" => "Change a person's name, one's own or someone else's",
     "person.read" => "Read the people (recorded only when refused, D-80)",
+    "person.check_capabilities" =>
+      "Check which people hold capabilities of an application (recorded only when refused, D-259)",
     "environment.read" => "Read the environments (recorded only when refused, D-82)",
     "resource.read" => "Read the resources (recorded only when refused, D-82)",
     "installation.read" =>

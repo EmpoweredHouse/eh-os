@@ -357,24 +357,18 @@ defmodule EhosWeb.EhosYamlLive do
       "The workload reads the people directory as itself, after a people manager agrees. " <>
         "EHOS gives it a key to identify itself."
 
-  # D-259: both parts, each with what it asks. EHOS does not answer the check yet, so the page
-  # says so.
+  # D-259: both parts, each with what it asks.
   defp people(%People{list: list, capabilities: capabilities}),
     do:
       "The workload asks to list #{listed(list)}#{checked(capabilities)}. " <>
         "A people manager agrees to each part, or to less. EHOS gives the workload a key to " <>
-        "identify itself.#{check_refused(capabilities)}"
+        "identify itself."
 
   defp listed(:company), do: "everyone in the company"
   defp listed(:application), do: "only the people with a role in this application"
 
   defp checked(nil), do: ""
   defp checked(:check), do: ", and to check which capabilities of the application they hold"
-
-  defp check_refused(nil), do: ""
-
-  defp check_refused(:check),
-    do: " This version of EHOS refuses the check, also after a people manager agrees."
 
   # D-140: asking sends nothing until someone who holds ehos.mail.manage agrees, so the page says
   # what the workload asks.
