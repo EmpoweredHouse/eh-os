@@ -50,15 +50,11 @@ defmodule EhosWeb.LicenseComponents do
     doc:
       "whether the reader holds `ehos.license.manage`, from `Ehos.Licensing.manages?/1` at mount"
 
-  attr :licensing_node, :atom,
-    default: nil,
-    doc: "the licensing node to read, when not the node's own; a test starts its own"
-
   slot :inner_block, doc: "the controls of the card, given the attributes of a stopped control"
 
   @spec enterprise_off(map()) :: Phoenix.LiveView.Rendered.t()
   def enterprise_off(assigns) do
-    refused = off(assigns.feature, assigns.licensing_node)
+    refused = Licensing.off(assigns.feature)
 
     stop =
       if refused, do: %{"aria-disabled" => "true", "aria-describedby" => assigns.id}, else: %{}
@@ -79,9 +75,6 @@ defmodule EhosWeb.LicenseComponents do
     {render_slot(@inner_block, @stop)}
     """
   end
-
-  defp off(feature, nil), do: Licensing.off(feature)
-  defp off(feature, node), do: Licensing.off(feature, node)
 
   # The next step as the refusal writes it, with "License page" as its link and a command in code.
   # Its parts follow each other with no space between them, as the sentence has none.

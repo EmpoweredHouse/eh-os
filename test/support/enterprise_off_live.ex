@@ -3,8 +3,8 @@ defmodule EhosWeb.EnterpriseOffLive do
   A card that only tests have, for the example feature `sso` (D-247): `<.enterprise_off>` under
   its head, a button and a form that add something, stopped while the feature is off, and a button
   that removes, which no license stops. Adding decides as a feature's action does, with the
-  capability first, `Ehos.Licensing.require/2` after it and `bounded: true`, and says a refusal's
-  sentence. Its session names the person (`"person_id"`) and the licensing node (`"node"`).
+  capability first, `Ehos.Licensing.require/1` after it and `bounded: true`, and says a refusal's
+  sentence. Its session names the person (`"person_id"`).
   """
 
   use Boundary, top_level?: true, check: [out: false]
@@ -24,13 +24,12 @@ defmodule EhosWeb.EnterpriseOffLive do
   @capability "ehos.people.read"
 
   @impl Phoenix.LiveView
-  def mount(_params, %{"person_id" => id, "node" => node}, socket) do
+  def mount(_params, %{"person_id" => id}, socket) do
     scope = id |> Accounts.get_person!() |> Scope.for_person()
 
     {:ok,
      assign(socket,
        current_scope: scope,
-       node: node,
        manages: Licensing.manages?(scope),
        added: 0,
        removed: 0,
@@ -48,7 +47,6 @@ defmodule EhosWeb.EnterpriseOffLive do
         id="sso-off"
         feature={ExampleFeature.feature("sso")}
         manages={@manages}
-        licensing_node={@node}
       >
         <div class="flex flex-wrap items-center gap-2">
           <.button id="add-button" variant="primary" phx-click="add" {stop}>Add a provider</.button>
@@ -68,14 +66,14 @@ defmodule EhosWeb.EnterpriseOffLive do
 
   @impl Phoenix.LiveView
   def handle_event("add", _params, socket) do
-    %{current_scope: scope, node: node, manages: manages} = socket.assigns
+    %{current_scope: scope, manages: manages} = socket.assigns
 
     decided =
       Audit.decide(
         scope,
         "license.install",
         [capability: @capability, scope: :platform],
-        fn -> decide(scope, node) end,
+        fn -> decide(scope) end,
         bounded: true
       )
 
@@ -91,9 +89,9 @@ defmodule EhosWeb.EnterpriseOffLive do
   def handle_event("remove", _params, socket),
     do: {:noreply, update(socket, :removed, &(&1 + 1))}
 
-  defp decide(scope, node) do
+  defp decide(scope) do
     with :ok <- may(scope),
-         :ok <- Licensing.require(ExampleFeature.feature("sso"), node) do
+         :ok <- Licensing.require(ExampleFeature.feature("sso")) do
       {:ok, :added, []}
     end
   end

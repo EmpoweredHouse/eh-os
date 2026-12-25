@@ -6,8 +6,9 @@ defmodule EhosWeb.LicenseComponentsTest do
   # enabled after a lapse. The card and the page are a test's own (`EhosWeb.EnterpriseOffLive`,
   # `EhosWeb.EnterpriseOffNewLive`), since no feature of this release has one yet.
   #
-  # Not async: the licensing node's process reads the clock and the database the test owns, as
-  # global mocks and a shared sandbox give them.
+  # Not async: the test starts the licensing node's process under its own name, as a release
+  # starts it, and that process reads the clock and the database the test owns, as global mocks
+  # and a shared sandbox give them.
   use EhosWeb.ConnCase, async: false, group: :licensing
 
   import Phoenix.LiveViewTest
@@ -31,7 +32,7 @@ defmodule EhosWeb.LicenseComponentsTest do
   @day 86_400
   # 2030-01-15 00:00:00 UTC.
   @start 1_894_665_600
-  @node :licensing_components
+  @node Node
 
   setup :verify_on_exit!
 
@@ -52,10 +53,7 @@ defmodule EhosWeb.LicenseComponentsTest do
     bind_role(reader, "ehos.people_reader")
 
     _pid =
-      start_supervised!(
-        {Node, name: @node, keys: trusted([key]), features: [ExampleFeature.feature("sso")]},
-        id: @node
-      )
+      start_supervised!({Node, keys: trusted([key]), features: [ExampleFeature.feature("sso")]})
 
     _state = :sys.get_state(@node)
 
@@ -181,7 +179,7 @@ defmodule EhosWeb.LicenseComponentsTest do
     view
   end
 
-  defp session(person), do: %{"person_id" => person.id, "node" => @node}
+  defp session(person), do: %{"person_id" => person.id}
 
   # The notice's text as a person reads it.
   defp notice(view), do: view |> element("#sso-off") |> render() |> text()
@@ -245,7 +243,7 @@ defmodule EhosWeb.LicenseComponentsTest do
     )
   end
 
-  # Installs through the default node, then has the test's node read the licenses.
+  # Installs, then has the node read the licenses.
   defp install(c, claims) do
     admin = Scope.for_person(c.administrator)
     assert {:ok, _reading} = Licensing.install(admin, sign(c.key, claims))
