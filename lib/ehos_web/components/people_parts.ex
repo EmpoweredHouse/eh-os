@@ -19,17 +19,6 @@ defmodule EhosWeb.PeopleParts do
   defp listed(:company), do: "everyone in the company"
   defp listed(:application), do: "only the people with a role in it"
 
-  @doc """
-  That EHOS does not answer the check yet, for a page that says it is asked or agreed, so an
-  agreement is not read as an answer.
-  """
-  @spec check_refused(map()) :: Phoenix.LiveView.Rendered.t()
-  def check_refused(assigns) do
-    ~H"""
-    For now, EHOS refuses the check, also when a person agreed to it.
-    """
-  end
-
   @doc "What each part lets an application learn, for whoever agrees to it."
   @spec learnt(map()) :: Phoenix.LiveView.Rendered.t()
   def learnt(assigns) do
@@ -45,7 +34,6 @@ defmodule EhosWeb.PeopleParts do
     <span class="mt-2 block">
       <strong>The check:</strong>
       the application learns which of its capabilities each person holds. The audit record does not keep the answers.
-      <.check_refused />
     </span>
     """
   end

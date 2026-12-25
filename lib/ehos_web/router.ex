@@ -149,8 +149,8 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.RateLimit, name: :deployment_identity_api, limit: 600, window_ms: 60_000
   end
 
-  # D-81: reading the people admits an application's workload too, while its agreement holds; every
-  # other route of the API refuses it.
+  # D-81: reading the people admits an application's workload too, while its agreement holds, and so
+  # does the check of what they may do in it (D-259).
   pipeline :api_reading_people do
     plug :accepts, ["json"]
     plug EhosWeb.Plugs.APIAuth, workloads: true
@@ -528,6 +528,14 @@ defmodule EhosWeb.Router do
       # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
       delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
+  end
+
+  # D-259: an application's workload asks which people hold its capabilities, counted with its reads
+  # of the people. The context refuses a person's credential.
+  scope "/api/v1/people", EhosWeb do
+    pipe_through [:api_reading_people, :people_api]
+
+    post "/capability-checks", PeopleController, :check_capabilities
   end
 
   # D-140: an application's workload sending mail, only under the versioned path, which is the only
