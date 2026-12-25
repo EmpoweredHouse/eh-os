@@ -114,7 +114,7 @@ words, starting with "None:".
 | GET | /api/v1/assistant-clients | `ehosctl assistant-clients` (ehosctl 0.67.0, D-214), which lists the known AI assistants from ehosctl 0.69.0 (D-219) |
 | POST | /api/v1/assistant-clients | `ehosctl assistant-clients add <name-or-url> [--on-computer]` (ehosctl 0.67.0; a name from 0.69.0, D-219) |
 | DELETE | /api/v1/assistant-clients/:id | `ehosctl assistant-clients remove <url>`, which finds the id by its URL (ehosctl 0.67.0, D-214) |
-| GET | /api/v1/license | `ehosctl license show` (D-212); EmpoweredHouse/ehos-tools#1801 adds the line of the Enterprise features and whether each is on (D-247) |
+| GET | /api/v1/license | `ehosctl license show` (D-212); EmpoweredHouse/ehos-tools#1801 adds the line of the Enterprise features and whether each is on (D-247), and EHOS's #2924 the warning and the lapses, which `ehosctl` prints with the end and the days left (D-247, EmpoweredHouse/ehos-tools#1809) |
 | POST | /api/v1/license | `ehosctl license install <file>` (D-212) |
 | POST | /api/v1/license/register | `ehosctl license register`, which shows the code and waits for the license (D-212) |
 | POST | /api/v1/license/refresh | `ehosctl license refresh` (D-212) |
@@ -132,7 +132,8 @@ words, starting with "None:".
 | GET | /api/v1/me/assistants | `ehosctl assistants`, which shows the MCP server's addresses before the sign-ins (ehosctl 0.69.0, EmpoweredHouse/ehos-tools#1495) |
 | GET | /api/v1/people-agreements | `ehosctl people agreements`; the two parts of an agreement (D-259) are EmpoweredHouse/ehos-tools#1800, in no ehosctl release yet |
 | GET | /api/v1/mail-agreements | `ehosctl mail agreements` |
-| GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email. None for `in=application`: it is the list of an application, and whoever manages role bindings lists those people already (D-259) |
+| GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email. None for `in=application`: it is the list of an application, and whoever manages role bindings lists those people already (D-259). None for `capability`, which goes only with it |
+| POST | /api/v1/people/capability-checks | None: only an application's workload may ask it, with its own credential, and `ehosctl` acts as a person (D-259) |
 | POST | /api/v1/people | `ehosctl people invite` |
 | GET | /api/v1/people/:id | `ehosctl people show` |
 | PATCH | /api/v1/people/:id | `ehosctl people rename` |
@@ -253,6 +254,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | people.agree | `POST /api/v1/applications/:name/environments/:environment/people` |
 | people.agree_from_template | None of its own: the consequence of `POST /api/v1/deployments` by a person, of a version that asks to read people, in an ephemeral environment (D-161) |
 | people.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/people` |
+| person.check_capabilities | `POST /api/v1/people/capability-checks`, recorded only when refused (D-259) |
 | person.disable | `POST /api/v1/people/:id/disable` |
 | person.email_change | None: an address changes in the browser, once both mailboxes confirmed it (D-257) |
 | person.email_change_confirm | None: a person confirms a change of address in the browser, from a link mailed to each address or with a people manager's code (D-257) |

@@ -14,6 +14,8 @@ defmodule Ehos.Licensing.Queue do
   alias Ehos.Licensing.License
 
   @margin 86_400
+  @day 86_400
+  @warning_days 30
 
   @typedoc """
   What the licenses make of the installation: unregistered with none in force, CE, EE, or CE
@@ -119,6 +121,97 @@ defmodule Ehos.Licensing.Queue do
       _ce_or_none -> %{}
     end
   end
+
+  @typedoc """
+  How near or how long past its end a warning is (D-247): `days_30`, `days_7` and `days_1` from
+  that many days before the end; `lapse_day`, the first 24 hours after it; `lapsed`, the 29 days
+  after those.
+  """
+  @type threshold :: :days_30 | :days_7 | :days_1 | :lapse_day | :lapsed
+
+  @typedoc """
+  A warning (D-247): the end it is about, in Unix seconds, how near or past it is, and the names of
+  the features that end then, sorted.
+  """
+  @type warning :: %{ends_at: integer(), threshold: threshold(), features: [String.t()]}
+
+  @typedoc "A lapse: when the features named last stopped, in Unix seconds, and their names, sorted."
+  @type lapse :: %{ended_at: integer(), features: [String.t()]}
+
+  @doc """
+  The warning at `now`, of the features among `known`, or `nil` (D-247). Before an end: from 30
+  days before the earliest end of cover of a feature on now (`cover_ends/2`), naming each feature
+  whose cover ends then. Else, after a lapse: for 30 days after the latest end of a feature now
+  `lapsed` (`lapses/4`), naming each feature that ended then. A coming end goes first, since it
+  is what a person can still act on. A day counts in whole days of 24 hours from the end.
+  """
+  @spec warning([License.t()], integer(), ends(), [String.t()]) :: warning() | nil
+  def warning(licenses, now, ends, known),
+    do: ending(licenses, now, known) || lapse(licenses, now, ends, known)
+
+  defp ending(licenses, now, known) do
+    due =
+      for {name, ends_at} <- cover_ends(licenses, now),
+          name in known,
+          ends_at - now <= @warning_days * @day,
+          do: {name, ends_at}
+
+    case due do
+      [] ->
+        nil
+
+      due ->
+        ends_at = due |> Enum.map(&elem(&1, 1)) |> Enum.min()
+        features = for {name, ^ends_at} <- due, do: name
+        %{ends_at: ends_at, threshold: before(ends_at - now), features: Enum.sort(features)}
+    end
+  end
+
+  defp before(left) when left <= @day, do: :days_1
+  defp before(left) when left <= 7 * @day, do: :days_7
+  defp before(_left), do: :days_30
+
+  defp lapse(licenses, now, ends, known) do
+    case lapses(licenses, now, ends, known) do
+      [%{ended_at: at, features: features} | _older] when now - at < @warning_days * @day ->
+        %{ends_at: at, threshold: since(now - at), features: features}
+
+      _none ->
+        nil
+    end
+  end
+
+  defp since(passed) when passed < @day, do: :lapse_day
+  defp since(_passed), do: :lapsed
+
+  @doc """
+  The features among `known` that are `lapsed` at `now` (`feature/4`), grouped by the UTC day on
+  which they last stopped, the latest first: a person reads a lapse by its day, so two ends on one
+  day are one lapse, at the later of the two.
+  """
+  @spec lapses([License.t()], integer(), ends(), [String.t()]) :: [lapse()]
+  def lapses(licenses, now, ends, known) do
+    for name <- Enum.uniq(known), {:lapsed, at} <- [feature(licenses, name, now, ends)] do
+      {at, name}
+    end
+    |> Enum.group_by(fn {at, _name} -> div(at, @day) end)
+    |> Enum.map(fn {_day, ended} ->
+      %{
+        ended_at: ended |> Enum.map(&elem(&1, 0)) |> Enum.max(),
+        features: ended |> Enum.map(&elem(&1, 1)) |> Enum.sort()
+      }
+    end)
+    |> Enum.sort_by(& &1.ended_at, :desc)
+  end
+
+  @doc "Whether `ends_at` is still ahead at `now` (`:ending`) or has passed (`:lapsed`)."
+  @spec side(integer(), integer()) :: :ending | :lapsed
+  def side(ends_at, now) when ends_at > now, do: :ending
+  def side(_ends_at, _now), do: :lapsed
+
+  @doc "The whole days from `now` until `ends_at`, rounded up, and 0 once it has passed."
+  @spec days_left(integer(), integer()) :: non_neg_integer()
+  def days_left(ends_at, now), do: max(div(ends_at - now + @day - 1, @day), 0)
 
   defp chained(licenses, name, ends) do
     case for(l <- licenses, carries?(l, name, ends), do: l.exp) do

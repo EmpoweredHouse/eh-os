@@ -119,3 +119,33 @@
     white-space: nowrap;
   }
 }
+
+/* A control that the license stops (D-247) has aria-disabled="true", not disabled, so it keeps the
+   keyboard's focus and a screen reader reads why with it. It is drawn as a disabled one, but its
+   click still reaches the page, which refuses it and says why. Only a control: an option of a list
+   that ehos_design marks so keeps its own look. In the utilities layer, after daisyUI's .btn and the
+   design system's hover and press, so that this wins over them. */
+@layer utilities {
+  :is(button, input, select, textarea, .btn)[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* No hover and no press: daisyUI's own values at rest, and the design system's for each kind.
+     A focused one keeps its ring. */
+  .btn[aria-disabled="true"]:is(:hover, :active) {
+    --btn-bg: var(--btn-color, var(--color-base-200));
+    --btn-border: color-mix(in oklab, var(--btn-bg), #000 calc(var(--depth) * 5%));
+    translate: none;
+    transform: none;
+  }
+
+  .btn-primary[aria-disabled="true"]:hover:not(:focus-visible) {
+    box-shadow: 0 0 0 1px var(--border-faint), 0 0 24px -4px var(--glow-warm-soft);
+  }
+
+  .btn-secondary[aria-disabled="true"]:hover {
+    background-color: var(--btn-bg);
+    border-color: var(--border-soft);
+  }
+}

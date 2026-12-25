@@ -12,6 +12,9 @@ consulted: [the architecture track's reviews on #558, #568, #573 and #581; deplo
 record says a compromised governance plane reaches stands, since it still chooses what the serving
 container is given.
 
+*Amended by [D-264](0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md) (accepted, 25 December 2026):* an installation keeps the cluster's audit log,
+an older server once its administrator turns it on, which shows the writes a compromised governance plane makes past EHOS's own record.
+
 Amends [D-55](0055-operator-realises-environments-and-deployments.md),
 [D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md),
 [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)

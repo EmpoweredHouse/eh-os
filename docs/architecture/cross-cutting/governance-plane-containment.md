@@ -38,8 +38,11 @@ Each piece closes one path, and only together do they contain it:
 - **A record it cannot rewrite.** Migrations run from something other than the image that serves,
   and rows chained or signed by something the governance plane cannot reach
   ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569), [G-21](../../ADR.md#g-21)).
-- **The cluster's own audit log**, kept where the governance plane cannot write, so its writes to
-  EHOS's objects are seen ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+- **The cluster's own audit log**, built: the API server writes it on the server, where the
+  governance plane cannot change a line, so its writes to EHOS's objects are seen, by EHOS's own account and
+  not by the person it acted for ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)).
+  An older server has the log once its administrator turns it on ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)).
+  A flood of its requests can still push lines out before they are copied ([#2938](https://github.com/EmpoweredHouse/eh-os/issues/2938)).
 - **A way out narrowed**, built: its pods reach only what they use, and the internet only through
   a proxy that admits only named hosts, by name and by the name in its TLS
   ([which hosts](governance-plane-trust.md#what-it-holds),

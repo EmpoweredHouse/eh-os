@@ -13,13 +13,17 @@ defmodule Ehos.SoftAuthenticator do
     :private_key,
     :public_key,
     :user_handle,
+    :extensions,
     sign_count: 0,
     verified: true
   ]
 
   @type t :: %__MODULE__{}
 
-  @doc "A new authenticator; `verified: false` for one that does not verify its user."
+  @doc """
+  A new authenticator; `verified: false` for one that does not verify its user, and `extensions:`
+  for the CBOR bytes it puts after its sign-ins' data, with the flag ED.
+  """
   @spec new(keyword()) :: t()
   def new(opts \\ []) do
     {public, private} = :crypto.generate_key(:ecdh, :secp256r1)
@@ -29,7 +33,8 @@ defmodule Ehos.SoftAuthenticator do
       private_key: private,
       public_key: public,
       sign_count: Keyword.get(opts, :sign_count, 0),
-      verified: Keyword.get(opts, :verified, true)
+      verified: Keyword.get(opts, :verified, true),
+      extensions: Keyword.get(opts, :extensions)
     }
   end
 
@@ -73,7 +78,7 @@ defmodule Ehos.SoftAuthenticator do
   @spec assert(t(), map(), String.t()) :: {t(), map()}
   def assert(%__MODULE__{} = authenticator, options, origin) do
     authenticator = counted(authenticator)
-    auth_data = auth_data(authenticator, options["rpId"], 0)
+    auth_data = signed_in_data(authenticator, options["rpId"])
     client_data = client_data("webauthn.get", options["challenge"], origin)
     message = auth_data <> :crypto.hash(:sha256, client_data)
     signature = :crypto.sign(:ecdsa, :sha256, message, [authenticator.private_key, :secp256r1])
@@ -87,6 +92,12 @@ defmodule Ehos.SoftAuthenticator do
        "user_handle" => authenticator.user_handle && encode(authenticator.user_handle)
      }}
   end
+
+  defp signed_in_data(%__MODULE__{extensions: nil} = authenticator, rp_id),
+    do: auth_data(authenticator, rp_id, 0)
+
+  defp signed_in_data(authenticator, rp_id),
+    do: auth_data(authenticator, rp_id, 0x80) <> authenticator.extensions
 
   defp counted(%__MODULE__{sign_count: 0} = authenticator), do: authenticator
   defp counted(authenticator), do: %{authenticator | sign_count: authenticator.sign_count + 1}

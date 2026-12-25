@@ -10,6 +10,8 @@ defmodule Ehos.Dev.ServerLogsTest do
   #     cd tools/ehos_dev && mix test --only server_logs
   use ExUnit.Case, async: false
 
+  import Ehos.Dev.ServerCollector, only: [await!: 2, collect!: 4, docker: 1, docker!: 1, sh!: 2]
+
   alias Ehos.Dev.CloudInit
 
   @moduletag :server_logs
@@ -87,7 +89,12 @@ defmodule Ehos.Dev.ServerLogsTest do
     sh!(id, "logrotate -f /etc/logrotate.d/ehos && logger -t sshd after-rotation && sleep 1")
     after_rotation = lines(id, "node.log")
     rotated = lines(id, "node.log.1")
-    modes = sh!(id, "stat -c '%n %U %G %a' /var/log/ehos /var/log/ehos/node.log")
+
+    modes =
+      sh!(
+        id,
+        "stat -c '%n %U %G %a' /var/log/ehos /var/log/ehos/node.log /var/log/ehos-apiserver/ /var/log/ehos-apiserver/audit.log"
+      )
 
     crafted = Enum.map_join(@crafted, "\n", & &1)
     File.write!(Path.join(dir, "crafted.log"), crafted <> "\n")
@@ -99,7 +106,14 @@ defmodule Ehos.Dev.ServerLogsTest do
       after_rotation: after_rotation,
       rotated: rotated,
       modes: modes,
-      records: collect!(id, dir)
+      # Every line in both files, whose number does not change now.
+      records:
+        collect!(
+          id,
+          dir,
+          "logs/node",
+          line_count(id, "/var/log/ehos/node.log /var/log/ehos/node.log.1")
+        )
     }
   end
 
@@ -126,6 +140,13 @@ defmodule Ehos.Dev.ServerLogsTest do
     assert Enum.all?(server.before, &(&1 in server.rotated))
     assert server.modes =~ "/var/log/ehos syslog root 2750"
     assert server.modes =~ "/var/log/ehos/node.log syslog root 640"
+  end
+
+  # D-264: the API server keeps the mode of the file it finds.
+  test "the API server's audit log is there before k3s, for root and its group alone",
+       %{} = server do
+    assert server.modes =~ "/var/log/ehos-apiserver/ root root 750"
+    assert server.modes =~ "/var/log/ehos-apiserver/audit.log root root 640"
   end
 
   test "the chart's collector passes on no argument or variable of sudo", %{records: records} do
@@ -236,110 +257,8 @@ defmodule Ehos.Dev.ServerLogsTest do
     end)
   end
 
-  # The chart's own configuration in the image it pins, as its pod runs it: the same user, group and
-  # rights, the server's /var/log/ehos read-only, and the pipeline `logs/node` alone. What needs a
-  # cluster or a store is left out, and a file takes the place of the exporters.
-  defp collect!(id, dir) do
-    %{config: config, image: image} = chart_collector!()
-
-    pipeline = Map.put(config["service"]["pipelines"]["logs/node"], "exporters", ["file"])
-
-    config =
-      config
-      |> Map.put("exporters", %{"file" => %{"path" => "/out/records.json"}})
-      |> Map.update!("receivers", &Map.take(&1, pipeline["receivers"]))
-      |> Map.update!("processors", &Map.take(&1, pipeline["processors"]))
-      |> put_in(["service", "pipelines"], %{"logs/node" => pipeline})
-      |> put_in(["service", "extensions"], ["file_storage"])
-      |> Map.update!("extensions", &Map.take(&1, ["file_storage"]))
-
-    out = Path.join(dir, "out")
-    File.mkdir_p!(out)
-    # The collector's user is not the one that runs the test.
-    File.chmod!(out, 0o777)
-    File.write!(Path.join(dir, "config.json"), Jason.encode!(config))
-
-    name = "#{id}-collector"
-
-    docker!(
-      ~w(run --detach --name #{name} --user 10001:10001 --group-add 0 --cap-drop ALL
-         --security-opt no-new-privileges --read-only --network none
-         --tmpfs /var/lib/otelcol:uid=10001,gid=10001
-         --env POD_IP=127.0.0.1 --env K8S_NODE_NAME=node-1
-         --volume #{id}:/var/log:ro --volume #{out}:/out
-         --volume #{Path.join(dir, "config.json")}:/etc/otelcol/config.json:ro) ++
-        [image, "--config=/etc/otelcol/config.json"]
-    )
-
-    # Every line in both files, whose number does not change now.
-    expected =
-      id |> sh!("cat /var/log/ehos/node.log /var/log/ehos/node.log.1 | wc -l") |> String.trim()
-
-    await!("the collector did not pass on #{expected} lines", fn ->
-      found = records!(name, dir)
-      if length(found) >= String.to_integer(expected), do: found
-    end)
-  rescue
-    error ->
-      {logs, _status} = docker(["logs", "#{id}-collector"])
-      IO.puts(:stderr, String.slice(logs, -4_000, 4_000))
-      reraise error, __STACKTRACE__
-  end
-
-  defp chart_collector! do
-    {output, 0} =
-      System.cmd(
-        "helm",
-        ~w(template ehos #{Ehos.Dev.path("deploy/charts/ehos")} --namespace ehos-system
-           --set governance.host=ehos.example.com
-           --set image.digest=sha256:#{String.duplicate("a", 64)}
-           --show-only templates/telemetry-platform-collector.yaml)
-      )
-
-    documents = YamlElixir.read_all_from_string!(output)
-    config = Enum.find(documents, &(&1["kind"] == "ConfigMap"))["data"]["config.yaml"]
-
-    [container] =
-      Enum.find(documents, &(&1["kind"] == "DaemonSet"))["spec"]["template"]["spec"]["containers"]
-
-    %{config: YamlElixir.read_from_string!(config), image: container["image"]}
-  end
-
-  # The file is the collector's user's, so Docker reads it, not the test's user.
-  defp records!(name, dir) do
-    local = Path.join(dir, "records.json")
-    {_output, status} = docker(["cp", "#{name}:/out/records.json", local])
-
-    if status == 0,
-      do: local |> File.stream!() |> Enum.flat_map(&(&1 |> Jason.decode!() |> records())),
-      else: []
-  end
-
-  defp records(%{"resourceLogs" => resources}) do
-    for %{"scopeLogs" => scopes} = resource <- resources,
-        %{"logRecords" => records} <- scopes,
-        record <- records do
-      %{
-        body: get_in(record, ["body", "stringValue"]),
-        time: time(record["timeUnixNano"]),
-        severity: record["severityText"],
-        attributes: attributes(record),
-        resource: attributes(resource["resource"])
-      }
-    end
-  end
-
-  # A line that is not the rule's has no time of its own, only when it was read.
-  defp time(nil), do: nil
-
-  defp time(nanoseconds),
-    do: nanoseconds |> String.to_integer() |> DateTime.from_unix!(:nanosecond)
-
-  defp attributes(holder) do
-    Map.new(holder["attributes"] || [], fn %{"key" => key, "value" => value} ->
-      {key, value |> Map.values() |> List.first()}
-    end)
-  end
+  defp line_count(id, files),
+    do: id |> sh!("cat #{files} | wc -l") |> String.trim() |> String.to_integer()
 
   defp lines(id, file) do
     id
@@ -350,22 +269,4 @@ defmodule Ehos.Dev.ServerLogsTest do
 
   defp find(lines, program, text),
     do: Enum.find(lines, &(&1["program"] == program and &1["message"] =~ text))
-
-  defp await!(message, check, attempts \\ 120) do
-    cond do
-      found = check.() -> found
-      attempts == 0 -> flunk(message)
-      true -> Process.sleep(250) && await!(message, check, attempts - 1)
-    end
-  end
-
-  defp sh!(id, script), do: docker!(["exec", id, "sh", "-c", script])
-
-  defp docker!(args) do
-    {output, status} = docker(args)
-    assert status == 0, "`docker #{Enum.join(args, " ")}` exited with #{status}:\n#{output}"
-    output
-  end
-
-  defp docker(args), do: System.cmd("docker", args, stderr_to_stdout: true)
 end

@@ -253,9 +253,11 @@ What reaches the server from the internet, and what leaves it, is on
   ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)). Those no longer get the secrets,
   which reach the serving container only, but it chooses that container's variables
   ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576),
-  [#644](https://github.com/EmpoweredHouse/eh-os/issues/644)). Its writes bypass EHOS's own record, and no installation
-  keeps the cluster's audit log that would show them
-  ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+  [#644](https://github.com/EmpoweredHouse/eh-os/issues/644)). Its writes bypass EHOS's own record. The
+  cluster's audit log shows them, under EHOS's own account and without their content
+  ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). An older server has
+  the log once its administrator turns it on ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)), and a flood of long requests can push lines out
+  before EHOS copies them ([#2938](https://github.com/EmpoweredHouse/eh-os/issues/2938)).
 - **A compromised operator** reads every secret and every application's database password, in OpenBao and in
   every environment's namespace, and so reads, changes or drops every application's data,
   production's included. It can remove every environment's namespace. Admission holds the network

@@ -135,6 +135,18 @@ defmodule EhosWeb.Layouts do
     """
   end
 
+  @doc """
+  The layout of the console's `live_session` (D-247): the banner of the warning before the
+  Enterprise license ends, from `EhosWeb.EnterpriseWarning`, above the page, which draws `app/1`.
+  """
+  @spec console(map()) :: Phoenix.LiveView.Rendered.t()
+  def console(assigns) do
+    ~H"""
+    <EhosWeb.EnterpriseWarning.banner banner={@enterprise_banner} />
+    {@inner_content}
+    """
+  end
+
   attr :link, :map, required: true
 
   defp menu_link(assigns) do

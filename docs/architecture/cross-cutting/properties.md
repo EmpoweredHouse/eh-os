@@ -58,8 +58,9 @@ environment.
 application to another, and each checks credentials itself with keys it keeps, so running
 applications keep serving while the governance plane is down; a cluster test stops it and calls one
 ([D-14](../../ADR.md#d-14), [when something breaks](../evidence/when-something-breaks.md)). Signing
-in, renewing a credential and reading the people directory need EHOS, so while it is down nobody new
-signs in, and calls between applications stop when their credentials expire.
+in, renewing a credential, reading the people directory and asking what people may do need EHOS, so
+while it is down nobody new signs in, and calls between applications stop when their credentials
+expire.
 
 **8. A correlation identifier is attached from the first command**, so one business process can be
 followed. Inside an application, the engine gives every command and event one and refuses an event
@@ -106,8 +107,9 @@ no promotion ([its trust boundary](governance-plane-trust.md)).
   ([TESTING.md, A.1](../../TESTING.md#a1-the-nine-properties)).
 - **The second and eighth hold only in part**: EHOS cannot tell a manifest edited by hand. A
   correlation identifier crosses with an event, not with a call, and nothing assembles the run.
-- **The seventh has exceptions**: signing in, renewing a credential and the people directory, and
-  nothing yet brings a workload's own grants up to date after an outage
+- **The seventh has exceptions**: signing in, renewing a credential, the people directory and
+  the question what people may do, and nothing yet brings a workload's own grants up to date after
+  an outage
   ([G-20](../../ADR.md#g-20)).
 - **The third holds for a running pod**, not for a new pod's first seconds, before its network rules
   are in place ([G-23](../../ADR.md#g-23)); and applications on one database instance can stall one

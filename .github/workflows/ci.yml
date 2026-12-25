@@ -265,7 +265,8 @@ jobs:
       - run: mix check
 
       # D-245: a container of the servers' Ubuntu with systemd, from a real SSH login to what the
-      # chart's collector passes on. It downloads Ubuntu's packages, so `mix check` leaves it out, and
+      # chart's collector passes on; and D-264: the servers' k3s, from real requests to the same. It
+      # downloads Ubuntu's packages, so `mix check` leaves it out, and
       # it runs where Cluster does: a change of deploy/ or of the developer tools.
       - name: Test the server's own logs
         if: needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'

@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'From 30 days before an Enterprise license ends, every person in the console sees a banner with the date and the Enterprise features that then add nothing new, and administrators get mail 30, 7 and 1 days before the end and on the day it ends. The License page shows the end with the days left and each lapse, and each answer of the API to a person carries the header `ehos-enterprise-ends` or `ehos-enterprise-ended`.'
+time: 2026-12-25T09:15:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2924

@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-15.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-96](../../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md), [D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md), [D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md), [D-238](../../adr/0238-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md), [D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md), [D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md), [D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md), [D-252](../../adr/0252-the-log-collector-cuts-a-record-to-what-the-store-takes-whole-and-marks-it-rather-than-letting-the-store-drop-it.md)
+**Records:** [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-96](../../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md), [D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md), [D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md), [D-238](../../adr/0238-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md), [D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md), [D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md), [D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md), [D-252](../../adr/0252-the-log-collector-cuts-a-record-to-what-the-store-takes-whole-and-marks-it-rather-than-letting-the-store-drop-it.md), [D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)
 
 <!-- /generated -->
 
@@ -13,7 +13,8 @@ while, and read through EHOS by people who may, one application in one environme
 ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). So is what the ingress controller and the cluster's own components write:
 who reached the installation, and what the cluster did, read by the platform's administrator
 ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)). The server's own lines for SSH, sudo and k3s are kept with them
-([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)). These are log lines, kept apart from an application's own log of events, which this
+([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)), and so is
+the cluster's audit log, who changed what in the cluster ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). These are log lines, kept apart from an application's own log of events, which this
 page does not cover.
 
 ## Collected
@@ -26,8 +27,18 @@ the ingress controller and the cluster's own components, and takes nothing a wor
 also reads one file that the server itself writes, through a pipeline of its own: the lines of SSH,
 sudo and k3s, which rsyslog, the system's own log program, copies there from the system's journal.
 The collector removes the arguments and the variables of a sudo command before the line leaves the
-server, and keeps who ran it, when and which program ([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)). Each
-has its own memory and queues, so a workload that floods the applications' collector, or has it
+server, and keeps who ran it, when and which program ([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)).
+
+EHOS's collector reads a second file of the server's: **the cluster's audit log**, which the
+Kubernetes API server writes ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). It has a line for each
+request for a Secret, each way into a pod and each other change of the cluster, whoever asks, and for
+what else a person does. It leaves out what the cluster's components write all the time, such as
+leases, events and most states. A line says who asked, for which object, when, from which address and how it ended. The API server
+writes no body of a request, and no answer to a change of a Secret whose content it read, since
+a refusal can quote the value. The collector passes on only the fields it knows. It drops a URL's query and the arguments of
+a command run in a pod, and keeps the program.
+
+Each collector has its own memory and queues, so a workload that floods the applications' collector, or has it
 killed, does not stop EHOS's collector. Each collector works out which application, environment and image a line belongs to from the
 labels of the pod it came from and of its namespace, never from what the line says: a
 key a workload sets that would claim otherwise is dropped, and only the operator and Kubernetes' own
@@ -60,8 +71,8 @@ fewer when a store reaches its own limit in bytes. Each keeps one tenant
   plane, the operator, OpenBao and EHOS's database among them;
 - **the security store** keeps the security tenant: the ingress controller's access log, a line for
   each HTTP request to an application with the address it came from, and the lines of the cluster's
-  own components, the controllers the installation brings among them, and the server's own lines for
-  SSH, sudo and k3s, under the name of the node.
+  own components, the controllers the installation brings among them, the server's own lines for
+  SSH, sudo and k3s, and the cluster's audit log, both under the name of the node.
 
 A store drops its oldest days when its own data passes its limit, so neither the applications'
 lines nor a stranger's requests push EHOS's lines out. The console writes no line for each well-formed request or connection, so
@@ -135,6 +146,18 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   shell opened through sudo leaves no line of its own, and a password typed in place of a user's
   name is kept. These lines share the security store, so a flood of requests can push them out of it
   ([D-245](../../adr/0245-the-server-writes-its-ssh-sudo-and-k3s-lines-to-a-file-of-ehos-s-own-through-rsyslog-and-ehos-s-collector-reads-it-into-the-security-tenant.md)).
+- **The cluster's audit log shows who signed in, not always a person.** An act with k3s's own admin
+  file is under the name of that file, whoever used it. What a component or a workload reads leaves no
+  line, refused or not, except a Secret, a token and a way into a pod. A change of a Secret has a line without the value, and
+  without the outcome unless it is refused before its content is read. A person with
+  root can change what is recorded or stop it, and what never passes the API server is not there
+  ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)).
+- **A flood of long requests pushes the audit log off the server.** Whoever reaches the API server,
+  the governance plane among them, can fill its files in less than a second, and a line that the
+  collector did not read yet is lost ([#2938](https://github.com/EmpoweredHouse/eh-os/issues/2938)).
+- **An older server has no audit log** until its administrator adds it by hand
+  ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)), and EHOS does not say so
+  ([#2844](https://github.com/EmpoweredHouse/eh-os/issues/2844)).
 - **The console's own requests over HTTPS are not in the access log** where the governance plane
   ends the console's TLS. The ingress controller passes them on without reading them, so it writes no
   line for them. It writes one for a request over plain HTTP, which is only redirected, and for each
@@ -172,9 +195,7 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
 - **Evidence is not yet kept off the server.** The target is that the lines an investigation needs,
   EHOS's own, OpenBao's audit, the ingress controller's requests, the API server's actions and the
   server's own logs, are evidence, sent to a receiver for evidence the company holds
-  ([D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md)). Today they leave only when the installation binds a destination, and the API
-  server's actions are not collected
-  ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+  ([D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md)). Today they leave only when the installation binds a destination.
 
 ## Where the detail is
 

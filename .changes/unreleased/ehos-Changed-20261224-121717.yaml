@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: 'A people agreement has two parts: whose people the application may list (everyone in the company, or only the people with a role in it), and whether it may check which of its capabilities people hold. A people manager gives each part, or less than is asked, on the People page, on an environment template, and through the API with `list` and `capabilities`. EHOS refuses the check for now. If you lower the agreement of an application that asks with `people: read`, EHOS refuses its requests for everyone in the company. Finish the upgrade on every node before anyone lowers an agreement: a node on the earlier version does not read the parts, and still gives the whole company.'
+body: 'A people agreement has two parts: whose people the application may list (everyone in the company, or only the people with a role in it), and whether it may check which of its capabilities people hold. A people manager gives each part, or less than is asked, on the People page, on an environment template, and through the API with `list` and `capabilities`. If you lower the agreement of an application that asks with `people: read`, EHOS refuses its requests for everyone in the company. Finish the upgrade on every node before anyone lowers an agreement: a node on the earlier version does not read the parts, and still gives the whole company.'
 time: 2026-12-24T12:17:17.303803+01:00
 custom:
     Breaking: "No"

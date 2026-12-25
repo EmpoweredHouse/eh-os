@@ -423,6 +423,16 @@ this version or later writes the file from its first boot. For a server that run
 `docs/INSTALLING.md`, "Collect the server's own logs on a server that runs". A node without the file
 sends no such lines, and the rest of the collection continues.
 
+The security logs also hold the audit log of the Kubernetes API (D-264): who changed what in the
+cluster, each request for a Secret, and each command run in a pod. The API server writes it to
+`/var/log/ehos-apiserver`, 250 MB at most, and no line has the body of a request. A line there has
+the whole URL, so the arguments of a command that a person runs in a pod. EHOS's own collector mounts
+that directory read-only. It keeps a fixed set of fields, and removes the query of a
+URL and the arguments of a command. The text of a line is the user, the verb, the object and the
+code of the answer. A server made with the modules of this version or later writes the log from its
+first boot. For a server that runs, see `docs/INSTALLING.md`, "Record who changed the cluster on a
+server that runs".
+
 The first upgrade to a version with the security logs can lose their first lines. Until the new
 proxy in front of the stores is ready, the old one refuses them, and the collector does not send
 them again. The lines that the node's files still held from before the upgrade can be among them.
