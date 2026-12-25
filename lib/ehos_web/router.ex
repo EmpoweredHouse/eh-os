@@ -626,12 +626,15 @@ defmodule EhosWeb.Router do
     end
 
     # D-131: the console, for whoever holds `ehos.console.use`.
+    # D-247: the banner before the Enterprise license ends, on each console page, in its layout.
     live_session :require_authenticated_person,
+      layout: {EhosWeb.Layouts, :console},
       on_mount: [
         EhosWeb.StorableText,
         {EhosWeb.PersonAuth, :require_authenticated},
         {EhosWeb.Authorize, :console},
-        EhosWeb.Navigation
+        EhosWeb.Navigation,
+        EhosWeb.EnterpriseWarning
       ] do
       # Console pages: each names the capability it needs (EhosWeb.Authorize, D-31).
       live "/people", PeopleLive, :index

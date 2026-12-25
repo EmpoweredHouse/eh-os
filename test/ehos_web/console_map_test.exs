@@ -7,7 +7,10 @@ defmodule EhosWeb.ConsoleMapTest do
 
   @page "docs/console-map.md"
   @code "lib/ehos_web/**/*.{ex,heex}"
-  @shared ~w(lib/ehos_web/components/core_components.ex lib/ehos_web/components/layouts.ex)
+  # What every page of the console can draw: the layout, its components and the banner of the
+  # Enterprise warning (D-247), which the layout draws.
+  @shared ~w(lib/ehos_web/components/core_components.ex lib/ehos_web/components/layouts.ex
+             lib/ehos_web/enterprise_warning.ex)
 
   # A page: its route, its LiveView or controller, its place.
   @page_row ~r/\A\|\s*`(\/[^`\s]*)`\s*\|\s*`([A-Z][\w.]*)`\s*\|\s*(.+?)\s*\|\s*\z/
