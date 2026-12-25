@@ -163,6 +163,9 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       assert Accounts.check_second_factor_code(scope, "WRONGCODE1") == {:error, :invalid_code}
       assert Accounts.check_second_factor_code(scope, others) == {:error, :invalid_code}
       assert Accounts.check_second_factor_code(scope, nil) == {:error, :invalid_code}
+
+      assert events(c.person, "person.second_factor_add") ==
+               List.duplicate({:refused, "invalid_code", %{}}, 3)
     end
 
     test "refuses past the limit, before it checks the code", c do

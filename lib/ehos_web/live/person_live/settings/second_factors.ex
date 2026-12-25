@@ -58,7 +58,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             You have {@limits.phones} second factors, the most EHOS accepts. Remove one to add another.
           </p>
           <.button
-            :if={adding?(assigns)}
+            :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
             id="start-passkey"
             variant="primary"
             phx-click="start_passkey"
@@ -66,7 +66,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             Add a passkey
           </.button>
           <.button
-            :if={adding?(assigns)}
+            :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
             id="start-phone"
             phx-click="start_phone"
           >
@@ -105,8 +105,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             >
               <p class={["mb-2", @mail? && "text-xs text-fg-tertiary"]}>
                 {if(@mail?,
-                  do:
-                    "If a people manager or the installation administrator gave you a code, you can enter it instead.",
+                  do: "If the installation administrator gave you a code, you can enter it instead.",
                   else: "EHOS sends no mail here. Ask a people manager for a code, and enter it here."
                 )}
               </p>
@@ -349,10 +348,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   # The buttons that add a factor: after the mailbox for a first one, below the limit, and while no
   # form to add one is open.
-  defp adding?(assigns),
-    do:
-      !assigns.mailbox_needed? and !assigns.phone and !assigns.passkey and
-        length(assigns.factors) < assigns.limits.phones
+  defp adding?(mailbox_needed?, phone, passkey, factors, limits),
+    do: !mailbox_needed? and !phone and !passkey and length(factors) < limits.phones
 
   defp no_longer(:totp), do: "EHOS no longer accepts its codes."
   defp no_longer(:passkey), do: "EHOS no longer accepts it."
@@ -603,7 +600,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       put_flash(
         socket,
         :error,
-        "EHOS did not accept the code. It is not correct, it was used, or it ended. Ask a people manager for a new code."
+        "EHOS did not accept the code. It is not correct, it was used, or it ended. " <>
+          new_code(socket.assigns.mail?)
       )
 
   defp code_refused(socket, :platform_administrator),
@@ -619,13 +617,22 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       put_flash(
         socket,
         :error,
-        "EHOS did not check the code. You entered too many codes. Try again in #{minutes(retry_after_ms)} minutes."
+        "EHOS did not check the code. You entered too many codes. Try again in #{minutes(retry_after_ms)}."
       )
 
-  defp minutes(ms), do: max(div(ms + 59_999, 60_000), 1)
+  # A people manager gives a code only where EHOS sends no mail.
+  defp new_code(true),
+    do: "Use the link that EHOS mails you, or ask the installation administrator."
+
+  defp new_code(false), do: "Ask a people manager for a new code."
+
+  defp minutes(ms) when ms <= 60_000, do: "1 minute"
+  defp minutes(ms), do: "#{div(ms + 59_999, 60_000)} minutes"
 
   # A link or a code that ended meanwhile: the page asks for the mailbox again.
-  defp link_dropped(socket, :mailbox_required), do: socket |> assign(:mailbox, nil) |> read()
+  defp link_dropped(socket, :mailbox_required),
+    do: socket |> assign(mailbox: nil, phone: nil, passkey: nil) |> read()
+
   defp link_dropped(socket, _refusal), do: socket
 
   # The session in use now counts the factor just given, as `Ehos.Accounts.add_own_phone/4` and
@@ -683,7 +690,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp message(:mailbox_required, _limits, noun),
     do:
-      "EHOS did not add the #{noun}. The link or the code ended. Open a new link that EHOS mailed you in this browser, or enter a new code from a people manager."
+      "EHOS did not add the #{noun}. The link or the code ended. Open a new link that EHOS mailed you in this browser, or enter a new code."
 
   defp message(:platform_administrator, _limits, noun),
     do:
@@ -710,7 +717,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     do: "You have a second factor already. Add another one without a link."
 
   defp message(:not_mailed, _limits),
-    do: "EHOS could not send the mail. Try again later, or ask a people manager for a code."
+    do:
+      "EHOS could not send the mail. Try again later, or ask the installation administrator for a code."
 
   defp message(:not_found, _limits),
     do: "This second factor is not one of yours. Reload the page."

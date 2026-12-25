@@ -88,8 +88,18 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       refute has_element?(lv, "#start-phone")
       refute has_element?(lv, "#start-passkey")
 
+      # A crafted event opens no form before the mailbox.
+      render_click(lv, "start_phone")
+      render_click(lv, "start_passkey")
+      refute has_element?(lv, "#new-phone")
+      refute has_element?(lv, "#new-passkey")
+
       lv |> element("#mail-link") |> render_click()
       assert_received {:email, %Swoosh.Email{subject: "Add a second factor" <> _}}
+
+      # Where EHOS sends mail, a people manager gives no code: the refusal names the link.
+      html = lv |> form("#mailbox-code-form", mailbox: %{code: "WRONGCODE1"}) |> render_submit()
+      assert html =~ "Use the link that EHOS mails you, or ask the installation administrator."
     end
 
     test "where EHOS sends no mail, is asked for a people manager's code alone", c do
@@ -143,6 +153,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
         lv |> form("#mailbox-code-form", mailbox: %{code: "WRONGCODE1"}) |> render_submit()
 
       assert html =~ "EHOS did not accept the code"
+      assert html =~ "Ask a people manager for a new code."
       assert has_element?(lv, "#mailbox-needed")
       refute has_element?(lv, "#start-phone")
     end
@@ -158,7 +169,15 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
 
       html = lv |> form("#mailbox-code-form", mailbox: %{code: "WRONGCODE1"}) |> render_submit()
 
-      assert html =~ "Try again in 2 minutes"
+      assert html =~ "Try again in 2 minutes."
+
+      Ehos.RateLimits.stub_hits(%{
+        "accounts:mailbox_code_attempts:#{c.person.id}" => {:deny, 30_000}
+      })
+
+      html = lv |> form("#mailbox-code-form", mailbox: %{code: "WRONGCODE1"}) |> render_submit()
+
+      assert html =~ "Try again in 1 minute."
       assert has_element?(lv, "#mailbox-needed")
     end
 
@@ -183,6 +202,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
 
       assert html =~ "The link or the code ended"
       assert has_element?(lv, "#mailbox-needed")
+      refute has_element?(lv, "#new-phone")
       assert factors(c.person) == []
     end
 
