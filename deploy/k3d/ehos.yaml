@@ -29,7 +29,7 @@ registries:
     name: k3d-ehos-registry.localhost
     host: "127.0.0.1"
     hostPort: "5111"
-# D-261: what a server's first boot writes for the API server's audit log
+# D-264: what a server's first boot writes for the API server's audit log
 # (deploy/tofu/cloud-init/k3s.yaml.tftpl), the same policy, held to it by a test. k3d writes both
 # before k3s starts. The log is one empty line, which the collector skips: k3d makes no empty file,
 # and one the API server makes itself is readable by its root alone.
@@ -39,7 +39,7 @@ files:
     nodeFilters:
       - server:*
     source: |
-      # What the API server writes to its audit log (EHOS, D-261). The first rule that matches decides.
+      # What the API server writes to its audit log (EHOS, D-264). The first rule that matches decides.
       apiVersion: audit.k8s.io/v1
       kind: Policy
       rules:

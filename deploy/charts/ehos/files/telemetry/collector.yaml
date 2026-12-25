@@ -111,7 +111,7 @@ receivers:
           parse_from: body.time
           layout_type: gotime
           layout: '2006-01-02T15:04:05.999999999Z07:00'
-  # D-261: the API server's audit log, a JSON object a line (deploy/tofu/cloud-init/k3s.yaml.tftpl):
+  # D-264: the API server's audit log, a JSON object a line (deploy/tofu/cloud-init/k3s.yaml.tftpl):
   # its current file and those it rotated, which it never compresses. A line that is not JSON stays
   # text, which transform/apiserver empties. A line holds the request's URL, up to 1 MiB, and writes
   # an `&` in it as six bytes: read in pieces, it would lose who asked. So the longest line read is the
@@ -445,14 +445,14 @@ processors:
       - context: log
         statements:
           - set(attributes["ehos.unparsed"], true) where attributes["program"] == nil
-  # D-261: the database operator tries to create a role binding that exists at each of its rounds, and
+  # D-264: the database operator tries to create a role binding that exists at each of its rounds, and
   # gets a conflict, thousands of times a day.
   filter/apiserver:
     error_mode: ignore
     logs:
       log_record:
         - 'IsMap(body) and IsMap(body["responseStatus"]) and body["responseStatus"]["code"] == 409 and IsMap(body["user"]) and IsString(body["user"]["username"]) and HasPrefix(body["user"]["username"], "system:serviceaccount:{{ .databaseOperatorNamespace }}:")'
-  # D-261: before anything copies the line: each record is made again from the fields named here, so a
+  # D-264: before anything copies the line: each record is made again from the fields named here, so a
   # field of a later Kubernetes, or the answer's message, which can quote what was sent, never leaves
   # the server. What a person sends to a pod goes too: a URL's query, what follows `/proxy`, and a
   # command's arguments; `exec` and `attach` keep the program, up to the first character no plain path
@@ -531,7 +531,7 @@ processors:
           # Last, since a record keeps 500 fields, and a certificate can name any number of groups.
           - set(body["user.groups"], cache["user"]["groups"]) where IsList(cache["user"]["groups"])
           - set(body["source_addresses"], cache["e"]["sourceIPs"]) where IsList(cache["e"]["sourceIPs"])
-  # D-261: last in its pipeline, as transform/node_source is in the server's lines'.
+  # D-264: last in its pipeline, as transform/node_source is in the server's lines'.
   transform/apiserver_source:
     error_mode: ignore
     log_statements:
@@ -711,7 +711,7 @@ service:
       receivers: [file_log/node]
       processors: [memory_limiter, transform/node, transform/parse, transform/body, transform/redact, transform/node_source, batch/handoff]
       exporters: [{{ if .store }}otlp_http/security{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination_security{{ end }}]
-    # D-261: the API server's audit log, no pod's either.
+    # D-264: the API server's audit log, no pod's either.
     logs/apiserver:
       receivers: [file_log/apiserver]
       processors: [memory_limiter, filter/apiserver, transform/apiserver, transform/parse, transform/body, transform/redact, transform/apiserver_source, batch/handoff]

@@ -2061,7 +2061,7 @@ pods keep running.
 
    ```bash
    sudo tee /etc/rancher/k3s/ehos-audit-policy.yaml >/dev/null <<'EOF'
-   # What the API server writes to its audit log (EHOS, D-261). The first rule that matches decides.
+   # What the API server writes to its audit log (EHOS, D-264). The first rule that matches decides.
    apiVersion: audit.k8s.io/v1
    kind: Policy
    rules:

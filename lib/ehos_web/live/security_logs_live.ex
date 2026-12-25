@@ -3,7 +3,7 @@ defmodule EhosWeb.SecurityLogsLive do
   The security logs (D-244), at `/installation/logs/security`, under the installation's tab Logs:
   the ingress controller's access log, one line for each request with the client's address, the
   lines of the cluster's own components, the server's own for SSH, sudo and k3s (D-245), and the
-  API server's audit log (D-261), for whoever holds `ehos.security_telemetry.read` at the whole
+  API server's audit log (D-264), for whoever holds `ehos.security_telemetry.read` at the whole
   platform. The page is `EhosWeb.LogsPage`'s, which reads as the API does.
   """
 

@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: [D-55, D-77, D-115, D-199, D-225, D-241, D-244, D-245, D-252]
 ---
 
-# D-261 · The API server writes who changed the cluster to a file of its own, without any content, and EHOS's collector keeps a fixed set of its fields in the security tenant
+# D-264 · The API server writes who changed the cluster to a file of its own, without any content, and EHOS's collector keeps a fixed set of its fields in the security tenant
 
 Amends [D-244](0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md): the security tenant also holds the API server's audit log. Amends
 [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md):

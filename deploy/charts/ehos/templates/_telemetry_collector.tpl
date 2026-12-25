@@ -228,7 +228,7 @@ spec:
         - name: node-logs
           hostPath:
             path: /var/log/ehos
-        # D-261: the API server's audit log, which its first boot makes too. No type, for the same reason.
+        # D-264: the API server's audit log, which its first boot makes too. No type, for the same reason.
         - name: apiserver-logs
           hostPath:
             path: /var/log/ehos-apiserver

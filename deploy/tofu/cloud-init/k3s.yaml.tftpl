@@ -48,13 +48,13 @@ write_files:
         - audit-log-maxage=8
       kube-controller-manager-arg:
         - terminated-pod-gc-threshold=200
-  # D-261: the API server writes who changed the cluster to a file of its own, 250 MB at most, which
+  # D-264: the API server writes who changed the cluster to a file of its own, 250 MB at most, which
   # EHOS's log collector reads. No line has a body, and none has the answer to a change of a Secret.
   # The local cluster's policy (deploy/k3d/ehos.yaml) and the guide's are this one, held by a test.
   - path: /etc/rancher/k3s/ehos-audit-policy.yaml
     permissions: "0600"
     content: |
-      # What the API server writes to its audit log (EHOS, D-261). The first rule that matches decides.
+      # What the API server writes to its audit log (EHOS, D-264). The first rule that matches decides.
       apiVersion: audit.k8s.io/v1
       kind: Policy
       rules:
@@ -260,7 +260,7 @@ runcmd:
   # bounded. The install, whose own downloads neither retry nor time out,
   # runs up to three times, each for at most ten minutes. A wrong checksum of the script is not
   # retried.
-  # D-245, D-261: first the server's own logs' directories, and rsyslog, which writes one of them, so
+  # D-245, D-264: first the server's own logs' directories, and rsyslog, which writes one of them, so
   # a pod's mount never makes them first, and a failure ends the first boot in an error too.
   - - sh
     - -c

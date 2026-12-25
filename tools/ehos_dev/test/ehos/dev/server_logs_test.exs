@@ -142,7 +142,7 @@ defmodule Ehos.Dev.ServerLogsTest do
     assert server.modes =~ "/var/log/ehos/node.log syslog root 640"
   end
 
-  # D-261: the API server keeps the mode of the file it finds.
+  # D-264: the API server keeps the mode of the file it finds.
   test "the API server's audit log is there before k3s, for root and its group alone",
        %{} = server do
     assert server.modes =~ "/var/log/ehos-apiserver/ root root 750"

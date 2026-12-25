@@ -105,7 +105,7 @@ stays and its personal fields cannot be read.
   of events by the schema's owner
   ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
 - **The cluster's audit log has no content**: it says who changed which object outside EHOS, not what
-  the object became ([D-261](../../adr/0261-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). A server made before it has none
+  the object became ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). A server made before it has none
   until its administrator adds it
   ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)).
 - **A person's activity page leaves out what a pipeline did for them**

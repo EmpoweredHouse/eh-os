@@ -1,5 +1,5 @@
 defmodule Ehos.Dev.ApiAuditLogTest do
-  # D-261: the API server's audit log, from real requests to the file EHOS's collector reads, and
+  # D-264: the API server's audit log, from real requests to the file EHOS's collector reads, and
   # through the chart's own pipeline. A container of the k3s release the servers run has the policy,
   # the flags and the file of the rendered first-boot document; then the pinned collector reads the
   # same volume as its pod does.
@@ -14,7 +14,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
   alias Ehos.Dev.CloudInit
 
   @moduletag :server_logs
-  @moduletag evidence: "D-261"
+  @moduletag evidence: "D-264"
   @moduletag timeout: :timer.minutes(8)
 
   @policy "/etc/rancher/k3s/ehos-audit-policy.yaml"

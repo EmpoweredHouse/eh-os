@@ -51,7 +51,7 @@ outside the installation, a Job makes the schema
 - **A compromised governance plane** reaches every application's data and secrets, by writing
   EHOS's objects and having the operator make them, and reads every log ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record.
   The cluster's audit log shows them, under EHOS's own account and without their content
-  ([D-261](../adr/0261-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)).
+  ([D-264](../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)).
 - **A compromised operator** reads every secret and every application's database password, and so reaches every
   application's data, production's included. **The installation administrator**, with the
   cluster's own access, reaches everything.

@@ -67,7 +67,7 @@ tests:
             name: node-logs
             mountPath: /var/log/ehos
             readOnly: true
-      # D-261: the API server's audit log, in a directory of root's alone.
+      # D-264: the API server's audit log, in a directory of root's alone.
       - contains:
           path: spec.template.spec.volumes
           content:
@@ -135,7 +135,7 @@ tests:
           path: data["config.yaml"]
           pattern: "logs/node:\\s+receivers: \\[file_log/node\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination_security\\]"
 
-  # D-261: what the pipeline makes of a real line is tested in the pinned collector
+  # D-264: what the pipeline makes of a real line is tested in the pinned collector
   # (tools/ehos_dev/test/ehos/dev/api_audit_log_test.exs); here, that nothing but the filter runs
   # before the list of fields, that an error holds a line back, and where the lines go.
   - it: reads the API server's audit log into the security tenant, through its list of fields

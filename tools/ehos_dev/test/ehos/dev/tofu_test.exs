@@ -13,7 +13,7 @@ defmodule Ehos.Dev.TofuTest do
 
   @tofu Ehos.Dev.path("deploy/tofu")
 
-  # D-261: the API server's audit log: its policy, its file and the most it keeps.
+  # D-264: the API server's audit log: its policy, its file and the most it keeps.
   @audit_flags [
     "audit-policy-file=/etc/rancher/k3s/ehos-audit-policy.yaml",
     "audit-log-path=/var/log/ehos-apiserver/audit.log",
@@ -249,7 +249,7 @@ defmodule Ehos.Dev.TofuTest do
     assert install =~ "INSTALL_K3S_VERSION='#{version}' "
 
     # D-245: the server's own lines have their directory, and rsyslog its rule, before k3s starts a
-    # pod whose mount would make the directory root's, where rsyslog writes nothing. D-261: the API
+    # pod whose mount would make the directory root's, where rsyslog writes nothing. D-264: the API
     # server's file is there too, or the API server makes one that its root alone reads.
     assert String.starts_with?(
              install,
@@ -338,16 +338,16 @@ defmodule Ehos.Dev.TofuTest do
       assert in_guide[path] == files[path], "docs/INSTALLING.md writes another #{path}"
     end
 
-    # D-261: a drop-in, so k3s's own configuration, and D-241's flags in it, stay as they are.
+    # D-264: a drop-in, so k3s's own configuration, and D-241's flags in it, stay as they are.
     assert YamlElixir.read_from_string!(
              in_guide["/etc/rancher/k3s/config.yaml.d/ehos-audit.yaml"]
            ) ==
              %{"kube-apiserver-arg+" => @audit_flags}
   end
 
-  # D-261: what the local and CI cluster records is what a server records, or the Cluster tests show
+  # D-264: what the local and CI cluster records is what a server records, or the Cluster tests show
   # nothing about a server.
-  @tag evidence: "D-261"
+  @tag evidence: "D-264"
   test "the local cluster's API server has a server's audit policy and flags", %{tmp_dir: tmp_dir} do
     k3d = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
     files = Map.new(k3d["files"], &{&1["destination"], &1["source"]})
@@ -364,8 +364,8 @@ defmodule Ehos.Dev.TofuTest do
            ) == @audit_flags
   end
 
-  # D-261: a body would hold a Secret's value.
-  @tag evidence: "D-261"
+  # D-264: a body would hold a Secret's value.
+  @tag evidence: "D-264"
   test "the audit policy records no request's or answer's body", %{tmp_dir: tmp_dir} do
     policy =
       YamlElixir.read_from_string!(
