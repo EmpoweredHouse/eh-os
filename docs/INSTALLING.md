@@ -2172,15 +2172,39 @@ The name in a line is the name in the person's certificate, which `ehosctl serve
 each installation administrator. A person who uses the admin file of k3s is `system:admin` in the
 line, so do not share that file.
 
-To stop the audit log, remove the file of step 4 and restart k3s. Then remove the policy and the log
-that the server still keeps, and leave the directory, which the log collector has open:
+To stop the audit log:
 
-```bash
-sudo rm /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml
-sudo systemctl restart k3s
-sudo rm /etc/rancher/k3s/ehos-audit-policy.yaml
-sudo sh -c 'rm -f /var/log/ehos-apiserver/audit*.log'
-```
+1. Remove the settings. If you added the log to the server by the steps above, remove the file of
+   step 4:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml
+   ```
+
+   If the server has the log from its first boot, the settings are in `/etc/rancher/k3s/config.yaml`.
+   Remove the 5 items there that start with `audit-`.
+
+2. Do not remove the policy while a setting names it: k3s then does not start. This command must
+   print nothing:
+
+   ```bash
+   sudo grep -r 'audit-policy-file' /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d
+   ```
+
+3. Restart k3s, and make sure that the cluster answers:
+
+   ```bash
+   sudo systemctl restart k3s
+   sudo k3s kubectl get nodes
+   ```
+
+4. Remove the policy and the log that the server still keeps. Leave the directory, which the log
+   collector has open:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/ehos-audit-policy.yaml
+   sudo sh -c 'rm -f /var/log/ehos-apiserver/audit*.log'
+   ```
 
 ### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
 

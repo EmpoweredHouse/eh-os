@@ -41,7 +41,9 @@ the whole command, its arguments among them.
 
 ## Decision drivers
 
-1. **No Secret's value is ever in the file**, whatever a later change of the collector does.
+1. **No value of a Secret that a request or an answer carries in its body is ever in the file**,
+   whatever a later change of the collector does. A value that a person types into a command is in the
+   command's URL, which driver 2 covers.
 2. **A command's arguments do not leave the server**, as with sudo (D-225, D-245).
 3. **A person's act through `kubectl` is found by the person's name**, and so is what a stolen
    credential of EHOS's own does to EHOS's kinds, Secrets, role bindings and namespaces.
@@ -112,7 +114,7 @@ ClusterRoleBinding, or a shell in a database's pod.
     the list is dropped, the answer's message among them, which can quote what was sent.
     The ID gets a name that the credential redaction (D-93) does not delete.
   - It cuts the URL's query, and what follows `/proxy` in a path, which is the address inside an
-    application. For an `exec` or `attach`, it keeps the program, up to the first character that is not
+    application. For an `exec`, it keeps the program, up to the first character that is not
     a letter, a digit or one of `._/-`.
   - A line that is not such an object loses its text and is marked `ehos.unparsed` (D-245).
   - It drops the database operator's requests answered with 409, a conflict. That operator tries to
@@ -123,7 +125,9 @@ ClusterRoleBinding, or a shell in a database's pod.
 - **The local and CI cluster** gets the same policy and flags from `deploy/k3d/ehos.yaml`, and a test
   holds the two policies equal. k3d writes files into a node before k3s starts, with the mode `0644`:
   one of them is the `audit.log`, with one empty line, which the collector skips.
-- **An existing server.** Once EHOS itself is upgraded, `ehosctl install` and `upgrade` look at the
+- **An existing server.** `ehosctl` does not do this yet:
+  [ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810) holds it, and until then a
+  person does the steps in `docs/INSTALLING.md`. Once EHOS itself is upgraded, `ehosctl install` and `upgrade` look at the
   server over SSH for the files that are EHOS's alone: D-245's three, the policy, and the flags, in
   k3s's configuration or in a drop-in of EHOS's. Where one is missing or older, `ehosctl` says what it
   will do and asks, and `--yes` answers. It then writes the files, checks that rsyslog runs, makes the

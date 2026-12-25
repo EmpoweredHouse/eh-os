@@ -451,7 +451,7 @@ processors:
     error_mode: ignore
     logs:
       log_record:
-        - 'IsMap(body) and IsMap(body["responseStatus"]) and body["responseStatus"]["code"] == 409 and IsMap(body["user"]) and IsString(body["user"]["username"]) and HasPrefix(body["user"]["username"], "system:serviceaccount:{{ .databaseOperatorNamespace }}:")'
+        - 'IsMap(body) and IsMap(body["responseStatus"]) and body["responseStatus"]["code"] == 409 and body["verb"] == "create" and IsMap(body["objectRef"]) and body["objectRef"]["resource"] == "rolebindings" and IsMap(body["user"]) and IsString(body["user"]["username"]) and HasPrefix(body["user"]["username"], "system:serviceaccount:{{ .databaseOperatorNamespace }}:")'
   # D-264: before anything copies the line: each record is made again from the fields named here, so a
   # field of a later Kubernetes, or the answer's message, which can quote what was sent, never leaves
   # the server. What a person sends to a pod goes too: a URL's query, what follows `/proxy`, and a
@@ -505,12 +505,13 @@ processors:
           - set(body["access.reason"], cache["why"]["authorization.k8s.io/reason"]) where IsString(cache["why"]["authorization.k8s.io/reason"])
           - set(cache["path"], cache["e"]["requestURI"])
           - replace_pattern(cache["path"], "(?s)\\?.*$", "")
-          - set(cache["path"], "") where cache["ref"]["subresource"] == "proxy" and not IsMatch(cache["path"], "/proxy")
-          - replace_pattern(cache["path"], "(?s)^(.*?/proxy).*$", "$$1") where cache["ref"]["subresource"] == "proxy"
+          # At the subresource's own place, since a pod or a namespace can have proxy in its name.
+          - set(cache["path"], "") where cache["ref"]["subresource"] == "proxy" and not IsMatch(cache["path"], "^(/api/v1/(?:namespaces/[^/]+/)?(?:pods|services|nodes)/[^/]+/proxy)(?:/|$$)")
+          - replace_pattern(cache["path"], "(?s)^(/api/v1/(?:namespaces/[^/]+/)?(?:pods|services|nodes)/[^/]+/proxy).*$", "$$1") where cache["ref"]["subresource"] == "proxy"
           - set(body["path"], cache["path"]) where cache["path"] != ""
           # The first `command` alone: each later one is an argument. No program where it, or a
           # parameter before it, is written so that the server could skip it and run a later one.
-          - set(cache["program"], ExtractPatterns(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=(?:[^&;%]|%[0-9A-Fa-f]{2})*&)*?command=(?P<name>(?:[A-Za-z0-9._/-]|%2[Ff])*)(?:[^&;%]|%[0-9A-Fa-f]{2})*(?:&|$$)")) where (cache["ref"]["subresource"] == "exec" or cache["ref"]["subresource"] == "attach") and IsMatch(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=(?:[^&;%]|%[0-9A-Fa-f]{2})*&)*?command=(?:[^&;%]|%[0-9A-Fa-f]{2})*(?:&|$$)")
+          - set(cache["program"], ExtractPatterns(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=(?:[^&;%]|%[0-9A-Fa-f]{2})*&)*?command=(?P<name>(?:[A-Za-z0-9._/-]|%2[Ff])*)(?:[^&;%]|%[0-9A-Fa-f]{2})*(?:&|$$)")) where cache["ref"]["subresource"] == "exec" and IsMatch(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=(?:[^&;%]|%[0-9A-Fa-f]{2})*&)*?command=(?:[^&;%]|%[0-9A-Fa-f]{2})*(?:&|$$)")
           - replace_pattern(cache["program"]["name"], "%2[Ff]", "/") where IsMap(cache["program"])
           - set(body["program"], cache["program"]["name"]) where IsMap(cache["program"]) and cache["program"]["name"] != ""
           # The line's text: its user, verb, object, program and code, for the console to show and a

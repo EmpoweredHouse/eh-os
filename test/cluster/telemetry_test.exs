@@ -1300,12 +1300,16 @@ defmodule Ehos.Cluster.TelemetryTest do
     kubectl!(["certificate", "approve", person])
 
     signed =
-      await("the cluster did not sign the person's certificate", 30, fn ->
-        case kubectl(["get", "csr", person, "-o", "jsonpath={.status.certificate}"]) do
-          {output, 0} when output != "" -> output |> last_line() |> Base.decode64!()
-          _ -> nil
+      await_saying(
+        "the cluster did not sign the person's certificate",
+        ["get", "csr", person, "-o", "jsonpath={.status.conditions}"],
+        fn ->
+          case kubectl(["get", "csr", person, "-o", "jsonpath={.status.certificate}"]) do
+            {output, 0} when output != "" -> output |> last_line() |> Base.decode64!()
+            _ -> nil
+          end
         end
-      end)
+      )
 
     File.write!(crt, signed)
 
@@ -1323,14 +1327,23 @@ defmodule Ehos.Cluster.TelemetryTest do
     # replaces.
     arguments = ["--client-certificate=#{crt}", "--client-key=#{key}"]
 
-    await("the person's role did not take effect in #{ns}", 30, fn ->
-      match?(
-        {_output, 0},
-        kubectl(arguments ++ ["-n", ns, "auth", "can-i", "create", "configmaps"])
-      )
+    allowed = arguments ++ ["-n", ns, "auth", "can-i", "create", "configmaps"]
+
+    await_saying("the person's role did not take effect in #{ns}", allowed, fn ->
+      match?({_output, 0}, kubectl(allowed))
     end)
 
     arguments
+  end
+
+  # A failure says what `kubectl` answers to `state`, which must print no credential.
+  defp await_saying(message, state, check) do
+    await(message, 30, check)
+  rescue
+    error in ExUnit.AssertionError ->
+      {output, status} = kubectl(state)
+      said = "kubectl ended with #{status}: #{String.slice(output, 0, 2_000)}"
+      reraise %{error | message: "#{error.message}\n#{said}"}, __STACKTRACE__
   end
 
   # A pod that adds `line` to the node's file of the server's own lines, as root, which owns the

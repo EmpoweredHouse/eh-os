@@ -71,10 +71,16 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     ~s({"kind":"Event","auditID":"leak-cut-short),
     ~s({"note":"leak-another-object"}),
     ~s({"auditID":"a-1","verb":{"nested":"leak-verb"},"requestURI":"/x"}),
-    ~s({"auditID":"a-2","verb":"get","requestURI":"/api/v1/nodes/n/pr%6Fxy/leak-encoded","user":"leak-user","objectRef":{"resource":"nodes","name":"n","subresource":"proxy"},"later":"leak-field"})
+    ~s({"auditID":"a-2","verb":"get","requestURI":"/api/v1/nodes/n/pr%6Fxy/leak-encoded","user":"leak-user","objectRef":{"resource":"nodes","name":"n","subresource":"proxy"},"later":"leak-field"}),
+    # Its other conflicts stay.
+    ~s({"auditID":"a-3","verb":"update","requestURI":"/x","user":{"username":"system:serviceaccount:cnpg-system:cnpg"},"objectRef":{"resource":"clusters","namespace":"data","name":"c"},"responseStatus":{"code":409}}),
+    # The word proxy in a name is not the way into the pod.
+    ~s({"auditID":"a-4","verb":"get","requestURI":"/api/v1/namespaces/proxy/pods/proxy-demo/proxy/leak-path?leak-query","objectRef":{"resource":"pods","namespace":"proxy","name":"proxy-demo","subresource":"proxy"}}),
+    # An attach joins a program that runs, and the server ignores a command.
+    ~s({"auditID":"a-5","verb":"get","requestURI":"/api/v1/namespaces/default/pods/p/attach?command=leak-ignored","objectRef":{"resource":"pods","namespace":"default","name":"p","subresource":"attach"}})
   ]
 
-  @conflict ~s({"auditID":"dropped","verb":"create","requestURI":"/x","user":{"username":"system:serviceaccount:cnpg-system:cnpg"},"responseStatus":{"code":409}})
+  @conflict ~s({"auditID":"dropped","verb":"create","requestURI":"/x","objectRef":{"resource":"rolebindings"},"user":{"username":"system:serviceaccount:cnpg-system:cnpg"},"responseStatus":{"code":409}})
 
   setup_all do
     id = "ehos-api-audit-#{System.unique_integer([:positive])}-#{System.os_time(:second)}"
@@ -152,7 +158,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     ids = records |> Enum.map(& &1.attributes["audit_id"]) |> Enum.reject(&is_nil/1)
 
     # The rotated file's lines and the current one's, with the crafted one that is an event.
-    assert Enum.sort(ids) == Enum.sort(["a-2" | Enum.map(events, & &1["auditID"])])
+    assert Enum.sort(ids) == Enum.sort(~w(a-2 a-3 a-4 a-5) ++ Enum.map(events, & &1["auditID"]))
 
     leaked = Enum.filter(records, &(&1 |> Jason.encode!() |> String.contains?("leak")))
     assert leaked == []
@@ -175,6 +181,12 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     assert Enum.any?(texts, &(&1 =~ ~r"^system:admin get pods/exec default/p1 /bin/echo \d+$"))
     assert Enum.any?(texts, &(&1 =~ ~r"^system:admin get pods/exec default/p2 sh \d+$"))
     assert Enum.any?(texts, &(&1 =~ ~r"^system:admin get pods/exec default/p3 env \d+$"))
+
+    assert "system:serviceaccount:cnpg-system:cnpg update clusters data/c 409" in texts
+    assert "(no user) get pods/attach default/p" in texts
+
+    paths = Map.new(records, &{&1.attributes["audit_id"], &1.attributes["path"]})
+    assert paths["a-4"] == "/api/v1/namespaces/proxy/pods/proxy-demo/proxy"
 
     # No program where the query is written so that an argument could pass for it.
     for pod <- ~w(p4 p5 p6 p10 p11) do

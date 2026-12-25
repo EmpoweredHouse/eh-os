@@ -34,7 +34,7 @@ Kubernetes API server writes ([D-264](../../adr/0264-the-api-server-writes-who-c
 request for a Secret, each way into a pod and each other change of the cluster, whoever asks, and for
 what else a person does. It leaves out what the cluster's components write all the time, such as
 leases, events and most states. A line says who asked, for which object, when, from which address and how it ended. The API server
-writes no content of a request, and no answer to a change of a Secret whose content it read, since
+writes no body of a request, and no answer to a change of a Secret whose content it read, since
 a refusal can quote the value. The collector passes on only the fields it knows. It drops a URL's query and the arguments of
 a command run in a pod, and keeps the program.
 

@@ -129,13 +129,18 @@ defmodule Ehos.Dev.ServerCollector do
     }
   end
 
-  # The file is the collector's user's, so Docker reads it, not the test's user.
+  # The file is the collector's user's, so Docker reads it, not the test's user. The collector may
+  # still be writing its last line, which the next read has whole.
   defp records!(name, dir) do
     local = Path.join(dir, "records.json")
     {_output, status} = docker(["cp", "#{name}:/out/records.json", local])
 
     if status == 0,
-      do: local |> File.stream!() |> Enum.flat_map(&(&1 |> Jason.decode!() |> records())),
+      do:
+        local
+        |> File.stream!()
+        |> Stream.filter(&String.ends_with?(&1, "\n"))
+        |> Enum.flat_map(&(&1 |> Jason.decode!() |> records())),
       else: []
   end
 

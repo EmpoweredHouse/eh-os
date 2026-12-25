@@ -171,7 +171,8 @@ application, without anything in EHOS saying so
    ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569), [G-21](../../ADR.md#g-21)).
 5. **Little trace elsewhere.** What it writes to EHOS's objects bypasses EHOS's record. The cluster's
    audit log shows the write, under EHOS's own account and without its content
-   ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). A flood of long requests can push that line
+   ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). An older server has the log once its administrator turns it on
+   ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)). A flood of long requests can push that line
    out before EHOS copies it ([#2938](https://github.com/EmpoweredHouse/eh-os/issues/2938)). What OpenBao and the operator log of it lands in the
    store it can flood.
 6. **Destruction.** It takes environments down, drops an application's data through the migrations
