@@ -29,24 +29,26 @@ defmodule EhosWeb.MailedLinkController do
 
   @doc """
   Answers the form of an invitation or a reset link again, 422, with why its password is refused
-  beside each field (D-261). `params` are the fields it posted; the link is still unused.
+  beside each field (D-261). `params` are the fields it posted; the link is still unused. A link
+  that ended since the password was refused is refused itself, recorded as `method`.
   """
-  @spec refused_password(Plug.Conn.t(), String.t(), map()) :: Plug.Conn.t()
-  def refused_password(conn, token, params) do
+  @spec refused_password(Plug.Conn.t(), String.t(), map(), String.t()) :: Plug.Conn.t()
+  def refused_password(conn, token, params, method) do
     case MailedLinks.find(token) do
-      {kind, person, _target} = link when kind == :invitation ->
-        refused_password(conn, token, link, person, params)
+      {:invitation, _person, _target} = link ->
+        password_refused(conn, token, link, params)
 
-      {:reset, person} = link ->
-        refused_password(conn, token, link, person, params)
+      {:reset, _person} = link ->
+        password_refused(conn, token, link, params)
 
       _gone ->
-        show(conn, %{"token" => token})
+        _ = PersonAuth.refused_link(token, method)
+        conn |> clear_flash() |> redirect(to: ~p"/people/log-in?link=refused")
     end
   end
 
-  defp refused_password(conn, token, link, person, params) do
-    form = password_form(person, params, :insert)
+  defp password_refused(conn, token, link, params) do
+    form = password_form(person(link), params, :insert)
 
     conn
     |> put_status(:unprocessable_entity)

@@ -49,7 +49,7 @@ defmodule EhosWeb.PersonSessionController do
           :error,
           "EHOS did not create your account. Enter a valid password two times."
         )
-        |> MailedLinkController.refused_password(token, person_params)
+        |> MailedLinkController.refused_password(token, person_params, "invitation")
 
       {:error, :not_found} ->
         refused_invitation(conn, token)
@@ -101,7 +101,7 @@ defmodule EhosWeb.PersonSessionController do
       {:error, %Ecto.Changeset{}} ->
         conn
         |> put_flash(:error, "EHOS did not set your password. Enter a valid password two times.")
-        |> MailedLinkController.refused_password(token, person_params)
+        |> MailedLinkController.refused_password(token, person_params, "reset")
 
       {:error, :not_found} ->
         _ = PersonAuth.refused_link(token, "reset")

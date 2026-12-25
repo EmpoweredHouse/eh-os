@@ -11,7 +11,8 @@
 //   any. It uses a passkey, writes the answer into the fields person[passkey][…] of the button's
 //   form, and submits the form. Fields marked data-passkey-optional, such as the code, are not
 //   required then. When the browser used no passkey, it shows the element of the form whose
-//   data-passkey-failed names the browser's error, or "Error" for any other.
+//   data-passkey-failed names the browser's error, or "Error" for any other. When the server gives
+//   no options, as the time to answer or the link has ended, it opens the page again, which says so.
 //
 // A browser without WebAuthn hides the control: data-passkey-unsupported names the element to show
 // instead, if any.
@@ -107,7 +108,8 @@ const signIn = button => {
     busy = true
     try {
       const reply = await signInOptions(button, form)
-      if (!reply) throw new Error("no options")
+      // Opened by its address and not reloaded, which would post again a form that brought it.
+      if (!reply) { window.location.replace(window.location.href); return }
 
       const credential = await navigator.credentials.get({publicKey: requestOptions(reply.options)})
       const {authenticatorData, clientDataJSON, signature, userHandle} = credential.response

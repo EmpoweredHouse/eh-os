@@ -201,5 +201,23 @@ defmodule EhosWeb.MailedLinkControllerTest do
       assert redirected_to(signed_in) == ~p"/"
       assert get_session(signed_in, :person_token)
     end
+
+    # Another submission, or its age, may end the link between the refusal and the page.
+    test "on a link that ended meanwhile says that alone, and records the invitation", c do
+      Ehos.Repo.delete_all(Accounts.PersonToken)
+
+      refused =
+        c.conn
+        |> init_test_session(%{})
+        |> Phoenix.Controller.fetch_flash()
+        |> Phoenix.Controller.put_flash(:error, "Enter a valid password two times.")
+        |> EhosWeb.MailedLinkController.refused_password(c.token, %{}, "invitation")
+
+      assert redirected_to(refused) == ~p"/people/log-in?link=refused"
+      assert refused.assigns.flash == %{}
+
+      assert %{reason: "invalid_link", details: %{"method" => "invitation"}} =
+               Ehos.Repo.get_by!(Ehos.Audit.Event, action: "session.sign_in")
+    end
   end
 end

@@ -586,10 +586,17 @@ defmodule EhosWeb.Router do
       end
     end
 
+    # D-261: a live page, whose connection only a signed-in person opens.
+    scope "/dev" do
+      pipe_through [:browser, :require_authenticated_person, :dev_tools]
+
+      live_dashboard "/dashboard", metrics: EhosWeb.Telemetry
+    end
+
     scope "/dev" do
       pipe_through [:browser, :dev_tools]
 
-      live_dashboard "/dashboard", metrics: EhosWeb.Telemetry
+      # Open to a visitor, who reads their sign-in link there.
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
 

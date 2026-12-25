@@ -98,13 +98,14 @@ defmodule EhosWeb.LiveSocketTest do
     test "has no live page that a visitor may open, as it would never connect" do
       hook = {EhosWeb.PersonAuth, :require_authenticated}
 
-      open =
+      live =
         for %{metadata: %{phoenix_live_view: {_view, _action, _opts, session}}} = route <-
               Phoenix.Router.routes(EhosWeb.Router),
-            hooks = session.extra[:on_mount] || [],
-            not Enum.any?(hooks, &(&1.id == hook)),
-            do: route.path
+            into: %{},
+            do: {route.path, Enum.map(session.extra[:on_mount] || [], & &1.id)}
 
+      assert Map.has_key?(live, "/account/profile")
+      open = for {path, hooks} <- live, hook not in hooks, do: path
       assert open == []
     end
   end

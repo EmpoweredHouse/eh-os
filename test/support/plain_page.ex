@@ -7,7 +7,6 @@ defmodule EhosWeb.PlainPage do
 
   use Boundary, top_level?: true, check: [out: false]
 
-  import ExUnit.Assertions
   import Phoenix.ConnTest
 
   @endpoint EhosWeb.Endpoint
@@ -26,7 +25,7 @@ defmodule EhosWeb.PlainPage do
   def page(conn, status) do
     html = html_response(conn, status)
     page = %__MODULE__{conn: conn, html: html, document: LazyHTML.from_document(html)}
-    refute on_page?(page, "[data-phx-session]")
+    false = on_page?(page, "[data-phx-session]")
     page
   end
 
@@ -37,7 +36,7 @@ defmodule EhosWeb.PlainPage do
   @doc "The text of the one element that matches `selector`."
   @spec page_text(t(), String.t()) :: String.t()
   def page_text(page, selector) do
-    assert [_one] = Enum.to_list(LazyHTML.query(page.document, selector))
+    [_one] = Enum.to_list(LazyHTML.query(page.document, selector))
     page.document |> LazyHTML.query(selector) |> LazyHTML.text() |> String.replace(~r/\s+/, " ")
   end
 
@@ -49,12 +48,12 @@ defmodule EhosWeb.PlainPage do
   @spec submit(t(), String.t(), %{String.t() => String.t()}, keyword()) :: Plug.Conn.t()
   def submit(page, selector, fields \\ %{}, opts \\ []) do
     form = LazyHTML.query(page.document, selector)
-    assert [action] = LazyHTML.attribute(form, "action")
-    assert LazyHTML.attribute(form, "method") == ["post"]
+    [action] = LazyHTML.attribute(form, "action")
+    ["post"] = LazyHTML.attribute(form, "method")
 
     held = held(form)
     names = form |> LazyHTML.query("input[name]") |> LazyHTML.attribute("name")
-    assert Map.keys(fields) -- names == []
+    [] = Map.keys(fields) -- names
 
     {pressed, action} = pressed(form, opts[:button], action)
     body = held |> Map.merge(fields) |> Map.merge(pressed) |> URI.encode_query()
@@ -74,7 +73,7 @@ defmodule EhosWeb.PlainPage do
   defp pressed(_form, nil, action), do: {%{}, action}
 
   defp pressed(form, selector, action) do
-    assert [button] = form |> LazyHTML.query(selector) |> Enum.to_list()
+    [button] = form |> LazyHTML.query(selector) |> Enum.to_list()
     name = attribute(button, "name")
 
     {if(name, do: %{name => attribute(button, "value") || ""}, else: %{}),
