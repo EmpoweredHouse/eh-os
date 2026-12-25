@@ -80,7 +80,8 @@ defmodule EhosWeb.Endpoint do
     only: ~w(ehos_design),
     cache_control_for_etags: "public, max-age=86400",
     headers: %{
-      "content-security-policy" => "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+      "content-security-policy" =>
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; sandbox"
     }
 
   # Code reloading can be explicitly enabled under the
