@@ -917,9 +917,11 @@ defmodule Ehos.RoleBindings do
   @doc """
   The ids of the people bound, in the environment, at least one role of the application that the
   version in force there declares (D-259), as a query for `Ehos.People` to narrow the directory by
-  and page. An agent is none of them, and neither is a disabled person, who has no roles. With no
-  version in force it finds nobody.
+  and page. The version is read when the query is built. An agent is none of them, and neither is a
+  disabled person, who has no roles. With no version in force it finds nobody.
   """
+  # A query and not ids, so that one statement filters, orders and pages the directory however many
+  # people the application has: under 1 ms with 120,000 role bindings (#2914).
   @spec people_with_role(Ecto.UUID.t(), Ecto.UUID.t()) :: Ecto.Query.t()
   def people_with_role(application_id, environment_id) do
     declared = application_id |> in_force(environment_id) |> Map.keys()

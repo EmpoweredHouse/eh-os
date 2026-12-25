@@ -128,13 +128,15 @@ defmodule Ehos.People do
   def read_person(scope, id) do
     case may_read(scope) do
       {:ok, list} ->
-        with %Person{} = person <- Accounts.get_person(id) || {:error, :not_found},
-             do: {:ok, person, list}
+        id |> Accounts.get_person() |> on_record(list)
 
       {:error, :forbidden} ->
         refuse_reading(scope, :forbidden, capability: @read, subject_id: id)
     end
   end
+
+  defp on_record(nil, _list), do: {:error, :not_found}
+  defp on_record(%Person{} = person, list), do: {:ok, person, list}
 
   @doc """
   Invites a person from the console or EHOS's API, for a caller who holds `ehos.people.manage`
