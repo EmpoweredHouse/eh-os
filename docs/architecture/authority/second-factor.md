@@ -19,7 +19,8 @@ again, and the sign-in of an application, a terminal and an AI assistant
 password, the browser keeps only a mark of it for 10 minutes, which opens nothing. A link is used
 only once its code is accepted. The start of a session refuses a sign-in without a second factor
 for a person who has one, so a way in that does not ask starts nothing, and only the check of a
-code makes a proof of one
+code makes a proof of one. It also refuses a sign-in whose phone, passkey or recovery code the
+person removed after it answered, under the same lock as the removal
 ([`second_factor_sign_in_test.exs`](../../../test/ehos/accounts/second_factor_sign_in_test.exs)).
 A person adds a phone or a passkey on the account's page Second factor, after a recent sign-in
 ([`second_factors_test.exs`](../../../test/ehos_web/live/person_live/second_factors_test.exs)).

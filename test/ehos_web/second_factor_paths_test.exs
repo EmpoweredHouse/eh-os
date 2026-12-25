@@ -5,6 +5,7 @@ defmodule EhosWeb.SecondFactorPathsTest do
   # path is shown twice: refused without the code, and signed in with it.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
+  import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AssistantClientsFixtures
   import Ehos.AuthorityFixtures
@@ -15,6 +16,7 @@ defmodule EhosWeb.SecondFactorPathsTest do
   alias Ehos.Accounts
   alias Ehos.Accounts.{Factors, PersonToken, Scope}
   alias Ehos.Accounts.SecondFactor.WrongCodes
+  alias Ehos.Audit.Event
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, ClientDocumentMock, ClientsMock, SettingsMock}
 
@@ -447,6 +449,13 @@ defmodule EhosWeb.SecondFactorPathsTest do
 
       refused = post_passkey(build_conn(), answer)
       refute get_session(refused, :person_token)
+
+      assert [%Event{reason: "invalid_passkey", details: %{"method" => "passkey"}}] =
+               Repo.all(
+                 from e in Event,
+                   where: e.action == "session.sign_in" and e.outcome == :refused,
+                   where: e.subject_id == ^c.person.id
+               )
     end
 
     # The challenge is signed for a page's purpose and kept nowhere: one for the log-in page does
