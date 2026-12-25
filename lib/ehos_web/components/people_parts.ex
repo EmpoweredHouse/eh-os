@@ -20,8 +20,8 @@ defmodule EhosWeb.PeopleParts do
   defp listed(:application), do: "only the people with a role in it"
 
   @doc """
-  What to add once an agreement is given, with a space before it: an application that names no
-  list asks for everyone, so an agreement to the shorter one alone gives it nothing.
+  What to add once an agreement is given, with a space before it: a request that names no list is
+  for everyone, so EHOS refuses it under an agreement to the shorter one.
   """
   @spec named_only(Parts.t()) :: String.t()
   def named_only(%Parts{list: :application}),
