@@ -9,7 +9,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
   import Ehos.SecondFactorFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{PersonToken, Scope, SecondFactor}
+  alias Ehos.Accounts.{MailboxCode, PersonToken, Scope, SecondFactor}
   alias Ehos.Audit.Event
 
   @moduletag evidence: "D-257"
@@ -166,6 +166,23 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
 
       assert events(c.person, "person.second_factor_add") ==
                List.duplicate({:refused, "invalid_code", %{}}, 3)
+    end
+
+    test "refuses, and records, a code another person gave to an administrator of the platform",
+         c do
+      manager = person_fixture()
+
+      {code, row} =
+        MailboxCode.build(c.person, :second_factor, manager.id, DateTime.utc_now(:second))
+
+      Repo.insert!(row)
+      bind_role(c.person, "ehos.administrator")
+      {scope, _keep} = signed_in(c.person, {:password, nil})
+
+      assert Accounts.check_second_factor_code(scope, code) == {:error, :platform_administrator}
+
+      assert events(c.person, "person.second_factor_add") ==
+               [{:refused, "platform_administrator", %{}}]
     end
 
     test "refuses past the limit, before it checks the code", c do
