@@ -35,7 +35,7 @@ their issues.
 | 1 · The list of features and the one way to check one | ☑ | [#2700](https://github.com/EmpoweredHouse/eh-os/issues/2700), [#2704](https://github.com/EmpoweredHouse/eh-os/pull/2704) |
 | 2 · The state of a feature, `require/1` and the refusal | ☑ | [#2907](https://github.com/EmpoweredHouse/eh-os/issues/2907), [#2908](https://github.com/EmpoweredHouse/eh-os/pull/2908), [#2912](https://github.com/EmpoweredHouse/eh-os/pull/2912), [ehos-tools#1801](https://github.com/EmpoweredHouse/ehos-tools/pull/1801) |
 | 3 · The off state in the console | ◐ | [#2923](https://github.com/EmpoweredHouse/eh-os/issues/2923) |
-| 4 · The warnings before an EE license ends | ☐ | |
+| 4 · The warnings before an EE license ends | ◐ | [#2924](https://github.com/EmpoweredHouse/eh-os/issues/2924) |
 | 5 · `ehos_license` reads the list of features | ☐ | |
 | 6 · The record on the image's digest in the report | ☑ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2672](https://github.com/EmpoweredHouse/eh-os/pull/2672) (D-249, accepted) |
 | 7 · The digest in the report, if phase 6's record says so | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2701](https://github.com/EmpoweredHouse/eh-os/pull/2701), [ehos-tools#1711](https://github.com/EmpoweredHouse/ehos-tools/pull/1711); the license server's part is [ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55) |
