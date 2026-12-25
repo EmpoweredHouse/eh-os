@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: Every answer of the console and the API has the headers that protect a browser, an error's too. An answer that is no page of the console loads nothing, runs nothing and is shown in no frame.
+time: 2026-12-25T10:15:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2840

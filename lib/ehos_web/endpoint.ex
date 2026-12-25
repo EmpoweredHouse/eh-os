@@ -71,8 +71,8 @@ defmodule EhosWeb.Endpoint do
   # /ehos_design/icons/. Their paths carry no version, so they are cached for a day and then
   # revalidated by their ETag. The icon's SVG is served from the console's origin, so a browser
   # that opens it as a page must run nothing in it: every file of the package gets the policy,
-  # which a font or an image loaded by a page ignores. EhosWeb.Endpoint.DefaultHeaders gives each answer
-  # nosniff.
+  # which a font or an image loaded by a page ignores. EhosWeb.Endpoint.DefaultHeaders gives each
+  # answer nosniff.
   plug Plug.Static,
     at: "/",
     from: {:ehos_design, "priv/static"},
