@@ -64,12 +64,8 @@ defmodule EhosWeb.LicenseLive do
           <%!-- #2751: when Enterprise ends, counting the Enterprise licenses that follow it, and
           from when it may be renewed. --%>
           <%= if @reading.enterprise do %>
-            <%!-- Only when an Enterprise license that follows the one in force moves the end. --%>
-            <%= if chained?(@reading) do %>
-              <dt class="text-fg-tertiary">Enterprise until, UTC</dt>
-              <dd id="license-enterprise-until">{time(@reading.enterprise.ends_at)}</dd>
-            <% end %>
-            <%!-- D-247: the end of the Enterprise license in force, with the days left. --%>
+            <%!-- D-247: the end, counting the Enterprise licenses that follow the one in force,
+            with the days left. --%>
             <%= if !@reading.enterprise.ended do %>
               <dt class="text-fg-tertiary">Enterprise ends, UTC</dt>
               <dd id="license-enterprise-ends">
@@ -850,11 +846,6 @@ defmodule EhosWeb.LicenseLive do
   defp timeline?(nil), do: false
 
   defp renewal_days, do: Licensing.renewal_days()
-
-  defp chained?(%{enterprise: %{ended: false, ends_at: ends}, in_force: %{expires_at: expires}}),
-    do: DateTime.compare(ends, expires) != :eq
-
-  defp chained?(_reading), do: false
 
   defp enterprise_features([]), do: "The license names no Enterprise feature."
   defp enterprise_features(names), do: "The license turns on these features: #{features(names)}."

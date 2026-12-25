@@ -314,6 +314,16 @@ defmodule Ehos.Licensing.QueueTest do
     end
   end
 
+  test "lapses/4 says two ends on one UTC day as one lapse, at the later of the two" do
+    dropped = [ce("ce", iat: @now - 300 * @day)]
+    day = div(@now, @day) * @day
+    stored = ends(@now, %{"a" => day + 3600, "b" => day + 5 * 3600})
+
+    assert Queue.lapses(dropped, @now + 2 * @day, stored, ["a", "b"]) == [
+             %{ended_at: day + 5 * 3600, features: ["a", "b"]}
+           ]
+  end
+
   test "after an EE license with report none ends, the CE license with report none issued with it holds" do
     old_ce = %{ce("old-ce", iat: @now - 60 * @day) | report: 7}
     ee = %{ee("ee", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now) | report: :none}

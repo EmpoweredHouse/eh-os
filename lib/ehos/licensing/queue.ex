@@ -185,18 +185,33 @@ defmodule Ehos.Licensing.Queue do
   defp since(_passed), do: :lapsed
 
   @doc """
-  The features among `known` that are `lapsed` at `now` (`feature/4`), grouped by when they last
-  stopped, the latest first.
+  The features among `known` that are `lapsed` at `now` (`feature/4`), grouped by the UTC day on
+  which they last stopped, the latest first: a person reads a lapse by its day, so two ends on one
+  day are one lapse, at the later of the two.
   """
   @spec lapses([License.t()], integer(), ends(), [String.t()]) :: [lapse()]
   def lapses(licenses, now, ends, known) do
     for name <- Enum.uniq(known), {:lapsed, at} <- [feature(licenses, name, now, ends)] do
       {at, name}
     end
-    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-    |> Enum.map(fn {at, names} -> %{ended_at: at, features: Enum.sort(names)} end)
+    |> Enum.group_by(fn {at, _name} -> div(at, @day) end)
+    |> Enum.map(fn {_day, ended} ->
+      %{
+        ended_at: ended |> Enum.map(&elem(&1, 0)) |> Enum.max(),
+        features: ended |> Enum.map(&elem(&1, 1)) |> Enum.sort()
+      }
+    end)
     |> Enum.sort_by(& &1.ended_at, :desc)
   end
+
+  @doc "Whether `ends_at` is still ahead at `now` (`:ending`) or has passed (`:lapsed`)."
+  @spec side(integer(), integer()) :: :ending | :lapsed
+  def side(ends_at, now) when ends_at > now, do: :ending
+  def side(_ends_at, _now), do: :lapsed
+
+  @doc "The whole days from `now` until `ends_at`, rounded up, and 0 once it has passed."
+  @spec days_left(integer(), integer()) :: non_neg_integer()
+  def days_left(ends_at, now), do: max(div(ends_at - now + @day - 1, @day), 0)
 
   defp chained(licenses, name, ends) do
     case for(l <- licenses, carries?(l, name, ends), do: l.exp) do

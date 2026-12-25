@@ -142,7 +142,7 @@ defmodule EhosWeb.Layouts do
   @spec console(map()) :: Phoenix.LiveView.Rendered.t()
   def console(assigns) do
     ~H"""
-    <EhosWeb.EnterpriseWarning.banner banner={assigns[:enterprise_banner]} />
+    <EhosWeb.EnterpriseWarning.banner banner={@enterprise_banner} />
     {@inner_content}
     """
   end

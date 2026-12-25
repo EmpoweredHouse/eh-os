@@ -536,11 +536,11 @@ defmodule Ehos.Licensing do
 
   defp shown(warning, features, now) do
     %{
-      state: if(warning.ends_at > now, do: :ending, else: :lapsed),
+      state: Queue.side(warning.ends_at, now),
       threshold: warning.threshold,
       ends_at: DateTime.from_unix!(warning.ends_at),
       date: date(warning.ends_at),
-      days_left: max(div(warning.ends_at - now + 86_399, 86_400), 0),
+      days_left: Queue.days_left(warning.ends_at, now),
       closable: warning.threshold in @closable,
       features: labeled(warning.features, features)
     }

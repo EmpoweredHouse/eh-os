@@ -89,9 +89,9 @@ defmodule Ehos.Licensing.Warnings do
     labels = Map.new(features, &{Feature.name(&1), &1.label})
 
     %{
-      state: if(warning.ends_at > now, do: :ending, else: :lapsed),
+      state: Queue.side(warning.ends_at, now),
       date: warning.ends_at |> DateTime.from_unix!() |> DateTime.to_date(),
-      days_left: max(div(warning.ends_at - now + 86_399, 86_400), 0),
+      days_left: Queue.days_left(warning.ends_at, now),
       features: Enum.map(warning.features, &Map.fetch!(labels, &1))
     }
   end
