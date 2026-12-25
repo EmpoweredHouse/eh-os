@@ -8,6 +8,7 @@ defmodule EhosWeb.BodyLimitsTest do
 
   import ExUnit.CaptureLog
   import Ehos.AccountsFixtures
+  import Hammox, only: [set_mox_global: 1]
 
   alias Ehos.Accounts.Scope
   alias Ehos.Credentials
@@ -20,11 +21,14 @@ defmodule EhosWeb.BodyLimitsTest do
   @path "/api/v1/role-bindings"
   @past_default String.duplicate("x", 70_000)
 
+  # Long-poll opens a session in a process of its own, which reads this test's mocks.
+  setup :set_mox_global
+
   setup do
     person = person_fixture()
     Ehos.Authority.bind_member(person)
     {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
-    %{token: token}
+    %{token: token, person: person}
   end
 
   test "a caller whose credential verifies sends a JSON body up to 1 MiB, in a place it gives back",
@@ -211,10 +215,10 @@ defmodule EhosWeb.BodyLimitsTest do
     assert get_resp_header(conn, "connection") == ["close"]
   end
 
-  test "a long-poll request at the bound is read: two of the WebSocket's largest messages" do
+  test "a long-poll request at the bound is read: two of the WebSocket's largest messages", c do
     # The browser joins the messages a page sends at once into one request, a line each.
     assert LongPollBody.max_bytes() == 2 * 262_144
-    token = open_long_poll()
+    token = open_long_poll(c.person)
     first = heartbeat("1", 262_143)
     second = heartbeat("2", 262_144)
     body = first <> "\n" <> second
@@ -253,10 +257,11 @@ defmodule EhosWeb.BodyLimitsTest do
     end
   end
 
-  test "a long-poll request that carries no body still opens a session, and one too large does not" do
+  test "a long-poll request that carries no body still opens a session, and one too large does not",
+       c do
     path = "/live/longpoll?vsn=2.0.0"
 
-    assert %{"status" => 410, "token" => _token} = build_conn() |> get(path) |> json_response(200)
+    assert is_binary(open_long_poll(c.person))
 
     assert build_conn()
            |> put_req_header("content-length", "524289")
@@ -297,9 +302,10 @@ defmodule EhosWeb.BodyLimitsTest do
     end
   end
 
-  defp open_long_poll do
+  # Only a signed-in person opens a session (D-261).
+  defp open_long_poll(person) do
     %{"status" => 410, "token" => token} =
-      build_conn() |> get("/live/longpoll?vsn=2.0.0") |> json_response(200)
+      build_conn() |> log_in_person(person) |> get(~p"/") |> EhosWeb.LiveConnection.long_poll()
 
     token
   end

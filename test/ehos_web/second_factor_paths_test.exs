@@ -5,13 +5,13 @@ defmodule EhosWeb.SecondFactorPathsTest do
   # path is shown twice: refused without the code, and signed in with it.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
+  import EhosWeb.PlainPage
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AssistantClientsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.SecondFactorFixtures
   import Hammox
-  import Phoenix.LiveViewTest
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Factors, PersonToken, Scope}
@@ -40,9 +40,9 @@ defmodule EhosWeb.SecondFactorPathsTest do
       assert redirected_to(asked) == ~p"/people/second-factor"
       refute get_session(asked, :person_token)
 
-      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
-      assert has_element?(lv, "#second_factor_form input[name='person[code]']")
-      refute has_element?(lv, "#second-factor-new-password")
+      lv = asked |> recycle() |> open_page(~p"/people/second-factor")
+      assert on_page?(lv, "#second_factor_form input[name='person[code]']")
+      refute on_page?(lv, "#second-factor-new-password")
 
       signed_in = answer(asked, app_code(c.secret))
 
@@ -66,8 +66,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
     end
 
     test "with nobody's mark, the question sends the browser to the log-in page" do
-      assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
-               live(build_conn(), ~p"/people/second-factor")
+      assert build_conn() |> get(~p"/people/second-factor") |> redirected_to() ==
+               ~p"/people/log-in"
 
       refused = answer(build_conn(), "123456")
       assert redirected_to(refused) == ~p"/people/log-in"
@@ -99,8 +99,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
     test "asks for the code on its page, and is used only once the code is accepted", c do
       {token, _hashed} = generate_person_magic_link_token(c.person)
 
-      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
-      assert has_element?(lv, "#login_form #login_code")
+      lv = open_page(build_conn(), ~p"/people/log-in/#{token}")
+      assert on_page?(lv, "#login_form #login_code")
 
       refused = post(build_conn(), ~p"/people/log-in", %{"person" => %{"token" => token}})
       assert redirected_to(refused) == ~p"/people/log-in/#{token}"
@@ -122,8 +122,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
       token = reset_token(c.person)
       new = %{"password" => "a new password!", "password_confirmation" => "a new password!"}
 
-      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
-      assert has_element?(lv, "#invitation_form #invitation_code")
+      lv = open_page(build_conn(), ~p"/people/log-in/#{token}")
+      assert on_page?(lv, "#invitation_form #invitation_code")
 
       refused = post_link(token, "reset", Map.put(new, "code", wrong_app_code(c.secret)))
       assert redirected_to(refused) == ~p"/people/log-in/#{token}"
@@ -155,8 +155,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
       _ = Ehos.Authority.bind_member(c.person)
       token = invitation_token(c.person)
 
-      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
-      refute has_element?(lv, "#without_password_form")
+      lv = open_page(build_conn(), ~p"/people/log-in/#{token}")
+      refute on_page?(lv, "#without_password")
 
       refused = post_link(token, "joined_without_password", %{})
       assert redirected_to(refused) == ~p"/people/log-in/#{token}"
@@ -255,8 +255,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
       wrong_codes(c.person, 11)
       asked = post_password(build_conn(), c.person)
 
-      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
-      assert has_element?(lv, "#second-factor-new-password")
+      lv = asked |> recycle() |> open_page(~p"/people/second-factor")
+      assert on_page?(lv, "#second-factor-new-password")
 
       code = app_code(c.secret)
       refused = answer(asked, code)
@@ -267,6 +267,30 @@ defmodule EhosWeb.SecondFactorPathsTest do
       signed_in = answer(asked, code, new)
       assert factors(signed_in) == {:password, :totp}
       assert Accounts.get_person_by_email_and_password(c.person.email, "a new password!")
+    end
+
+    test "a refused new password comes back beside its field, and the code stays good", c do
+      wrong_codes(c.person, 11)
+      code = app_code(c.secret)
+
+      page =
+        build_conn()
+        |> post_password(c.person)
+        |> recycle()
+        |> open_page(~p"/people/second-factor")
+
+      typed =
+        &%{
+          "person[code]" => code,
+          "person[password]" => &1,
+          "person[password_confirmation]" => &1
+        }
+
+      refused = page |> submit("#second_factor_form", typed.("short")) |> page(422)
+      assert on_page?(refused, "#person_password-errors")
+
+      signed_in = submit(refused, "#second_factor_form", typed.("a new password!"))
+      assert factors(signed_in) == {:password, :totp}
     end
 
     test "after 100 wrong codes in a row, says to use a recovery code", c do
@@ -306,8 +330,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
     end
 
     test "alone, on the log-in page, is both factors", c do
-      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in")
-      assert has_element?(lv, "#login_form_passkey #passkey-sign-in")
+      lv = open_page(build_conn(), ~p"/people/log-in")
+      assert on_page?(lv, "#login_form_passkey #passkey-sign-in")
 
       signed_in = post_passkey(build_conn(), passkey_answer(c.passkey, nil))
 
@@ -318,9 +342,9 @@ defmodule EhosWeb.SecondFactorPathsTest do
     # #2904: the person chooses on the passkey's form, as on the password's, whether the session
     # outlives the browser.
     test "alone, keeps the person signed in when they choose so", c do
-      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in")
+      lv = open_page(build_conn(), ~p"/people/log-in")
 
-      assert has_element?(
+      assert on_page?(
                lv,
                "#login_form_passkey input[type=checkbox][name='person[remember_me]']"
              )
@@ -350,8 +374,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
     test "stands for the code after a password", c do
       asked = post_password(build_conn(), c.person)
 
-      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
-      assert has_element?(lv, "#second_factor_form #passkey-second-factor")
+      lv = asked |> recycle() |> open_page(~p"/people/second-factor")
+      assert on_page?(lv, "#second_factor_form #passkey-second-factor")
 
       signed_in = answer_with_passkey(asked, passkey_answer(c.passkey, c.person))
       assert factors(signed_in) == {:password, :passkey}
@@ -361,11 +385,11 @@ defmodule EhosWeb.SecondFactorPathsTest do
       person = person_fixture() |> set_password()
       passkey_fixture(person)
 
-      {:ok, lv, _html} =
-        build_conn() |> post_password(person) |> recycle() |> live(~p"/people/second-factor")
+      lv =
+        build_conn() |> post_password(person) |> recycle() |> open_page(~p"/people/second-factor")
 
-      assert has_element?(lv, "header", "Use your passkey")
-      refute render(lv) =~ "the app on your phone"
+      assert page_text(lv, "main header") =~ "Use your passkey"
+      refute lv.html =~ "the app on your phone"
     end
 
     test "of another person, after a password, is refused", c do
@@ -382,8 +406,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
     test "stands for the code on the page of a sign-in link", c do
       {token, _hashed} = generate_person_magic_link_token(c.person)
 
-      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
-      assert has_element?(lv, "#login_form #login_code-passkey")
+      lv = open_page(build_conn(), ~p"/people/log-in/#{token}")
+      assert on_page?(lv, "#login_form #login_code-passkey")
 
       signed_in =
         post(build_conn(), ~p"/people/log-in", %{
@@ -397,8 +421,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
       token = reset_token(c.person)
       new = %{"password" => "a new password!", "password_confirmation" => "a new password!"}
 
-      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in/#{token}")
-      assert has_element?(lv, "#invitation_form #invitation_code-passkey")
+      lv = open_page(build_conn(), ~p"/people/log-in/#{token}")
+      assert on_page?(lv, "#invitation_form #invitation_code-passkey")
 
       signed_in =
         post_link(token, "reset", Map.put(new, "passkey", passkey_answer(c.passkey, c.person)))
@@ -463,8 +487,8 @@ defmodule EhosWeb.SecondFactorPathsTest do
              )
 
       asked = post_password(build_conn(), c.person)
-      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
-      assert has_element?(lv, "#second-factor-new-password")
+      lv = asked |> recycle() |> open_page(~p"/people/second-factor")
+      assert on_page?(lv, "#second-factor-new-password")
     end
 
     test "alone, is accepted once: the same answer posted again starts nothing", c do
@@ -513,16 +537,36 @@ defmodule EhosWeb.SecondFactorPathsTest do
       refute get_session(refused, :person_token)
     end
 
-    test "gives each page the options of a sign-in, for the person it asks", c do
-      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in")
-      render_hook(lv, "passkey_options", %{})
-      assert_reply(lv, %{options: %{"allowCredentials" => [], "userVerification" => "required"}})
+    # D-261: the pages open no live connection, so the browser asks over HTTP.
+    test "gets the options of a sign-in on each page, for the person it asks", c do
+      any = passkey_options(build_conn(), %{"for" => "sign_in"})
+      assert %{"options" => options, "token" => _token} = json_response(any, 200)
+      assert %{"allowCredentials" => [], "userVerification" => "required"} = options
 
-      asked = post_password(build_conn(), c.person)
-      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
-      render_hook(lv, "passkey_options", %{})
       id = Base.url_encode64(c.passkey.credential_id, padding: false)
-      assert_reply(lv, %{options: %{"allowCredentials" => [%{"id" => ^id}]}})
+      {link, _hashed} = generate_person_magic_link_token(c.person)
+      asked = post_password(build_conn(), c.person)
+
+      for {conn, token} <- [
+            {asked, ""},
+            {build_conn(), link},
+            {build_conn(), reset_token(c.person)}
+          ] do
+        answer = passkey_options(conn, %{"for" => "second_factor", "token" => token})
+
+        assert %{"options" => %{"allowCredentials" => [%{"id" => ^id}]}} =
+                 json_response(answer, 200)
+      end
+    end
+
+    test "gets no options for a link or a browser that names nobody" do
+      for params <- [
+            %{"for" => "second_factor"},
+            %{"for" => "second_factor", "token" => "no-such-link"},
+            %{"for" => "second_factor", "token" => %{"a" => "b"}},
+            %{}
+          ],
+          do: assert(build_conn() |> passkey_options(params) |> json_response(404) == %{})
     end
   end
 
@@ -575,6 +619,9 @@ defmodule EhosWeb.SecondFactorPathsTest do
     signed_at = System.system_time(:second) + seconds
     Phoenix.Token.sign(EhosWeb.Endpoint, "passkey challenge", data, signed_at: signed_at)
   end
+
+  defp passkey_options(conn, params),
+    do: conn |> recycle() |> post(~p"/people/passkey-options", params)
 
   defp post_passkey(conn, passkey) do
     post(conn, ~p"/people/log-in", %{"_action" => "passkey", "person" => %{"passkey" => passkey}})

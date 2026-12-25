@@ -2,21 +2,27 @@ defmodule EhosWeb.PersonSessionController do
   @moduledoc """
   Signs a person in to the console and out of it: by a sign-in link, an invitation, a reset link
   or a password, each the form that
-  `EhosWeb.PersonLive.Login`, `EhosWeb.PersonLive.Confirmation` or `EhosWeb.PersonLive.Settings` posts (D-163). The session's start
-  records each sign-in.
+  `EhosWeb.LogInController`, `EhosWeb.MailedLinkController` or `EhosWeb.PersonLive.Settings` shows
+  (D-163). The session's start records each sign-in.
 
   A person who has a second factor gives it on every way in (D-257): on the page of a link, with
-  the link, and after a password on `EhosWeb.PersonLive.SecondFactor`, which the password leaves a
-  mark for. A passkey stands for the code on each of them, and alone, from the log-in page, signs
+  the link, and after a password on the page of `EhosWeb.SecondFactorController`, which the password
+  leaves a mark for. A passkey stands for the code on each of them, and alone, from the log-in page, signs
   a person in.
   """
   use EhosWeb, :controller
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
   alias Ehos.SignIn.{AssistantClients, Client}
-  alias EhosWeb.{Passkeys, PersonAuth}
-  alias EhosWeb.SignInController
+
+  alias EhosWeb.{
+    LogInController,
+    MailedLinkController,
+    Passkeys,
+    PersonAuth,
+    SecondFactorController,
+    SignInController
+  }
 
   # D-257: what Ehos.Accounts answers for a second factor it refused.
   defguardp second_factor_refusal?(refusal)
@@ -38,7 +44,12 @@ defmodule EhosWeb.PersonSessionController do
         joined(conn, accepted, person_params)
 
       {:error, %Ecto.Changeset{}} ->
-        not_joined(conn, token, :password)
+        conn
+        |> put_flash(
+          :error,
+          "EHOS did not create your account. Enter a valid password two times."
+        )
+        |> MailedLinkController.refused_password(token, person_params)
 
       {:error, :not_found} ->
         refused_invitation(conn, token)
@@ -90,7 +101,7 @@ defmodule EhosWeb.PersonSessionController do
       {:error, %Ecto.Changeset{}} ->
         conn
         |> put_flash(:error, "EHOS did not set your password. Enter a valid password two times.")
-        |> redirect(to: ~p"/people/log-in/#{token}")
+        |> MailedLinkController.refused_password(token, person_params)
 
       {:error, :not_found} ->
         _ = PersonAuth.refused_link(token, "reset")
@@ -136,6 +147,11 @@ defmodule EhosWeb.PersonSessionController do
 
       {:error, :invalid_code} ->
         second_factor_refused(conn, invalid_code(pending["mark"]), ~p"/people/second-factor")
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        conn
+        |> put_flash(:error, "EHOS did not sign you in. Enter a valid new password two times.")
+        |> SecondFactorController.refused_password(changeset)
 
       {:error, refusal} ->
         second_factor_refused(conn, refusal, ~p"/people/second-factor")
@@ -319,9 +335,6 @@ defmodule EhosWeb.PersonSessionController do
   defp second_factor_message(:new_password_required),
     do: "EHOS did not sign you in. Set a new password with your code."
 
-  defp second_factor_message(%Ecto.Changeset{}),
-    do: "EHOS did not sign you in. Enter a valid new password two times."
-
   defp password_fields(%{"person" => %{} = person}), do: {person["email"], person["password"]}
   defp password_fields(_malformed), do: {nil, nil}
 
@@ -329,7 +342,7 @@ defmodule EhosWeb.PersonSessionController do
     conn
     |> put_flash(:error, message)
     |> keep_email(email)
-    |> redirect(to: log_in_path(conn))
+    |> redirect(to: LogInController.path(conn))
   end
 
   defp keep_email(conn, email) when is_binary(email),
@@ -363,12 +376,6 @@ defmodule EhosWeb.PersonSessionController do
   end
 
   # The link is still unused: the page asks again.
-  defp not_joined(conn, token, :password) do
-    conn
-    |> put_flash(:error, "EHOS did not create your account. Enter a valid password two times.")
-    |> redirect(to: ~p"/people/log-in/#{token}")
-  end
-
   defp not_joined(conn, token, :password_required) do
     conn
     |> put_flash(:error, "EHOS did not create your account. Set a password to create it.")
@@ -385,13 +392,6 @@ defmodule EhosWeb.PersonSessionController do
     _ = PersonAuth.refused_link(token, "invitation")
     redirect(conn, to: ~p"/people/log-in?link=refused")
   end
-
-  # #832: a password refused on the re-authentication page asks for it there again.
-  # Someone whose session ended meanwhile has nothing to re-authenticate, and logs in.
-  defp log_in_path(%{params: %{"from" => "reauthenticate"}, assigns: %{current_scope: %Scope{}}}),
-    do: ~p"/people/reauthenticate"
-
-  defp log_in_path(_conn), do: ~p"/people/log-in"
 
   @doc """
   `POST /people/update-password`: sets the signed-in person's password and reissues their session,

@@ -3,6 +3,7 @@ defmodule EhosWeb.InstallationNameTest do
   # name, in the console's corner and in the browser tab's title.
   use EhosWeb.ConnCase, async: true
 
+  import EhosWeb.PlainPage
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
@@ -23,15 +24,12 @@ defmodule EhosWeb.InstallationNameTest do
   test "the log-in page names the installation in its corner and in its title", %{conn: conn} do
     mock_description("office")
 
-    {:ok, view, html} = live(conn, ~p"/people/log-in")
+    view = open_page(conn, ~p"/people/log-in")
 
-    assert has_element?(view, "#lockup #installation-name", "office")
-    assert has_element?(view, "#sign-in-title", "Sign in to")
-    assert has_element?(view, "#sign-in-title span", "office")
-    assert page_title(view) == "office · Console · EHOS"
-
-    assert html |> LazyHTML.from_document() |> LazyHTML.query("title") |> LazyHTML.text() =~
-             "office · "
+    assert page_text(view, "#lockup #installation-name") =~ "office"
+    assert page_text(view, "#sign-in-title") =~ "Sign in to"
+    assert page_text(view, "#sign-in-title span") =~ "office"
+    assert page_text(view, "title") == "office · Console · EHOS"
   end
 
   test "the console names the installation beside its pages, by host when it has no name",

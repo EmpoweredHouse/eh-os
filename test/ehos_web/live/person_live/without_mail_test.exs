@@ -1,6 +1,7 @@
 defmodule EhosWeb.PersonLive.WithoutMailTest do
   use EhosWeb.ConnCase, async: true
 
+  import EhosWeb.PlainPage
   import Phoenix.LiveViewTest
   import Swoosh.TestAssertions
   import Ehos.AccountsFixtures
@@ -24,14 +25,16 @@ defmodule EhosWeb.PersonLive.WithoutMailTest do
   test "the login page says it cannot mail, and mails nothing", %{conn: conn} do
     person = person_fixture()
     forget_sent_email()
-    {:ok, lv, html} = live(conn, ~p"/people/log-in")
+    %{html: html} = lv = open_page(conn, ~p"/people/log-in")
 
     refute html =~ "local mail adapter"
 
     html =
       lv
-      |> form("#login_form_magic", person: %{email: person.email})
-      |> render_submit()
+      |> submit("#login_form_magic", %{"person[email]" => person.email})
+      |> recycle()
+      |> open_page(~p"/people/log-in")
+      |> Map.fetch!(:html)
 
     assert html =~ "does not send email"
     refute html =~ "you will receive instructions"
@@ -39,12 +42,14 @@ defmodule EhosWeb.PersonLive.WithoutMailTest do
   end
 
   test "an unknown address gets the same answer, so nothing is disclosed", %{conn: conn} do
-    {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+    lv = open_page(conn, ~p"/people/log-in")
 
     html =
       lv
-      |> form("#login_form_magic", person: %{email: "nobody@example.com"})
-      |> render_submit()
+      |> submit("#login_form_magic", %{"person[email]" => "nobody@example.com"})
+      |> recycle()
+      |> open_page(~p"/people/log-in")
+      |> Map.fetch!(:html)
 
     assert html =~ "does not send email"
   end
@@ -71,9 +76,9 @@ defmodule EhosWeb.PersonLive.WithoutMailTest do
 
   # #832: a refused link promises no new one where none can be mailed.
   test "a refused link points to an administrator", %{conn: conn} do
-    {:ok, lv, _html} = live(conn, ~p"/people/log-in?link=refused")
+    lv = open_page(conn, ~p"/people/log-in?link=refused")
 
-    assert lv |> element("#link-refused") |> render() =~
+    assert page_text(lv, "#link-refused") =~
              "Ask the installation administrator for a new one."
   end
 

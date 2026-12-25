@@ -3,6 +3,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   # Ehos.SignIn.ClientsMock knows no client, and a test that names a workload's says so.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
+  import EhosWeb.PlainPage
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -320,11 +321,11 @@ defmodule EhosWeb.SignIn.TerminalTest do
     # #410: an interrupted `ehosctl login` left its request to return to; a sign-in link then
     # signed the person in, and the request sent them back to log in without a word.
     test "a sign-in link back to the terminal's request is told why it lands on the log-in page" do
-      {:ok, lv, _html} = person_fixture() |> sent_back_after_link() |> live(~p"/people/log-in")
+      lv = person_fixture() |> sent_back_after_link() |> open_page(~p"/people/log-in")
 
-      assert lv |> element("#terminal-needs-password") |> render() =~ "sign-in link"
+      assert page_text(lv, "#terminal-needs-password") =~ "sign-in link"
 
-      assert has_element?(
+      assert on_page?(
                lv,
                ~s(#cancel-terminal-sign-in[href="/people/log-in/sign-in"][data-method="delete"])
              )
@@ -340,8 +341,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
       refute get_session(cancelled, :person_return_to)
       refute get_session(cancelled, :sign_in)
 
-      {:ok, lv, _html} = cancelled |> recycle() |> live(~p"/people/log-in")
-      refute has_element?(lv, "#terminal-sign-in")
+      lv = cancelled |> recycle() |> open_page(~p"/people/log-in")
+      refute on_page?(lv, "#terminal-sign-in")
 
       logged_in =
         cancelled

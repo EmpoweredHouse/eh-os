@@ -1,7 +1,7 @@
-defmodule EhosWeb.PersonLive.ConfirmationTest do
+defmodule EhosWeb.MailedLinkControllerTest do
   use EhosWeb.ConnCase, async: true
 
-  import Phoenix.LiveViewTest
+  import EhosWeb.PlainPage
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
@@ -17,14 +17,14 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
     } do
       {token, _hashed} = generate_person_magic_link_token(person)
 
-      {:ok, _lv, html} = live(conn, ~p"/people/log-in/#{token}")
+      %{html: html} = open_page(conn, ~p"/people/log-in/#{token}")
       assert html =~ "Confirm and stay signed in"
     end
 
     test "renders login page for confirmed person", %{conn: conn, confirmed_person: person} do
       {token, _hashed} = generate_person_magic_link_token(person)
 
-      {:ok, _lv, html} = live(conn, ~p"/people/log-in/#{token}")
+      %{html: html} = open_page(conn, ~p"/people/log-in/#{token}")
       refute html =~ "Confirm my account"
       assert html =~ "Sign in and stay signed in on this device"
     end
@@ -37,7 +37,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
 
       {token, _hashed} = generate_person_magic_link_token(person)
 
-      {:ok, _lv, html} = live(conn, ~p"/people/log-in/#{token}")
+      %{html: html} = open_page(conn, ~p"/people/log-in/#{token}")
       refute html =~ "Confirm my account"
       assert html =~ "Sign in"
     end
@@ -45,12 +45,9 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
     test "confirms the given token once", %{conn: conn, unconfirmed_person: person} do
       {token, _hashed} = generate_person_magic_link_token(person)
 
-      {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
+      lv = open_page(conn, ~p"/people/log-in/#{token}")
 
-      form = form(lv, "#confirmation_form", %{"person" => %{"token" => token}})
-      render_submit(form)
-
-      conn = follow_trigger_action(form, conn)
+      conn = submit(lv, "#confirmation_form")
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~
                "You confirmed your account and signed in."
@@ -63,11 +60,10 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       # log out, new conn
       conn = build_conn()
 
-      {:ok, lv, _html} =
-        live(conn, ~p"/people/log-in/#{token}")
-        |> follow_redirect(conn, ~p"/people/log-in?link=refused")
-
-      assert has_element?(lv, "#link-refused")
+      refused = get(conn, ~p"/people/log-in/#{token}")
+      assert redirected_to(refused) == ~p"/people/log-in?link=refused"
+      page = refused |> recycle() |> open_page(~p"/people/log-in?link=refused")
+      assert on_page?(page, "#link-refused")
     end
 
     test "logs confirmed person in without changing confirmed_at", %{
@@ -76,12 +72,9 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
     } do
       {token, _hashed} = generate_person_magic_link_token(person)
 
-      {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
+      lv = open_page(conn, ~p"/people/log-in/#{token}")
 
-      form = form(lv, "#login_form", %{"person" => %{"token" => token}})
-      render_submit(form)
-
-      conn = follow_trigger_action(form, conn)
+      conn = submit(lv, "#login_form")
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~
                "You are signed in."
@@ -91,19 +84,17 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       # log out, new conn
       conn = build_conn()
 
-      {:ok, lv, _html} =
-        live(conn, ~p"/people/log-in/#{token}")
-        |> follow_redirect(conn, ~p"/people/log-in?link=refused")
-
-      assert has_element?(lv, "#link-refused")
+      refused = get(conn, ~p"/people/log-in/#{token}")
+      assert redirected_to(refused) == ~p"/people/log-in?link=refused"
+      page = refused |> recycle() |> open_page(~p"/people/log-in?link=refused")
+      assert on_page?(page, "#link-refused")
     end
 
     test "raises error for invalid token", %{conn: conn} do
-      {:ok, lv, _html} =
-        live(conn, ~p"/people/log-in/invalid-token")
-        |> follow_redirect(conn, ~p"/people/log-in?link=refused")
-
-      assert has_element?(lv, "#link-refused")
+      refused = get(conn, ~p"/people/log-in/invalid-token")
+      assert redirected_to(refused) == ~p"/people/log-in?link=refused"
+      page = refused |> recycle() |> open_page(~p"/people/log-in?link=refused")
+      assert on_page?(page, "#link-refused")
     end
   end
 
@@ -122,12 +113,12 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
     } do
       {token, _hashed} = generate_person_magic_link_token(other)
 
-      {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
+      lv = open_page(conn, ~p"/people/log-in/#{token}")
 
-      refute has_element?(lv, "#sidebar")
-      refute has_element?(lv, "#log-in")
-      assert lv |> element("#signs-out") |> render() =~ signed_in.email
-      assert has_element?(lv, ~s(#login_form button[name="person[remember_me]"]))
+      refute on_page?(lv, "#sidebar")
+      refute on_page?(lv, "#log-in")
+      assert page_text(lv, "#signs-out") =~ signed_in.email
+      assert on_page?(lv, ~s(#login_form button[name="person[remember_me]"]))
       assert Accounts.get_person_by_magic_link_token(token).id == other.id
     end
 
@@ -139,10 +130,8 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       previous = get_session(conn, :person_token)
       {token, _hashed} = generate_person_magic_link_token(other)
 
-      {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
-      form = form(lv, "#login_form", %{"person" => %{"token" => token}})
-      render_submit(form)
-      conn = follow_trigger_action(form, conn)
+      lv = open_page(conn, ~p"/people/log-in/#{token}")
+      conn = submit(lv, "#login_form")
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) ==
                "You are signed in. EHOS signed out #{signed_in.email}. You are #{other.email} now."
@@ -162,9 +151,55 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
     } do
       {token, _hashed} = generate_person_magic_link_token(signed_in)
 
-      {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
+      lv = open_page(conn, ~p"/people/log-in/#{token}")
 
-      refute has_element?(lv, "#signs-out")
+      refute on_page?(lv, "#signs-out")
+    end
+  end
+
+  # D-261: the page does not check a password while the person types it; the answer to the form does.
+  describe "a refused password" do
+    setup do
+      person = unconfirmed_person_fixture()
+      {token, row} = Accounts.PersonToken.build_invitation_token(person, nil)
+      Ehos.Repo.insert!(row)
+      %{token: token}
+    end
+
+    test "comes back with why beside each field, the choice kept, and no password", c do
+      page = open_page(c.conn, ~p"/people/log-in/#{c.token}")
+
+      answered =
+        submit(page, "#invitation_form", %{
+          "person[password]" => "tooshort",
+          "person[password_confirmation]" => "unlike"
+        })
+
+      refused = page(answered, 422)
+      assert on_page?(refused, "#person_password-errors")
+      assert on_page?(refused, "#person_password_confirmation-errors")
+      assert on_page?(refused, "#invitation_remember_me[checked]")
+      refute answered.resp_body =~ "tooshort"
+      refute inspect(get_session(answered)) =~ "tooshort"
+      assert Accounts.get_invitation(c.token)
+    end
+
+    test "is corrected on the page that came back", c do
+      page = open_page(c.conn, ~p"/people/log-in/#{c.token}")
+      short = %{"person[password]" => "short", "person[password_confirmation]" => "short"}
+      long = "a password long enough"
+
+      signed_in =
+        page
+        |> submit("#invitation_form", short)
+        |> page(422)
+        |> submit("#invitation_form", %{
+          "person[password]" => long,
+          "person[password_confirmation]" => long
+        })
+
+      assert redirected_to(signed_in) == ~p"/"
+      assert get_session(signed_in, :person_token)
     end
   end
 end

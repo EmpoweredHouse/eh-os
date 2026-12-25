@@ -3,6 +3,7 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
   # Document: the document's check on every fetch, the redirect, a URL not listed, and removing it.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
+  import EhosWeb.PlainPage
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AssistantClientsFixtures
@@ -89,11 +90,11 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
       sent = build_conn() |> log_in_person(grace) |> authorize(client.url, @web)
       assert redirected_to(sent) == ~p"/people/log-in"
 
-      {:ok, lv, _html} = sent |> recycle() |> live(~p"/people/log-in")
+      lv = sent |> recycle() |> open_page(~p"/people/log-in")
 
-      assert lv |> element("#assistant-sign-in-client") |> render() =~ client.url
+      assert page_text(lv, "#assistant-sign-in-client") =~ client.url
 
-      assert has_element?(
+      assert on_page?(
                lv,
                ~s(#log-out[href="/people/log-out?continue=sign-in"][data-method="delete"])
              )

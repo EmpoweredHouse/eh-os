@@ -111,7 +111,8 @@ defmodule EhosWeb.CoreComponents do
   one, it is the whole class.
   """
   attr :rest, :global,
-    include: ~w(href navigate patch method download name value disabled target rel)
+    include: ~w(href navigate patch method download name value disabled target rel formaction
+                formnovalidate)
 
   attr :class, :any, default: nil
   attr :variant, :string, values: ~w(primary danger)

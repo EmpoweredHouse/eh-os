@@ -227,12 +227,12 @@ defmodule EhosWeb.StorableTextTest do
     end
 
     test "does not handle a sign-in link asked for with a NUL in the address", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/people/log-in")
       before = rows()
 
-      render_hook(view, "submit_magic", %{"person" => %{"email" => "a\0b@example.com"}})
+      refused_over_http(fn ->
+        post(conn, ~p"/people/log-in/link", %{"person" => %{"email" => "a\0b@example.com"}})
+      end)
 
-      assert has_element?(view, "#flash-error", StorableText.refused())
       assert rows() == before
     end
   end

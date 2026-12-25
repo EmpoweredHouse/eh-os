@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: A person without an account can no longer stop the console with many open connections. The console opens a live connection only for a person who signed in, and the pages before a sign-in are plain forms. They look the same, but a new password that the rules refuse says so after you send it. After the upgrade, reload a sign-in page that was open before it; until then, its buttons do nothing.
+time: 2026-12-25T09:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2808

@@ -1,7 +1,7 @@
 ---
-status: proposed
-date: 2026-12-23
-decision-makers: []
+status: accepted
+date: 2026-12-25
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -22,7 +22,7 @@ Nearly every page of the console is a LiveView, the pages before a sign-in inclu
 - **the number of pages on one connection**: 60 log-in pages joined on each of 64 connections;
 - **an event sent to a joined page**: one form event of 200 kB on each of 64 connections.
 
-Five pages use the socket before a sign-in: the log-in page, the question for a second factor ([D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md)), the page of a mailed link, "Forgot your password?", and the re-authentication page, which shares the log-in page's module. None of them shows anything that changes by itself. The forms that sign a person in already post to `EhosWeb.PersonSessionController`, which decides again whatever the page checked. The two forms that ask for a mailed link are handled in the LiveView alone.
+Five pages use the socket before a sign-in: the log-in page, the question for a second factor ([D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md)), the page of a mailed link, "Forgot your password?", and the re-authentication page, which shares the log-in page's module. None of them shows anything that changes by itself. Four of them ask the browser for a passkey, and get its challenge over the socket. The forms that sign a person in already post to `EhosWeb.PersonSessionController`, which decides again whatever the page checked. The two forms that ask for a mailed link are handled in the LiveView alone.
 
 ## Decision drivers
 
@@ -46,7 +46,8 @@ Five pages use the socket before a sign-in: the log-in page, the question for a 
 Chosen option: **1**, because it closes all four ways at once, adds no limit that an office or an attack can fill, and needs no number. Option 6 does the same on the server, but breaks the pages' own controls.
 
 - **The socket.** `EhosWeb.LiveSocket` replaces `Phoenix.LiveView.Socket` at `/live`. Its `connect/3` accepts a connection only when the console's session cookie, checked with its CSRF token as Phoenix does, holds the token of a session that is live in the database. Any other is refused. A WebSocket gets HTTP 403 before the upgrade. A long-poll request gets Phoenix's own refusal, HTTP 200 with `{"status":403}` in the body, and no session is kept. The cookie is signed, so a caller who never signed in causes no query. A failure of the database raises, and is not a refusal.
-- **The pages.** The five pages become actions of controllers, drawn by the server with the same layout, words, addresses and element ids. A form is posted. If the rules of a new password refuse it, the answer to the post is the page again, with status 422 and the reason beside the field. No password is put in the session or in a flash message.
+- **The pages.** The five pages become actions of controllers, drawn by the server with the same layout, words, addresses and element ids, but for one: "Continue without a password" of an invitation is a second button of the form, not a form. A form is posted. If the rules of a new password refuse it, the answer to the post is the page again, with status 422 and the reason beside the field. No password is put in the session or in a flash message.
+- **The passkeys.** The browser asks for the challenge with a post of its own, `POST /people/passkey-options`, under the same CSRF check. The answer holds the options and a signed token, as the socket's did, and the server keeps nothing until a passkey answers. For the second factor, the person is the one that the browser's session or the mailed link names, and an unknown one gets 404.
 - **One post for each form.** A plain form has no guard against a double click, and a mailed link works once: the second post would say that the link is refused, although the first one signed the person in. A few lines of the console's JavaScript disable the buttons of these forms once a form is posted.
 - **The mailed links.** The two forms that ask for a mailed link post to routes of their own, and answer the same for every address and at the same speed, through `EhosWeb.LinkRequests`, as [D-163](0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md) requires.
 - **An open page whose session ended.** At a sign-out the server closes the WebSocket normally, and LiveView then loads the page again by itself, which leads to the log-in page; this does not change. A page on long-poll, or one whose connection was lost while the session ended (a computer that slept, a restart of the server), connects again and is now refused. LiveView has no answer to that refusal and would try for ever. The console's JavaScript sees the 403 that long-poll reports, to which a refused WebSocket falls back, and loads the page again: at most 2 times in a row in one tab, until a connection succeeds. An installation whose address is configured wrongly, which gets the same 403, then does not reload without end.
@@ -58,7 +59,7 @@ Chosen option: **1**, because it closes all four ways at once, adds no limit tha
 - Good, because the socket holds no memory for a caller without an account, from any number of addresses.
 - Good, because no limit is shared by an office, and an attack on the socket cannot fill a place that a person needs to sign in.
 - Good, because a person can sign in when the browser blocks the socket.
-- Good, because `EhosWeb.PersonLive.Login`, `SecondFactor`, `Confirmation` and `ForgotPassword` become smaller: the round trip that only triggered the form's post goes away.
+- Good, because the round trip that only triggered a form's post goes away, with the four LiveViews that made it. `EhosWeb.LogInController`, `SecondFactorController`, `MailedLinkController` and `PasswordResetController` draw the pages in their place.
 - Bad, because a person who sets a first password learns that it is too short, or that the two differ, after they post the form, not while they type.
 - Bad, because anyone with an account can still stop the console with their own sockets, as before, a person invited through one application included. The audit record keeps their sign-in, so this is not anonymous. A bound for each signed-in person is a follow-up: it needs a number, and a measurement of the pages people keep open.
 - Bad, because the sign-in is checked when the socket opens. A sign-out closes the socket, but a session that ends by its age only tells the page to leave, so a hostile client that once signed in keeps the socket it holds until it closes. It is the same person as in the line above.
@@ -70,8 +71,6 @@ Chosen option: **1**, because it closes all four ways at once, adds no limit tha
 - Neutral: the ordinary requests of a caller without an account still have a cost, which the next record of [#2840](https://github.com/EmpoweredHouse/eh-os/issues/2840) bounds. It includes the 32 places of `EhosWeb.LinkRequests`: a caller who fills them keeps other people from a mailed link, today as after this decision.
 
 ### Confirmation
-
-To be written with the change:
 
 - `test/ehos_web/live_socket_test.exs`: over a WebSocket and over long-poll, a connection is refused with no cookie, with a cookie that holds no sign-in, with only the mark of a password that waits for its second factor, with a session that ended, with the session of a disabled person, and with no CSRF token. Long-poll is read by the `status` in the body, and by the count of its sessions, which stays the same. A signed-in connection is accepted, and a sign-out closes it, on both transports.
 - The same file: the list of the endpoint's sockets is exactly `/live` with `EhosWeb.LiveSocket`, and no `live` route is open to a visitor.
@@ -121,8 +120,8 @@ For example, messages of 16 kB, 2 pages for each connection, 32 connections for 
 
 ## More information
 
-Decided under [#2808](https://github.com/EmpoweredHouse/eh-os/issues/2808), of [#2840](https://github.com/EmpoweredHouse/eh-os/issues/2840), phase 6 of [the plan of the penetration test](../plans/penetration-test-december-2026.md). The user chose option 1 on 23 December 2026, from options 1, 2, 3 and 5, with the measurements.
+Decided under [#2808](https://github.com/EmpoweredHouse/eh-os/issues/2808), of [#2840](https://github.com/EmpoweredHouse/eh-os/issues/2840), phase 6 of [the plan of the penetration test](../plans/penetration-test-december-2026.md). The user chose option 1 on 23 December 2026, from options 1, 2, 3 and 5, with the measurements, and accepted this record on 25 December 2026. The discussion on the issues before that day calls it D-259, a number that another record took first.
 
-The red team ran one round on this record and found no way left for a caller without an account through the socket. Its report is on #2808. It changed what the record says about open pages, added the guard against two posts and option 6, and made the confirmation stricter.
+The red team ran one round on this record and found no way left for a caller without an account through the socket. [Its report](https://github.com/EmpoweredHouse/eh-os/issues/2808#issuecomment-8059408507) is on the issue. It changed what the record says about open pages, added the guard against two posts and option 6, and made the confirmation stricter.
 
 Revisit when a page before a sign-in must change by itself, or when a second endpoint of EHOS opens a socket for visitors.

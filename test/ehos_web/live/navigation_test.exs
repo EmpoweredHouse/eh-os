@@ -3,6 +3,7 @@ defmodule EhosWeb.NavigationTest do
   # holds the account's tabs and Sign out.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
+  import EhosWeb.PlainPage
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -217,40 +218,40 @@ defmodule EhosWeb.NavigationTest do
     @tag evidence: "D-131"
     test "someone who may not open the console finds only the settings of their account",
          %{conn: conn} do
-      {:ok, view, _html} =
+      view =
         conn
         |> log_in_person(person_fixture(), member: false)
-        |> live(~p"/people/reauthenticate")
+        |> open_page(~p"/people/reauthenticate")
 
-      refute has_element?(view, "#navigation")
+      refute on_page?(view, "#navigation")
       assert account_menu(view) == ~w(account-open log-out)
-      assert has_element?(view, ~s(#account-open[href="/account/profile"]))
-      assert has_element?(view, "#account #log-out")
+      assert on_page?(view, ~s(#account-open[href="/account/profile"]))
+      assert on_page?(view, "#account #log-out")
     end
 
     @tag evidence: "D-42"
     test "someone a console page asks to re-authenticate keeps their menu", %{conn: conn} do
-      {:ok, view, _html} =
-        conn |> log_in_person(person_fixture()) |> live(~p"/people/reauthenticate")
+      view =
+        conn |> log_in_person(person_fixture()) |> open_page(~p"/people/reauthenticate")
 
-      assert has_element?(view, "#nav-home")
-      assert has_element?(view, "#account #account-open")
+      assert on_page?(view, "#nav-home")
+      assert on_page?(view, "#account #account-open")
     end
   end
 
   # #832: whoever logs in may be someone else than whoever the browser is signed in as.
   test "someone signed in is shown no menu on the log-in page", %{conn: conn} do
-    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/people/log-in")
+    view = conn |> log_in_person(person_fixture()) |> open_page(~p"/people/log-in")
 
-    refute has_element?(view, "#navigation")
-    refute has_element?(view, "#sidebar")
+    refute on_page?(view, "#navigation")
+    refute on_page?(view, "#sidebar")
   end
 
   test "someone signed out is shown no menu on the log-in page", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/people/log-in")
+    view = open_page(conn, ~p"/people/log-in")
 
-    refute has_element?(view, "#navigation")
-    refute has_element?(view, "#sidebar")
+    refute on_page?(view, "#navigation")
+    refute on_page?(view, "#sidebar")
   end
 
   defp menu(view), do: ids(view, "#navigation [data-group=main] a")
@@ -261,11 +262,14 @@ defmodule EhosWeb.NavigationTest do
 
   defp ids(view, selector) do
     view
-    |> render()
+    |> html()
     |> LazyHTML.from_document()
     |> LazyHTML.query(selector)
     |> LazyHTML.attribute("id")
   end
+
+  defp html(%EhosWeb.PlainPage{html: html}), do: html
+  defp html(view), do: render(view)
 
   defp mock_environment_statuses(statuses),
     do: Hammox.stub(Ehos.Environments.ClusterMock, :environment_statuses, fn -> statuses end)
