@@ -25,7 +25,11 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    ([D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)).
    The first boot also makes the server write its lines for SSH, sudo and k3s to a file that EHOS
    collects ([logs and telemetry](../operation/logs-and-telemetry.md)); a server made before gets
-   that [by hand](../../INSTALLING.md#collect-the-servers-own-logs-on-a-server-that-runs).
+   that [by hand](../../INSTALLING.md#collect-the-servers-own-logs-on-a-server-that-runs). It has the
+   Kubernetes API server write the cluster's audit log too, which a server made before also gets
+   [by hand](../../INSTALLING.md#record-who-changed-the-cluster-on-a-server-that-runs), until
+   `ehosctl upgrade` adds both
+   ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)).
    Its size is given in the provider's own terms, kept with the installation, and changed in place;
    a change that would replace the server is refused unless asked for
    ([D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md)).

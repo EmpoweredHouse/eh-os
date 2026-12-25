@@ -138,9 +138,13 @@ Some refusals are recorded elsewhere, or not at all:
   - a change to the installation's license or its registration (`Ehos.Licensing`);
   - a password, or a mailed link, that a person asks EHOS to accept or send before they sign in
     (`Ehos.Accounts`);
-- the cluster's refusals, and its writes, would stay in the cluster's own audit log, which no
-  installation keeps yet ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)); a dropped
-  packet is recorded nowhere.
+- the cluster's writes, and its refusals of a write, are in the cluster's own audit log, which EHOS's
+  log collector keeps with the security logs ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). A change of a Secret is there without its
+  outcome. A read that the cluster refuses a workload or a component is there only for a Secret, a
+  token or a way into a pod. A server made
+  before it has none until its administrator adds it
+  ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)). A dropped packet is recorded
+  nowhere.
 
 ## What no place refuses
 
