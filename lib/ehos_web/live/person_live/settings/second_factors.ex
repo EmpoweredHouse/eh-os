@@ -690,7 +690,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp message(:mailbox_required, _limits, noun),
     do:
-      "EHOS did not add the #{noun}. The link or the code ended. Open a new link that EHOS mailed you in this browser, or enter a new code."
+      "EHOS did not add the #{noun}. The link or the code ended. Show again that you can open your mailbox, below."
 
   defp message(:platform_administrator, _limits, noun),
     do:
