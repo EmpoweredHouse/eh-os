@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The tab Second factor names only a person who can give a code, and says that a code from the server comes with a new password.
+time: 2026-12-25T07:56:26.70323+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2921

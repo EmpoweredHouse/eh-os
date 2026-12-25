@@ -14,6 +14,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   use EhosWeb, :live_view
 
+  @server_code "The installation administrator's code comes with a new password, and you sign in again on each device."
+
   on_mount {EhosWeb.PersonAuth, :require_sudo_mode}
   on_mount {EhosWeb.ObjectHooks, :account}
 
@@ -106,7 +108,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
               <p class={["mb-2", @mail? && "text-xs text-fg-tertiary"]}>
                 {if(@mail?,
                   do: "If the installation administrator gave you a code, you can enter it instead.",
-                  else: "EHOS sends no mail here. Ask a people manager for a code, and enter it here."
+                  else:
+                    "EHOS sends no mail here. Ask a people manager for a code, and enter it here. An administrator of the platform asks another administrator of the platform."
                 )}
               </p>
               <.input
@@ -609,7 +612,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       put_flash(
         socket,
         :error,
-        "EHOS did not accept the code. Only another administrator of the platform gives you a code. Ask one of them."
+        "EHOS did not accept the code. A person who is not an administrator of the platform gave it to you. " <>
+          administrator_code(socket.assigns.mail?)
       )
 
   defp code_refused(socket, {:too_many_attempts, retry_after_ms}),
@@ -620,17 +624,29 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         "EHOS did not check the code. You entered too many codes. Try again in #{minutes(retry_after_ms)}."
       )
 
-  # A people manager gives a code only where EHOS sends no mail.
+  # A people manager gives a code only where EHOS sends no mail. The installation administrator's
+  # code comes with a new password: the command on the server also ends the person's sessions.
   defp new_code(true),
-    do: "Use the link that EHOS mails you, or ask the installation administrator."
+    do:
+      "Use the link that EHOS mails you, or ask the installation administrator. " <> @server_code
 
-  defp new_code(false), do: "Ask a people manager for a new code."
+  defp new_code(false),
+    do:
+      "Ask a people manager for a new code. An administrator of the platform asks another administrator of the platform."
+
+  defp administrator_code(true), do: "Use the link that EHOS mails you."
+
+  defp administrator_code(false),
+    do:
+      "Ask another administrator of the platform, or the installation administrator. " <>
+        @server_code
 
   defp minutes(ms) when ms <= 60_000, do: "1 minute"
   defp minutes(ms), do: "#{div(ms + 59_999, 60_000)} minutes"
 
-  # A link or a code that ended meanwhile: the page asks for the mailbox again.
-  defp link_dropped(socket, :mailbox_required),
+  # A link or a code that ended meanwhile, or a code that no longer stands in for a person who
+  # became an administrator of the platform: the page asks for the mailbox again.
+  defp link_dropped(socket, refusal) when refusal in [:mailbox_required, :platform_administrator],
     do: socket |> assign(mailbox: nil, phone: nil, passkey: nil) |> read()
 
   defp link_dropped(socket, _refusal), do: socket
@@ -686,7 +702,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       "EHOS did not add the passkey. Its device did not ask for your fingerprint, your face or a PIN, or the passkey was made for another address. Try again, or use another device."
 
   defp message(:known_passkey, _limits, _noun),
-    do: "EHOS did not add the passkey. EHOS has this passkey already."
+    do: "EHOS did not add the passkey. You have this passkey already."
 
   defp message(:mailbox_required, _limits, noun),
     do:
@@ -694,7 +710,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp message(:platform_administrator, _limits, noun),
     do:
-      "EHOS did not add the #{noun}. Only another administrator of the platform gives you a code. Ask one of them."
+      "EHOS did not add the #{noun}. A person who is not an administrator of the platform gave you the code. Show again that you can open your mailbox, below."
 
   defp message(refusal, limits, _noun), do: message(refusal, limits)
 
@@ -711,14 +727,16 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       "EHOS did not mail a link. You asked for #{limits.links_an_hour} links in the last hour. Use one of them, or try again later."
 
   defp message(:mail_required, _limits),
-    do: "EHOS sends no mail here. Ask a people manager for a code, and enter it here."
+    do:
+      "EHOS sends no mail here. Ask a people manager for a code, and enter it here. An administrator of the platform asks another administrator of the platform."
 
   defp message(:has_second_factor, _limits),
     do: "You have a second factor already. Add another one without a link."
 
   defp message(:not_mailed, _limits),
     do:
-      "EHOS could not send the mail. Try again later, or ask the installation administrator for a code."
+      "EHOS could not send the mail. Try again later, or ask the installation administrator for a code. " <>
+        @server_code
 
   defp message(:not_found, _limits),
     do: "This second factor is not one of yours. Reload the page."
