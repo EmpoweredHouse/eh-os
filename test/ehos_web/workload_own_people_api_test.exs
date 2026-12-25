@@ -217,6 +217,7 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
             "?in=everyone",
             "?in[]=company",
             "?in=application&in=company",
+            "?in[]=application&in=company",
             "?in=company&%69n=application"
           ] do
         assert {query, refusal(token, "/api/v1/people" <> query, 422)} == {query, "invalid"}
@@ -232,12 +233,19 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
       end
 
       # The parser keeps the last, which here is the wider.
-      for {query, name} <- [{"state=joined&state=invited,joined", "state"}, {"q=anna&q=a", "q"}] do
+      for {query, name} <- [
+            {"state=joined&state=invited,joined", "state"},
+            {"state[]=joined&state=invited,joined", "state"},
+            {"q=anna&q=a", "q"}
+          ] do
         body = token |> api("/api/v1/people?in=application&#{query}") |> json_response(422)
         assert body["message"] == "EHOS takes each parameter once: #{name}."
       end
 
       assert events("person.read", :refused) == []
+
+      # An empty pair names nothing, so two of them repeat nothing.
+      assert token |> api("/api/v1/people?in=company&&&limit=1") |> json_response(200)
     end
 
     test "is refused so whether or not anything is agreed", c do

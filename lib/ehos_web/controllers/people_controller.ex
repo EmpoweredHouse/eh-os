@@ -485,11 +485,15 @@ defmodule EhosWeb.PeopleController do
   defp list(_given), do: {:error, "in is company or application"}
 
   # D-259: the parser keeps the last value of a name given twice, which could name another list or
-  # widen a filter. A request that names no list is answered as before there were two.
+  # widen a filter. It files `state[]` under `state` and skips an empty pair, and so does this. A
+  # request that names no list is answered as before there were two.
   defp given_once(_conn, nil), do: :ok
 
   defp given_once(conn, _list) do
-    names = for {name, _value} <- URI.query_decoder(conn.query_string), do: name
+    names =
+      for {name, _value} <- URI.query_decoder(conn.query_string),
+          name != "",
+          do: name |> String.split("[", parts: 2) |> hd()
 
     case Enum.uniq(names -- Enum.uniq(names)) do
       [] -> :ok
