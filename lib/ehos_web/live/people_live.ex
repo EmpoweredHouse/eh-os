@@ -1000,10 +1000,7 @@ defmodule EhosWeb.PeopleLive do
   defp reading_done("agree", %Parts{} = parts),
     do:
       "You gave the people agreement: the application may #{PeopleParts.said(parts)}." <>
-        if(parts.list == :application,
-          do: " EHOS gives this list only to a request that names it.",
-          else: ""
-        ) <>
+        PeopleParts.named_only(parts) <>
         if(parts.checks_capabilities, do: " For now, EHOS refuses the check.", else: "")
 
   defp reading_done("withdraw", _parts),

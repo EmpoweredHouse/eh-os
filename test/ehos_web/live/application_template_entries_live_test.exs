@@ -178,13 +178,17 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     for key <- ~w(application application-check company company-check),
         do: assert(has_element?(view, "#{give}-#{key}"))
 
-    for {key, said} <- [
-          {"company-check", "list everyone in the company, and check which"},
-          {"application", "list only the people with a role in it, as far as"}
+    for {key, said, named_only?} <- [
+          {"company-check", "list everyone in the company, and check which", false},
+          {"application", "list only the people with a role in it, as far as", true}
         ] do
       view |> element("#{give}-#{key}") |> render_click()
 
       assert has_element?(view, "#template-people-state-#{c.template}", said)
+
+      assert has_element?(view, "#flash-info", "only to a request that names it") ==
+               named_only?
+
       # The one that stands is not offered again.
       refute has_element?(view, "#{give}-#{key}")
     end
