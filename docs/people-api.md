@@ -124,7 +124,8 @@ Authorization: Bearer <the credential of the workload>
 
 - `capability` holds 1 to 20 names, with commas between them. A person is on the list when they hold
   each of them.
-- Write the full name of a capability, `<application>.<command>`, as the manifest has it.
+- Write the full name of a capability as the manifest has it: the name of the application, a dot, and
+  the command, the query or the recording.
 - The list holds only people who have joined and are not disabled. So EHOS refuses `state` beside
   `capability` (422 `invalid`).
 - `capability` goes only with `in=application`. With `in=company`, or without `in`, EHOS refuses the
@@ -159,7 +160,7 @@ to 10 minutes.
 
 | Answer | Why | What to do |
 | --- | --- | --- |
-| 403 `not_agreed` | The active deployment does not ask for the check, or no people manager agreed to it | Ask for the check in `ehos.yaml` and deploy. Then ask a people manager to agree on the People page |
+| 403 `not_agreed` | The active deployment does not ask for the check, or no people manager agreed to it. Or the agreement came from an environment template, and [a pipeline's deployment is in force](architecture/authority/people-directory.md#an-application-reading-it) | Ask for the check in `ehos.yaml` and deploy. Then ask a people manager to agree on the People page |
 | 403 `forbidden` | The credential is not the credential of an application | Use the credential of the workload |
 | 422 `unknown_person` | An id names no person in EHOS. The message names the ids | Correct or remove the ids |
 | 422 `unknown_capability` | The version in force does not declare a capability. The message names it | Correct the name. If a newer version dropped the capability, do not repeat the request: tell the person who runs the application |
