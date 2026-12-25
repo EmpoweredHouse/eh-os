@@ -56,6 +56,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
   k get configmap written --as=somebody-else
   k create serviceaccount workload
   T=$(kubectl create token workload)
+  printf %s "$T" >/token
   # Without the admin file, whose certificate would be used before the token.
   w() { kubectl --kubeconfig=/dev/null --server=https://127.0.0.1:6443 --insecure-skip-tls-verify --token="$T" "$@" || true; }
   w create configmap by-a-workload
@@ -88,6 +89,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
 
     start_server!(id, dir)
     send_requests!(id, dir)
+    send_raw_requests!(id)
     rotate!(id)
     modes = sh!(id, "stat -c '%n %a %u:%g' /var/log/ehos-apiserver/*")
 
@@ -174,8 +176,30 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     assert Enum.any?(texts, &(&1 =~ ~r"^system:admin get pods/exec default/p2 sh \d+$"))
     assert Enum.any?(texts, &(&1 =~ ~r"^system:admin get pods/exec default/p3 env \d+$"))
 
-    # A token nobody knows is nobody's.
+    # No program where the query is written so that an argument could pass for it.
+    for pod <- ~w(p4 p5 p6) do
+      assert "system:serviceaccount:default:workload get pods/exec default/#{pod} 403" in texts
+    end
+
+    # A line of over 1 MiB is read whole.
+    assert "system:serviceaccount:default:workload get pods/exec default/p8 id 403" in texts
+
+    # A write to a namespace's state, which can change its labels.
+    assert "system:serviceaccount:default:workload patch namespaces/status default/default 403" in texts
+
+    # A token nobody knows is nobody's, also where it asks for a Secret.
     assert "(no user) create configmaps default 401" in texts
+    assert "(no user) get secrets default/by-nobody 401" in texts
+  end
+
+  test "a client that names many addresses hides no other field", %{records: records} do
+    assert %{attributes: attributes} =
+             Enum.find(records, &(&1.attributes["object.name"] == "p7"))
+
+    assert %{"code" => 403, "path" => _, "client" => "", "access.decision" => "forbid"} =
+             Map.put_new(attributes, "client", "")
+
+    assert attributes["ehos.truncated"]
   end
 
   test "a record has the fields of the list, each with its event's value, and no other",
@@ -187,7 +211,8 @@ defmodule Ehos.Dev.ApiAuditLogTest do
       |> Enum.uniq()
       |> Enum.sort()
 
-    assert fields == ~w(access.decision access.reason audit_id client code ehos.unparsed
+    assert fields ==
+             ~w(access.decision access.reason audit_id client code ehos.truncated ehos.unparsed
                         impersonated.name object.group object.name object.namespace object.resource
                         object.subresource path program reason source_addresses stage user.groups
                         user.key_id user.name verb)
@@ -236,7 +261,8 @@ defmodule Ehos.Dev.ApiAuditLogTest do
   end
 
   # The servers' release of k3s, with the first-boot document's configuration and files. Files of
-  # 1 MB rather than 10 make a rotation cheap, and what no request here needs is left out.
+  # 2 MB rather than 10 make a rotation cheap, and still take the longest line here, since the API
+  # server writes no line that is longer than a file, and what no request here needs is left out.
   defp start_server!(id, dir) do
     files = CloudInit.files(dir)
     %{"image" => image} = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
@@ -245,7 +271,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
 
     File.write!(
       Path.join(dir, "config.yaml"),
-      String.replace(config, "audit-log-maxsize=10\n", "audit-log-maxsize=1\n")
+      String.replace(config, "audit-log-maxsize=10\n", "audit-log-maxsize=2\n")
     )
 
     File.write!(Path.join(dir, "policy.yaml"), files[@policy])
@@ -261,7 +287,8 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     )
 
     docker!(
-      ~w(run --detach --privileged --name #{id} --volume #{id}:/var/log --tmpfs /run
+      ~w(run --detach --privileged --name #{id} --publish 127.0.0.1::6443
+         --volume #{id}:/var/log --tmpfs /run
          --volume #{Path.join(dir, "config.yaml")}:/etc/rancher/k3s/config.yaml:ro
          --volume #{Path.join(dir, "policy.yaml")}:#{@policy}:ro) ++
         [image] ++
@@ -288,11 +315,60 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     docker!(["exec", id, "sh", "/requests.sh"])
   end
 
+  # Requests that kubectl would write otherwise, as a client of a stolen token's own writes them.
+  defp send_raw_requests!(id) do
+    token = sh!(id, "cat /token")
+    exec = &"/api/v1/namespaces/default/pods/#{&1}/exec?#{&2}"
+
+    assert raw!(id, token, exec.("p4", "%63ommand=sh&command=leak-encoded")) == 403
+    assert raw!(id, token, exec.("p5", "command&command=leak-bare")) == 403
+    assert raw!(id, token, exec.("p6", "x=1;command=a&command=leak-semicolon")) == 403
+
+    # Each address of the header is one of the event's.
+    addresses = Enum.map_join(1..700, ", ", &"10.0.#{div(&1, 250)}.#{rem(&1, 250)}")
+    assert raw!(id, token, exec.("p7", "command=id"), "X-Forwarded-For: #{addresses}\r\n") == 403
+
+    # The API server writes an `&` as six bytes, so this line is over 1 MiB.
+    assert raw!(id, token, exec.("p8", "command=id" <> String.duplicate("&", 200_000))) == 403
+
+    # kubectl reads the namespace first, and is refused there.
+    assert raw!(id, token, "/api/v1/namespaces/default/status", "", "PATCH") == 403
+
+    assert raw!(id, "leak-unknown-token", "/api/v1/namespaces/default/secrets/by-nobody") == 401
+  end
+
+  defp raw!(id, token, path, headers \\ "", method \\ "GET") do
+    port =
+      id
+      |> then(&docker!(["port", &1, "6443/tcp"]))
+      |> String.trim()
+      |> String.split(":")
+      |> List.last()
+
+    {:ok, socket} =
+      :ssl.connect(~c"127.0.0.1", String.to_integer(port), [
+        :binary,
+        active: false,
+        verify: :verify_none
+      ])
+
+    :ok =
+      :ssl.send(socket, [
+        "#{method} #{path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer #{token}\r\n",
+        headers,
+        "Connection: close\r\n\r\n"
+      ])
+
+    {:ok, "HTTP/1.1 " <> <<status::binary-size(3), _rest::binary>>} = :ssl.recv(socket, 0, 10_000)
+    :ssl.close(socket)
+    String.to_integer(status)
+  end
+
   # A URL is in its line whole, so a few long ones fill a file.
   defp rotate!(id) do
     sh!(id, """
     pad=$(printf 'a%.0s' $(seq 1 60000))
-    for n in $(seq 1 20); do
+    for n in $(seq 1 40); do
       kubectl get --raw "/api/v1/namespaces/default/configmaps?pad=$pad" >/dev/null
     done
     """)

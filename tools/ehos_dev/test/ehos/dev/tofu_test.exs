@@ -377,7 +377,7 @@ defmodule Ehos.Dev.TofuTest do
 
     # Not the answer to a change of a Secret either, which can quote the value it refuses.
     assert %{
-             "omitStages" => ["ResponseStarted", "ResponseComplete", "Panic"],
+             "omitStages" => ["ResponseComplete", "Panic"],
              "verbs" => ["create", "update", "patch"],
              "resources" => [%{"group" => "", "resources" => ["secrets", "secrets/*"]}]
            } = hd(policy["rules"])

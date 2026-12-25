@@ -2056,7 +2056,7 @@ pods keep running.
    If it prints an error, do step 1 again. Without this file, EHOS cannot read what the
    API server writes.
 
-3. Write the policy, which says what the API server records. It never records the content of
+3. Write the policy, which says what the API server records. It never records the body of
    a request, so no value of a Secret is in the log:
 
    ```bash
@@ -2067,13 +2067,13 @@ pods keep running.
    rules:
      # A refused change of a Secret can quote its value in the answer, so its answer is never written.
      - level: Metadata
-       omitStages: [ResponseStarted, ResponseComplete, Panic]
+       omitStages: [ResponseComplete, Panic]
        verbs: [create, update, patch]
        resources:
          - {group: "", resources: [secrets, "secrets/*"]}
      # Each request for a Secret or a service account's token, a read too, whoever sends it.
      - level: Metadata
-       omitStages: [RequestReceived, ResponseStarted]
+       omitStages: [RequestReceived]
        resources:
          - {group: "", resources: [secrets, serviceaccounts/token]}
      # Each way into a pod, and its output.
@@ -2081,6 +2081,18 @@ pods keep running.
        omitStages: [RequestReceived]
        resources:
          - {group: "", resources: [pods/exec, pods/attach, pods/portforward, pods/proxy, pods/log, pods/ephemeralcontainers, services/proxy, nodes/proxy]}
+     # A write to these states can change labels, which the cluster's rules trust.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       verbs: [update, patch]
+       resources:
+         - {group: "", resources: [namespaces/status]}
+     - level: Metadata
+       omitStages: [RequestReceived]
+       userGroups: ["system:serviceaccounts"]
+       verbs: [update, patch]
+       resources:
+         - {group: "", resources: [pods/status]}
      # The cluster's own components report states all the time.
      - level: None
        users: &cluster ["system:apiserver", "system:kube-controller-manager", "system:kube-scheduler", "system:kube-proxy", "system:k3s-supervisor", "system:k3s-controller", "k3s-cloud-controller-manager"]
@@ -2153,20 +2165,21 @@ pods keep running.
    shows who made the request, what the request did and to which object.
 
 The server keeps 250 MB of the audit log at most. The file on the server also has the arguments of
-the commands that people run in pods, which can hold a password. Only root reads it. EHOS removes the
-arguments before it keeps the line.
+the commands that people run in pods, which can hold a password. Only root and the log collector of
+EHOS read it. EHOS removes the arguments before it keeps the line.
 
 The name in a line is the name in the person's certificate, which `ehosctl server tunnel` gives to
 each installation administrator. A person who uses the admin file of k3s is `system:admin` in the
 line, so do not share that file.
 
 To stop the audit log, remove the file of step 4 and restart k3s. Then remove the policy and the log
-that the server still keeps:
+that the server still keeps, and leave the directory, which the log collector has open:
 
 ```bash
 sudo rm /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml
 sudo systemctl restart k3s
-sudo rm -r /etc/rancher/k3s/ehos-audit-policy.yaml /var/log/ehos-apiserver
+sudo rm /etc/rancher/k3s/ehos-audit-policy.yaml
+sudo sh -c 'rm -f /var/log/ehos-apiserver/audit*.log'
 ```
 
 ### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left

@@ -45,13 +45,13 @@ files:
       rules:
         # A refused change of a Secret can quote its value in the answer, so its answer is never written.
         - level: Metadata
-          omitStages: [ResponseStarted, ResponseComplete, Panic]
+          omitStages: [ResponseComplete, Panic]
           verbs: [create, update, patch]
           resources:
             - {group: "", resources: [secrets, "secrets/*"]}
         # Each request for a Secret or a service account's token, a read too, whoever sends it.
         - level: Metadata
-          omitStages: [RequestReceived, ResponseStarted]
+          omitStages: [RequestReceived]
           resources:
             - {group: "", resources: [secrets, serviceaccounts/token]}
         # Each way into a pod, and its output.
@@ -59,6 +59,18 @@ files:
           omitStages: [RequestReceived]
           resources:
             - {group: "", resources: [pods/exec, pods/attach, pods/portforward, pods/proxy, pods/log, pods/ephemeralcontainers, services/proxy, nodes/proxy]}
+        # A write to these states can change labels, which the cluster's rules trust.
+        - level: Metadata
+          omitStages: [RequestReceived]
+          verbs: [update, patch]
+          resources:
+            - {group: "", resources: [namespaces/status]}
+        - level: Metadata
+          omitStages: [RequestReceived]
+          userGroups: ["system:serviceaccounts"]
+          verbs: [update, patch]
+          resources:
+            - {group: "", resources: [pods/status]}
         # The cluster's own components report states all the time.
         - level: None
           users: &cluster ["system:apiserver", "system:kube-controller-manager", "system:kube-scheduler", "system:kube-proxy", "system:k3s-supervisor", "system:k3s-controller", "k3s-cloud-controller-manager"]

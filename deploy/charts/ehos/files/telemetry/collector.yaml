@@ -113,12 +113,16 @@ receivers:
           layout: '2006-01-02T15:04:05.999999999Z07:00'
   # D-261: the API server's audit log, a JSON object a line (deploy/tofu/cloud-init/k3s.yaml.tftpl):
   # its current file and those it rotated, which it never compresses. A line that is not JSON stays
-  # text, which transform/apiserver empties.
+  # text, which transform/apiserver empties. A line holds the request's URL, up to 1 MiB, and writes
+  # an `&` in it as six bytes: read in pieces, it would lose who asked. Two files at once, so a flood
+  # of such lines in each of the 25 files does not take the collector's memory.
   file_log/apiserver:
     include: [/var/log/ehos-apiserver/audit.log, /var/log/ehos-apiserver/audit-*.log]
     storage: file_storage
     start_at: beginning
     include_file_name: false
+    max_log_size: 8MiB
+    max_concurrent_files: 2
     retry_on_failure:
       enabled: true
       max_elapsed_time: 0s
@@ -472,7 +476,6 @@ processors:
           - set(body["stage"], cache["e"]["stage"]) where IsString(cache["e"]["stage"])
           - set(body["verb"], cache["e"]["verb"])
           - set(body["user.name"], cache["user"]["username"]) where IsString(cache["user"]["username"]) and cache["user"]["username"] != ""
-          - set(body["user.groups"], cache["user"]["groups"]) where IsList(cache["user"]["groups"])
           # The certificate's or the token's ID. Not named a credential, which transform/redact deletes.
           - set(body["user.key_id"], cache["user"]["extra"]["authentication.kubernetes.io/credential-id"]) where IsMap(cache["user"]["extra"]) and IsList(cache["user"]["extra"]["authentication.kubernetes.io/credential-id"])
           - set(body["impersonated.name"], cache["e"]["impersonatedUser"]["username"]) where IsMap(cache["e"]["impersonatedUser"]) and IsString(cache["e"]["impersonatedUser"]["username"])
@@ -481,7 +484,6 @@ processors:
           - set(body["object.subresource"], cache["ref"]["subresource"]) where IsString(cache["ref"]["subresource"])
           - set(body["object.namespace"], cache["ref"]["namespace"]) where IsString(cache["ref"]["namespace"])
           - set(body["object.name"], cache["ref"]["name"]) where IsString(cache["ref"]["name"])
-          - set(body["source_addresses"], cache["e"]["sourceIPs"]) where IsList(cache["e"]["sourceIPs"])
           - set(body["client"], cache["e"]["userAgent"]) where IsString(cache["e"]["userAgent"])
           - set(body["code"], cache["answer"]["code"]) where cache["answer"]["code"] != nil
           - set(body["reason"], cache["answer"]["reason"]) where IsString(cache["answer"]["reason"])
@@ -493,8 +495,9 @@ processors:
           - set(cache["path"], "") where cache["ref"]["subresource"] == "proxy" and not IsMatch(cache["path"], "/proxy")
           - replace_pattern(cache["path"], "(?s)^(.*?/proxy).*$", "$$1") where cache["ref"]["subresource"] == "proxy"
           - set(body["path"], cache["path"]) where cache["path"] != ""
-          # The first `command` alone: each later one is an argument.
-          - set(cache["program"], ExtractPatterns(cache["e"]["requestURI"], "^[^?]*\\?(?:.*?&)??command=(?P<name>(?:[A-Za-z0-9._/-]|%2[Ff])*)")) where (cache["ref"]["subresource"] == "exec" or cache["ref"]["subresource"] == "attach") and IsMatch(cache["e"]["requestURI"], "^[^?]*\\?(?:.*?&)?command=")
+          # The first `command` alone: each later one is an argument. No program where a parameter
+          # before it is written in a way that could hide a `command`.
+          - set(cache["program"], ExtractPatterns(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=[^&;]*&)*?command=(?P<name>(?:[A-Za-z0-9._/-]|%2[Ff])*)")) where (cache["ref"]["subresource"] == "exec" or cache["ref"]["subresource"] == "attach") and IsMatch(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=[^&;]*&)*?command=")
           - replace_pattern(cache["program"]["name"], "%2[Ff]", "/") where IsMap(cache["program"])
           - set(body["program"], cache["program"]["name"]) where IsMap(cache["program"]) and cache["program"]["name"] != ""
           # The line's text: its user, verb, object, program and code, for the console to show and a
@@ -512,6 +515,9 @@ processors:
           - set(cache["text"], Concat([cache["text"], body["program"]], " ")) where body["program"] != nil
           - set(cache["text"], Concat([cache["text"], body["code"]], " ")) where body["code"] != nil
           - set(body["message"], cache["text"])
+          # Last, since a record keeps 500 fields, and the client can send any number of addresses.
+          - set(body["user.groups"], cache["user"]["groups"]) where IsList(cache["user"]["groups"])
+          - set(body["source_addresses"], cache["e"]["sourceIPs"]) where IsList(cache["e"]["sourceIPs"])
   # D-261: last in its pipeline, as transform/node_source is in the server's lines'.
   transform/apiserver_source:
     error_mode: ignore

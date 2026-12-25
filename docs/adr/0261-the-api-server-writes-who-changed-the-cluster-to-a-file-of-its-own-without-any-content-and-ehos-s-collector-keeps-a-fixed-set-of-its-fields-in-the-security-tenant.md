@@ -81,7 +81,8 @@ ClusterRoleBinding, or a shell in a database's pod.
      it, with a line when it opens and one when it ends.
   4. Nothing for what the cluster's own components, nodes and service accounts write all the time:
      leases, events, token and access reviews, and the status of objects in the API groups the policy
-     lists. EHOS's kinds are not in that list, so their status is recorded.
+     lists. EHOS's kinds are not in that list, so their status is recorded. So is a write to a
+     namespace's status, and a service account's to a pod's, which can change their labels.
   5. Every other write, whoever sends it.
   6. Nothing for the other reads of those same components, nodes and service accounts, and for health
      checks and API discovery.
@@ -179,6 +180,10 @@ ClusterRoleBinding, or a shell in a database's pod.
   of requests can push them out (D-244, D-245). Mitigation: the file on the server, and phase 3.
 - Bad, because an upgrade can now restart k3s, once for this release and once for each later change of the
   policy, and needs SSH. Nothing deploys while the API is away.
+- Bad, because a line holds the request's whole URL, so whoever reaches the API server can fill the
+  250 MB in less than a second. A line that the collector did not read yet is then lost. The review of
+  the pull request found this after the decision was accepted; [#2938](https://github.com/EmpoweredHouse/eh-os/issues/2938)
+  holds it.
 - Bad, because a full disk loses lines, and the API server goes on without them.
 - Bad, because nothing says when the lines stop, as with D-245's
   ([#2844](https://github.com/EmpoweredHouse/eh-os/issues/2844)).
