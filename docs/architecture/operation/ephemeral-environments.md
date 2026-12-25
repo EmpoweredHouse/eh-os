@@ -82,7 +82,8 @@ given in advance ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bind
 
 - role bindings from the role entries that still pass their checks, when a version is first in
   force there;
-- the people agreement, when a person deploys there a version that asks to read people.
+- the people agreement, with the same parts, when a person deploys there a version that asks to
+  read people. What that version asks still bounds what it reads.
 
 It gets neither if the person who made the environment opted out, with `--no-role-bindings`, the
 console or the API. It does not get the people agreement if the person who gave it in advance no

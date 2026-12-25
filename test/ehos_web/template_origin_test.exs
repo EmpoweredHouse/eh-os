@@ -45,6 +45,8 @@ defmodule EhosWeb.TemplateOriginTest do
       })
 
     Repo.insert!(%Agreement{
+      list: :company,
+      checks_capabilities: false,
       application_id: version.application_id,
       environment_id: environment.id,
       agreed_by_id: administrator.id,

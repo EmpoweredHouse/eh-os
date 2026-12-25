@@ -2052,9 +2052,9 @@ defmodule Ehos.Accounts do
   defp checked_second_factor(person, :recovery_code, first, typed),
     do: SecondFactor.check_recovery_code(person, first, typed)
 
-  defp second_factor_answer({:ok, _answer}, _person, first, kind, _method) do
+  defp second_factor_answer({:ok, %{answered: id}}, _person, first, kind, _method) do
     at = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
-    {:ok, %Factors{first: first, second: kind, second_at: at}}
+    {:ok, %Factors{first: first, second: kind, second_at: at, second_id: id}}
   end
 
   defp second_factor_answer({:error, refusal}, person, first, kind, method) do
@@ -2595,7 +2595,8 @@ defmodule Ehos.Accounts do
 
   It refuses with `:invalid_passkey` for an answer that is not to its `:challenge`, that a
   passkey EHOS does not know made, that does not verify, or whose
-  person is disabled. Each refusal is recorded within a bound, as a wrong password is.
+  person is disabled. Each refusal is recorded within a bound, as a wrong password is, with the
+  passkey's person once EHOS found the passkey.
   """
   @spec log_in_by_passkey(SecondFactor.Passkey.relying_party(), term()) ::
           {:ok, Authentication.t()} | {:error, :invalid_passkey}
@@ -2603,16 +2604,24 @@ defmodule Ehos.Accounts do
     rp |> SecondFactor.passkey_holder(assertion) |> passkey_person()
   end
 
-  defp passkey_person({:ok, id}) do
+  defp passkey_person({:ok, %{person_id: id, answered: answered}}) do
     case get_person(id) do
       %Person{disabled_at: nil} = person ->
         at = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
-        {:ok, proof(person, %Factors{first: :passkey, second: :passkey, second_at: at})}
+        factors = %Factors{first: :passkey, second: :passkey, second_at: at, second_id: answered}
+        {:ok, proof(person, factors)}
 
       person ->
         _ = refused_password(:disabled, person && person.id, "passkey")
         {:error, :invalid_passkey}
     end
+  end
+
+  # A refused answer of a passkey EHOS found, as from a copy whose count did not grow, is recorded
+  # with the passkey's person, as a wrong password is.
+  defp passkey_person({:error, {:invalid_passkey, person_id}}) do
+    _ = refused_password(:invalid_passkey, person_id, "passkey")
+    {:error, :invalid_passkey}
   end
 
   defp passkey_person({:error, refusal}) do
@@ -2867,7 +2876,8 @@ defmodule Ehos.Accounts do
   It records the sign-in, made by `method` (`"password"`, `"magic_link"`, `"reset"` or
   `"invitation"`), with the kind of its second factor, in the same transaction (D-39). It refuses,
   starts nothing and records the refusal: as `:changed` when the person's password changed since
-  the sign-in checked it, or the person was disabled or removed meanwhile, and as
+  the sign-in checked it, the person was disabled or removed meanwhile, or the second factor that
+  answered is no longer theirs, and as
   `:second_factor_required` for a proof without a second factor of a person who has one, so that
   no way in can skip the question, and as `:new_password_required` for a person whose second
   factors someone else removed, until they set a new password (D-257).
@@ -2937,7 +2947,13 @@ defmodule Ehos.Accounts do
   defp password_current(%Person{}), do: {:error, :new_password_required}
 
   # D-257: under the same lock, which adding a factor takes, so a factor added meanwhile is seen.
-  defp enough(_person, %Factors{second: second}) when not is_nil(second), do: :ok
+  # #2905: and which removing one takes, so the factor that answered is still the person's, or its
+  # removal comes after this session and ends it.
+  defp enough(person, %Factors{second: second, second_id: answered}) when not is_nil(second) do
+    if SecondFactor.still_answers?(person, second, answered),
+      do: :ok,
+      else: {:error, :changed}
+  end
 
   defp enough(person, %Factors{}) do
     if SecondFactor.has_second_factor?(person),

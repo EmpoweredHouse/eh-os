@@ -206,7 +206,7 @@ Look for these on purpose; each one has already happened here.
   deletes an environment's namespace with no decision of its own, and a call of
   `Ehos.Audit.list_events_by/3` from anywhere but `Ehos.Principals.list_own_events/2`, which reads
   anyone's rows with no capability. So is a call of `Ehos.RoleBindings.bind_from_template/2` or
-  `Ehos.People.Agreements.give_from_template/3` from anywhere but `Ehos.TemplateEntries.Given` and
+  `Ehos.People.Agreements.give_from_template/4` from anywhere but `Ehos.TemplateEntries.Given` and
   `GivenAgreement`, which check the setter's authority under D-47's lock before they write. So is a call
   of `Ehos.Services.Agreements.agreed_by_promotion/4` from anywhere but
   `Ehos.Promotions.callers_hold/3`, which gives an application's side of a service agreement and
@@ -288,6 +288,12 @@ Look for these on purpose; each one has already happened here.
   tokens, deleted them by id, and reissued a session found in the read, so a session a sign-out
   ended in between came back. Take the rows from the write (`delete_all` with `select:`, which is
   `DELETE … RETURNING`).
+
+- A read of a request's body returns the connection's new state in the `conn` it returns, and the
+  answer goes out on that one. #2892's first fix read one byte to see whether a body was there and
+  answered on the earlier `conn`: Bandit then took the first byte of the next request on the
+  connection for that body, and read `POST` as `OST`. Plug's test adapter has no connection, so
+  only a test over a real listener sees it, as `test/ehos_web/named_parts_test.exs` is.
 
 **What a person may see**
 

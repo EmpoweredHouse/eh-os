@@ -485,23 +485,24 @@ defmodule EhosWeb.DeployLiveTest do
     {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2())
 
     assert notice(c, "#deploy-people", v2()) ==
-             "A deployment of ledger that runs or starts in #{c.target.name} asks to read the " <>
-               "company's people with people: read, and this one does not. Once this " <>
-               "deployment is active, ledger cannot read them."
+             "A deployment of ledger that runs or starts in #{c.target.name} asks to read " <>
+               "people of the company, and this one does not. Once this deployment is active, " <>
+               "ledger cannot read them."
 
-    # D-259: one that asks in parts asks too, and EHOS refuses its reads: the same words hold.
+    # D-259: one that asks in parts asks too, and EHOS refuses its reads.
     in_parts =
       with_need(v2(), "ehos.manifest/v11", "ehos.yaml/v9", "people", %{
         "list" => "company"
       })
 
-    assert notice(c, "#deploy-people", in_parts) == notice(c, "#deploy-people", v2())
+    assert notice(c, "#deploy-people", in_parts) =~
+             "A deployment of ledger that runs or starts in #{c.target.name} asks with people: " <>
+               "read, and this one does not. Once this deployment is active, ledger cannot read " <>
+               "the people, also under a people agreement."
 
-    assert notice(c, "#deploy-people", reading) ==
-             "This deployment asks to read the company's people, as a deployment of ledger that " <>
-               "runs or starts in #{c.target.name} does. ledger reads the people only while a " <>
-               "people agreement for it holds there. A people agreement that holds now also " <>
-               "covers this deployment."
+    assert notice(c, "#deploy-people", reading) =~
+             "That is not more than ledger asks in #{c.target.name} now. A people agreement that " <>
+               "holds there also covers this deployment, in the parts it gives."
   end
 
   # #2881: the one that starts may be the only one that asks, so the application may have sent

@@ -208,7 +208,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
 
     own = conn |> open() |> paste(file <> "needs:\n  people:\n    list: application\n")
     assert text(own, "#check-people") =~ "only the people with a role in this application."
-    assert text(own, "#check-people") =~ "cannot agree to them yet"
+    assert text(own, "#check-people") =~ "refuses these requests, also after"
 
     both = "needs:\n  people:\n    list: company\n    capabilities: check\n"
     shown = conn |> open() |> paste(file <> both) |> text("#check-people")

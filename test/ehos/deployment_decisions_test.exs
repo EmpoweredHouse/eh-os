@@ -787,60 +787,89 @@ defmodule Ehos.DeploymentDecisionsTest do
       mock_apply_deployment_reported()
 
       {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
-      assert preview.people == %{adds: true}
+
+      assert preview.people ==
+               %{list: :company, capabilities: nil, added: [:list], adds: true}
+
       assert preview.authority == "unchanged"
 
       assert {:ok, _deployment} = deploy(c.admin, c.target, reading())
       assert_received {:deployment, %{"people" => "read"}, _states}
 
       {:ok, again} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
-      assert again.people == %{adds: false}
+      assert again.people == %{list: :company, capabilities: nil, added: [], adds: false}
 
       # Dropping it is said too: the authority digest does not show it.
       {:ok, without} = Deployments.preview(c.admin, c.target, Jason.encode!(v2()))
       assert without.people == %{removes: true}
     end
 
-    # D-259: an agreement has no parts yet, so a deployment that asks in parts reads nobody.
-    @tag evidence: "D-259"
-    test "in the form of ehos.yaml/v9 is previewed as reading nobody, and carries both parts",
-         c do
-      mock_apply_application_reported()
-      mock_apply_deployment_reported()
-
-      in_parts =
-        v2()
-        |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
-        |> put_in(["needs", "people"], %{"list" => "application", "capabilities" => "check"})
-
-      {:ok, first} = Deployments.preview(c.admin, c.target, Jason.encode!(in_parts))
-      assert {first.people, first.refusals} == {nil, []}
-
-      assert {:ok, _deployment} = deploy(c.admin, c.target, reading())
-      assert_received {:deployment, %{"people" => "read"} = spec, _states}
-      refute Map.has_key?(spec, "peopleAccess")
-
-      {:ok, narrower} = Deployments.preview(c.admin, c.target, Jason.encode!(in_parts))
-      assert narrower.people == %{removes: true}
+    defp in_parts(people) do
+      v2()
+      |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+      |> put_in(["needs", "people"], people)
     end
 
     @tag evidence: "D-259"
-    test "adds the reading over one in the form of ehos.yaml/v9, which reads nobody", c do
+    test "in parts is previewed with both, a wider list and the check as additions", c do
       mock_apply_application_reported()
       mock_apply_deployment_reported()
 
-      in_parts =
-        v2()
-        |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
-        |> put_in(["needs", "people"], %{"list" => "company"})
+      asked = in_parts(%{"list" => "application"})
+      {:ok, first} = Deployments.preview(c.admin, c.target, Jason.encode!(asked))
+      assert first.refusals == []
+      assert first.people == %{list: :application, capabilities: nil, added: [:list], adds: true}
 
-      assert {:ok, _deployment} = deploy(c.admin, c.target, in_parts)
+      {:ok, _deployment} = deploy(c.admin, c.target, asked)
 
       assert_received {:deployment,
-                       %{"people" => "read", "peopleAccess" => %{"list" => "company"}}, _states}
+                       %{"people" => "read", "peopleAccess" => %{"list" => "application"}},
+                       _states}
 
-      {:ok, wider} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
-      assert wider.people == %{adds: true}
+      for {people, shown} <- [
+            {%{"list" => "application"},
+             %{list: :application, capabilities: nil, added: [], adds: false}},
+            {%{"list" => "application", "capabilities" => "check"},
+             %{list: :application, capabilities: :check, added: [:capabilities], adds: true}},
+            {%{"list" => "company"},
+             %{list: :company, capabilities: nil, added: [:list], adds: true}},
+            {%{"list" => "company", "capabilities" => "check"},
+             %{list: :company, capabilities: :check, added: [:list, :capabilities], adds: true}}
+          ] do
+        {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(in_parts(people)))
+        assert preview.people == shown
+      end
+
+      {:ok, without} = Deployments.preview(c.admin, c.target, Jason.encode!(v2()))
+      assert without.people == %{removes: true}
+    end
+
+    # EHOS answers only people: read so far, so the reading stops, whatever list is asked.
+    @tag evidence: "D-259"
+    test "in parts over one that asks people: read is previewed as stopping the reading", c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+
+      {:ok, _deployment} = deploy(c.admin, c.target, reading())
+      assert_received {:deployment, %{"people" => "read"} = spec, _states}
+      refute Map.has_key?(spec, "peopleAccess")
+
+      asked = in_parts(%{"list" => "company", "capabilities" => "check"})
+      {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(asked))
+
+      assert preview.people ==
+               %{list: :company, capabilities: :check, added: [:capabilities], removes: true}
+    end
+
+    @tag evidence: "D-259"
+    test "as people: read over one that asks in parts is previewed as adding the reading", c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+
+      {:ok, _deployment} = deploy(c.admin, c.target, in_parts(%{"list" => "company"}))
+
+      {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
+      assert preview.people == %{list: :company, capabilities: nil, added: [], adds: true}
     end
   end
 

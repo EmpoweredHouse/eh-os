@@ -75,11 +75,11 @@ needs:
 | `capabilities` | `check` | To ask whether a person holds capabilities of this application, in the environment it runs in |
 
 **This version of EHOS refuses these requests.** It accepts and deploys a v9 file, and gives the
-workload its client key. But when such a deployment is active, its workload reads nobody, and a
-people manager cannot agree to it. This is so for `list: company` too, and also where an agreement
-from an earlier deployment stands. If the application reads the people today, keep its file at v8
-with `people: read`. The parts of the agreement and of the API come in later versions
-([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
+workload its client key. A people manager can agree to each part, or to less
+([the agreements API](agreements-api.md#the-people-d-81-d-259)). But when such a deployment is
+active, its workload reads nobody, whatever is agreed. This is so for `list: company` too. If the
+application reads the people today, keep its file at v8 with `people: read`. The answers of the API
+come in later versions ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
 
 - `list` is required when `needs.people` is given.
 - `needs.people` is not part of the authority of the application. A deployment that changes it

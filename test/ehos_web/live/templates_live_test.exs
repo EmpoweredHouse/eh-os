@@ -292,6 +292,8 @@ defmodule EhosWeb.TemplatesLiveTest do
     })
 
     Repo.insert!(%Ehos.Environments.TemplatePeopleAgreement{
+      list: :company,
+      checks_capabilities: false,
       template_id: agreed.id,
       application_id: application.id,
       agreed_by_id: operator.person.id

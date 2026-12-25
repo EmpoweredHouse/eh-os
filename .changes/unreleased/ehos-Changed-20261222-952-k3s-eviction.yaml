@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: On a server made with the modules of this release or later, k3s evicts pods when less than 100 MiB of memory is available on the server or to its pods, first those that use more than they request. A pod that requests memory or CPU, as those of EHOS do, can start again at once. Before, only the kernel stopped processes when memory ran out. The installation guide says how to add this to a server that already runs.
+time: 2026-12-22T16:01:08.302514+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#952

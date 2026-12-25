@@ -76,6 +76,80 @@ defmodule Ehos.Accounts.PasskeyTest do
                {:error, :invalid_passkey}
     end
 
+    test "refuses an attestation that is not an authenticator's, and does not fail" do
+      verified = @recorded["verified"]["registration"]
+
+      for attestation <- [
+            %{"fmt" => "none"},
+            %{"fmt" => "none", "attStmt" => %{}, "authData" => "text, not bytes"},
+            %{"fmt" => "none", "attStmt" => [], "authData" => %CBOR.Tag{tag: :bytes, value: ""}},
+            %{"fmt" => 1, "attStmt" => %{}, "authData" => %CBOR.Tag{tag: :bytes, value: ""}},
+            [1, 2]
+          ] do
+        registration = %{verified | "attestation_object" => encode(CBOR.encode(attestation))}
+
+        assert Passkey.registered(challenge(:registration), handle(), registration) ==
+                 {:error, :invalid_passkey}
+      end
+    end
+
+    # A browser asked for no attestation sends "none", or "packed" from an authenticator that
+    # attests itself: `wax_` raises on the other formats' statements and on a key without its parts.
+    test "refuses another format's statement, or a key without its parts, and does not fail" do
+      {challenge, options} = Passkey.registration(@rp, {handle(), "a@example.com"}, [])
+
+      {_soft, registration} =
+        Ehos.SoftAuthenticator.register(Ehos.SoftAuthenticator.new(), options, @rp.origin)
+
+      made = attestation(registration)
+      keyless = key_replaced(made["authData"], %{1 => 2, 3 => -7})
+
+      off_curve =
+        key_replaced(made["authData"], %{
+          1 => 2,
+          3 => -7,
+          -1 => 1,
+          -2 => %CBOR.Tag{tag: :bytes, value: <<1::256>>},
+          -3 => %CBOR.Tag{tag: :bytes, value: <<1::256>>}
+        })
+
+      short_rsa =
+        key_replaced(made["authData"], %{
+          1 => 3,
+          3 => -257,
+          -1 => %CBOR.Tag{tag: :bytes, value: <<255::1024>>},
+          -2 => %CBOR.Tag{tag: :bytes, value: <<1, 0, 1>>}
+        })
+
+      tagged_key =
+        key_replaced(made["authData"], %{1 => 2, 3 => -7, -1 => %CBOR.Tag{tag: 1, value: 1}})
+
+      tagged_extension = extended(made["authData"], %{"x" => %CBOR.Tag{tag: 1, value: 1}})
+
+      signed = %{"alg" => -7, "sig" => %CBOR.Tag{tag: :bytes, value: <<1, 2>>}}
+
+      for attestation <- [
+            %{made | "fmt" => "apple", "attStmt" => %{"x5c" => "x"}},
+            %{made | "fmt" => "apple", "attStmt" => %{"x5c" => [made["authData"]]}},
+            %{made | "fmt" => "packed", "attStmt" => signed, "authData" => keyless},
+            %{made | "fmt" => "packed", "attStmt" => signed, "authData" => off_curve},
+            %{made | "fmt" => "packed", "attStmt" => %CBOR.Tag{tag: :bytes, value: "x"}},
+            %{made | "attStmt" => %CBOR.Tag{tag: :bytes, value: "x"}},
+            %{made | "authData" => keyless},
+            %{made | "authData" => off_curve},
+            %{made | "authData" => short_rsa},
+            %{made | "authData" => tagged_key},
+            %{made | "authData" => tagged_extension},
+            Map.put(made, "x", %CBOR.Tag{tag: 1, value: 1})
+          ] do
+        registration = %{registration | "attestation_object" => encode(CBOR.encode(attestation))}
+
+        assert Passkey.registered(challenge, handle(), registration) == {:error, :invalid_passkey}
+      end
+
+      assert {:ok, _credential} = Passkey.registered(challenge, handle(), registration)
+    end
+
     test "refuses client data that is not a registration's, and does not fail" do
       verified = @recorded["verified"]["registration"]
 
@@ -121,7 +195,9 @@ defmodule Ehos.Accounts.PasskeyTest do
       answer = soft_assertion(soft)
 
       assert {:ok, _factor} = Passkey.used(@rp, answer, finder(factor))
-      assert Passkey.used(@rp, answer, finder(factor)) == {:error, :invalid_passkey}
+
+      assert Passkey.used(@rp, answer, finder(factor)) ==
+               {:error, {:invalid_passkey, factor.person_id}}
     end
 
     test "clears the challenges answered that ended, as it keeps one", c do
@@ -161,7 +237,8 @@ defmodule Ehos.Accounts.PasskeyTest do
     test "refuses a count that did not grow, as from a copy of the passkey", c do
       Repo.update_all(Factor, set: [passkey_sign_count: 5])
 
-      assert Passkey.used(@rp, answer(:allowed), finder(c.factor)) == {:error, :invalid_passkey}
+      assert Passkey.used(@rp, answer(:allowed), finder(c.factor)) ==
+               {:error, {:invalid_passkey, c.factor.person_id}}
     end
 
     test "accepts a passkey that counts nothing, each time" do
@@ -176,27 +253,29 @@ defmodule Ehos.Accounts.PasskeyTest do
       {soft, factor} = soft_factor(Ehos.SoftAuthenticator.new(sign_count: 0))
       Repo.update_all(from(f in Factor, where: f.id == ^factor.id), set: [passkey_sign_count: 5])
 
-      assert Passkey.used(@rp, soft_assertion(soft), finder(factor)) == {:error, :invalid_passkey}
+      assert Passkey.used(@rp, soft_assertion(soft), finder(factor)) ==
+               {:error, {:invalid_passkey, factor.person_id}}
     end
 
     test "refuses an authenticator that did not verify its user" do
       factor = factor(:unverified)
 
       assert Passkey.used(@rp, answer(:allowed, "unverified"), finder(factor)) ==
-               {:error, :invalid_passkey}
+               {:error, {:invalid_passkey, factor.person_id}}
     end
 
     test "refuses a passkey that names another person than its own", c do
       answer = %{answer(:discoverable) | "user_handle" => encode(<<9::128>>)}
 
-      assert Passkey.used(@rp, answer, finder(c.factor)) == {:error, :invalid_passkey}
+      assert Passkey.used(@rp, answer, finder(c.factor)) ==
+               {:error, {:invalid_passkey, c.factor.person_id}}
     end
 
     test "refuses an answer made at another address", c do
       rp = %{@rp | origin: "https://console.other.example", id: "other.example"}
 
       assert Passkey.used(rp, answer(:discoverable), finder(c.factor)) ==
-               {:error, :invalid_passkey}
+               {:error, {:invalid_passkey, c.factor.person_id}}
     end
 
     test "answers :unknown_passkey for a passkey that no factor holds" do
@@ -278,6 +357,24 @@ defmodule Ehos.Accounts.PasskeyTest do
 
   defp finder(factor) do
     fn id -> if id == factor.passkey_credential_id, do: Repo.get!(Factor, factor.id) end
+  end
+
+  defp attestation(registration) do
+    {:ok, attestation, ""} = registration["attestation_object"] |> decode() |> CBOR.decode()
+    attestation
+  end
+
+  # The authenticator data `tag` holds, with `key` as the new passkey's key.
+  defp key_replaced(%CBOR.Tag{value: data} = tag, key) do
+    <<head::binary-size(53), length::16, id::binary-size(length), _key::binary>> = data
+    %{tag | value: <<head::binary, length::16, id::binary, CBOR.encode(key)::binary>>}
+  end
+
+  # The authenticator data `tag` holds, with the flag ED set and `extensions` after the key.
+  defp extended(%CBOR.Tag{value: data} = tag, extensions) do
+    <<rp_id_hash::binary-32, flags, rest::binary>> = data
+    extended = <<rp_id_hash::binary, Bitwise.bor(flags, 0x80), rest::binary>>
+    %{tag | value: extended <> CBOR.encode(extensions)}
   end
 
   defp bytes(name), do: :binary.list_to_bin(@recorded["challenges"][Atom.to_string(name)])

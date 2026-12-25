@@ -110,6 +110,8 @@ defmodule Ehos.Environments.TeardownTest do
     )
 
     Repo.insert!(%Ehos.People.Agreement{
+      list: :company,
+      checks_capabilities: false,
       application_id: c.application.id,
       environment_id: environment.id,
       agreed_by_id: c.admin.person.id

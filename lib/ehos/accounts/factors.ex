@@ -9,10 +9,14 @@ defmodule Ehos.Accounts.Factors do
   invitation link that EHOS mailed. A passkey alone, from the log-in page, is both: its first
   factor and its second are `:passkey`. A session, a code or a refresh token made before EHOS recorded
   factors has none: it counts as one factor.
+
+  A sign-in just made also names what answered as its second factor, `second_id`: the id of the
+  phone, the passkey or the recovery code. The session starts only while it is still the
+  person's, so a removal at the same moment ends the sign-in. Nothing keeps it after the start.
   """
 
   @enforce_keys [:first]
-  defstruct [:first, second: nil, second_at: nil]
+  defstruct [:first, second: nil, second_at: nil, second_id: nil]
 
   @typedoc "The kind of a first factor."
   @type first :: :password | :mailbox | :passkey
@@ -23,7 +27,8 @@ defmodule Ehos.Accounts.Factors do
   @type t :: %__MODULE__{
           first: first() | nil,
           second: second() | nil,
-          second_at: DateTime.t() | nil
+          second_at: DateTime.t() | nil,
+          second_id: Ecto.UUID.t() | nil
         }
 
   @firsts [:password, :mailbox, :passkey]
