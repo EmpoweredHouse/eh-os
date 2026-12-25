@@ -15,8 +15,10 @@ export const submitOnce = () => {
     form.dataset.submitted = "true"
     setTimeout(() => setDisabled(form, true))
   })
-  window.addEventListener("pageshow", () => {
+  window.addEventListener("pageshow", event => {
     document.querySelectorAll("form[data-submit-once]").forEach(form => {
+      // The first show of a page can come after its form was sent, which stays sent.
+      if (form.dataset.submitted && !event.persisted) return
       delete form.dataset.submitted
       setDisabled(form, false)
     })

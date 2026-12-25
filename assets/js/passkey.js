@@ -12,7 +12,7 @@
 //   form, and submits the form. Fields marked data-passkey-optional, such as the code, are not
 //   required then. When the browser used no passkey, it shows the element of the form whose
 //   data-passkey-failed names the browser's error, or "Error" for any other. When the server gives
-//   no options, as the time to answer or the link has ended, it opens the page again, which says so.
+//   no options, as the time to answer or the link has ended, it opens the page again, which says what to do now.
 //
 // A browser without WebAuthn hides the control: data-passkey-unsupported names the element to show
 // instead, if any.

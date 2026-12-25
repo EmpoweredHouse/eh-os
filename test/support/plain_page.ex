@@ -36,8 +36,8 @@ defmodule EhosWeb.PlainPage do
   @doc "The text of the one element that matches `selector`."
   @spec page_text(t(), String.t()) :: String.t()
   def page_text(page, selector) do
-    [_one] = Enum.to_list(LazyHTML.query(page.document, selector))
-    page.document |> LazyHTML.query(selector) |> LazyHTML.text() |> String.replace(~r/\s+/, " ")
+    [element] = page.document |> LazyHTML.query(selector) |> Enum.to_list()
+    element |> LazyHTML.text() |> String.replace(~r/\s+/, " ")
   end
 
   @doc """
@@ -49,11 +49,11 @@ defmodule EhosWeb.PlainPage do
   def submit(page, selector, fields \\ %{}, opts \\ []) do
     form = LazyHTML.query(page.document, selector)
     [action] = LazyHTML.attribute(form, "action")
-    ["post"] = LazyHTML.attribute(form, "method")
+    true = LazyHTML.attribute(form, "method") == ["post"]
 
     held = held(form)
     names = form |> LazyHTML.query("input[name]") |> LazyHTML.attribute("name")
-    [] = Map.keys(fields) -- names
+    true = Enum.all?(Map.keys(fields), &(&1 in names))
 
     {pressed, action} = pressed(form, opts[:button], action)
     body = held |> Map.merge(fields) |> Map.merge(pressed) |> URI.encode_query()
