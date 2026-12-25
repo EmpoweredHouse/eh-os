@@ -502,7 +502,7 @@ defmodule EhosWeb.DeployLiveTest do
                "That is not more than ledger asks in #{c.target.name} now. A people agreement " <>
                  "that holds there also covers this deployment, in the parts it gives."
 
-      assert said =~ "must name the list in each request"
+      assert said =~ "the application must name the list in each request"
       refute said =~ "EHOS refuses"
     end
 
@@ -516,6 +516,7 @@ defmodule EhosWeb.DeployLiveTest do
     said = notice(c, "#deploy-people", checking)
     assert said =~ "New in #{c.target.name} with this deployment: the check."
     # An agreement wider than what was asked before stands, and nobody has to agree again.
+    assert said =~ "the application must name the list in each request"
     assert said =~ "already covers this, it applies as soon as this deployment is active."
     assert said =~ "For now, EHOS refuses the check, also when a person agreed to it."
   end

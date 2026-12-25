@@ -1398,6 +1398,8 @@ defmodule EhosWeb.DeployLive do
     parts = %Parts{list: list, checks_capabilities: people.capabilities == :check}
 
     "This deployment asks to #{PeopleParts.said(parts)}. #{people_change(people, preview)} " <>
+      "If the ehos.yaml of this deployment says which list it asks for, the application must " <>
+      "name the list in each request for one. " <>
       "EHOS gives #{preview.application} a key to identify itself in " <>
       "#{preview.environment.name}. A person who manages people agrees to each part, or to " <>
       "less, on the People page."
@@ -1411,8 +1413,7 @@ defmodule EhosWeb.DeployLive do
   defp people_change(%{added: []}, preview),
     do:
       "That is not more than #{preview.application} asks in #{preview.environment.name} now. " <>
-        "A people agreement that holds there also covers this deployment, in the parts it gives. " <>
-        "If its ehos.yaml gives `list`, the application must name the list in each request for one."
+        "A people agreement that holds there also covers this deployment, in the parts it gives."
 
   defp people_change(%{added: added}, preview) do
     said = Enum.map_join(added, " and ", &added_part/1)
