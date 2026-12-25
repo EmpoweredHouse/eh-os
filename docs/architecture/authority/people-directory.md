@@ -80,8 +80,7 @@ Since nothing is copied, a page that lists people needs EHOS to be up.
 
 ## Whose people, and what they may do
 
-Decided, and built only in part ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)): an
-application asks for one of two lists: the whole company, for a record about anyone in it, or
+An application asks for one of two lists: the whole company, for a record about anyone in it, or
 only the people with a role in that application in that environment, for a choice among those who
 work in it. It says in each request which list it wants, and EHOS refuses one that is not agreed
 rather than give the other. Apart from the list, it can ask whether people hold capabilities of its
@@ -94,12 +93,14 @@ person may see a particular record. An application agreed only to its own people
 anyone whose id it already has, so that an old record can show a name. One that may ask can learn
 which of its capabilities each person holds, and no row records an answer.
 
-Today an application can say in its `ehos.yaml` which list it wants and whether it asks the
-question, and a person who manages people can agree to each part, or to less, and never to more than
-is asked. EHOS does not answer by the parts yet. It gives the whole directory to an application that
-asks in the older form, under a people agreement for the whole company. It refuses every other read:
-those of an application that asks in parts, whatever is agreed, and those under a people agreement
-lowered to the application's own people
+The list of an application's own people holds whoever has a role there that the running version
+declares, read at each request, so a role taken away is seen at the next one. It leaves out who has a
+second factor. An application that asks in the older form need not name a list, and its request is
+then for the whole company. EHOS refuses it once the people agreement is lowered to the
+application's own people.
+
+Today EHOS gives both lists and does not answer the question yet: an application can ask for it, and
+a person who manages people can agree to it, but every such request is refused
 ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
 
 ## Who sees the platform

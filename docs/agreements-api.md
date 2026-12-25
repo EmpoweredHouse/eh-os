@@ -88,11 +88,11 @@ In the list of requests:
   activating or active there, or one failed after the active deployment, the application cannot
   read the people through such an agreement.
 
-For each part, the lower of what is agreed and what the active deployment asks holds.
-**For now, EHOS answers only an application that asks with `people: read`, and only under an
-agreement for `company`.** It refuses each reading of one that asks in the form of
-[`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9), whatever is agreed. It also refuses an
-application whose agreement a person lowered to `application`.
+For each part, the lower of what is agreed and what the active deployment asks holds. If a person
+lowers an agreement to `application`, EHOS refuses the next request for everyone in the company.
+The application gets the shorter list only when its request
+[names that list](people-api.md#whose-people-an-application-lists). **For now, EHOS refuses the
+check**, whatever is agreed.
 
 ### A request that names no part
 

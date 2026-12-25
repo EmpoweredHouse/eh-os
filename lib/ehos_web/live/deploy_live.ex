@@ -411,7 +411,7 @@ defmodule EhosWeb.DeployLive do
 
       <.notice :if={@pending.preview.people} id="deploy-people">
         {people_said(@pending.preview)}
-        <span :if={is_map_key(@pending.preview.people, :list)}><PeopleParts.answered_now /></span>
+        <PeopleParts.check_refused :if={@pending.preview.people[:capabilities] == :check} />
       </.notice>
 
       <%!-- D-141: a host that is the installation's mail relay, which the approver should know. --%>
@@ -1406,21 +1406,6 @@ defmodule EhosWeb.DeployLive do
   defp people_said(%{people: %{removes: true}} = preview) do
     "#{people_in_force(preview)} asks to read people of the company, and this one does not. " <>
       "Once this deployment is active, #{preview.application} cannot read them."
-  end
-
-  # EHOS answers only `people: read` so far, so one that asks in parts ends what is read now.
-  defp people_change(%{removes: true}, preview) do
-    "#{people_in_force(preview)} asks with people: read, and this one does not. Once this " <>
-      "deployment is active, #{preview.application} cannot read the people, also under a people " <>
-      "agreement."
-  end
-
-  # The same list, in the form EHOS answers: nothing more is asked, but the reading starts.
-  defp people_change(%{added: [], adds: true}, preview) do
-    "#{preview.application} asks for this in #{preview.environment.name} now in the form of " <>
-      "ehos.yaml/v9, which EHOS refuses for now. Once this deployment is active, " <>
-      "#{preview.application} reads everyone in the company, if the people agreement there is " <>
-      "for everyone."
   end
 
   defp people_change(%{added: []}, preview),

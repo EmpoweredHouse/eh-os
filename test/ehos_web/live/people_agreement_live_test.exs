@@ -88,8 +88,8 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
       view |> element("#agree-#{key(c)}-application") |> render_click()
 
       assert has_element?(view, "#agreed-#{key(c)}", "only the people with a role in it")
-      # The flash says that this application now reads nobody.
-      assert has_element?(view, "#flash-info", "reads nobody for now")
+      assert has_element?(view, "#flash-info", "list only the people with a role in it.")
+      refute has_element?(view, "#flash-info", "EHOS refuses")
       refute has_element?(view, "#agree-#{key(c)}-application")
 
       # A crafted event is refused by the decision itself.
@@ -163,7 +163,7 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
   end
 
   @tag evidence: "D-259"
-  test "the application's tab names the parts asked and agreed, and that EHOS refuses them for now",
+  test "the application's tab names the parts asked and agreed, and that EHOS refuses the check for now",
        c do
     {:ok, _} =
       Agreements.agree(Scope.for_person(c.administrator), c.ledger.id, c.target.id, %{
@@ -180,7 +180,7 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
              "asks to list everyone in the company, and check which of its capabilities"
            )
 
-    assert has_element?(view, "#people-reading-why", "It refuses the other requests")
+    assert has_element?(view, "#people-reading-why", "EHOS refuses the check")
     assert has_element?(view, "#people-reading-agreed", "only the people with a role in it.")
   end
 

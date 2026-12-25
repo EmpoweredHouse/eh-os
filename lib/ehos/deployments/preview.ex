@@ -233,29 +233,17 @@ defmodule Ehos.Deployments.Preview do
   # which the authority digest does not show: needs.people is not part of a manifest's authority.
   # An application EHOS does not know yet has no deployment there, so nothing asks or reads.
   defp people(_environment, nil, %EhosYaml{people: people}),
-    do: people(people, %{asked: nil, read?: false})
+    do: people_against(people, nil)
 
-  defp people(environment, application, %EhosYaml{people: people}) do
-    people(people, %{
-      asked: PeopleAgreements.asked(application.id, environment.id),
-      read?: PeopleAgreements.asks_for_everyone?(application.id, environment.id)
-    })
-  end
+  defp people(environment, application, %EhosYaml{people: people}),
+    do: people_against(people, PeopleAgreements.asked(application.id, environment.id))
 
-  defp people(nil, %{asked: nil}), do: nil
-  defp people(nil, _in_force), do: %{removes: true}
+  defp people_against(nil, nil), do: nil
+  defp people_against(nil, _asked_now), do: %{removes: true}
 
-  defp people(people, in_force) do
+  defp people_against(people, asked_now) do
     parts = Parts.of_needs(people)
-    added = Parts.added(parts, in_force.asked)
-    asks = parts |> Parts.to_map() |> Map.put(:added, added)
-
-    # EHOS answers only `people: read` so far: a deployment that asks in parts stops what reads
-    # now, and one that asks `read` over it adds the reading.
-    case {people, in_force.read?} do
-      {:read, reads?} -> Map.put(asks, :adds, added != [] or not reads?)
-      {_in_parts, true} -> Map.put(asks, :removes, true)
-      {_in_parts, false} -> Map.put(asks, :adds, added != [])
-    end
+    added = Parts.added(parts, asked_now)
+    parts |> Parts.to_map() |> Map.merge(%{added: added, adds: added != []})
   end
 end

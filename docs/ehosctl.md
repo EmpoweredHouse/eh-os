@@ -132,7 +132,7 @@ words, starting with "None:".
 | GET | /api/v1/me/assistants | `ehosctl assistants`, which shows the MCP server's addresses before the sign-ins (ehosctl 0.69.0, EmpoweredHouse/ehos-tools#1495) |
 | GET | /api/v1/people-agreements | `ehosctl people agreements`; the two parts of an agreement (D-259) are EmpoweredHouse/ehos-tools#1800, in no ehosctl release yet |
 | GET | /api/v1/mail-agreements | `ehosctl mail agreements` |
-| GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
+| GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email. None for `in=application`: it is the list of an application, and whoever manages role bindings lists those people already (D-259) |
 | POST | /api/v1/people | `ehosctl people invite` |
 | GET | /api/v1/people/:id | `ehosctl people show` |
 | PATCH | /api/v1/people/:id | `ehosctl people rename` |

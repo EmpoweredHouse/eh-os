@@ -908,11 +908,25 @@ defmodule Ehos.RoleBindings do
 
   def application_roles(%{id: principal_id}, application_id, environment_id) do
     Repo.all(
-      from b in held_application_roles([principal_id]),
-        where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+      from b in held_application_roles([principal_id], application_id, environment_id),
         order_by: b.role,
         select: b.role
     )
+  end
+
+  @doc """
+  The ids of the people bound, in the environment, at least one role of the application that the
+  version in force there declares (D-259), as a query for `Ehos.People` to narrow the directory by
+  and page. An agent is none of them, and neither is a disabled person, who has no roles. With no
+  version in force it finds nobody.
+  """
+  @spec people_with_role(Ecto.UUID.t(), Ecto.UUID.t()) :: Ecto.Query.t()
+  def people_with_role(application_id, environment_id) do
+    declared = application_id |> in_force(environment_id) |> Map.keys()
+
+    from [b, p] in held_application_roles(application_id, environment_id),
+      where: b.role in ^declared and not is_nil(p.id),
+      select: p.id
   end
 
   @doc """
@@ -952,8 +966,7 @@ defmodule Ehos.RoleBindings do
   @spec rule_roles(Person.t(), Ecto.UUID.t(), Ecto.UUID.t()) :: [String.t()]
   def rule_roles(%Person{id: person_id}, application_id, environment_id) do
     Repo.all(
-      from b in held_application_roles([person_id]),
-        where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+      from b in held_application_roles([person_id], application_id, environment_id),
         where: is_nil(b.from_template_id),
         order_by: b.role,
         select: b.role
@@ -962,12 +975,26 @@ defmodule Ehos.RoleBindings do
 
   # The application's roles bound to the principals, of a person only while they are not disabled:
   # what `application_roles/3` reads for one, and the listing for every agent's owner at once.
-  defp held_application_roles(principal_ids) do
+  defp held_application_roles(principal_ids),
+    do: from(b in held_application_roles(), where: b.principal_id in ^principal_ids)
+
+  # The same in one application × environment: of the principals, or of everyone bound there, so
+  # `application_roles/3` and `people_with_role/2` share one condition.
+  defp held_application_roles(principal_ids, application_id, environment_id) do
+    from b in held_application_roles(application_id, environment_id),
+      where: b.principal_id in ^principal_ids
+  end
+
+  defp held_application_roles(application_id, environment_id) do
+    from b in held_application_roles(),
+      where: b.application_id == ^application_id and b.environment_id == ^environment_id
+  end
+
+  defp held_application_roles do
     from b in RoleBinding,
       left_join: p in Person,
       on: p.id == b.principal_id,
-      where: b.principal_id in ^principal_ids and is_nil(p.disabled_at),
-      where: not like(b.role, "ehos.%")
+      where: is_nil(p.disabled_at) and not like(b.role, "ehos.%")
   end
 
   @doc """

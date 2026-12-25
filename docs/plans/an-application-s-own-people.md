@@ -27,12 +27,13 @@ accepted on 23 December 2026, for [#2689](https://github.com/EmpoweredHouse/eh-o
 | 0 · The decision | ☑ | [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689), [#2882](https://github.com/EmpoweredHouse/eh-os/pull/2882) |
 | 1 · `ehos.yaml/v9` asks for a list and the check | ☑ | [#2883](https://github.com/EmpoweredHouse/eh-os/issues/2883), [#2888](https://github.com/EmpoweredHouse/eh-os/pull/2888) |
 | 2 · A people agreement has two parts | ☑ | [#2892](https://github.com/EmpoweredHouse/eh-os/issues/2892), [#2899](https://github.com/EmpoweredHouse/eh-os/pull/2899) |
-| 3 · The list names whose people it holds | ☐ | |
+| 3 · The list names whose people it holds | ◐ | [#2914](https://github.com/EmpoweredHouse/eh-os/issues/2914) |
 | 4 · An application asks what people may do | ☐ | |
 | 5 · The release, the client and `ehosctl` | ☐ | |
 | 6 · The judge | ☐ | |
 
-**Current:** step 3, on the user's go of 25 December 2026. Step 2 was merged the same day.
+**Current:** step 3, [#2914](https://github.com/EmpoweredHouse/eh-os/issues/2914), on the user's go
+of 25 December 2026. Step 2 was merged the same day.
 
 **Next:** step 4, on the user's go, once step 3 is merged. CRM's developer had not answered in
 [#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816) when step 2

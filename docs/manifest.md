@@ -515,8 +515,8 @@ Every other field, check and rule of v10 holds for v11 as written above, `schema
 carries an older file can keep its version.
 
 `needs.people` stays outside the authority form in its new form too. A version that asks for another
-list, or for the check, has another manifest digest and the same authority digest. EHOS deploys a
-workload that asks in this form and refuses each of its readings of the people for now
+list, or for the check, has another manifest digest and the same authority digest. What EHOS
+answers a workload that asks in this form is in the fields of its file
 ([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)).
 
 ## The digests

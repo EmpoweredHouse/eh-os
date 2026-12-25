@@ -478,7 +478,7 @@ defmodule EhosWeb.PeopleLive do
         phx-click="agree"
         bound={@request.asked}
         agreed={@request.agreement && Parts.of(@request.agreement)}
-        confirm={"Agree only to the people with a role in #{@request.application.name}? EHOS cannot give this list yet. From its next request, #{@request.application.name} reads nobody in #{@request.environment.name}. While it asks for everyone, you can agree to everyone again."}
+        confirm={"Agree only to the people with a role in #{@request.application.name}? From its next request, #{@request.application.name} cannot list everyone in the company in #{@request.environment.name}. EHOS gives it the shorter list only when its request names that list. While it asks for everyone, you can agree to everyone again."}
         phx-value-application={@request.application.id}
         phx-value-environment={@request.environment.id}
       />
@@ -996,16 +996,11 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  # D-259: what EHOS answers of it so far, so a narrower agreement is not read as a list it gives.
-  defp reading_done("agree", %Parts{list: :company} = parts),
+  # D-259: EHOS does not answer the check yet, so an agreement to it is not read as an answer.
+  defp reading_done("agree", %Parts{} = parts),
     do:
-      "You gave the people agreement: the application may #{PeopleParts.said(parts)}. For now, " <>
-        "EHOS answers it only if it asks with people: read."
-
-  defp reading_done("agree", %Parts{list: :application} = parts),
-    do:
-      "You gave the people agreement: the application may #{PeopleParts.said(parts)}. EHOS " <>
-        "cannot give this list yet, so the application reads nobody for now."
+      "You gave the people agreement: the application may #{PeopleParts.said(parts)}." <>
+        if(parts.checks_capabilities, do: " For now, EHOS refuses the check.", else: "")
 
   defp reading_done("withdraw", _parts),
     do:

@@ -108,17 +108,13 @@ defmodule Ehos.Deployments do
 
   - `list` and `capabilities`, the two parts, as `Ehos.People.Parts.to_map/1` gives them;
   - `added`, which of them are wider than each deployment in force there asks;
-  - `adds`, whether the deployment asks for more than they do, or, for one that asks
-    `people: read`, whether it is the first of them that EHOS answers; or, in its place,
-    `removes`, true when one of them asks `people: read` and this one asks in parts, which EHOS
-    does not answer yet, so the reading stops.
+  - `adds`, whether the deployment asks for more than they do.
   """
   @type people_asked :: %{
           required(:list) => :company | :application,
           required(:capabilities) => :check | nil,
           required(:added) => [:list | :capabilities],
-          optional(:adds) => boolean(),
-          optional(:removes) => true
+          required(:adds) => boolean()
         }
 
   @typedoc "The assistant document a preview reads, as bytes or as a build kept it (D-214)."
