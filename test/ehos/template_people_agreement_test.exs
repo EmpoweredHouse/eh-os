@@ -214,9 +214,9 @@ defmodule Ehos.TemplatePeopleAgreementTest do
                {:allowed, nil, c.admin.person.id, workload.id, details(c, environment)}
              ]
 
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
       activate(deployment)
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
     end
 
     test "gets nothing before a version asks, and nothing again later", c do
@@ -282,8 +282,6 @@ defmodule Ehos.TemplatePeopleAgreementTest do
 
     assert %Parts{list: :application, checks_capabilities: false} =
              Agreements.holding(c.application_id, environment.id)
-
-    refute Agreements.reading?(c.application_id, environment.id)
   end
 
   describe "a pipeline" do
@@ -302,13 +300,13 @@ defmodule Ehos.TemplatePeopleAgreementTest do
          c do
       environment = ephemeral(c)
       activate(deploy(c.admin, environment, true))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
 
       activate(deploy(pipeline(c), environment, true, @later))
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
 
       activate(deploy(c.admin, environment, true))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
     end
 
     test "deployment on its way stops the reads through the template's agreement already", c do
@@ -317,7 +315,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
 
       # Its pods start as the same workload while the person's deployment is still the active one.
       _rolling = deploy(pipeline(c), environment, true, @later)
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
     end
 
     test "deployment that failed after the active one stops the reads until a person's is active",
@@ -328,10 +326,10 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       # The operator puts the active one back, and takes the failed one's pods down after.
       failed = deploy(pipeline(c), environment, true, @later)
       Repo.update_all(from(d in Deployment, where: d.id == ^failed.id), set: [state: :failed])
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
 
       activate(deploy(c.admin, environment, true))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
     end
 
     test "deployment active leaves a people manager's own agreement reading", c do
@@ -340,7 +338,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       {:ok, _} = Agreements.agree(c.admin, c.application_id, environment.id)
 
       activate(deploy(pipeline(c), environment, true, @later))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
     end
   end
 
@@ -354,7 +352,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       assert agreements(environment) == [{c.admin.person.id, nil, nil}]
 
       activate(deploy(pipeline(c), environment, true, @later))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
     end
 
     # As an ehosctl older than the parts asks it.
@@ -370,7 +368,8 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       assert {agreement.from_template_id, agreement.list, agreement.checks_capabilities} ==
                {nil, :application, false}
 
-      refute Agreements.reading?(c.application_id, environment.id)
+      assert %Parts{list: :application, checks_capabilities: false} =
+               Agreements.holding(c.application_id, environment.id)
     end
 
     @tag evidence: "D-259"
@@ -400,7 +399,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       assert [{by, template_id, %DateTime{}}] = agreements(environment)
       assert {by, template_id} == {c.setter.id, c.template.id}
       assert [{:allowed, nil, _actor, _workload, _details}] = given(environment)
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
     end
 
     test "of one given by hand, a later deployment by a person does not give the template's", c do

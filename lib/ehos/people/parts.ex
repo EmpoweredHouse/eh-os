@@ -16,7 +16,10 @@ defmodule Ehos.People.Parts do
   @enforce_keys [:list, :checks_capabilities]
   defstruct @enforce_keys
 
-  @type t :: %__MODULE__{list: :company | :application, checks_capabilities: boolean()}
+  @type t :: %__MODULE__{list: whose(), checks_capabilities: boolean()}
+
+  @typedoc "Whose people an application lists."
+  @type whose :: :company | :application
 
   @typedoc "One of the parts, by the name `ehos.yaml/v9` and EHOS's API give it."
   @type name :: :list | :capabilities

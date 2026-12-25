@@ -489,20 +489,36 @@ defmodule EhosWeb.DeployLiveTest do
                "people of the company, and this one does not. Once this deployment is active, " <>
                "ledger cannot read them."
 
-    # D-259: one that asks in parts asks too, and EHOS refuses its reads.
+    # D-259: one that asks in parts for the same list asks for nothing more.
     in_parts =
       with_need(v2(), "ehos.manifest/v11", "ehos.yaml/v9", "people", %{
         "list" => "company"
       })
 
-    assert notice(c, "#deploy-people", in_parts) =~
-             "A deployment of ledger that runs or starts in #{c.target.name} asks with people: " <>
-               "read, and this one does not. Once this deployment is active, ledger cannot read " <>
-               "the people, also under a people agreement."
+    for same <- [in_parts, reading] do
+      said = notice(c, "#deploy-people", same)
 
-    assert notice(c, "#deploy-people", reading) =~
-             "That is not more than ledger asks in #{c.target.name} now. A people agreement that " <>
-               "holds there also covers this deployment, in the parts it gives."
+      assert said =~
+               "That is not more than ledger asks in #{c.target.name} now. A people agreement " <>
+                 "that holds there also covers this deployment, in the parts it gives."
+
+      assert said =~ "the application must name the list in each request"
+      refute said =~ "EHOS refuses"
+    end
+
+    # The check is asked, and EHOS does not answer it yet.
+    checking =
+      with_need(v2(), "ehos.manifest/v11", "ehos.yaml/v9", "people", %{
+        "list" => "application",
+        "capabilities" => "check"
+      })
+
+    said = notice(c, "#deploy-people", checking)
+    assert said =~ "New in #{c.target.name} with this deployment: the check."
+    # An agreement wider than what was asked before stands, and nobody has to agree again.
+    assert said =~ "the application must name the list in each request"
+    assert said =~ "already covers this, it applies as soon as this deployment is active."
+    assert said =~ "For now, EHOS refuses the check, also when a person agreed to it."
   end
 
   # #2881: the one that starts may be the only one that asks, so the application may have sent

@@ -20,14 +20,13 @@ defmodule EhosWeb.PeopleParts do
   defp listed(:application), do: "only the people with a role in it"
 
   @doc """
-  What EHOS answers of these requests so far: only the first form, under an agreement for the whole
-  company (`Ehos.People.Agreements.reading?/2`). Each page that says what is asked or agreed says
-  it too, so an agreement is not read as an answer.
+  That EHOS does not answer the check yet, for a page that says it is asked or agreed, so an
+  agreement is not read as an answer.
   """
-  @spec answered_now(map()) :: Phoenix.LiveView.Rendered.t()
-  def answered_now(assigns) do
+  @spec check_refused(map()) :: Phoenix.LiveView.Rendered.t()
+  def check_refused(assigns) do
     ~H"""
-    For now, EHOS answers only an application that asks with <code class="font-mono">people: read</code>, and only under a people agreement for everyone in the company. It refuses the other requests, also when a person agreed to them.
+    For now, EHOS refuses the check, also when a person agreed to it.
     """
   end
 
@@ -46,8 +45,8 @@ defmodule EhosWeb.PeopleParts do
     <span class="mt-2 block">
       <strong>The check:</strong>
       the application learns which of its capabilities each person holds. The audit record does not keep the answers.
+      <.check_refused />
     </span>
-    <span class="mt-2 block"><.answered_now /></span>
     """
   end
 

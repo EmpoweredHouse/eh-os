@@ -7,19 +7,18 @@ defmodule Ehos.People.Agreements do
   everyone in the company, or, from `ehos.yaml/v9`, two parts (D-259, `Ehos.People.Parts`): whose
   people it lists, and whether it may check what they may do in it. An agreement has the same two
   parts, and may give less than is asked. Asking is not having: what holds is, for each part, the
-  lower of what is agreed and what the active deployment there asks (`holding/2`). EHOS answers
-  only the first form so far, and only while the whole company is agreed (`reading?/2`). The
+  lower of what is agreed and what the active deployment there asks (`reading/2`). The
   deployment that asks is not held for the agreement, as sign-in agreements do not hold one.
 
   - `requests/1` lists, for the people page, each application and environment where a deployment
     in force asks, and each agreement given, asked for or no longer;
   - `status/3` says, for the application's environment tab, whether it asks there and is agreed;
   - `asked/1` says what a deployment's spec asks, and `asked/2` what the deployments in force
-    there ask; `asks_for_everyone?/1` and `asks_for_everyone?/2`, whether they ask it as `read`;
+    there ask;
   - `agree/4` records an agreement, or changes its parts, for someone who holds
     `ehos.people.manage` at the platform, and to nothing wider than the deployments in force ask;
   - `withdraw/3` withdraws one, for the same people, and keeps its row marked withdrawn. It takes
-    effect at the workload's next call, since `reading?/2` is asked at each one;
+    effect at the workload's next call, since `reading/2` is asked at each one;
   - `give_from_template/4` records the agreement an ephemeral environment gets from its
     environment template, and `any?/2` says whether one was given or withdrawn
     there, which keeps the template's from coming back.
@@ -466,22 +465,13 @@ defmodule Ehos.People.Agreements do
   def asked(application_id, environment_id),
     do: application_id |> specs_in_force(environment_id) |> widest()
 
-  @doc """
-  Whether a deployment's `spec` asks to read everyone in the company as `people: read`, the form
-  of `ehos.yaml/v3` to `v8`, which is the only one EHOS answers so far. One that says its parts in
-  `peopleAccess` does not, also when it lists the whole company.
-  """
-  @spec asks_for_everyone?(map() | nil) :: boolean()
-  def asks_for_everyone?(%{"people" => "read"} = spec), do: not is_map_key(spec, "peopleAccess")
-  def asks_for_everyone?(_spec), do: false
+  # `people: read`, the form of `ehos.yaml/v3` to `v8`: everyone in the company. One that says its
+  # parts in `peopleAccess` names the list in each request, also when it asks for everyone.
+  defp asks_for_everyone?(%{"people" => "read"} = spec), do: not asks_in_parts?(spec)
+  defp asks_for_everyone?(_spec), do: false
 
-  @doc """
-  Whether a deployment in force of `application_id` in `environment_id` asks as
-  `asks_for_everyone?/1` says, agreed to or not.
-  """
-  @spec asks_for_everyone?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
-  def asks_for_everyone?(application_id, environment_id),
-    do: application_id |> specs_in_force(environment_id) |> Enum.any?(&asks_for_everyone?/1)
+  defp asks_in_parts?(%{"people" => "read", "peopleAccess" => _access}), do: true
+  defp asks_in_parts?(_spec), do: false
 
   defp specs_in_force(application_id, environment_id) do
     Repo.all(
@@ -503,6 +493,35 @@ defmodule Ehos.People.Agreements do
     end)
   end
 
+  @typedoc """
+  What a workload may read of the people: whether it must name the list in each request, as one
+  whose active deployment asks in parts does, and what holds, nil when nothing does.
+  """
+  @type reading :: {names_list? :: boolean(), Parts.t() | nil}
+
+  @doc """
+  How the workload of `application_id` in `environment_id` may read the people now (D-81, D-259):
+  whether it must name the list it wants, and what holds for it, as `holding/2` says. Asked at each
+  of its calls, so a withdrawal refuses the next one.
+  """
+  @spec reading(term(), term()) :: reading()
+  def reading(application_id, environment_id) do
+    if id?(application_id) and id?(environment_id),
+      do: reading_now(application_id, environment_id),
+      else: {false, nil}
+  end
+
+  defp reading_now(application_id, environment_id) do
+    case active_now(application_id, environment_id) do
+      {spec, agreement} -> {asks_in_parts?(spec), lower(asked(spec), agreement)}
+      # Refused whatever its form is; the form says only how the refusal is put.
+      nil -> {application_id |> active_spec(environment_id) |> asks_in_parts?(), nil}
+    end
+  end
+
+  defp lower(nil, _agreement), do: nil
+  defp lower(%Parts{} = asked, agreement), do: Parts.lower(asked, Parts.of(agreement))
+
   @doc """
   What the workload of `application_id` in `environment_id` may ask of the people now (D-259): for
   each part, the lower of what is agreed and what the application's active deployment there asks.
@@ -511,37 +530,26 @@ defmodule Ehos.People.Agreements do
   deployment through a deployment identity is in force there, active or on its way, or failed since
   the active one, whose pods may still run as the same workload (D-161, rule 6). Anything but an id
   in its text form is nil.
-
-  EHOS does not answer by it yet: `reading?/2` says what it answers.
   """
   @spec holding(term(), term()) :: Parts.t() | nil
   def holding(application_id, environment_id) do
-    with {spec, agreement} <- active(application_id, environment_id),
-         %Parts{} = asked <- asked(spec),
-         do: Parts.lower(asked, Parts.of(agreement))
+    {_names_list?, held} = reading(application_id, environment_id)
+    held
   end
 
-  @doc """
-  Whether the workload of `application_id` in `environment_id` may read the people now (D-81), by
-  list or by id: where `holding/2` is the whole company, and only for an active deployment that
-  asks as `people: read`. EHOS cannot yet tell the two lists apart in an answer, so it answers
-  neither a deployment that asks in parts nor an agreement narrowed to the application's people.
-  Asked at each of its calls, so a withdrawal refuses the next one.
-  """
-  @spec reading?(term(), term()) :: boolean()
-  def reading?(application_id, environment_id) do
-    case active(application_id, environment_id) do
-      {spec, %Agreement{list: :company}} -> asks_for_everyone?(spec)
-      _none -> false
-    end
+  defp active_spec(application_id, environment_id) do
+    Repo.one(
+      from d in "deployments",
+        where:
+          d.application_id == type(^application_id, :binary_id) and
+            d.environment_id == type(^environment_id, :binary_id) and d.state == "active",
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1,
+        select: d.spec
+    )
   end
 
   # The spec of the active deployment there, with the agreement that stands for it.
-  defp active(application_id, environment_id) do
-    if id?(application_id) and id?(environment_id),
-      do: active_now(application_id, environment_id)
-  end
-
   defp active_now(application_id, environment_id) do
     Repo.one(
       from g in Agreement,

@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'An application can list only the people with a role in it, in its environment: `GET /api/v1/people` takes `in=application` or `in=company`. The active deployment must ask for the list that the request names, and a people manager must agree to it. If not, EHOS refuses the request (`not_agreed`). An application that asks in the form of `ehos.yaml/v9` now reads the people, and names the list in each request. An application that asks with `people: read` need not name one, and still lists everyone in the company under an agreement for everyone.'
+time: 2026-12-25T02:15:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2914

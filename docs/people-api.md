@@ -21,12 +21,9 @@ governance plane. One more is answered 429 with `Retry-After`, in seconds.
 
 An application's server can read the people as itself
 ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)),
-when its `ehos.yaml/v3` asks `needs.people: read` and a people manager has agreed, on the people
-page, for that environment, to everyone in the company. If the agreement is only for the people
-with a role in the application, EHOS refuses each of its readings for now. A workload that asks in
-the form of [`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9) gets its credential in the same
-way, and EHOS refuses each of its readings for now, whatever is agreed, from when that deployment
-is active. The workload takes a credential at `/oauth/token` with OAuth's client
+when its `ehos.yaml` asks for the people in `needs.people` and a people manager has agreed, on the
+people page, for that environment. [Whose people it lists](#whose-people-an-application-lists)
+depends on both. The workload takes a credential at `/oauth/token` with OAuth's client
 credentials grant, proving itself with the key EHOS gave it (`private_key_jwt`):
 
 ```http
@@ -53,9 +50,48 @@ grant_type=client_credentials
 The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of `ehos.people.read`
 does, and nothing else: it is never listed the disabled, though it reads one by id as a reader
 does; every other call of EHOS's API but sending mail under a mail agreement
-([mail-api.md](mail-api.md)) answers it 403,
-and both reads answer 403 unless the agreement for everyone holds and the deployment there still asks, which is
-checked at each call. A withdrawal refuses the very next call, with a credential already issued.
+([mail-api.md](mail-api.md)) answers it 403. A well-formed read is 403 too unless an agreement holds
+and the deployment there still asks, which is checked at each call. A withdrawal refuses the very next call, with a credential already issued.
+
+### Whose people an application lists
+
+There are two lists
+([D-259](adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
+The request names one in `in`:
+
+| `in` | Lists | Needs |
+| --- | --- | --- |
+| `company` | Everyone in the directory | An agreement for everyone in the company |
+| `application` | The people with at least one role in the application, in the environment of the workload | An agreement for either list |
+
+```http
+GET /api/v1/people?in=application&limit=100
+Authorization: Bearer <the credential of the workload>
+```
+
+- **EHOS gives the list that the request names, or refuses the request.** It does not give a
+  shorter list in place of the one that is not agreed. The refusal is 403 `not_agreed`.
+- **The deployment must ask for the list too.** `list: company` and `people: read` include the list
+  of the application.
+- **With `list` in its `ehos.yaml`** ([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)), an
+  application names `in` in each request for a list. EHOS refuses a request without it, or with a
+  parameter it does not know or that is given twice, as 422 `invalid`: a misspelt or repeated filter
+  must not give more people.
+- **With `people: read`**, an application can leave `in` out. The request is then for everyone in
+  the company. If a person lowered the agreement to the people with a role, that request is refused
+  (403 `forbidden`), and `in=application` gives the shorter list.
+
+The list of the application holds only people whose role the version in force there declares. A role
+of the platform, a role in another environment and a role in another application do not put a person
+on it. The list is not "the employees": a client with a role in the application is on it. EHOS reads
+the roles at each call, so a role taken away is seen at the next one.
+
+In the list of the application, a person has no `second_factor`. EHOS answers one person by id under
+either agreement, also a person with no role in the application. An old record can then show a name.
+Under an agreement for the people with a role, that answer has no `second_factor` either.
+
+EHOS does not answer yet which capabilities a person holds
+([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
 
 ## A person
 
@@ -69,7 +105,8 @@ checked at each call. A withdrawal refuses the very next call, with a credential
   the email beside it.
 - `state` is `invited`, `joined` or `disabled`.
 - `second_factor` is `true` when the person signs in with a second factor, such as a phone. It
-  does not say which factor.
+  does not say which factor. An application that is given only the people with a role in it does not
+  get this field.
 
 ## The calls
 
@@ -95,14 +132,18 @@ before the id is looked up, so a caller without it learns nothing of who exists.
 
 | Parameter | Default | |
 | --- | --- | --- |
+| `in` | `company` | `company` or `application`, given once. [An application](#whose-people-an-application-lists) can have to name it. `application` is only for the credential of an application: with a person's it is 422 `invalid` |
 | `state` | `invited,joined` | Comma-separated. `disabled` only for a people manager |
 | `q` | none | A prefix of the name or the email, case-insensitive, at most 2048 bytes |
 | `limit` | 100 | From 1 to 500 |
 | `after` | none | The cursor from the previous page's `Link` |
 
 When there is another page, the answer has `Link: <…>; rel="next"`, the same query with `after`
-set. Follow it rather than building the cursor. A person whose email changes between two pages may
-be skipped or repeated.
+set, so each page is of the same list. Follow it rather than building the cursor. A person whose
+email changes between two pages may be skipped or repeated.
+
+A request that names `in` is 422 `invalid` when it also has a parameter that EHOS does not know, or
+gives a parameter twice.
 
 ### Inviting
 

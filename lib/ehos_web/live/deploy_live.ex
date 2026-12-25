@@ -411,7 +411,7 @@ defmodule EhosWeb.DeployLive do
 
       <.notice :if={@pending.preview.people} id="deploy-people">
         {people_said(@pending.preview)}
-        <span :if={is_map_key(@pending.preview.people, :list)}><PeopleParts.answered_now /></span>
+        <PeopleParts.check_refused :if={@pending.preview.people[:capabilities] == :check} />
       </.notice>
 
       <%!-- D-141: a host that is the installation's mail relay, which the approver should know. --%>
@@ -1398,6 +1398,8 @@ defmodule EhosWeb.DeployLive do
     parts = %Parts{list: list, checks_capabilities: people.capabilities == :check}
 
     "This deployment asks to #{PeopleParts.said(parts)}. #{people_change(people, preview)} " <>
+      "If the ehos.yaml of this deployment says which list it asks for, the application must " <>
+      "name the list in each request for one. " <>
       "EHOS gives #{preview.application} a key to identify itself in " <>
       "#{preview.environment.name}. A person who manages people agrees to each part, or to " <>
       "less, on the People page."
@@ -1408,21 +1410,6 @@ defmodule EhosWeb.DeployLive do
       "Once this deployment is active, #{preview.application} cannot read them."
   end
 
-  # EHOS answers only `people: read` so far, so one that asks in parts ends what is read now.
-  defp people_change(%{removes: true}, preview) do
-    "#{people_in_force(preview)} asks with people: read, and this one does not. Once this " <>
-      "deployment is active, #{preview.application} cannot read the people, also under a people " <>
-      "agreement."
-  end
-
-  # The same list, in the form EHOS answers: nothing more is asked, but the reading starts.
-  defp people_change(%{added: [], adds: true}, preview) do
-    "#{preview.application} asks for this in #{preview.environment.name} now in the form of " <>
-      "ehos.yaml/v9, which EHOS refuses for now. Once this deployment is active, " <>
-      "#{preview.application} reads everyone in the company, if the people agreement there is " <>
-      "for everyone."
-  end
-
   defp people_change(%{added: []}, preview),
     do:
       "That is not more than #{preview.application} asks in #{preview.environment.name} now. " <>
@@ -1430,7 +1417,9 @@ defmodule EhosWeb.DeployLive do
 
   defp people_change(%{added: added}, preview) do
     said = Enum.map_join(added, " and ", &added_part/1)
-    "New in #{preview.environment.name} with this deployment: #{said}."
+
+    "New in #{preview.environment.name} with this deployment: #{said}. If a people agreement " <>
+      "there already covers this, it applies as soon as this deployment is active."
   end
 
   # Each deployment there that is pending, activating or active counts, not only the newest (#2881).

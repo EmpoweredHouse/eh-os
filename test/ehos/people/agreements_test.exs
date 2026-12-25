@@ -222,8 +222,8 @@ defmodule Ehos.People.AgreementsTest do
     # Sixteen raw bytes are an id to Ecto.UUID.cast/1, never to an event.
     {:ok, raw} = Ecto.UUID.dump(ledger().id)
     assert Agreements.agree(c.admin, raw, c.target.id) == {:error, :not_found}
-    refute Agreements.reading?(raw, c.target.id)
-    refute Agreements.reading?("not an id", nil)
+    refute Agreements.holding(raw, c.target.id)
+    refute Agreements.holding("not an id", nil)
 
     assert Agreements.agree(c.admin, Ecto.UUID.generate(), c.target.id) ==
              {:error, :not_found}
@@ -245,20 +245,20 @@ defmodule Ehos.People.AgreementsTest do
     test "holds only while agreed and the active deployment asks", c do
       asking = deploy(c, true)
       application = ledger()
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       {:ok, _} = Agreements.agree(c.admin, application.id, c.target.id)
       # Agreed while the deployment is on its way: it reads once it is active.
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       activate(asking)
-      assert Agreements.reading?(application.id, c.target.id)
+      assert Agreements.holding(application.id, c.target.id)
 
       # A later deployment that no longer asks: asked while it rolls out, not once it is active.
       dropping = deploy(c, false, @later)
-      assert Agreements.reading?(application.id, c.target.id)
+      assert Agreements.holding(application.id, c.target.id)
       activate(dropping)
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       assert {:ok, [%{asks: false, agreement: %Agreement{}}]} = Agreements.requests(c.admin)
     end
@@ -267,13 +267,13 @@ defmodule Ehos.People.AgreementsTest do
       c |> deploy(true) |> activate()
       application = ledger()
       {:ok, _} = Agreements.agree(c.admin, application.id, c.target.id)
-      assert Agreements.reading?(application.id, c.target.id)
+      assert Agreements.holding(application.id, c.target.id)
 
       assert Agreements.withdraw(c.operator, application.id, c.target.id) ==
                {:error, :forbidden}
 
       assert {:ok, %Agreement{}} = Agreements.withdraw(c.admin, application.id, c.target.id)
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       assert [%{reason: "forbidden"}, %{outcome: :allowed}] = events("people.withdraw")
     end
@@ -299,7 +299,7 @@ defmodule Ehos.People.AgreementsTest do
                Agreements.agree(c.admin, application.id, c.target.id)
 
       assert {id, by} == {given.id, c.admin.person.id}
-      assert Agreements.reading?(application.id, c.target.id)
+      assert Agreements.holding(application.id, c.target.id)
     end
 
     # Its states are literal in Ehos.People.Agreements' queries, which name the table: held here to
@@ -326,10 +326,10 @@ defmodule Ehos.People.AgreementsTest do
         set: [removed_at: DateTime.utc_now()]
       )
 
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       successor = environment_fixture(%{name: c.target.name})
-      refute Agreements.reading?(application.id, successor.id)
+      refute Agreements.holding(application.id, successor.id)
     end
   end
 
@@ -401,12 +401,10 @@ defmodule Ehos.People.AgreementsTest do
 
       assert agree(c.admin, c, @company_check) == {:error, :wider_than_asked}
       assert {:ok, _} = agree(c.admin, c, @company)
-      assert Agreements.reading?(ledger().id, c.target.id)
+      assert holding(c) == @company
 
-      # EHOS cannot give the narrower list yet, so it gives none.
       assert {:ok, _} = agree(c.admin, c, @application)
       assert holding(c) == @application
-      refute Agreements.reading?(ledger().id, c.target.id)
     end
 
     test "that a deployment still rolling out asks are agreed, and hold once it is active", c do
@@ -449,13 +447,23 @@ defmodule Ehos.People.AgreementsTest do
       assert {:ok, _} = agree(c.admin, c, @company_check)
     end
 
-    test "never open the people to a deployment that asks in parts, whatever is agreed", c do
-      for asked <- [@application, @application_check, @company, @company_check] do
+    test "are read by a deployment that asks in parts only with the list named, agreed or not",
+         c do
+      for {asked, names_list?} <- [
+            {true, false},
+            {@application, true},
+            {@application_check, true},
+            {@company, true},
+            {@company_check, true}
+          ] do
         deploy_only(c, asked)
-        {:ok, _} = agree(c.admin, c, asked)
+        assert {asked, reading(c)} == {asked, {names_list?, nil}}
 
-        assert holding(c) == asked
-        refute Agreements.reading?(ledger().id, c.target.id)
+        {:ok, _} = agree(c.admin, c, if(asked == true, do: @company, else: asked))
+        held = if asked == true, do: @company, else: asked
+        assert {asked, reading(c)} == {asked, {names_list?, held}}
+
+        {:ok, _} = Agreements.withdraw(c.admin, ledger().id, c.target.id)
       end
     end
   end
@@ -535,6 +543,11 @@ defmodule Ehos.People.AgreementsTest do
     id = deployment.id
     Repo.update_all(from(d in Deployment, where: d.id != ^id), set: [state: :superseded])
     Repo.update_all(from(d in Deployment, where: d.id == ^id), set: [state: :active])
+  end
+
+  defp reading(c) do
+    {names_list?, held} = Agreements.reading(ledger().id, c.target.id)
+    {names_list?, held && named(held)}
   end
 
   defp holding(c),

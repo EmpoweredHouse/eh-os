@@ -131,7 +131,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     end
 
     @tag evidence: "D-259"
-    test "names both parts a deployment asks, what each adds, and that EHOS refuses them for now",
+    test "names both parts a deployment asks, what each adds, and that EHOS refuses the check for now",
          c do
       both = %{"list" => "application", "capabilities" => "check"}
       in_parts = asking("ehos.yaml/v9", "ehos.manifest/v11", both)
@@ -145,7 +145,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
              )
 
       assert has_element?(view, "#deploy-people", "the list and the check.")
-      assert has_element?(view, "#deploy-people", "It refuses the other requests")
+      assert has_element?(view, "#deploy-people", "For now, EHOS refuses the check")
 
       {:ok, _} =
         Deployments.deploy(
@@ -155,18 +155,18 @@ defmodule EhosWeb.SignInAgreementLiveTest do
           asking("ehos.yaml/v3", "ehos.manifest/v3", "read")
         )
 
-      # The one in force reads the people, which one that asks in parts does not yet.
-      assert has_element?(preview(c, in_parts), "#deploy-people", "tax cannot read the people")
+      # The one in force asks for the wider list, so only the check is new.
+      assert has_element?(preview(c, in_parts), "#deploy-people", "this deployment: the check.")
     end
 
     @tag evidence: "D-259"
-    test "says a deployment starts the reading over one that asks for the same list in parts",
+    test "says a deployment asks for no more than one that asks for the same list in parts",
          c do
       in_parts = asking("ehos.yaml/v9", "ehos.manifest/v11", %{"list" => "company"})
       {:ok, _} = Deployments.deploy(c.admin, c.target, @image, in_parts)
 
       view = preview(c, asking("ehos.yaml/v3", "ehos.manifest/v3", "read"))
-      assert has_element?(view, "#deploy-people", "tax reads everyone in the company, if")
+      assert has_element?(view, "#deploy-people", "That is not more than tax asks")
     end
 
     test "says a deployment adds sign-in, and that the application it names waits", c do
