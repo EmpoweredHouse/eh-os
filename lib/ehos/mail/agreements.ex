@@ -398,15 +398,16 @@ defmodule Ehos.Mail.Agreements do
         where:
           g.application_id == ^application_id and g.environment_id == ^environment_id and
             is_nil(e.removed_at) and d.state == :active,
-        select: {g, d.spec},
+        # Only what the spec asks of mail: it is read at each message (#2895).
+        select: {g, d.spec["mail"]},
         # One deployment is active there; the newest decides should two ever be, whether or not
         # it asks, so an older one's request never outlives it.
         order_by: [desc: d.inserted_at, desc: d.id],
         limit: 1
     )
     |> case do
-      {agreement, %{"mail" => %{}} = spec} ->
-        asks = reach(spec)
+      {agreement, %{} = mail} ->
+        asks = reach(%{"mail" => mail})
 
         {:ok,
          %{
