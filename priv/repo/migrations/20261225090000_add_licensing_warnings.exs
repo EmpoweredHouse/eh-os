@@ -29,7 +29,7 @@ defmodule Ehos.Repo.Migrations.AddLicensingWarnings do
       add :sent_at, :bigint
     end
 
-    create unique_index(:licensing_warning_mails, [:person_id, :ends_at, :threshold, :features],
+    create unique_index(:licensing_warning_mails, [:ends_at, :threshold, :features, :person_id],
              name: :licensing_warning_mails_message_index
            )
   end

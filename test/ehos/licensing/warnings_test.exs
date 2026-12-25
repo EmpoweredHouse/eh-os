@@ -70,7 +70,9 @@ defmodule Ehos.Licensing.WarningsTest do
     assert mails() == []
   end
 
-  test "sends each message once when two nodes run the loop together" do
+  # The two ticks share the sandbox's connection, so they run one after the other: this shows
+  # that a second tick sends nothing more, not the lock between two nodes' connections.
+  test "a second tick at the same time sends nothing more" do
     at(@ends - 30 * @day)
 
     [Task.async(&Warnings.tick/0), Task.async(&Warnings.tick/0)]
