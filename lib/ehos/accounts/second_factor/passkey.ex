@@ -146,21 +146,20 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   forward, and refuses one that does not grow, unless the authenticator counts nothing, as a
   passkey that syncs between devices does.
 
-  It refuses with `:invalid_passkey`, and with `:unknown_passkey` for a passkey none of `factors`
-  is, which the caller may record apart.
+  It refuses with `:unknown_passkey` for a passkey none of `factors` is, which the caller may
+  record apart, and with `:invalid_passkey` for an answer that names no passkey. A refusal of a
+  passkey it found, such as a copy whose count did not grow, names the passkey's person, whom the
+  caller may record as the subject: `{:invalid_passkey, person_id}`.
   """
   @spec used(relying_party(), term(), (binary() -> Factor.t() | nil)) ::
-          {:ok, Factor.t()} | {:error, :invalid_passkey | :unknown_passkey}
+          {:ok, Factor.t()}
+          | {:error, :invalid_passkey | :unknown_passkey | {:invalid_passkey, Ecto.UUID.t()}}
   def used(rp, %{challenge: bytes} = assertion, find) when is_binary(bytes) do
     with {:ok, client_data} <- decoded(assertion["client_data_json"]),
          :ok <- answers(client_data, "webauthn.get", bytes),
          {:ok, credential_id} <- decoded(assertion["id"]),
-         %Factor{} = factor <- find.(credential_id) || {:error, :unknown_passkey},
-         :ok <- user_handle(assertion["user_handle"], factor),
-         {:ok, auth_data} <- verified(rp, assertion, client_data, bytes, factor),
-         :ok <- answered_once(bytes),
-         :ok <- counted(factor, auth_data.sign_count) do
-      {:ok, factor}
+         %Factor{} = factor <- find.(credential_id) || {:error, :unknown_passkey} do
+      rp |> answered_by(assertion, client_data, bytes, factor) |> found(factor)
     else
       {:error, :unknown_passkey} = unknown -> unknown
       _refused -> {:error, :invalid_passkey}
@@ -168,6 +167,16 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   end
 
   def used(_rp, _assertion, _find), do: {:error, :invalid_passkey}
+
+  defp answered_by(rp, assertion, client_data, bytes, factor) do
+    with :ok <- user_handle(assertion["user_handle"], factor),
+         {:ok, auth_data} <- verified(rp, assertion, client_data, bytes, factor),
+         :ok <- answered_once(bytes),
+         do: counted(factor, auth_data.sign_count)
+  end
+
+  defp found(:ok, factor), do: {:ok, factor}
+  defp found(_refused, factor), do: {:error, {:invalid_passkey, factor.person_id}}
 
   defp verified(rp, assertion, client_data, bytes, factor) do
     with {:ok, auth_data} <- decoded(assertion["authenticator_data"]),

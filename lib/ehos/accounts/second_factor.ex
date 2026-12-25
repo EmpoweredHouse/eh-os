@@ -299,11 +299,14 @@ defmodule Ehos.Accounts.SecondFactor do
 
   @doc """
   The id of the person whose passkey `assertion` is, once it is accepted as `check_passkey/4`
-  accepts one: the sign-in with a passkey alone, from the log-in page (D-257). It refuses with
-  `:unknown_passkey` for a passkey that no factor holds, and with `:invalid_passkey`.
+  accepts one: the sign-in with a passkey alone, from the log-in page (D-257). It refuses as
+  `Ehos.Accounts.SecondFactor.Passkey.used/3` does: with `:unknown_passkey` for a passkey that no
+  factor holds, with `{:invalid_passkey, person_id}` for a refused answer of a passkey it found,
+  and with `:invalid_passkey`.
   """
   @spec passkey_holder(Passkey.relying_party(), term()) ::
-          {:ok, Ecto.UUID.t()} | {:error, :invalid_passkey | :unknown_passkey}
+          {:ok, Ecto.UUID.t()}
+          | {:error, :invalid_passkey | :unknown_passkey | {:invalid_passkey, Ecto.UUID.t()}}
   def passkey_holder(rp, assertion) do
     with {:ok, factor} <- Passkey.used(rp, assertion, &any_passkey/1),
          do: {:ok, factor.person_id}

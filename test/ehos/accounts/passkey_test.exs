@@ -138,7 +138,9 @@ defmodule Ehos.Accounts.PasskeyTest do
       answer = soft_assertion(soft)
 
       assert {:ok, _factor} = Passkey.used(@rp, answer, finder(factor))
-      assert Passkey.used(@rp, answer, finder(factor)) == {:error, :invalid_passkey}
+
+      assert Passkey.used(@rp, answer, finder(factor)) ==
+               {:error, {:invalid_passkey, factor.person_id}}
     end
 
     test "clears the challenges answered that ended, as it keeps one", c do
@@ -178,7 +180,8 @@ defmodule Ehos.Accounts.PasskeyTest do
     test "refuses a count that did not grow, as from a copy of the passkey", c do
       Repo.update_all(Factor, set: [passkey_sign_count: 5])
 
-      assert Passkey.used(@rp, answer(:allowed), finder(c.factor)) == {:error, :invalid_passkey}
+      assert Passkey.used(@rp, answer(:allowed), finder(c.factor)) ==
+               {:error, {:invalid_passkey, c.factor.person_id}}
     end
 
     test "accepts a passkey that counts nothing, each time" do
@@ -193,27 +196,29 @@ defmodule Ehos.Accounts.PasskeyTest do
       {soft, factor} = soft_factor(Ehos.SoftAuthenticator.new(sign_count: 0))
       Repo.update_all(from(f in Factor, where: f.id == ^factor.id), set: [passkey_sign_count: 5])
 
-      assert Passkey.used(@rp, soft_assertion(soft), finder(factor)) == {:error, :invalid_passkey}
+      assert Passkey.used(@rp, soft_assertion(soft), finder(factor)) ==
+               {:error, {:invalid_passkey, factor.person_id}}
     end
 
     test "refuses an authenticator that did not verify its user" do
       factor = factor(:unverified)
 
       assert Passkey.used(@rp, answer(:allowed, "unverified"), finder(factor)) ==
-               {:error, :invalid_passkey}
+               {:error, {:invalid_passkey, factor.person_id}}
     end
 
     test "refuses a passkey that names another person than its own", c do
       answer = %{answer(:discoverable) | "user_handle" => encode(<<9::128>>)}
 
-      assert Passkey.used(@rp, answer, finder(c.factor)) == {:error, :invalid_passkey}
+      assert Passkey.used(@rp, answer, finder(c.factor)) ==
+               {:error, {:invalid_passkey, c.factor.person_id}}
     end
 
     test "refuses an answer made at another address", c do
       rp = %{@rp | origin: "https://console.other.example", id: "other.example"}
 
       assert Passkey.used(rp, answer(:discoverable), finder(c.factor)) ==
-               {:error, :invalid_passkey}
+               {:error, {:invalid_passkey, c.factor.person_id}}
     end
 
     test "answers :unknown_passkey for a passkey that no factor holds" do

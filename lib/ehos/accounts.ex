@@ -2535,7 +2535,8 @@ defmodule Ehos.Accounts do
 
   It refuses with `:invalid_passkey` for an answer that is not to its `:challenge`, that a
   passkey EHOS does not know made, that does not verify, or whose
-  person is disabled. Each refusal is recorded within a bound, as a wrong password is.
+  person is disabled. Each refusal is recorded within a bound, as a wrong password is, with the
+  passkey's person once EHOS found the passkey.
   """
   @spec log_in_by_passkey(SecondFactor.Passkey.relying_party(), term()) ::
           {:ok, Authentication.t()} | {:error, :invalid_passkey}
@@ -2553,6 +2554,13 @@ defmodule Ehos.Accounts do
         _ = refused_password(:disabled, person && person.id, "passkey")
         {:error, :invalid_passkey}
     end
+  end
+
+  # A refused answer of a passkey EHOS found, as from a copy whose count did not grow, is recorded
+  # with the passkey's person, as a wrong password is.
+  defp passkey_person({:error, {:invalid_passkey, person_id}}) do
+    _ = refused_password(:invalid_passkey, person_id, "passkey")
+    {:error, :invalid_passkey}
   end
 
   defp passkey_person({:error, refusal}) do
