@@ -286,6 +286,27 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
       assert Accounts.generate_person_session_token(proof, nil, "passkey") == {:error, :changed}
     end
 
+    test "starts no session after the passkey removed, given after a password", c do
+      authenticator = passkey_fixture(c.person)
+      passkey = Enum.find(SecondFactor.list_factors(c.person), &(&1.kind == :passkey))
+      mark = Accounts.second_factor_mark(c.person)
+      answer = {:passkey, rp(), passkey_used(authenticator, c.person)}
+
+      assert {:ok, {%Authentication{factors: factors} = proof, []}} =
+               Accounts.sign_in_with_second_factor(mark, answer, nil)
+
+      assert factors == %Factors{
+               first: :password,
+               second: :passkey,
+               second_at: @now,
+               second_id: passkey.id
+             }
+
+      {:ok, _removed} = SecondFactor.remove_factor(c.person, passkey.id)
+
+      assert Accounts.generate_person_session_token(proof, nil, "password") == {:error, :changed}
+    end
+
     test "starts no session after a recovery code, once the last factor is removed", c do
       mark = Accounts.second_factor_mark(c.person)
       {:ok, {proof, []}} = Accounts.sign_in_with_second_factor(mark, hd(c.recovery_codes), nil)
@@ -322,9 +343,10 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
 
   defp rp, do: EhosWeb.Passkeys.relying_party()
 
-  # The answer of `authenticator` to a challenge of the log-in page, with the challenge put back.
-  defp passkey_used(authenticator) do
-    {bytes, options} = Accounts.passkey_options(nil, rp())
+  # The answer of `authenticator` to a challenge for `person`, or of the log-in page for `nil`,
+  # with the challenge put back.
+  defp passkey_used(authenticator, person \\ nil) do
+    {bytes, options} = Accounts.passkey_options(person, rp())
     {_authenticator, answer} = Ehos.SoftAuthenticator.assert(authenticator, options, rp().origin)
     Map.put(answer, :challenge, bytes)
   end
