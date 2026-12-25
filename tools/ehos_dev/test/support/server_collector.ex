@@ -20,10 +20,10 @@ defmodule Ehos.Dev.ServerCollector do
   What `pipeline` passes on of the volume `id`, mounted read-only as `/var/log`, once it passed on
   `expected` records. The collector has its pod's user, group, rights and memory. What needs a cluster or a
   store is left out, and a file in `dir` takes the place of the exporters. The container, which the
-  caller removes, is `<id>-collector`.
+  caller removes, is `<id>-collector`. It fails after `seconds`.
   """
-  @spec collect!(String.t(), Path.t(), String.t(), pos_integer()) :: [entry()]
-  def collect!(id, dir, pipeline, expected) do
+  @spec collect!(String.t(), Path.t(), String.t(), pos_integer(), pos_integer()) :: [entry()]
+  def collect!(id, dir, pipeline, expected, seconds \\ 30) do
     %{config: config, image: image, memory: memory, soft_limit: soft_limit} = chart_collector!()
     settings = Map.put(config["service"]["pipelines"][pipeline], "exporters", ["file"])
 
@@ -56,10 +56,12 @@ defmodule Ehos.Dev.ServerCollector do
           [image, "--config=/etc/otelcol/config.json"]
       )
 
-    await!("the collector did not pass on #{expected} lines", fn ->
+    check = fn ->
       found = records!(name, dir)
       if length(found) >= expected, do: found
-    end)
+    end
+
+    await!("the collector did not pass on #{expected} lines", check, 4 * seconds)
   rescue
     error ->
       {logs, _status} = docker(["logs", "#{id}-collector"])

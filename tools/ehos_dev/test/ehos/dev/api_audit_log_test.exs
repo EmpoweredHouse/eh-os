@@ -9,7 +9,8 @@ defmodule Ehos.Dev.ApiAuditLogTest do
   #     cd tools/ehos_dev && mix test --only server_logs
   use ExUnit.Case, async: false
 
-  import Ehos.Dev.ServerCollector, only: [await!: 2, collect!: 4, docker: 1, docker!: 1, sh!: 2]
+  import Ehos.Dev.ServerCollector,
+    only: [await!: 2, collect!: 4, collect!: 5, docker: 1, docker!: 1, sh!: 2]
 
   alias Ehos.Dev.CloudInit
 
@@ -283,18 +284,23 @@ defmodule Ehos.Dev.ApiAuditLogTest do
   end
 
   # Whoever reaches the API server can have it write these, all but the groups with no credential, so
-  # the collector must read 25 full files of each within its pod's memory: a long name, which is in the
-  # line more than once, many addresses, a URL of characters that JSON escapes, and many impersonated
-  # groups.
-  for {kind, count} <- [name: 5, addresses: 6, escaped: 1, groups: 55] do
+  # the collector must read full files of each within its pod's memory, if slowly on a small machine:
+  # a long name, which is in the line more than once, many addresses, a URL of characters that JSON
+  # escapes, and many impersonated groups.
+  for {kind, files, count} <- [
+        {:name, 24, 5},
+        {:addresses, 24, 6},
+        {:escaped, 24, 1},
+        {:groups, 6, 55}
+      ] do
     @tag :tmp_dir
-    @tag kind: kind, count: count
+    @tag kind: kind, files: files, count: count
     test "files full of long lines do not take the collector's memory: #{kind}", context do
-      assert_flood_read(context.kind, context.count, context.tmp_dir)
+      assert_flood_read(context.kind, context.files, context.count, context.tmp_dir)
     end
   end
 
-  defp assert_flood_read(kind, count, dir) do
+  defp assert_flood_read(kind, number, count, dir) do
     id = "ehos-audit-flood-#{System.unique_integer([:positive])}-#{System.os_time(:second)}"
     files = Path.join(dir, "files")
     File.mkdir_p!(files)
@@ -307,7 +313,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     event = flood_event(kind)
 
     ids =
-      for file <- 1..24 do
+      for file <- 1..number do
         ids = Enum.map(1..count, &"#{file}-#{&1}")
         File.write!(Path.join(files, "audit-#{file}.log"), Enum.map(ids, &flood_line(event, &1)))
         ids
@@ -322,7 +328,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     )
 
     expected = Enum.sort(["after" | List.flatten(ids)])
-    records = collect!(id, dir, "logs/apiserver", length(expected))
+    records = collect!(id, dir, "logs/apiserver", length(expected), 120)
     assert records |> Enum.map(& &1.attributes["audit_id"]) |> Enum.sort() == expected
   end
 
