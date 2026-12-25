@@ -240,8 +240,7 @@ defmodule EhosWeb.Internal.Router do
         message:
           "EHOS does not export this here: the application has no current deployment in a " <>
             "production environment of this name, its export is paused, or it does not export " <>
-            "this view. " <>
-            "Read the catalog to see what is exported."
+            "this view. Read the catalog to see what is exported."
       })
 
   defp ei_refused(conn, :pseudonym_key_changed),
