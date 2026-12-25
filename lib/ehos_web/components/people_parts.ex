@@ -20,6 +20,16 @@ defmodule EhosWeb.PeopleParts do
   defp listed(:application), do: "only the people with a role in it"
 
   @doc """
+  What to add once an agreement is given, with a space before it: a request that names no list is
+  for everyone, so EHOS refuses it under an agreement to the shorter one.
+  """
+  @spec named_only(Parts.t()) :: String.t()
+  def named_only(%Parts{list: :application}),
+    do: " EHOS gives this list only to a request that names it."
+
+  def named_only(%Parts{list: :company}), do: ""
+
+  @doc """
   That EHOS does not answer the check yet, for a page that says it is asked or agreed, so an
   agreement is not read as an answer.
   """

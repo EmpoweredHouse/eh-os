@@ -447,6 +447,19 @@ defmodule Ehos.People.AgreementsTest do
       assert {:ok, _} = agree(c.admin, c, @company_check)
     end
 
+    test "are not asked by a spec whose peopleAccess is null, unlike one without the key", c do
+      deployment = deploy(c, true)
+      activate(deployment)
+      assert {:ok, _} = agree(c.admin, c, @company)
+      assert Agreements.reading(ledger().id, c.target.id) == {false, Parts.company()}
+
+      spec = Map.put(deployment.spec, "peopleAccess", nil)
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(deployment), spec: spec))
+
+      assert Agreements.reading(ledger().id, c.target.id) == {true, nil}
+      assert Agreements.asked(ledger().id, c.target.id) == nil
+    end
+
     test "are read by a deployment that asks in parts only with the list named, agreed or not",
          c do
       for {asked, names_list?} <- [
