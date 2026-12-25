@@ -157,17 +157,37 @@ defmodule Ehos.Licensing.Node do
   feature this release does not know, and a node with no such process, answer `not_licensed`.
   """
   @spec feature(String.t(), atom()) :: Queue.feature_state()
-  def feature(feature, name \\ __MODULE__) when is_binary(feature) do
+  def feature(feature, name \\ __MODULE__) when is_binary(feature),
+    do: read_feature(name, feature, &state/3)
+
+  @doc """
+  Whether the feature named `feature` is on, or why it is off, as `feature/2` reads it, without its
+  rule for memory saying on past its hour: for a page that only shows the state, which neither
+  waits for that read nor fails with it. The action the page offers asks `feature/2`, through
+  `Ehos.Licensing.require/2`, before it adds anything.
+  """
+  @spec shown(String.t(), atom()) :: Queue.feature_state()
+  def shown(feature, name \\ __MODULE__) when is_binary(feature),
+    do: read_feature(name, feature, &shown_state/3)
+
+  # A feature this release does not know, and a node with no such process, are `not_licensed`.
+  defp read_feature(name, feature, state) do
     case :ets.whereis(name) do
       :undefined ->
         {:not_licensed, nil}
 
       table ->
-        if known?(table, feature), do: state(name, table, feature), else: {:not_licensed, nil}
+        if known?(table, feature), do: state.(name, table, feature), else: {:not_licensed, nil}
     end
   rescue
     # The table went with its process between the lookups: nothing is on.
     ArgumentError -> {:not_licensed, nil}
+  end
+
+  # Read as enabled?/2 reads, which waits at most 2 seconds and never fails, then the state.
+  defp shown_state(name, table, feature) do
+    _on? = answered(name, table, &held_on?(&1, feature))
+    current_state(table, feature)
   end
 
   defp state(name, table, feature) do

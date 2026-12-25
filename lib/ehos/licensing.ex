@@ -289,16 +289,38 @@ defmodule Ehos.Licensing do
     end
   end
 
+  @doc """
+  Why the Enterprise feature `feature` is off (`t:enterprise_required/0`), or `nil` while it is
+  on, for its notice in the console (D-247). Called only by `EhosWeb.LicenseComponents`, whose
+  `<.enterprise_off>` takes the feature as a direct `Features.<name>()` call. It reads this node's
+  memory as `enabled?/1` does, so it never waits for a read of the licenses' version past
+  2 seconds and never fails. The notice says what the refusal of its action would say when the page
+  is drawn, with one exception: memory says on more than an hour after the last read of the
+  version, and the read fails. Then the page shows the feature on, and its action, which asks
+  `require/2`, fails with the read.
+  """
+  @spec off(Feature.t()) :: enterprise_required() | nil
+  def off(%Feature{} = feature) do
+    case Node.shown(feature.name) do
+      :on -> nil
+      {state, at} -> refused(feature, state, at)
+    end
+  end
+
   defp enterprise_required(feature, state, at) do
-    refused = %{
+    refused = refused(feature, state, at)
+
+    {:error, {:enterprise_required, refused},
+     details: %{"feature" => feature.name, "state" => Atom.to_string(state)}}
+  end
+
+  defp refused(feature, state, at) do
+    %{
       feature: feature.name,
       label: feature.label,
       state: state,
       date: at && at |> DateTime.from_unix!() |> DateTime.to_date()
     }
-
-    {:error, {:enterprise_required, refused},
-     details: %{"feature" => feature.name, "state" => Atom.to_string(state)}}
   end
 
   @doc """

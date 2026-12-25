@@ -122,7 +122,10 @@ Where it falls short of the target:
   who may install a license, once for each threshold, under a database lock; a delivery that
   fails, or that a stopped node did not mark as sent, is tried again. EHOS's API
   adds the day to each answer to a person, and `ehosctl` says it once a day. The off state in the
-  console is decided, not built, in the
+  console is built too: a card of a feature that is off says why in the refusal's words, and
+  stops its controls that add something but not those that remove
+  ([#2923](https://github.com/EmpoweredHouse/eh-os/issues/2923)). No page uses it yet, since no
+  feature exists. Both are parts of the
   [plan for Enterprise features that are off](../../plans/enterprise-features-off.md).
 
 ## What it will not protect against
