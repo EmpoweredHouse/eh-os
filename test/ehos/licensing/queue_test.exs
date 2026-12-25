@@ -13,7 +13,7 @@ defmodule Ehos.Licensing.QueueTest do
 
   test "with no license the installation is unregistered and nothing is on" do
     assert Queue.in_force([], @now) == nil
-    assert Queue.state([], @now, nil) == :unregistered
+    assert Queue.state([], @now, Queue.no_ends()) == :unregistered
     refute Queue.enabled?([], "sso", @now)
   end
 
@@ -22,7 +22,7 @@ defmodule Ehos.Licensing.QueueTest do
     later = @now + 100 * 365 * @day
 
     assert Queue.in_force([ce], later) == ce
-    assert Queue.state([ce], later, nil) == :ce
+    assert Queue.state([ce], later, Queue.no_ends()) == :ce
     refute Queue.enabled?([ce], "sso", later)
   end
 
@@ -95,21 +95,115 @@ defmodule Ehos.Licensing.QueueTest do
     ce = ce("ce", iat: @now - 30 * @day)
     ee = ee("ee", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now)
 
-    assert Queue.state([ce, ee], @now - 1, @now) == :ee
+    assert Queue.state([ce, ee], @now - 1, Queue.no_ends()) == :ee
     assert Queue.in_force([ce, ee], @now) == ce
-    assert Queue.state([ce, ee], @now, @now) == :ee_lapsed
+    assert Queue.state([ce, ee], @now, Queue.no_ends()) == :ee_lapsed
     refute Queue.enabled?([ce, ee], "sso", @now)
 
-    # A day later the EE license is no longer kept, and the state says it lapsed all the same.
+    # A day later the EE license is no longer kept, and the end stored says it lapsed all the same.
     assert Queue.held([ce, ee], @now + @day) == [ce]
-    assert Queue.state([ce], @now + @day, @now) == :ee_lapsed
+    assert Queue.state([ce], @now + @day, ends(@now, %{"sso" => @now})) == :ee_lapsed
   end
 
   test "with no license in force, the installation is unregistered, even after an EE license" do
     ee = ee("ee", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now)
 
-    assert Queue.state([ee], @now, @now) == :unregistered
-    assert Queue.state([], @now, @now) == :unregistered
+    assert Queue.state([ee], @now, Queue.no_ends()) == :unregistered
+    assert Queue.state([], @now, ends(@now, %{})) == :unregistered
+  end
+
+  test "in a gap before an EE license bought ahead, the installation is CE, not lapsed" do
+    ce = ce("ce", iat: @now - 30 * @day)
+    ended = ee("ended", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now - @day)
+    ahead = ee("ahead", iat: @now - 20 * @day, nbf: @now + @day, exp: @now + 30 * @day)
+
+    assert Queue.state([ce, ended, ahead], @now, Queue.no_ends()) == :ce
+    assert Queue.enterprise_ended([ce, ended, ahead], @now, Queue.no_ends()) == nil
+    assert Queue.enterprise_ended([ce, ended], @now, Queue.no_ends()) == @now - @day
+  end
+
+  test "a feature an EE license in force names is on" do
+    ee = ee("ee", iat: @now, nbf: @now, exp: @now + 30 * @day)
+
+    assert Queue.feature([ce("ce", iat: @now), ee], "sso", @now, Queue.no_ends()) == :on
+  end
+
+  test "a feature no EE license ever named is not licensed, also on an installation that never held EE" do
+    ee = ee("ee", iat: @now, nbf: @now, exp: @now + 30 * @day, features: ["other"])
+
+    assert Queue.feature([ce("ce", iat: @now), ee], "sso", @now, Queue.no_ends()) ==
+             {:not_licensed, nil}
+
+    assert Queue.feature([ce("ce", iat: @now)], "sso", @now, Queue.no_ends()) ==
+             {:not_licensed, nil}
+
+    assert Queue.feature([], "sso", @now, Queue.no_ends()) == {:not_licensed, nil}
+  end
+
+  test "in a gap between two EE licenses a feature starts later, with the date the next one starts" do
+    ended = ee("ended", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now - @day)
+    ahead = ee("ahead", iat: @now - 20 * @day, nbf: @now + 2 * @day, exp: @now + 30 * @day)
+    later = ee("later", iat: @now - 20 * @day, nbf: @now + 5 * @day, exp: @now + 60 * @day)
+    licenses = [ce("ce", iat: @now - 30 * @day), ended, ahead, later]
+
+    assert Queue.feature(licenses, "sso", @now, ends(@now - @day, %{"sso" => @now - @day})) ==
+             {:starts_later, @now + 2 * @day}
+  end
+
+  test "after the last exp a feature lapsed on that date, before and after its end is stored" do
+    ee = ee("ee", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now - 3600)
+    ce = ce("ce", iat: @now - 30 * @day)
+
+    assert Queue.feature([ce, ee], "sso", @now, Queue.no_ends()) == {:lapsed, @now - 3600}
+
+    stored = ends(@now - 3600, %{"sso" => @now - 3600})
+    assert Queue.feature([ce], "sso", @now + 2 * @day, stored) == {:lapsed, @now - 3600}
+  end
+
+  test "after a revocation a feature lapsed on the date stored, which a license that took over moves" do
+    ce = ce("ce", iat: @now - 30 * @day)
+    revoked_at = @now - 10 * @day
+
+    assert Queue.feature([ce], "sso", @now, ends(revoked_at, %{"sso" => revoked_at})) ==
+             {:lapsed, revoked_at}
+
+    # A narrower license that ended later is the date the feature last stopped.
+    narrower =
+      ee("narrower", iat: @now - 9 * @day, nbf: @now - 9 * @day, exp: @now - @day, features: [])
+
+    assert Queue.feature([ce, narrower], "sso", @now, ends(revoked_at, %{"sso" => revoked_at})) ==
+             {:lapsed, revoked_at}
+
+    again = ee("again", iat: @now - 9 * @day, nbf: @now - 9 * @day, exp: @now - @day)
+
+    assert Queue.feature([ce, again], "sso", @now, ends(revoked_at, %{"sso" => revoked_at})) ==
+             {:lapsed, @now - @day}
+  end
+
+  test "a feature is covered to the exp of the last license of an unbroken chain that names it" do
+    current = ee("current", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now + 10 * @day)
+
+    next =
+      ee("next", iat: @now, nbf: @now + 10 * @day, exp: @now + 40 * @day, features: ["sso", "b"])
+
+    after_gap = ee("after-gap", iat: @now, nbf: @now + 41 * @day, exp: @now + 90 * @day)
+    licenses = [ce("ce", iat: @now - 30 * @day), %{current | features: ["sso", "a"]}, next]
+
+    assert Queue.cover_ends(licenses, @now) == %{
+             "sso" => @now + 40 * @day,
+             "a" => @now + 10 * @day
+           }
+
+    assert Queue.cover_ends(licenses ++ [after_gap], @now) == Queue.cover_ends(licenses, @now)
+  end
+
+  test "a license that takes over at once with the same features moves the cover, and none is covered without EE" do
+    current = ee("current", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now + 10 * @day)
+    renewal = ee("renewal", iat: @now, nbf: @now + 5 * @day, exp: @now + 375 * @day)
+
+    assert Queue.cover_ends([current, renewal], @now) == %{"sso" => @now + 375 * @day}
+    assert Queue.cover_ends([ce("ce", iat: @now)], @now) == %{}
+    assert Queue.cover_ends([], @now) == %{}
   end
 
   test "after an EE license with report none ends, the CE license with report none issued with it holds" do
@@ -139,6 +233,8 @@ defmodule Ehos.Licensing.QueueTest do
 
     assert Enum.sort(Queue.held([covered, cover, shorter], @now)) == Enum.sort([cover, shorter])
   end
+
+  defp ends(enterprise, features), do: %{enterprise: enterprise, features: features}
 
   defp license do
     gen all(

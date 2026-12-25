@@ -33,7 +33,7 @@ their issues.
 | --- | --- | --- |
 | 0 · The MCP listener's test waits for each close | ☑ | [#2669](https://github.com/EmpoweredHouse/eh-os/issues/2669), [#2671](https://github.com/EmpoweredHouse/eh-os/pull/2671) |
 | 1 · The list of features and the one way to check one | ☑ | [#2700](https://github.com/EmpoweredHouse/eh-os/issues/2700), [#2704](https://github.com/EmpoweredHouse/eh-os/pull/2704) |
-| 2 · The state of a feature, `require/1` and the refusal | ☐ | |
+| 2 · The state of a feature, `require/1` and the refusal | ◐ | [#2907](https://github.com/EmpoweredHouse/eh-os/issues/2907) |
 | 3 · The off state in the console | ☐ | |
 | 4 · The warnings before an EE license ends | ☐ | |
 | 5 · `ehos_license` reads the list of features | ☐ | |

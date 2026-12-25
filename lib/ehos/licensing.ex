@@ -91,7 +91,8 @@ defmodule Ehos.Licensing do
   @typedoc """
   The installation's licenses as the License page shows them: its identifier, its state
   (`t:Ehos.Licensing.Queue.state/0`), the license in force, every license it holds, the latest
-  `iat` first, and the features this release knows.
+  `iat` first, and the features this release knows, by name in `known_features` and in
+  `features` with each one's label and whether it is on (D-247).
   """
   @type reading :: %{
           identifier: String.t(),
@@ -99,11 +100,27 @@ defmodule Ehos.Licensing do
           in_force: license_reading() | nil,
           licenses: [license_reading()],
           known_features: [String.t()],
+          features: [feature_reading()],
           server: String.t() | nil,
           registration: registration_reading() | nil,
           report: report_reading(),
           enterprise_request: enterprise_reading() | nil,
           enterprise: term_reading() | nil
+        }
+
+  @typedoc "An Enterprise feature this release knows: its name, its label, and whether it is on."
+  @type feature_reading :: %{name: String.t(), label: String.t(), on: boolean()}
+
+  @typedoc """
+  Why `require/1` refused an Enterprise feature (D-247): the feature's name and label, its state,
+  and the date of that state, a UTC date: when the license that turns it on starts, or when the
+  last one ended; `nil` for `not_licensed`. Everything the refusal's sentence needs.
+  """
+  @type enterprise_required :: %{
+          feature: String.t(),
+          label: String.t(),
+          state: :not_licensed | :starts_later | :lapsed,
+          date: Date.t() | nil
         }
 
   @typedoc """
@@ -216,10 +233,44 @@ defmodule Ehos.Licensing do
 
   @doc """
   Whether the Enterprise feature `feature` is on, from this node's memory and the clock. Called
-  only as `enabled?(Features.<name>())` (D-247).
+  only as `enabled?(Features.<name>())` (D-247), to show it: an action that widens access or adds
+  something asks `require/2`, whose memory saying on counts for an hour only.
   """
   @spec enabled?(Feature.t()) :: boolean()
   def enabled?(%Feature{} = feature), do: feature |> Feature.name() |> Node.enabled?()
+
+  @doc """
+  Whether the Enterprise feature `feature` may widen access or add something now (D-247): `:ok`,
+  or the refusal `enterprise_required`, with what its sentence needs
+  (`t:enterprise_required/0`) and the feature and its state for the audit record. Called only as
+  `require(Features.<name>())`, inside `Ehos.Audit.decide/5` after the capability is checked, with
+  `bounded: true`, since a caller who holds the capability can repeat the refusal at will. What
+  narrows or protects never asks.
+
+  It reads this node's memory (`node`), as `enabled?/1` does, and no database in the caller's
+  process. Memory saying on counts for an hour after the node last read the version of the
+  licenses: past that, it waits for a read, and raises if the read fails, as the action would.
+  """
+  @spec require(Feature.t(), atom()) ::
+          :ok | {:error, {:enterprise_required, enterprise_required()}, Audit.entry()}
+  def require(%Feature{} = feature, node \\ Node) do
+    case Node.feature(feature.name, node) do
+      :on -> :ok
+      {state, at} -> enterprise_required(feature, state, at)
+    end
+  end
+
+  defp enterprise_required(feature, state, at) do
+    refused = %{
+      feature: feature.name,
+      label: feature.label,
+      state: state,
+      date: at && at |> DateTime.from_unix!() |> DateTime.to_date()
+    }
+
+    {:error, {:enterprise_required, refused},
+     details: %{"feature" => feature.name, "state" => Atom.to_string(state)}}
+  end
 
   @doc """
   The process that loads the keys and revocations the release carries, read once when the node
@@ -315,23 +366,33 @@ defmodule Ehos.Licensing do
     sub = identifier()
     licenses = verified(sub, now)
     in_force = Queue.in_force(licenses, now)
-    ee_exp = Store.ee_exp()
+    ends = Store.ends(now)
+    features = Release.current().features()
 
     %{
       identifier: sub,
-      state: Queue.state(licenses, now, ee_exp),
+      state: Queue.state(licenses, now, ends),
       in_force: in_force && license_reading(in_force, in_force),
       licenses:
         licenses
         |> Enum.sort_by(&{&1.iat, &1.jti}, :desc)
         |> Enum.map(&license_reading(&1, in_force)),
-      known_features: Enum.map(Release.current().features(), &Feature.name/1),
+      known_features: Enum.map(features, &Feature.name/1),
+      features: Enum.map(features, &feature_reading(&1, licenses, now)),
       server: Server.current().address(),
       registration:
         current_registration(registration_reading(Store.registration(), now), in_force),
       report: report_reading(Store.report()),
       enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now),
-      enterprise: term_reading(EnterpriseTerm.of(licenses, now, ee_exp), in_force)
+      enterprise: term_reading(term(licenses, now, ends), in_force)
+    }
+  end
+
+  defp feature_reading(feature, licenses, now) do
+    %{
+      name: feature.name,
+      label: feature.label,
+      on: Queue.enabled?(licenses, feature.name, now)
     }
   end
 
@@ -364,16 +425,19 @@ defmodule Ehos.Licensing do
   def enterprise_notice(node \\ Node) do
     now = Clock.unix_now()
 
-    with {licenses, ee_exp} <- Node.held_licenses(node, &notice?(&1, now)),
-         %{notice: notice} = term when notice != nil <- EnterpriseTerm.of(licenses, now, ee_exp) do
+    with {licenses, ends} <- Node.held_licenses(node, &notice?(&1, now)),
+         %{notice: notice} = term when notice != nil <- term(licenses, now, ends) do
       term_reading(term, Queue.in_force(licenses, now))
     else
       _none -> nil
     end
   end
 
-  defp notice?({licenses, ee_exp}, now),
-    do: match?(%{notice: notice} when notice != nil, EnterpriseTerm.of(licenses, now, ee_exp))
+  defp notice?({licenses, ends}, now),
+    do: match?(%{notice: notice} when notice != nil, term(licenses, now, ends))
+
+  defp term(licenses, now, ends),
+    do: EnterpriseTerm.of(licenses, now, Queue.enterprise_ended(licenses, now, ends))
 
   # A registration that brought a license ended when no license is in force any more, as after
   # the license server erased the installation: the installation must register again.

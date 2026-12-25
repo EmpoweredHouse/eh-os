@@ -6,7 +6,9 @@ defmodule EhosWeb.LicenseController do
 
   The reading is `identifier`, the installation's identifier; `state`, one of `unregistered`,
   `ce`, `ee` and `ee_lapsed`; `in_force`, the license in force or `null`; `licenses`, every
-  license held; and `known_features`, the Enterprise features this version of EHOS knows. A
+  license held; `known_features`, the names of the Enterprise features this version of EHOS
+  knows; and `features`, the same features as `{"name", "label", "on"}`, `on` saying whether the
+  license in force turns the feature on (D-247). A
   license is `jti`; `edition`, `ce` or `ee`; `org`; `features`; `report`, a number of days or
   `none`; `issued_at`, `not_before` and `expires_at`, ISO 8601, the last `null` for a license with
   no end; and `in_force`. The reading also says `server`, the license server's address or
