@@ -1,10 +1,10 @@
 defmodule Ehos.Licensing.Store do
   @moduledoc """
   What the installation keeps of its licenses in its database (D-212): its key pair, the licenses
-  it holds, what its answers revoked, when each Enterprise feature and Enterprise itself last
-  stopped (D-247), and the version every write raises in the same transaction, which a node reads
-  to learn cheaply whether anything changed; and its calls to the license
-  server: the registration it started, its report, and its Enterprise request (D-251).
+  it holds, what its answers and its release revoked, when each Enterprise feature and Enterprise
+  itself last stopped (D-247), and the version every write raises in the same transaction, which a
+  node reads to learn cheaply whether anything changed; and its calls to the license server: the
+  registration it started, its report, and its Enterprise request (D-251).
   """
 
   import Ecto.Query, only: [from: 2]
@@ -15,6 +15,7 @@ defmodule Ehos.Licensing.Store do
     EnterpriseRequest,
     Feature,
     InstallationKey,
+    Keys,
     License,
     PendingRegistration,
     Queue,
@@ -160,8 +161,9 @@ defmodule Ehos.Licensing.Store do
   def licenses(opts \\ []), do: Repo.all(from(l in StoredLicense, order_by: l.jti), opts)
 
   @doc """
-  The `kid`s and `jti`s the installation's answers revoked. `opts` go to the query, as
-  `timeout:`.
+  The `kid`s and `jti`s the installation recorded as revoked: by an answer, or by the release
+  when a node first found them covering a stored license (`release_revocations/2`). `opts` go to
+  the query, as `timeout:`.
   """
   @spec revocations(keyword()) :: %{kids: MapSet.t(String.t()), jtis: MapSet.t(String.t())}
   def revocations(opts \\ []) do
@@ -440,30 +442,115 @@ defmodule Ehos.Licensing.Store do
     {:ok, :ok} =
       Repo.transact(fn ->
         :ok = lock()
-        now = Clock.unix_now()
-        kind = Atom.to_string(kind)
-
-        # Stored at the moment its ends say, so a later drop of the license writes the same ones.
-        {_count, _rows} =
-          Repo.insert_all(
-            Revocation,
-            [
-              %{
-                kind: kind,
-                value: value,
-                exp: exp,
-                inserted_at: DateTime.from_unix!(now * 1_000_000, :microsecond)
-              }
-            ],
-            on_conflict: :nothing,
-            conflict_target: [:kind, :value]
-          )
-
-        :ok = revoked(kind, value)
+        :ok = recorded({Atom.to_string(kind), value, exp}, Clock.unix_now())
         {:ok, raised()}
       end)
 
     :ok
+  end
+
+  @doc """
+  Records, as `revoke/3` does, each key and each license that the release's `keys` revoke and
+  that covers a stored license with no revocation of its own yet (D-247): the stored licenses it
+  ends write when their features stopped, now, the first time a node finds them. Writes nothing
+  and raises no version when there is none. `opts` go to the reads and to the transaction, as
+  `timeout:`; the transaction waits at most 2 seconds for the version's lock, and fails past it,
+  so a node's load does not wait behind a long decision.
+  """
+  @spec release_revocations(Keys.t(), keyword()) :: :ok
+  def release_revocations(%Keys{} = keys, opts \\ []) do
+    case unrecorded(keys, opts) do
+      [] -> :ok
+      _found -> record_release_revocations(keys, opts)
+    end
+  end
+
+  # Under the lock, again: of two nodes that find the same revocation, the second writes nothing.
+  defp record_release_revocations(keys, opts) do
+    {:ok, :ok} =
+      Repo.transact(
+        fn ->
+          %{num_rows: _rows} = Repo.query!("SET LOCAL lock_timeout = '2s'")
+          :ok = lock()
+          now = Clock.unix_now()
+
+          case unrecorded(keys, opts) do
+            [] -> {:ok, :ok}
+            found -> {:ok, recorded_all(found, now)}
+          end
+        end,
+        opts
+      )
+
+    :ok
+  end
+
+  defp recorded_all(found, now) do
+    Enum.each(found, &(:ok = recorded(&1, now)))
+    raised()
+  end
+
+  # The release's revocations, as `{kind, value, exp}`, that cover a stored license and that the
+  # installation has not recorded. A release that revokes nothing reads nothing.
+  defp unrecorded(%Keys{revoked_kids: kids, revoked_jtis: jtis} = keys, opts) do
+    if MapSet.size(kids) == 0 and jtis == %{}, do: [], else: stored_unrecorded(keys, opts)
+  end
+
+  defp stored_unrecorded(%Keys{revoked_kids: kids, revoked_jtis: jtis}, opts) do
+    kid_list = MapSet.to_list(kids)
+    jti_list = Map.keys(jtis)
+
+    stored =
+      Repo.all(
+        from(l in StoredLicense,
+          where: l.kid in ^kid_list or l.jti in ^jti_list,
+          select: {l.kid, l.jti}
+        ),
+        opts
+      )
+
+    covering = for {kid, _jti} <- stored, MapSet.member?(kids, kid), uniq: true, do: {"kid", kid}
+    covering = covering ++ for {_kid, jti} <- stored, Map.has_key?(jtis, jti), do: {"jti", jti}
+    known = covering |> recorded_of(opts) |> MapSet.new()
+
+    for {kind, value} = revocation <- covering,
+        not MapSet.member?(known, revocation),
+        do: {kind, value, if(kind == "jti", do: Map.fetch!(jtis, value))}
+  end
+
+  # Which of `revocations`, as `{kind, value}`, the installation has recorded: only those rows.
+  defp recorded_of([], _opts), do: []
+
+  defp recorded_of(revocations, opts) do
+    values = revocations |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    # The kind first, so the primary key, (kind, value), serves the query.
+    from(r in Revocation,
+      where: r.kind in ["kid", "jti"] and r.value in ^values,
+      select: {r.kind, r.value}
+    )
+    |> Repo.all(opts)
+    |> Enum.filter(&(&1 in revocations))
+  end
+
+  # Stored at the moment its ends say, so a later drop of the license writes the same ones.
+  defp recorded({kind, value, exp}, now) do
+    {_count, _rows} =
+      Repo.insert_all(
+        Revocation,
+        [
+          %{
+            kind: kind,
+            value: value,
+            exp: exp,
+            inserted_at: DateTime.from_unix!(now * 1_000_000, :microsecond)
+          }
+        ],
+        on_conflict: :nothing,
+        conflict_target: [:kind, :value]
+      )
+
+    revoked(kind, value)
   end
 
   defp revoked("jti", jti), do: deleted([jti])
