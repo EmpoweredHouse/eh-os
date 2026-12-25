@@ -86,7 +86,9 @@ defmodule EhosWeb.LogInController do
     email =
       Phoenix.Flash.get(conn.assigns.flash, :email) || if(own_email, do: scope.person.email)
 
-    render(conn, :page,
+    conn
+    |> assign_sign_in(pending, return_to)
+    |> render(:page,
       form: Phoenix.Component.to_form(%{"email" => email}, as: "person"),
       navigation: if(reauthenticate, do: Navigation.links(scope.person), else: []),
       reauthenticate: reauthenticate,
@@ -94,12 +96,28 @@ defmodule EhosWeb.LogInController do
       link_refused: link_refused,
       link_minutes: Accounts.magic_link_validity_in_minutes(),
       invitation_days: Accounts.invitation_validity_in_days(),
-      mail: Mailer.enabled?(),
-      application: pending && application(pending.client_id),
-      assistant: pending && assistant(pending.client_id),
-      why: pending && pending.why,
-      terminal_port: pending && terminal_port(pending.client_id, return_to),
-      program: pending && pending.client_id
+      mail: Mailer.enabled?()
+    )
+  end
+
+  # What the page says of the sign-in in progress, that of an application, a terminal or an assistant.
+  defp assign_sign_in(conn, nil, _return_to) do
+    Plug.Conn.merge_assigns(conn,
+      application: nil,
+      assistant: nil,
+      why: nil,
+      terminal_port: nil,
+      program: nil
+    )
+  end
+
+  defp assign_sign_in(conn, pending, return_to) do
+    Plug.Conn.merge_assigns(conn,
+      application: application(pending.client_id),
+      assistant: assistant(pending.client_id),
+      why: pending.why,
+      terminal_port: terminal_port(pending.client_id, return_to),
+      program: pending.client_id
     )
   end
 
