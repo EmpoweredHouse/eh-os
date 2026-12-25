@@ -51,7 +51,7 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     end)
   end
 
-  test "fails off/1 with anything but a direct call, except where <.enterprise_off> passes on its feature" do
+  test "fails off/1 with anything but a direct call, except in enterprise_off, which passes on its tag's feature" do
     """
     defmodule EhosWeb.Cards do
       alias Ehos.Licensing
@@ -64,12 +64,18 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     defmodule EhosWeb.LicenseComponents do
       alias Ehos.Licensing
 
-      def enterprise_off(assigns), do: Licensing.off(assigns.feature, assigns.node)
+      def enterprise_off(assigns) when is_map(assigns), do: Licensing.off(assigns.feature)
+      def other_notice(assigns), do: Licensing.off(assigns.feature)
     end
     """
     |> to_source_file()
     |> run_check(LicensedFeature)
-    |> assert_issue(fn issue -> assert {issue.line_no, issue.trigger} == {6, "off"} end)
+    |> assert_issues(fn issues ->
+      assert issues |> Enum.map(&{&1.line_no, &1.trigger}) |> Enum.sort() == [
+               {6, "off"},
+               {13, "off"}
+             ]
+    end)
   end
 
   test "passes <.enterprise_off> with a direct call, and fails one with anything else" do
