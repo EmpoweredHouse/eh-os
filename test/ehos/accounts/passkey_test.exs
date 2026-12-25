@@ -76,6 +76,23 @@ defmodule Ehos.Accounts.PasskeyTest do
                {:error, :invalid_passkey}
     end
 
+    test "refuses an attestation that is not an authenticator's, and does not fail" do
+      verified = @recorded["verified"]["registration"]
+
+      for attestation <- [
+            %{"fmt" => "none"},
+            %{"fmt" => "none", "attStmt" => %{}, "authData" => "text, not bytes"},
+            %{"fmt" => "none", "attStmt" => [], "authData" => %CBOR.Tag{tag: :bytes, value: ""}},
+            %{"fmt" => 1, "attStmt" => %{}, "authData" => %CBOR.Tag{tag: :bytes, value: ""}},
+            [1, 2]
+          ] do
+        registration = %{verified | "attestation_object" => encode(CBOR.encode(attestation))}
+
+        assert Passkey.registered(challenge(:registration), handle(), registration) ==
+                 {:error, :invalid_passkey}
+      end
+    end
+
     test "refuses client data that is not a registration's, and does not fail" do
       verified = @recorded["verified"]["registration"]
 

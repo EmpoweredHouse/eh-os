@@ -89,12 +89,13 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
   @doc """
   Checks `registration`, the browser's answer to `challenge`, and answers the passkey's data, with
   `user_handle`. It refuses with `:invalid_passkey` for an answer that is not to `challenge`, that
-  another address made, without user verification, or that does not decode.
+  another address made, without user verification, or that does not decode as a browser writes it.
   """
   @spec registered(Wax.Challenge.t(), binary(), term()) ::
           {:ok, credential()} | {:error, :invalid_passkey}
   def registered(%Wax.Challenge{} = challenge, user_handle, %{} = registration) do
     with {:ok, attestation} <- decoded(registration["attestation_object"]),
+         :ok <- attestation_object(attestation),
          {:ok, client_data} <- decoded(registration["client_data_json"]),
          :ok <- answers(client_data, "webauthn.create", challenge.bytes),
          {:ok, {auth_data, _attestation}} <- Wax.register(attestation, client_data, challenge) do
@@ -195,6 +196,24 @@ defmodule Ehos.Accounts.SecondFactor.Passkey do
     case JSON.decode(client_data) do
       {:ok, %{"type" => ^type, "challenge" => challenge}} when is_binary(challenge) ->
         same(decoded(challenge), bytes)
+
+      _other ->
+        :error
+    end
+  end
+
+  # The attestation object of a registration, as an authenticator writes it: `wax_` raises on CBOR
+  # that is a map without these fields, so their shape is checked first.
+  defp attestation_object(attestation) do
+    case CBOR.decode(attestation) do
+      {:ok,
+       %{
+         "fmt" => format,
+         "attStmt" => %{},
+         "authData" => %CBOR.Tag{tag: :bytes, value: auth_data}
+       }, _rest}
+      when is_binary(format) and is_binary(auth_data) ->
+        :ok
 
       _other ->
         :error
