@@ -3,9 +3,10 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   A person's own second factors (D-257): the phones and passkeys they added, which they name again
   or remove, a new phone with its QR code, a new passkey, which the browser makes with the hook
   `Passkey`, and new recovery codes, each shown once. Every change needs a recent
-  sign-in, with the second factor if they have one, and ends their other sessions. The first phone
-  also needs their mailbox: the link this page mails, or a people manager's code. After a factor is
-  added, the session in use counts it as its second factor.
+  sign-in, with the second factor if they have one, and ends their other sessions. The first factor
+  also needs their mailbox: the page shows that step alone first, the link it mails or a people
+  manager's code, and the buttons that add a factor after it. After a factor is added, the session
+  in use counts it as its second factor.
 
   It is the tab Second factor of the account, at `/account/second-factor`, and the link it mails
   opens it at `/account/second-factor/<token>`.
@@ -57,7 +58,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             You have {@limits.phones} second factors, the most EHOS accepts. Remove one to add another.
           </p>
           <.button
-            :if={!@phone and !@passkey and length(@factors) < @limits.phones}
+            :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
             id="start-passkey"
             variant="primary"
             phx-click="start_passkey"
@@ -65,7 +66,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             Add a passkey
           </.button>
           <.button
-            :if={!@phone and !@passkey and length(@factors) < @limits.phones}
+            :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
             id="start-phone"
             phx-click="start_phone"
           >
@@ -83,31 +84,53 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             </ul>
           </.notice>
         </:notice>
+        <%!-- #2913: a first factor needs the mailbox, so this step shows alone, and the buttons
+        that add a factor show after it. A stolen password alone then adds no factor. --%>
         <:notice :if={@mailbox_needed?}>
           <div id="mailbox-needed" class="max-w-xl text-sm">
-            <p>
-              Before your first second factor, show that you can open your mailbox. EHOS mails you a link: open it in this browser.
+            <p class="font-medium">First, show that you can open your mailbox.</p>
+            <p :if={@mail?} class="mt-1">
+              EHOS mails you a link. Open it in this browser. Then add a passkey or a phone.
             </p>
-            <div class="mt-2">
+            <div :if={@mail?} class="mt-2">
               <.button id="mail-link" phx-click="mail_link" phx-disable-with="Sending...">
                 Mail me a link
               </.button>
             </div>
-            <p class="mt-3">
-              If EHOS sends no mail, ask a people manager for a code, and enter it when you add the phone or the passkey.
-            </p>
+            <.form
+              for={@code_form}
+              id="mailbox-code-form"
+              phx-submit="use_code"
+              class={["max-w-xs", @mail? && "mt-4"]}
+            >
+              <p class={["mb-2", @mail? && "text-xs text-fg-tertiary"]}>
+                {if(@mail?,
+                  do: "If the installation administrator gave you a code, you can enter it instead.",
+                  else: "EHOS sends no mail here. Ask a people manager for a code, and enter it here."
+                )}
+              </p>
+              <.input
+                field={@code_form[:code]}
+                type="text"
+                label="Code for your mailbox"
+                autocomplete="off"
+                spellcheck="false"
+                required
+              />
+              <.button id="use-code" phx-disable-with="Checking...">Use the code</.button>
+            </.form>
           </div>
         </:notice>
+        <:notice :if={@factors == [] and @mailbox != nil and !@recovery_codes}>
+          <p id="mailbox-shown" class="max-w-xl text-sm">
+            You showed that you can open your mailbox. Now add a passkey or a phone.
+          </p>
+        </:notice>
         <:form :if={@phone}>
-          <.new_phone
-            phone={@phone}
-            form={@phone_form}
-            others?={phone?(@factors)}
-            mailbox_needed?={@mailbox_needed?}
-          />
+          <.new_phone phone={@phone} form={@phone_form} others?={phone?(@factors)} />
         </:form>
         <:form :if={@passkey}>
-          <.new_passkey form={@passkey_form} mailbox_needed?={@mailbox_needed?} />
+          <.new_passkey form={@passkey_form} />
         </:form>
         <:form :if={@renaming}>
           <.form
@@ -226,7 +249,6 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   attr :phone, :map, required: true, doc: "the new phone's key and QR code"
   attr :form, Phoenix.HTML.Form, required: true
   attr :others?, :boolean, required: true, doc: "whether the person has a phone already"
-  attr :mailbox_needed?, :boolean, required: true
 
   defp new_phone(assigns) do
     ~H"""
@@ -257,13 +279,6 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
           autocomplete="one-time-code"
           required
         />
-        <.input
-          :if={@mailbox_needed?}
-          field={@form[:mailbox_code]}
-          type="text"
-          label="Code from a people manager"
-          autocomplete="off"
-        />
         <p class="mb-3 text-xs text-fg-tertiary">
           EHOS signs out your other sessions and your terminals when you add a phone.
         </p>
@@ -277,7 +292,6 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   end
 
   attr :form, Phoenix.HTML.Form, required: true
-  attr :mailbox_needed?, :boolean, required: true
 
   # D-257: the hook asks for the options on submit, has the browser make the passkey, and sends
   # its answer as "add_passkey"; this form posts nothing itself. A browser without passkeys shows
@@ -309,13 +323,6 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
           placeholder="My laptop"
           required
         />
-        <.input
-          :if={@mailbox_needed?}
-          field={@form[:mailbox_code]}
-          type="text"
-          label="Code from a people manager"
-          autocomplete="off"
-        />
         <p class="mb-3 text-xs text-fg-tertiary">
           EHOS signs out your other sessions and your terminals when you add a passkey.
         </p>
@@ -339,6 +346,11 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp phone?(factors), do: Enum.any?(factors, &(&1.kind == :totp))
 
+  # The buttons that add a factor: after the mailbox for a first one, below the limit, and while no
+  # form to add one is open.
+  defp adding?(mailbox_needed?, phone, passkey, factors, limits),
+    do: !mailbox_needed? and !phone and !passkey and length(factors) < limits.phones
+
   defp no_longer(:totp), do: "EHOS no longer accepts its codes."
   defp no_longer(:passkey), do: "EHOS no longer accepts it."
 
@@ -355,6 +367,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
        |> assign(:page_title, "Second factor")
        |> assign(:keep, session["person_token"])
        |> assign(:mailbox, mailbox(scope, params))
+       |> assign(:mail?, Ehos.Mailer.enabled?())
+       |> assign(:code_form, to_form(%{}, as: "mailbox"))
        |> assign(:limits, Accounts.own_second_factor_limits())
        |> assign(:phone, nil)
        |> assign(:passkey, nil)
@@ -387,6 +401,9 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   end
 
   @impl true
+  def handle_event("start_phone", _params, %{assigns: %{mailbox_needed?: true}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("start_phone", _params, socket) do
     %{secret: secret, uri: uri} =
       Accounts.new_phone(socket.assigns.current_scope, EhosWeb.Endpoint.host())
@@ -402,6 +419,9 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   # The challenge is made when the person submits the form, and kept here until the browser
   # answers: it never leaves the server but as the options.
+  def handle_event("start_passkey", _params, %{assigns: %{mailbox_needed?: true}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("start_passkey", _params, socket),
     do:
       {:noreply,
@@ -430,7 +450,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       {challenge, params["name"],
        Map.take(params, ~w(attestation_object client_data_json transports))}
 
-    case Accounts.add_own_passkey(scope, added, mailbox_given(socket, params), keep) do
+    case Accounts.add_own_passkey(scope, added, socket.assigns.mailbox, keep) do
       {:ok, %{recovery_codes: codes, ended: ended}} ->
         :ok = EhosWeb.PersonAuth.disconnect_sessions(ended)
 
@@ -467,7 +487,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     %{current_scope: scope, phone: phone, keep: keep} = socket.assigns
     added = {phone.secret, params["name"], params["code"]}
 
-    case Accounts.add_own_phone(scope, added, mailbox_given(socket, params), keep) do
+    case Accounts.add_own_phone(scope, added, socket.assigns.mailbox, keep) do
       {:ok, %{recovery_codes: codes, ended: ended}} ->
         :ok = EhosWeb.PersonAuth.disconnect_sessions(ended)
 
@@ -505,6 +525,23 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
       {:error, refusal} ->
         {:noreply, refused(socket, refusal)}
+    end
+  end
+
+  # #2913: a valid code counts as the mailbox, as the link does, until the factor is added. It is
+  # checked here and used then.
+  def handle_event("use_code", %{"mailbox" => %{"code" => typed}}, socket)
+      when is_binary(typed) do
+    case Accounts.check_second_factor_code(socket.assigns.current_scope, typed) do
+      :ok ->
+        {:noreply,
+         socket
+         |> assign(:mailbox, {:code, typed})
+         |> assign(:code_form, to_form(%{}, as: "mailbox"))
+         |> read()}
+
+      {:error, refusal} ->
+        {:noreply, code_refused(socket, refusal)}
     end
   end
 
@@ -555,15 +592,47 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  # The mailbox of the first phone: the link's, or a people manager's code.
-  defp mailbox_given(%{assigns: %{mailbox: mailbox}}, _params) when not is_nil(mailbox),
-    do: mailbox
+  defp code_refused(socket, :sign_in_again), do: sign_in_again(socket)
+  defp code_refused(socket, :has_second_factor), do: refused(socket, :has_second_factor) |> read()
 
-  defp mailbox_given(_socket, %{"mailbox_code" => typed}) when typed != "", do: {:code, typed}
-  defp mailbox_given(_socket, _params), do: nil
+  defp code_refused(socket, :invalid_code),
+    do:
+      put_flash(
+        socket,
+        :error,
+        "EHOS did not accept the code. It is not correct, it was used, or it ended. " <>
+          new_code(socket.assigns.mail?)
+      )
 
-  # A link that expired meanwhile: the page asks for the mailbox again.
-  defp link_dropped(socket, :mailbox_required), do: socket |> assign(:mailbox, nil) |> read()
+  defp code_refused(socket, :platform_administrator),
+    do:
+      put_flash(
+        socket,
+        :error,
+        "EHOS did not accept the code. Only another administrator of the platform gives you a code. Ask one of them."
+      )
+
+  defp code_refused(socket, {:too_many_attempts, retry_after_ms}),
+    do:
+      put_flash(
+        socket,
+        :error,
+        "EHOS did not check the code. You entered too many codes. Try again in #{minutes(retry_after_ms)}."
+      )
+
+  # A people manager gives a code only where EHOS sends no mail.
+  defp new_code(true),
+    do: "Use the link that EHOS mails you, or ask the installation administrator."
+
+  defp new_code(false), do: "Ask a people manager for a new code."
+
+  defp minutes(ms) when ms <= 60_000, do: "1 minute"
+  defp minutes(ms), do: "#{div(ms + 59_999, 60_000)} minutes"
+
+  # A link or a code that ended meanwhile: the page asks for the mailbox again.
+  defp link_dropped(socket, :mailbox_required),
+    do: socket |> assign(mailbox: nil, phone: nil, passkey: nil) |> read()
+
   defp link_dropped(socket, _refusal), do: socket
 
   # The session in use now counts the factor just given, as `Ehos.Accounts.add_own_phone/4` and
@@ -621,7 +690,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp message(:mailbox_required, _limits, noun),
     do:
-      "EHOS did not add the #{noun}. Open the link that EHOS mailed you in this browser, or enter a code from a people manager."
+      "EHOS did not add the #{noun}. The link or the code ended. Show again that you can open your mailbox, below."
 
   defp message(:platform_administrator, _limits, noun),
     do:
@@ -642,14 +711,14 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       "EHOS did not mail a link. You asked for #{limits.links_an_hour} links in the last hour. Use one of them, or try again later."
 
   defp message(:mail_required, _limits),
-    do:
-      "EHOS sends no mail here. Ask a people manager for a code, and enter it with your phone's code."
+    do: "EHOS sends no mail here. Ask a people manager for a code, and enter it here."
 
   defp message(:has_second_factor, _limits),
     do: "You have a second factor already. Add another one without a link."
 
   defp message(:not_mailed, _limits),
-    do: "EHOS could not send the mail. Try again later, or ask a people manager for a code."
+    do:
+      "EHOS could not send the mail. Try again later, or ask the installation administrator for a code."
 
   defp message(:not_found, _limits),
     do: "This second factor is not one of yours. Reload the page."

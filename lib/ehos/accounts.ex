@@ -1903,6 +1903,13 @@ defmodule Ehos.Accounts do
 
   # Counted before it is checked, as a code from an app is; a correct one is given back.
   defp mailbox_code_shown(person, typed) do
+    with {:ok, key} <- mailbox_code_counted(person),
+         do: checked_mailbox_code(person, typed, key)
+  end
+
+  # One count for a person's codes from a people manager, at a sign-in and on the page of their
+  # second factors.
+  defp mailbox_code_counted(person) do
     key = "accounts:mailbox_code_attempts:#{person.id}"
 
     case Ehos.RateLimit.current().hit(
@@ -1911,7 +1918,7 @@ defmodule Ehos.Accounts do
            @mailbox_code_attempts,
            1
          ) do
-      {:allow, _count} -> checked_mailbox_code(person, typed, key)
+      {:allow, _count} -> {:ok, key}
       {:deny, retry_after_ms} -> {:error, {:too_many_attempts, retry_after_ms}}
     end
   end
@@ -2232,11 +2239,64 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
+  Checks `typed`, a people manager's code that shows the mailbox of the person `scope` names
+  before their first second factor (D-257), as the link of `request_second_factor_link/2` does.
+  It does not use the code: adding the factor does, with `{:code, typed}`. The codes it checks
+  count with those of a sign-in: at most #{@mailbox_code_attempts} in
+  #{div(@password_attempts_window_ms, 60_000)} minutes for one person on each node.
+
+  It refuses with `:sign_in_again` without a recent sign-in, with `:has_second_factor` for a person
+  who has one, with `:invalid_code` for a code that is not theirs, was used or ended, with
+  `:platform_administrator` for an administrator of the platform whose code another person gave,
+  and with `{:too_many_attempts, retry_after_ms}` past the limit. The refusals of a code are
+  recorded, with the person and never the code.
+  """
+  @spec check_second_factor_code(Scope.t(), term()) ::
+          :ok
+          | {:error,
+             :sign_in_again
+             | :has_second_factor
+             | :invalid_code
+             | :platform_administrator
+             | {:too_many_attempts, non_neg_integer()}}
+  def check_second_factor_code(%Scope{person: person} = scope, typed) do
+    with :ok <- changeable(scope),
+         :ok <- code_needed(person, :second_factor),
+         {:ok, key} <- mailbox_code_counted(person) do
+      scope |> own_mailbox_code(typed, key) |> code_refusal_recorded(scope)
+    end
+  end
+
+  defp own_mailbox_code(%Scope{person: person}, typed, key) do
+    case valid_mailbox_code(person, :second_factor, typed) do
+      :ok -> Ehos.RateLimit.current().give_back(key)
+      {:error, :platform_administrator} = refused -> refused
+      {:error, :invalid_mailbox_code} -> {:error, :invalid_code}
+    end
+  end
+
+  # As a wrong code at the sign-in is, and as the code typed when the factor is added was: the
+  # person is the subject, never the code.
+  defp code_refusal_recorded(:ok, _scope), do: :ok
+
+  defp code_refusal_recorded({:error, reason} = refused, %Scope{person: person} = scope) do
+    action = "person.second_factor_add"
+
+    _recorded =
+      Audit.recordable_refusal?(scope, action, :decision) and
+        Audit.refused(scope, action, reason, subject_id: person.id)
+
+    refused
+  end
+
+  @doc """
   Adds a phone for the person `scope` names (D-257): named `name`, once `code` shows that it makes
   the codes of `secret`, which `new_phone/2` made. A first phone also needs the person's mailbox,
   `mailbox`: `{:link, token}` for a link from `request_second_factor_link/2`, which this uses, or
-  `{:code, typed}` for a people manager's code. A session signed in with a link does not show it:
-  someone may have handed that link over. A later phone needs none.
+  `{:code, typed}` for a people manager's code, which this uses. It does not count the code: the
+  caller checks it first with `check_second_factor_code/2`, which counts it. A session signed in
+  with a link does not show the mailbox: someone may have handed that link over. A later phone
+  needs none.
 
   It ends the person's other sessions and their terminals, as a new password does. The session
   `keep` stays, and counts the code just given as its second factor. The answer holds the rows it
