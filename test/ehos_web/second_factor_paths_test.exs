@@ -313,6 +313,30 @@ defmodule EhosWeb.SecondFactorPathsTest do
       assert factors(signed_in) == {:passkey, :passkey}
     end
 
+    # #2904: the person chooses on the passkey's form, as on the password's, whether the session
+    # outlives the browser.
+    test "alone, keeps the person signed in when they choose so", c do
+      {:ok, lv, _html} = live(build_conn(), ~p"/people/log-in")
+
+      assert has_element?(
+               lv,
+               "#login_form_passkey input[type=checkbox][name='person[remember_me]']"
+             )
+
+      remembered =
+        post(build_conn(), ~p"/people/log-in", %{
+          "_action" => "passkey",
+          "person" => %{"passkey" => passkey_answer(c.passkey, nil), "remember_me" => "true"}
+        })
+
+      assert get_session(remembered, :person_remember_me)
+      assert remembered.resp_cookies["_ehos_web_person_remember_me"]
+
+      once = post_passkey(build_conn(), passkey_answer(c.passkey, nil))
+      assert get_session(once, :person_token)
+      refute get_session(once, :person_remember_me)
+    end
+
     test "alone, is refused when EHOS does not know it, and starts nothing" do
       refused = post_passkey(build_conn(), passkey_answer(Ehos.SoftAuthenticator.new(), nil))
 

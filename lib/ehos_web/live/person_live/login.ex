@@ -223,6 +223,14 @@ defmodule EhosWeb.PersonLive.Login do
           method="post"
         >
           <input :if={@reauthenticate} type="hidden" name="from" value="reauthenticate" />
+          <%!-- #2904: the person chooses here, as with a password, whether the session outlives
+          the browser. --%>
+          <.input
+            field={@form[:remember_me]}
+            id="passkey_remember_me"
+            type="checkbox"
+            label="Stay signed in"
+          />
           <EhosWeb.Passkeys.passkey_button id="passkey-sign-in">
             Sign in with a passkey
           </EhosWeb.Passkeys.passkey_button>
