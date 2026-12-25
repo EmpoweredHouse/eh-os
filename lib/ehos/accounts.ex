@@ -1903,6 +1903,13 @@ defmodule Ehos.Accounts do
 
   # Counted before it is checked, as a code from an app is; a correct one is given back.
   defp mailbox_code_shown(person, typed) do
+    with {:ok, key} <- mailbox_code_counted(person),
+         do: checked_mailbox_code(person, typed, key)
+  end
+
+  # One count for a person's codes from a people manager, at a sign-in and on the page of their
+  # second factors.
+  defp mailbox_code_counted(person) do
     key = "accounts:mailbox_code_attempts:#{person.id}"
 
     case Ehos.RateLimit.current().hit(
@@ -1911,7 +1918,7 @@ defmodule Ehos.Accounts do
            @mailbox_code_attempts,
            1
          ) do
-      {:allow, _count} -> checked_mailbox_code(person, typed, key)
+      {:allow, _count} -> {:ok, key}
       {:deny, retry_after_ms} -> {:error, {:too_many_attempts, retry_after_ms}}
     end
   end
@@ -2228,6 +2235,42 @@ defmodule Ehos.Accounts do
     case PersonToken.verify_second_factor_token_query(token, person.id) do
       {:ok, query} -> Repo.one(query)
       :error -> nil
+    end
+  end
+
+  @doc """
+  Checks `typed`, a people manager's code that shows the mailbox of the person `scope` names
+  before their first second factor (D-257), as the link of `request_second_factor_link/2` does.
+  It does not use the code: adding the factor does, with `{:code, typed}`. The codes it checks
+  count with those of a sign-in: at most #{@mailbox_code_attempts} in
+  #{div(@password_attempts_window_ms, 60_000)} minutes for one person on each node.
+
+  It refuses with `:sign_in_again` without a recent sign-in, with `:has_second_factor` for a person
+  who has one, with `:invalid_code` for a code that is not theirs, was used or ended, with
+  `:platform_administrator` for an administrator of the platform whose code another person gave,
+  and with `{:too_many_attempts, retry_after_ms}` past the limit.
+  """
+  @spec check_second_factor_code(Scope.t(), term()) ::
+          :ok
+          | {:error,
+             :sign_in_again
+             | :has_second_factor
+             | :invalid_code
+             | :platform_administrator
+             | {:too_many_attempts, non_neg_integer()}}
+  def check_second_factor_code(%Scope{person: person} = scope, typed) do
+    with :ok <- changeable(scope),
+         :ok <- code_needed(person, :second_factor),
+         {:ok, key} <- mailbox_code_counted(person) do
+      own_mailbox_code(person, typed, key)
+    end
+  end
+
+  defp own_mailbox_code(person, typed, key) do
+    case valid_mailbox_code(person, :second_factor, typed) do
+      :ok -> Ehos.RateLimit.current().give_back(key)
+      {:error, :platform_administrator} = refused -> refused
+      {:error, :invalid_mailbox_code} -> {:error, :invalid_code}
     end
   end
 

@@ -129,6 +129,62 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     end
   end
 
+  # #2913: the page checks a people manager's code at the step for the mailbox, and adding the
+  # first factor uses it.
+  describe "check_second_factor_code/2" do
+    setup do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      :ok
+    end
+
+    test "accepts the person's code and leaves it for the first factor", c do
+      {scope, keep} = signed_in(c.person, {:password, nil})
+
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
+
+      assert Accounts.check_second_factor_code(scope, code) == :ok
+      assert Accounts.check_second_factor_code(scope, code) == :ok
+
+      assert {:ok, %{recovery_codes: [_ | _]}} =
+               Accounts.add_own_phone(scope, phone(c, "Phone"), {:code, code}, keep)
+
+      # The session in use counts the factor just added, and needs no code any more.
+      assert Accounts.check_second_factor_code(scope_of(keep), code) ==
+               {:error, :has_second_factor}
+    end
+
+    test "refuses a wrong code, and another person's", c do
+      {scope, _keep} = signed_in(c.person, {:password, nil})
+
+      {:ok, {others, _expires_at}} =
+        Accounts.give_mailbox_code(manager_scope(), person_fixture(), :second_factor)
+
+      assert Accounts.check_second_factor_code(scope, "WRONGCODE1") == {:error, :invalid_code}
+      assert Accounts.check_second_factor_code(scope, others) == {:error, :invalid_code}
+      assert Accounts.check_second_factor_code(scope, nil) == {:error, :invalid_code}
+    end
+
+    test "refuses past the limit, before it checks the code", c do
+      key = "accounts:mailbox_code_attempts:#{c.person.id}"
+      Ehos.RateLimits.stub_hits(%{key => {:deny, 90_000}})
+      {scope, _keep} = signed_in(c.person, {:password, nil})
+
+      {:ok, {code, _expires_at}} =
+        Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
+
+      assert Accounts.check_second_factor_code(scope, code) ==
+               {:error, {:too_many_attempts, 90_000}}
+    end
+
+    test "refuses without a recent sign-in", c do
+      {scope, _keep} = signed_in(c.person, {:password, nil})
+      stale = put_in(scope.person.authenticated_at, DateTime.add(DateTime.utc_now(), -1, :hour))
+
+      assert Accounts.check_second_factor_code(stale, "WRONGCODE1") == {:error, :sign_in_again}
+    end
+  end
+
   describe "a person who has a phone" do
     setup c do
       %{secret: first} = second_factor_fixture(c.person)
