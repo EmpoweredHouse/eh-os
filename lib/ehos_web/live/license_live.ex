@@ -83,17 +83,25 @@ defmodule EhosWeb.LicenseLive do
           <dd id="license-known-features">{known_features(@reading.features)}</dd>
         </dl>
 
-        <%!-- D-247: the warning while it holds, in the banner's words, and each lapse. --%>
+        <%!-- D-247: the warning while it holds, in the banner's words, and each lapse it is not
+        about; the Renewal row says what to do. --%>
         <.notice
           :if={@reading.warning}
           id="license-warning"
           kind={if(@reading.warning.closable, do: :info, else: :error)}
           class="max-w-3xl"
         >
-          {EnterpriseWarning.sentence(@reading.warning, true)}
+          {EnterpriseWarning.why(@reading.warning)}
         </.notice>
-        <ul :if={@reading.lapses != []} id="license-lapses" class="max-w-3xl space-y-1 text-sm">
-          <li :for={lapse <- @reading.lapses} id={"license-lapse-#{Date.to_iso8601(lapse.date)}"}>
+        <ul
+          :if={other_lapses(@reading) != []}
+          id="license-lapses"
+          class="max-w-3xl space-y-1 text-sm"
+        >
+          <li
+            :for={lapse <- other_lapses(@reading)}
+            id={"license-lapse-#{Date.to_iso8601(lapse.date)}"}
+          >
             {EnterpriseWarning.why(lapse)}
           </li>
         </ul>
@@ -1179,4 +1187,10 @@ defmodule EhosWeb.LicenseLive do
   defp call_error({:refused, code}), do: "The license server refused the call (#{code})."
 
   defp held, do: "The licenses that the installation holds stay in force."
+
+  # The lapses the warning is not about: after a lapse, the warning already says it.
+  defp other_lapses(%{warning: %{state: :lapsed, date: date}, lapses: lapses}),
+    do: Enum.reject(lapses, &(&1.date == date))
+
+  defp other_lapses(%{lapses: lapses}), do: lapses
 end

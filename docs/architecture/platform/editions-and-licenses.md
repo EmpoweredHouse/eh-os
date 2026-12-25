@@ -116,8 +116,12 @@ Where it falls short of the target:
   For `require/2`, memory that says a feature is on counts for an hour after the node last read
   the stored version of the licenses; after that, the node reads the version again before it
   answers. `Ehos.Licensing.enabled?/1`, which only shows whether a feature is on, has no such
-  limit. The off state in the console and the warnings before an
-  Enterprise license ends are decided, not built, in the
+  limit. The warnings before an Enterprise license ends are built
+  ([#2924](https://github.com/EmpoweredHouse/eh-os/issues/2924)). A banner shows on every page
+  of the console from 30 days before the end until 30 days after it. Mail goes to each person
+  who may install a license, at most once for each threshold, under a database lock. EHOS's API
+  adds the day to each answer to a person, and `ehosctl` says it once a day. The off state in the
+  console is decided, not built, in the
   [plan for Enterprise features that are off](../../plans/enterprise-features-off.md).
 
 ## What it will not protect against

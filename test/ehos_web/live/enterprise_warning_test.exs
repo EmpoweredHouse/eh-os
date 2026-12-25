@@ -137,7 +137,8 @@ defmodule EhosWeb.EnterpriseWarningTest do
     refute has_element?(view, "#enterprise-warning")
   end
 
-  test "the License page says when Enterprise ends, the warning, and each lapse", c do
+  test "the License page says when Enterprise ends, the warning, and each lapse the warning is not about",
+       c do
     node!(c)
 
     at(@ends - 3 * @day)
@@ -146,7 +147,15 @@ defmodule EhosWeb.EnterpriseWarningTest do
     assert text(view, "#license-enterprise-ends") == "#{day(@ends)}, in 3 days"
 
     assert text(view, "#license-warning") ==
-             "The Enterprise license of this installation ends on #{day(@ends)}. Then the example feature sso adds nothing new. Install a new Enterprise license on the License page, or with `ehosctl license install <file>`."
+             "The Enterprise license of this installation ends on #{day(@ends)}. Then the example feature sso adds nothing new."
+
+    at(@ends + 2 * @day)
+    {:ok, view, _html} = open(c, c.admin, ~p"/installation/license")
+
+    assert text(view, "#license-warning") ==
+             "The Enterprise license ended on #{day(@ends)}, so the example feature sso adds nothing new. What it set up still holds."
+
+    refute has_element?(view, "#license-lapses")
 
     at(@ends + 90 * @day)
     {:ok, view, _html} = open(c, c.admin, ~p"/installation/license")

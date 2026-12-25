@@ -47,12 +47,18 @@ defmodule EhosWeb.EnterpriseRequired do
 
   def next(:starts_later, _manages?), do: nil
 
-  def next(:lapsed, true = _manages?),
+  def next(:lapsed, manages?), do: renew(manages?)
+
+  @doc """
+  What to do once an Enterprise license has ended, for a reader who may install a license when
+  `manages?` is true.
+  """
+  @spec renew(boolean()) :: String.t()
+  def renew(true = _manages?),
     do:
       "Install a new Enterprise license on the License page, or with `ehosctl license install <file>`."
 
-  def next(:lapsed, false = _manages?),
-    do: "Ask an administrator of EHOS for a new Enterprise license."
+  def renew(false = _manages?), do: "Ask an administrator of EHOS for a new Enterprise license."
 
   defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
 

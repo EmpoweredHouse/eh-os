@@ -92,8 +92,8 @@ defmodule EhosWeb.EnterpriseWarning do
     "The Enterprise license of this installation ends on #{day(date)}. Then #{labels(features)} #{add(features)} nothing new."
   end
 
-  def why(%{date: date, features: [%{label: label}]}),
-    do: EnterpriseRequired.why(%{state: :lapsed, label: label, date: date})
+  def why(%{date: date, features: [%{name: name, label: label}]}),
+    do: EnterpriseRequired.why(%{state: :lapsed, feature: name, label: label, date: date})
 
   def why(%{date: date, features: features}) do
     "The Enterprise license ended on #{day(date)}, so #{labels(features)} add nothing new. What they set up still holds."
@@ -104,9 +104,9 @@ defmodule EhosWeb.EnterpriseWarning do
   License page is named in words; the banner makes it a link.
   """
   @spec next(Licensing.warning_reading() | Licensing.lapse_reading(), boolean()) :: String.t()
-  def next(_warning, true = _manages?), do: EnterpriseRequired.next(:lapsed, true)
+  def next(_warning, true = _manages?), do: EnterpriseRequired.renew(true)
   def next(%{state: :ending}, false = _manages?), do: "An administrator of EHOS renews it."
-  def next(_lapse, false = _manages?), do: EnterpriseRequired.next(:lapsed, false)
+  def next(_lapse, false = _manages?), do: EnterpriseRequired.renew(false)
 
   @doc "The whole sentence of `warning` for a reader who may install a license when `manages?`."
   @spec sentence(Licensing.warning_reading() | Licensing.lapse_reading(), boolean()) ::
