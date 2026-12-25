@@ -5,7 +5,8 @@ defmodule EhosWeb.SecondFactorController do
   password since a correct one. After a person who manages people removed their factors, where
   the installation sends no mail, it asks for that person's code and a new password instead. The
   page posts to `EhosWeb.PersonSessionController`, which starts the session. The browser holds
-  only the mark the password left, which opens nothing.
+  only the mark the password left, which opens nothing. The page names the attempt it is for, so
+  one left open answers for no sign-in that started after it.
   """
   use EhosWeb, :controller
 
@@ -54,6 +55,20 @@ defmodule EhosWeb.SecondFactorController do
     Accounts.second_factor_question(pending["mark"])
   end
 
+  @doc """
+  Whether `attempt`, which the page posts, is the sign-in that waits in this browser now. False once
+  another password started one, perhaps of another person: the page still names the first. True
+  when none waits, which `question/1` answers.
+  """
+  @spec current_attempt?(Plug.Conn.t(), term()) :: boolean()
+  def current_attempt?(conn, attempt) do
+    case get_session(conn, :second_factor) do
+      nil -> true
+      # A mark from before attempts had names, which works for the rest of its 10 minutes.
+      pending -> (pending["attempt"] || "") == (attempt || "")
+    end
+  end
+
   defp page(conn, %{person: person, ask: ask, new_password: new_password}, form) do
     kinds = Accounts.second_factor_kinds(person)
 
@@ -61,6 +76,7 @@ defmodule EhosWeb.SecondFactorController do
     |> put_view(html: EhosWeb.SecondFactorHTML)
     |> render(:page,
       person: person,
+      attempt: get_session(conn, :second_factor)["attempt"],
       ask: ask,
       new_password: new_password,
       passkey: ask == :second_factor and :passkey in kinds,
