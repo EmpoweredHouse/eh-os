@@ -3,6 +3,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
 
   import Ecto.Query
   import ExUnit.CaptureLog
+  import EhosWeb.PlainPage
   import Phoenix.LiveViewTest
   import Swoosh.TestAssertions
   import Ehos.AccountsFixtures
@@ -40,8 +41,8 @@ defmodule EhosWeb.PeopleLiveMailTest do
       [link] = Regex.run(~r{http[^<\s]+}, view |> element("#invitation-link code") |> render())
       assert_no_email_sent()
 
-      {:ok, _lv, html} = live(conn, URI.parse(link).path)
-      assert html =~ "Confirm and stay signed in"
+      page = open_page(conn, URI.parse(link).path)
+      assert page_text(page, "main") =~ "Confirm and stay signed in"
 
       # The next invitation replaces it; it is not kept on the page.
       view |> form("#invite-form", invitation: %{email: unique_person_email()}) |> render_submit()

@@ -5,7 +5,6 @@ defmodule EhosWeb.FirstVisitTest do
 
   import EhosWeb.PlainPage
   import Ecto.Query
-  import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ClusterMocks
