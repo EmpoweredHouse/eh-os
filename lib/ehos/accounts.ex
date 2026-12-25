@@ -2522,7 +2522,8 @@ defmodule Ehos.Accounts do
   address with user verification. The rest is as `add_own_phone/4`: a first factor needs the
   mailbox, the other sessions and terminals end, the session `keep` counts the passkey as its
   second factor, and EHOS mails the person. It refuses with `:invalid_passkey` for an answer that
-  does not show such a passkey, and with `:known_passkey` for a passkey EHOS holds already.
+  does not show such a passkey or for another person's passkey, and with `:known_passkey` for a
+  passkey the person holds already.
   """
   @spec add_own_passkey(
           Scope.t(),
