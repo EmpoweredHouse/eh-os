@@ -51,6 +51,12 @@ defmodule Ehos.Deployments.Refusal do
   def sentence(:changed, %{"assistant_document_changed" => true}, about),
     do: "the current assistant document in #{about["environment"]} changed after it was shown"
 
+  # D-EI: a promotion's approval, bound to production's export document as its review compared.
+  def sentence(:changed, %{"ei_export_document_changed" => true}, about),
+    do:
+      "what #{about["application"]} lets out to recipients in #{about["environment"]} changed " <>
+        "after it was shown"
+
   def sentence(:changed, _details, about),
     do: "the current version in #{about["environment"]} changed after the preview"
 
@@ -89,7 +95,8 @@ defmodule Ehos.Deployments.Refusal do
     object_taken: "the deployment's object, <application>-<environment>, is another's",
     schema_taken: "the schema the application would get is another binding's",
     binding_moved: "the application's binding moved while the deployment was decided",
-    changed: "the current version or the current assistant document changed after it was shown",
+    changed:
+      "the current version, assistant document or export document changed after it was shown",
     forbidden: "the deployment needs a capability the deployer does not hold there",
     not_found: "the environment was removed",
     invalid_image: "the image is not named by digest",

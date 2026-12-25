@@ -17,7 +17,7 @@ defmodule Ehos.PromotionsTest do
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion, Refusal}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
@@ -2067,8 +2067,17 @@ defmodule Ehos.PromotionsTest do
       assert {:error, :changed} = Promotions.approve(c.owner, promotion.id)
       assert state(promotion) == :requested
 
-      assert [%Event{details: %{"ei_export_document_changed" => true}}] =
+      assert [%Event{details: %{"ei_export_document_changed" => true} = details}] =
                events("promotion.approve", :refused)
+
+      # What a person reads of the refusal names what changed, not the version.
+      assert Promotions.summary(:changed) =~ "export document"
+
+      assert Refusal.sentence(
+               "changed",
+               details,
+               %{"application" => "ledger", "environment" => "production"}
+             ) == "what ledger lets out to recipients in production changed after it was shown"
 
       assert {:ok, %{ei_export: %{changed: true}, approvable?: false}} =
                Promotions.review(c.owner, promotion.id)
