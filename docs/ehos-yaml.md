@@ -75,9 +75,10 @@ needs:
 | `capabilities` | `check` | To ask whether a person holds capabilities of this application, in the environment it runs in |
 
 A people manager agrees to each part, or to less
-([the agreements API](agreements-api.md#the-people-d-81-d-259)). The application then reads the
+([the agreements API](agreements-api.md#the-people-d-81-d-259)). The application then lists the
 people as far as both allow, and names the list in each request
-([the people API](people-api.md#whose-people-an-application-lists)). **Before you move an
+([the people API](people-api.md#whose-people-an-application-lists)). Under either list, it can also
+read a person whose id it has, also one who is not on its list. **Before you move an
 application from `people: read` to v9, make sure that its code names the list.** When the v9
 deployment is active, EHOS refuses a request for a list that does not name it.
 
