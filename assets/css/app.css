@@ -129,28 +129,41 @@
    The colours are dimmed, not the element: opacity would also dim the focus ring, which is a shadow
    or an outline on the same element. */
 @layer utilities {
-  :is(button, input, select, textarea, .btn)[aria-disabled="true"] {
+  :is(button, .btn)[aria-disabled="true"] {
     cursor: not-allowed;
   }
 
-  :is(button, input, select, textarea):not(.btn)[aria-disabled="true"] {
+  button:not(.btn)[aria-disabled="true"] {
     color: var(--text-muted);
   }
 
   /* daisyUI's look of a disabled button, which the console's disabled buttons have, at rest, on
-     hover and on press. A focused one keeps its ring. */
+     hover and on press. The text colour is set, not only --btn-fg, which daisyUI's ghost, outline,
+     soft and dash buttons set again with more weight; a child with a colour of its own takes it
+     too. A focused one keeps its ring. */
   .btn[aria-disabled="true"],
   .btn[aria-disabled="true"]:is(:hover, :active) {
-    --btn-border: #0000;
+    --btn-border: transparent;
     --btn-noise: none;
-    --btn-fg: color-mix(in oklch, var(--color-base-content) 20%, #0000);
+    color: color-mix(in oklch, var(--color-base-content) 20%, transparent);
     translate: none;
     transform: none;
   }
 
-  .btn[aria-disabled="true"]:not(.btn-link, .btn-ghost),
-  .btn[aria-disabled="true"]:not(.btn-link, .btn-ghost):is(:hover, :active) {
+  .btn[aria-disabled="true"] * {
+    color: inherit;
+  }
+
+  .btn[aria-disabled="true"]:not(.btn-link, .btn-ghost) {
     background-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  }
+
+  .btn[aria-disabled="true"]:is(.btn-link, .btn-ghost) {
+    background-color: transparent;
+  }
+
+  .btn[aria-disabled="true"]:not(.btn-secondary) {
+    border-color: transparent;
   }
 
   .btn[aria-disabled="true"]:not(:focus-visible) {
@@ -159,5 +172,13 @@
 
   .btn-secondary[aria-disabled="true"]:hover {
     border-color: var(--border-soft);
+  }
+
+  /* High contrast drops the colours above, and the browser greys out only a disabled control. */
+  @media (forced-colors: active) {
+    :is(button, .btn)[aria-disabled="true"] {
+      color: GrayText;
+      border-color: GrayText;
+    }
   }
 }
