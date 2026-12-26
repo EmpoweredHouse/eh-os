@@ -143,14 +143,13 @@
      too. A focused one keeps its ring. */
   .btn[aria-disabled="true"],
   .btn[aria-disabled="true"]:is(:hover, :active) {
-    --btn-border: transparent;
     --btn-noise: none;
     color: color-mix(in oklch, var(--color-base-content) 20%, transparent);
     translate: none;
     transform: none;
   }
 
-  .btn[aria-disabled="true"] * {
+  :is(button, .btn)[aria-disabled="true"] * {
     color: inherit;
   }
 
@@ -174,11 +173,12 @@
     border-color: var(--border-soft);
   }
 
-  /* High contrast drops the colours above, and the browser greys out only a disabled control. */
+  /* High contrast drops the colours above, and the browser greys out only a disabled control.
+     Important, so that it wins over every state above in that mode alone. */
   @media (forced-colors: active) {
     :is(button, .btn)[aria-disabled="true"] {
-      color: GrayText;
-      border-color: GrayText;
+      color: GrayText !important;
+      border-color: GrayText !important;
     }
   }
 }
