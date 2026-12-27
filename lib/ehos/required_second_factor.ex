@@ -217,15 +217,14 @@ defmodule Ehos.RequiredSecondFactor do
 
     # Each on its own: one that fails leaves the others to be sent. PersonNotifier logs a refusal;
     # what raised is logged by its kind alone, since its message can hold an address.
-    for person <- Accounts.people_without_second_factor() do
-      try do
-        _delivered = PersonNotifier.deliver_second_factor_required(person, day)
-      catch
-        kind, _reason ->
-          Logger.error("could not mail the requirement of a second factor: #{inspect(kind)}")
-      end
-    end
+    Enum.each(Accounts.people_without_second_factor(), &mail_one(&1, day))
+  end
 
+  defp mail_one(person, day) do
+    _delivered = PersonNotifier.deliver_second_factor_required(person, day)
     :ok
+  catch
+    kind, _reason ->
+      Logger.error("could not mail the requirement of a second factor: #{inspect(kind)}")
   end
 end
