@@ -40,7 +40,7 @@ earlier address sends the browser to the new one (D-230).
 | `/account/profile` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). |
 | `/account/sign-ins` | `EhosWeb.MySignInsLive` | Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
 | `/account/second-factor` | `EhosWeb.PersonLive.Settings.SecondFactors` | Account › Second factor, with the phones and passkeys, a new phone, a new passkey and new recovery codes. It opens only after a recent sign-in. |
-| `/account/second-factor/:token` | `EhosWeb.PersonLive.Settings.SecondFactors` | Account › Second factor, after the link that EHOS mails before a first second factor. The link shows that the person opens their mailbox. It works only in the browser session that asked for it, signed in with a password. |
+| `/account/second-factor/:token` | `EhosWeb.PersonLive.Settings.SecondFactors` | Account › Second factor, after the link that EHOS mails before a first second factor. The link shows that the person opens their mailbox. It works only in the browser session that asked for it. |
 | `/account/profile/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile, led by the card that confirms a change of email address. The link in each confirmation email opens it. |
 | `/account/profile/theme` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" alone. This page asks for no recent sign-in (Account-Profile). |
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |

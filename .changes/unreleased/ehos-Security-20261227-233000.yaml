@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: The link that EHOS mails before a person adds their first second factor works only in the browser where the person asked for it, after a sign-in with their password. In another browser, EHOS refuses it and keeps it for the browser that asked. A person who signed in with a link from their mail, a reset or an invitation signs in with their password to ask for it. A link mailed before this version no longer works; the person asks for a new one.
+body: The link that EHOS mails before a person adds their first second factor works only in the browser where the person asked for it. In another browser, EHOS refuses it and keeps it for the browser that asked. A link mailed before this version no longer works; the person asks for a new one.
 time: 2026-12-27T23:30:00.000000+01:00
 custom:
     Breaking: "No"

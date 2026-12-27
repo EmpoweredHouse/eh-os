@@ -296,19 +296,6 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       assert has_element?(lv, "#start-phone")
     end
 
-    # #2943: a session signed in with a mailed link may be someone's who was forwarded the mail.
-    test "signed in with a mailed link, is told to sign in with the password, and mails no link",
-         c do
-      {:ok, lv, _html} = open(c.person, {:mailbox, nil})
-
-      assert has_element?(lv, "#mailbox-needed #password-sign-in-needed")
-      refute has_element?(lv, "#mail-link")
-      assert has_element?(lv, "#mailbox-needed #mailbox-code-form")
-
-      render_click(lv, "mail_link")
-      refute_received {:email, _mail}
-    end
-
     test "a link that ended or was used says to ask for a new one", c do
       keep = session_token_with(c.person, {:password, nil})
       {:ok, lv, _html} = open_with(keep, ~p"/account/second-factor/a-token")

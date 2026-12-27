@@ -110,8 +110,8 @@ correct code.
   the key. The key protects the secrets of phones in a copy of the database, not from a write to it.
 - Until a person has a factor, whoever holds their mailbox can add one. Without mail, so can a person
   who manages people, since the code they give the person adds it. The link that EHOS mails for a
-  first factor works only in the session that asked for it. Only a session signed in with a password
-  asks for it. So forwarded mail alone adds no factor, but the password and the mailbox together do.
+  first factor works only in the session that asked for it, so a person who forwards that link does
+  not let its holder add a factor.
 - Where several people share one account of a computer's operating system, a passkey kept there opens
   for each of them.
 - It is asked at sign-in, not when a person walks away from a shared workstation

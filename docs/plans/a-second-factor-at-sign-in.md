@@ -50,10 +50,8 @@ keeps the requirement in force. Follow-ups
 **Next:** step 9, the judge and the architecture, on the user's go. It needs a release of EHOS and
 of `ehosctl`, an Enterprise license with `required_second_factor` for ehos.empowered.house, and the
 people there told the date first. The mailed link of the first factor, how each person without a
-second factor gets back in under the requirement, works only in the session that asked for it, and
-only after a sign-in with the password
-([#2943](https://github.com/EmpoweredHouse/eh-os/issues/2943)): tell the people who sign in with links
-to have their password, or to set one with a reset, before the date.
+second factor gets back in under the requirement, works only in the session that asked for it
+([#2943](https://github.com/EmpoweredHouse/eh-os/issues/2943)).
 
 The steps run in order: nearly all of them change the same sign-in code. Step 8 also needs phases
 2, 3 and 4 of [enterprise-features-off.md](enterprise-features-off.md).

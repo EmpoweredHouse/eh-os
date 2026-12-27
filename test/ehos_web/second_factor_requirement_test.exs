@@ -103,17 +103,6 @@ defmodule EhosWeb.SecondFactorRequirementTest do
       assert conn |> recycle() |> get(~p"/account/roles") |> html_response(200)
     end
 
-    test "a sign-in with a mailed link opens the page, which asks for a sign-in with the password",
-         c do
-      token = session_token_with(c.person, {:mailbox, nil})
-      conn = build_conn() |> init_test_session(%{}) |> put_session(:person_token, token)
-      {:ok, view, _html} = live(conn, ~p"/account/second-factor")
-
-      assert has_element?(view, "#mailbox-needed #password-sign-in-needed")
-      assert has_element?(view, "#log-out")
-      refute has_element?(view, "#mail-link")
-    end
-
     test "after a new sign-in in the browser, the link asked for before is refused and a new one works",
          c do
       conn = log_in(build_conn(), c.person)

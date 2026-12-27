@@ -121,26 +121,18 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         <:notice :if={@mailbox_needed?}>
           <div id="mailbox-needed" class="max-w-xl text-sm">
             <p class="font-medium">First, show that you can open your mailbox.</p>
-            <%!-- #2943: the mailed link works only in the session that asked for it, signed in
-            with a password: someone who signed in with a forwarded mail adds no factor. --%>
-            <p :if={@mail? and !@link_askable?} id="password-sign-in-needed" class="mt-1">
-              You signed in with a link from your mail. To add your first passkey or phone, sign out, and sign in with your password. If you do not know your password, select Forgot your password? on the sign-in page, then sign in with the new password.
-            </p>
-            <p
-              :if={@link_askable? and @link_refused == :another_session}
-              id="link-another-session"
-              class="mt-1"
-            >
+            <%!-- #2943: the mailed link works only in the session that asked for it. --%>
+            <p :if={@link_refused == :another_session} id="link-another-session" class="mt-1">
               EHOS did not accept the link. It works only in the browser where you asked for it. Open the link in that browser, or select Mail me a link here to get a new link.
             </p>
-            <p :if={@link_askable? and @link_refused == :invalid_link} id="link-ended" class="mt-1">
+            <p :if={@link_refused == :invalid_link} id="link-ended" class="mt-1">
               EHOS did not accept the link. It was used, it expired, or it is not for this account.
               <span :if={@mail?}>Select Mail me a link to get a new link.</span>
             </p>
-            <p :if={@mail? and @link_askable?} class="mt-1">
+            <p :if={@mail?} class="mt-1">
               EHOS mails you a link. Open it in this browser. Then add a passkey or a phone.
             </p>
-            <div :if={@mail? and @link_askable?} class="mt-2">
+            <div :if={@mail?} class="mt-2">
               <.button id="mail-link" phx-click="mail_link" phx-disable-with="Sending...">
                 Mail me a link
               </.button>
@@ -421,10 +413,6 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
        |> assign(:page_title, "Second factor")
        |> assign(:keep, session["person_token"])
        |> assign_mailbox(scope, session["person_token"], params)
-       |> assign(
-         :link_askable?,
-         Accounts.second_factor_link_askable?(scope, session["person_token"])
-       )
        |> assign(:mail?, Ehos.Mailer.enabled?())
        |> assign(:code_form, to_form(%{}, as: "mailbox"))
        |> assign(:limits, Accounts.own_second_factor_limits())
@@ -788,10 +776,6 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   defp message(:too_many_links, limits),
     do:
       "EHOS did not mail a link. You asked for #{limits.links_an_hour} links in the last hour. Use one of them, or try again later."
-
-  defp message(:password_sign_in_required, _limits),
-    do:
-      "EHOS did not mail a link. You signed in with a link from your mail. Sign out, and sign in with your password to add your first passkey or phone."
 
   defp message(:mail_required, _limits),
     do:
