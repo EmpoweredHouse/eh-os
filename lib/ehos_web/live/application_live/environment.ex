@@ -156,6 +156,10 @@ defmodule EhosWeb.ApplicationLive.Environment do
     default: nil,
     doc: "why it waits for its data on a database outside the installation (D-170), or nil"
 
+  attr :undescribed, :string,
+    default: nil,
+    doc: "why EHOS wrote no description of its business for the domain feed (D-EI), or nil"
+
   @doc """
   The deployment in force in the environment, with its image, manifest, state and address, and
   "Deploy" for whoever may deploy there; then the deployments and refusals before it, from the
@@ -234,6 +238,16 @@ defmodule EhosWeb.ApplicationLive.Environment do
             >
               Its contracts, commands, events and queries
             </.link>
+          </:item>
+          <%!-- D-EI: a recipient of the role `ei` reads no item of this deployment. --%>
+          <:item :if={@undescribed} title="Business description">
+            <span id="in-force-undescribed" data-reason={@undescribed} class="block">
+              EHOS could not write it. {undescribed(@undescribed)}
+            </span>
+            <span class="block text-xs text-fg-secondary">
+              A recipient of the role <code>ei</code> reads no description of this deployment. EHOS
+              tries again with the next deployment.
+            </span>
           </:item>
           <%!-- D-105, #802: the promotion that brought it to production. --%>
           <:item :if={@history.in_force.deployment.promotion} title="Promotion">
@@ -624,6 +638,15 @@ defmodule EhosWeb.ApplicationLive.Environment do
   # #1079: the versions of the format the deployment the landscape draws from sent, none read.
   defp unread_versions({:unread, [version]}), do: "version #{version}"
   defp unread_versions({:unread, versions}), do: "versions #{Enum.join(versions, ", ")}"
+
+  # D-EI: why EHOS wrote no description of a deployment's business, by the domain feed's reason.
+  defp undescribed("timeout"), do: "The description took too long to write."
+  defp undescribed("memory"), do: "The description needed more memory than EHOS gives it."
+
+  defp undescribed("too_large"),
+    do: "The description is larger than a recipient can read in one answer."
+
+  defp undescribed(_error), do: "An error stopped the work, 3 times."
 
   @doc """
   What a deployment waits for on a database outside the installation, in words, by the reason the

@@ -290,6 +290,25 @@ the feature that the console shows, and `<date>` is a day in UTC, as "18 January
 | `enterprise_required`, `starts_later` | Conflict | `<Label>` is an Enterprise feature, and the Enterprise license that turns it on starts on `<date>`. | — | — |
 | `enterprise_required`, `lapsed` | Conflict | The Enterprise license ended on `<date>`, so `<label>` adds nothing new. What it set up still holds. | Install a new Enterprise license on the License page, or with `ehosctl license install <file>`. | Ask an administrator of EHOS for a new Enterprise license. |
 
+### The recipients of the role `ei`
+
+A recipient is a system outside the installation that reads production applications through the
+role `ei` ([the installation API](installation-api.md#the-recipients-of-the-role-ei)). A new
+recipient, and a key that ends later than every key the recipient ever had, also need the
+Enterprise feature "Export to Empowered Intelligence". While it is off, EHOS refuses them as
+`enterprise_required`, as the section above says.
+
+| Code | Kind | Sentence |
+| --- | --- | --- |
+| `forbidden` | Refused | Managing the recipients of the ei role needs ehos.ei_recipient.manage. Ask an administrator of EHOS to do it. |
+| `not_found` | Not found | EHOS has no such recipient or key. List the recipients to see them. |
+| `not_enabled` | Conflict | This installation does not run the ei role, so a key file has no address to name. Turn the role on with ehosctl upgrade --ei, or with the chart value ei.enabled, then try again. |
+| `taken` | Conflict | A recipient has this name already. Give another name, or remove that recipient first. |
+| `two_keys` | Conflict | This recipient has two live keys already. Remove the key it no longer uses, then add the new key. |
+| `invalid` | Invalid | The request has a field EHOS does not take, or a body EHOS did not read. Send a JSON object with the content type application/json. A new recipient takes name and expiresInDays, and a new key takes expiresInDays. |
+| `invalid_name` | Invalid | Give the recipient a name of 1 to 256 characters with no line break or control character. |
+| `invalid_expiry` | Invalid | A key lives 1 to 365 days. Give expiresInDays as a whole number in that range. |
+
 ### A second factor that EHOS requires of everyone
 
 From the day an administrator sets, a person with no second factor can open only the page that

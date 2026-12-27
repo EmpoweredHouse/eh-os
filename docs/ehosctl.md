@@ -120,7 +120,7 @@ words, starting with "None:".
 | GET | /api/v1/ei-recipients | `ehosctl ei-recipients` (D-EI, in no ehosctl release yet) |
 | POST | /api/v1/ei-recipients | `ehosctl ei-recipients add <name> --key-file <path> [--expires-in-days N]`, which writes the key file with mode 0600 and prints nothing of it (D-EI, in no ehosctl release yet) |
 | DELETE | /api/v1/ei-recipients/:id | `ehosctl ei-recipients remove <name>`, which finds the id by its name (D-EI, in no ehosctl release yet) |
-| POST | /api/v1/ei-recipients/:id/keys | `ehosctl ei-recipients keys add <name> --key-file <path>` (D-EI, in no ehosctl release yet) |
+| POST | /api/v1/ei-recipients/:id/keys | `ehosctl ei-recipients keys add <name> --key-file <path> [--expires-in-days N]` (D-EI, in no ehosctl release yet) |
 | DELETE | /api/v1/ei-recipients/:id/keys/:kid | `ehosctl ei-recipients keys remove <name> <kid>` (D-EI, in no ehosctl release yet) |
 | GET | /api/v1/license | `ehosctl license show` (D-212); EmpoweredHouse/ehos-tools#1801 adds the line of the Enterprise features and whether each is on (D-247), and EHOS's #2924 the warning and the lapses, which `ehosctl` prints with the end and the days left (D-247, EmpoweredHouse/ehos-tools#1809) |
 | POST | /api/v1/license | `ehosctl license install <file>` (D-212) |

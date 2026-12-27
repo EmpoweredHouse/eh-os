@@ -6,11 +6,11 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
   `ehos.application.deploy` there.
 
   It shows the deployment in force, with its image and manifest digests, its state and its
-  address, then the deployments and refusals before it, with why each failed or was refused, and
-  "Deploy" for a holder of `ehos.application.deploy` there. Then the agreements its deployment asks
-  for: other applications' sign-in, the company's people and mail, and the service agreements of
-  a utility service and its callers, with "Agree" and "Withdraw" for whoever may decide
-  them. Then the queue of the application's events there and its parked messages, read from the
+  address, and why EHOS could not write the description of its business (D-EI); then the
+  deployments and refusals before it, with why each failed or was refused, and "Deploy" for a
+  holder of `ehos.application.deploy` there. Then the agreements its deployment asks for: other
+  applications' sign-in, the company's people and mail, and the service agreements of a utility
+  service and its callers, with "Agree" and "Withdraw" for whoever may decide them. Then the queue of the application's events there and its parked messages, read from the
   cluster while the page shows; and the data sessions open there, as `Ehos.DataAccess.list/3`
   decides who sees them.
 
@@ -35,6 +35,7 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
   alias Ehos.Authority
   alias Ehos.DataAccess
   alias Ehos.Deployments
+  alias Ehos.DomainFeed
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.People.Agreements, as: PeopleAgreements
@@ -75,6 +76,7 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
         deploy?={@deploy?}
         graph?={@graph?}
         waiting={@waiting}
+        undescribed={@undescribed}
       />
 
       <.sign_in_requests
@@ -241,6 +243,8 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
             )
         )
       )
+      # D-EI: why the domain feed holds no description of the deployment in force.
+      |> assign(:undescribed, undescribed(history.in_force))
       # D-134: whether the deployment in force carried graph documents to draw.
       |> assign(
         :graph?,
@@ -268,6 +272,15 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
       |> stream(:past, history.before, reset: true)
     else
       {:error, :forbidden} -> Tabs.no_longer_visible(socket, environment)
+    end
+  end
+
+  defp undescribed(nil), do: nil
+
+  defp undescribed(%{deployment: %{id: id}}) do
+    case DomainFeed.states([id]) do
+      %{^id => %{outcome: "failed", reason: reason}} -> reason
+      _described_waiting_or_not_activated -> nil
     end
   end
 
