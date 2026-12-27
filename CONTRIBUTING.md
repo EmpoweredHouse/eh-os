@@ -128,7 +128,7 @@ their readers do not have to know eh-os. These rules apply to every session, in 
 
 - **What is not written in eh-os either.** An issue, a pull request, a page or a test of eh-os names
   no secret, no personal data, and no client, its application or its host. Use an invented
-  example. Read a log or a command's output for these before you paste it.
+  example. Text written before eh-os was opened can still name them. Read a log or a command's output for these before you paste it.
 
 - **What may cross.** [The console, the API and `ehosctl`](#the-console-the-api-and-ehosctl)
   asks an `ehosctl` pull request or issue in ehos-tools to link its counterpart in eh-os. It names
@@ -486,8 +486,8 @@ checks the workflows (`actionlint`, `zizmor`).
   missing row), gets no branch of its own: it is filed as a GitHub issue from the "Follow-up"
   template, labelled `follow-up`, under the milestone of the work whose review found it, naming that
   pull request, and follow-ups are taken up together, by priority. A finding that may be a security
-  one is never filed as an issue, nor described in the pull request: it goes through
-  [the private vulnerability report](SECURITY.md), and the pull request says only that one was sent.
+  one is never filed as an issue, nor named in the pull request: it goes through
+  [the private vulnerability report](SECURITY.md), and the author tells the maintainer.
 - Before starting work a review asked for, look for an open pull request or issue about the same
   fault or the same code. Work that touches what an open pull request touches starts from that
   branch, or waits for it to be merged, never from `main` beside it.
