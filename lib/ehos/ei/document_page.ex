@@ -29,7 +29,10 @@ defmodule Ehos.Ei.DocumentPage do
       title the application sends for a view that names no title field is refused.
     * **What the application does not send.** The role adds the document's date, the value of the
       view's date field in that document, and each attribute's unit, which the field's schema
-      gives. It converts neither: a value leaves as the application holds it.
+      gives. It converts neither: a value leaves as the application holds it. The units come once
+      for each document, and the application's page does not carry them, so a page whose units alone
+      are more than the role answers (`Ehos.Ei.max_answer_bytes/0`) is refused before they are
+      added.
 
   Where an id is itself free text, the role cannot tell a title from an id. There, only the
   application holds the rule that a reference shows the title of a document view that leaves.
@@ -60,14 +63,15 @@ defmodule Ehos.Ei.DocumentPage do
   @typedoc """
   A document view's entry, built once for a read (`entry/4`): the view's entry as a page of rows
   reads it, the view's label, its title field and that field's check, the name of its date field,
-  and its attributes.
+  its attributes, and the bytes of their units, which each document repeats.
   """
   @type entry :: %{
           rows: ViewPage.entry(),
           label: String.t() | nil,
           title: %{field: String.t(), root: JSV.Root.t()} | nil,
           date: String.t() | nil,
-          attributes: [attribute()]
+          attributes: [attribute()],
+          units_bytes: non_neg_integer()
         }
 
   @typedoc "A page as the role answers it, before its `next` is sealed."
@@ -88,7 +92,15 @@ defmodule Ehos.Ei.DocumentPage do
          {:ok, title} <- title_field(view),
          {:ok, date} <- date_field(view["date"], view["fields"]),
          {:ok, attributes} <- PageCheck.each(view["fields"], &attribute(&1, rows.key, titles)) do
-      {:ok, %{rows: rows, label: view["label"], title: title, date: date, attributes: attributes}}
+      {:ok,
+       %{
+         rows: rows,
+         label: view["label"],
+         title: title,
+         date: date,
+         attributes: attributes,
+         units_bytes: attributes |> Enum.map(& &1.unit) |> Jason.encode!() |> byte_size()
+       }}
     end
   end
 
@@ -109,6 +121,7 @@ defmodule Ehos.Ei.DocumentPage do
       )
       when is_binary(format) and is_list(documents) and (is_binary(next) or is_nil(next)) do
     with :ok <- in_force(format, entry.rows.format),
+         :ok <- units_fit(entry, documents),
          {:ok, documents} <- PageCheck.bounded(fn -> checked(entry, read, documents) end, limits) do
       {:ok, %{documents: documents, next: next}}
     end
@@ -204,6 +217,12 @@ defmodule Ehos.Ei.DocumentPage do
 
   defp in_force(format, format), do: :ok
   defp in_force(_other, _in_force), do: {:error, :format_changed}
+
+  defp units_fit(entry, documents) do
+    if length(documents) * entry.units_bytes <= Ehos.Ei.max_answer_bytes(),
+      do: :ok,
+      else: {:error, :too_long}
+  end
 
   # Runs in the task `Ehos.Ei.PageCheck.bounded/2` starts, so it answers every raise: an
   # identifier the pseudonyms cannot take raises in `Ehos.Ei.PageCheck.hidden/3`.

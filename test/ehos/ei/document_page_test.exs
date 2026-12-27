@@ -169,6 +169,65 @@ defmodule Ehos.Ei.DocumentPageTest do
              invalid("a value of the field produced_on is not valid against its schema")
   end
 
+  test "takes a timestamp as the date, as the application wrote it" do
+    instant = %{
+      "type" => ["string", "null"],
+      "format" => "date-time",
+      "x-ehos-contract-type" => "timestamp"
+    }
+
+    fields =
+      Enum.map(DocumentsFixtures.entry()["fields"], fn field ->
+        if field["name"] == "produced_on", do: %{field | "schema" => instant}, else: field
+      end)
+
+    entry = entry!(DocumentsFixtures.titles(), %{"fields" => fields})
+
+    document =
+      DocumentsFixtures.attribute_changed(
+        DocumentsFixtures.document("p-1"),
+        "produced_on",
+        &%{&1 | "type" => "timestamp", "value" => "2026-12-21T14:05:00+01:00"}
+      )
+
+    assert {:ok, %{documents: [%{date: "2026-12-21T14:05:00+01:00"}]}} = page(entry, document)
+
+    # An instant with no zone says no moment, so it is withheld.
+    assert page(entry, put_value(document, "produced_on", "2026-12-21T14:05:00")) ==
+             invalid("a value of the field produced_on is not valid against its schema")
+  end
+
+  test "refuses a page whose units alone are more than the role answers, and takes a smaller one" do
+    # The application answers null, so its own page stays small whatever the units weigh.
+    members =
+      for n <- 1..200, into: %{} do
+        {"m#{n}",
+         %{
+           "type" => "integer",
+           "x-ehos-contract-type" => "integer",
+           "x-ehos-contract-unit" => String.duplicate("u", 200)
+         }}
+      end
+
+    counted = %{
+      "type" => ["object", "null"],
+      "properties" => members,
+      "additionalProperties" => false
+    }
+
+    fields =
+      Enum.map(DocumentsFixtures.entry()["fields"], fn field ->
+        if field["name"] == "costs", do: %{field | "schema" => counted}, else: field
+      end)
+
+    entry = entry!(DocumentsFixtures.titles(), %{"fields" => fields})
+    document = put_value(DocumentsFixtures.document("p-1"), "costs", nil)
+    page = &DocumentPage.page(entry, @read, DocumentsFixtures.page(&1), ViewPage.limits())
+
+    assert page.(List.duplicate(document, 200)) == {:error, :too_long}
+    assert {:ok, %{documents: [_first, _second]}} = page.(List.duplicate(document, 2))
+  end
+
   test "joins a key of several parts, each as text, for a document without a title" do
     key = DocumentsFixtures.entry()["key"] ++ ["warehouse_id"]
     entry = entry!(DocumentsFixtures.titles(), %{"title" => nil, "key" => key})
@@ -240,6 +299,11 @@ defmodule Ehos.Ei.DocumentPageTest do
            "the date names \"note\", which is not a plain date or timestamp"},
           {%{view | "date" => "name"},
            "the date names \"name\", which is not a plain date or timestamp"},
+          {put_in(
+             view,
+             ["fields", Access.filter(&(&1["name"] == "produced_on")), "exit"],
+             "pseudonym"
+           ), "the date names \"produced_on\", which is not a plain date or timestamp"},
           {%{view | "date" => "owner_id"},
            "the date names \"owner_id\", which is not a plain date or timestamp"},
           {Map.delete(view, "key"), "the view has no key or no fields"}
