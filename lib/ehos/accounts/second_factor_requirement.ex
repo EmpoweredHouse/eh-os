@@ -61,7 +61,13 @@ defmodule Ehos.Accounts.SecondFactorRequirement do
     now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second)
 
     Repo.insert!(
-      %__MODULE__{id: true, starts_on: day, set_by_id: person_id, inserted_at: now, updated_at: now},
+      %__MODULE__{
+        id: true,
+        starts_on: day,
+        set_by_id: person_id,
+        inserted_at: now,
+        updated_at: now
+      },
       on_conflict: [set: [starts_on: day, set_by_id: person_id, updated_at: now]],
       conflict_target: :id
     )

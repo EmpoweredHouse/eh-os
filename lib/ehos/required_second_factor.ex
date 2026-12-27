@@ -126,12 +126,15 @@ defmodule Ehos.RequiredSecondFactor do
     with :ok <- may(person),
          :ok <- own_factor(person),
          {:ok, day} <- day(day) do
-      was = Accounts.lock_second_factor_requirement()
+      put(person, day, Accounts.lock_second_factor_requirement())
+    end
+  end
 
-      with :ok <- licensed(day, was) do
-        :ok = Accounts.put_second_factor_requirement!(day, person)
-        {:ok, {day, was}, details: details(day, was)}
-      end
+  # Under the lock, `was` is the day in force; the license is checked against it.
+  defp put(person, day, was) do
+    with :ok <- licensed(day, was) do
+      :ok = Accounts.put_second_factor_requirement!(day, person)
+      {:ok, {day, was}, details: details(day, was)}
     end
   end
 
@@ -199,7 +202,8 @@ defmodule Ehos.RequiredSecondFactor do
   @doc "The process that sends the mail of `mail/1`, which `Ehos.Application` starts."
   @spec child_spec(term()) :: Supervisor.child_spec()
   def child_spec(_arg),
-    do: Supervisor.child_spec({Task.Supervisor, name: __MODULE__, max_children: 2}, id: __MODULE__)
+    do:
+      Supervisor.child_spec({Task.Supervisor, name: __MODULE__, max_children: 2}, id: __MODULE__)
 
   defp started({:ok, _task}), do: :ok
 
@@ -215,7 +219,7 @@ defmodule Ehos.RequiredSecondFactor do
     # what raised is logged by its kind alone, since its message can hold an address.
     for person <- Accounts.people_without_second_factor() do
       try do
-        PersonNotifier.deliver_second_factor_required(person, day)
+        _delivered = PersonNotifier.deliver_second_factor_required(person, day)
       catch
         kind, _reason ->
           Logger.error("could not mail the requirement of a second factor: #{inspect(kind)}")

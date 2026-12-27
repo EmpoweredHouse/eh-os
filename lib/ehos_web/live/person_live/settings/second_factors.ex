@@ -61,7 +61,12 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             You have a second factor. EHOS requires one of everyone from {day(@required_from)}, so you cannot remove your last one.
           </p>
           <p :if={@go_on}>
-            <.link :if={@factors == [] and !@due?} id="second-factor-later" href={@go_on} class="underline">
+            <.link
+              :if={@factors == [] and !@due?}
+              id="second-factor-later"
+              href={@go_on}
+              class="underline"
+            >
               Add one later
             </.link>
             <.link :if={@factors != []} id="second-factor-continue" href={@go_on} class="underline">

@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: With an Enterprise license, an administrator can require a second factor of every person from a day, on the installation's tab Second factor or through `/api/v1/installation/second-factor-requirement`. Before the day, EHOS mails each person who has none and asks at each sign-in. From the day, a person with no second factor can open only the page that adds one, and the terminal does not sign in. If the license ends, the requirement stays, and an administrator can still turn it off or move the day later.
+time: 2026-12-27T19:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2952

@@ -67,7 +67,9 @@ defmodule EhosWeb.SecondFactorRequirementLive do
               <.icon name="hero-exclamation-triangle" class="size-5 shrink-0 text-fg-tertiary" />
               <p>
                 Add a second factor of your own before you set a day, so that the requirement does not stop you.
-                <.link navigate={~p"/account/second-factor"} class="underline">Add a second factor</.link>
+                <.link navigate={~p"/account/second-factor"} class="underline">
+                  Add a second factor
+                </.link>
               </p>
             </.notice>
 

@@ -686,3 +686,68 @@ page as `license.open_enterprise_page`.
 | 422 | `invalid_report` | `report` is not `on` or `off` |
 | 502 | `license_server` | The license server did not answer, or did not answer as the protocol says. The licenses stay in force |
 | 503 | `upgrade` | An upgrade of EHOS is in progress |
+
+## The second factor that EHOS requires of everyone
+
+An administrator of EHOS can require a second factor of every person from a day. Before that day,
+EHOS mails each person who has no second factor, and asks them at each sign-in to add one. From
+that day, a person with no second factor can open only the page that adds one. EHOS also refuses
+their terminal's sign-in, and does not renew its credential. The console's tab **Second factor** of
+the installation does the same, through the same functions. The requirement applies to every
+person. It has no groups and no exceptions.
+
+Each call needs `ehos.second_factor_requirement.manage` at the whole platform, which only
+`ehos.administrator` grants.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/installation/second-factor-requirement` | 200, the reading below |
+| `PUT /api/v1/installation/second-factor-requirement` | 200, the reading after the change |
+| `DELETE /api/v1/installation/second-factor-requirement` | 200, the reading after the change |
+
+The body of `PUT` holds the first day, as an ISO 8601 date:
+
+```json
+{"starts_on": "2030-02-01"}
+```
+
+The reading:
+
+```json
+{"starts_on": "2030-02-01", "in_force": false, "without_second_factor": 12}
+```
+
+- `starts_on` is the first day on which EHOS requires a second factor, or `null` while it requires
+  none. The day starts at 00:00 UTC.
+- `in_force` is `true` from that day.
+- `without_second_factor` is the number of enabled people who have no second factor.
+
+### Set the day, move it, or turn the requirement off
+
+- `PUT` sets the first day, or moves it. The day must be today or later, in UTC.
+- The administrator who sets the day must have a second factor. Otherwise the requirement would
+  stop them too.
+- When the day is set or moves, EHOS mails each enabled person who has no second factor. It sends
+  the mail one time, not again before the day.
+- `DELETE` turns the requirement off. People keep the second factors that they added.
+- While a day is set, a person cannot remove their last second factor.
+
+### What needs an Enterprise license
+
+To turn the requirement on, or to bring the day earlier, the license in force must turn on the
+Enterprise feature `required_second_factor`. If it does not, EHOS refuses as
+`enterprise_required`, as [An action that needs an Enterprise feature that is off](#an-action-that-needs-an-enterprise-feature-that-is-off)
+says. An administrator can turn the requirement off, or move the day later, with no license.
+
+If the Enterprise license ends, the requirement stays as it is. A day that is still ahead still
+starts, and the requirement applies also to the people who join after the license ended.
+
+Each change is recorded as `installation.second_factor_requirement`, allowed or refused, with the
+day before and after it.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `missing_capability` | `ehos.second_factor_requirement.manage` is not held at the whole platform |
+| 409 | `no_second_factor` | The administrator who sets the day has no second factor |
+| 409 | `enterprise_required` | The license in force does not turn on `required_second_factor`, and the change turns the requirement on or brings the day earlier |
+| 422 | `date_passed` | The day is before today, in UTC, or is not a date |

@@ -85,7 +85,8 @@ defmodule EhosWeb.PersonAuth do
   # there once a factor is added.
   defp second_factor_asked(conn, %Authentication{factors: factors}, to) do
     if Factors.count(factors) == 1 and Accounts.second_factor_required_from(),
-      do: conn |> put_session(:after_second_factor, to) |> redirect(to: ~p"/account/second-factor"),
+      do:
+        conn |> put_session(:after_second_factor, to) |> redirect(to: ~p"/account/second-factor"),
       else: conn |> delete_session(:after_second_factor) |> redirect(to: to)
   end
 
@@ -642,7 +643,12 @@ defmodule EhosWeb.PersonAuth do
   def on_mount(:require_authenticated_or_second_factor_due, params, session, socket) do
     case Accounts.get_person_to_add_second_factor(session["person_token"]) do
       nil ->
-        on_mount(:require_authenticated, params, session, Phoenix.Component.assign(socket, :second_factor_due, false))
+        on_mount(
+          :require_authenticated,
+          params,
+          session,
+          Phoenix.Component.assign(socket, :second_factor_due, false)
+        )
 
       person ->
         {:cont,
