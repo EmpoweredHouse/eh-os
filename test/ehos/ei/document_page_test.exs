@@ -153,6 +153,22 @@ defmodule Ehos.Ei.DocumentPageTest do
              invalid("a document has a title, and its view names no field that titles it")
   end
 
+  test "takes the date from the value of the view's date field, or none", c do
+    document = DocumentsFixtures.document("p-1")
+
+    assert {:ok, %{documents: [%{date: "2026-12-21"}]}} = page(c.entry, document)
+
+    assert {:ok, %{documents: [%{date: nil}]}} =
+             page(c.entry, put_value(document, "produced_on", nil))
+
+    undated = entry!(DocumentsFixtures.titles(), %{"date" => nil})
+    assert {:ok, %{documents: [%{date: nil}]}} = page(undated, document)
+
+    # A value that is no date is withheld with its page, so none is given as one.
+    assert page(c.entry, put_value(document, "produced_on", "December")) ==
+             invalid("a value of the field produced_on is not valid against its schema")
+  end
+
   test "joins a key of several parts, each as text, for a document without a title" do
     key = DocumentsFixtures.entry()["key"] ++ ["warehouse_id"]
     entry = entry!(DocumentsFixtures.titles(), %{"title" => nil, "key" => key})
@@ -220,6 +236,12 @@ defmodule Ehos.Ei.DocumentPageTest do
           {%{view | "title" => "note"},
            "the title names note, which is not a plain field of no one's personal data"},
           {%{view | "title" => 7}, "the view's title is not the name of a field"},
+          {%{view | "date" => "note"},
+           "the date names \"note\", which is not a plain date or timestamp"},
+          {%{view | "date" => "name"},
+           "the date names \"name\", which is not a plain date or timestamp"},
+          {%{view | "date" => "owner_id"},
+           "the date names \"owner_id\", which is not a plain date or timestamp"},
           {Map.delete(view, "key"), "the view has no key or no fields"}
         ] do
       assert DocumentPage.entry(

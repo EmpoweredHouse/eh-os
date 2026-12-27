@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ehos.ei_export field schema",
-  "description": "EHOS's own meta-schema for the schema of a field of an export document (D-EI): an allow-list, closed itself, so that no place in a field's value can hold an identifier that no x-ehos-pseudonym covers. A node is a scalar, an array with one items schema, or an object whose additionalProperties is false; any keyword not named here is refused. EHOS checks beside it what it cannot state: an object names its properties and closes them, an array names its items, every leaf carries x-ehos-contract-type, a marker sits only on a string or integer leaf, a free-text mark only on a string leaf with no marker, a leaf that refers to a person carries one, and the field's exit agrees with its leaves.",
+  "description": "EHOS's own meta-schema for the schema of a field of an export document (D-EI): an allow-list, closed itself, so that no place in a field's value can hold an identifier that no x-ehos-pseudonym covers. A node is a scalar, an array with one items schema, or an object whose additionalProperties is false; any keyword not named here is refused. EHOS checks beside it what it cannot state: an object names its properties and closes them, an array names its items, every leaf carries x-ehos-contract-type, a marker sits only on a string or integer leaf, a unit only on a leaf, a free-text mark only on a string leaf with no marker, a leaf that refers to a person carries one, and the field's exit agrees with its leaves.",
   "$ref": "#/$defs/node",
   "$defs": {
     "node": {
@@ -42,6 +42,7 @@
         "required": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/name"}},
         "additionalProperties": {"const": false},
         "x-ehos-contract-type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
+        "x-ehos-contract-unit": {"$ref": "#/$defs/name"},
         "x-ehos-contract-refers-to": {"$ref": "#/$defs/name"},
         "x-ehos-contract-enum-labels": {
           "type": "object",

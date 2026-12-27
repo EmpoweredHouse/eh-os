@@ -1051,6 +1051,7 @@
           "format",
           "document",
           "title",
+          "date",
           "fields"
         ],
         "properties": {
@@ -1086,6 +1087,13 @@
               "null"
             ],
             "description": "With `document`: the field whose value titles a document. Else `null`."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `document`: the field whose value dates a document, such as the day of a visit. Else `null`."
           },
           "fields": {
             "type": "array",
@@ -1212,6 +1220,22 @@
         },
         "additionalProperties": false
       },
+      "Unit": {
+        "description": "A unit's name, or for a value made of fields, the unit of each member that has one, at any depth: `{\"amount\": \"cents\"}`.",
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Unit"
+            }
+          }
+        ]
+      },
       "DocumentsPage": {
         "type": "object",
         "required": [
@@ -1230,6 +1254,7 @@
               "required": [
                 "key",
                 "title",
+                "date",
                 "label",
                 "attributes"
               ],
@@ -1244,6 +1269,22 @@
                 "title": {
                   "type": "string",
                   "description": "The value of the view's title field. When the view has none, or its value is null: the document's key, its parts joined by `/`."
+                },
+                "date": {
+                  "description": "When what the document tells of happened: the value of the view's date field, as the application wrote it. A date, `YYYY-MM-DD`, or a date-time with its zone. `null` when the view names no such field, or its value is null.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "label": {
                   "type": [
@@ -1260,6 +1301,7 @@
                       "field",
                       "label",
                       "type",
+                      "unit",
                       "value"
                     ],
                     "properties": {
@@ -1276,6 +1318,17 @@
                       "type": {
                         "type": "string",
                         "description": "The field's `x-ehos-contract-type`; `list` or `object` for a field that is a list or an object."
+                      },
+                      "unit": {
+                        "description": "What the value counts, as the field's `x-ehos-contract-unit` says, such as `cents`. The value is not converted. For a list, the unit of each of its values. For a value made of fields, an object with the members that have a unit. `null` for none.",
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Unit"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "value": {
                         "description": "The value as a person reads it; a referenced entity by its title."
@@ -1753,6 +1806,7 @@
               "format": "sha256:5d0b8f0c2a7e4c1b9f3d6a8e0c2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b",
               "document": true,
               "title": "product",
+              "date": null,
               "fields": [
                 {
                   "name": "line_id",
@@ -1807,7 +1861,8 @@
                   "schema": {
                     "type": "integer",
                     "minimum": 0,
-                    "x-ehos-contract-type": "integer"
+                    "x-ehos-contract-type": "integer",
+                    "x-ehos-contract-unit": "rolls"
                   }
                 },
                 {
@@ -1847,12 +1902,13 @@
                 "stopped_at"
               ],
               "format": "sha256:9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d",
-              "document": false,
+              "document": true,
               "title": null,
+              "date": "stopped_at",
               "fields": [
                 {
                   "name": "machine",
-                  "label": null,
+                  "label": "Machine",
                   "exit": "plain",
                   "schema": {
                     "type": "string",
@@ -1861,17 +1917,28 @@
                 },
                 {
                   "name": "stopped_at",
-                  "label": null,
+                  "label": "Stopped at",
                   "exit": "plain",
                   "schema": {
                     "type": "string",
                     "format": "date-time",
-                    "x-ehos-contract-type": "utc_datetime"
+                    "x-ehos-contract-type": "timestamp"
+                  }
+                },
+                {
+                  "name": "lasted",
+                  "label": "Lasted",
+                  "exit": "plain",
+                  "schema": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "x-ehos-contract-type": "integer",
+                    "x-ehos-contract-unit": "minutes"
                   }
                 },
                 {
                   "name": "reasons",
-                  "label": null,
+                  "label": "Reasons",
                   "exit": "plain",
                   "schema": {
                     "type": "array",
@@ -1974,6 +2041,7 @@
               "values": {
                 "machine": "corrugator-2",
                 "stopped_at": "2026-12-21T14:05:00Z",
+                "lasted": 45,
                 "reasons": [
                   "maintenance"
                 ]
@@ -1986,32 +2054,46 @@
       },
       "DocumentsPage": {
         "value": {
-          "format": "sha256:5d0b8f0c2a7e4c1b9f3d6a8e0c2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b",
+          "format": "sha256:9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d",
           "documents": [
             {
               "key": [
-                "p1_7Zr0mQx2bH4kTn8sVw1yAa"
+                "corrugator-2",
+                "2026-12-21T14:05:00Z"
               ],
-              "title": "Kraft liner 140 g",
-              "label": "Production lines",
+              "title": "corrugator-2/2026-12-21T14:05:00Z",
+              "date": "2026-12-21T14:05:00Z",
+              "label": "Machine stops",
               "attributes": [
                 {
-                  "field": "due_on",
-                  "label": "Due date",
-                  "type": "date",
-                  "value": "2027-01-08"
-                },
-                {
-                  "field": "rolls_to_produce",
-                  "label": "Rolls to produce",
-                  "type": "integer",
-                  "value": 7
-                },
-                {
-                  "field": "state",
-                  "label": "State",
+                  "field": "machine",
+                  "label": "Machine",
                   "type": "string",
-                  "value": "Open"
+                  "unit": null,
+                  "value": "corrugator-2"
+                },
+                {
+                  "field": "stopped_at",
+                  "label": "Stopped at",
+                  "type": "timestamp",
+                  "unit": null,
+                  "value": "2026-12-21T14:05:00Z"
+                },
+                {
+                  "field": "lasted",
+                  "label": "Lasted",
+                  "type": "integer",
+                  "unit": "minutes",
+                  "value": 45
+                },
+                {
+                  "field": "reasons",
+                  "label": "Reasons",
+                  "type": "list",
+                  "unit": null,
+                  "value": [
+                    "maintenance"
+                  ]
                 }
               ]
             }

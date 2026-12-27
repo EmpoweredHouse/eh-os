@@ -67,6 +67,9 @@ A recipient also reads a document view as documents, always whole. A document is
 person reads it, with a title and the label of each field. A reference shows the title of the
 document it refers to. It does so only when that document view leaves, and its title leaves as it
 is and is not personal. Otherwise it shows its id. A reference to a person is always a pseudonym.
+The role adds two things that the application's page does not say. The first is the date of the
+document: when what it tells of happened. The second is what the numbers of a field count, such as
+`cents`. The export document names both, and nobody converts a value.
 
 ## How a deployment becomes an item of the domain feed
 

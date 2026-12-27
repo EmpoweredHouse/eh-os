@@ -10,8 +10,9 @@ defmodule Ehos.EiExport.FieldSchema do
   properties and closes them with `additionalProperties: false`, an array names its items, and a
   leaf is a scalar that carries `x-ehos-contract-type`. A marker sits only on a string or integer
   leaf; a leaf that refers to an entity that is a person carries one; and the field's `exit` is
-  `pseudonym` exactly when a leaf carries one. `x-ehos-contract-text`, the contract's mark of text
-  a person writes, sits only on a string leaf that carries no marker.
+  `pseudonym` exactly when a leaf carries one. `x-ehos-contract-unit`, what a number counts, sits
+  only on a leaf, and `x-ehos-contract-text`, the contract's mark of text a person writes, only on
+  a string leaf that carries no marker.
   """
 
   alias Ehos.Applications.EhosYaml.Schema
@@ -24,6 +25,8 @@ defmodule Ehos.EiExport.FieldSchema do
   @containers ~w(array object)
   @markable ~w(string integer)
   @container_keywords ~w(items properties required additionalProperties)
+  # The contract types that say a day or an instant, with the format each is written in.
+  @dates %{"date" => "date", "timestamp" => "date-time"}
 
   @doc """
   The reasons the schema of `field`, a field of an export document, is refused, each with the
@@ -61,6 +64,19 @@ defmodule Ehos.EiExport.FieldSchema do
   """
   @spec single?(map()) :: boolean()
   def single?(schema), do: leaf?(schema)
+
+  @doc """
+  Whether `schema`, a field's schema the meta-schema accepted, is one day or one instant: a string
+  leaf of the contract type `date` or `timestamp` in that type's `format`, whose value a document
+  shows as it is, so no enum, which it shows by a label, and no reference, by a title.
+  """
+  @spec date?(map()) :: boolean()
+  def date?(%{"x-ehos-contract-type" => type, "format" => format} = schema) do
+    @dates[type] == format and base_type(schema) == "string" and
+      not is_map_key(schema, "enum") and refers_to(schema) == nil
+  end
+
+  def date?(_schema), do: false
 
   @doc """
   The entity the one leaf of `schema` refers to, when `schema` is a single leaf that refers to one;
@@ -144,6 +160,7 @@ defmodule Ehos.EiExport.FieldSchema do
     for keyword <- [
           "x-ehos-pseudonym",
           "x-ehos-contract-type",
+          "x-ehos-contract-unit",
           "x-ehos-contract-refers-to",
           "x-ehos-contract-text"
         ],

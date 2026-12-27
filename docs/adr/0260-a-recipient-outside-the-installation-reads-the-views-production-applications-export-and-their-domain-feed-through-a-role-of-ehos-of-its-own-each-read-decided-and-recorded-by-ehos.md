@@ -211,8 +211,14 @@ and the part that faces the internet holds nothing that opens the database.
   and gives it the pseudonym of the row's key, so the reader finds its row. An answer whose first
   page gives no date is no answer to the date: the reader reads the view whole.
 - **A read of documents.** A document view is also read as documents: each row as a person reads
-  it, with a title, the view's label and each field that leaves with its label. It is always read
-  whole, so a `since` is refused. An enum shows its member's label.
+  it, with a title, a date, the view's label and each field that leaves with its label and unit. It
+  is always read whole, so a `since` is refused. An enum shows its member's label.
+- **The date and the units come from the export document, not from the application's page.** A
+  document view can name one of its fields as its date: when what a document tells of happened, such
+  as the day of a visit. The field is one date or one timestamp that leaves as it is. It may be
+  personal, because only its own document shows it. A field's schema says what its numbers count, in
+  `x-ehos-contract-unit`, such as `cents`. The role adds both to the page. Nobody converts a value,
+  so a recipient that sums or orders values reads the unit and the date beside them.
 - **A reference in a document** shows the title of the document it refers to only where one
   exportable document view is keyed by that entity, and its title is a field that leaves as it is
   and is not personal. The governance plane names those titles to the role with the grant.
@@ -412,9 +418,9 @@ These tests would fail if the decision stopped holding:
 - the cursor: `test/ehos/ei/cursor_test.exs`; the pseudonyms: `test/ehos/ei/pseudonyms_test.exs`;
   each value against its schema, and a read by changes: `test/ehos/ei/view_page_test.exs`,
   `test/ehos/ei/views_test.exs`;
-- the documents, their titles and their references: `test/ehos/ei/document_page_test.exs`,
-  `test/ehos/ei/documents_test.exs`, and "the titles a document can show" in
-  `test/ehos/ei_export/document_test.exs`; the grant and the credential of a read of documents:
+- the documents, their titles, dates and units, and their references:
+  `test/ehos/ei/document_page_test.exs`, `test/ehos/ei/documents_test.exs`, and "the titles a
+  document can show" in `test/ehos/ei_export/document_test.exs`; the grant and the credential of a read of documents:
   `test/ehos/ei_reads_test.exs`, "a read of a document view's documents";
 - the export document, refused without the deployment or the build, and its field schemas:
   `test/ehos/ei_export/document_test.exs`, `test/ehos/ei_export/field_schema_test.exs`,

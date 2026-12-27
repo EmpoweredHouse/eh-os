@@ -177,10 +177,21 @@ defmodule Ehos.EiReadsTest do
           &(&1 ++ [%{unknown_exit | "exit" => "hashed"}])
         )
 
+      opened =
+        EiExportFixtures.field(
+          "opened_on",
+          EiExportFixtures.leaf("string", "date", %{"format" => "date"})
+        )
+
+      dated =
+        EiExportFixtures.accounts()
+        |> Map.put("date", "opened_on")
+        |> Map.update!("fields", &(&1 ++ [opened]))
+
       document =
         EiExportFixtures.export_document(%{
           "application" => application.name,
-          "views" => [entries, EiExportFixtures.accounts(), EiExportFixtures.audit_log()]
+          "views" => [entries, dated, EiExportFixtures.audit_log()]
         })
 
       in_force =
@@ -216,10 +227,11 @@ defmodule Ehos.EiReadsTest do
                key: ["entry_id"],
                format: "0123456789ab",
                document: false,
-               title: nil
+               title: nil,
+               date: nil
              }
 
-      assert {accounts.document, accounts.title} == {true, "name"}
+      assert {accounts.document, accounts.title, accounts.date} == {true, "name", "opened_on"}
       assert Enum.map(fields, & &1.name) == ["entry_id", "member_id", "account_id", "lines"]
 
       assert Enum.find(fields, &(&1.name == "entry_id")).schema ==

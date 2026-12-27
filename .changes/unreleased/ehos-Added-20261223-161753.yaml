@@ -1,6 +1,6 @@
 project: ehos
 kind: Added
-body: 'A recipient reads a document view as documents through the role `ei`, at `GET /v1/documents/<environment>/<application>/<view>`: each row as a person reads it, with a title and the label of each field. A document view is always read whole. A reference shows the title of the document it refers to only when that title leaves as it is and is not personal; a reference to a person is always a pseudonym.'
+body: 'A recipient reads a document view as documents through the role `ei`, at `GET /v1/documents/<environment>/<application>/<view>`: each row as a person reads it, with a title, the label of each field and what its numbers count, such as `cents`. If the view names a date field, each document also has the date. A document view is always read whole. A reference shows the title of the document it refers to only when that title leaves as it is and is not personal; a reference to a person is always a pseudonym.'
 time: 2026-12-23T16:17:53.234398+01:00
 custom:
     Breaking: "No"

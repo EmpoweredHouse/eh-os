@@ -2,8 +2,8 @@ defmodule Ehos.Ei.DocumentPage do
   @moduledoc """
   What the `ei` role makes of a page of documents that an application's export query answered,
   for one read the governance plane allowed. A document is one row of a document view as a person
-  reads it: its key, its title, the view's label, and one attribute for each field that leaves,
-  with the field's label and type. The role checks the page against the view's entry in the export
+  reads it: its key, its title, its date, the view's label, and one attribute for each field that
+  leaves, with the field's label, type and unit. The role checks the page against the view's entry in the export
   document, and puts a pseudonym in place of every marked leaf. A page that fails one check is
   withheld whole, so a recipient gets no part of it.
 
@@ -27,6 +27,9 @@ defmodule Ehos.Ei.DocumentPage do
       personal, valid against its schema as a person reads it. Where the view names no title
       field, or the value is null, the title is the document's key, its parts joined by `/`. A
       title the application sends for a view that names no title field is refused.
+    * **What the application does not send.** The role adds the document's date, the value of the
+      view's date field in that document, and each attribute's unit, which the field's schema
+      gives. It converts neither: a value leaves as the application holds it.
 
   Where an id is itself free text, the role cannot tell a title from an id. There, only the
   application holds the rule that a reference shows the title of a document view that leaves.
@@ -37,23 +40,33 @@ defmodule Ehos.Ei.DocumentPage do
   @marker "x-ehos-pseudonym"
   @document ["attributes", "key", "label", "title"]
   @attribute ["field", "label", "type", "value"]
+  @dates ["date", "timestamp"]
 
-  @typedoc "One attribute of the view's documents: its field, label and type, and its check."
+  @typedoc """
+  What the numbers of a field count, as its schema says: nil for nothing, the unit of a value or
+  of each value of a list, or for a value made of fields, the units of the members that have one.
+  """
+  @type unit :: String.t() | %{String.t() => unit()} | nil
+
+  @typedoc "One attribute of the view's documents: its field, label, type and unit, and its check."
   @type attribute :: %{
           field: String.t(),
           label: String.t() | nil,
           type: String.t(),
+          unit: unit(),
           root: JSV.Root.t()
         }
 
   @typedoc """
   A document view's entry, built once for a read (`entry/4`): the view's entry as a page of rows
-  reads it, the view's label, its title field and that field's check, and its attributes.
+  reads it, the view's label, its title field and that field's check, the name of its date field,
+  and its attributes.
   """
   @type entry :: %{
           rows: ViewPage.entry(),
           label: String.t() | nil,
           title: %{field: String.t(), root: JSV.Root.t()} | nil,
+          date: String.t() | nil,
           attributes: [attribute()]
         }
 
@@ -65,15 +78,17 @@ defmodule Ehos.Ei.DocumentPage do
   document, with `dropped`, the fields it pruned, `format`, the view's format in force, and
   `titles`, the schema of the title field of the document view each entity a reference of the view
   can show the title of. Or why the role cannot read with it: as `Ehos.Ei.ViewPage.entry/3`, a view
-  that is not a document view, or a title field that does not leave as it is or is personal.
+  that is not a document view, a title field that does not leave as it is or is personal, or a
+  date field that does not leave as it is or is not one date or timestamp.
   """
   @spec entry(map(), [String.t()], String.t(), %{optional(String.t()) => map()}) ::
           {:ok, entry()} | {:error, String.t()}
   def entry(%{"document" => true} = view, dropped, format, titles) when is_map(titles) do
     with {:ok, rows} <- ViewPage.entry(view, dropped, format),
          {:ok, title} <- title_field(view),
+         {:ok, date} <- date_field(view["date"], view["fields"]),
          {:ok, attributes} <- PageCheck.each(view["fields"], &attribute(&1, rows.key, titles)) do
-      {:ok, %{rows: rows, label: view["label"], title: title, attributes: attributes}}
+      {:ok, %{rows: rows, label: view["label"], title: title, date: date, attributes: attributes}}
     end
   end
 
@@ -120,12 +135,28 @@ defmodule Ehos.Ei.DocumentPage do
   defp titled(_field, name),
     do: {:error, "the title names #{name}, which is not a plain field of no one's personal data"}
 
+  # D-EI: a date may be personal, as only its own document shows it. `Ehos.EiExport.Document`
+  # refuses a document whose date is not one plain date or timestamp; the role does not read with
+  # one.
+  defp date_field(nil, _fields), do: {:ok, nil}
+
+  defp date_field(name, fields) do
+    case Enum.find(fields, &(&1["name"] == name)) do
+      %{"exit" => "plain", "schema" => %{"x-ehos-contract-type" => type}} when type in @dates ->
+        {:ok, name}
+
+      _field ->
+        {:error, "the date names #{inspect(name)}, which is not a plain date or timestamp"}
+    end
+  end
+
   # A key field's value is the document's own, so a reference in it shows no title.
   defp attribute(%{"name" => name, "schema" => %{} = schema} = field, key, titles) do
     titles = if name in key, do: %{}, else: titles
 
     with {:ok, root} <- PageCheck.root(name, shown(schema, titles)) do
-      {:ok, %{field: name, label: field["label"], type: type(schema), root: root}}
+      {:ok,
+       %{field: name, label: field["label"], type: type(schema), unit: unit(schema), root: root}}
     end
   end
 
@@ -162,6 +193,15 @@ defmodule Ehos.Ei.DocumentPage do
   defp type(%{"type" => ["array", "null"]}), do: "list"
   defp type(_object), do: "object"
 
+  defp unit(%{"items" => %{} = items}), do: unit(items)
+
+  defp unit(%{"properties" => %{} = members}) do
+    units = for {name, member} <- members, unit = unit(member), into: %{}, do: {name, unit}
+    if units == %{}, do: nil, else: units
+  end
+
+  defp unit(leaf), do: leaf["x-ehos-contract-unit"]
+
   defp in_force(format, format), do: :ok
   defp in_force(_other, _in_force), do: {:error, :format_changed}
 
@@ -181,12 +221,23 @@ defmodule Ehos.Ei.DocumentPage do
          {:ok, key} <- ViewPage.key(entry.rows, pseudonym, key, "a document's key"),
          {:ok, attributes} <- attributes(entry, pseudonym, attributes),
          {:ok, title} <- title(entry, pseudonym, document["title"], key) do
-      {:ok, %{key: key, title: title, label: entry.label, attributes: attributes}}
+      {:ok,
+       %{
+         key: key,
+         title: title,
+         date: date(entry.date, attributes),
+         label: entry.label,
+         attributes: attributes
+       }}
     end
   end
 
   defp document(_entry, _pseudonym, _document),
     do: invalid("a document is not an object of #{names()}")
+
+  # The value the document's own attribute shows, checked with it.
+  defp date(nil, _attributes), do: nil
+  defp date(field, attributes), do: Enum.find(attributes, &(&1.field == field)).value
 
   defp names, do: "attributes, key, label and title"
 
@@ -264,6 +315,7 @@ defmodule Ehos.Ei.DocumentPage do
            field: attribute.field,
            label: attribute.label,
            type: attribute.type,
+           unit: attribute.unit,
            value: PageCheck.hidden(given["value"], schema, pseudonym)
          }}
     end

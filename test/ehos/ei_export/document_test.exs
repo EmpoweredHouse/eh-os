@@ -13,6 +13,13 @@ defmodule Ehos.EiExport.DocumentTest do
 
   defp read(document), do: document |> export_bytes() |> Document.read("ledger")
 
+  # The document view `accounts`, dated by `field`, which is added to it.
+  defp dated(field) do
+    with_view(1, fn view ->
+      %{view | "date" => field["name"], "fields" => view["fields"] ++ [field]}
+    end)
+  end
+
   defp with_view(index, fun),
     do: update_in(export_document(), ["views", Access.at(index)], fun)
 
@@ -342,6 +349,62 @@ defmodule Ehos.EiExport.DocumentTest do
               ]}
   end
 
+  test "accepts a document view's date that is one plain date or timestamp, personal or not" do
+    for {type, format} <- [{"date", "date"}, {"timestamp", "date-time"}],
+        personal <- [false, true] do
+      opened = leaf(["string", "null"], type, %{"format" => format})
+
+      assert {:ok, _kept} =
+               read(dated(field("opened", opened, "plain", %{"personal_allowed" => personal})))
+    end
+  end
+
+  test "refuses a date that is no exported, plain date or timestamp, and one of no document view" do
+    assert read(with_view(1, &Map.put(&1, "date", "opened"))) ==
+             {:error,
+              [
+                "export document: /views/1/date: names opened, which is not a field of the view " <>
+                  "that leaves"
+              ]}
+
+    assert read(with_view(1, &Map.put(&1, "date", "name"))) ==
+             {:error,
+              [
+                "export document: /views/1/date: names name, a field that is not one date or one " <>
+                  "timestamp"
+              ]}
+
+    day = leaf("string", "date", %{"format" => "date"})
+    marked = Map.put(day, "x-ehos-pseudonym", "member")
+
+    assert read(dated(field("opened", marked, "pseudonym"))) ==
+             {:error,
+              [
+                "export document: /views/1/date: names opened, a field that leaves as a " <>
+                  "pseudonym; a date leaves as it is"
+              ]}
+
+    assert read(dated(field("opened", %{"type" => "array", "items" => day}))) ==
+             {:error,
+              [
+                "export document: /views/1/date: names opened, a field that is not one date or " <>
+                  "one timestamp"
+              ]}
+
+    assert read(with_view(0, &Map.put(&1, "date", "entry_id"))) ==
+             {:error,
+              [
+                "export document: /views/0/date: names entry_id, and the view is not read as " <>
+                  "documents; only a document has a date"
+              ]}
+  end
+
+  test "refuses a view that does not say its date, or that it has none" do
+    assert {:error, [reason]} = read(with_view(1, &Map.delete(&1, "date")))
+    assert reason =~ "/views/1"
+    assert reason =~ "date"
+  end
+
   test "refuses two document views keyed by one entity" do
     second =
       Map.merge(accounts(), %{"name" => "accounts_again", "read_model" => "accounts_again"})
@@ -355,8 +418,9 @@ defmodule Ehos.EiExport.DocumentTest do
               ]}
   end
 
-  test "accepts a blocked document view whose title names no field" do
-    assert {:ok, _kept} = read(export_document(%{"views" => [audit_log()]}))
+  test "accepts a blocked document view whose title and date name no field" do
+    blocked = %{audit_log() | "date" => "entered_on"}
+    assert {:ok, _kept} = read(export_document(%{"views" => [blocked]}))
   end
 
   test "refuses a label, a title or a context's name with a character a person does not see" do

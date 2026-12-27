@@ -195,6 +195,46 @@ defmodule Ehos.EiExport.FieldSchemaTest do
              reasons(Map.put(string_leaf(), "x-ehos-contract-text", false))
   end
 
+  test "takes the unit of a value on a leaf alone, as a name" do
+    amount = leaf("integer", "integer", %{"x-ehos-contract-unit" => "cents"})
+    assert reasons(amount) == []
+    assert reasons(object(%{"net" => amount})) == []
+
+    assert reasons(Map.put(object(%{"net" => amount}), "x-ehos-contract-unit", "cents")) == [
+             {["schema", "x-ehos-contract-unit"], "sits on a object; only a leaf carries it"}
+           ]
+
+    assert reasons(%{"type" => "array", "items" => amount, "x-ehos-contract-unit" => "cents"}) ==
+             [{["schema", "x-ehos-contract-unit"], "sits on a array; only a leaf carries it"}]
+
+    for unit <- ["PLN", "per hour", "", 100, nil] do
+      assert [{["schema", "x-ehos-contract-unit"], _}] =
+               reasons(%{amount | "x-ehos-contract-unit" => unit}),
+             inspect(unit)
+    end
+  end
+
+  test "reads one day or one instant as a date, and nothing else" do
+    date = leaf("string", "date", %{"format" => "date"})
+    instant = leaf("string", "timestamp", %{"format" => "date-time"})
+
+    for schema <- [date, instant, %{date | "type" => ["string", "null"]}],
+        do: assert(FieldSchema.date?(schema), inspect(schema))
+
+    for schema <- [
+          Map.delete(date, "format"),
+          %{date | "format" => "date-time"},
+          %{instant | "format" => "date"},
+          leaf("string", "string", %{"format" => "date"}),
+          leaf("integer", "date", %{"format" => "date"}),
+          Map.put(date, "enum", ["2027-01-08"]),
+          Map.put(date, "x-ehos-contract-refers-to", "day"),
+          %{"type" => "array", "items" => date},
+          object(%{"on" => date})
+        ],
+        do: refute(FieldSchema.date?(schema), inspect(schema))
+  end
+
   test "refuses a leaf that refers to a person and carries no marker, at any depth" do
     unmarked = Map.delete(member_id(), "x-ehos-pseudonym")
 
@@ -262,6 +302,7 @@ defmodule Ehos.EiExport.FieldSchemaTest do
       leaf("integer", "id", %{"x-ehos-pseudonym" => "untyped:id"}),
       leaf("string", "string", %{"maxLength" => 8}),
       leaf("integer", "integer", %{"minimum" => 0}),
+      leaf("integer", "integer", %{"x-ehos-contract-unit" => "cents"}),
       leaf("boolean", "boolean"),
       leaf("string", "enum", %{"enum" => ["a", "b"]})
     ])

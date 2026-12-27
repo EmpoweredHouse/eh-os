@@ -22,9 +22,12 @@ defmodule Ehos.EiExport.Document do
   9. refuses an exportable document view whose `title` is not an exported, plain field of one
      leaf, not an array or an object, that is not personal, and two such views keyed by one
      entity, so that a reference is given one title at most, and only of a view that leaves;
-  10. refuses a label, a title or a context's name that is not a label as
+  10. refuses a `date` on a view that is not a document view, and on an exportable document view one
+      that is not an exported, plain field of one day or one instant; it may be personal, as only
+      its own document shows it;
+  11. refuses a label, a title or a context's name that is not a label as
       `Ehos.Text.label_refusal/1` reads one (D-75, D-220);
-  11. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
+  12. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
       given, `format` included, which EHOS compares and never computes.
 
   A refusal gives at least one reason and at most `max_reasons/0`, each at most
@@ -109,6 +112,7 @@ defmodule Ehos.EiExport.Document do
          :ok <- placed(repeated_views(decoded)),
          :ok <- placed(keys(read)),
          :ok <- placed(titles(read)),
+         :ok <- placed(dates(read)),
          :ok <- placed(labels(read)) do
       {:ok, %{document: decoded, digest: decoded |> Jcs.encode() |> Manifest.digest()}}
     else
@@ -347,6 +351,39 @@ defmodule Ehos.EiExport.Document do
 
       true ->
         []
+    end
+  end
+
+  # The date says when what a document tells of happened, and only that document shows it, so
+  # it may be personal, as the attribute of its field is. As a title, it stands for nothing on a
+  # document view that does not leave.
+  defp dates(document) do
+    for {%{"date" => date} = view, v} <- Enum.with_index(document["views"]),
+        date != nil,
+        reason = date_reason(view, date),
+        do: {["views", v, "date"], reason}
+  end
+
+  defp date_reason(%{"document" => false}, date),
+    do: "names #{date}, and the view is not read as documents; only a document has a date"
+
+  defp date_reason(%{"exportable" => false}, _date), do: nil
+
+  defp date_reason(view, date) do
+    field = fields_by_name(view)[date]
+
+    cond do
+      field == nil ->
+        "names #{date}, which is not a field of the view that leaves"
+
+      field["exit"] != "plain" ->
+        "names #{date}, a field that leaves as a pseudonym; a date leaves as it is"
+
+      not FieldSchema.date?(field["schema"]) ->
+        "names #{date}, a field that is not one date or one timestamp"
+
+      true ->
+        nil
     end
   end
 
