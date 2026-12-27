@@ -93,13 +93,29 @@ defmodule EhosWeb.LiveSocketTest do
     end
   end
 
+  # D-257: that session opens the page that adds a second factor alone, which is a live page.
+  test "the connection of a person who must add a second factor is accepted, for that page", c do
+    person = person_fixture()
+    page = build_conn() |> log_in_person(person)
+    :ok = Accounts.put_second_factor_requirement!(Date.utc_today(), person_fixture())
+    page = get(page, ~p"/account/second-factor")
+    assert html_response(page, 200)
+
+    assert {"101", socket} = LiveConnection.web_socket(page, c.port)
+    :ok = LiveConnection.heartbeat(socket)
+    assert %{"status" => 410} = LiveConnection.long_poll(page)
+  end
+
   describe "the console" do
     test "serves one socket, the one that asks for a sign-in" do
       assert [{"/live", EhosWeb.LiveSocket, _options}] = Endpoint.__sockets__()
     end
 
     test "has no live page that a visitor may open, as it would never connect" do
-      hook = {EhosWeb.PersonAuth, :require_authenticated}
+      hooks_of_a_session = [
+        {EhosWeb.PersonAuth, :require_authenticated},
+        {EhosWeb.PersonAuth, :require_authenticated_or_second_factor_due}
+      ]
 
       live =
         for %{metadata: %{phoenix_live_view: {_view, _action, _opts, session}}} = route <-
@@ -108,7 +124,10 @@ defmodule EhosWeb.LiveSocketTest do
             do: {route.path, Enum.map(session.extra[:on_mount] || [], & &1.id)}
 
       assert Map.has_key?(live, "/account/profile")
-      open = for {path, hooks} <- live, hook not in hooks, do: path
+
+      open =
+        for {path, hooks} <- live, not Enum.any?(hooks_of_a_session, &(&1 in hooks)), do: path
+
       assert open == []
     end
   end

@@ -4,6 +4,9 @@ defmodule EhosWeb.LiveSocket do
   the browser's session holds the token of a sign-in that is live. Anyone else is refused before a
   connection or a long-poll session is kept, so a caller without an account holds no memory here.
 
+  A person whom the requirement of a second factor leaves only the page that adds one (D-257) is
+  signed in too, and that page connects. Which page opens is each page's own check at its mount.
+
   It is checked when the connection opens. A sign-out closes the connections of its session
   (`EhosWeb.PersonAuth.disconnect_sessions/1`), and an open page leaves at its session's end.
   """
@@ -19,7 +22,7 @@ defmodule EhosWeb.LiveSocket do
   # LiveView defines its own callbacks without `@impl`, so this one cannot say it either.
   @spec connect(map(), Phoenix.Socket.t(), map()) :: {:ok, Phoenix.Socket.t()} | :error
   def connect(_params, socket, %{session: %{"person_token" => token}}) when is_binary(token),
-    do: if(Accounts.get_person_by_session_token(token), do: {:ok, socket}, else: :error)
+    do: if(Accounts.live_session?(token), do: {:ok, socket}, else: :error)
 
   def connect(_params, _socket, _connect_info), do: :error
 end
