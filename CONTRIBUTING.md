@@ -11,8 +11,7 @@ request, you sign the [contributor license agreement](CLA.md). The CLA check on 
 run by [CLA Assistant](https://cla-assistant.io/), gives a link to the agreement. Open the link and
 sign in with GitHub. Then accept the agreement. Until you sign, the check fails and the pull request
 is not merged. CLA Assistant, a service that SAP runs, keeps the record of your signature, as [the CLA](CLA.md)
-says. [The privacy notice of EmpoweredHouse](https://get-license.empowered.house/terms) says how
-EmpoweredHouse uses this record. [Licensing EHOS](docs/licensing.md)
+says. [Licensing EHOS](docs/licensing.md)
 says what the agreement grants.
 
 ## Language

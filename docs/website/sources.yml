@@ -178,7 +178,7 @@ pages:
       - says: "A company may use EHOS in production without payment, for any number of applications, and change its code"
         source: docs/licensing.md
         concepts: [editions-and-licenses]
-        note: "Building: Community works today. No Enterprise function exists yet, so the page does not name the edition. A lawyer has not yet confirmed the text about the license."
+        note: "Building: Community works today. No Enterprise function exists yet, so the page does not name the edition. The lawyer's corrections of 23 December 2026 are in the text. The lawyer has not yet confirmed the final text."
       - says: "The Elastic License 2.0, and its two most important limits"
         source: docs/licensing.md
         concepts: []
