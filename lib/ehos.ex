@@ -97,6 +97,7 @@ defmodule Ehos do
       Principals,
       Promotions,
       RateLimit,
+      RequiredSecondFactor,
       Secrets,
       Services.Agreement,
       Services.Agreements,

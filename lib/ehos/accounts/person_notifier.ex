@@ -162,6 +162,38 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   @doc """
+  Mails `person`, who has no second factor, that every person needs one from `day` (D-257,
+  #2952): what changes on that day, and the page that adds one. It holds no link that signs in.
+  """
+  @spec deliver_second_factor_required(Person.t(), Date.t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_second_factor_required(%Person{} = person, %Date{} = day) do
+    deliver(person.email, second_factor_required(day))
+  end
+
+  defp second_factor_required(day) do
+    {%{context: installation} = base, console} = base()
+    date = Calendar.strftime(day, "%-d %B %Y")
+
+    Map.merge(base, %{
+      subject: "Add a second factor by #{date}",
+      preview: "From #{date}, #{installation} asks for one at each sign-in.",
+      label: "Second factor",
+      heading: "Add a second factor by #{date}",
+      body: [
+        {:paragraph,
+         "From #{date}, each person who signs in to #{installation} needs a second factor: a " <>
+           "passkey, or a code from an app on their phone. A stolen password alone then opens " <>
+           "nothing."},
+        {:paragraph,
+         "Your account has no second factor yet. Add one on the tab Second factor of your " <>
+           "account. If you have none on that day, EHOS shows you only that page until you add one."},
+        action("Add a second factor", "#{console}/account/second-factor")
+      ]
+    })
+  end
+
+  @doc """
   Mails `person` that their second factors changed (D-257): a phone added or removed, new
   recovery codes, their factors removed by a people manager or on the server, or their count of
   wrong codes started again. It names the change, never a secret.

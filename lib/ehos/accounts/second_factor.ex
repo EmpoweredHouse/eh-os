@@ -410,6 +410,11 @@ defmodule Ehos.Accounts.SecondFactor do
     |> MapSet.new()
   end
 
+  @doc "A query of the ids of the people who have a second factor, for a subquery."
+  @spec people_with_factor_query() :: Ecto.Query.t()
+  def people_with_factor_query,
+    do: from(f in Factor, distinct: true, select: f.person_id)
+
   @doc "Whether `person` has a second factor."
   @spec has_second_factor?(Person.t()) :: boolean()
   def has_second_factor?(person),

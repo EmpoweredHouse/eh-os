@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "name": "required_second_factor",
+    "label": "Required second factor",
+    "record": "D-257",
+    "retired": false
+  }
+]
