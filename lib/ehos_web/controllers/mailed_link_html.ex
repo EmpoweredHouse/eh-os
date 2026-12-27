@@ -81,6 +81,7 @@ defmodule EhosWeb.MailedLinkHTML do
             id="without_password"
             formaction={~p"/people/log-in?_action=joined_without_password"}
             formnovalidate
+            data-leaves-out={"#{@form[:password].name} #{@form[:password_confirmation].name}"}
             class="btn btn-secondary mt-2 w-full"
           >
             Continue without a password
