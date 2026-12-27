@@ -45,9 +45,11 @@ the console, an application and `ehosctl login`. A mailed link did not sign in `
 password alone opened nothing, and a removed passkey was refused. Nothing requires a second factor
 yet.
 
-**Next:** step 8, the requirement with an Enterprise license. It waits for phases 2, 3 and 4 of
-[enterprise-features-off.md](enterprise-features-off.md), none of which has started, and for the
-user's go.
+**Next:** step 8, the requirement with an Enterprise license, on the user's go. Phases 2, 3 and 4 of
+[enterprise-features-off.md](enterprise-features-off.md), which it needs, are done. Step 9 then needs
+a release of EHOS and of `ehosctl`, and an Enterprise license with `required_second_factor`. Staff
+can already type that name in the form of the license server, so phase 5 of that plan does not hold
+step 9 back.
 
 The steps run in order: nearly all of them change the same sign-in code. Step 8 also needs phases
 2, 3 and 4 of [enterprise-features-off.md](enterprise-features-off.md).
