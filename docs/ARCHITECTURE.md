@@ -73,7 +73,7 @@ are granted them. The areas below each explain a part of this path.
 
 The picture shows two of EHOS's roles. The text below names all of them.
 
-EHOS is one image that starts in eight roles. Two of them decide and act
+EHOS is one image that starts in nine roles. Two of them decide and act
 ([D-26](adr/0026-one-image-two-roles.md)):
 
 - The **governance plane** serves the console and the API, signs people in, holds the governance
@@ -85,7 +85,7 @@ EHOS is one image that starts in eight roles. Two of them decide and act
 - The **operator** reads those objects and makes the cluster's own: namespaces, workloads,
   addresses, network rules and secrets. It opens no port.
 
-The other six carry, limit or end connections. None of them decides who may do what:
+The other seven carry, limit or end connections. None of them decides who may do what:
 
 - An **egress proxy** carries connections to hosts outside, and admits only the hosts it is given. The
   governance plane has one, and so does each application that names hosts outside

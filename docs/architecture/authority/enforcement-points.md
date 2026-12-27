@@ -101,8 +101,8 @@ of a governance plane pod runs its migrations, from the same image, as that owne
 Some refusals are recorded elsewhere, or not at all:
 
 - an application records its own decisions in its own database, not in EHOS's;
-- a reading that is allowed, and a page that opens, are not recorded, but for reading logs, which is
-  recorded either way;
+- a reading that is allowed, and a page that opens, are not recorded. Reading logs is recorded either
+  way, and so is, as planned, each read of a [recipient](recipients.md);
 - a credential that does not verify, or that names nobody EHOS knows, is refused without a record
   ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
 - a tunnel to a data session whose id names no session, and one the data gateway refuses before
