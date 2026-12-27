@@ -123,7 +123,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             <p class="font-medium">First, show that you can open your mailbox.</p>
             <%!-- #2943: the mailed link works only in the session that asked for it. --%>
             <p :if={@link_refused == :another_session} id="link-another-session" class="mt-1">
-              EHOS did not accept the link. It works only in the browser where you asked for it. Open the link in that browser, or select Mail me a link here to get a new link.
+              EHOS did not accept the link. It works only in the browser where you asked for it. Open the link in that browser.
+              <span :if={@mail?}>Or select Mail me a link here to get a new link.</span>
             </p>
             <p :if={@link_refused == :invalid_link} id="link-ended" class="mt-1">
               EHOS did not accept the link. It was used, it expired, or it is not for this account.

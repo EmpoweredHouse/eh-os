@@ -296,6 +296,18 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       assert has_element?(lv, "#start-phone")
     end
 
+    test "a link opened in another session, where EHOS sends no mail, names no button to mail one",
+         c do
+      asked_in = session_token_with(c.person, {:password, nil})
+      token = second_factor_link(c.person, asked_in)
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+
+      {:ok, lv, _html} = open(c.person, {:password, nil}, ~p"/account/second-factor/#{token}")
+
+      assert has_element?(lv, "#link-another-session")
+      refute has_element?(lv, "#link-another-session", "Mail me a link")
+    end
+
     test "a link that ended or was used says to ask for a new one", c do
       keep = session_token_with(c.person, {:password, nil})
       {:ok, lv, _html} = open_with(keep, ~p"/account/second-factor/a-token")
