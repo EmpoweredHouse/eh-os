@@ -46,7 +46,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     test "with the link EHOS mails, in the browser that opens it, once", c do
       {scope, keep} = signed_in(c.person, {:password, nil})
 
-      assert Accounts.request_second_factor_link(scope, &"https://console.example/sf/#{&1}") ==
+      assert Accounts.request_second_factor_link(scope, keep, &"https://console.example/sf/#{&1}") ==
                :ok
 
       assert_received {:email, %Swoosh.Email{subject: "Add a second factor" <> _} = mail}
@@ -56,13 +56,13 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
           capture: :all_but_first
         )
 
-      assert Accounts.second_factor_link_valid?(scope, token)
+      assert Accounts.second_factor_link(scope, keep, token) == :ok
 
       assert {:ok, %{recovery_codes: codes, ended: []}} =
                Accounts.add_own_phone(scope, phone(c, "Work phone"), {:link, token}, keep)
 
       assert length(codes) == 10
-      refute Accounts.second_factor_link_valid?(scope, token)
+      assert Accounts.second_factor_link(scope, keep, token) == {:error, :invalid_link}
 
       assert [{"Work phone", :totp}] =
                scope |> Accounts.list_own_second_factors() |> Enum.map(&{&1.name, &1.kind})
@@ -79,14 +79,86 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
 
     test "with a wrong code, leaves the link unused", c do
       {scope, keep} = signed_in(c.person, {:password, nil})
-      {token, row} = PersonToken.build_email_token(c.person, "second_factor")
-      Repo.insert!(row)
+      token = second_factor_link(c.person, keep)
       wrong = {c.secret, "Phone", wrong_app_code(c.secret)}
 
       assert Accounts.add_own_phone(scope, wrong, {:link, token}, keep) ==
                {:error, :invalid_code}
 
-      assert Accounts.second_factor_link_valid?(scope, token)
+      assert Accounts.second_factor_link(scope, keep, token) == :ok
+    end
+
+    # #2943: someone else signed in as the person, who is forwarded the link, adds nothing with it.
+    test "with the link asked for in another session of the person, is refused and leaves the link to that session",
+         c do
+      {scope, asked_in} = signed_in(c.person, {:password, nil})
+      token = second_factor_link(c.person, asked_in)
+      other = session_token_with(c.person, {:password, nil})
+
+      assert Accounts.second_factor_link(scope, other, token) == {:error, :another_session}
+
+      assert Accounts.add_own_phone(scope, phone(c, "Phone"), {:link, token}, other) ==
+               {:error, :mailbox_required}
+
+      assert Accounts.list_own_second_factors(scope) == []
+      assert Accounts.second_factor_link(scope, asked_in, token) == :ok
+
+      assert {:ok, %{recovery_codes: [_ | _]}} =
+               Accounts.add_own_phone(scope, phone(c, "Phone"), {:link, token}, asked_in)
+    end
+
+    # A reissue, and a sign-in again by the person over their own session, keep its sign-in.
+    test "with the link, in the session that asked for it after a reissue and a sign-in again over it",
+         c do
+      sign_in = PersonToken.new_sign_in_sid()
+      asked_in = session_token_with(c.person, {:password, nil}, sign_in)
+      token = second_factor_link(c.person, asked_in)
+      {:ok, reissued} = Accounts.reissue_person_session_token(asked_in)
+      again = session_token_with(c.person, {:password, nil}, sign_in)
+      scope = scope_of(again)
+
+      assert Accounts.second_factor_link(scope, reissued, token) == :ok
+
+      assert {:ok, %{recovery_codes: [_ | _]}} =
+               Accounts.add_own_phone(scope, phone(c, "Phone"), {:link, token}, again)
+    end
+
+    test "with the link asked for before a new sign-in, is refused there; a new link works", c do
+      {_scope, before} = signed_in(c.person, {:password, nil})
+      token = second_factor_link(c.person, before)
+      {scope, keep} = signed_in(c.person, {:password, nil})
+
+      assert Accounts.second_factor_link(scope, keep, token) == {:error, :another_session}
+
+      assert Accounts.request_second_factor_link(scope, keep, &"https://console.example/sf/#{&1}") ==
+               :ok
+
+      assert_received {:email, %Swoosh.Email{text_body: body}}
+      [new] = Regex.run(~r{https://console\.example/sf/([\w-]+)}, body, capture: :all_but_first)
+
+      assert Accounts.second_factor_link(scope, keep, new) == :ok
+    end
+
+    test "with a link from before links named their session, is refused", c do
+      {scope, keep} = signed_in(c.person, {:password, nil})
+      {token, row} = PersonToken.build_second_factor_token(c.person, nil)
+      Repo.insert!(row)
+
+      assert Accounts.second_factor_link(scope, keep, token) == {:error, :invalid_link}
+
+      assert Accounts.add_own_phone(scope, phone(c, "Phone"), {:link, token}, keep) ==
+               {:error, :mailbox_required}
+    end
+
+    test "a link is asked for only from a session of the person", c do
+      {scope, _keep} = signed_in(c.person, {:password, nil})
+      stranger = session_token_with(person_fixture(), {:password, nil})
+
+      assert Accounts.request_second_factor_link(scope, stranger, & &1) ==
+               {:error, :sign_in_again}
+
+      assert Accounts.request_second_factor_link(scope, nil, & &1) == {:error, :sign_in_again}
+      refute_received {:email, _mail}
     end
 
     test "with a wrong code, leaves a people manager's code unused", c do
@@ -106,8 +178,8 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
 
     test "with a link of another person, is refused", c do
       {scope, keep} = signed_in(c.person, {:password, nil})
-      {token, row} = PersonToken.build_email_token(person_fixture(), "second_factor")
-      Repo.insert!(row)
+      other = person_fixture()
+      token = second_factor_link(other, session_token_with(other, {:password, nil}))
 
       assert Accounts.add_own_phone(scope, phone(c, "Phone"), {:link, token}, keep) ==
                {:error, :mailbox_required}
@@ -116,7 +188,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     test "with a people manager's code, where EHOS sends no mail", c do
       Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
       {scope, keep} = signed_in(c.person, {:password, nil})
-      assert Accounts.request_second_factor_link(scope, & &1) == {:error, :mail_required}
+      assert Accounts.request_second_factor_link(scope, keep, & &1) == {:error, :mail_required}
 
       assert {:ok, {code, _expires_at}} =
                Accounts.give_mailbox_code(manager_scope(), c.person, :second_factor)
@@ -309,9 +381,10 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
     end
 
     test "asks for no link", c do
-      {scope, _keep} = signed_in(c.person, {:password, :totp})
+      {scope, keep} = signed_in(c.person, {:password, :totp})
 
-      assert Accounts.request_second_factor_link(scope, & &1) == {:error, :has_second_factor}
+      assert Accounts.request_second_factor_link(scope, keep, & &1) ==
+               {:error, :has_second_factor}
     end
   end
 
@@ -434,9 +507,9 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
   test "a link is mailed at most 3 times an hour", c do
     key = "accounts:second_factor_links:#{c.person.id}"
     Ehos.RateLimits.stub_hits(%{key => {:deny, 60_000}})
-    {scope, _keep} = signed_in(c.person, {:password, nil})
+    {scope, keep} = signed_in(c.person, {:password, nil})
 
-    assert Accounts.request_second_factor_link(scope, & &1) == {:error, :too_many_links}
+    assert Accounts.request_second_factor_link(scope, keep, & &1) == {:error, :too_many_links}
     refute_received {:email, _mail}
   end
 

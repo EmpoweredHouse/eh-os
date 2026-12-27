@@ -2187,18 +2187,21 @@ defmodule Ehos.Accounts do
 
   @doc """
   Mails the person `scope` names a link that shows their mailbox before their first second factor
-  (D-257), at `url_fun`'s address for its token. It works once, in the browser that opens it, for
-  `PersonToken.magic_link_validity_in_minutes/0`, and at most #{@link_requests_an_hour} an hour.
+  (D-257), at `url_fun`'s address for its token, asked for in the session `keep`. It works once,
+  only in that session, for `PersonToken.magic_link_validity_in_minutes/0`, and at most
+  #{@link_requests_an_hour} an hour. The session is its sign-in (D-64): a reissue of it, or a sign-in
+  again by the person over it, keeps the link working, and a new session does not.
 
-  It refuses with `:sign_in_again` without a recent sign-in, with `:has_second_factor` for a person
+  It refuses with `:sign_in_again` without a recent sign-in or when `keep` is no session of the
+  person, with `:has_second_factor` for a person
   who has one, with `:mail_required` where the installation sends no mail, and with
   `:too_many_links` past the limit. A relay that refuses gives `:not_mailed`.
   """
-  @spec request_second_factor_link(Scope.t(), (String.t() -> String.t())) ::
+  @spec request_second_factor_link(Scope.t(), binary() | nil, (String.t() -> String.t())) ::
           :ok
           | {:error,
              :sign_in_again | :has_second_factor | :mail_required | :too_many_links | :not_mailed}
-  def request_second_factor_link(%Scope{person: person} = scope, url_fun)
+  def request_second_factor_link(%Scope{person: person} = scope, keep, url_fun)
       when is_function(url_fun, 1) do
     decided =
       Audit.decide(
@@ -2208,9 +2211,10 @@ defmodule Ehos.Accounts do
         fn ->
           with :ok <- changeable(scope),
                :ok <- code_needed(person, :second_factor),
+               {:ok, sign_in_sid} <- own_sign_in_sid(person, keep),
                :ok <- mail_enabled(),
                :ok <- second_factor_link_allowed(person) do
-            {token, row} = PersonToken.build_email_token(person, "second_factor")
+            {token, row} = PersonToken.build_second_factor_token(person, sign_in_sid)
             Repo.insert!(row)
             {:ok, token, []}
           end
@@ -2234,13 +2238,45 @@ defmodule Ehos.Accounts do
     end
   end
 
+  # #2943: the sign-in of the person's session `keep`, which names the session through its
+  # reissues and the person's sign-ins again over it.
+  defp own_sign_in_sid(person, keep) when is_binary(keep) do
+    case Repo.one(
+           from t in PersonToken,
+             where: t.person_id == ^person.id and t.token == ^keep and t.context == "session",
+             where: not is_nil(t.sign_in_sid),
+             select: t.sign_in_sid
+         ) do
+      nil -> {:error, :sign_in_again}
+      sign_in_sid -> {:ok, sign_in_sid}
+    end
+  end
+
+  defp own_sign_in_sid(_person, _none), do: {:error, :sign_in_again}
+
   @doc """
-  Whether `token` is a valid link that shows the mailbox of the person `scope` names (D-257). It
-  is used only when the factor is added.
+  Whether `token` is a valid link that shows the mailbox of the person `scope` names, in the
+  session `keep` (D-257): `:ok` in the session that asked for it, `{:error, :another_session}` in
+  any other, and `{:error, :invalid_link}` for a link that is not theirs, ended or was used. It
+  uses nothing: adding the factor uses the link.
   """
-  @spec second_factor_link_valid?(Scope.t(), term()) :: boolean()
-  def second_factor_link_valid?(%Scope{person: person}, token),
-    do: not is_nil(second_factor_link_row(person, token))
+  @spec second_factor_link(Scope.t(), binary() | nil, term()) ::
+          :ok | {:error, :another_session | :invalid_link}
+  def second_factor_link(%Scope{person: person}, keep, token) do
+    case second_factor_link_row(person, token) do
+      nil -> {:error, :invalid_link}
+      row -> asked_in(row, person, keep)
+    end
+  end
+
+  # A link mailed before links named their session names none, and works nowhere.
+  defp asked_in(%PersonToken{sign_in_sid: nil}, _person, _keep), do: {:error, :invalid_link}
+
+  defp asked_in(%PersonToken{sign_in_sid: sign_in_sid}, person, keep) do
+    if own_sign_in_sid(person, keep) == {:ok, sign_in_sid},
+      do: :ok,
+      else: {:error, :another_session}
+  end
 
   defp second_factor_link_row(person, token) do
     case PersonToken.verify_second_factor_token_query(token, person.id) do
@@ -2251,7 +2287,7 @@ defmodule Ehos.Accounts do
 
   @doc """
   Checks `typed`, a people manager's code that shows the mailbox of the person `scope` names
-  before their first second factor (D-257), as the link of `request_second_factor_link/2` does.
+  before their first second factor (D-257), as the link of `request_second_factor_link/3` does.
   It does not use the code: adding the factor does, with `{:code, typed}`. The codes it checks
   count with those of a sign-in: at most #{@mailbox_code_attempts} in
   #{div(@password_attempts_window_ms, 60_000)} minutes for one person on each node.
@@ -2303,7 +2339,8 @@ defmodule Ehos.Accounts do
   @doc """
   Adds a phone for the person `scope` names (D-257): named `name`, once `code` shows that it makes
   the codes of `secret`, which `new_phone/2` made. A first phone also needs the person's mailbox,
-  `mailbox`: `{:link, token}` for a link from `request_second_factor_link/2`, which this uses, or
+  `mailbox`: `{:link, token}` for a link from `request_second_factor_link/3`, asked for in the
+  session `keep`, which this uses, or
   `{:code, typed}` for a people manager's code, which this uses. It does not count the code: the
   caller checks it first with `check_second_factor_code/2`, which counts it. A session signed in
   with a link does not show the mailbox: someone may have handed that link over. A later phone
@@ -2343,7 +2380,7 @@ defmodule Ehos.Accounts do
 
           with :ok <- changeable(person, has_factor),
                :ok <- kept_live(person, keep),
-               :ok <- mailbox_given(person, has_factor, mailbox),
+               :ok <- mailbox_given(person, has_factor, mailbox, keep),
                {:ok, %{recovery_codes: codes}} <- SecondFactor.add_app(person, name, secret, code) do
             :ok = second_factor_kept(person, keep, :totp)
             end_mailbox_codes!(person, :second_factor)
@@ -2365,10 +2402,12 @@ defmodule Ehos.Accounts do
 
   # D-257: the first phone needs the mailbox too, so a password alone adds nothing that shuts the
   # owner out.
-  defp mailbox_given(_person, true, _mailbox), do: :ok
+  # A link asked for in another session is not used, and stays for the session that asked (#2943).
+  defp mailbox_given(_person, true, _mailbox, _keep), do: :ok
 
-  defp mailbox_given(person, false, {:link, token}) do
-    with %PersonToken{id: id} <- second_factor_link_row(person, token),
+  defp mailbox_given(person, false, {:link, token}, keep) do
+    with %PersonToken{id: id} = row <- second_factor_link_row(person, token),
+         :ok <- asked_in(row, person, keep),
          {1, _rows} <- Repo.delete_all(from t in PersonToken, where: t.id == ^id) do
       :ok
     else
@@ -2376,7 +2415,7 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp mailbox_given(person, false, {:code, typed}) do
+  defp mailbox_given(person, false, {:code, typed}, _keep) do
     case use_mailbox_code(person, :second_factor, typed) do
       :ok -> :ok
       {:error, :platform_administrator} = refused -> refused
@@ -2384,7 +2423,7 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp mailbox_given(_person, false, _none), do: {:error, :mailbox_required}
+  defp mailbox_given(_person, false, _none, _keep), do: {:error, :mailbox_required}
 
   # The code just accepted is the second factor of the session in use, which then changes the
   # factors again without a new sign-in.
@@ -2582,7 +2621,7 @@ defmodule Ehos.Accounts do
 
           with :ok <- changeable(person, has_factor),
                :ok <- kept_live(person, keep),
-               :ok <- mailbox_given(person, has_factor, mailbox),
+               :ok <- mailbox_given(person, has_factor, mailbox, keep),
                {:ok, %{recovery_codes: codes}} <-
                  SecondFactor.add_passkey(person, name, challenge, registration) do
             :ok = second_factor_kept(person, keep, :passkey)

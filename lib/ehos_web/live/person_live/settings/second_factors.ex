@@ -121,6 +121,13 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         <:notice :if={@mailbox_needed?}>
           <div id="mailbox-needed" class="max-w-xl text-sm">
             <p class="font-medium">First, show that you can open your mailbox.</p>
+            <%!-- #2943: the mailed link works only in the session that asked for it. --%>
+            <p :if={@link_refused == :another_session} id="link-another-session" class="mt-1">
+              EHOS did not accept the link. It works only in the browser where you asked for it. Open the link in that browser, or select Mail me a link here to get a new link.
+            </p>
+            <p :if={@link_refused == :invalid_link} id="link-ended" class="mt-1">
+              EHOS did not accept the link. It was used, or it expired. Select Mail me a link to get a new link.
+            </p>
             <p :if={@mail?} class="mt-1">
               EHOS mails you a link. Open it in this browser. Then add a passkey or a phone.
             </p>
@@ -404,7 +411,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
        |> assign(:go_on, session["after_second_factor"] || if(due?, do: ~p"/"))
        |> assign(:page_title, "Second factor")
        |> assign(:keep, session["person_token"])
-       |> assign(:mailbox, mailbox(scope, params))
+       |> assign_mailbox(scope, session["person_token"], params)
        |> assign(:mail?, Ehos.Mailer.enabled?())
        |> assign(:code_form, to_form(%{}, as: "mailbox"))
        |> assign(:limits, Accounts.own_second_factor_limits())
@@ -420,12 +427,17 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     end
   end
 
-  # D-257: the link the page mails opens it again with its token, in the browser that opens it.
-  defp mailbox(scope, %{"token" => token}) do
-    if Accounts.second_factor_link_valid?(scope, token), do: {:link, token}
+  # D-257: the link the page mails opens it again with its token, in the session that asked for it
+  # (#2943). In another session, or once it ended, the page says so at the step for the mailbox.
+  defp assign_mailbox(socket, scope, keep, %{"token" => token}) do
+    case Accounts.second_factor_link(scope, keep, token) do
+      :ok -> assign(socket, mailbox: {:link, token}, link_refused: nil)
+      {:error, refusal} -> assign(socket, mailbox: nil, link_refused: refusal)
+    end
   end
 
-  defp mailbox(_scope, _params), do: nil
+  defp assign_mailbox(socket, _scope, _keep, _params),
+    do: assign(socket, mailbox: nil, link_refused: nil)
 
   # A factor that is gone, removed in another tab, keeps no rename form open.
   defp read(socket) do
@@ -551,11 +563,14 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   def handle_event("mail_link", _params, socket) do
     url_fun = &url(~p"/account/second-factor/#{&1}")
 
-    case Accounts.request_second_factor_link(socket.assigns.current_scope, url_fun) do
+    %{current_scope: scope, keep: keep} = socket.assigns
+
+    case Accounts.request_second_factor_link(scope, keep, url_fun) do
       :ok ->
         {:noreply,
-         put_flash(
-           socket,
+         socket
+         |> assign(:link_refused, nil)
+         |> put_flash(
            :info,
            "EHOS mailed you a link. Open it in this browser within " <>
              "#{socket.assigns.limits.link_minutes} minutes."

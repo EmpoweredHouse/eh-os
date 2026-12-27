@@ -13,7 +13,7 @@ defmodule EhosWeb.SecondFactorRequirementTest do
   import Hammox
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Factors, PersonToken, Scope}
+  alias Ehos.Accounts.{Factors, Scope}
 
   @moduletag evidence: "D-257"
 
@@ -66,8 +66,7 @@ defmodule EhosWeb.SecondFactorRequirementTest do
       conn = log_in(build_conn(), c.person)
       keep = get_session(conn, :person_token)
       person = Accounts.get_person_to_add_second_factor(keep)
-      {token, row} = PersonToken.build_email_token(person, "second_factor")
-      Ehos.Repo.insert!(row)
+      token = second_factor_link(person, keep)
       secret = Accounts.SecondFactor.new_app_secret()
 
       assert {:ok, _added} =
@@ -79,6 +78,44 @@ defmodule EhosWeb.SecondFactorRequirementTest do
                )
 
       assert conn |> recycle() |> get(~p"/account/roles") |> html_response(200)
+    end
+
+    # #2943: under the requirement, the mailed link is the way back in. It works in the session
+    # that asked for it, also when the person signs in again there, and in no other session.
+    test "the mailed link adds the first phone in the session that asked for it, and in no other",
+         c do
+      conn = log_in(build_conn(), c.person)
+      {:ok, view, _html} = live(recycle(conn), ~p"/account/second-factor")
+      path = mailed_link_path(view)
+
+      {:ok, elsewhere, _html} = live(log_in(build_conn(), c.person) |> recycle(), path)
+      assert has_element?(elsewhere, "#mailbox-needed #link-another-session")
+
+      {:ok, view, _html} = live(recycle(conn), path)
+      refute has_element?(view, "#mailbox-needed")
+      view |> element("#start-phone") |> render_click()
+      secret = phone_secret(view)
+
+      view
+      |> form("#phone_form", phone: %{name: "Phone", code: app_code(secret)})
+      |> render_submit()
+
+      assert conn |> recycle() |> get(~p"/account/roles") |> html_response(200)
+    end
+
+    test "after a new sign-in in the browser, the link asked for before is refused and a new one works",
+         c do
+      conn = log_in(build_conn(), c.person)
+      {:ok, view, _html} = live(recycle(conn), ~p"/account/second-factor")
+      before = mailed_link_path(view)
+
+      conn = conn |> recycle() |> log_in(c.person)
+      {:ok, view, _html} = live(recycle(conn), before)
+      assert has_element?(view, "#mailbox-needed #link-another-session")
+
+      {:ok, view, _html} = live(recycle(conn), mailed_link_path(view))
+      refute has_element?(view, "#mailbox-needed")
+      assert has_element?(view, "#start-phone")
     end
 
     test "a session that gave a second factor opens the console", c do
@@ -233,6 +270,29 @@ defmodule EhosWeb.SecondFactorRequirementTest do
     post(conn, ~p"/people/log-in", %{
       "person" => %{"email" => person.email, "password" => valid_person_password()}
     })
+  end
+
+  # The page mails the link, and the test reads its path from the mail.
+  defp mailed_link_path(view) do
+    view |> element("#mail-link") |> render_click()
+    assert_received {:email, %Swoosh.Email{text_body: body}}
+
+    [path] =
+      Regex.run(~r{#{Regex.escape(EhosWeb.Endpoint.url())}(/account/second-factor/\S+)}, body,
+        capture: :all_but_first
+      )
+
+    path
+  end
+
+  defp phone_secret(view) do
+    view
+    |> element("#phone-key")
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.text()
+    |> String.replace(" ", "")
+    |> Base.decode32!(padding: false)
   end
 
   defp refresh(refresh_token) do

@@ -40,14 +40,13 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
   test "a link mailed to another person does not stand in for this person's mailbox", c do
     other = person_fixture() |> set_password()
 
-    {signed_in, _at} =
-      other |> session_token_with({:password, nil}) |> Accounts.get_person_by_session_token()
-
+    other_token = session_token_with(other, {:password, nil})
+    {signed_in, _at} = Accounts.get_person_by_session_token(other_token)
     other_scope = Scope.for_person(signed_in)
     test_pid = self()
 
     :ok =
-      Accounts.request_second_factor_link(other_scope, fn token ->
+      Accounts.request_second_factor_link(other_scope, other_token, fn token ->
         send(test_pid, {:token, token})
         "https://console.example/account/second-factor/" <> token
       end)
@@ -248,7 +247,8 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     # The mailed link opens this page with its token, in the browser that asked for it, and the
     # phone is then added without a code from a people manager.
     test "the mailed link opens the page, which then adds the first phone", c do
-      {:ok, lv, _html} = open(c.person, {:password, nil})
+      keep = session_token_with(c.person, {:password, nil})
+      {:ok, lv, _html} = open_with(keep)
       lv |> element("#mail-link") |> render_click()
       assert_received {:email, %Swoosh.Email{text_body: body}}
 
@@ -257,7 +257,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
           capture: :all_but_first
         )
 
-      {:ok, lv, _html} = open(c.person, {:password, nil}, path)
+      {:ok, lv, _html} = open_with(keep, path)
       refute has_element?(lv, "#mailbox-needed")
       assert has_element?(lv, "#mailbox-shown")
 
@@ -269,6 +269,39 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       |> render_submit()
 
       assert [%{name: "Phone"}] = factors(c.person)
+    end
+
+    # #2943: the link works only in the session that asked for it. Another session of the person
+    # is told where to open it, and does not use it up.
+    test "the mailed link, opened in another session, is refused there and still works in the session that asked",
+         c do
+      asked_in = session_token_with(c.person, {:password, nil})
+      {:ok, lv, _html} = open_with(asked_in)
+      lv |> element("#mail-link") |> render_click()
+      assert_received {:email, %Swoosh.Email{text_body: body}}
+
+      [path] =
+        Regex.run(~r{#{Regex.escape(EhosWeb.Endpoint.url())}(/account/second-factor/\S+)}, body,
+          capture: :all_but_first
+        )
+
+      {:ok, elsewhere, _html} = open(c.person, {:password, nil}, path)
+
+      assert has_element?(elsewhere, "#mailbox-needed #link-another-session")
+      assert has_element?(elsewhere, "#mailbox-needed #mail-link")
+      refute has_element?(elsewhere, "#start-phone")
+
+      {:ok, lv, _html} = open_with(asked_in, path)
+      refute has_element?(lv, "#mailbox-needed")
+      assert has_element?(lv, "#start-phone")
+    end
+
+    test "a link that ended or was used says to ask for a new one", c do
+      keep = session_token_with(c.person, {:password, nil})
+      {:ok, lv, _html} = open_with(keep, ~p"/account/second-factor/a-token")
+
+      assert has_element?(lv, "#mailbox-needed #link-ended")
+      refute has_element?(lv, "#link-another-session")
     end
 
     # A reissue keeps the sign-in: the token this session was reissued from ends with the first
