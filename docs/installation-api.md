@@ -523,6 +523,39 @@ Every recipient reads all of them. An export needs no license to be read:
   - `refused`: the check of the contracts refuses the view;
   - `dropped`: EHOS does not know how a field leaves. The name is then `view.field`.
 
+### The pseudonym key
+
+EHOS remembers the fingerprint of the key that the role makes pseudonyms with, and refuses every
+read with another key. A fingerprint tells one key from another. It gives nothing of the key away.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/ei-pseudonym-key` | 200, the key that EHOS takes, and another one that the role offers |
+| `POST /api/v1/ei-pseudonym-key` | 200, the same, after EHOS took the key that the role offers |
+
+```json
+{
+  "pinned": "a1b2…",
+  "pinnedAt": "2030-01-15T10:00:00.000000Z",
+  "offered": "c3d4…",
+  "offeredAt": "2030-03-01T02:00:00.000000Z"
+}
+```
+
+- `pinned` is null before the first read, which takes the key of the role.
+- `offered` is null, unless EHOS refused the last read because the role has another key.
+
+To accept that key, send its fingerprint: `{"fingerprint": "c3d4…"}`. EHOS then refuses the old
+key, and gives every recipient the next `pseudonymGeneration`. Each recipient gets a new pseudonym
+for each person, so it must read every view again from the start. You cannot undo this. If you have
+a copy of the old key, restore it instead: then nothing changes for the recipients. The call needs
+no license. It is recorded as `ei_pseudonym_key.renew`, with both fingerprints.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `ehos.ei_recipient.manage` is not held at the whole platform |
+| 409 | `key_not_offered` | The role does not offer a key of this fingerprint now |
+
 ### What needs an Enterprise license for a recipient
 
 Two of these calls give access that was not there before. For them, the license in force must turn

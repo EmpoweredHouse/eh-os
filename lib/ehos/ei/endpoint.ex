@@ -256,7 +256,7 @@ defmodule Ehos.Ei.Endpoint do
   defp decided({:error, :pseudonym_key_changed}, conn, _state) do
     Logger.error(
       "the governance plane refuses every read of the ei role: the role's pseudonym key is not " <>
-        "the one EHOS pinned. An administrator must restore the pinned key."
+        "the one EHOS pinned. An administrator must restore the pinned key, or accept the new one."
     )
 
     unavailable(conn)

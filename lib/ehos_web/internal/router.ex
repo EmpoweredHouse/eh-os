@@ -258,7 +258,7 @@ defmodule EhosWeb.Internal.Router do
         error: :pseudonym_key_changed,
         message:
           "The pseudonym key of the ei role is not the one EHOS pinned. An administrator must " <>
-            "restore the pinned key before the role answers again."
+            "restore the pinned key, or accept the new one, before the role answers again."
       })
 
   defp ei_refused(conn, :unknown_item),

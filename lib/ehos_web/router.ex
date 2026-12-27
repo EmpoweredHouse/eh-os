@@ -379,6 +379,8 @@ defmodule EhosWeb.Router do
       post "/ei-recipients/:id/keys", EiRecipientController, :add_key
       delete "/ei-recipients/:id/keys/:kid", EiRecipientController, :remove_key
       get "/ei-exports", EiExportController, :index
+      get "/ei-pseudonym-key", EiPseudonymKeyController, :show
+      post "/ei-pseudonym-key", EiPseudonymKeyController, :renew
       # D-212 (#2589): the installation's licenses, and one installed from its file.
       get "/license", LicenseController, :show
       post "/license", LicenseController, :create

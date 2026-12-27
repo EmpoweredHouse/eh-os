@@ -286,6 +286,21 @@ defmodule Ehos.EiRecipients do
   def live(_id, _kid), do: :error
 
   @doc """
+  Gives every live recipient its next pseudonym generation, and answers how many there are. Only
+  the renewal of the pseudonym key calls it, in its transaction
+  (`Ehos.EiReads.PseudonymKey.renew/2`).
+  """
+  @spec raise_generations() :: non_neg_integer()
+  def raise_generations do
+    {recipients, nil} =
+      Repo.update_all(from(r in Recipient, where: is_nil(r.removed_at)),
+        inc: [pseudonym_generation: 1]
+      )
+
+    recipients
+  end
+
+  @doc """
   Records a refused token request of a recipient (D-EI, D-145): counted against the recipient its
   `client_id` names when EHOS has it, and in one bucket for every other, so that made-up ids do not
   make a bucket each. `reason` is the OAuth error answered.

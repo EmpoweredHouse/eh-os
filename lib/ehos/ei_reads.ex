@@ -12,7 +12,8 @@ defmodule Ehos.EiReads do
     2. the credential: signed by EHOS for the role's address, not expired, naming its recipient
        and the key it was issued for, both still live, so a removal stops the next read;
     3. the recipient's bound, 600 reads a minute on each node, apart from the role's own limit;
-    4. the pseudonym key: its fingerprint must be the one pinned, and the first read pins it;
+    4. the pseudonym key: its fingerprint must be the one pinned, and the first read pins it
+       (`Ehos.EiReads.PseudonymKey`);
     5. what is read: the catalog of the applications in force in production environments, each
        with its export there, from the export document its deployment in force carries, or one
        application's export, its views and their fields.
@@ -31,6 +32,7 @@ defmodule Ehos.EiReads do
     deps: [
       Ehos.Accounts,
       Ehos.Audit,
+      Ehos.Authority,
       Ehos.Credentials,
       Ehos.Deployments,
       Ehos.DomainFeed,
@@ -39,9 +41,7 @@ defmodule Ehos.EiReads do
       Ehos.RateLimit,
       Ehos.Repo
     ],
-    exports: [PseudonymFingerprint]
-
-  import Ecto.Query, only: [from: 2]
+    exports: [PseudonymFingerprint, PseudonymKey]
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit
@@ -49,7 +49,7 @@ defmodule Ehos.EiReads do
   alias Ehos.Deployments
   alias Ehos.DomainFeed
   alias Ehos.EiExport
-  alias Ehos.EiReads.PseudonymFingerprint
+  alias Ehos.EiReads.PseudonymKey
   alias Ehos.EiRecipients
   alias Ehos.EiRecipients.Settings
   alias Ehos.Repo
@@ -306,14 +306,19 @@ defmodule Ehos.EiReads do
 
   @doc "The fingerprint pinned of the role's pseudonym key, or nil before the role's first read."
   @spec pinned_fingerprint() :: String.t() | nil
-  def pinned_fingerprint do
-    Repo.one(
-      from f in PseudonymFingerprint,
-        order_by: [desc: f.inserted_at, desc: f.id],
-        limit: 1,
-        select: f.fingerprint
-    )
-  end
+  defdelegate pinned_fingerprint(), to: PseudonymKey
+
+  @doc "The role's pseudonym key by its fingerprint, for `scope` (`Ehos.EiReads.PseudonymKey.shown/1`)."
+  @spec pseudonym_key(Scope.t() | nil) :: {:ok, PseudonymKey.t()} | {:error, :forbidden}
+  defdelegate pseudonym_key(scope), to: PseudonymKey, as: :shown
+
+  @doc """
+  Takes, as a decision of `scope`, the role's new pseudonym key in place of the one pinned
+  (`Ehos.EiReads.PseudonymKey.renew/2`).
+  """
+  @spec renew_pseudonym_key(Scope.t() | nil, term()) ::
+          {:ok, PseudonymKey.t()} | {:error, :forbidden | :key_not_offered}
+  defdelegate renew_pseudonym_key(scope, fingerprint), to: PseudonymKey, as: :renew
 
   defp asked(%{"subjectToken" => token, "keyFingerprint" => fingerprint} = params)
        when is_binary(token) and is_binary(fingerprint) do
@@ -419,7 +424,7 @@ defmodule Ehos.EiReads do
       [id: id, details: details(asked)],
       fn ->
         with :ok <- counted(asked, recipient),
-             {:ok, pinned} <- pinned(asked.fingerprint),
+             {:ok, recipient, pinned} <- PseudonymKey.checked(recipient, asked.fingerprint),
              {:ok, answer, entry} <- answer(recipient, asked, id) do
           {:ok, answer, Keyword.update(entry, :details, pinned, &Map.merge(&1, pinned))}
         end
@@ -481,36 +486,6 @@ defmodule Ehos.EiReads do
       {:deny, retry_after_ms} -> {:error, {:rate_limited, max(ceil(retry_after_ms / 1000), 1)}}
     end
   end
-
-  # D-EI: the first read pins the fingerprint, under a lock so that two first reads pin one; any
-  # other later is refused, and nothing pins another key yet.
-  defp pinned(fingerprint) do
-    case pinned_fingerprint() do
-      nil -> first_pin(fingerprint)
-      pinned -> compared(pinned, fingerprint)
-    end
-  end
-
-  defp first_pin(fingerprint) do
-    _ =
-      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        "ei_pseudonym_fingerprints"
-      ])
-
-    case pinned_fingerprint() do
-      nil ->
-        Repo.insert!(%PseudonymFingerprint{fingerprint: fingerprint})
-        {:ok, %{"pinned" => fingerprint}}
-
-      pinned ->
-        compared(pinned, fingerprint)
-    end
-  end
-
-  defp compared(fingerprint, fingerprint), do: {:ok, %{}}
-
-  defp compared(_pinned, offered),
-    do: {:error, :pseudonym_key_changed, details: %{"offered" => offered}}
 
   defp answer(recipient, %{target: :catalog}, _id) do
     in_force = Deployments.in_force_in_production()

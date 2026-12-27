@@ -201,7 +201,15 @@ and the part that faces the internet holds nothing that opens the database.
 - The governance plane keeps one fingerprint of the pseudonym key per installation, which the first
   read pins, and refuses every read when the role's differs. So a lost or regenerated key fails
   loudly, and does not give every person a new pseudonym. A new key is taken only by an
-  administrator's recorded act, which renews every recipient's generation at the same moment.
+  administrator's recorded act, which renews every recipient's generation at the same moment. The
+  act names the key that the role offers, and no other. It asks for no license, because it lets out
+  nothing more. A fingerprint stays pinned from the first read on, so a pod that still runs with
+  the replaced key is refused and cannot pin it again. A read takes the pinned key and its
+  recipient's generation from one statement, so no pseudonym of one generation is made under the
+  key of another.
+- After a renewal, a recipient must read every view whole. Its rows of before hold pseudonyms of the
+  older generation, and a read by changes would leave them. The role cannot tell, because `since` is
+  a date the application gave. So the catalog names the generation, and the reader compares it.
 - The role seals the application's cursor, bound to the recipient, its pseudonym generation, the
   environment, the application, the view and its format; in a read by changes, also to the date
   of the first page.
@@ -301,7 +309,8 @@ and the part that faces the internet holds nothing that opens the database.
 
 ### What is recorded
 
-Each recipient and key added or removed; each pseudonym renewal and re-pin; each credential issued
+Each recipient and key added or removed; each renewal of the pseudonym key, with both fingerprints;
+each credential issued
 to a recipient and each refused, within D-145's bound, which this extends with the recipient; and
 **each request the governance plane decided**, allowed or refused, as `ei.read`, with what it
 allowed to be read. D-39 gains a recipient as an actor.
@@ -437,10 +446,11 @@ These tests would fail if the decision stopped holding:
   `deploy/charts/ehos/tests/ei_wiring_test.yaml`;
 - the whole read on a cluster: `test/cluster/recipient_reads_test.exs`; the local cluster's
   certificate for the role's name: `test/cluster/local_ca_test.exs`, which fails until
-  ehos_platform's policy `ehos-local-ca` admits that name.
-
-To be written with what is not built yet: the renewal of a generation and the re-pin of the
-pseudonym key.
+  ehos_platform's policy `ehos-local-ca` admits that name;
+- the renewal of the pseudonym key: `test/ehos/ei_reads_test.exs`, "the pseudonym key", which also
+  holds that a replaced key is refused and pinned by no pod;
+  `test/ehos_web/controllers/ei_pseudonym_key_controller_test.exs` and
+  `test/ehos_web/live/ei_recipients_live_test.exs`.
 
 ## Pros and cons of the options
 
@@ -507,8 +517,8 @@ What is built: the recipients and their keys through EHOS's API and the console,
 what each application in production lets out, the role and its chart, the export
 document taken with a build or a deployment, the promotion's review of it and the stricter
 approval of a field marked personal (D-119), the views read whole and by changes, the documents of
-a document view, and the domain feed. What is not built: the renewal of a generation and the
-re-pin of the pseudonym key, and `ehosctl`'s commands for recipients.
+a document view, the domain feed, and the renewal of the pseudonym key. What is not built: a new
+generation for one recipient alone, and `ehosctl`'s commands for recipients.
 
 The export document and the renderer are ehos_contract's:
 [ehos_contract#819](https://github.com/EmpoweredHouse/ehos_contract/pull/819) and

@@ -2960,6 +2960,19 @@ rm /somewhere/else/ei-pseudonym-key
 of the database is from before the first read, it holds no fingerprint. The role then starts with a
 new key, and a recipient gets a new pseudonym for each person with no refusal.
 
+If the key is lost and the recovery kit has no copy, accept the new key:
+
+1. Let a recipient read one time. EHOS refuses the read and remembers which key the role offered.
+2. In the console, open **Installation › Empowered Intelligence**. It says that the role has another
+   pseudonym key.
+3. Select **Accept the new key**. EHOS gives every recipient a new generation of pseudonyms, and
+   records who accepted the key.
+4. Copy the new key to the recovery kit, as above.
+5. Tell the owner of each recipient to read every view again from the start. The rows that a
+   recipient already has hold the old pseudonyms, which do not join with the new ones.
+
+You cannot undo this. It needs no Enterprise license.
+
 ### Get a person back in after a lost phone
 
 A person who lost the phone of their second factor, and their recovery codes, cannot sign in. In

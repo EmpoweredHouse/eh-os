@@ -5,7 +5,7 @@ defmodule EhosWeb.EiRecipientsLive do
   in production lets out to them.
 
   It needs `ehos.ei_recipient.manage` at the platform. EHOS's API does the same at
-  `/api/v1/ei-recipients` and `/api/v1/ei-exports`, through `Ehos.EiRecipients` and `Ehos.EiReads`,
+  `/api/v1/ei-recipients`, `/api/v1/ei-exports` and `/api/v1/ei-pseudonym-key`, through `Ehos.EiRecipients` and `Ehos.EiReads`,
   which check and record each decision. While the Enterprise license does not turn on
   `empowered_intelligence_export`, the page says why (D-247) and stops the button that adds a
   recipient. A key that ends no later, the removals and what applications let out stay, and a later
@@ -30,6 +30,7 @@ defmodule EhosWeb.EiRecipientsLive do
   alias Ehos.EiRecipients.KeyFile
   alias Ehos.Licensing
   alias Ehos.Licensing.Features
+  alias EhosWeb.EiPseudonymKeyController
   alias EhosWeb.EiRecipientController
   alias EhosWeb.EnterpriseRequired
   alias EhosWeb.Forms
@@ -61,6 +62,7 @@ defmodule EhosWeb.EiRecipientsLive do
         </div>
       </.notice>
 
+      <.key_changed :if={@pseudonym_key.offered} key={@pseudonym_key} />
       <.key_file :if={@key_file} file={@key_file} />
 
       <.enterprise_off
@@ -203,6 +205,41 @@ defmodule EhosWeb.EiRecipientsLive do
         </.table>
       </.table_card>
     </Layouts.app>
+    """
+  end
+
+  attr :key, :map, required: true, doc: "as `Ehos.EiReads.pseudonym_key/1` gives it"
+
+  # D-EI: the role reads with a key that EHOS did not pin, so EHOS refuses every read until a person
+  # restores the old key or accepts the new one.
+  defp key_changed(assigns) do
+    ~H"""
+    <.notice id="ei-key-changed" kind={:error} class="space-y-3">
+      <p>
+        EHOS refuses every read. The role <code>ei</code> has another pseudonym key than the one that
+        EHOS knows. EHOS refused the last read for this reason on {day(@key.offered_at)}.
+      </p>
+      <p>
+        If the recovery kit holds the old key, put it back. Then nothing changes for the recipients.
+        <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
+      </p>
+      <p>
+        If the old key is lost, accept the new one. Every recipient then gets a new pseudonym for
+        each person, so what it read before does not join with what it reads next. You cannot undo this. It needs no license.
+      </p>
+      <p class="font-mono text-xs [overflow-wrap:anywhere]">
+        Fingerprint of the new key: {@key.offered}
+      </p>
+      <.button
+        id="accept-ei-key"
+        variant="danger"
+        phx-click="accept_key"
+        phx-value-fingerprint={@key.offered}
+        data-confirm="Accept the new pseudonym key? Every recipient gets a new pseudonym for each person, and must read every view again from the start. You cannot undo this."
+      >
+        Accept the new key
+      </.button>
+    </.notice>
     """
   end
 
@@ -358,6 +395,7 @@ defmodule EhosWeb.EiRecipientsLive do
     |> assign(:enabled, EiRecipients.enabled?())
     |> closed()
     |> exports("")
+    |> read_key()
     |> read()
     |> then(&{:ok, &1})
   end
@@ -381,6 +419,13 @@ defmodule EhosWeb.EiRecipientsLive do
   # What the page shows for one action alone: the form, and the key file with its private half.
   defp closed(socket), do: assign(socket, adding: nil, form: nil, key_file: nil)
 
+  defp read_key(socket) do
+    case EiReads.pseudonym_key(socket.assigns.current_scope) do
+      {:ok, key} -> assign(socket, :pseudonym_key, key)
+      {:error, :forbidden} -> forbidden(socket)
+    end
+  end
+
   defp read(socket) do
     case EiRecipients.list(socket.assigns.current_scope) do
       {:ok, recipients} ->
@@ -398,12 +443,14 @@ defmodule EhosWeb.EiRecipientsLive do
     end
   end
 
-  # The capability was removed since the page opened.
-  defp forbidden(socket) do
+  # The capability was removed since the page opened; one redirect answers every read refused so.
+  defp forbidden(%{redirected: nil} = socket) do
     socket
     |> put_flash(:error, EiRecipientController.refusal(:forbidden))
     |> redirect(to: ~p"/")
   end
+
+  defp forbidden(socket), do: socket
 
   defp row(recipient, now) do
     keys =
@@ -493,6 +540,28 @@ defmodule EhosWeb.EiRecipientsLive do
 
       {:error, reason} ->
         {:noreply, socket |> closed() |> said(reason) |> read()}
+    end
+  end
+
+  def handle_event("accept_key", %{"fingerprint" => fingerprint}, socket) do
+    case EiReads.renew_pseudonym_key(socket.assigns.current_scope, fingerprint) do
+      {:ok, key} ->
+        {:noreply,
+         socket
+         |> closed()
+         |> assign(:pseudonym_key, key)
+         |> put_flash(
+           :info,
+           "You accepted the new pseudonym key. Recipients can read again, with new pseudonyms."
+         )
+         |> read()}
+
+      {:error, :forbidden} ->
+        {:noreply, forbidden(socket)}
+
+      {:error, reason} ->
+        {:noreply,
+         socket |> put_flash(:error, EiPseudonymKeyController.refusal(reason)) |> read_key()}
     end
   end
 
@@ -640,6 +709,8 @@ defmodule EhosWeb.EiRecipientsLive do
 
   # The part of the installation guide that says what the role needs.
   defp guide, do: "INSTALLING.md#looking-after-it"
+
+  defp key_guide, do: "INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei"
 
   # The version that runs, which `ehosctl install` installs again with the option.
   defp turn_on, do: "ehosctl install --version #{Ehos.Version.version()} --ei"

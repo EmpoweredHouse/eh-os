@@ -17,15 +17,20 @@ defmodule EhosWeb.EiRecipientsLiveTest do
   import Hammox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Audit
   alias Ehos.Deployments.Deployment
   alias Ehos.EiExport
   alias Ehos.EiExportFixtures
+  alias Ehos.EiReads
+  alias Ehos.EiReads.PseudonymFingerprint
   alias Ehos.EiRecipients
   alias Ehos.Repo
 
   @moduletag evidence: "D-EI"
 
   @path "/installation/empowered-intelligence"
+  @pinned String.duplicate("a1", 32)
+  @offered String.duplicate("b2", 32)
 
   setup :verify_on_exit!
 
@@ -381,6 +386,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
             {"remove_key", %{"id" => id, "kid" => kid}},
             {"remove_recipient", %{"id" => id}},
             {"start_key", %{"id" => id}},
+            {"accept_key", %{"fingerprint" => @offered}},
             {"search", %{"query" => ""}}
           ] do
         person = person_fixture()
@@ -418,6 +424,45 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       end
 
       assert has_element?(view, "#no-ei-recipients")
+    end
+  end
+
+  describe "a pseudonym key that EHOS does not know" do
+    setup c do
+      file = ei_recipient_fixture(c.admin)
+      Repo.insert!(%PseudonymFingerprint{fingerprint: @pinned})
+
+      Audit.refused(
+        Scope.recipient(%{id: file.recipient_id}),
+        "ei.read",
+        :pseudonym_key_changed,
+        details: %{"kind" => "catalog", "offered" => @offered}
+      )
+
+      :ok
+    end
+
+    test "is said, with both ways out, and accepted with no license", c do
+      community_license(c.licensing, c.admin)
+      view = page(c)
+      assert has_element?(view, "#ei-key-changed", @offered)
+      assert has_element?(view, "#ei-key-changed", "put it back")
+      assert has_element?(view, "#accept-ei-key[data-confirm*='You cannot undo this.']")
+
+      view |> element("#accept-ei-key") |> render_click()
+      refute has_element?(view, "#ei-key-changed")
+      assert has_element?(view, "#flash-info", "You accepted the new pseudonym key.")
+
+      assert {:ok, %{pinned: @offered, offered: nil}} = EiReads.pseudonym_key(c.admin)
+      assert {:ok, [%{pseudonym_generation: 2}]} = EiRecipients.list(c.admin)
+    end
+
+    test "that is not the one offered now is refused, and the page stays", c do
+      view = page(c)
+      render_click(view, "accept_key", %{"fingerprint" => @pinned})
+      assert has_element?(view, "#flash-error", "The ei role does not offer a key")
+      assert has_element?(view, "#ei-key-changed", @offered)
+      assert {:ok, %{pinned: @pinned}} = EiReads.pseudonym_key(c.admin)
     end
   end
 

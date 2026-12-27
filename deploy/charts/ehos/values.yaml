@@ -508,8 +508,9 @@ ei:
     # pseudonym key: at least 32 bytes, such as `openssl rand -base64 32`. The role turns each
     # identifier that leaves into a pseudonym with it. When empty, the chart creates one,
     # `<release>-ei-pseudonym-key`, and keeps it across upgrades and reinstalls. Back it up with the
-    # recovery kit. If the key is lost or changes, EHOS refuses every read. EHOS cannot pin a new
-    # key yet, so restore the key from the recovery kit. Tools that render the chart without
+    # recovery kit. If the key is lost or changes, EHOS refuses every read until you restore the key
+    # from the recovery kit, or an administrator accepts the new key in the console, which gives
+    # every recipient new pseudonyms. Tools that render the chart without
     # reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on
     # every render: name a Secret here when you deploy with them.
     existingSecret: ""
