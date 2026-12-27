@@ -146,8 +146,8 @@ and the part that faces the internet holds nothing that opens the database.
   D-31.
 - A person with the platform capability `ehos.ei_recipient.manage` adds, lists and removes
   recipients and their keys. Only the installation administrator's role holds it; no role a company
-  can give holds it. A recipient keeps its id across its keys. EHOS's API does this; the console and
-  `ehosctl` will.
+  can give holds it. A recipient keeps its id across its keys. EHOS's API and the console do
+  this; `ehosctl` will.
 
 ### The key and the credential
 
@@ -503,11 +503,12 @@ pseudonym key.
 Decided under [#2870](https://github.com/EmpoweredHouse/eh-os/issues/2870). Emil decides whether
 to accept this record.
 
-What is built: the recipients and their keys through EHOS's API, the role and its chart, the export
+What is built: the recipients and their keys through EHOS's API and the console, which also show
+what each application in production lets out, the role and its chart, the export
 document taken with a build or a deployment, the promotion's review of it and the stricter
 approval of a field marked personal (D-119), the views read whole and by changes, the documents of
 a document view, and the domain feed. What is not built: the renewal of a generation and the
-re-pin of the pseudonym key, and the console's and `ehosctl`'s pages for recipients.
+re-pin of the pseudonym key, and `ehosctl`'s commands for recipients.
 
 The export document and the renderer are ehos_contract's:
 [ehos_contract#819](https://github.com/EmpoweredHouse/ehos_contract/pull/819) and

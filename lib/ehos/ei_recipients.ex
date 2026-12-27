@@ -111,6 +111,10 @@ defmodule Ehos.EiRecipients do
   @spec manages?(Scope.t() | nil) :: boolean()
   def manages?(scope), do: allowed?(scope)
 
+  @doc "Whether the installation runs the `ei` role, without which no recipient and no key is added."
+  @spec enabled?() :: boolean()
+  def enabled?, do: match?({:ok, _address}, enabled())
+
   @doc """
   Adds, as a decision of `scope`, a recipient named `"name"` from `params`, with its first key,
   which ends after `"expiresInDays"` days, 365 when none is given. Answers the key file, once. It

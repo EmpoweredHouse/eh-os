@@ -1,0 +1,593 @@
+defmodule EhosWeb.EiRecipientsLive do
+  @moduledoc """
+  The installation's tab Empowered Intelligence (D-EI), at `/installation/empowered-intelligence`:
+  the recipients of the `ei` role with the ends of their keys, and what each application in force
+  in production lets out to them.
+
+  It needs `ehos.ei_recipient.manage` at the platform. EHOS's API does the same at
+  `/api/v1/ei-recipients` and `/api/v1/ei-exports`, through `Ehos.EiRecipients` and `Ehos.EiReads`,
+  which check and record each decision. While the Enterprise license does not turn on
+  `empowered_intelligence_export`, the page says why (D-247) and stops the button that adds a
+  recipient. A key that ends no later, the removals and what applications let out stay, and a later
+  end is refused with the same sentence.
+
+  A key file is shown once, after it is made. Only its struct is kept, whose `inspect/1` leaves the
+  private half out, so a crash report does not carry it; the next action, Done, or leaving the
+  page forgets it.
+  """
+
+  use EhosWeb, :live_view
+  use EhosWeb.Authorize, "ehos.ei_recipient.manage"
+
+  import EhosWeb.CopyComponents
+  import EhosWeb.InstallationComponents
+  import EhosWeb.LicenseComponents
+
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
+  alias Ehos.EiReads
+  alias Ehos.EiRecipients
+  alias Ehos.EiRecipients.KeyFile
+  alias Ehos.Licensing
+  alias Ehos.Licensing.Features
+  alias EhosWeb.EiRecipientController
+  alias EhosWeb.EnterpriseRequired
+  alias EhosWeb.Forms
+
+  @types %{name: :string, days: :string}
+  # A key's longest life, which the form offers.
+  @days "365"
+  # From so many days before the last end of a recipient's keys, its row warns.
+  @warned_days 30
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.installation_frame object={@object} active="empowered-intelligence" />
+
+      <.notice :if={not @enabled} id="ei-not-enabled" class="flex gap-3">
+        <.icon name="hero-exclamation-triangle" class="size-5 shrink-0 text-fg-tertiary" />
+        <div class="space-y-1">
+          <p>
+            This installation does not run the role <code>ei</code>. No recipient can read, and you
+            cannot add a recipient or a key.
+          </p>
+          <p>
+            To turn the role on, run <code>{turn_on()}</code>. If you install the chart without <code>ehosctl</code>, set its value
+            <code>ei.enabled</code>
+            to <code>true</code>. <.docs_link path={guide()}>The installation guide</.docs_link>
+          </p>
+        </div>
+      </.notice>
+
+      <.key_file :if={@key_file} file={@key_file} />
+
+      <.enterprise_off
+        :let={stop}
+        id="ei-export-off"
+        feature={Features.empowered_intelligence_export()}
+        manages={@manages}
+      >
+        <.table_card id="ei-recipients" title="Recipients" count={@recipient_count}>
+          <:description>
+            A recipient is a system outside the installation, such as Empowered Intelligence. With a
+            key that EHOS makes, it reads what the applications in production let out.
+            <.docs_link path="architecture/authority/recipients.md">
+              What leaves to a recipient
+            </.docs_link>
+          </:description>
+          <:actions>
+            <.button
+              id="start-recipient"
+              variant="primary"
+              phx-click="start_recipient"
+              disabled={not @enabled}
+              {stop}
+            >
+              Add a recipient
+            </.button>
+          </:actions>
+          <:form :if={@adding}>
+            <.key_form adding={@adding} form={@form} />
+          </:form>
+          <:empty>
+            <span id="no-ei-recipients">
+              No recipients. A recipient shows here when an administrator adds it.
+            </span>
+          </:empty>
+
+          <.table id="ei-recipient-list" rows={@streams.recipients}>
+            <:col :let={{_id, recipient}} label="Recipient">
+              <span class="text-fg">{recipient.name}</span>
+              <span class="block font-mono text-[11px] text-fg-tertiary [overflow-wrap:anywhere]">
+                {recipient.client_id}
+              </span>
+              <span
+                :if={recipient.ends != :later}
+                id={"ei-recipient-warning-#{recipient.id}"}
+                data-ends={recipient.ends}
+                class="mt-1 flex items-start gap-1.5 text-fg"
+              >
+                <.icon name="hero-exclamation-triangle" class="mt-0.5 size-4 shrink-0" />
+                <span>{warning(recipient)}</span>
+              </span>
+            </:col>
+            <:col :let={{_id, recipient}} label="Keys">
+              <span :if={recipient.keys == []} class="text-fg-tertiary">No keys</span>
+              <span
+                :for={key <- recipient.keys}
+                id={"ei-key-#{key.kid}"}
+                class="flex flex-wrap items-center gap-x-3 gap-y-1 py-0.5"
+              >
+                <span class="font-mono text-xs" title={key.kid}>{String.slice(key.kid, 0, 8)}</span>
+                <span class="eh-record whitespace-nowrap">
+                  {if key.ended, do: "ended", else: "ends"} {day(key.not_after)}
+                </span>
+                <button
+                  type="button"
+                  id={"remove-ei-key-#{key.kid}"}
+                  phx-click="remove_key"
+                  phx-value-id={recipient.id}
+                  phx-value-kid={key.kid}
+                  data-confirm={"Remove the key #{String.slice(key.kid, 0, 8)} of #{recipient.name}? #{recipient.name} can no longer read with it, from the next read. You cannot undo this."}
+                  class="rounded-sm text-xs underline focus-ring"
+                >
+                  Remove key
+                </button>
+              </span>
+            </:col>
+            <:action :let={{_id, recipient}}>
+              <.button
+                id={"start-ei-key-#{recipient.id}"}
+                phx-click="start_key"
+                phx-value-id={recipient.id}
+                disabled={not @enabled}
+              >
+                Add a key
+              </.button>
+              <.button
+                id={"remove-ei-recipient-#{recipient.id}"}
+                variant="danger"
+                phx-click="remove_recipient"
+                phx-value-id={recipient.id}
+                data-confirm={"Remove #{recipient.name}? None of its keys works any more, from the next read. It keeps what it read before. You cannot undo this."}
+              >
+                Remove recipient
+              </.button>
+            </:action>
+          </.table>
+        </.table_card>
+      </.enterprise_off>
+
+      <.table_card id="ei-exports" title="What applications let out" count={@export_count}>
+        <:description>
+          The export document of an application says which of its views leave. It changes only when a
+          person approves a promotion. Each recipient reads what every application here lets out, and
+          a description of the business of each one.
+        </:description>
+        <:empty>
+          <span id="no-ei-exports">
+            No applications in production. An application shows here after its first promotion.
+          </span>
+        </:empty>
+
+        <.table id="ei-export-list" rows={@streams.exports}>
+          <:col :let={{id, export}} label="Application">
+            <.detail_toggle for={id}>{export.application}</.detail_toggle>
+          </:col>
+          <:col :let={{_id, export}} label="Environment">
+            <span class="font-mono">{export.environment}</span>
+          </:col>
+          <:col :let={{id, export}} label="Export">
+            <span id={"#{id}-state"} data-state={export.state}>
+              <.badge kind={state_kind(export.state)}>{state(export.state)}</.badge>
+            </span>
+          </:col>
+          <:col :let={{id, export}} label="Views that leave">
+            <span id={"#{id}-views"}>{leaving(export.views)}</span>
+          </:col>
+          <:detail :let={{id, export}}>
+            <.export_detail id={id} export={export} />
+          </:detail>
+        </.table>
+      </.table_card>
+    </Layouts.app>
+    """
+  end
+
+  attr :file, KeyFile, required: true
+
+  # D-EI: the one time the private half is shown. It is in no address: the download is made in the
+  # browser from the value of its button.
+  defp key_file(assigns) do
+    assigns =
+      assign(assigns,
+        json: assigns.file |> KeyFile.document() |> Jason.encode!(pretty: true),
+        kid: String.slice(assigns.file.private_jwk["kid"], 0, 8)
+      )
+
+    ~H"""
+    <.notice id="ei-key-file" class="space-y-3">
+      <p>
+        Copy or download the key file of {@file.recipient_name} now. EHOS keeps no copy, and does not
+        show it again. Give it to the recipient alone. Whoever holds it reads what the applications
+        let out, until {day(@file.not_after)}.
+      </p>
+      <pre
+        id="ei-key-file-json"
+        class="max-h-64 overflow-auto rounded-md border border-line-faint bg-surface-1 p-3 font-mono text-xs"
+      >{@json}</pre>
+      <div class="flex flex-wrap gap-3">
+        <.copy_button id={"copy-ei-key-file-#{@kid}"} value={@json} label="the key file">
+          Copy key file
+        </.copy_button>
+        <.download_button
+          id={"download-ei-key-file-#{@kid}"}
+          value={@json}
+          file={"ei-key-#{@kid}.json"}
+          type="application/json"
+        >
+          Download key file
+        </.download_button>
+        <.button id="ei-key-file-done" phx-click="done">Done</.button>
+      </div>
+    </.notice>
+    """
+  end
+
+  attr :adding, :any, required: true, doc: "`:recipient`, or the recipient a key is added to"
+  attr :form, :any, required: true
+
+  defp key_form(%{adding: :recipient} = assigns) do
+    ~H"""
+    <.form
+      for={@form}
+      id="ei-recipient-form"
+      phx-submit="add_recipient"
+      class="flex max-w-2xl flex-wrap items-start gap-3"
+    >
+      <.input
+        field={@form[:name]}
+        type="text"
+        label="Name"
+        placeholder="Empowered Intelligence"
+        autocomplete="off"
+        required
+      />
+      <.input
+        field={@form[:days]}
+        type="number"
+        min="1"
+        max="365"
+        label="Days until its key ends"
+        required
+      />
+      <div class="flex w-full gap-3">
+        <.button id="add-ei-recipient" variant="primary" phx-disable-with="Adding...">
+          Add recipient
+        </.button>
+        <.button id="cancel-ei-recipient" type="button" phx-click="done">Cancel</.button>
+      </div>
+    </.form>
+    """
+  end
+
+  defp key_form(assigns) do
+    ~H"""
+    <.form for={@form} id="ei-key-form" phx-submit="add_key" class="max-w-2xl space-y-3">
+      <p id="ei-key-form-explained" class="text-sm">
+        A new key for {@adding.name}, which can have 2 keys at one time. Give it the new key file, then
+        remove the old key. A key that ends later than every key it had before needs an Enterprise
+        license.
+      </p>
+      <input type="hidden" name="key[id]" value={@adding.id} />
+      <.input
+        field={@form[:days]}
+        type="number"
+        min="1"
+        max="365"
+        label="Days until the key ends"
+        required
+      />
+      <div class="flex gap-3">
+        <.button id="add-ei-key" variant="primary" phx-disable-with="Adding...">Add key</.button>
+        <.button id="cancel-ei-key" type="button" phx-click="done">Cancel</.button>
+      </div>
+    </.form>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :export, :map, required: true
+
+  defp export_detail(assigns) do
+    ~H"""
+    <div class="space-y-4 text-sm">
+      <p :if={@export.state == "none"}>
+        The current deployment has no export document, so no view leaves.
+      </p>
+      <div :if={@export.state == "paused"} id={"#{@id}-reasons"}>
+        <p>
+          EHOS refused the export document of the current deployment, so no view leaves. The reasons:
+        </p>
+        <p :for={reason <- @export.reasons} class="font-mono text-xs">{reason}</p>
+      </div>
+      <div :if={@export.views != []}>
+        <h3 class="text-fg">These views leave</h3>
+        <ul class="mt-1 space-y-1">
+          <li :for={view <- @export.views} data-view={view.name}>
+            <bdi class="text-fg">{view.label || view.name}</bdi>
+            <span class="font-mono text-[11px] text-fg-tertiary [overflow-wrap:anywhere]">
+              {view.name}
+            </span>
+            {fields(view.fields)}{if view.document, do: ", also read as documents"}
+          </li>
+        </ul>
+      </div>
+      <div :if={@export.not_exported != []}>
+        <h3 class="text-fg">These do not leave</h3>
+        <ul class="mt-1 space-y-1">
+          <li
+            :for={left <- @export.not_exported}
+            data-not-exported={left.name}
+            data-reason={left.reason}
+          >
+            <span class="font-mono text-xs [overflow-wrap:anywhere]">{left.name}</span>
+            {because(left.reason)}
+          </li>
+        </ul>
+      </div>
+    </div>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    case EiReads.exports(socket.assigns.current_scope) do
+      {:ok, exports} ->
+        {:ok,
+         socket
+         |> assign(:page_title, "Empowered Intelligence")
+         |> assign(:manages, Licensing.manages?(socket.assigns.current_scope))
+         |> assign(:enabled, EiRecipients.enabled?())
+         |> assign(:export_count, length(exports))
+         |> stream(:exports, exports, dom_id: &"ei-export-#{&1.environment}-#{&1.application}")
+         |> closed()
+         |> read()}
+
+      {:error, :forbidden} ->
+        {:ok, forbidden(socket)}
+    end
+  end
+
+  # What the page shows for one action alone: the form, and the key file with its private half.
+  defp closed(socket), do: assign(socket, adding: nil, form: nil, key_file: nil)
+
+  defp read(socket) do
+    case EiRecipients.list(socket.assigns.current_scope) do
+      {:ok, recipients} ->
+        now = Ehos.Clock.current().utc_now()
+
+        socket
+        |> assign(:recipient_count, length(recipients))
+        |> stream(:recipients, Enum.map(recipients, &row(&1, now)),
+          reset: true,
+          dom_id: &"ei-recipient-#{&1.id}"
+        )
+
+      {:error, :forbidden} ->
+        forbidden(socket)
+    end
+  end
+
+  # The capability was removed since the page opened.
+  defp forbidden(socket) do
+    socket
+    |> put_flash(:error, EiRecipientController.refusal(:forbidden))
+    |> redirect(to: ~p"/")
+  end
+
+  defp row(recipient, now) do
+    keys =
+      for key <- recipient.keys, do: Map.put(key, :ended, DateTime.after?(now, key.not_after))
+
+    last = keys |> Enum.map(& &1.not_after) |> Enum.max(DateTime, fn -> nil end)
+
+    recipient
+    |> Map.put(:keys, keys)
+    |> Map.put(:last_end, last)
+    |> Map.put(:ends, ends(last, now))
+  end
+
+  defp ends(nil, _now), do: :ended
+
+  defp ends(last, now) do
+    cond do
+      not DateTime.after?(last, now) -> :ended
+      DateTime.diff(last, now) <= @warned_days * 86_400 -> :soon
+      true -> :later
+    end
+  end
+
+  @impl true
+  def handle_event("start_recipient", _params, socket) do
+    case Licensing.off(Features.empowered_intelligence_export()) do
+      nil ->
+        {:noreply,
+         socket
+         |> closed()
+         |> assign(adding: :recipient, form: form(:recipient, %{"days" => @days}))}
+
+      refused ->
+        {:noreply, said(closed(socket), {:enterprise_required, refused})}
+    end
+  end
+
+  def handle_event("start_key", %{"id" => id}, socket) do
+    case recipient(socket, id) do
+      nil ->
+        {:noreply, socket |> closed() |> said(:not_found) |> read()}
+
+      recipient ->
+        {:noreply,
+         socket |> closed() |> assign(adding: recipient, form: form(:key, %{"days" => @days}))}
+    end
+  end
+
+  def handle_event("done", _params, socket), do: {:noreply, closed(socket)}
+
+  def handle_event("add_recipient", params, socket) do
+    given = given(params["recipient"])
+    asked = %{"name" => given["name"], "expiresInDays" => days(given["days"])}
+
+    {:noreply,
+     added(EiRecipients.add(socket.assigns.current_scope, asked), socket,
+       form_of: {:recipient, given}
+     )}
+  end
+
+  def handle_event("add_key", params, socket) do
+    given = given(params["key"])
+    asked = %{"expiresInDays" => days(given["days"])}
+
+    {:noreply,
+     added(EiRecipients.add_key(socket.assigns.current_scope, given["id"], asked), socket,
+       form_of: {:key, given}
+     )}
+  end
+
+  def handle_event("remove_key", %{"id" => id, "kid" => kid}, socket) do
+    case EiRecipients.remove_key(socket.assigns.current_scope, id, kid) do
+      {:ok, _key} ->
+        {:noreply,
+         socket
+         |> closed()
+         |> put_flash(:info, "You removed the key. No recipient reads with it any more.")
+         |> read()}
+
+      {:error, reason} ->
+        {:noreply, socket |> closed() |> said(reason) |> read()}
+    end
+  end
+
+  def handle_event("remove_recipient", %{"id" => id}, socket) do
+    case EiRecipients.remove(socket.assigns.current_scope, id) do
+      {:ok, removed} ->
+        {:noreply,
+         socket
+         |> closed()
+         |> put_flash(:info, "You removed #{removed.name}. It can no longer read.")
+         |> read()}
+
+      {:error, reason} ->
+        {:noreply, socket |> closed() |> said(reason) |> read()}
+    end
+  end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp added({:ok, %KeyFile{} = file}, socket, _form) do
+    socket |> clear_flash() |> closed() |> assign(:key_file, file) |> read()
+  end
+
+  # A wrong name or a wrong number of days is said under its field.
+  defp added({:error, reason}, socket, form_of: {kind, given})
+       when reason in [:invalid_name, :taken],
+       do: assign(socket, :form, form(kind, given, name: EiRecipientController.refusal(reason)))
+
+  defp added({:error, :invalid_expiry}, socket, form_of: {kind, given}),
+    do:
+      assign(
+        socket,
+        :form,
+        form(kind, given,
+          days: "A key works for 1 to 365 days. Give a whole number of days in that range."
+        )
+      )
+
+  defp added({:error, reason}, socket, form_of: {kind, given}),
+    do: socket |> assign(:form, form(kind, given)) |> said(reason)
+
+  # Only the form's own fields, as strings: a crafted event can send anything.
+  defp given(%{} = fields),
+    do:
+      for(
+        {key, value} <- fields,
+        key in ["id", "name", "days"],
+        is_binary(value),
+        into: %{},
+        do: {key, value}
+      )
+
+  defp given(_other), do: %{}
+
+  # As EHOS's API takes it, a whole number; anything else is refused there, and a missing one is
+  # not 365 days.
+  defp days(text) when is_binary(text) do
+    case Integer.parse(text) do
+      {days, ""} -> days
+      _not_whole -> text
+    end
+  end
+
+  defp days(nil), do: ""
+
+  defp form(kind, params, errors \\ []),
+    do: Forms.form(@types, Map.take(params, ["name", "days"]), as: as(kind), errors: errors)
+
+  defp as(:recipient), do: :recipient
+  defp as(:key), do: :key
+
+  defp said(socket, {:enterprise_required, refused}),
+    do: put_flash(socket, :error, EnterpriseRequired.sentence(refused, socket.assigns.manages))
+
+  defp said(socket, reason), do: put_flash(socket, :error, EiRecipientController.refusal(reason))
+
+  defp recipient(socket, id) do
+    case EiRecipients.list(socket.assigns.current_scope) do
+      {:ok, recipients} -> Enum.find(recipients, &(&1.id == id))
+      {:error, :forbidden} -> nil
+    end
+  end
+
+  defp warning(%{ends: :soon, last_end: last}),
+    do: "Its last key ends on #{day(last)}. Add a key before that day, or it stops reading."
+
+  defp warning(%{last_end: nil}), do: "It has no key, so it cannot read."
+  defp warning(%{last_end: last}), do: "Its last key ended on #{day(last)}, so it cannot read."
+
+  defp state("exported"), do: "Exports"
+  defp state("paused"), do: "Paused"
+  defp state("none"), do: "Exports nothing"
+
+  defp state_kind("exported"), do: :accent
+  defp state_kind("paused"), do: :error
+  defp state_kind("none"), do: :neutral
+
+  defp leaving([]), do: "None"
+
+  defp leaving(views) do
+    case Enum.count(views, & &1.document) do
+      0 -> "#{length(views)}"
+      documents -> "#{length(views)}, #{documents} of them also as documents"
+    end
+  end
+
+  defp fields([_one]), do: "1 field"
+  defp fields(fields), do: "#{length(fields)} fields"
+
+  # Why a view, or a field named `view.field`, does not leave (`Ehos.EiReads.exports/1`).
+  defp because("blocked"), do: "The contract blocks it."
+  defp because("no_table"), do: "It has no table, so no page of it can be read."
+  defp because("refused"), do: "The check of the contracts refuses it."
+  defp because("dropped"), do: "This EHOS does not know how the field should leave."
+
+  # The part of the installation guide that says what the role needs.
+  defp guide, do: "INSTALLING.md#looking-after-it"
+
+  # The version that runs, which `ehosctl install` installs again with the option.
+  defp turn_on, do: "ehosctl install --version #{Ehos.Version.version()} --ei"
+
+  defp day(at), do: Calendar.strftime(at, "%-d %B %Y")
+end

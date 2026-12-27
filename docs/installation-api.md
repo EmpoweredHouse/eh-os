@@ -423,8 +423,9 @@ allowed or refused. A refused read is recorded as `assistant_client.read`.
 A recipient is a system outside the installation, such as Empowered Intelligence, that reads what
 production applications let out. It reads through the role `ei`, at `https://ei.<host>/`, and it
 proves itself with a key that EHOS makes. These calls list the recipients, add one, add a key,
-and remove either. Each call needs `ehos.ei_recipient.manage` at the whole platform, which only
-`ehos.administrator` grants.
+and remove either. The last one lists what the applications let out. Each call needs
+`ehos.ei_recipient.manage` at the whole platform, which only `ehos.administrator` grants. The console
+does the same on Installation › Empowered Intelligence.
 
 | Call | Answer |
 | --- | --- |
@@ -433,6 +434,7 @@ and remove either. Each call needs `ehos.ei_recipient.manage` at the whole platf
 | `DELETE /api/v1/ei-recipients/:id` | 200, the recipient as it was before EHOS removed it |
 | `POST /api/v1/ei-recipients/:id/keys` | 201, the key file of the new key |
 | `DELETE /api/v1/ei-recipients/:id/keys/:kid` | 200, the key as it was before EHOS removed it |
+| `GET /api/v1/ei-exports` | 200, `{"exports": [export]}`, in the order of the application, then of the environment |
 
 The body of a new recipient:
 
@@ -488,6 +490,37 @@ remove the key and add another.
 
 A removed key, or a key of a removed recipient, stops at the next read. You cannot undo a removal.
 
+### What applications let out
+
+`GET /api/v1/ei-exports` gives one export for each application that runs in a production environment.
+Every recipient reads all of them. An export needs no license to be read:
+
+```json
+{
+  "environment": "production",
+  "application": "planning",
+  "deployment": "3b1f2c4d-8e9a-4b7c-9d0e-1f2a3b4c5d6e",
+  "version": "sha256:1a2b3c4d5e6f",
+  "state": "exported",
+  "reasons": [],
+  "views": [
+    {"name": "orders", "label": "Orders", "document": false, "fields": ["order_id", "due_on"]}
+  ],
+  "notExported": [{"name": "operator_notes", "reason": "blocked"}]
+}
+```
+
+- `state` is `exported`, `paused` when EHOS refused the export document, with its `reasons`, or
+  `none` when the deployment has no export document. With a paused or missing export, no view
+  leaves. The description of the business still goes to every recipient.
+- `views` has each view that leaves, with the names of its fields that leave. `document` says
+  whether recipients also read the view as documents.
+- `notExported` has each view that does not leave, with the reason:
+  - `blocked`: the contract blocks the view;
+  - `no_table`: the view has no table;
+  - `refused`: the check of the contracts refuses the view;
+  - `dropped`: EHOS does not know how a field leaves. The name is then `view.field`.
+
 ### What needs an Enterprise license for a recipient
 
 Two of these calls give access that was not there before. For them, the license in force must turn
@@ -506,7 +539,8 @@ If the Enterprise license ends, a recipient reads until its last key ends. It th
 applications that came to production after the license ended.
 
 Each change is recorded as `ei_recipient.add`, `ei_recipient.remove`, `ei_recipient_key.add` or
-`ei_recipient_key.remove`, allowed or refused. A refused read is recorded as `ei_recipient.read`.
+`ei_recipient_key.remove`, allowed or refused. A refused read is recorded as `ei_recipient.read`, or
+as `ei_export.read` for what applications let out.
 
 | Status | `error` | When |
 | --- | --- | --- |

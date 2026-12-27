@@ -76,6 +76,7 @@ earlier address sends the browser to the new one (D-230).
 | `/installation/domains/applications` | `EhosWeb.DomainsLive` | The page "Domains of applications" under Installation › Domains, which links to it, with the domains of all applications (Inst-Domains). |
 | `/domains/:name` | `EhosWeb.DomainLive` | The row of a domain on Application › Domains or on the domains of all applications, opened, with its DNS record (Domains). |
 | `/installation/assistant-clients` | `EhosWeb.AssistantClientsLive` | Installation › AI assistant clients (Inst-Assistants). |
+| `/installation/empowered-intelligence` | `EhosWeb.EiRecipientsLive` | Installation › Empowered Intelligence. |
 | `/installation/license` | `EhosWeb.LicenseLive` | Installation › License. |
 | `/installation/second-factor` | `EhosWeb.SecondFactorRequirementLive` | Installation › Second factor. |
 | `/bindings` | `EhosWeb.BindingsLive` | Application › Access for the role bindings in an application (Access, Access-0). The page of a person lists the role bindings of that person (Person). |
@@ -154,6 +155,13 @@ or `JS.push`. The module is the one whose code sends the event.
 | `draft` | `EhosWeb.AssistantClientsLive` | Checks the form of another client while a person types. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
 | `add` | `EhosWeb.AssistantClientsLive` | Lists another AI assistant client by its address. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
 | `remove` | `EhosWeb.AssistantClientsLive` | Removes a listed client. | Installation › AI assistant clients, the row of the client (Inst-Assistants). |
+| `start_recipient` | `EhosWeb.EiRecipientsLive` | Opens the form of a new recipient. | Installation › Empowered Intelligence, "Add a recipient" in the head of the card "Recipients". |
+| `add_recipient` | `EhosWeb.EiRecipientsLive` | Adds a recipient with its first key, and shows the key file one time. | Installation › Empowered Intelligence, the form of a new recipient. |
+| `start_key` | `EhosWeb.EiRecipientsLive` | Opens the form of a new key. | Installation › Empowered Intelligence, "Add a key" on the row of the recipient. |
+| `add_key` | `EhosWeb.EiRecipientsLive` | Adds a key to a recipient, and shows the key file one time. | Installation › Empowered Intelligence, the form of a new key. |
+| `done` | `EhosWeb.EiRecipientsLive` | Closes the form, or the key file, which the page then forgets. | Installation › Empowered Intelligence, "Done" under the key file, and "Cancel" in a form. |
+| `remove_key` | `EhosWeb.EiRecipientsLive` | Removes a key of a recipient. | Installation › Empowered Intelligence, "Remove key" beside the key. |
+| `remove_recipient` | `EhosWeb.EiRecipientsLive` | Removes a recipient with its keys. | Installation › Empowered Intelligence, "Remove recipient" on the row of the recipient. |
 | `validate` | `EhosWeb.LicenseLive` | Shows the license file a person chose. | Installation › License, "Install a license". |
 | `install` | `EhosWeb.LicenseLive` | Checks the license file and installs the license. | Installation › License, "Install a license". |
 | `register` | `EhosWeb.LicenseLive` | Registers the installation with the license server, and shows the address and the code to enter there. | Installation › License, "License server" while no license is in force, and "Register again" under "Advanced". |
@@ -378,6 +386,8 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `known-assistants` | `/installation/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the known clients (Inst-Assistants). | allowed, not allowed, the host is not named, listed as the other kind |
 | `add-assistant-client` | `/installation/assistant-clients` | Installation › AI assistant clients, "List another client" in the head of the card (Inst-Assistants). | the allowed hosts, the warning about a program on the computer |
 | `assistant-clients` | `/installation/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the clients listed by address (Inst-Assistants). | listed, no AI assistant clients |
+| `ei-recipients` | `/installation/empowered-intelligence` | Installation › Empowered Intelligence, the card of the recipients with their keys, and the key file after a key is made. | no recipients; a recipient with its keys and their ends; the warning from 30 days before the last end, after it and with no key; the key file, shown one time to copy or download; the form of a recipient and of a key; without an Enterprise license that names the feature, why it is off and the button that adds a recipient stopped; the role `ei` off, with how to turn it on |
+| `ei-exports` | `/installation/empowered-intelligence` | Installation › Empowered Intelligence, the card of what each application in production lets out. | no applications in production; exports, paused with the reasons, exports nothing; opened, its views that leave and what does not leave, with the reason |
 | `license` | `/installation/license` | Installation › License, the identifier of the installation, its state and the license in force. | unregistered, Community, Enterprise, Enterprise ended; Enterprise ends, with the days left, counting the Enterprise licenses that follow; the warning before the end and each lapse; Renewal: renew now, opens on a day, ended and ask again, or, without a license server or a report, install the next license from a file |
 | `licenses` | `/installation/license` | Installation › License, the card of the licenses that the installation holds, right after the license in force. | licenses, no licenses |
 | `license-server` | `/installation/license` | Installation › License, "License server", under the card of the licenses: its address and the registration. | no license server, Register the installation while no license is in force, registered, a license in force with no registration, registration pending with its code, registration ended |

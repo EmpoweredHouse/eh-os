@@ -124,7 +124,8 @@ parts again.
 These run, and stay off until an administrator turns the role on:
 
 - the role, its chart and its network rule;
-- the recipients and their keys, through EHOS's API;
+- the recipients and their keys, through EHOS's API and the console, which also show what each
+  application in production lets out;
 - the export document, which EHOS takes with a build or a deployment;
 - the review of what a promotion starts to let out, with the stricter approval of a field marked
   personal;
@@ -134,7 +135,7 @@ These run, and stay off until an administrator turns the role on:
 These are not built yet:
 
 - A pseudonym generation cannot be renewed, and the pseudonym key cannot be pinned again.
-- The console and `ehosctl` do not manage recipients.
+- `ehosctl` does not manage recipients.
 
 ## Where the detail is
 

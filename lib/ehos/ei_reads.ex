@@ -17,6 +17,9 @@ defmodule Ehos.EiReads do
        with its export there, from the export document its deployment in force carries, or one
        application's export, its views and their fields.
 
+  `exports/1` is the same export as a person who manages the recipients reads it, in the console and
+  through EHOS's API.
+
   `read/2` checks the same, and for a page of one view's rows that the export document in force
   exports, issues the system credential the role reads it with, 60 seconds long.
 
@@ -223,6 +226,82 @@ defmodule Ehos.EiReads do
     if is_nil(after_item) or Regex.match?(@item, after_item),
       do: {:ok, {:feed, environment, application, after_item, limit}},
       else: {:error, :invalid_request}
+  end
+
+  @typedoc """
+  What an application in force in a production environment lets out to every recipient: its
+  `state`, as `Ehos.EiExport.shown/1` gives it, with the `reasons` of a paused one; each view that
+  leaves, with the names of its fields that do; and what does not leave, a view or a field EHOS
+  cannot read, with why, as the role's catalog says it.
+  """
+  @type export :: %{
+          environment: String.t(),
+          application: String.t(),
+          deployment: Ecto.UUID.t(),
+          version: String.t(),
+          state: String.t(),
+          reasons: [String.t()],
+          views: [
+            %{
+              name: String.t(),
+              label: String.t() | nil,
+              document: boolean(),
+              fields: [String.t()]
+            }
+          ],
+          not_exported: [%{name: String.t(), reason: String.t()}]
+        }
+
+  @doc """
+  What each application in force in a production environment lets out, for `scope`, by
+  application, then environment. It needs `ehos.ei_recipient.manage` at the platform, as the
+  recipients do, and no Enterprise license, since it widens nothing. Only a refusal is recorded.
+  """
+  @spec exports(Scope.t() | nil) :: {:ok, [export()]} | {:error, :forbidden}
+  def exports(scope) do
+    if EiRecipients.manages?(scope) do
+      in_force = Deployments.in_force_in_production()
+      documents = kept_documents(in_force)
+      {:ok, Enum.map(in_force, &export_shown(&1, documents))}
+    else
+      _ =
+        Audit.refused(scope, "ei_export.read", :missing_capability,
+          capability: "ehos.ei_recipient.manage"
+        )
+
+      {:error, :forbidden}
+    end
+  end
+
+  defp export_shown(in_force, documents) do
+    shown = Map.merge(named(in_force), EiExport.shown(in_force))
+
+    case EiExport.export_state(in_force) do
+      {:exported, id} ->
+        export = application_export(in_force, documents[id])
+
+        views =
+          for view <- export.views,
+              do: %{
+                name: view.name,
+                label: view.label,
+                document: view.document,
+                fields: Enum.map(view.fields, & &1.name)
+              }
+
+        Map.merge(shown, %{views: views, not_exported: export.notExported})
+
+      _nothing_leaves ->
+        Map.merge(shown, %{views: [], not_exported: []})
+    end
+  end
+
+  # The export documents the deployments `in_force` carry, by id.
+  defp kept_documents(in_force) do
+    in_force
+    |> Enum.map(& &1.ei_export_document_id)
+    |> Enum.reject(&is_nil/1)
+    |> EiExport.documents()
   end
 
   @doc "The fingerprint pinned of the role's pseudonym key, or nil before the role's first read."
@@ -436,11 +515,7 @@ defmodule Ehos.EiReads do
   defp answer(recipient, %{target: :catalog}, _id) do
     in_force = Deployments.in_force_in_production()
 
-    documents =
-      in_force
-      |> Enum.map(& &1.ei_export_document_id)
-      |> Enum.reject(&is_nil/1)
-      |> EiExport.documents()
+    documents = kept_documents(in_force)
 
     current =
       DomainFeed.current_items(Enum.map(in_force, &{&1.application_id, &1.environment_id}))
@@ -554,11 +629,7 @@ defmodule Ehos.EiReads do
   defp application_export(in_force, document) do
     entries = EiExport.Document.entries(document)
 
-    %{
-      environment: in_force.environment,
-      application: in_force.application,
-      deployment: in_force.deployment,
-      version: version(in_force.image),
+    Map.merge(named(in_force), %{
       views: for(%{entry: %{"exportable" => true} = view} <- entries, do: exported_view(view)),
       notExported:
         for(
@@ -570,8 +641,16 @@ defmodule Ehos.EiReads do
             name <- names,
             do: %{name: view["name"] <> "." <> name, reason: "dropped"}
           )
-    }
+    })
   end
+
+  defp named(in_force),
+    do: %{
+      environment: in_force.environment,
+      application: in_force.application,
+      deployment: in_force.deployment,
+      version: version(in_force.image)
+    }
 
   defp exported_view(view),
     do: %{

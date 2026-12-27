@@ -1,8 +1,11 @@
 defmodule EhosWeb.CopyComponents do
   @moduledoc """
-  A button that copies a value a person types or pastes elsewhere: a DNS record at the DNS
+  The controls that take a value out of the page. A button that copies a value a person types or
+  pastes elsewhere: a DNS record at the DNS
   provider (`EhosWeb.DNSComponents`), the MCP server's address in an AI assistant
   (`EhosWeb.MyAssistantsLive`), or the signed report on the License page, which has a label.
+  And a button that downloads a value shown once, such as a recipient's key file
+  (`EhosWeb.EiRecipientsLive`).
   """
 
   use Phoenix.Component
@@ -80,6 +83,51 @@ defmodule EhosWeb.CopyComponents do
         },
         destroyed() {
           clearTimeout(this.timer)
+        }
+      }
+    </script>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :value, :string, required: true
+  attr :file, :string, required: true, doc: "the name of the file"
+  attr :type, :string, required: true, doc: "the file's media type"
+  slot :inner_block, required: true
+
+  @doc """
+  A button that downloads `value` as a file named `file`, with the colocated `.Download` hook. The
+  browser makes the file from the value in the page, so the value is in no address and in no
+  request.
+  """
+  @spec download_button(map()) :: Phoenix.LiveView.Rendered.t()
+  def download_button(assigns) do
+    ~H"""
+    <button
+      type="button"
+      id={@id}
+      phx-hook=".Download"
+      data-value={@value}
+      data-file={@file}
+      data-type={@type}
+      class="btn btn-secondary"
+    >
+      <.icon name="hero-arrow-down-tray" class="size-4" />
+      {render_slot(@inner_block)}
+    </button>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".Download">
+      export default {
+        mounted() {
+          this.el.addEventListener("click", () => {
+            const { value, file, type } = this.el.dataset
+            const href = URL.createObjectURL(new Blob([value], { type }))
+            const link = document.createElement("a")
+            link.href = href
+            link.download = file
+            link.click()
+            // The browser reads the address after the click, so it is revoked a moment later.
+            setTimeout(() => URL.revokeObjectURL(href), 1000)
+          })
         }
       }
     </script>

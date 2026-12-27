@@ -229,6 +229,8 @@ defmodule Ehos.Audit do
     "ei_recipient.remove" =>
       "Remove a recipient of the ei role, and refuse each of its keys (D-EI)",
     "ei_recipient.read" => "List the recipients of the ei role (recorded only when refused)",
+    "ei_export.read" =>
+      "Read what production applications let out to recipients (recorded only when refused)",
     "ei_recipient_key.add" => "Add a second key to a recipient of the ei role (D-EI)",
     "ei_recipient_key.remove" => "Remove one key of a recipient of the ei role (D-EI)",
     "ei.read" =>
