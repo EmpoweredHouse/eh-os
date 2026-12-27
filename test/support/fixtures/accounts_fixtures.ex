@@ -110,13 +110,19 @@ defmodule Ehos.AccountsFixtures do
           client_id: Keyword.get(opts, :client_id, "ehosctl"),
           scope: ["openid"],
           auth_time: System.os_time(:second) - Keyword.get(opts, :ago, 0),
-          claims: %{"granted" => [], "sid" => nil}
+          claims: terminal_claims(Keyword.get(opts, :factors))
         },
         ttl: Keyword.get(opts, :ttl, 3 * 86_400)
       )
 
     issued
   end
+
+  # D-257: a terminal's sign-in from before EHOS recorded factors names none, and counts as one.
+  defp terminal_claims(nil), do: %{"granted" => [], "sid" => nil}
+
+  defp terminal_claims(%Accounts.Factors{} = factors),
+    do: %{"granted" => [], "sid" => nil, "factors" => Accounts.Factors.to_claims(factors)}
 
   @doc """
   A sign-in of `person` from an AI assistant (D-214) to `environment`, as the token endpoint keeps

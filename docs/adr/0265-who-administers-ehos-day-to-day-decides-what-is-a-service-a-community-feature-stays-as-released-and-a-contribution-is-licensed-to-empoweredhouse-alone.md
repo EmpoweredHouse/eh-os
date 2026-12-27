@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-27
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-211, D-212, "the lawyer's answers of 23 December 2026"]
 ---
 
@@ -100,7 +100,7 @@ and has to supersede it.
 ## More information
 
 Decided under [#2622](https://github.com/EmpoweredHouse/eh-os/issues/2622). The user chose the first
-option on 27 December 2026. The lawyer wrote the text of the three rules. The record had no red team
-of its own: the lawyer's review was the outside reading.
+option, and accepted the record, on 27 December 2026. The lawyer wrote the text of the three rules.
+The record had no red team of its own: the lawyer's review was the outside reading.
 
 Revisit if contributors decline to sign because of the grant.
