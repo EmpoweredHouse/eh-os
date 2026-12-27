@@ -440,7 +440,9 @@ from two places. *Amended on 21 December 2026 ([#2741](https://github.com/Empowe
   registration, not per person or company (D-251). The server publishes what it keeps,
   why and for how long on the registration page, before anyone registers. It keeps only an
   installation's latest list of features in use, since that list says which controls a company
-  has, and the SHA-256 of the body of its last report (D-236). An Enterprise request's contact is
+  has, and the SHA-256 of the body of its last report (D-236). *Amended on 27 December 2026
+  ([#2622](https://github.com/EmpoweredHouse/eh-os/issues/2622)):* of the last report the server also
+  keeps when it came, the license and the version it named, its counts and the flags staff see. An Enterprise request's contact is
   kept with the registration, and no report carries it. *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):*
   an Enterprise request keeps no contact (D-251).
 - Only an issuer of EmpoweredHouse erases a registration, on a request from the email on record or

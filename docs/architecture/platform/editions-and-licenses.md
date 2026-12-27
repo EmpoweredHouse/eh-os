@@ -19,11 +19,12 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
 
 - **One build.** Community and Enterprise are the same image. An Enterprise feature is code that
   answers that it is off until a license names it; there is no fork and no separate repository.
-- **The line.** Community has no limit on the number of applications or repositories and never
-  loses a feature it holds. Enterprise adds what an organization needs over what one team needs:
-  the reasoning across applications that [D-20](../../ADR.md#d-20) draws, and areas whose own
-  records draw their line. When an Enterprise license lapses, a feature keeps what narrows and
-  protects access and stops what widens it.
+- **The line.** Community has no license limit on the number of applications or repositories. A
+  feature in a release of Community stays there as it was released, unless EmpoweredHouse removes it
+  from every edition for a technical or security reason. Enterprise adds what an organization needs
+  over what one team needs: the reasoning across applications that [D-20](../../ADR.md#d-20) draws,
+  and areas whose own records draw their line. When an Enterprise license lapses, a feature keeps
+  what narrows and protects access and stops what widens it.
 - **The licenses.** A Community license registers an installation, is bound to its identifier and
   never ends. An Enterprise license lies over it for the period bought and names its features.
   Both are checked by the governance plane with no network call, against public keys each release

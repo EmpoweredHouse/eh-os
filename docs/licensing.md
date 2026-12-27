@@ -164,8 +164,8 @@ person and that company. Of the reports, it keeps only the last one, until the n
 it. It keeps the time when the report came, a SHA-256 hash of it, and the license, the version, the
 numbers and the Enterprise features that it names. If the report does not agree with the licenses
 that EmpoweredHouse issued, the license server keeps a mark that only the staff of EmpoweredHouse
-see. The license server keeps the identifier of each report for 5 minutes, to refuse a copy of the
-report. It also sees the IP address that the report comes from.
+see. The license server keeps the identifier of each report for up to 15 minutes, to refuse a copy
+of the report. It also sees the IP address that the report comes from.
 
 The digest and the commit are for EmpoweredHouse to tell which build of EHOS runs, such as a
 release, a changed copy or a rebuilt image. The license server does not keep or compare them yet.
