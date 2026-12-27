@@ -6,7 +6,8 @@ defmodule EhosWeb.EiRecipientController do
   turn the feature on answers `enterprise_required` (D-247).
 
   A recipient is `id`; `name`; `clientId`, `recipient:<id>`; `address`, the `ei` role's;
-  `pseudonymGeneration`; and `keys`, each `kid`, `notAfter` and `addedAt`, ISO 8601. Adding a
+  `pseudonymGeneration`; `lastEnd`, the latest end of every key it ever had; and `keys`, each
+  `kid`, `notAfter` and `addedAt`, ISO 8601. Adding a
   recipient or a key answers its key file, `ehos.ei_key/v1`, once and with `Cache-Control:
   no-store`: it holds the private half, which EHOS keeps nowhere.
   """
@@ -137,6 +138,7 @@ defmodule EhosWeb.EiRecipientController do
       clientId: recipient.client_id,
       address: recipient.address,
       pseudonymGeneration: recipient.pseudonym_generation,
+      lastEnd: recipient.last_end,
       keys: Enum.map(recipient.keys, &key/1)
     }
   end

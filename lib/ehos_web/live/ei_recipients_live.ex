@@ -108,7 +108,7 @@ defmodule EhosWeb.EiRecipientsLive do
                 class="mt-1 flex items-start gap-1.5 text-fg"
               >
                 <.icon name="hero-exclamation-triangle" class="mt-0.5 size-4 shrink-0" />
-                <span>{warning(recipient, stop == %{})}</span>
+                <span>{warning(recipient, stop == %{} or recipient.longer_before?)}</span>
               </span>
             </:col>
             <:col :let={{_id, recipient}} label="Keys">
@@ -122,17 +122,17 @@ defmodule EhosWeb.EiRecipientsLive do
                 <span class="whitespace-nowrap text-xs">
                   {if key.ended, do: "ended", else: "ends"} {day(key.not_after)}
                 </span>
-                <button
-                  type="button"
+                <.button
                   id={"remove-ei-key-#{key.kid}"}
+                  variant="danger"
                   phx-click="remove_key"
                   phx-value-id={recipient.id}
                   phx-value-kid={key.kid}
                   data-confirm={"Remove the key #{String.slice(key.kid, 0, 8)} of #{recipient.name}? #{recipient.name} can no longer read with it, from the next read. You cannot undo this."}
-                  class="rounded-sm text-xs underline focus-ring"
+                  class="btn-sm"
                 >
                   Remove key
-                </button>
+                </.button>
               </span>
             </:col>
             <:action :let={{_id, recipient}}>
@@ -158,7 +158,13 @@ defmodule EhosWeb.EiRecipientsLive do
         </.table_card>
       </.enterprise_off>
 
-      <.table_card id="ei-exports" title="What applications let out" count={@export_count}>
+      <.table_card
+        id="ei-exports"
+        title="What applications let out"
+        count={@export_count}
+        search="search"
+        query={@query}
+      >
         <:description>
           The export document of an application says which of its views leave. It changes only when a
           person approves a promotion. Each recipient reads what every application here lets out, and
@@ -166,7 +172,11 @@ defmodule EhosWeb.EiRecipientsLive do
         </:description>
         <:empty>
           <span id="no-ei-exports">
-            No applications in production. An application shows here after its first promotion.
+            <%= if @query == "" do %>
+              No applications in production. An application shows here after its first promotion.
+            <% else %>
+              No application in production has a name that holds "{@query}".
+            <% end %>
           </span>
         </:empty>
 
@@ -177,9 +187,11 @@ defmodule EhosWeb.EiRecipientsLive do
           <:col :let={{_id, export}} label="Environment">
             <span class="font-mono">{export.environment}</span>
           </:col>
-          <:col :let={{id, export}} label="Export">
+          <:col :let={{id, export}} label="State">
             <span id={"#{id}-state"} data-state={export.state}>
-              <.badge kind={state_kind(export.state)}>{state(export.state)}</.badge>
+              <.badge kind={state_kind(state(export))} title={state_means(state(export))}>
+                {state(export)}
+              </.badge>
             </span>
           </:col>
           <:col :let={{id, export}} label="Views that leave">
@@ -302,12 +314,10 @@ defmodule EhosWeb.EiRecipientsLive do
   defp export_detail(assigns) do
     ~H"""
     <div class="space-y-4 text-sm">
-      <p :if={@export.state == "none"}>
-        The current deployment has no export document, so no view leaves.
-      </p>
+      <p :if={@export.state != "paused" and @export.views == []}>{state_means(state(@export))}</p>
       <div :if={@export.state == "paused"} id={"#{@id}-reasons"}>
         <p>
-          EHOS refused the export document of the current deployment, so no view leaves. The reasons:
+          {state_means("Paused")} The reasons:
         </p>
         <p :for={reason <- @export.reasons} class="font-mono text-xs">{reason}</p>
       </div>
@@ -342,20 +352,29 @@ defmodule EhosWeb.EiRecipientsLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    socket
+    |> assign(:page_title, "Empowered Intelligence")
+    |> assign(:manages, Licensing.manages?(socket.assigns.current_scope))
+    |> assign(:enabled, EiRecipients.enabled?())
+    |> closed()
+    |> exports("")
+    |> read()
+    |> then(&{:ok, &1})
+  end
+
+  # The exports of the applications whose name holds `query`, any case; all of them for an empty one.
+  defp exports(socket, query) do
     case EiReads.exports(socket.assigns.current_scope) do
       {:ok, exports} ->
-        {:ok,
-         socket
-         |> assign(:page_title, "Empowered Intelligence")
-         |> assign(:manages, Licensing.manages?(socket.assigns.current_scope))
-         |> assign(:enabled, EiRecipients.enabled?())
-         |> assign(:export_count, length(exports))
-         |> stream(:exports, exports, dom_id: &"ei-export-#{&1.environment}-#{&1.application}")
-         |> closed()
-         |> read()}
+        needle = query |> String.trim() |> String.downcase()
+        shown = Enum.filter(exports, &String.contains?(&1.application, needle))
+
+        socket
+        |> assign(query: query, export_count: length(shown))
+        |> stream(:exports, shown, reset: true, dom_id: &"ei-export-#{&1.deployment}")
 
       {:error, :forbidden} ->
-        {:ok, forbidden(socket)}
+        forbidden(socket)
     end
   end
 
@@ -390,12 +409,15 @@ defmodule EhosWeb.EiRecipientsLive do
     keys =
       for key <- recipient.keys, do: Map.put(key, :ended, DateTime.after?(now, key.not_after))
 
-    last = keys |> Enum.map(& &1.not_after) |> Enum.max(DateTime, fn -> nil end)
+    reads_until = keys |> Enum.map(& &1.not_after) |> Enum.max(DateTime, fn -> nil end)
 
-    recipient
-    |> Map.put(:keys, keys)
-    |> Map.put(:last_end, last)
-    |> Map.put(:ends, ends(last, now))
+    Map.merge(recipient, %{
+      keys: keys,
+      reads_until: reads_until,
+      ends: ends(reads_until, now),
+      # A key removed since ended later, so one that ends later than those left needs no license.
+      longer_before?: reads_until != nil and DateTime.after?(recipient.last_end, reads_until)
+    })
   end
 
   defp ends(nil, _now), do: :ended
@@ -435,10 +457,13 @@ defmodule EhosWeb.EiRecipientsLive do
     end
   end
 
+  def handle_event("search", %{"query" => query}, socket) when is_binary(query),
+    do: {:noreply, exports(socket, query)}
+
   def handle_event("done", _params, socket), do: {:noreply, closed(socket)}
 
-  def handle_event("add_recipient", params, socket) do
-    given = given(params["recipient"])
+  def handle_event("add_recipient", %{"recipient" => %{} = fields}, socket) do
+    given = given(fields)
     asked = %{"name" => given["name"], "expiresInDays" => days(given["days"])}
 
     {:noreply,
@@ -447,8 +472,8 @@ defmodule EhosWeb.EiRecipientsLive do
      )}
   end
 
-  def handle_event("add_key", params, socket) do
-    given = given(params["key"])
+  def handle_event("add_key", %{"key" => %{} = fields}, socket) do
+    given = given(fields)
     asked = %{"expiresInDays" => days(given["days"])}
 
     {:noreply,
@@ -510,7 +535,7 @@ defmodule EhosWeb.EiRecipientsLive do
     do: socket |> assign(:form, form(kind, given)) |> said(reason)
 
   # Only the form's own fields, as strings: a crafted event can send anything.
-  defp given(%{} = fields),
+  defp given(fields),
     do:
       for(
         {key, value} <- fields,
@@ -519,8 +544,6 @@ defmodule EhosWeb.EiRecipientsLive do
         into: %{},
         do: {key, value}
       )
-
-  defp given(_other), do: %{}
 
   # As EHOS's API takes it, a whole number; anything else is refused there, and a missing one is
   # not 365 days.
@@ -545,10 +568,8 @@ defmodule EhosWeb.EiRecipientsLive do
   defp said(socket, reason), do: put_flash(socket, :error, EiRecipientController.refusal(reason))
 
   # The days the form of a new key offers: the most a key lives, or while the license is off, as
-  # many whole days as end no later than the recipient's last key, which need none.
-  defp offered_days(recipient) do
-    last = recipient.keys |> Enum.map(& &1.not_after) |> Enum.max(DateTime, fn -> nil end)
-
+  # many whole days as end no later than every key the recipient had, which need none.
+  defp offered_days(%{last_end: last}) do
     if last && Licensing.off(Features.empowered_intelligence_export()) do
       last |> DateTime.diff(Ehos.Clock.current().utc_now(), :day) |> max(1) |> Integer.to_string()
     else
@@ -564,26 +585,39 @@ defmodule EhosWeb.EiRecipientsLive do
   end
 
   # `extendable?` while the license lets a key end later than the last one.
-  defp warning(%{ends: :soon, last_end: last}, true = _extendable?),
+  defp warning(%{ends: :soon, reads_until: last}, true = _extendable?),
     do: "Its last key ends on #{day(last)}. Add a key before that day, or it stops reading."
 
-  defp warning(%{ends: :soon, last_end: last}, false = _extendable?),
+  defp warning(%{ends: :soon, reads_until: last}, false = _extendable?),
     do:
       "Its last key ends on #{day(last)}, and it then stops reading. A key that ends later needs " <>
         "an Enterprise license."
 
-  defp warning(%{last_end: nil}, _extendable?), do: "It has no key, so it cannot read."
+  defp warning(%{reads_until: nil}, _extendable?), do: "It has no key, so it cannot read."
 
-  defp warning(%{last_end: last}, _extendable?),
+  defp warning(%{reads_until: last}, _extendable?),
     do: "Its last key ended on #{day(last)}, so it cannot read."
 
-  defp state("exported"), do: "Exports"
-  defp state("paused"), do: "Paused"
-  defp state("none"), do: "Exports nothing"
+  # An export document whose every view is blocked lets out nothing, as no document does.
+  defp state(%{state: "paused"}), do: "Paused"
+  defp state(%{state: "none"}), do: "No export"
+  defp state(%{views: []}), do: "Exports nothing"
+  defp state(_export), do: "Exports"
 
-  defp state_kind("exported"), do: :accent
-  defp state_kind("paused"), do: :error
-  defp state_kind("none"), do: :neutral
+  defp state_kind("Exports"), do: :accent
+  defp state_kind("Paused"), do: :error
+  defp state_kind(_nothing_leaves), do: :neutral
+
+  defp state_means("Exports"), do: "Every recipient can read the views that leave."
+
+  defp state_means("Paused"),
+    do: "EHOS refused the export document of the current deployment, so no view leaves."
+
+  defp state_means("No export"),
+    do: "The current deployment has no export document, so no view leaves."
+
+  defp state_means("Exports nothing"),
+    do: "The export document of the current deployment lets out no view."
 
   defp leaving([]), do: "None"
 
@@ -602,6 +636,7 @@ defmodule EhosWeb.EiRecipientsLive do
   defp because("no_table"), do: "It has no table, so no page of it can be read."
   defp because("refused"), do: "The check of the contracts refuses it."
   defp because("dropped"), do: "This EHOS does not know how the field should leave."
+  defp because(_unsaid), do: "The export document gives no reason."
 
   # The part of the installation guide that says what the role needs.
   defp guide, do: "INSTALLING.md#looking-after-it"

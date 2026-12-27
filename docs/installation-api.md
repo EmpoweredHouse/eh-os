@@ -458,6 +458,7 @@ A recipient:
   "clientId": "recipient:0d6f8a52-5c6e-4b8e-9a51-6c1b0f3e2a10",
   "address": "https://ei.ehos.client.example/",
   "pseudonymGeneration": 1,
+  "lastEnd": "2030-04-15T10:00:00Z",
   "keys": [
     {
       "kid": "nPzL5s0c7n0o2V4m1S8yqkq3vZ0b8uT6w1xR9dHfJkM",
@@ -469,6 +470,7 @@ A recipient:
 ```
 
 - `keys` holds the keys that nobody removed, with the ones that ended.
+- `lastEnd` is the latest end of every key that the recipient ever had, removed keys included.
 - `pseudonymGeneration` is the number at the start of each pseudonym that the recipient gets, as in
   `p1_…`.
 

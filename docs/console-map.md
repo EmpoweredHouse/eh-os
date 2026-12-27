@@ -16,7 +16,7 @@ bottom of the menu opens the account. Three objects have one row of tabs each:
 | Object | Tabs |
 | --- | --- |
 | An application | Overview, Promotions, Environments, Previews, Access, Domains, Secrets, Logs, Settings |
-| The installation | Overview, Environments, Templates, Resources, Domains, AI assistant clients, License, Mail, Logs, Audit |
+| The installation | Overview, Environments, Templates, Resources, Domains, AI assistant clients, Empowered Intelligence, License, Second factor, Mail, Logs, Audit |
 | The account | Roles, Profile, Sign-ins, Second factor, AI assistants, Credentials, Data sessions, Activity |
 
 A place is written as a path: `Application › Secrets` is the Secrets tab of an application. A
@@ -155,6 +155,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `draft` | `EhosWeb.AssistantClientsLive` | Checks the form of another client while a person types. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
 | `add` | `EhosWeb.AssistantClientsLive` | Lists another AI assistant client by its address. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
 | `remove` | `EhosWeb.AssistantClientsLive` | Removes a listed client. | Installation › AI assistant clients, the row of the client (Inst-Assistants). |
+| `search` | `EhosWeb.EiRecipientsLive` | Shows only the applications whose name holds the text typed. | Installation › Empowered Intelligence, the search in the head of the card "What applications let out", past 8 rows. |
 | `start_recipient` | `EhosWeb.EiRecipientsLive` | Opens the form of a new recipient. | Installation › Empowered Intelligence, "Add a recipient" in the head of the card "Recipients". |
 | `add_recipient` | `EhosWeb.EiRecipientsLive` | Adds a recipient with its first key, and shows the key file one time. | Installation › Empowered Intelligence, the form of a new recipient. |
 | `start_key` | `EhosWeb.EiRecipientsLive` | Opens the form of a new key. | Installation › Empowered Intelligence, "Add a key" on the row of the recipient. |
@@ -387,7 +388,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `add-assistant-client` | `/installation/assistant-clients` | Installation › AI assistant clients, "List another client" in the head of the card (Inst-Assistants). | the allowed hosts, the warning about a program on the computer |
 | `assistant-clients` | `/installation/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the clients listed by address (Inst-Assistants). | listed, no AI assistant clients |
 | `ei-recipients` | `/installation/empowered-intelligence` | Installation › Empowered Intelligence, the card of the recipients with their keys, and the key file after a key is made. | no recipients; a recipient with its keys and their ends; the warning from 30 days before the last end, after it and with no key; the key file, shown one time to copy or download; the form of a recipient and of a key; without an Enterprise license that names the feature, why it is off and the button that adds a recipient stopped; the role `ei` off, with how to turn it on |
-| `ei-exports` | `/installation/empowered-intelligence` | Installation › Empowered Intelligence, the card of what each application in production lets out. | no applications in production; exports, paused with the reasons, exports nothing; opened, its views that leave and what does not leave, with the reason |
+| `ei-exports` | `/installation/empowered-intelligence` | Installation › Empowered Intelligence, the card of what each application in production lets out. | no applications in production, no application with the name searched for; exports, paused with the reasons, no export document, a document that lets out nothing; opened, its views that leave and what does not leave, with the reason |
 | `license` | `/installation/license` | Installation › License, the identifier of the installation, its state and the license in force. | unregistered, Community, Enterprise, Enterprise ended; Enterprise ends, with the days left, counting the Enterprise licenses that follow; the warning before the end and each lapse; Renewal: renew now, opens on a day, ended and ask again, or, without a license server or a report, install the next license from a file |
 | `licenses` | `/installation/license` | Installation › License, the card of the licenses that the installation holds, right after the license in force. | licenses, no licenses |
 | `license-server` | `/installation/license` | Installation › License, "License server", under the card of the licenses: its address and the registration. | no license server, Register the installation while no license is in force, registered, a license in force with no registration, registration pending with its code, registration ended |

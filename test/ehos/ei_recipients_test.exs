@@ -83,6 +83,7 @@ defmodule Ehos.EiRecipientsTest do
                client_id: "recipient:" <> file.recipient_id,
                address: ei_address(),
                pseudonym_generation: 1,
+               last_end: ~U[2031-01-15 00:00:00Z],
                keys: [
                  %{kid: kid, not_after: ~U[2031-01-15 00:00:00Z], added_at: key.inserted_at}
                ]
@@ -228,6 +229,9 @@ defmodule Ehos.EiRecipientsTest do
                refused("ei_recipient_key.add", "enterprise_required")
 
       assert %{"feature" => "empowered_intelligence_export", "id" => ^id} = details
+
+      # The list says until when a key needs no license, the removed key's end included.
+      assert {:ok, [%{keys: [], last_end: ~U[2031-01-15 00:00:00Z]}]} = EiRecipients.list(c.admin)
 
       assert {:ok, %KeyFile{not_after: ~U[2031-01-15 00:00:00Z]}} =
                EiRecipients.add_key(c.admin, id, %{"expiresInDays" => 345})

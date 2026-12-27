@@ -114,6 +114,7 @@ removes a check changes this page too.
 | `empowered_intelligence_export` | `Ehos.EiRecipients` | `add/2` |
 | `empowered_intelligence_export` | `Ehos.EiRecipients` | `licensed_until/2` |
 | `empowered_intelligence_export` | `EhosWeb.EiRecipientsLive` | `handle_event/3` |
+| `empowered_intelligence_export` | `EhosWeb.EiRecipientsLive` | `offered_days/1` |
 | `empowered_intelligence_export` | `EhosWeb.EiRecipientsLive` | `render/1` |
 | `required_second_factor` | `Ehos.RequiredSecondFactor` | `licensed/2` |
 | `required_second_factor` | `EhosWeb.SecondFactorRequirementLive` | `render/1` |

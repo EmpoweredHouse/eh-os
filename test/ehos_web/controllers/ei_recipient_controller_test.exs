@@ -69,6 +69,7 @@ defmodule EhosWeb.EiRecipientControllerTest do
       "clientId" => "recipient:" <> id,
       "address" => ei_address(),
       "pseudonymGeneration" => 1,
+      "lastEnd" => file["notAfter"],
       "keys" => [%{"kid" => kid, "notAfter" => file["notAfter"], "addedAt" => added_at}]
     }
 

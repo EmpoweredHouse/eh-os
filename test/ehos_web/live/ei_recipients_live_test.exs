@@ -86,7 +86,12 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       refute render(page(c)) =~ private["d"]
     end
 
+    @tag :capture_log
     test "keep the private half out of the process's report and out of the log", c do
+      # What the log of a server at any level would hold, not only what the tests' level keeps.
+      level = Logger.level()
+      Logger.configure(level: :debug)
+      on_exit(fn -> Logger.configure(level: level) end)
       license(c.licensing, c.admin)
       view = page(c)
 
@@ -222,6 +227,25 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert {:ok, [%{id: ^id, keys: [_one]}]} = EiRecipients.list(c.admin)
     end
 
+    test "after a lapse, a leaked key that was removed can still be replaced until its end", c do
+      license(c.licensing, c.admin, until: 10)
+      file = ei_recipient_fixture(c.admin, %{"expiresInDays" => 100})
+      after_days(c.licensing, 20)
+      id = file.recipient_id
+      view = page(%{c | conn: log_in_person(build_conn(), c.administrator)})
+
+      view |> element("#remove-ei-key-#{file.private_jwk["kid"]}") |> render_click()
+      view |> element("#start-ei-key-#{id}") |> render_click()
+      assert has_element?(view, ~s(#ei-key-form input[name="key[days]"][value="80"]))
+
+      view |> form("#ei-key-form", key: %{days: "20"}) |> render_submit()
+      assert has_element?(view, "#ei-key-file")
+
+      # The removed key ended later than this one, so a later key needs no license.
+      warning = "#ei-recipient-warning-#{id}"
+      assert has_element?(view, warning, "Add a key before that day, or it stops reading.")
+    end
+
     test "after a lapse, the warning asks for a license, not for a key it would refuse", c do
       license(c.licensing, c.admin, until: 1)
       file = ei_recipient_fixture(c.admin, %{"expiresInDays" => 20})
@@ -238,25 +262,162 @@ defmodule EhosWeb.EiRecipientsLiveTest do
     test "is each application in production, its state, and its views when opened, with no license",
          c do
       production = environment_fixture(%{name: "live-#{unique()}", type: "production"})
-      [exporting, paused, none] = for name <- ["books", "wages", "visits"], do: submitted(c, name)
 
-      deployed(c, exporting, production, ei_export_document_id: kept(exporting))
-      deployed(c, paused, production, ei_export_refusal: ["export document: /views: refused"])
-      deployed(c, none, production, [])
+      [exporting, paused, none, blocked] =
+        for name <- ["books", "wages", "visits", "notes"], do: submitted(c, name)
+
+      exports = deployed(c, exporting, production, ei_export_document_id: kept(exporting))
+      pauses = deployed(c, paused, production, ei_export_refusal: ["export document: refused"])
+      lets_out_none = deployed(c, none, production, [])
+
+      all_blocked = %{"views" => [EiExportFixtures.audit_log()]}
+      id = kept(blocked, all_blocked)
+      blocks_all = deployed(c, blocked, production, ei_export_document_id: id)
+
       view = page(c)
-      row = &"#ei-export-#{production.name}-#{&1.name}"
+      row = &"#ei-export-#{&1.id}"
 
-      assert has_element?(view, "#{row.(exporting)}-state[data-state=exported]", "Exports")
-      assert has_element?(view, "#{row.(exporting)}-views", "2 (1 also as documents)")
-      detail = "#{row.(exporting)}-detail"
+      assert has_element?(view, row.(exports), exporting.name)
+      assert has_element?(view, "#{row.(exports)}-state[data-state=exported]", "Exports")
+      assert has_element?(view, "#{row.(exports)}-views", "2 (1 also as documents)")
+      detail = "#{row.(exports)}-detail"
       assert has_element?(view, "#{detail} [data-view=entries]", "4 fields")
       assert has_element?(view, "#{detail} [data-view=accounts]", "also read as documents")
-      assert has_element?(view, "#{detail} [data-not-exported=audit_log][data-reason=blocked]")
 
-      assert has_element?(view, "#{row.(paused)}-state[data-state=paused]", "Paused")
-      assert has_element?(view, "#{row.(paused)}-reasons", "export document: /views: refused")
-      assert has_element?(view, "#{row.(paused)}-views", "None")
-      assert has_element?(view, "#{row.(none)}-state[data-state=none]", "Exports nothing")
+      assert has_element?(view, "#{row.(pauses)}-state[data-state=paused]", "Paused")
+      assert has_element?(view, "#{row.(pauses)}-reasons", "export document: refused")
+      assert has_element?(view, "#{row.(pauses)}-views", "None")
+
+      assert has_element?(view, "#{row.(lets_out_none)}-state[data-state=none]", "No export")
+      assert has_element?(view, "#{row.(blocks_all)}-state", "Exports nothing")
+      assert has_element?(view, "#{row.(blocks_all)}-detail", "lets out no view")
+    end
+
+    test "says of each view and field that does not leave why", c do
+      production = environment_fixture(%{name: "live-#{unique()}", type: "production"})
+      application = submitted(c, "books")
+      not_leaving = EiExportFixtures.audit_log()
+      note = EiExportFixtures.leaf("string", "string")
+
+      entries =
+        Map.update!(
+          EiExportFixtures.entries(),
+          "fields",
+          &(&1 ++ [EiExportFixtures.field("note", note, "hashed")])
+        )
+
+      views = [
+        entries,
+        not_leaving,
+        %{not_leaving | "name" => nil, "read_model" => "drafts", "because" => "no_table"},
+        %{not_leaving | "name" => "shared", "read_model" => "shared", "because" => "refused"}
+      ]
+
+      id = kept(application, %{"views" => views})
+      deployment = deployed(c, application, production, ei_export_document_id: id)
+      view = page(c)
+
+      for {name, reason, said} <- [
+            {"audit_log", "blocked", "The contract blocks it."},
+            {"drafts", "no_table", "It has no table, so no page of it can be read."},
+            {"shared", "refused", "The check of the contracts refuses it."},
+            {"entries.note", "dropped", "This EHOS does not know how the field should leave."}
+          ] do
+        line = ~s([data-not-exported="#{name}"][data-reason=#{reason}])
+        assert has_element?(view, "#ei-export-#{deployment.id}-detail #{line}", said), name
+      end
+    end
+
+    test "keeps two applications apart whose names and environments join to one text", c do
+      suffix = unique()
+      long = environment_fixture(%{name: "live-eu#{suffix}", type: "production"})
+      short = environment_fixture(%{name: "live", type: "production"})
+      books = deployed(c, submitted(c, "books"), long, [])
+      eu_books = deployed(c, submitted(c, "eu#{suffix}-books"), short, [])
+      view = page(c)
+
+      for deployment <- [books, eu_books],
+          do: assert(has_element?(view, "#ei-export-#{deployment.id}"))
+    end
+
+    test "is searched by the application's name past 8 rows", c do
+      production = environment_fixture(%{name: "live-#{unique()}", type: "production"})
+      rows = for n <- 1..9, do: deployed(c, submitted(c, "app#{n}x"), production, [])
+      [first, second | _rest] = rows
+      view = page(c)
+
+      view |> form("#ei-exports-search", query: "APP1x") |> render_change()
+      assert has_element?(view, "#ei-export-#{first.id}")
+      refute has_element?(view, "#ei-export-#{second.id}")
+
+      view |> form("#ei-exports-search", query: "nothing") |> render_change()
+      assert has_element?(view, "#no-ei-exports", ~s(holds "nothing"))
+    end
+  end
+
+  describe "a person or an event that may not" do
+    test "is answered on the page: a third key, and a recipient or a key that is gone", c do
+      license(c.licensing, c.admin)
+      file = ei_recipient_fixture(c.admin)
+      gone = ei_recipient_fixture(c.admin)
+      view = page(c)
+      {:ok, _} = EiRecipients.remove(c.admin, gone.recipient_id)
+
+      render_click(view, "start_key", %{"id" => gone.recipient_id})
+      assert has_element?(view, "#flash-error", "EHOS has no such recipient or key.")
+      refute has_element?(view, "#ei-recipient-#{gone.recipient_id}")
+
+      _second = ei_key_fixture(c.admin, file)
+      render_submit(view, "add_key", %{"key" => %{"id" => file.recipient_id, "days" => "5"}})
+      assert has_element?(view, "#flash-error", "This recipient has two live keys already.")
+    end
+
+    test "leaves the page when their capability ended while it was open", c do
+      license(c.licensing, c.admin)
+      file = ei_recipient_fixture(c.admin)
+      {id, kid} = {file.recipient_id, file.private_jwk["kid"]}
+
+      for {event, params} <- [
+            {"remove_key", %{"id" => id, "kid" => kid}},
+            {"remove_recipient", %{"id" => id}},
+            {"start_key", %{"id" => id}},
+            {"search", %{"query" => ""}}
+          ] do
+        person = person_fixture()
+        binding = bind_role(person, "ehos.administrator")
+        view = page(%{c | conn: log_in_person(build_conn(), person)})
+        Repo.delete!(binding)
+        render_click(view, event, params)
+        assert_redirect(view, "/")
+      end
+
+      person = person_fixture()
+      binding = bind_role(person, "ehos.administrator")
+      view = page(%{c | conn: log_in_person(build_conn(), person)})
+      Repo.delete!(binding)
+      render_submit(view, "add_recipient", %{"recipient" => %{"name" => "One", "days" => "5"}})
+      assert has_element?(view, "#flash-error", "needs ehos.ei_recipient.manage")
+      refute has_element?(view, "#ei-key-file")
+
+      assert {:ok, [%{id: ^id, keys: [%{kid: ^kid}]}]} = EiRecipients.list(c.admin)
+    end
+
+    test "changes nothing with an event of another shape", c do
+      license(c.licensing, c.admin)
+      view = page(c)
+
+      for {event, params} <- [
+            {"add_recipient", %{}},
+            {"add_recipient", %{"recipient" => "One"}},
+            {"add_key", %{"key" => ["One"]}},
+            {"search", %{"query" => %{}}},
+            {"remove_key", %{"id" => "one"}},
+            {"unknown", %{}}
+          ] do
+        render_click(view, event, params)
+      end
+
+      assert has_element?(view, "#no-ei-recipients")
     end
   end
 
@@ -289,8 +450,10 @@ defmodule EhosWeb.EiRecipientsLiveTest do
     %{name: name, version: version}
   end
 
-  defp kept(application) do
-    document = EiExportFixtures.export_document(%{"application" => application.name})
+  defp kept(application, overrides \\ %{}) do
+    document =
+      EiExportFixtures.export_document(Map.put(overrides, "application", application.name))
+
     {:ok, kept} = document |> EiExportFixtures.export_bytes() |> EiExport.read(application.name)
     EiExport.keep(application.version.application_id, kept)
   end
