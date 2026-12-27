@@ -199,12 +199,14 @@ password. The user chose all four on 22 December 2026.
   only in the browser session that asked for it, not in any browser signed in as the person. Another
   session refuses it, does not use it up, and tells the person to open it in the browser that asked
   or to ask for a new link there. The session is its sign-in: a renewal of the session, and a sign-in
-  again by the person over their own session, keep the link working; a new session does not. So a
+  again by the person over their own session that opens the console, keep the link working. A new
+  session does not, nor a sign-in again from a session that the requirement leaves only the page
+  that adds a factor: the person asks for a new link there. So a
   person who forwards that link too no longer lets its holder add a factor. A link mailed before an
   installation takes this change works nowhere, and the person asks for a new one. A code from a
   people manager or from the command on the server stays as above.
   `test/ehos/accounts/own_second_factors_test.exs`, "with the link asked for in another session of
-  the person, is refused", holds the refusal.
+  the person, is refused and leaves the link to that session", holds the refusal.
 - **A change of email address is confirmed from both mailboxes**, the old one and the new one. Today
   the new one is enough, so a thief with the password could first make the mailbox theirs. A person
   who has lost the old mailbox uses a code from a people manager instead.

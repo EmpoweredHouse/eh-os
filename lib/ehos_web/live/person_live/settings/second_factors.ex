@@ -126,7 +126,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
               EHOS did not accept the link. It works only in the browser where you asked for it. Open the link in that browser, or select Mail me a link here to get a new link.
             </p>
             <p :if={@link_refused == :invalid_link} id="link-ended" class="mt-1">
-              EHOS did not accept the link. It was used, or it expired. Select Mail me a link to get a new link.
+              EHOS did not accept the link. It was used, it expired, or it is not for this account.
+              <span :if={@mail?}>Select Mail me a link to get a new link.</span>
             </p>
             <p :if={@mail?} class="mt-1">
               EHOS mails you a link. Open it in this browser. Then add a passkey or a phone.

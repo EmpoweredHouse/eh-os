@@ -2190,7 +2190,9 @@ defmodule Ehos.Accounts do
   (D-257), at `url_fun`'s address for its token, asked for in the session `keep`. It works once,
   only in that session, for `PersonToken.magic_link_validity_in_minutes/0`, and at most
   #{@link_requests_an_hour} an hour. The session is its sign-in (D-64): a reissue of it, or a sign-in
-  again by the person over it, keeps the link working, and a new session does not.
+  again by the person over their own session where it opens the console, keeps the link working.
+  A new session does not, nor a sign-in again from a session that the requirement of a second
+  factor leaves only the page that adds one.
 
   It refuses with `:sign_in_again` without a recent sign-in or when `keep` is no session of the
   person, with `:has_second_factor` for a person

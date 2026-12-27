@@ -81,7 +81,7 @@ defmodule EhosWeb.SecondFactorRequirementTest do
     end
 
     # #2943: under the requirement, the mailed link is the way back in. It works in the session
-    # that asked for it, also when the person signs in again there, and in no other session.
+    # that asked for it, and in no other session.
     test "the mailed link adds the first phone in the session that asked for it, and in no other",
          c do
       conn = log_in(build_conn(), c.person)
@@ -252,6 +252,20 @@ defmodule EhosWeb.SecondFactorRequirementTest do
 
     assert redirected_to(conn) == ~p"/"
     assert get_session(conn, :after_second_factor) == nil
+  end
+
+  # #2943: a sign-in again over a session that opens the console keeps its sign-in, and so the
+  # link it asked for, as after the 10 minutes of a recent sign-in.
+  test "with no requirement, the link works after a sign-in again in the browser that asked", c do
+    conn = log_in(build_conn(), c.person)
+    {:ok, view, _html} = live(recycle(conn), ~p"/account/second-factor")
+    path = mailed_link_path(view)
+
+    conn = conn |> recycle() |> log_in(c.person)
+    {:ok, view, _html} = live(recycle(conn), path)
+
+    refute has_element?(view, "#mailbox-needed")
+    assert has_element?(view, "#start-phone")
   end
 
   ## Helpers

@@ -224,9 +224,8 @@ defmodule Ehos.Accounts.PersonToken do
   (D-257), as `build_email_token/2` builds a sign-in link's, for the session `sign_in_sid` that
   asked for it: the link works only in that session.
   """
-  @spec build_second_factor_token(Ehos.Accounts.Person.t(), String.t() | nil) ::
-          {String.t(), t()}
-  def build_second_factor_token(person, sign_in_sid) do
+  @spec build_second_factor_token(Ehos.Accounts.Person.t(), String.t()) :: {String.t(), t()}
+  def build_second_factor_token(person, sign_in_sid) when is_binary(sign_in_sid) do
     {encoded, row} = build_hashed_token(person, "second_factor", person.email)
     {encoded, %{row | sign_in_sid: sign_in_sid}}
   end

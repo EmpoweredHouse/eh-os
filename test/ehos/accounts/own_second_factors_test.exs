@@ -43,7 +43,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
              ]
     end
 
-    test "with the link EHOS mails, in the browser that opens it, once", c do
+    test "with the link EHOS mails, in the session that asked for it, once", c do
       {scope, keep} = signed_in(c.person, {:password, nil})
 
       assert Accounts.request_second_factor_link(scope, keep, &"https://console.example/sf/#{&1}") ==
@@ -141,7 +141,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
 
     test "with a link from before links named their session, is refused", c do
       {scope, keep} = signed_in(c.person, {:password, nil})
-      {token, row} = PersonToken.build_second_factor_token(c.person, nil)
+      {token, row} = PersonToken.build_email_token(c.person, "second_factor")
       Repo.insert!(row)
 
       assert Accounts.second_factor_link(scope, keep, token) == {:error, :invalid_link}
