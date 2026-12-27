@@ -6,7 +6,7 @@ Four things EHOS lets an application ask for are given only when someone agrees:
   application's side agrees to
   ([D-70](adr/0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md));
 - **its workload reading the company's people** in an environment, which a people manager agrees
-  to (D-81);
+  to, for each of two parts (D-81, D-259);
 - **its workload sending mail through EHOS** in an environment, to the company's people only or to
   any address, which someone who holds `ehos.mail.manage` agrees to
   ([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md));
@@ -47,24 +47,63 @@ name that is no application's, or no environment's not removed, is refused 403 w
 sentence as one that exists, unrecorded, as the tab never offers one; someone who may deploy across
 the platform hears 404 `not_found` instead.
 
-## The people (D-81)
+## The people (D-81, D-259)
 
 Each call needs `ehos.people.manage` at the platform.
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/people-agreements` | 200 `{"requests": [{"application", "environment", "asks", "agreed", "agreed_at", "by", "from_template"}]}`: each application asking to read the people in an environment not removed, and each agreement given. `from_template` is the name of the environment template the agreement came from, or null, and is marked `(removed)` when that template is removed; while a deployment by a pipeline is in force there, or one failed after the active deployment, the application cannot read the people through such an agreement |
-| `POST /api/v1/applications/:name/environments/:environment/people` | 200 `{"application", "environment", "agreed": true}` |
-| `DELETE /api/v1/applications/:name/environments/:environment/people` | 200 `{…, "agreed": false}`; the workload's next reading is refused |
+| `GET /api/v1/people-agreements` | 200 `{"requests": [{"application", "environment", "asks", "asked", "agreed", "agreement", "agreed_at", "by", "from_template"}]}`: each application asking to read the people in an environment not removed, and each agreement given. [The fields](#the-fields-of-a-people-agreement) are below |
+| `POST /api/v1/applications/:name/environments/:environment/people` | Body `{"list": "company" \| "application", "capabilities": "check"}`, `capabilities` left out or null for no check. 200 `{"application", "environment", "agreed": true, "list", "capabilities"}`, with the agreement that now stands; given again, the agreement is changed to these, and recorded again |
+| `DELETE /api/v1/applications/:name/environments/:environment/people` | 200 `{…, "agreed": false, "list": null, "capabilities": null}`; the workload's next reading is refused |
 
 Refusals: 403 `forbidden`, decided before any name is looked up; 404 `not_found` for a name that is
 no application's or no environment's not removed, an ephemeral environment of another application
-(D-98, #654), or, for a withdrawal, when no agreement is given;
-409 `not_requested` when no deployment of the application in force there asks. A deployment that asks
-in the form of [`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9) does not count as one that
-asks: nobody can agree to it yet, and the list leaves it out. Each is recorded as
-`people.agree` or `people.withdraw`, allowed or refused, as on the people page; a refused listing is
-not recorded, as the page's is not.
+(D-98, #654), or, for a withdrawal, when no agreement is given; 409 `not_requested` when no pending,
+activating or active deployment of the application there asks; 409 `wider_than_asked` for a part
+wider than each of them asks; 422 `invalid` for a body that is not the two parts, a key of another
+name included. Each is recorded as `people.agree` or `people.withdraw`, allowed or refused, with
+the parts, as on the people page; a refused listing is not recorded, as the page's is not.
+
+### The fields of a people agreement
+
+An agreement has two parts ([D-259](adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
+Each is asked, agreed and compared apart from the other.
+
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `list` | `company` | The application may list everyone in the company |
+| `list` | `application` | The application may list only the people with a role in it, in that environment |
+| `capabilities` | `check` | The application may check which of its capabilities people hold there |
+| `capabilities` | null | It may not |
+
+In the list of requests:
+
+- `asks` and `agreed` are true or false: whether a deployment there asks, and whether an agreement
+  stands.
+- `asked` and `agreement` are each `{"list", "capabilities"}` or null: what the deployments there
+  ask, each part the widest of them, and what is agreed.
+- `from_template` is the name of the environment template the agreement came from, or null. It is
+  marked `(removed)` when that template is removed. While a deployment by a pipeline is pending,
+  activating or active there, or one failed after the active deployment, the application cannot
+  read the people through such an agreement.
+
+For each part, the lower of what is agreed and what the active deployment asks holds. If a person
+lowers an agreement to `application`, EHOS refuses the next request for everyone in the company.
+The application gets the shorter list only when its request
+[names that list](people-api.md#whose-people-an-application-lists). With `check` agreed, it can ask
+[what people may do in it](people-api.md#what-people-may-do-in-the-application).
+
+### A request that names no part
+
+An `ehosctl` older than the two parts sends an empty JSON object, which names no part. A request
+with no body names none either. Such a request changes neither part of an
+agreement that stands. If that agreement came from an environment template, it becomes the
+sender's, unless a part of it is wider than asked: then the request is refused as
+`wider_than_asked`. Where no agreement stands, the request agrees to `company` with no check, only if a
+deployment there asks with `people: read`. Otherwise it is refused as `invalid`. A body
+that EHOS does not parse, because its content type is missing or is not JSON or a form, is refused
+as `invalid` too. So is a multipart form that names nothing.
 
 ## Mail (D-140)
 

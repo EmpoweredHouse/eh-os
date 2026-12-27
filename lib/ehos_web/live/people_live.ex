@@ -15,24 +15,26 @@ defmodule EhosWeb.PeopleLive do
   it. Disabling someone ends their sessions at once, open pages included.
 
   A manager also sees, on a person's page, the GitHub accounts the person linked (D-222), and the
-  applications that ask to read the people, per environment, and agrees
-  or withdraws there.
+  applications that ask to read the people, per environment, and agrees there to each part of
+  what they ask, or to less (D-259), or withdraws.
   """
 
   use EhosWeb, :live_view
   use EhosWeb.Authorize, "ehos.people.read"
 
   import EhosWeb.GitHubAccountComponents, only: [person_github: 1, person_accounts: 2]
+  import EhosWeb.PeopleParts, only: [agree_items: 1, learnt: 1]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
   alias Ehos.Authority
   alias Ehos.People
-  alias Ehos.People.Agreements
+  alias Ehos.People.{Agreements, Parts}
   alias Ehos.RoleBindings
   alias Ehos.SignIn.Terminals
   alias EhosWeb.BindingComponents
   alias EhosWeb.Forms
+  alias EhosWeb.PeopleParts
   alias EhosWeb.PersonAuth
 
   @impl true
@@ -414,13 +416,14 @@ defmodule EhosWeb.PeopleLive do
   attr :requests, :list, required: true
 
   # D-81: an agreement is given only to an application that asks, and listed until it is withdrawn.
+  # D-259: to each of its two parts, no wider than asked.
   defp reading_requests(assigns) do
     ~H"""
     <.section id="reading-requests" title="Applications that read the people">
       <:description>
         These applications ask to read the people listed above, each in one environment. An
-        application reads the people only after a people manager agrees. It stops when its
-        deployment there no longer asks with <code class="font-mono">people: read</code>.
+        application reads the people only as far as a people manager agrees, and only while its
+        deployment there asks. You can agree to less than an application asks. <.learnt />
       </:description>
 
       <.table id="reading" rows={@requests} row_id={&"reading-#{key(&1)}"}>
@@ -428,6 +431,11 @@ defmodule EhosWeb.PeopleLive do
           <span class="font-mono">{request.application.name}</span>
         </:col>
         <:col :let={request} label="Environment">{request.environment.name}</:col>
+        <:col :let={request} label="Asks to">
+          <span id={"asked-#{key(request)}"}>
+            {if request.asked, do: PeopleParts.said(request.asked), else: "No longer asks"}
+          </span>
+        </:col>
         <:col :let={request} label="People agreement">
           <%= cond do %>
             <% request.agreement && request.asks -> %>
@@ -435,8 +443,11 @@ defmodule EhosWeb.PeopleLive do
             <% request.agreement -> %>
               <.badge kind={:neutral}>agreed, not in use</.badge>
             <% true -> %>
-              <.badge kind={:neutral}>asks</.badge>
+              <.badge kind={:neutral}>asks, not agreed</.badge>
           <% end %>
+          <span :if={request.agreement} id={"agreed-#{key(request)}"} class="mt-1 block">
+            It may {PeopleParts.said(Parts.of(request.agreement))}.
+          </span>
           <span :if={request.by} class="mt-1 block text-fg-tertiary">by {request.by}</span>
           <span
             :if={request.from_template}
@@ -447,27 +458,44 @@ defmodule EhosWeb.PeopleLive do
           </span>
         </:col>
         <:col :let={request} label="">
-          <.button
-            :if={is_nil(request.agreement)}
-            id={"agree-#{key(request)}"}
-            phx-click="agree"
-            phx-value-application={request.application.id}
-            phx-value-environment={request.environment.id}
-          >
-            Give people agreement
-          </.button>
-          <.button
-            :if={request.agreement}
-            id={"withdraw-#{key(request)}"}
-            phx-click="withdraw"
-            phx-value-application={request.application.id}
-            phx-value-environment={request.environment.id}
-          >
-            Withdraw people agreement
-          </.button>
+          <.reading_actions request={request} />
         </:col>
       </.table>
     </.section>
+    """
+  end
+
+  attr :request, :map, required: true
+
+  # Only what changes the agreement from what it is now, and is no wider than what is asked.
+  defp reading_actions(assigns) do
+    ~H"""
+    <.actions_menu id={"reading-actions-#{key(@request)}"}>
+      <.agree_items
+        :if={@request.asked}
+        id={"agree-#{key(@request)}"}
+        menu={"reading-actions-#{key(@request)}"}
+        phx-click="agree"
+        bound={@request.asked}
+        agreed={@request.agreement && Parts.of(@request.agreement)}
+        confirm={"Agree only to the people with a role in #{@request.application.name}? From its next request, #{@request.application.name} cannot list everyone in the company in #{@request.environment.name}. EHOS gives it the shorter list only when its request names that list. While it asks for everyone, you can agree to everyone again."}
+        phx-value-application={@request.application.id}
+        phx-value-environment={@request.environment.id}
+      />
+      <button
+        :if={@request.agreement}
+        type="button"
+        id={"withdraw-#{key(@request)}"}
+        popovertarget={"reading-actions-#{key(@request)}-menu"}
+        popovertargetaction="hide"
+        phx-click="withdraw"
+        phx-value-application={@request.application.id}
+        phx-value-environment={@request.environment.id}
+        class={[menu_item_class(), "text-error-ink! hover:bg-error-soft!"]}
+      >
+        <.icon name="hero-x-circle" class="size-4" /> Withdraw people agreement
+      </button>
+    </.actions_menu>
     """
   end
 
@@ -807,21 +835,26 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  def handle_event(event, %{"application" => application, "environment" => environment}, socket)
+  def handle_event(
+        event,
+        %{"application" => application, "environment" => environment} = params,
+        socket
+      )
       when event in ["agree", "withdraw"] do
     scope = socket.assigns.current_scope
+    named = Map.take(params, ["list", "capabilities"])
 
     result =
       case event do
-        "agree" -> Agreements.agree(scope, application, environment)
+        "agree" -> Agreements.agree(scope, application, environment, named)
         "withdraw" -> Agreements.withdraw(scope, application, environment)
       end
 
     socket = assign_reading(socket)
 
     case result do
-      {:ok, _agreement} ->
-        {:noreply, put_flash(socket, :info, reading_done(event))}
+      {:ok, agreement} ->
+        {:noreply, put_flash(socket, :info, reading_done(event, Parts.of(agreement)))}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, reading_refusal(reason))}
@@ -963,11 +996,12 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  defp reading_done("agree"),
+  defp reading_done("agree", %Parts{} = parts),
     do:
-      "You gave the people agreement. The application can now read the people in that environment."
+      "You gave the people agreement: the application may #{PeopleParts.said(parts)}." <>
+        PeopleParts.named_only(parts)
 
-  defp reading_done("withdraw"),
+  defp reading_done("withdraw", _parts),
     do:
       "You withdrew the people agreement. EHOS refuses the next request of the application to read the people."
 
@@ -986,9 +1020,20 @@ defmodule EhosWeb.PeopleLive do
 
   def reading_refusal(:not_requested),
     do:
-      "No pending, activating or active deployment of that application asks for people: read there. " <>
-        "EHOS refuses a request in the form of ehos.yaml/v9 for now. " <>
-        "Deploy a version with an ehos.yaml/v8 that has people: read, then agree."
+      "No pending, activating or active deployment of that application asks for the people " <>
+        "there. Deploy a version whose ehos.yaml has needs.people, then agree."
+
+  def reading_refusal(:wider_than_asked),
+    do:
+      "That application asks for less than that there. Agree to what it asks, or to less. To " <>
+        "agree to more, first deploy a version that asks for it. To agree to less, use the " <>
+        "console, or an ehosctl that can name the parts."
+
+  def reading_refusal(:invalid),
+    do:
+      "A people agreement says whose people the application may list: company or application. " <>
+        "It can also say capabilities: check. Agree in the console, or use an ehosctl that can " <>
+        "name these parts."
 
   # Step 5 records the refusals.
   @doc """

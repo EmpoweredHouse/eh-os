@@ -21,6 +21,12 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   # The console's page that sends a new sign-in link; a test holds it to the router.
   @log_in_path "/people/log-in"
+  # The License page, where the Enterprise warning sends its reader; the warnings test holds it to
+  # the router.
+  @license_path "/installation/license"
+  # The account's page that adds a second factor, where the mail of the requirement sends its
+  # reader (D-257); the requirement's test opens it.
+  @second_factor_path "/account/second-factor"
 
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
@@ -123,6 +129,21 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   @doc """
+  Mails `person`, who may install licenses, that the Enterprise license of the installation ends
+  soon or has ended (D-247): `warning` gives the state, the date in UTC, the days left and the
+  labels of the features that stop adding anything new. It leads to the License page.
+  """
+  @spec deliver_enterprise_warning(Person.t(), %{
+          state: :ending | :lapsed,
+          date: Date.t(),
+          days_left: non_neg_integer(),
+          features: [String.t()]
+        }) :: {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_enterprise_warning(%Person{} = person, warning) do
+    deliver(person.email, enterprise_warning(warning))
+  end
+
+  @doc """
   Mails `person` that EHOS refused too many codes after their first factor `first`, a password or
   a link EHOS mailed them (D-257): someone else may know that factor. The mail says how to set a
   new password, and holds no code.
@@ -144,6 +165,38 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   @doc """
+  Mails `person`, who has no second factor, that every person needs one from `day` (D-257,
+  #2952): what changes on that day, and the page that adds one. It holds no link that signs in.
+  """
+  @spec deliver_second_factor_required(Person.t(), Date.t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_second_factor_required(%Person{} = person, %Date{} = day) do
+    deliver(person.email, second_factor_required(day))
+  end
+
+  defp second_factor_required(day) do
+    {%{context: installation} = base, console} = base()
+    date = Calendar.strftime(day, "%-d %B %Y")
+
+    Map.merge(base, %{
+      subject: "Add a second factor by #{date}",
+      preview: "From #{date}, #{installation} asks for one at each sign-in.",
+      label: "Second factor",
+      heading: "Add a second factor by #{date}",
+      body: [
+        {:paragraph,
+         "From #{date}, each person who signs in to #{installation} needs a second factor: a " <>
+           "passkey, or a code from an app on their phone. A stolen password alone then opens " <>
+           "nothing."},
+        {:paragraph,
+         "Your account has no second factor yet. Add one on the tab Second factor of your " <>
+           "account. If you have none on that day, EHOS shows you only that page until you add one."},
+        action("Add a second factor", "#{console}#{@second_factor_path}")
+      ]
+    })
+  end
+
+  @doc """
   Mails `person` that their second factors changed (D-257): a phone added or removed, new
   recovery codes, their factors removed by a people manager or on the server, or their count of
   wrong codes started again. It names the change, never a secret.
@@ -160,25 +213,44 @@ defmodule Ehos.Accounts.PersonNotifier do
 
     Map.merge(base, %{
       subject: "#{subject} on #{installation}",
-      preview: "If it was not you, change your password now.",
+      preview: preview(change),
       label: "Second factor",
       heading: subject,
       body:
         Enum.map(what_happened(person, change, what), &{:paragraph, &1}) ++
-          [action("Set a new password", "#{console}/people/reset-password")]
+          [next_step(change, console)]
     })
   end
 
-  defp what_happened(person, change, what) when change in [:added, :removed, :recovery_codes],
+  # Read at compile time, for the guards.
+  @own_changes Ehos.Accounts.SecondFactor.Notice.own_changes()
+
+  defp preview(change) when change in @own_changes,
+    do: "If it was you, do nothing."
+
+  defp preview(:count_again), do: "If you asked for it, do nothing."
+  defp preview(_removed), do: "Set a new password before you sign in again."
+
+  # #2897: most who get a notice made the change and do nothing, so the way to a new password, for
+  # someone who did not, is a link under its sentence, not a button that reads as EHOS's request.
+  # Factors that someone else removed leave the password alone: everyone sets a new one.
+  defp next_step(change, console) when change in [:removed_by_manager, :removed_on_server],
+    do: action("Set a new password", reset_url(console))
+
+  defp next_step(_change, console), do: reset_link(console)
+
+  defp what_happened(person, change, what) when change in @own_changes,
     do: [
-      "Someone signed in as #{person.email} #{what}.",
-      "EHOS signed out your other sessions and your terminals. If it was you, do nothing.",
-      "If it was not you, set a new password now. Then tell a person who manages people."
+      "Someone signed in as #{person.email} #{what}. EHOS signed out your other sessions and " <>
+        "your terminals.",
+      "If it was you, do nothing.",
+      not_you(change)
     ]
 
   defp what_happened(_person, :count_again, what),
     do: [
       "#{what}.",
+      "If you asked for it, do nothing.",
       "If you did not ask for it, set a new password now. Then tell a person who manages people."
     ]
 
@@ -190,10 +262,34 @@ defmodule Ehos.Accounts.PersonNotifier do
       "If you did not ask for it, tell a person who manages people now."
     ]
 
+  # A phone someone else added makes codes for them until it is removed. Whoever added a first
+  # phone also holds its recovery codes, so the owner may not sign in again: a people manager then
+  # removes it.
+  defp not_you(:added),
+    do:
+      "If it was not you, tell a person who manages people now. Set a new password. Then " <>
+        "remove the phone that you do not know, on the tab Second factor of your account."
+
+  # As for a phone, whoever added it may hold the recovery codes. A passkey alone signs in, so a
+  # new password does not shut its holder out: its removal comes before the password.
+  defp not_you(:passkey_added),
+    do:
+      "If it was not you, tell a person who manages people now. Remove the passkey that you do " <>
+        "not know, on the tab Second factor of your account. Then set a new password."
+
+  defp not_you(_change),
+    do: "If it was not you, set a new password now. Then tell a person who manages people."
+
   defp second_factor_change(:added), do: {"A phone was added", "added a phone to your account"}
 
   defp second_factor_change(:removed),
     do: {"A phone was removed", "removed a phone from your account"}
+
+  defp second_factor_change(:passkey_added),
+    do: {"A passkey was added", "added a passkey to your account"}
+
+  defp second_factor_change(:passkey_removed),
+    do: {"A passkey was removed", "removed a passkey from your account"}
 
   defp second_factor_change(:recovery_codes),
     do: {"New recovery codes", "made new recovery codes, and the old ones stopped working"}
@@ -458,6 +554,43 @@ defmodule Ehos.Accounts.PersonNotifier do
     })
   end
 
+  defp enterprise_warning(warning) do
+    {%{context: installation} = base, console} = base()
+    date = Calendar.strftime(warning.date, "%-d %B %Y")
+    features = Enum.join(warning.features, ", ")
+
+    {subject, opening, preview} =
+      case warning.state do
+        :ending ->
+          {"The Enterprise license of #{installation} ends on #{date}",
+           "The Enterprise license of #{installation} ends on #{date}, UTC, in #{days(warning.days_left)}. After that, these Enterprise features add nothing new: #{features}.",
+           "Install a new Enterprise license before #{date}."}
+
+        :lapsed ->
+          {"The Enterprise license of #{installation} ended on #{date}",
+           "The Enterprise license of #{installation} ended on #{date}, UTC. These Enterprise features add nothing new now: #{features}.",
+           "Install a new Enterprise license to turn its features on again."}
+      end
+
+    Map.merge(base, %{
+      subject: subject,
+      preview: preview,
+      label: "License",
+      heading: subject,
+      body: [
+        {:paragraph, opening},
+        {:paragraph, "What these features set up still holds."},
+        {:paragraph,
+         "Install a new Enterprise license on the License page, or with `ehosctl license install <file>`."},
+        action("Open the License page", console <> @license_path),
+        {:notice, ["You are told because you may install licenses in #{installation}."]}
+      ]
+    })
+  end
+
+  defp days(1), do: "1 day"
+  defp days(count), do: "#{count} days"
+
   @spec github_account_linked(String.t(), String.t()) :: Message.t()
   defp github_account_linked(login, url) do
     {%{context: installation} = base, _console} = base()
@@ -489,7 +622,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
     Map.merge(base, %{
       subject: "Too many wrong codes for #{installation}",
-      preview: "If it was not you, set a new password now.",
+      preview: "If it was you, wait. Then enter a new code.",
       label: "Sign-in",
       heading: "EHOS refused too many codes",
       body: [
@@ -501,7 +634,7 @@ defmodule Ehos.Accounts.PersonNotifier do
         {:paragraph,
          "If it was not you, someone may know your password or read your mail. Set a new " <>
            "password now. Your second factor still keeps them out."},
-        action("Set a new password", "#{console}/people/reset-password")
+        reset_link(console)
       ]
     })
   end
@@ -521,6 +654,13 @@ defmodule Ehos.Accounts.PersonNotifier do
        footer: ["Sent by EHOS for #{installation}, #{console}."]
      }, console}
   end
+
+  defp reset_url(console), do: "#{console}/people/reset-password"
+
+  # The way to a new password for someone who did not make a change: a link written out, which a
+  # mail program shows as a link, since the layout has no link that is not a button.
+  defp reset_link(console),
+    do: {:notice, "To set a new password, open this link: #{reset_url(console)}"}
 
   # The button, and the link written out under it for a mail program that shows no button.
   defp action(label, url),

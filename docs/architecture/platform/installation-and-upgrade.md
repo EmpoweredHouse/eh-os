@@ -25,7 +25,11 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    ([D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)).
    The first boot also makes the server write its lines for SSH, sudo and k3s to a file that EHOS
    collects ([logs and telemetry](../operation/logs-and-telemetry.md)); a server made before gets
-   that [by hand](../../INSTALLING.md#collect-the-servers-own-logs-on-a-server-that-runs).
+   that [by hand](../../INSTALLING.md#collect-the-servers-own-logs-on-a-server-that-runs). It has the
+   Kubernetes API server write the cluster's audit log too, which a server made before also gets
+   [by hand](../../INSTALLING.md#record-who-changed-the-cluster-on-a-server-that-runs), until
+   `ehosctl upgrade` adds both
+   ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)).
    Its size is given in the provider's own terms, kept with the installation, and changed in place;
    a change that would replace the server is refused unless asked for
    ([D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md)).
@@ -47,9 +51,12 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    configuration, a short Job from its own source, and an application's pods by its `ehos.yaml`. A
    memory limit caps one pod and is not added up, and the controllers the installation brings get
    one too. EHOS sets no CPU limits. On a new server the scheduler leaves memory to k3s, though
-   it does not cap what k3s uses. The smallest server holds the reference installation's measured peak with
-   30% to spare, and 2 CPUs so that the requests fit. The margin is not reserved: an application's
-   requests can take it, and holding them to the node is
+   it does not cap what k3s uses. When the server or its pods run low on memory, the kubelet evicts
+   pods, those above their request first, and the server still starts a new pod that has a request;
+   when use rises fast, the kernel can stop a process before the kubelet acts. The smallest server
+   holds the reference installation's measured peak with 30% to spare, and 2 CPUs so that the
+   requests fit. The margin is not reserved: an application's requests can take it, and holding them
+   to the node is
    [#1736](https://github.com/EmpoweredHouse/eh-os/issues/1736)'s. `ehosctl install` and `upgrade`
    warn below that size rather than refuse
    ([D-241](../../adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)).
@@ -177,8 +184,9 @@ What runs today departs from this in places:
 - The chart and the operator's pods request what the measurement gives, with no CPU limits, and
   `mix ehos.chart.check` holds them to it. Where a pod's worst case is not worked out yet, its memory
   limit is the one it had before the measurement. A new server leaves memory to
-  k3s; one made from an earlier release's modules does so only once its administrator
-  [adds the reserve by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs).
+  k3s and evicts pods when memory runs low; one made from an earlier release's modules lacks one
+  or both until its administrator
+  [adds them by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs).
   `ehosctl install` and `upgrade` warn, and go on, on a server with less memory or fewer CPUs than
   the minimum ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)).
   cert-manager's, trust-manager's and CloudNativePG's controllers have a memory limit taken from

@@ -39,8 +39,9 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 - **A record rewritten.** EHOS's running server can only add to its audit record, but the database's
   owner can rewrite it, and nothing would show it ([G-21](../ADR.md#g-21)); every start of a governance plane pod runs
   its migrations, from the same image, as that owner ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)).
-- **What the cluster does.** No installation keeps the cluster's audit log, so a change made there,
-  outside EHOS, is recorded nowhere ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+- **What a change to the cluster held.** The cluster's audit log says who changed what outside EHOS,
+  and never the content of the change, nor whether a change of a Secret succeeded. An act with k3s's
+  own admin file names no person ([D-264](../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)).
 - **Rows added in someone's name.** EHOS's running server may add any row, so whoever runs code in
   it can record an act under any person ([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)).
 - **A person's data kept for good.** EHOS keeps every person's address and every act of theirs, and

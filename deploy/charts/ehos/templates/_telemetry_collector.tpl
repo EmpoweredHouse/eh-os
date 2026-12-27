@@ -43,6 +43,7 @@ and one for the applications' traces.
   "destination" $telemetry.destination.endpoint
   "destinationSecret" $telemetry.destination.secretName
   "queueBytes" $queueBytes
+  "databaseOperatorNamespace" $ctx.Values.cloudnativepgOperator.namespace
   "securityNamespaces" (include "ehos.telemetrySecurityNamespaces" $ctx | fromJsonArray)) }}
 ---
 apiVersion: v1
@@ -181,6 +182,9 @@ spec:
             - name: node-logs
               mountPath: /var/log/ehos
               readOnly: true
+            - name: apiserver-logs
+              mountPath: /var/log/ehos-apiserver
+              readOnly: true
             {{- end }}
             - name: state
               mountPath: /var/lib/otelcol
@@ -224,6 +228,10 @@ spec:
         - name: node-logs
           hostPath:
             path: /var/log/ehos
+        # D-264: the API server's audit log, which its first boot makes too. No type, for the same reason.
+        - name: apiserver-logs
+          hostPath:
+            path: /var/log/ehos-apiserver
         {{- end }}
         - name: state
           hostPath:

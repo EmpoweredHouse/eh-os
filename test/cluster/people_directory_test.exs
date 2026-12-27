@@ -272,6 +272,8 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
             {:get, "/api/people"},
             {:get, "/api/people/:id"},
             {:get, "/api/v1"},
+            # D-259: decided by the check of the people agreement.
+            {:post, "/api/people/capability-checks"},
             # D-140: sending mail admits a workload too, decided by its mail agreement.
             {:post, "/api/mail"}
           ],
@@ -283,7 +285,9 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
       assert match?(
                %{
                  status: 403,
-                 detail: "An application's credential may only read the people and send mail."
+                 detail:
+                   "An application's credential may only read the people, check what they may do " <>
+                     "in the application, and send mail."
                },
                api(token, verb, path)
              ),

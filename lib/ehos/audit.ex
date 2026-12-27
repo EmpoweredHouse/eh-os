@@ -79,6 +79,8 @@ defmodule Ehos.Audit do
       "Have EHOS mail an invited person the invitation link of their application again",
     "person.rename" => "Change a person's name, one's own or someone else's",
     "person.read" => "Read the people (recorded only when refused, D-80)",
+    "person.check_capabilities" =>
+      "Check which people hold capabilities of an application (recorded only when refused, D-259)",
     "environment.read" => "Read the environments (recorded only when refused, D-82)",
     "resource.read" => "Read the resources (recorded only when refused, D-82)",
     "installation.read" =>
@@ -87,6 +89,8 @@ defmodule Ehos.Audit do
       "Read the company's DNS records for the installation and their state (recorded only when refused, D-162)",
     "installation.domain_check" =>
       "Check the company's DNS records at its name servers now (recorded only when refused, D-162)",
+    "installation.second_factor_requirement" =>
+      "Require a second factor of everyone from a date, move the date, or turn it off (D-257)",
     "installation.four_eyes" =>
       "Start a server with four eyes on promotions as the chart set it (recorded when it changes, D-128)",
     "audit.read" => "Read the audit record (recorded only when refused)",

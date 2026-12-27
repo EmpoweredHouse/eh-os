@@ -10,7 +10,8 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Authentication, Factors, PersonToken, Scope}
-  alias Ehos.Accounts.SecondFactor.WrongCodes
+  alias Ehos.Accounts.SecondFactor
+  alias Ehos.Accounts.SecondFactor.{RecoveryCode, WrongCodes}
   alias Ehos.Audit.Event
 
   @moduletag evidence: "D-257"
@@ -33,8 +34,15 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
       assert {:ok, {%Authentication{person: person, factors: factors}, []}} =
                Accounts.sign_in_with_second_factor(mark, app_code(c.secret), nil)
 
+      [phone] = SecondFactor.list_factors(c.person)
       assert person.id == c.person.id
-      assert factors == %Factors{first: :password, second: :totp, second_at: @now}
+
+      assert factors == %Factors{
+               first: :password,
+               second: :totp,
+               second_at: @now,
+               second_id: phone.id
+             }
     end
 
     test "gives a proof for a recovery code too", c do
@@ -43,7 +51,15 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
       assert {:ok, {%Authentication{factors: factors}, []}} =
                Accounts.sign_in_with_second_factor(mark, hd(c.recovery_codes), nil)
 
-      assert factors == %Factors{first: :password, second: :recovery_code, second_at: @now}
+      {:ok, hash} = RecoveryCode.typed_hash(hd(c.recovery_codes))
+      used = Repo.get_by!(RecoveryCode, code_hash: hash)
+
+      assert factors == %Factors{
+               first: :password,
+               second: :recovery_code,
+               second_at: @now,
+               second_id: used.id
+             }
     end
 
     test "records a wrong code with the person and the kind of factor, never the code", c do
@@ -207,7 +223,15 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
       assert {:ok, {%Authentication{factors: factors}, [_invitation], nil}} =
                Accounts.accept_invitation(token, :no_password, app_code(secret))
 
-      assert factors == %Factors{first: :mailbox, second: :totp, second_at: @now}
+      [phone] = SecondFactor.list_factors(person)
+
+      assert factors == %Factors{
+               first: :mailbox,
+               second: :totp,
+               second_at: @now,
+               second_id: phone.id
+             }
+
       assert Accounts.accept_invitation(token, :no_password, nil) == {:error, :not_found}
     end
   end
@@ -239,6 +263,69 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
     end
   end
 
+  # #2905: a factor removed between its check and the session's start ends the sign-in, since the
+  # removal ended only the sessions it saw. The removal takes the person's lock, as the start does.
+  describe "generate_person_session_token/3, for a factor removed after it answered" do
+    test "starts no session after a code of the phone removed, and records it", c do
+      mark = Accounts.second_factor_mark(c.person)
+      {:ok, {proof, []}} = Accounts.sign_in_with_second_factor(mark, app_code(c.secret), nil)
+      [phone] = SecondFactor.list_factors(c.person)
+      {:ok, _removed} = SecondFactor.remove_factor(c.person, phone.id)
+
+      assert Accounts.generate_person_session_token(proof, nil, "password") == {:error, :changed}
+      assert Repo.all(from t in PersonToken, where: t.person_id == ^c.person.id) == []
+      assert [%Event{reason: "changed"}] = refused(c.person)
+    end
+
+    test "starts no session after the passkey removed, used alone", c do
+      authenticator = passkey_fixture(c.person)
+      {:ok, proof} = Accounts.log_in_by_passkey(rp(), passkey_used(authenticator))
+      passkey = Enum.find(SecondFactor.list_factors(c.person), &(&1.kind == :passkey))
+      {:ok, _removed} = SecondFactor.remove_factor(c.person, passkey.id)
+
+      assert Accounts.generate_person_session_token(proof, nil, "passkey") == {:error, :changed}
+    end
+
+    test "starts no session after the passkey removed, given after a password", c do
+      authenticator = passkey_fixture(c.person)
+      passkey = Enum.find(SecondFactor.list_factors(c.person), &(&1.kind == :passkey))
+      mark = Accounts.second_factor_mark(c.person)
+      answer = {:passkey, rp(), passkey_used(authenticator, c.person)}
+
+      assert {:ok, {%Authentication{factors: factors} = proof, []}} =
+               Accounts.sign_in_with_second_factor(mark, answer, nil)
+
+      assert factors == %Factors{
+               first: :password,
+               second: :passkey,
+               second_at: @now,
+               second_id: passkey.id
+             }
+
+      {:ok, _removed} = SecondFactor.remove_factor(c.person, passkey.id)
+
+      assert Accounts.generate_person_session_token(proof, nil, "password") == {:error, :changed}
+    end
+
+    test "starts no session after a recovery code, once the last factor is removed", c do
+      mark = Accounts.second_factor_mark(c.person)
+      {:ok, {proof, []}} = Accounts.sign_in_with_second_factor(mark, hd(c.recovery_codes), nil)
+      [phone] = SecondFactor.list_factors(c.person)
+      {:ok, %{last: true}} = SecondFactor.remove_factor(c.person, phone.id)
+
+      assert Accounts.generate_person_session_token(proof, nil, "password") == {:error, :changed}
+    end
+
+    test "starts the session when another factor was removed", c do
+      authenticator = passkey_fixture(c.person)
+      {:ok, proof} = Accounts.log_in_by_passkey(rp(), passkey_used(authenticator))
+      phone = Enum.find(SecondFactor.list_factors(c.person), &(&1.kind == :totp))
+      {:ok, _removed} = SecondFactor.remove_factor(c.person, phone.id)
+
+      assert {:ok, _token} = Accounts.generate_person_session_token(proof, nil, "passkey")
+    end
+  end
+
   # #2818: a proof of a sign-in is made by one private function of Ehos.Accounts, which the check
   # of the factors calls. A struct of it built anywhere else in lib/ fails here.
   describe "the proof of a sign-in" do
@@ -253,6 +340,16 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
   end
 
   ## Helpers
+
+  defp rp, do: EhosWeb.Passkeys.relying_party()
+
+  # The answer of `authenticator` to a challenge for `person`, or of the log-in page for `nil`,
+  # with the challenge put back.
+  defp passkey_used(authenticator, person \\ nil) do
+    {bytes, options} = Accounts.passkey_options(person, rp())
+    {_authenticator, answer} = Ehos.SoftAuthenticator.assert(authenticator, options, rp().origin)
+    Map.put(answer, :challenge, bytes)
+  end
 
   defp refused(person) do
     Repo.all(

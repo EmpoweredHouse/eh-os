@@ -14,6 +14,8 @@ defmodule EhosWeb.ApplicationLive.Environment do
 
   alias Ehos.Applications.EhosYaml.Mail
   alias Ehos.Deployments
+  alias Ehos.People.Parts
+  alias EhosWeb.PeopleParts
 
   attr :application, :map, required: true
   attr :environment, :map, required: true
@@ -410,11 +412,9 @@ defmodule EhosWeb.ApplicationLive.Environment do
     <.section id="people-reading" title="People" explained="people-reading-why">
       <:description>
         <%= if @request.asks do %>
-          {@application.name} asks to read the company's people in {@environment.name}. It reads them only after a person who manages people agrees on the People page. It stops when its deployment here no longer asks with <code class="font-mono">people: read</code>.
+          {@application.name} asks to {PeopleParts.said(@request.asked)}, in {@environment.name}. It reads the people only as far as a person who manages people agrees on the People page, and only while its deployment here asks.
         <% else %>
-          {@application.name} reads none of the company's people in {@environment.name}, because no pending, activating or active deployment here asks with <code class="font-mono">people: read</code>. EHOS refuses a request in the form of
-          <code class="font-mono">ehos.yaml/v9</code>
-          for now. The agreement stays for a later deployment that asks with <code class="font-mono">people: read</code>. A person who manages people can withdraw it on the People page.
+          {@application.name} reads none of the company's people in {@environment.name}, because no pending, activating or active deployment here asks for them. The agreement stays for a later deployment that asks. A person who manages people can withdraw it on the People page.
         <% end %>
       </:description>
       <p id="people-reading-state" class="text-sm">
@@ -426,6 +426,9 @@ defmodule EhosWeb.ApplicationLive.Environment do
           <% true -> %>
             <.badge kind={:neutral}>asks, not agreed</.badge>
         <% end %>
+        <span :if={@request.agreement} id="people-reading-agreed">
+          It may {PeopleParts.said(Parts.of(@request.agreement))}.
+        </span>
         <span :if={@request.agreement} class="text-fg-tertiary">
           {at(@request.agreement.inserted_at)}{if @request.by, do: " by #{@request.by}"}
         </span>

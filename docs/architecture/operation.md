@@ -49,9 +49,11 @@ outside the installation, a Job makes the schema
 ## What it does not protect against
 
 - **A compromised governance plane** reaches every application's data and secrets, by writing
-  EHOS's objects and having the operator make them, and reads every log ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record,
-  and no installation keeps the cluster's audit log that would show them
-  ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+  EHOS's objects and having the operator make them, and reads every log ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record.
+  The cluster's audit log shows them, under EHOS's own account and without their content
+  ([D-264](../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). An older server has
+  the log once its administrator turns it on ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)), and a flood of long requests can push lines out
+  before EHOS copies them ([#2938](https://github.com/EmpoweredHouse/eh-os/issues/2938)).
 - **A compromised operator** reads every secret and every application's database password, and so reaches every
   application's data, production's included. **The installation administrator**, with the
   cluster's own access, reaches everything.

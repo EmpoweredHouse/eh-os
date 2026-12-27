@@ -32,7 +32,7 @@ defmodule EhosWeb.DeploymentController do
   | Status | When |
   | --- | --- |
   | 201 | The deployment was decided, its objects are written, and it is `activating` |
-  | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force or an assistant document that opens a capability the deployment in force hides |
+  | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force or an assistant document that opens a capability hidden by a deployment there that may be in force |
   | 404 | No environment has that name, or it was removed while the deployment was decided |
   | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (`POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind, a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, a binding that moved meanwhile, or `no_room`, the environment's quota or limits having no room for what it asks for; or a later deployment of the application there was decided first, and this one is `superseded` |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest, a graph document or an assistant document may be, its graph documents larger than they may be in all or, in a preview, more than a deployment may bring, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |

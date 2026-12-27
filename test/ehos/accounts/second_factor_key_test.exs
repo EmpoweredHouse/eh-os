@@ -59,7 +59,7 @@ defmodule Ehos.Accounts.SecondFactorKeyTest do
     under_another_key(factor)
     assert add(c.person, "Phone") == {:error, :wrong_key}
 
-    assert SecondFactor.remove_factor(other, factor.id) == {:ok, %{last: true}}
+    assert SecondFactor.remove_factor(other, factor.id) == {:ok, %{last: true, kind: :totp}}
 
     assert {:ok, _added} = add(c.person, "Phone")
     assert SecondFactor.key_check() == :ok

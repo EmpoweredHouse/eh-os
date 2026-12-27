@@ -7,19 +7,20 @@ defmodule EhosWeb.PersonSessionController do
 
   A person who has a second factor gives it on every way in (D-257): on the page of a link, with
   the link, and after a password on `EhosWeb.PersonLive.SecondFactor`, which the password leaves a
-  mark for.
+  mark for. A passkey stands for the code on each of them, and alone, from the log-in page, signs
+  a person in.
   """
   use EhosWeb, :controller
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.SignIn.{AssistantClients, Client}
-  alias EhosWeb.PersonAuth
+  alias EhosWeb.{Passkeys, PersonAuth}
   alias EhosWeb.SignInController
 
   # D-257: what Ehos.Accounts answers for a second factor it refused.
   defguardp second_factor_refusal?(refusal)
-            when refusal in [:second_factor_required, :invalid_code, :stopped] or
+            when refusal in [:second_factor_required, :invalid_code, :invalid_passkey, :stopped] or
                    (is_tuple(refusal) and elem(refusal, 0) == :too_many_attempts)
 
   @doc """
@@ -32,7 +33,7 @@ defmodule EhosWeb.PersonSessionController do
       when is_binary(token) do
     password = Map.take(person_params, ["password", "password_confirmation"])
 
-    case Accounts.accept_invitation(token, password, person_params["code"]) do
+    case Accounts.accept_invitation(token, password, Passkeys.second_factor(person_params)) do
       {:ok, accepted} ->
         joined(conn, accepted, person_params)
 
@@ -52,7 +53,7 @@ defmodule EhosWeb.PersonSessionController do
         "person" => %{"token" => token} = person_params
       })
       when is_binary(token) do
-    case Accounts.accept_invitation(token, :no_password, person_params["code"]) do
+    case Accounts.accept_invitation(token, :no_password, Passkeys.second_factor(person_params)) do
       {:ok, accepted} ->
         joined(conn, accepted, person_params)
 
@@ -75,7 +76,7 @@ defmodule EhosWeb.PersonSessionController do
       when is_binary(token) do
     password = Map.take(person_params, ["password", "password_confirmation"])
 
-    case Accounts.reset_password(token, password, person_params["code"]) do
+    case Accounts.reset_password(token, password, Passkeys.second_factor(person_params)) do
       {:ok, {authentication, tokens_to_disconnect}} ->
         PersonAuth.disconnect_sessions(tokens_to_disconnect)
 
@@ -106,7 +107,9 @@ defmodule EhosWeb.PersonSessionController do
     pending = get_session(conn, :second_factor) || %{}
     new_password = new_password(person_params)
 
-    case Accounts.sign_in_with_second_factor(pending["mark"], person_params["code"], new_password) do
+    typed = Passkeys.second_factor(person_params)
+
+    case Accounts.sign_in_with_second_factor(pending["mark"], typed, new_password) do
       {:ok, {authentication, tokens_to_disconnect}} ->
         PersonAuth.disconnect_sessions(tokens_to_disconnect)
 
@@ -139,6 +142,27 @@ defmodule EhosWeb.PersonSessionController do
     end
   end
 
+  # D-257: a passkey alone, from the log-in page, is both factors. It counts for the terminal, as a
+  # password typed on EHOS's page does: the passkey answered a challenge of this console only.
+  def create(conn, %{"_action" => "passkey", "person" => %{} = person_params}) do
+    answer = Passkeys.answer(person_params, :sign_in)
+
+    case Accounts.log_in_by_passkey(Passkeys.relying_party(), answer) do
+      {:ok, authentication} ->
+        conn
+        |> put_flash(:info, switched(conn, authentication.person, "You are signed in."))
+        |> PersonAuth.log_in_person(authentication, person_params, password: true)
+
+      {:error, :invalid_passkey} ->
+        not_signed_in(
+          conn,
+          nil,
+          "EHOS did not sign you in with this passkey. EHOS does not know it, or it did not " <>
+            "accept its answer. Try again, or sign in with your password."
+        )
+    end
+  end
+
   def create(conn, %{"_action" => "confirmed"} = params) do
     create(conn, params, "You confirmed your account and signed in.")
   end
@@ -149,7 +173,7 @@ defmodule EhosWeb.PersonSessionController do
 
   # magic link login
   defp create(conn, %{"person" => %{"token" => token} = person_params}, info) do
-    case Accounts.log_in_by_link(token, person_params["code"]) do
+    case Accounts.log_in_by_link(token, Passkeys.second_factor(person_params)) do
       {:ok, {authentication, tokens_to_disconnect}} ->
         PersonAuth.disconnect_sessions(tokens_to_disconnect)
 
@@ -271,6 +295,11 @@ defmodule EhosWeb.PersonSessionController do
     do:
       "EHOS did not sign you in. The code is not correct, or it was used before. " <>
         "Enter the code that your app shows now."
+
+  defp second_factor_message(:invalid_passkey),
+    do:
+      "EHOS did not sign you in. It did not accept the answer of your passkey. " <>
+        "Use your passkey again, or enter a code."
 
   defp second_factor_message(:invalid_mailbox_code),
     do:

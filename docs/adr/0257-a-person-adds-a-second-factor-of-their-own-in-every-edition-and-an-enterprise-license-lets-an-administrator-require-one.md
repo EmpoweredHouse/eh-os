@@ -9,6 +9,13 @@ consulted: [D-24, D-35, D-47, D-64, D-89, D-113, D-163, D-203, D-208, D-212, D-2
 
 *Accepted by Emil on 22 December 2026, after the red team changed it. Not built yet.*
 
+*Amended on 27 December 2026 ([#2942](https://github.com/EmpoweredHouse/eh-os/issues/2942)):* "Not
+built yet" and "Nothing is built yet" no longer hold. A person's own second factors, the codes that
+stand in for a mailbox, the removals and the command on the server are built and released in EHOS
+0.48.0 and 0.49.0. The requirement is built with
+[#2952](https://github.com/EmpoweredHouse/eh-os/issues/2952). The plan
+[a-second-factor-at-sign-in.md](../plans/a-second-factor-at-sign-in.md) says what is left.
+
 ## In short
 
 A person signs in to EHOS with a password or a mailed link. Whoever steals that password can open
@@ -177,6 +184,16 @@ password. The user chose all four on 22 December 2026.
   person who signed in with a link that EHOS **mailed** has shown the mailbox already. Where the
   installation sends no mail, a holder of `ehos.people.manage` gives the person a code that works once
   and expires, and a link that someone handed over does not replace it. The same holds after a removal.
+  *Amended on 25 December 2026 ([#2922](https://github.com/EmpoweredHouse/eh-os/issues/2922), the
+  user's decision on [#2913](https://github.com/EmpoweredHouse/eh-os/issues/2913)):* a sign-in does
+  not show the mailbox for a first factor, with a password or with a link that EHOS mailed. Only two
+  things show it, each once: a link that EHOS mails to the person for this purpose, or a code as
+  above. That code is a people manager's where EHOS sends no mail, or the one that the command on the
+  server prints. So a sign-in link that someone forwarded cannot add a factor and lock its owner out.
+  The link for a first factor is bound to the person, not to the browser that asked for it. A person
+  who forwards that link too lets its holder add a factor. The cost is one more mail, for the first
+  factor only. `test/ehos/accounts/own_second_factors_test.exs`, "with a session signed in with a
+  link alone, is refused", holds the refusal.
 - **A change of email address is confirmed from both mailboxes**, the old one and the new one. Today
   the new one is enough, so a thief with the password could first make the mailbox theirs. A person
   who has lost the old mailbox uses a code from a people manager instead.
@@ -196,6 +213,10 @@ password. The user chose all four on 22 December 2026.
   administrator. The command works for any person, as today's command that prints an invitation
   does. It removes any factors, ends the sessions and prints a sign-in link that also lets them add
   a first factor.
+  *Amended on 27 December 2026 ([#2942](https://github.com/EmpoweredHouse/eh-os/issues/2942)):* the
+  command prints two things: a link that resets the password, and, apart from it, a code that
+  stands in for the mailbox, as the amendment of 25 December 2026 asks. The link alone does not let
+  the person add a first factor (`Ehos.Release.reset_second_factor/1`).
   [D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
   says how a company reaches the server when no installation administrator is left either.
 - **Each of these is an audit record, and mail to the person.** The mail names the change and never

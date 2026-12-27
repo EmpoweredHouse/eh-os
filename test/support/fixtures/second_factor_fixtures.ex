@@ -45,6 +45,35 @@ defmodule Ehos.SecondFactorFixtures do
     :ok
   end
 
+  @doc """
+  A passkey added as `person`'s second factor (D-257), made by `authenticator` at the console as
+  `EhosWeb.Passkeys.relying_party/0` names it. It answers the authenticator, which uses the
+  passkey with `passkey_answer/3`.
+  """
+  def passkey_fixture(person, authenticator \\ Ehos.SoftAuthenticator.new(), name \\ "Laptop") do
+    rp = EhosWeb.Passkeys.relying_party()
+    {challenge, options} = SecondFactor.passkey_registration(person, rp)
+
+    {authenticator, registration} =
+      Ehos.SoftAuthenticator.register(authenticator, options, rp.origin)
+
+    {:ok, _added} = SecondFactor.add_passkey(person, name, challenge, registration)
+    authenticator
+  end
+
+  @doc """
+  What the browser posts when `authenticator` answers a new challenge that a page gave for
+  `purpose`: by default, the question for a second factor of `person`, or the log-in page for
+  `nil`. The answer carries the signed challenge, as the hook posts it.
+  """
+  def passkey_answer(authenticator, person, purpose \\ nil) do
+    purpose = purpose || if(person, do: :second_factor, else: :sign_in)
+    rp = EhosWeb.Passkeys.relying_party()
+    %{options: options, token: token} = EhosWeb.Passkeys.options(person, purpose)
+    {_authenticator, answer} = Ehos.SoftAuthenticator.assert(authenticator, options, rp.origin)
+    Map.put(answer, "token", token)
+  end
+
   @doc "The code that the phone with `secret` shows `offset` seconds from now."
   def app_code(secret, offset \\ 0) do
     NimbleTOTP.verification_code(secret,
@@ -64,11 +93,11 @@ defmodule Ehos.SecondFactorFixtures do
   @doc """
   A session token of `person` signed in with `factors`, with its sign-in `sign_in_sid`, as a
   sign-in through the question for a second factor leaves one: `first` and, unless `second` is
-  `nil`, a code from a phone.
+  `nil`, the second factor given.
   """
   @spec session_token_with(
           Ehos.Accounts.Person.t(),
-          {Factors.first(), :totp | :recovery_code | nil},
+          {Factors.first(), Factors.second() | nil},
           String.t() | nil
         ) :: binary()
   def session_token_with(person, {first, second}, sign_in_sid \\ nil) do

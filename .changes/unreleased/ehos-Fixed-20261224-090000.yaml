@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The preview of a deployment in the console says what it compares mail and people with. EHOS counts each deployment of the application that runs or starts in the environment, not only the newest one.
+time: 2026-12-24T09:00:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2881

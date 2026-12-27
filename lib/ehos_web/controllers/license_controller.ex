@@ -6,7 +6,9 @@ defmodule EhosWeb.LicenseController do
 
   The reading is `identifier`, the installation's identifier; `state`, one of `unregistered`,
   `ce`, `ee` and `ee_lapsed`; `in_force`, the license in force or `null`; `licenses`, every
-  license held; and `known_features`, the Enterprise features this version of EHOS knows. A
+  license held; `known_features`, the names of the Enterprise features this version of EHOS
+  knows; and `features`, the same features as `{"name", "label", "on"}`, `on` saying whether the
+  license in force turns the feature on (D-247). A
   license is `jti`; `edition`, `ce` or `ee`; `org`; `features`; `report`, a number of days or
   `none`; `issued_at`, `not_before` and `expires_at`, ISO 8601, the last `null` for a license with
   no end; and `in_force`. The reading also says `server`, the license server's address or
@@ -14,8 +16,12 @@ defmodule EhosWeb.LicenseController do
   gone; `report`, how the installation reports and the last report it sent, its body exactly as
   sent; `enterprise_request`, the state of the last Enterprise request as the license server last
   said it, or `null`, also while no license is in force or once its EE license has ended or
-  is gone (D-251); and `enterprise`, when Enterprise ends and from when it may be renewed, or
-  `null`.
+  is gone (D-251); `enterprise`, when Enterprise ends and from when it may be renewed, or
+  `null`; `warning`, the warning before the Enterprise license ends or after it lapsed, or
+  `null` (D-247): `state` (`ending` or `lapsed`), `threshold`, `ends_at`, `date`, `days_left`,
+  `closable`, `features` with each one's name and label, and `message`, the console's sentence;
+  and `lapses`, each date Enterprise features stopped, the latest first, with its `features` and
+  its `message`.
   """
 
   use EhosWeb, :controller
@@ -23,15 +29,28 @@ defmodule EhosWeb.LicenseController do
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
   alias Ehos.Licensing
+  alias EhosWeb.EnterpriseWarning
   alias EhosWeb.LicenseLive
 
   @doc "`GET /api/v1/license`: the installation's licenses."
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
     case Licensing.show(conn.assigns.current_scope) do
-      {:ok, reading} -> json(conn, reading)
+      {:ok, reading} -> json(conn, with_sentences(reading))
       {:error, reason} -> refused(conn, reason)
     end
+  end
+
+  # D-247: the warning and each lapse in the console's words, for a reader who may install a
+  # license, as only such a reader gets the reading.
+  defp with_sentences(reading) do
+    %{
+      reading
+      | warning:
+          reading.warning &&
+            Map.put(reading.warning, :message, EnterpriseWarning.sentence(reading.warning, true)),
+        lapses: Enum.map(reading.lapses, &Map.put(&1, :message, EnterpriseWarning.why(&1)))
+    }
   end
 
   @doc """

@@ -105,12 +105,28 @@ Where it falls short of the target:
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
   `ehosctl` 0.74.0 still calls the route that EHOS had before the page. A later release prints the
   address of the page ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)).
-- **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
+- **One Enterprise feature exists**: the requirement of a second factor of everyone
+  ([a second factor](../authority/second-factor.md)). A lapse leaves it in force. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
-- **Nothing yet says that a feature needs Enterprise.** The list of features, the one way a
-  feature asks and the generated list of places are built, and the list is empty
-  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The refusal, the off state in the console and the warnings before an
-  Enterprise license ends are decided, not built, in the
+- **A feature says that it needs Enterprise** in the list of features, which names one
+  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The one way a feature asks, `Ehos.Licensing.require/2`, and
+  the generated list of places are built. So are the state of a feature that is off, with its
+  date, and the refusal `enterprise_required` in EHOS's API
+  ([#2907](https://github.com/EmpoweredHouse/eh-os/issues/2907)). The installation stores when
+  each Enterprise license it held ended, so a lapse keeps its date after the license is gone.
+  For `require/2`, memory that says a feature is on counts for an hour after the node last read
+  the stored version of the licenses; after that, the node reads the version again before it
+  answers. `Ehos.Licensing.enabled?/1`, which only shows whether a feature is on, has no such
+  limit. The warnings before an Enterprise license ends are built
+  ([#2924](https://github.com/EmpoweredHouse/eh-os/issues/2924)). A banner shows on every page
+  of the console from 30 days before the end until 30 days after it. Mail goes to each person
+  who may install a license, once for each threshold, under a database lock; a delivery that
+  fails, or that a stopped node did not mark as sent, is tried again. EHOS's API
+  adds the day to each answer to a person, and `ehosctl` says it once a day. The off state in the
+  console is built too: a card of a feature that is off says why in the refusal's words, and
+  stops its controls that add something but not those that remove
+  ([#2923](https://github.com/EmpoweredHouse/eh-os/issues/2923)). No page uses it yet, since no
+  feature exists. Both are parts of the
   [plan for Enterprise features that are off](../../plans/enterprise-features-off.md).
 
 ## What it will not protect against

@@ -153,12 +153,38 @@ defmodule Ehos.Accounts.SecondFactorRaceTest do
 
     commit(holder)
 
-    assert Task.await(correct) == {:ok, %{wrong_codes: 0}}
+    assert Task.await(correct) == {:ok, %{wrong_codes: 0, answered: factor.id}}
 
     assert Unboxed.run(fn ->
              Repo.all(from w in WrongCodes, where: w.person_id == ^person.id, select: w.count)
            end) ==
              [1]
+  end
+
+  # #2905: the removal of a factor holds the person's lock, as the change that ends the person's
+  # other sessions does. A session's start waits on that lock, then finds the phone that answered
+  # gone, and starts nothing.
+  test "a session waits on the removal of the phone that answered, and does not start", %{
+    person: person,
+    secret: secret
+  } do
+    proof =
+      Unboxed.run(fn ->
+        mark = Accounts.second_factor_mark(person)
+        {:ok, {proof, []}} = Accounts.sign_in_with_second_factor(mark, code(secret, 0), nil)
+        proof
+      end)
+
+    [phone] = Unboxed.run(fn -> Repo.all(from f in Factor, where: f.person_id == ^person.id) end)
+    holder = hold(fn -> {:ok, %{last: true}} = SecondFactor.remove_factor(person, phone.id) end)
+
+    {start, backend} =
+      Unboxed.async(fn -> Accounts.generate_person_session_token(proof, nil, "password") end)
+
+    await_waiting_on_lock(start, backend, "transactionid")
+    commit(holder)
+
+    assert Task.await(start) == {:error, :changed}
   end
 
   defp code(secret, offset),

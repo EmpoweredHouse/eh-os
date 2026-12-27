@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: On an environment template, you can agree that an application may list only the people with a role in it. After this, the console now says that EHOS gives the list only to a request that names it.
+time: 2026-12-25T08:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2918

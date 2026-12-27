@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The log-in page refuses a passkey answer that a browser did not make, and stays open.
+time: 2026-12-25T07:56:32.825262+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2916

@@ -304,10 +304,28 @@ cases:
   environment.
 - For each application above one, add the memory that it requests in each environment.
 
-A server made with the modules of this EHOS release or later reserves 1 GiB of its memory for k3s
+A server made with the modules of EHOS 0.47.0 or later reserves 1 GiB of its memory for k3s
 and the system. The minimum includes the reserve. The scheduler does not give this memory to pods.
-The reserve does not limit k3s, which can use more. To add it to a server that runs without it, see
+The reserve does not limit k3s, which can use more. If your server runs without
+the reserve and the eviction threshold below, see
 [Reserve memory for k3s on a server that runs](#reserve-memory-for-k3s-on-a-server-that-runs).
+
+**If memory runs low, k3s evicts pods.** This applies to a server made with the modules of this EHOS
+release or later, and to one with the settings
+[added by hand](#reserve-memory-for-k3s-on-a-server-that-runs). k3s evicts in two cases: less than 100 MiB is available on the
+server, or all pods together use more than the server gives to pods (`ALLOCATABLE`).
+
+- k3s first evicts a pod that uses more memory than it requests. The pod has 1 second to stop,
+  so its open connections break. `kubectl describe pod` shows its reason as `Evicted`.
+- For at least 5 minutes after that, the server starts a new pod only if the pod requests memory or CPU.
+  EHOS's own pods do, and an application takes the default of its environment. `kubectl describe nodes`
+  shows `MemoryPressure` as `True` for that time.
+- While `MemoryPressure` is `True`, k3s cannot make or remove a volume, because its own pod for that has
+  no request. Wait until it is `False` before you install or upgrade EHOS.
+- An application that fills the memory again after it starts is evicted again. This repeats until you
+  correct the application, or set the memory that it needs as `needs.compute.memory` in its `ehos.yaml`.
+  k3s keeps at most about 200 pods that have ended, and removes the evicted ones first.
+- If the use of memory grows fast, the kernel can stop a process in a pod before k3s acts.
 
 **A second installation in the same account** takes another `--installation`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
@@ -659,12 +677,18 @@ The move has these consequences:
   credential that it issues.
 - Each application rolls out one time, with the new address of EHOS. Its code does not change.
 - Links to the old host stop. Each address of an application moves under the new host.
+- Each passkey stops working. A browser uses a passkey only at the host that it was made for.
+  After the move, each person adds a new passkey on the tab Second factor of their account, and
+  removes the old one.
 - EHOS removes the CA of the installation and its key.
 
 Before you start:
 
 - Remove each domain that is mapped to an application. `install` refuses the move while one is
   mapped.
+- Tell each person whose only second factor is a passkey to add a phone, or to keep their
+  recovery codes. Without one of them, that person cannot sign in after the move. A person who
+  manages people can then remove the person's second factors.
 - Remove ephemeral environments that you do not need. Let's Encrypt issues at most 50
   certificates in a week for one registered domain, and each address needs one. `install` refuses
   the move above that limit. Your company's other certificates under that domain count too.
@@ -1811,10 +1835,13 @@ right to end connections.
 
 ### Reserve memory for k3s on a server that runs
 
-A server made with the modules of an earlier EHOS release gives all of its memory to pods. If the
-pods fill it, k3s can run out of memory. `ehosctl` does not add the reserve to a server that runs,
-so you add it by hand. An installation keeps the release of its modules: if you make its server
-again, give `ehosctl server up` this release or later as `--version`, or do these steps again.
+A server made with the modules of an EHOS release before 0.47.0 gives all of its memory to pods. If the
+pods fill it, k3s can run out of memory. A server made with the modules of 0.47.0 or 0.48.0 has the
+reserve, but not the threshold at which [k3s evicts pods](#1--make-the-server). `ehosctl` does not change a
+server that runs, so you add them by hand. The steps below set both, and
+let pods start after an eviction. They also apply to a server that has only the reserve. An
+installation keeps the release of its modules: if you make its server again, give `ehosctl server up`
+this release or later as `--version`, or do these steps again.
 
 1. [Open the tunnel](#2--open-the-tunnel), and read the memory of the node:
 
@@ -1823,7 +1850,8 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
      -o custom-columns=CAPACITY:.status.capacity.memory,ALLOCATABLE:.status.allocatable.memory
    ```
 
-   If `ALLOCATABLE` is 1048576Ki (1 GiB) less than `CAPACITY`, the server has the reserve. Stop here.
+   If `ALLOCATABLE` is 1150976Ki (1 GiB and 100 MiB) less than `CAPACITY`, the server has all of this.
+   Stop here.
 
 2. Read the memory that the pods request, in the line `memory` under *Allocated resources*:
 
@@ -1837,15 +1865,16 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
    KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial top pods -A --sum
    ```
 
-4. Add 1024Mi to each of the two numbers. Compare each sum with `CAPACITY`, where 1Mi is 1024Ki.
+4. Add 1124Mi to each of the two numbers. Compare each sum with `CAPACITY`, where 1Mi is 1024Ki.
 
    **Do not continue if one of the sums is more than `CAPACITY`.** Leave about 800 MiB between the sum
    for use and `CAPACITY`: in our measurement, an upgrade of EHOS used that much more than normal
-   traffic. After the restart in step 6, all pods together can use at most the new `ALLOCATABLE`:
+   traffic. After the restart in step 6, all pods together must stay below the new `ALLOCATABLE`:
 
    - If the pods request more, k3s stops running pods that do not fit, production's among them. A
      stopped pod starts again only when there is room for it.
-   - If the pods use more, the kernel stops processes in pods, a database's among them.
+   - If the pods use more, k3s evicts pods, or the kernel stops processes in them, a database's among
+     them.
 
    Give the server more memory first ([Make the server](#1--make-the-server)), or remove ephemeral
    environments.
@@ -1856,11 +1885,26 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
    ssh -i <your key> ubuntu@<address of the server>
    ```
 
-   Then add the reserve:
+   Then add the four settings:
+
+   - `system-reserved` is the reserve.
+   - `eviction-hard` is the threshold. It replaces the thresholds that k3s sets itself, so it names the
+     two for the disks too.
+   - `enable-admission-plugins` lets a pod that requests memory or CPU start after an eviction. It
+     replaces the list that k3s sets itself, so it names `NodeRestriction` too.
+   - `terminated-pod-gc-threshold` limits the pods that have ended, evicted ones too, that k3s keeps.
 
    ```bash
    sudo mkdir -p /etc/rancher/k3s/config.yaml.d
-   printf 'kubelet-arg+:\n  - system-reserved=memory=1Gi\n' | sudo tee /etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml
+   sudo tee /etc/rancher/k3s/config.yaml.d/ehos-memory.yaml <<'EOF'
+   kubelet-arg+:
+     - system-reserved=memory=1Gi
+     - eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%
+   kube-apiserver-arg+:
+     - enable-admission-plugins=NodeRestriction,PodTolerationRestriction
+   kube-controller-manager-arg+:
+     - terminated-pod-gc-threshold=200
+   EOF
    ```
 
 6. Restart k3s on the server, at a time when no deployment runs:
@@ -1873,12 +1917,22 @@ again, give `ehosctl server up` this release or later as `--version`, or do thes
    Kubernetes API does not answer for some seconds. In that time, EHOS cannot deploy.
 
    If the command fails, or step 7 gets no answer after 2 minutes, delete
-   `/etc/rancher/k3s/config.yaml.d/ehos-reserve.yaml` and restart k3s again.
+   `/etc/rancher/k3s/config.yaml.d/ehos-memory.yaml` and restart k3s again.
    `sudo journalctl -u k3s` gives the reason.
 
-7. Do step 1 again. `ALLOCATABLE` is now 1048576Ki less than `CAPACITY`.
+7. Do step 1 again. `ALLOCATABLE` is now 1150976Ki less than `CAPACITY`.
 
-To remove the reserve, delete `ehos-reserve.yaml` and restart k3s again.
+8. On the server, read the two other settings from the last start of k3s:
+
+   ```bash
+   sudo journalctl -u k3s | grep -oE 'enable-admission-plugins=[A-Za-z,]+|terminated-pod-gc-threshold=[0-9]+' | tail -n 2
+   ```
+
+   The output is `enable-admission-plugins=NodeRestriction,PodTolerationRestriction` and
+   `terminated-pod-gc-threshold=200`.
+
+To remove what you added, delete `ehos-memory.yaml` and restart k3s again. A server that had the
+reserve before these steps keeps it.
 
 ### Collect the server's own logs on a server that runs
 
@@ -1911,6 +1965,8 @@ do not restart k3s, EHOS or an application.
    ```bash
    sudo tee /etc/tmpfiles.d/ehos.conf >/dev/null <<'EOF'
    d /var/log/ehos 2750 syslog root -
+   d /var/log/ehos-apiserver 0750 root root -
+   f /var/log/ehos-apiserver/audit.log 0640 root root -
    EOF
    sudo tee /etc/rsyslog.d/40-ehos.conf >/dev/null <<'EOF'
    template(name="ehos_node" type="list" option.jsonf="on") {
@@ -1977,6 +2033,181 @@ sudo sh -c 'rm -f /var/log/ehos/node.log*'
 ```
 
 EHOS keeps the lines that it already took until the retention of the security logs ends.
+
+### Record who changed the cluster on a server that runs
+
+The security logs also hold the audit log of the Kubernetes API: who changed something in the
+cluster, what they changed and when. It also has each read of a Secret and each command that
+a person runs in a pod. A server made with the modules of this EHOS release or later writes it.
+A server made with an earlier release does not. You add two files by hand and restart k3s once.
+
+You need this EHOS release or later on the installation, and your SSH key for the server. The
+Kubernetes API does not answer for some seconds during the restart, and nothing can deploy then. The
+pods keep running.
+
+1. Do steps 1 to 4 of
+   [Collect the server's own logs on a server that runs](#collect-the-servers-own-logs-on-a-server-that-runs)
+   with the files of this release, also if you did them before. The first file now makes the
+   directory of the audit log too.
+
+2. Check that the audit log is there. The command prints `640 root:root`:
+
+   ```bash
+   sudo stat -c '%a %U:%G' /var/log/ehos-apiserver/audit.log
+   ```
+
+   If it prints an error, do step 1 again. Without this file, EHOS cannot read what the
+   API server writes.
+
+3. Write the policy, which says what the API server records. It never records the body of
+   a request, so no value of a Secret is in the log:
+
+   ```bash
+   sudo tee /etc/rancher/k3s/ehos-audit-policy.yaml >/dev/null <<'EOF'
+   # What the API server writes to its audit log (EHOS, D-264). The first rule that matches decides.
+   apiVersion: audit.k8s.io/v1
+   kind: Policy
+   rules:
+     # A refused change of a Secret can quote its value in the answer, which is not written.
+     - level: Metadata
+       omitStages: [ResponseComplete, Panic]
+       verbs: [create, update, patch]
+       resources:
+         - {group: "", resources: [secrets, "secrets/*"]}
+     # Each request for a Secret or a service account's token, a read too, whoever sends it.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       resources:
+         - {group: "", resources: [secrets, serviceaccounts/token]}
+     # Each way into a pod, and its output.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       resources:
+         - {group: "", resources: [pods/exec, pods/attach, pods/portforward, pods/proxy, pods/log, pods/ephemeralcontainers, services/proxy, nodes/proxy]}
+     # A write to these states can change labels, which the cluster's rules trust.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       verbs: [update, patch]
+       resources:
+         - {group: "", resources: [namespaces/status]}
+     - level: Metadata
+       omitStages: [RequestReceived]
+       userGroups: ["system:serviceaccounts"]
+       verbs: [update, patch]
+       resources:
+         - {group: "", resources: [pods/status]}
+     # The cluster's own components report states all the time.
+     - level: None
+       users: &cluster ["system:apiserver", "system:kube-controller-manager", "system:kube-scheduler", "system:kube-proxy", "system:k3s-supervisor", "system:k3s-controller", "k3s-cloud-controller-manager"]
+       resources: &status
+         - {group: coordination.k8s.io, resources: [leases]}
+         - {group: "", resources: [events]}
+         - {group: events.k8s.io}
+         - {group: authentication.k8s.io, resources: [tokenreviews]}
+         - {group: authorization.k8s.io}
+         - {group: "", resources: ["*/status"]}
+         - {group: apps, resources: ["*/status"]}
+         - {group: batch, resources: ["*/status"]}
+         - {group: policy, resources: ["*/status"]}
+         - {group: networking.k8s.io, resources: ["*/status"]}
+         - {group: apiextensions.k8s.io, resources: ["*/status"]}
+         - {group: apiregistration.k8s.io, resources: ["*/status"]}
+         - {group: flowcontrol.apiserver.k8s.io, resources: ["*/status"]}
+         - {group: postgresql.cnpg.io, resources: ["*/status"]}
+         - {group: cert-manager.io, resources: ["*/status"]}
+     - level: None
+       userGroups: ["system:serviceaccounts", "system:nodes"]
+       resources: *status
+     # Every other write, whoever sends it.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       verbs: [create, update, patch, delete, deletecollection]
+     # The other reads of the cluster's own components and of workloads.
+     - level: None
+       users: *cluster
+     - level: None
+       userGroups: ["system:serviceaccounts", "system:nodes"]
+     - level: None
+       nonResourceURLs: ["/healthz*", "/livez*", "/readyz*", "/version", "/api", "/api/*", "/apis", "/apis/*", "/openapi/*"]
+     # What is left is a person's.
+     - level: Metadata
+       omitStages: [RequestReceived]
+   EOF
+   ```
+
+4. Tell k3s to use it. This file adds to the configuration of k3s and replaces nothing in it:
+
+   ```bash
+   sudo mkdir -p /etc/rancher/k3s/config.yaml.d
+   sudo tee /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml >/dev/null <<'EOF'
+   kube-apiserver-arg+:
+     - audit-policy-file=/etc/rancher/k3s/ehos-audit-policy.yaml
+     - audit-log-path=/var/log/ehos-apiserver/audit.log
+     - audit-log-maxsize=10
+     - audit-log-maxbackup=24
+     - audit-log-maxage=8
+   EOF
+   ```
+
+5. Restart k3s, then wait until the command prints the node as `Ready`:
+
+   ```bash
+   sudo systemctl restart k3s
+   sudo k3s kubectl get nodes
+   ```
+
+   If k3s does not start, remove the file of step 4 and restart k3s again. The server then runs as
+   before:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml
+   sudo systemctl restart k3s
+   ```
+
+6. In the console, open **Installation**, **Logs**, **Security**. Search for `system:admin`. A line
+   shows who made the request, what the request did and to which object.
+
+The server keeps 250 MB of the audit log at most. The file on the server also has the arguments of
+the commands that people run in pods, which can hold a password. Only root and the log collector of
+EHOS read it. EHOS removes the arguments before it keeps the line.
+
+The name in a line is the name in the person's certificate, which `ehosctl server tunnel` gives to
+each installation administrator. A person who uses the admin file of k3s is `system:admin` in the
+line, so do not share that file.
+
+To stop the audit log:
+
+1. Remove the settings. If you added the log to the server by the steps above, remove the file of
+   step 4:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml
+   ```
+
+   If the server has the log from its first boot, the settings are in `/etc/rancher/k3s/config.yaml`.
+   Remove the 5 items there that start with `audit-`.
+
+2. Do not remove the policy while a setting names it: k3s then does not start. This command must
+   print nothing:
+
+   ```bash
+   sudo grep -rs 'audit-policy-file' /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d
+   ```
+
+3. Restart k3s, and make sure that the cluster answers:
+
+   ```bash
+   sudo systemctl restart k3s
+   sudo k3s kubectl get nodes
+   ```
+
+4. Remove the policy and the log that the server still keeps. Leave the directory, which the log
+   collector has open:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/ehos-audit-policy.yaml
+   sudo sh -c 'rm -f /var/log/ehos-apiserver/audit*.log'
+   ```
 
 ### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
 

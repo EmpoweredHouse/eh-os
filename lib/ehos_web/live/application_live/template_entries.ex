@@ -4,8 +4,8 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
   (`EhosWeb.ApplicationPreviewsLive`, D-161): the role entries, for a holder of
   `ehos.role_binding.manage` over the application, with "Add role entry" and "Remove role entry";
   and the standing people agreement, for a holder of `ehos.people.manage` at the whole platform,
-  with "Give" and "Withdraw". Each change is decided by `Ehos.TemplateEntries`, and refused there
-  as EHOS's API refuses it.
+  with both of its parts (D-259), "Give", "Change" and "Withdraw". Each change is decided by
+  `Ehos.TemplateEntries`, and refused there as EHOS's API refuses it.
 
   The tab reads nothing of it at mount; whether the tab is the reader's (`entries_settable?`),
   what the templates hold, and the people and roles the form offers, are read when the tab is
@@ -18,7 +18,9 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
   import Phoenix.LiveView, only: [put_flash: 3]
 
   alias Ehos.Applications
+  alias Ehos.People.Parts
   alias Ehos.TemplateEntries
+  alias EhosWeb.PeopleParts
   alias EhosWeb.TemplateEntryController
 
   attr :application, :map, required: true
@@ -112,32 +114,43 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
         >
           <%= if @held.agreement do %>
             <span id={"template-people-state-#{@template}"}>
-              A preview may read the list of people when a person deploys a version there that asks for it. {agreed_said(
-                @held.agreement
-              )}
+              When a person deploys a version of {@application.name} in a preview, it may {PeopleParts.said(
+                Parts.of(@held.agreement.agreement)
+              )}, as far as that version asks. {agreed_said(@held.agreement)}
             </span>
-            <.button
-              id={"withdraw-template-people-#{@template}"}
-              variant="danger"
-              phx-click="withdraw_template_people"
-              phx-value-template={@template}
-              data-confirm={"Withdraw the people agreement of #{@application.name} for the previews made from #{@template}? A preview that does not read the people yet no longer gets it. Previews that can read them already keep it."}
-            >
-              Withdraw people agreement
-            </.button>
           <% else %>
             <span id={"template-people-state-#{@template}"} class="text-fg-tertiary">
               A preview may not read the list of people.
             </span>
-            <.button
-              id={"give-template-people-#{@template}"}
-              phx-click="agree_template_people"
-              phx-value-template={@template}
-            >
-              Give people agreement
-            </.button>
           <% end %>
+          <div class="flex flex-wrap items-center gap-2">
+            <.actions_menu
+              id={"template-people-actions-#{@template}"}
+              label={if @held.agreement, do: "Change people agreement", else: "Give people agreement"}
+            >
+              <PeopleParts.agree_items
+                id={"give-template-people-#{@template}"}
+                menu={"template-people-actions-#{@template}"}
+                phx-click="agree_template_people"
+                agreed={@held.agreement && Parts.of(@held.agreement.agreement)}
+                phx-value-template={@template}
+              />
+            </.actions_menu>
+            <.button
+              :if={@held.agreement}
+              id={"withdraw-template-people-#{@template}"}
+              variant="danger"
+              phx-click="withdraw_template_people"
+              phx-value-template={@template}
+              data-confirm={"Withdraw the people agreement of #{@application.name} for the previews made from #{@template}? A preview that does not have it yet no longer gets it. Previews that have it already keep it."}
+            >
+              Withdraw people agreement
+            </.button>
+          </div>
         </div>
+        <p id={"template-people-learnt-#{@template}"} class="text-sm text-fg-tertiary">
+          <PeopleParts.learnt />
+        </p>
       </:foot>
       <.table
         id={"role-entries-#{@template}"}
@@ -241,8 +254,14 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
   defp decided("remove_role_entry", scope, application, template, params),
     do: TemplateEntries.remove_role_entry(scope, application, template, text(params, "entry"))
 
-  defp decided("agree_template_people", scope, application, template, _params),
-    do: TemplateEntries.agree_people(scope, application, template)
+  defp decided("agree_template_people", scope, application, template, params),
+    do:
+      TemplateEntries.agree_people(
+        scope,
+        application,
+        template,
+        Map.take(params, ["list", "capabilities"])
+      )
 
   defp decided("withdraw_template_people", scope, application, template, _params),
     do: TemplateEntries.withdraw_people(scope, application, template)
@@ -266,16 +285,19 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
       "You removed the role #{entry.role} from the previews made from #{template}. Role " <>
         "bindings that exist already stay."
 
-  defp done_said("agree_template_people", _agreement, application, template),
-    do:
-      "You agreed that a preview of #{application} made from #{template} may read the list of " <>
-        "people. A preview gets the agreement when a person deploys a version that asks to read " <>
-        "the people, also in a preview that exists already."
+  defp done_said("agree_template_people", %{agreement: agreement}, application, template) do
+    parts = Parts.of(agreement)
+
+    "You agreed that #{application} may #{PeopleParts.said(parts)}, in the " <>
+      "previews made from #{template}.#{PeopleParts.named_only(parts)} A preview gets the " <>
+      "agreement when a person deploys a version that asks to read the people, also in a " <>
+      "preview that exists already. One that has a people agreement keeps it."
+  end
 
   defp done_said("withdraw_template_people", _agreement, application, template),
     do:
       "You withdrew the people agreement of #{application} for the previews made from " <>
-        "#{template}. Previews that can read the people already keep it."
+        "#{template}. Previews that have it already keep it."
 
   defp forbidden(event, application, _template)
        when event in ["set_role_entry", "remove_role_entry"],

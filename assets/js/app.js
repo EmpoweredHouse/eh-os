@@ -26,6 +26,8 @@ import {hooks as colocatedHooks} from "phoenix-colocated/ehos"
 // D-86: the design system's components' hooks, such as the role picker's keyboard.
 import {hooks as designHooks} from "phoenix-colocated/ehos_design"
 import topbar from "../vendor/topbar"
+// D-257: a passkey made and used through the browser's own WebAuthn functions.
+import {Passkey} from "./passkey"
 
 // D-123, #799: the graph canvas's hook, from ehos_contract_graph: its layout, pan, zoom and
 // panels. Its code is imported on the first mount of a canvas, into a chunk of its own, so a page
@@ -61,7 +63,7 @@ const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, ...designHooks, EhosContractGraph},
+  hooks: {...colocatedHooks, ...designHooks, EhosContractGraph, Passkey},
 })
 
 // Show progress bar on live navigation and form submits

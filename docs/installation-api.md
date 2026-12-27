@@ -452,7 +452,9 @@ The reading:
                "not_before": "2026-12-16T10:00:00Z", "expires_at": "2027-12-16T10:00:00Z",
                "in_force": true},
   "licenses": [],
-  "known_features": [],
+  "known_features": ["sso"],
+  "features": [{"name": "sso", "label": "Sign-in through the company's identity provider",
+                "on": false}],
   "server": "https://get-license.empowered.house",
   "registration": null,
   "report": {"full": true, "next_at": "2026-12-23T10:00:00Z",
@@ -462,7 +464,9 @@ The reading:
                          "asked_at": "2026-12-16T10:00:00Z", "terms_agreed": false,
                          "decide_by": "2026-12-18T10:00:00Z", "license_by": null,
                          "license": null, "reason": null},
-  "enterprise": null
+  "enterprise": null,
+  "warning": null,
+  "lapses": []
 }
 ```
 
@@ -477,6 +481,8 @@ The reading:
 - `expires_at` is `null` for a Community license, which has no end.
 - `known_features` lists the Enterprise features that this version of EHOS knows. A license can
   name a feature that is not in the list; the feature stays off.
+- `features` lists the same features, each with its `name`, its `label` as the console shows it,
+  and `on`. `on` is `true` while the license in force turns the feature on.
 - `server` is the address of the license server, or `null`. If it is `null`, the installation makes
   no call to the license server, and an administrator installs each license from its file.
 - `registration` is the last registration that an administrator started, or `null`. If the
@@ -511,6 +517,47 @@ The reading:
 
   After the last Enterprise license ended, and while a Community license is in force, `ended` is
   `true`, `days_left` is `0`, `renewal_open` is `true` and `notice` is `lapsed`.
+- `warning` is the warning that EHOS shows to every person in the console, or `null`. It holds
+  from 30 days before the end of an Enterprise feature that is on, and for 30 days after an
+  Enterprise feature lapsed. It has these fields:
+  - `state` is `ending` before the end, and `lapsed` after it.
+  - `threshold` is `days_30`, `days_7` or `days_1` from that many days before the end,
+    `lapse_day` in the 24 hours after it, and `lapsed` after those.
+  - `ends_at` is the end, and `date` is its day in UTC.
+  - `days_left` is the number of whole days until the end, rounded up, and `0` after it.
+  - `closable` is `true` when a person can close the banner. A person cannot close it in the last
+    7 days, and on the day of the lapse.
+  - `features` lists the features that end then, each with its `name` and its `label`.
+  - `message` is the sentence of the banner, for a person who can install a license.
+- `lapses` lists each day on which Enterprise features stopped, the latest first. Each lapse has
+  its `date`, its `features` and its `message`, the sentence that the License page shows.
+
+### The warning before the Enterprise license ends
+
+From 30 days before an Enterprise feature that is on ends, each answer to a person's credential
+has the header `ehos-enterprise-ends` with the day of the end, as `2030-02-24`. For 30 days after
+the feature lapsed, the header is `ehos-enterprise-ended`, with the day it ended. A credential of a
+pipeline, a workload or an agent does not get these headers. The header comes from the memory of
+the node that answers, so it can show for up to an hour after a new license is installed through
+another node. `ehosctl` shows the warning in one line, at most once a day for each installation.
+
+### An action that needs an Enterprise feature that is off
+
+If an action needs an Enterprise feature and the license in force does not turn it on, EHOS
+refuses the action with 409. The body names the feature and why it is off:
+
+```json
+{
+  "error": "enterprise_required",
+  "feature": "sso",
+  "state": "lapsed",
+  "message": "The Enterprise license ended on 18 January 2030, so sign-in through the company's identity provider adds nothing new. What it set up still holds. Install a new Enterprise license on the License page, or with `ehosctl license install <file>`."
+}
+```
+
+`state` is `not_licensed`, `starts_later` or `lapsed`. EHOS checks the capability of the action
+first. The [refusals page](refusals.md#an-enterprise-feature-that-is-off) gives the sentence of
+each state.
 
 ### Register the installation
 
@@ -639,3 +686,69 @@ page as `license.open_enterprise_page`.
 | 422 | `invalid_report` | `report` is not `on` or `off` |
 | 502 | `license_server` | The license server did not answer, or did not answer as the protocol says. The licenses stay in force |
 | 503 | `upgrade` | An upgrade of EHOS is in progress |
+
+## The second factor that EHOS requires of everyone
+
+An administrator of EHOS can require a second factor of every person from a day. Before that day,
+EHOS mails each person who has no second factor, and asks them at each sign-in to add one. From
+that day, a person with no second factor can open only the page that adds one. EHOS also refuses
+the sign-in of their terminal or application, and does not renew its credential. The console's tab **Second factor** of
+the installation does the same, through the same functions. The requirement applies to every
+person. It has no groups and no exceptions.
+
+Each call needs `ehos.second_factor_requirement.manage` at the whole platform, which only
+`ehos.administrator` grants.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/installation/second-factor-requirement` | 200, the reading below |
+| `PUT /api/v1/installation/second-factor-requirement` | 200, the reading after the change |
+| `DELETE /api/v1/installation/second-factor-requirement` | 200, the reading after the change |
+
+The body of `PUT` holds the first day, as an ISO 8601 date:
+
+```json
+{"starts_on": "2030-02-01"}
+```
+
+The reading:
+
+```json
+{"starts_on": "2030-02-01", "in_force": false, "without_second_factor": 12}
+```
+
+- `starts_on` is the first day on which EHOS requires a second factor, or `null` while it requires
+  none. The day starts at 00:00 UTC.
+- `in_force` is `true` from that day.
+- `without_second_factor` is the number of enabled people who have no second factor.
+
+### Set the day, move it, or turn the requirement off
+
+- `PUT` sets the first day, or moves it. The day must be today or later, in UTC.
+- The administrator who sets the day must have a second factor. Otherwise the requirement would
+  stop them too.
+- When the day is set or moves, and the installation sends mail, EHOS mails each enabled person
+  who has no second factor. It mails one time for each day that is set. A `PUT` of the same day
+  mails nobody.
+- `DELETE` turns the requirement off. People keep the second factors that they added.
+- While a day is set, a person cannot remove their last second factor.
+
+### What needs an Enterprise license
+
+To turn the requirement on, or to bring the day earlier, the license in force must turn on the
+Enterprise feature `required_second_factor`. If it does not, EHOS refuses as
+`enterprise_required`, as [An action that needs an Enterprise feature that is off](#an-action-that-needs-an-enterprise-feature-that-is-off)
+says. An administrator can turn the requirement off, or move the day later, with no license.
+
+If the Enterprise license ends, the requirement stays as it is. A day that is still ahead still
+starts, and the requirement applies also to the people who join after the license ended.
+
+Each change is recorded as `installation.second_factor_requirement`, allowed or refused, with the
+day before and after it.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `missing_capability` | `ehos.second_factor_requirement.manage` is not held at the whole platform |
+| 409 | `no_second_factor` | The administrator who sets the day has no second factor |
+| 409 | `enterprise_required` | The license in force does not turn on `required_second_factor`, and the change turns the requirement on or brings the day earlier |
+| 422 | `date_passed` | The day is before today, in UTC, or is not a date |
