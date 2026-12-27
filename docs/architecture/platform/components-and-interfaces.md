@@ -20,7 +20,7 @@ that is the whole of what joins them.
 
 | Component | Repository | What it is | Who uses it |
 | --- | --- | --- | --- |
-| `ehos` | eh-os | One image that starts in eight roles, and the chart that installs them. The **governance plane** and the **operator** decide and act. The others are the **egress proxy**, the **keeper**, the **data gateway**, the **data relay**, the **bus proxy** ([what carries the events](../system/event-bus.md)) and the **MCP server** ([AI assistants](../authority/assistants.md)) | People in the console; `ehosctl`; each application's workload |
+| `ehos` | eh-os | One image that starts in nine roles, and the chart that installs them. The **governance plane** and the **operator** decide and act. The others are the **egress proxy**, the **keeper**, the **data gateway**, the **data relay**, the **bus proxy** ([what carries the events](../system/event-bus.md)), the **MCP server** ([AI assistants](../authority/assistants.md)) and, planned, the role `ei` ([what leaves to a recipient](../authority/recipients.md)) | People in the console; `ehosctl`; each application's workload |
 | `ehosctl` | ehos-tools | The command line: one binary for the developer and the **installation administrator** | Developers and installation administrators |
 | `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's developer tools, for the local cluster and the server check |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with | Developers, through `ehosctl init` |

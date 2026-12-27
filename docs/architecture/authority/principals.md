@@ -95,11 +95,11 @@ bound roles but does not act.
 
 A **workload principal** is one application in one environment acting for nobody but itself
 ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)).
-It is the one principal whose authority does not come from role bindings: no role can be bound to
-it. What it may do is read the people directory and ask which people hold capabilities of its own
-there, each only while a person who manages people agrees, as the [people
-directory](people-directory.md) describes, and send mail, only as far as a mail agreement allows
-([mail an application sends](application-mail.md)). It cannot be disabled; its agreements are
+Its authority does not come from role bindings: no role can be bound to it. The same holds for a
+[recipient](recipients.md), which is planned. What a workload may do is read the people directory
+and ask which people hold capabilities of its own there, each only while a person who manages people
+agrees, as the [people directory](people-directory.md) describes, and send mail, only as far as a
+mail agreement allows ([mail an application sends](application-mail.md)). It cannot be disabled; its agreements are
 withdrawn instead. It also carries, for a minute, the credential of a person signed in to it,
 exchanged so that the person may grant or revoke a role their grant rule names
 ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)):

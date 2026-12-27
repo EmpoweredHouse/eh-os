@@ -57,6 +57,7 @@ defmodule Ehos.EiRecipients do
   Why a change was refused; each is recorded:
     * `:forbidden` — the caller does not hold `ehos.ei_recipient.manage` at the platform;
     * `:not_enabled` — the installation runs no `ei` role, so a key file would name no address;
+    * `:invalid` — `params` names something the change does not take, such as a misspelt field;
     * `:invalid_name` — a name that is empty or not a label (D-75);
     * `:taken` — a live recipient has that name already;
     * `:invalid_expiry` — `expiresInDays` that is not a whole number from 1 to 365;
@@ -66,6 +67,7 @@ defmodule Ehos.EiRecipients do
   @type refusal ::
           :forbidden
           | :not_enabled
+          | :invalid
           | :invalid_name
           | :taken
           | :invalid_expiry
@@ -116,6 +118,7 @@ defmodule Ehos.EiRecipients do
 
         with :ok <- allowed(scope),
              {:ok, address} <- enabled(),
+             :ok <- only(params, ["name", "expiresInDays"]),
              {:ok, days} <- days(params["expiresInDays"]),
              {:ok, recipient} <- inserted(scope, name),
              {:ok, key, file} <- key_added(scope, recipient, days, address) do
@@ -174,6 +177,7 @@ defmodule Ehos.EiRecipients do
 
         with :ok <- allowed(scope),
              {:ok, address} <- enabled(),
+             :ok <- only(params, ["expiresInDays"]),
              {:ok, days} <- days(params["expiresInDays"]),
              {:ok, recipient} <- locked(id),
              :ok <- room_for_a_key(recipient),
@@ -302,6 +306,12 @@ defmodule Ehos.EiRecipients do
       nil -> {:error, :not_enabled}
       address -> {:ok, address}
     end
+  end
+
+  # A key with no life named lives the longest, so a misspelt `expiresInDays` is refused here and
+  # not passed over.
+  defp only(params, taken) do
+    if Map.drop(params, taken) == %{}, do: :ok, else: {:error, :invalid}
   end
 
   defp days(nil), do: {:ok, @max_days}
