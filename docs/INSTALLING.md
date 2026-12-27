@@ -1750,11 +1750,12 @@ right to end connections.
 - **The role `ei`** lets a system outside the installation, such as Empowered Intelligence, read what
   production applications let out
   ([D-260](adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md)).
-  It is off until you turn it on, with `ehosctl upgrade --ei`. Without `ehosctl`, set the chart's
-  `ei.enabled` to `true`. The role runs at `https://ei.<host>/`. Point `ei.<host>` at the ingress
-  controller, as you do for the console's host. A wildcard record `*.<host>` covers `ei.<host>` and
-  `mcp.<host>`, so an installation that has one needs no other record. The role needs the data
-  gateway, applications that serve HTTPS alone (`environments.ingress.tls` and
+  It is off until you turn it on, with `ehosctl install --version <the version that runs> --ei`. To
+  turn it on while you move to a newer version, run `ehosctl upgrade --ei`. Without `ehosctl`, set
+  the chart's `ei.enabled` to `true`. The role runs at `https://ei.<host>/`. Point `ei.<host>` at
+  the ingress controller, as you do for the console's host. A wildcard record `*.<host>` covers
+  `ei.<host>` and `mcp.<host>`, so an installation that has one needs no other record. The role
+  needs the data gateway, applications that serve HTTPS alone (`environments.ingress.tls` and
   `environments.ingress.httpsOnly`), and the console's address with no port. Without them, the chart
   refuses to install. The chart makes the pseudonym key of the role. Copy it to the recovery kit,
   as [Back up the pseudonym key of the role `ei`](#back-up-the-pseudonym-key-of-the-role-ei) says.
