@@ -599,7 +599,7 @@ defmodule Ehos.CITest do
           action(step) in ~w(actions/cache actions/cache/restore actions/cache/save),
           do: step["if"]
 
-    assert length(caches) == 7
+    assert length(caches) == 6
     assert Enum.all?(caches, &(&1 =~ "!inputs.release"))
   end
 
@@ -751,235 +751,52 @@ defmodule Ehos.CITest do
     assert start["if"] == "steps.release.outputs.release == 'false'"
   end
 
-  # D-197: a branch's copy of this workflow is refused the environment that holds the App's key, so
-  # it may run on a dispatch alone, in that environment alone, and must run no code it checks out.
-  test "the CI token workflow mints only on a dispatch from main, in ci-app, and checks nothing out" do
-    %{"on" => on, "permissions" => permissions, "jobs" => jobs} =
-      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
-
-    assert Map.keys(on) == ["workflow_dispatch"]
-    assert permissions == %{}
-
-    assert [{"mint", job}] = Map.to_list(jobs)
-    assert job["environment"] == "ci-app"
-    assert job["if"] == "github.ref == 'refs/heads/main'"
-    assert job["permissions"] == %{}
-
-    assert job["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
-             ~w(actions/create-github-app-token actions/upload-artifact)
-
-    [token] = Enum.filter(job["steps"], &(&1["id"] == "token"))
-
-    assert token["with"] == %{
-             "app-id" => "${{ secrets.EHOS_CI_APP_ID }}",
-             "private-key" => "${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}",
-             "owner" => "${{ github.repository_owner }}",
-             "repositories" => "ehos-ledger",
-             "permission-contents" => "read",
-             "skip-token-revoke" => "true"
-           }
-  end
-
   # #1879: the Cluster job runs the pull request's code and the dependencies it locks in every shard,
-  # so it holds no `actions: write` and no App token. One job of its own asks for the token, checks
-  # out ehos-ledger and hands it on, and runs no `mix`.
-  test "only the ehos-ledger job of the cluster tests holds actions: write, and it runs no mix" do
-    writes =
-      for {name, job} <- cluster_jobs(),
-          (job["permissions"] || %{})["actions"] == "write",
-          do: name
+  # so no job of the cluster tests holds `actions: write`, and their callers grant none.
+  test "no job of the cluster tests, nor a job that calls them, holds actions: write" do
+    called =
+      for file <- Path.wildcard(".github/workflows/*.yml"),
+          {name, %{"uses" => "./.github/workflows/cluster.yml"} = job} <-
+            YamlElixir.read_from_file!(file)["jobs"],
+          do: {"#{Path.basename(file)} #{name}", job["permissions"]}
 
-    assert writes == ["ehos-ledger"]
+    assert length(called) == 2
+
+    for {name, permissions} <- called do
+      assert {name, permissions} == {name, %{"contents" => "read", "packages" => "read"}}
+    end
+
+    for {name, job} <- cluster_jobs() do
+      refute {name, (job["permissions"] || %{})["actions"]} == {name, "write"}
+    end
 
     assert cluster_jobs()["cluster"]["permissions"] == %{
              "contents" => "read",
              "packages" => "read"
            }
-
-    ledger = cluster_jobs()["ehos-ledger"]
-    assert ledger["permissions"] == %{"contents" => "read", "actions" => "write"}
-    assert ledger["if"] == "contains(needs.shards.outputs.shards, 'cluster_full')"
-    assert ledger["outputs"] == %{"artifact-id" => "${{ steps.upload.outputs.artifact-id }}"}
-    assert "ehos-ledger" in cluster_jobs()["cluster"]["needs"]
-
-    # The full shard stops at once without the checkout, and takes it by the id no other job of
-    # the run can change.
-    steps = cluster_jobs()["cluster"]["steps"]
-
-    assert Enum.find(steps, &(&1["name"] == "ehos-ledger was checked out"))["if"] ==
-             "matrix.only == 'cluster_full' && needs.ehos-ledger.result != 'success'"
-
-    assert [download] =
-             Enum.filter(steps, &(get_in(&1, ["with", "artifact-ids"]) != nil))
-
-    assert download["with"]["artifact-ids"] == "${{ needs.ehos-ledger.outputs.artifact-id }}"
-    refute Enum.any?(steps, &(get_in(&1, ["with", "name"]) == "ehos-ledger"))
-
-    assert ledger["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
-             ~w(actions/checkout ./.ci-token/.github/actions/ci-token actions/checkout
-                actions/upload-artifact)
-
-    assert ledger["steps"] |> Enum.map(& &1["run"]) |> Enum.reject(&is_nil/1) ==
-             [~s(tar -czf "$RUNNER_TEMP/ehos-ledger.tar.gz" -C ehos-ledger .)]
-
-    refute Enum.any?(cluster_jobs()["cluster"]["steps"], &((&1["uses"] || "") =~ "ci-token"))
   end
 
-  # #2285: the token reads ehos-ledger alone, a name the workflow fixes; no request carries one, and
-  # the action that asks sends the request's name and key alone.
-  test "the CI token workflow takes a request's name and key, and no repository" do
-    %{"on" => %{"workflow_dispatch" => %{"inputs" => inputs}}} =
-      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+  # D-197: whoever may read this repository's runs may read their artifacts, caches and logs, so no
+  # workflow names the CI App's key, mints an App token or checks another repository out. This holds
+  # against a mistake: a name built by an expression passes it.
+  test "no workflow or action mints an App token or checks out another repository" do
+    files = Path.wildcard(".github/**/*.{yml,yaml}")
+    assert files != []
 
-    assert inputs |> Map.keys() |> Enum.sort() == ["public_key", "request"]
-
-    %{"inputs" => action_inputs, "runs" => %{"steps" => [step]}} =
-      YamlElixir.read_from_file!(".github/actions/ci-token/action.yml")
-
-    assert Map.keys(action_inputs) == ["github-token"]
-
-    assert step["run"] =~
-             ~s(-f request="$request" -f public_key="$public"\n)
-  end
-
-  # D-197 (#1394): a branch runs its own copy of every workflow, with the repository's secrets, and
-  # the environment refuses its copy of ci-token.yml alone, so no other workflow names the App's key
-  # or mints with it. This holds against a mistake: `toJSON(secrets)` or `secrets: inherit` passes
-  # it while the key is still a secret of the repository.
-  test "no workflow or action but the CI token workflow names the CI App's key or mints a token" do
-    naming =
-      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
-          File.read!(file) =~ ~r/EHOS_CI_APP_|create-github-app-token/,
-          do: file
-
-    assert naming == [".github/workflows/ci-token.yml"]
-  end
-
-  # D-197: the environment's rule admits any workflow on `main`, so it holds the key for this one
-  # workflow only while no other names it. GitHub reads an environment's name in any case. This
-  # holds against a mistake: a name built by an expression passes it.
-  test "no workflow or action but the CI token workflow names the ci-app environment" do
-    naming =
-      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
-          File.read!(file) =~ ~r/ci-app/i,
-          do: file
-
-    assert naming == [".github/workflows/ci-token.yml"]
-  end
-
-  @tag :tmp_dir
-  test "the CI token workflow checks a request's name and key before the key is used", %{
-    tmp_dir: tmp_dir
-  } do
-    public_key = rsa_public_key(3072)
-    request = String.duplicate("a1", 16)
-
-    assert check_request(tmp_dir, request, public_key) == {0, "request=#{request}"}
-
-    for refused <- [
-          request <> "\nrequest=" <> String.duplicate("b2", 16),
-          String.duplicate("A1", 16),
-          String.duplicate("a1", 15),
-          ""
-        ] do
-      assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
+    for file <- files do
+      text = File.read!(file)
+      refute {file, text =~ ~r/EHOS_CI_APP_|create-github-app-token|ci-app/i} == {file, true}
     end
 
-    assert check_request(tmp_dir, request, rsa_public_key(2048)) == {1, nil}
-  end
+    others =
+      for file <- files,
+          {_name, job} <- YamlElixir.read_from_file!(file)["jobs"] || %{},
+          step <- job["steps"] || [],
+          action(step) == "actions/checkout",
+          repository = get_in(step, ["with", "repository"]),
+          do: {file, repository}
 
-  # Runs the workflow's own check of a request and answers its exit status and the request name it
-  # passed on to the later steps.
-  defp check_request(tmp_dir, request, public_key) do
-    %{"jobs" => %{"mint" => %{"steps" => steps}}} =
-      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
-
-    [%{"run" => script}] = Enum.filter(steps, &(&1["id"] == "request"))
-    output = Path.join(tmp_dir, "output")
-    File.write!(output, "")
-    event = Path.join(tmp_dir, "event.json")
-    File.write!(event, JSON.encode!(%{inputs: %{public_key: Base.encode64(public_key)}}))
-
-    {_log, status} =
-      System.cmd("bash", ["-c", script],
-        env: [
-          {"REQUEST", request},
-          {"GITHUB_EVENT_PATH", event},
-          {"RUNNER_TEMP", tmp_dir},
-          {"GITHUB_OUTPUT", output}
-        ],
-        stderr_to_stdout: true
-      )
-
-    passed =
-      output |> File.read!() |> String.split("\n") |> Enum.find(&(&1 =~ ~r/^request=/))
-
-    {status, passed}
-  end
-
-  # D-197: an installation token is longer than RSA-OAEP takes in one block, which failed every
-  # mint on main. The workflow's own step encrypts a long one, and the request's key reads it back.
-  @tag :tmp_dir
-  test "the CI token workflow encrypts a token of any length to the request's key", %{
-    tmp_dir: tmp_dir
-  } do
-    private_key = :public_key.generate_key({:rsa, 3072, 65_537})
-    {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} = private_key
-
-    entry =
-      :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
-
-    File.write!(Path.join(tmp_dir, "public.pem"), :public_key.pem_encode([entry]))
-    File.mkdir_p!(Path.join(tmp_dir, "out"))
-    token = "ghs_" <> String.duplicate("aB3._-", 200)
-
-    %{"jobs" => %{"mint" => %{"steps" => steps}}} =
-      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
-
-    [%{"run" => script}] =
-      Enum.filter(steps, &(&1["name"] == "Encrypt the token to the request's key"))
-
-    {log, 0} =
-      System.cmd("bash", ["-c", script],
-        env: [{"TOKEN", token}, {"DIR", tmp_dir}],
-        stderr_to_stdout: true
-      )
-
-    refute log =~ token
-    assert File.ls!(Path.join(tmp_dir, "out")) |> Enum.sort() == ["key.bin", "token.enc"]
-
-    secret =
-      tmp_dir
-      |> Path.join("out/key.bin")
-      |> File.read!()
-      |> :public_key.decrypt_private(private_key,
-        rsa_padding: :rsa_pkcs1_oaep_padding,
-        rsa_oaep_md: :sha256
-      )
-
-    <<key::binary-size(64), iv::binary-size(32)>> = secret
-
-    decrypted =
-      :crypto.crypto_one_time(
-        :aes_256_cbc,
-        Base.decode16!(key, case: :lower),
-        Base.decode16!(iv, case: :lower),
-        File.read!(Path.join(tmp_dir, "out/token.enc")),
-        encrypt: false,
-        padding: :pkcs_padding
-      )
-
-    assert decrypted == token
-  end
-
-  defp rsa_public_key(bits) do
-    {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} =
-      :public_key.generate_key({:rsa, bits, 65_537})
-
-    entry =
-      :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
-
-    :public_key.pem_encode([entry])
+    assert others == []
   end
 
   defp action(%{"uses" => uses}), do: uses |> String.split("@") |> hd()

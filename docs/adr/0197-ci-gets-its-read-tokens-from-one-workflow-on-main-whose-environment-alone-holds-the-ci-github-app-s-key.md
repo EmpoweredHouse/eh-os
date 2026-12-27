@@ -22,6 +22,13 @@ shard downloads by its id. The Cluster job holds `contents: read` and `packages:
 token, the cluster's pull credential, carries no `actions: write`. The test is "only the ehos-ledger
 job of the cluster tests holds actions: write, and it runs no mix".
 
+*Amended on 28 December 2026 ([#2622](https://github.com/EmpoweredHouse/eh-os/issues/2622)):* CI reads
+no private repository, so `ci-token.yml`, its action and the Cluster workflow's job `ehos-ledger` are
+gone, with the one test that read ehos-ledger's checkout. When eh-os is public, whoever reads its runs
+could read that checkout. The rule stays for the day CI needs such a token: no other workflow names
+the key. The tests are "no workflow or action mints an App token or checks out another repository"
+and "no job of the cluster tests, nor a job that calls them, holds actions: write".
+
 ## Context and problem statement
 
 eh-os's CI reads three private repositories: ehos-tools and eh-os-contract for the console's

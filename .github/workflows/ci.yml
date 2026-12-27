@@ -1006,7 +1006,6 @@ jobs:
     permissions:
       contents: read
       packages: read
-      actions: write
     uses: ./.github/workflows/cluster.yml # zizmor: ignore[self-repository]
     with:
       ref: ${{ needs.cluster-plan.outputs.ref }}
