@@ -230,7 +230,7 @@ defmodule Ehos.EiExport.ChangesTest do
     assert Enum.map(values, &{&1.path, &1.free_text}) == [{["code"], false}, {["text"], true}]
   end
 
-  test "marks an identifier with no referent that leaves as it is, in a field that leaves" do
+  test "marks an identifier with no referent, however it leaves, in a field that leaves" do
     plain = %{"view" => "entries", "field" => "account_id", "path" => [], "exit" => "plain"}
     pseudonym = %{plain | "field" => "member_id", "exit" => "pseudonym"}
     unread = %{plain | "view" => "audit_log", "field" => "entry_id"}
@@ -238,7 +238,8 @@ defmodule Ehos.EiExport.ChangesTest do
 
     assert [entries, _accounts] = EiExport.changes(nil, candidate).views
 
-    assert for(value <- entries.fields, value.untyped_id, do: value.field) == ["account_id"]
+    assert for(value <- entries.fields, value.untyped_id, do: {value.field, value.to})
+           |> Enum.sort() == [{"account_id", "plain"}, {"member_id", "pseudonym"}]
 
     assert [%{fields: [%{field: "account_id", change: "stops", untyped_id: true}]}] =
              EiExport.changes(

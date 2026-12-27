@@ -25,9 +25,9 @@ defmodule Ehos.EiExport.Changes do
   mark: its field and the path to it in the field's value; its exit on each side, nil where it
   does not leave; and, as it is on the side shown, the candidate's where it leaves: whether its
   field is marked personal and let out though; whether a person writes it, as its leaf's
-  `x-ehos-contract-text` says; whether it is an identifier that leaves as it is though nobody said
-  whose it is; and whether it widens authority: it is personal and starts to leave, or it now
-  leaves as it is where it left as a pseudonym.
+  `x-ehos-contract-text` says; whether it is an identifier with no referent, as the document's
+  `untyped_ids` names it, however it leaves; and whether it widens authority: it is personal and
+  starts to leave, or it now leaves as it is where it left as a pseudonym.
   """
   @type value_change :: %{
           field: String.t(),
@@ -87,7 +87,7 @@ defmodule Ehos.EiExport.Changes do
 
   defp leaving(document) do
     untyped =
-      for %{"exit" => "plain", "view" => view, "field" => field, "path" => path} <-
+      for %{"view" => view, "field" => field, "path" => path} <-
             Map.get(document, "untyped_ids", []),
           into: MapSet.new(),
           do: {view, field, path}

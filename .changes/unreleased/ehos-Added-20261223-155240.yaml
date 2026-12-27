@@ -1,6 +1,6 @@
 project: ehos
 kind: Added
-body: 'The review of a promotion shows what the candidate lets out to recipients against production, value by value: each value that starts or stops leaving or leaves another way, a personal value, a value a person writes, an identifier that leaves as it is, and a view that starts or stops being read as documents. `GET /api/v1/promotions/:id` gives it as `ei_export`. A promotion that starts to let out a personal value, or lets any value out as it is where production lets it out as a pseudonym, needs an approver who also holds `ehos.application.register`. An export document may mark a leaf of free text with `x-ehos-contract-text`.'
+body: 'The review of a promotion shows what the candidate lets out to recipients against production, value by value: each value that starts or stops leaving or leaves another way, a personal value, a value a person writes, an identifier whose contract does not say what it names, and a view that starts or stops being read as documents. `GET /api/v1/promotions/:id` gives it as `ei_export`. A promotion that starts to let out a personal value, or lets any value out as it is where production lets it out as a pseudonym, needs an approver who also holds `ehos.application.register`. An export document may mark a leaf of free text with `x-ehos-contract-text`.'
 time: 2026-12-23T15:52:40.166273+01:00
 custom:
     Breaking: "No"

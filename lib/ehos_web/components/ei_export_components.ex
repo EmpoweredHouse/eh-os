@@ -4,7 +4,7 @@ defmodule EhosWeb.EiExportComponents do
   through the role `ei` (D-EI): the export on each side, and each view and value of the candidate's
   export document that starts or stops leaving against production's, or changes, as
   `Ehos.EiExport.changes/2` gives them. A personal value, a value a person writes and an
-  identifier whose owner nobody named are marked, for the approver to read before the rest. A
+  identifier with no referent are marked, for the approver to read before the rest. A
   label is isolated in `<bdi>`, as a capability's is (D-75).
   """
 
@@ -82,12 +82,8 @@ defmodule EhosWeb.EiExportComponents do
             <strong :if={value.free_text and value.to != nil} class="block" data-mark="free-text">
               A person writes this value, so it can hold any text, also personal data.
             </strong>
-            <strong
-              :if={value.untyped_id and value.to == "plain"}
-              class="block"
-              data-mark="untyped-id"
-            >
-              This value is an identifier, and nobody said whose. It leaves as it is.
+            <strong :if={value.untyped_id and value.to != nil} class="block" data-mark="untyped-id">
+              The contract does not say what this identifier names. {untyped_said(value.to)}
             </strong>
           </span>
         </span>
@@ -109,6 +105,9 @@ defmodule EhosWeb.EiExportComponents do
     do: "Recipients stop reading this view as documents."
 
   defp document_said(_same), do: nil
+
+  defp untyped_said("pseudonym"), do: "It leaves as a pseudonym."
+  defp untyped_said("plain"), do: "It leaves as it is, so make sure that it names no person."
 
   defp value_said(%{change: "starts", to: "pseudonym"}), do: "starts to leave as a pseudonym."
   defp value_said(%{change: "starts"}), do: "starts to leave as it is."

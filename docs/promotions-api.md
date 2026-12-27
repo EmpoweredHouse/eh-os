@@ -193,7 +193,8 @@ the promotion is decided, and for a utility service.
     of the application lets out;
   - `free_text` is true for a value that the contract marks as text a person writes, which can
     hold any data;
-  - `untyped_id` is true for an identifier that leaves as it is, though nobody said whose it is.
+  - `untyped_id` is true for an identifier when the contract does not say what it names. `to` says
+    whether it leaves as a pseudonym or as it is.
 - A value's `widens` is true when it is personal and starts to leave. It is also true when the
   value leaves as it is where production lets it out as a pseudonym, marked personal or not.
   Production's pseudonym shows that the value names a person or a marked entity. The whole

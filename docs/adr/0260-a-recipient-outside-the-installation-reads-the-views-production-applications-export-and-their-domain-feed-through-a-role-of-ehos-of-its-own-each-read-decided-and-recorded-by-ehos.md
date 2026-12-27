@@ -243,8 +243,8 @@ and the part that faces the internet holds nothing that opens the database.
   does not, what stops leaving, and what leaves another way: a value is a leaf of a field's value,
   so one field can leave partly as pseudonyms and partly as it is. It marks the personal values
   whose block the team overrode, the values a person writes, which the contract marks, and the
-  identifiers with no type that leave as they are, and it says when a view starts or stops being
-  read as documents. Whoever may approve the promotion decides it (D-105), and the approval is
+  identifiers whose contract does not say what they name, and it says when a view starts or stops
+  being read as documents. Whoever may approve the promotion decides it (D-105), and the approval is
   bound to production's export document as it was when the review was asked for, as it is to the
   assistant document. A promotion that starts to export a personal value, or that lets any value
   out as it is where production lets it out as a pseudonym, widens authority

@@ -325,10 +325,11 @@ defmodule EhosWeb.PromotionsLiveTest do
         )
 
       untyped = %{"view" => "entries", "field" => "account_id", "path" => [], "exit" => "plain"}
+      pseudonym = %{untyped | "field" => "member_id", "exit" => "pseudonym"}
 
       document =
         update_in(
-          Ehos.EiExportFixtures.export_document(%{"untyped_ids" => [untyped]}),
+          Ehos.EiExportFixtures.export_document(%{"untyped_ids" => [untyped, pseudonym]}),
           ["views", Access.at(0), "fields"],
           &(&1 ++ [email])
         )
@@ -361,10 +362,13 @@ defmodule EhosWeb.PromotionsLiveTest do
 
       refute has_element?(view, ~s(.ei-export-field[data-field="name"] [data-mark="free-text"]))
 
-      assert has_element?(
-               view,
-               entries <> ~s( .ei-export-field[data-field="account_id"] [data-mark="untyped-id"])
-             )
+      for {field, said} <- [
+            {"account_id", "It leaves as it is"},
+            {"member_id", "It leaves as a pseudonym."}
+          ] do
+        mark = entries <> ~s( .ei-export-field[data-field="#{field}"] [data-mark="untyped-id"])
+        assert has_element?(view, mark, said)
+      end
 
       assert has_element?(
                view,
