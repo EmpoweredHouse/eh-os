@@ -611,11 +611,20 @@ defmodule Ehos.EiReadsTest do
       {:ok, _read} = EiReads.catalog(params(c))
       {:error, :pseudonym_key_changed} = EiReads.catalog(offering(c, @other))
 
-      assert {:ok, %{pinned: @fingerprint, offered: @other, offered_at: %DateTime{}}} =
+      assert {:ok,
+              %{
+                pinned: @fingerprint,
+                offered: @other,
+                offered_at: %DateTime{},
+                acceptable?: true
+              }} =
                EiReads.pseudonym_key(c.admin)
 
-      assert {:ok, %{pinned: @other, offered: nil, offered_at: nil}} =
+      assert {:ok, %{pinned: @other, offered: nil, offered_at: nil, acceptable?: false}} =
                EiReads.renew_pseudonym_key(c.admin, @other)
+
+      # A second person who saw the same notice changes nothing.
+      assert EiReads.renew_pseudonym_key(c.admin, @other) == {:error, :key_not_offered}
 
       assert {:ok, %{recipient: %{pseudonymGeneration: 2}}} = EiReads.catalog(offering(c, @other))
       assert {:ok, listed} = EiRecipients.list(c.admin)
@@ -627,7 +636,12 @@ defmodule Ehos.EiReadsTest do
 
       assert Repo.get!(Recipient, removed.recipient_id).pseudonym_generation == 1
 
-      assert [%Event{outcome: :allowed, actor_id: actor, details: details}] = renewals()
+      assert [
+               %Event{outcome: :allowed, actor_id: actor, details: details},
+               %Event{outcome: :refused}
+             ] =
+               renewals()
+
       assert actor == c.administrator.id
 
       assert details == %{
@@ -644,12 +658,29 @@ defmodule Ehos.EiReadsTest do
           do: assert(EiReads.catalog(params(c)) == {:error, :pseudonym_key_changed})
 
       assert EiReads.pinned_fingerprint() == @other
+
+      # Nor does the administrator who sees that pod's key.
+      assert {:ok, %{offered: @fingerprint, acceptable?: false}} = EiReads.pseudonym_key(c.admin)
+
+      assert EiReads.renew_pseudonym_key(c.admin, @fingerprint) == {:error, :key_not_offered}
       assert {:ok, %{recipient: %{pseudonymGeneration: 2}}} = EiReads.catalog(offering(c, @other))
+    end
+
+    test "is the last one taken, whatever the clock said", c do
+      Repo.insert!(%PseudonymFingerprint{
+        fingerprint: @fingerprint,
+        inserted_at: DateTime.add(DateTime.utc_now(), 1, :hour)
+      })
+
+      {:error, :pseudonym_key_changed} = EiReads.catalog(offering(c, @other))
+      assert {:ok, %{pinned: @other}} = EiReads.renew_pseudonym_key(c.admin, @other)
+      assert {:ok, _read} = EiReads.catalog(offering(c, @other))
     end
 
     test "that a read was refused for is shown until a read is allowed again", c do
       assert EiReads.pseudonym_key(c.admin) ==
-               {:ok, %{pinned: nil, pinned_at: nil, offered: nil, offered_at: nil}}
+               {:ok,
+                %{pinned: nil, pinned_at: nil, offered: nil, offered_at: nil, acceptable?: false}}
 
       {:ok, _read} = EiReads.catalog(params(c))
       {:error, :pseudonym_key_changed} = EiReads.catalog(offering(c, @other))
@@ -659,6 +690,30 @@ defmodule Ehos.EiReadsTest do
       {:ok, _read} = EiReads.catalog(params(c))
       assert {:ok, %{pinned: @fingerprint, offered: nil}} = EiReads.pseudonym_key(c.admin)
       assert EiReads.renew_pseudonym_key(c.admin, @other) == {:error, :key_not_offered}
+    end
+
+    test "that was put back is seen at the next read of any recipient, whatever that read answers",
+         c do
+      second = ei_recipient_fixture(c.admin)
+      theirs = %{c | key_file: second, credential: credential(second)}
+      {:ok, _read} = EiReads.catalog(params(c))
+
+      # A read past the key check was with the pinned key, though it exported nothing.
+      {:error, :pseudonym_key_changed} = EiReads.catalog(offering(c, @other))
+      asked = %{"environment" => "nowhere", "application" => "nothing"}
+      assert EiReads.catalog(Map.merge(params(theirs), asked)) == {:error, :not_exported}
+      assert {:ok, %{offered: nil}} = EiReads.pseudonym_key(c.admin)
+
+      # The newest read counts, whoever's it is, and one refused before the check says nothing.
+      {:ok, _read} = EiReads.catalog(params(c))
+      {:error, :pseudonym_key_changed} = EiReads.catalog(offering(theirs, @other))
+      stub_hits(%{"ei_reads:#{c.key_file.recipient_id}" => {:deny, 1_000}})
+      assert {:error, {:rate_limited, _seconds}} = EiReads.catalog(params(c))
+      assert {:ok, %{offered: @other}} = EiReads.pseudonym_key(c.admin)
+
+      # A recipient that was removed reads no more, so its last read says nothing of now.
+      {:ok, _removed} = EiRecipients.remove(c.admin, second.recipient_id)
+      assert {:ok, %{offered: nil}} = EiReads.pseudonym_key(c.admin)
     end
 
     test "is taken only as the role offers it, and only by whoever manages the recipients", c do

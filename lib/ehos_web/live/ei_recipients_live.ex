@@ -210,35 +210,51 @@ defmodule EhosWeb.EiRecipientsLive do
 
   attr :key, :map, required: true, doc: "as `Ehos.EiReads.pseudonym_key/1` gives it"
 
-  # D-EI: the role reads with a key that EHOS did not pin, so EHOS refuses every read until a person
-  # restores the old key or accepts the new one.
+  # D-EI: the role offered a key that EHOS did not pin, so EHOS refuses the reads of its pods until a
+  # person puts the old key back or accepts the new one. A key that was replaced before is one of a
+  # pod that was not restarted: accepting it would give every recipient new pseudonyms for nothing.
   defp key_changed(assigns) do
     ~H"""
-    <.notice id="ei-key-changed" kind={:error} class="space-y-3">
+    <.notice
+      id="ei-key-changed"
+      kind={:error}
+      class="space-y-3"
+      data-acceptable={to_string(@key.acceptable?)}
+    >
       <p>
-        EHOS refuses every read. The role <code>ei</code> has another pseudonym key than the one that
-        EHOS knows. EHOS refused the last read for this reason on {day(@key.offered_at)}.
+        EHOS refused the last read, on {day(@key.offered_at)}. The role <code>ei</code>
+        used another pseudonym key than the one that EHOS knows.
       </p>
-      <p>
-        If the recovery kit holds the old key, put it back. Then nothing changes for the recipients.
-        <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
-      </p>
-      <p>
-        If the old key is lost, accept the new one. Every recipient then gets a new pseudonym for
-        each person, so what it read before does not join with what it reads next. You cannot undo this. It needs no license.
-      </p>
-      <p class="font-mono text-xs [overflow-wrap:anywhere]">
-        Fingerprint of the new key: {@key.offered}
-      </p>
-      <.button
-        id="accept-ei-key"
-        variant="danger"
-        phx-click="accept_key"
-        phx-value-fingerprint={@key.offered}
-        data-confirm="Accept the new pseudonym key? Every recipient gets a new pseudonym for each person, and must read every view again from the start. You cannot undo this."
-      >
-        Accept the new key
-      </.button>
+      <%= if @key.acceptable? do %>
+        <p>
+          If the recovery kit holds the old key, put it back and restart the role. Then nothing changes
+          for the recipients. This notice stays until a recipient reads again. Do not accept the new
+          key then. <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
+        </p>
+        <p>
+          If the old key is lost, accept the new one. Every recipient then gets a new pseudonym for
+          each person, so what it read before does not join with what it reads next. You cannot undo
+          this. It needs no license.
+        </p>
+        <p class="font-mono text-xs [overflow-wrap:anywhere]">
+          Fingerprint of the new key: {@key.offered}
+        </p>
+        <.button
+          id="accept-ei-key"
+          variant="danger"
+          phx-click="accept_key"
+          phx-value-fingerprint={@key.offered}
+          data-confirm="Accept the new pseudonym key? Every recipient gets a new pseudonym for each person, and must read every view again from the start. You cannot undo this."
+        >
+          Accept the new key
+        </.button>
+      <% else %>
+        <p>
+          It is a key that EHOS replaced before, so a pod of the role still runs with it. Restart the
+          role. This notice stays until a recipient reads again.
+          <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
+        </p>
+      <% end %>
     </.notice>
     """
   end

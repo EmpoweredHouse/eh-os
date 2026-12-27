@@ -538,12 +538,16 @@ read with another key. A fingerprint tells one key from another. It gives nothin
   "pinned": "a1b2…",
   "pinnedAt": "2030-01-15T10:00:00.000000Z",
   "offered": "c3d4…",
-  "offeredAt": "2030-03-01T02:00:00.000000Z"
+  "offeredAt": "2030-03-01T02:00:00.000000Z",
+  "acceptable": true
 }
 ```
 
 - `pinned` is null before the first read, which takes the key of the role.
-- `offered` is null, unless EHOS refused the last read because the role has another key.
+- `offered` is null, unless EHOS refused the last read because the role used another key. After you
+  put the old key back, it stays until a recipient reads again.
+- `acceptable` is true when you can accept the offered key. It is false for a key that EHOS replaced
+  before: a pod of the role still runs with it, so restart the role.
 
 To accept that key, send its fingerprint: `{"fingerprint": "c3d4…"}`. EHOS then refuses the old
 key, and gives every recipient the next `pseudonymGeneration`. Each recipient gets a new pseudonym
@@ -554,7 +558,7 @@ no license. It is recorded as `ei_pseudonym_key.renew`, with both fingerprints.
 | Status | `error` | When |
 | --- | --- | --- |
 | 403 | `forbidden` | `ehos.ei_recipient.manage` is not held at the whole platform |
-| 409 | `key_not_offered` | The role does not offer a key of this fingerprint now |
+| 409 | `key_not_offered` | The role did not offer a key of this fingerprint at the last read, or EHOS replaced that key before |
 
 ### What needs an Enterprise license for a recipient
 

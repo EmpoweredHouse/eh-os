@@ -202,9 +202,11 @@ and the part that faces the internet holds nothing that opens the database.
   read pins, and refuses every read when the role's differs. So a lost or regenerated key fails
   loudly, and does not give every person a new pseudonym. A new key is taken only by an
   administrator's recorded act, which renews every recipient's generation at the same moment. The
-  act names the key that the role offers, and no other. It asks for no license, because it lets out
-  nothing more. A fingerprint stays pinned from the first read on, so a pod that still runs with
-  the replaced key is refused and cannot pin it again. A read takes the pinned key and its
+  act names the key that the role offered at the last read, and no other. It asks for no license,
+  because it lets out nothing more. A fingerprint stays pinned from the first read on, so a pod that
+  still runs with the replaced key is refused and cannot pin it again. The act does not take a
+  replaced key either: an administrator who sees such a pod's key would give every recipient new
+  pseudonyms for nothing. So a lost key that is found after the act stays unused. A read takes the pinned key and its
   recipient's generation from one statement, so no pseudonym of one generation is made under the
   key of another.
 - After a renewal, a recipient must read every view whole. Its rows of before hold pseudonyms of the

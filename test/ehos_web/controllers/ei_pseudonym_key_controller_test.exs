@@ -34,11 +34,15 @@ defmodule EhosWeb.EiPseudonymKeyControllerTest do
              "pinned" => nil,
              "pinnedAt" => nil,
              "offered" => nil,
-             "offeredAt" => nil
+             "offeredAt" => nil,
+             "acceptable" => false
            }
 
     refused_read(c)
-    assert %{"pinned" => @pinned, "offered" => @offered, "offeredAt" => at} = read(c)
+
+    assert %{"pinned" => @pinned, "offered" => @offered, "offeredAt" => at, "acceptable" => true} =
+             read(c)
+
     assert {:ok, _at, 0} = DateTime.from_iso8601(at)
 
     assert %{"pinned" => @offered, "offered" => nil} =
@@ -57,8 +61,9 @@ defmodule EhosWeb.EiPseudonymKeyControllerTest do
       assert c.conn |> as(c.administrator) |> post(@path, body) |> json_response(409) == %{
                "error" => "key_not_offered",
                "message" =>
-                 "The ei role does not offer a key of this fingerprint now, so EHOS kept the key " <>
-                   "it has. Read the key again, and accept the fingerprint that it shows as offered."
+                 "EHOS kept the key it has. The ei role did not offer a key of this fingerprint " <>
+                   "at the last read, or EHOS replaced that key before. Read the key again to see " <>
+                   "what the role offers."
              },
              inspect(body)
     end

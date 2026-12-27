@@ -6,7 +6,8 @@ defmodule Ehos.EiReads.PseudonymKey do
   row more, and a new pseudonym generation for every recipient, in one transaction.
 
   A fingerprint stays pinned from the first read on, so a pod that still runs with the replaced
-  key is refused, and cannot pin it again. `checked/2` reads the pinned fingerprint and the
+  key is refused, and cannot pin it again; nor does `renew/2` take a key that was pinned before, so
+  nobody accepts the key of such a pod for a new one. `checked/2` reads the pinned fingerprint and the
   recipient's generation in one statement, which sees both sides of a renewal or neither, so no
   read makes a pseudonym of one generation under the key of another.
   """
@@ -26,13 +27,15 @@ defmodule Ehos.EiReads.PseudonymKey do
 
   @typedoc """
   The key: the fingerprint `pinned`, nil before the first read, since when, and `offered`, the one
-  of another key while the newest read was refused for it, with when it was.
+  of another key while the newest read was refused for it, with when it was. `acceptable?` when
+  `renew/2` would take it: it was never pinned.
   """
   @type t :: %{
           pinned: String.t() | nil,
           pinned_at: DateTime.t() | nil,
           offered: String.t() | nil,
-          offered_at: DateTime.t() | nil
+          offered_at: DateTime.t() | nil,
+          acceptable?: boolean()
         }
 
   @doc "The fingerprint pinned of the role's pseudonym key, or nil before the role's first read."
@@ -47,23 +50,28 @@ defmodule Ehos.EiReads.PseudonymKey do
           {:ok, EiRecipients.live(), map()} | {:error, :pseudonym_key_changed, keyword()}
   def checked(recipient, fingerprint) do
     {generation, pinned} =
-      Repo.one!(
-        from r in Recipient,
-          where: r.id == ^recipient.id,
-          select: {r.pseudonym_generation, subquery(from f in newest(), select: f.fingerprint)}
-      )
+      with {_generation, nil} <- now(recipient), do: first_pin(recipient, fingerprint)
 
-    with {:ok, details} <- compared(pinned || first_pin(fingerprint), fingerprint),
+    with {:ok, details} <- compared(pinned, fingerprint),
          do: {:ok, %{recipient | pseudonym_generation: generation}, details}
   end
 
-  # Under a lock, so that two first reads pin one.
-  defp first_pin(fingerprint) do
+  # The recipient's generation and the fingerprint pinned, of one snapshot.
+  defp now(recipient) do
+    Repo.one!(
+      from r in Recipient,
+        where: r.id == ^recipient.id,
+        select: {r.pseudonym_generation, subquery(from f in newest(), select: f.fingerprint)}
+    )
+  end
+
+  # Under a lock, so that two first reads pin one. Another may have pinned one before the lock.
+  defp first_pin(recipient, fingerprint) do
     :ok = lock()
 
-    case pinned_fingerprint() do
-      nil -> {:first, Repo.insert!(%PseudonymFingerprint{fingerprint: fingerprint}).fingerprint}
-      pinned -> pinned
+    with {generation, nil} <- now(recipient) do
+      _row = Repo.insert!(%PseudonymFingerprint{fingerprint: fingerprint})
+      {generation, {:first, fingerprint}}
     end
   end
 
@@ -90,8 +98,8 @@ defmodule Ehos.EiReads.PseudonymKey do
   @doc """
   Takes, as a decision of `scope`, the key of `fingerprint` in place of the one pinned, and gives
   every recipient a new pseudonym generation. It needs no Enterprise license, since it lets out
-  nothing more. `fingerprint` is the one the role offers now, so that a person accepts the key
-  they were shown and not one that a mistyped fingerprint names.
+  nothing more. `fingerprint` is the one the role offered at its newest read, so that a person
+  accepts the key they were shown and not one that a mistyped fingerprint names.
   """
   @spec renew(Scope.t() | nil, term()) ::
           {:ok, t()} | {:error, :forbidden | :key_not_offered}
@@ -106,8 +114,7 @@ defmodule Ehos.EiReads.PseudonymKey do
 
         with :ok <- allowed(scope),
              :ok <- lock(),
-             %{offered: offered, pinned: replaced} when is_binary(offered) <- current(),
-             true <- offered == fingerprint do
+             %{acceptable?: true, offered: ^fingerprint = offered, pinned: replaced} <- current() do
           _row = Repo.insert!(%PseudonymFingerprint{fingerprint: offered})
           recipients = EiRecipients.raise_generations()
 
@@ -142,20 +149,25 @@ defmodule Ehos.EiReads.PseudonymKey do
       pinned: pinned && pinned.fingerprint,
       pinned_at: pinned && pinned.inserted_at,
       offered: offered && offered.fingerprint,
-      offered_at: offered && offered.at
+      offered_at: offered && offered.at,
+      acceptable?: offered != nil and not pinned_before?(offered.fingerprint)
     }
   end
 
-  # The key the newest read offered, when that read was refused for it: a read allowed since means
-  # that the role runs with the pinned one again. By recipient, as the audit record's index is by
-  # its actor.
+  defp pinned_before?(fingerprint),
+    do: Repo.exists?(from f in PseudonymFingerprint, where: f.fingerprint == ^fingerprint)
+
+  # The key the newest read offered, when that read was refused for it. Any other read that came as
+  # far as the key passed with the pinned one, whatever it was refused for after; a read past its
+  # bound, or with a key of the recipient removed since, says nothing of the role's key. By
+  # recipient, as the audit record's index is by its actor.
   defp offered(nil), do: nil
 
   defp offered(%PseudonymFingerprint{fingerprint: pinned}) do
     newest_read =
       from e in Event,
         where: e.actor_id == parent_as(:recipient).id and e.action == "ei.read",
-        where: e.outcome == :allowed or e.reason == "pseudonym_key_changed",
+        where: e.outcome == :allowed or e.reason not in ["rate_limited", "revoked"],
         order_by: [desc: e.occurred_at, desc: e.id],
         limit: 1,
         select: %{fingerprint: e.details["offered"], at: e.occurred_at}
@@ -175,8 +187,9 @@ defmodule Ehos.EiReads.PseudonymKey do
     if read && read.fingerprint not in [nil, pinned], do: read
   end
 
+  # By id, which the database gives under the lock: a clock that was set back orders no key.
   defp newest,
-    do: from(f in PseudonymFingerprint, order_by: [desc: f.inserted_at, desc: f.id], limit: 1)
+    do: from(f in PseudonymFingerprint, order_by: [desc: f.id], limit: 1)
 
   defp lock do
     _ =
