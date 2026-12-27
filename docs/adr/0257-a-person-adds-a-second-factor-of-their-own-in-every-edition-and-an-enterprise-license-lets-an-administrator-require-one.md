@@ -194,6 +194,17 @@ password. The user chose all four on 22 December 2026.
   who forwards that link too lets its holder add a factor. The cost is one more mail, for the first
   factor only. `test/ehos/accounts/own_second_factors_test.exs`, "with a session signed in with a
   link alone, is refused", holds the refusal.
+  *Amended on 27 December 2026 (the user's decision on
+  [#2943](https://github.com/EmpoweredHouse/eh-os/issues/2943)):* the link for a first factor works
+  only in the browser session that asked for it, not in any browser signed in as the person. Another
+  session refuses it, does not use it up, and tells the person to open it in the browser that asked
+  or to ask for a new link there. The session is its sign-in: a renewal of the session, and a sign-in
+  again by the person over their own session, keep the link working; a new session does not. So a
+  person who forwards that link too no longer lets its holder add a factor. A link mailed before an
+  installation takes this change works nowhere, and the person asks for a new one. A code from a
+  people manager or from the command on the server stays as above.
+  `test/ehos/accounts/own_second_factors_test.exs`, "with the link asked for in another session of
+  the person, is refused", holds the refusal.
 - **A change of email address is confirmed from both mailboxes**, the old one and the new one. Today
   the new one is enough, so a thief with the password could first make the mailbox theirs. A person
   who has lost the old mailbox uses a code from a people manager instead.
