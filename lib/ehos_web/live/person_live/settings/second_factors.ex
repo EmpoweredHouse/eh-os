@@ -45,6 +45,36 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         email={@current_scope.person.email}
         active="second-factor"
       />
+      <%!-- D-257 (#2952): while a day for the requirement is set, a person with no second
+      factor reads it here. Before the day they can go on to where their sign-in was going; from
+      the day this page is the only one, and they go on once they add a factor. --%>
+      <.notice :if={@required_from} id="second-factor-required" class="flex gap-3">
+        <.icon name="hero-shield-check" class="size-5 shrink-0 text-fg-tertiary" />
+        <div class="space-y-2 text-sm">
+          <p :if={@factors == [] and !@due?}>
+            From {day(@required_from)}, EHOS requires a second factor of everyone. Add one now, or before that day. Until you add one, EHOS asks you at each sign-in.
+          </p>
+          <p :if={@factors == [] and @due?}>
+            EHOS requires a second factor of everyone since {day(@required_from)}. Add a passkey or a phone to open the console and your applications.
+          </p>
+          <p :if={@factors != []}>
+            You have a second factor. EHOS requires one of everyone from {day(@required_from)}, so you cannot remove your last one.
+          </p>
+          <p :if={@go_on}>
+            <.link
+              :if={@factors == [] and !@due?}
+              id="second-factor-later"
+              href={@go_on}
+              class="underline"
+            >
+              Add one later
+            </.link>
+            <.link :if={@factors != []} id="second-factor-continue" href={@go_on} class="underline">
+              Continue
+            </.link>
+          </p>
+        </div>
+      </.notice>
       <%!-- #2896: each second factor is a row of one list, so that a person sees that a new
       phone adds a row and the others stay. Another kind of factor is another row. --%>
       <.table_card id="second-factors" title="Second factors" count={length(@factors)}>
@@ -363,10 +393,15 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
     if Accounts.own_second_factors_changeable?(scope) do
       {held, socket} = EhosWeb.Authorize.held(socket)
+      due? = Map.get(socket.assigns, :second_factor_due, false)
 
       {:ok,
        socket
-       |> assign(:console?, EhosWeb.Authorize.console?(held))
+       # D-257 (#2952): a session that the requirement leaves no other page shows this one bare.
+       |> assign(:console?, !due? and EhosWeb.Authorize.console?(held))
+       |> assign(:due?, due?)
+       |> assign(:required_from, Accounts.second_factor_required_from())
+       |> assign(:go_on, session["after_second_factor"] || if(due?, do: ~p"/"))
        |> assign(:page_title, "Second factor")
        |> assign(:keep, session["person_token"])
        |> assign(:mailbox, mailbox(scope, params))
@@ -741,6 +776,10 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   defp message(:not_found, _limits),
     do: "This second factor is not one of yours. Reload the page."
 
+  defp message(:second_factor_required, _limits),
+    do:
+      "EHOS did not remove your last second factor. EHOS requires a second factor of everyone, so add another one first."
+
   defp message(:no_second_factor, _limits),
     do:
       "You have no second factor. Add a phone or a passkey first: EHOS then makes your recovery codes."
@@ -750,6 +789,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     |> put_flash(:error, "Sign in again to change your second factor.")
     |> redirect(to: ~p"/people/reauthenticate")
   end
+
+  defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
 
   defp grouped(key), do: key |> String.graphemes() |> Enum.chunk_every(4) |> Enum.join(" ")
 end

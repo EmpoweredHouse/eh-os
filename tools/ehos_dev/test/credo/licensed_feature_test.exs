@@ -25,6 +25,22 @@ defmodule Ehos.Dev.Credo.LicensedFeatureTest do
     |> refute_issues()
   end
 
+  test "passes Ehos.Licensing named in the deps of use Boundary" do
+    """
+    defmodule Ehos.Reports do
+      use Boundary, deps: [Ehos.Accounts, Ehos.Licensing]
+
+      alias Ehos.Licensing
+      alias Ehos.Licensing.Features
+
+      def run, do: Licensing.require(Features.audit_export())
+    end
+    """
+    |> to_source_file()
+    |> run_check(LicensedFeature)
+    |> refute_issues()
+  end
+
   test "fails a variable, a pipe, a capture and a call of another module, each on its line" do
     """
     defmodule Ehos.Reports do

@@ -1,0 +1,191 @@
+defmodule EhosWeb.SecondFactorRequirementLive do
+  @moduledoc """
+  The installation's tab Second factor (D-257, #2952), at `/installation/second-factor`: whether
+  EHOS requires a second factor of everyone, from which day, and how many people have none yet. An
+  administrator of the platform sets the day, moves it, or turns the requirement off.
+
+  It needs `ehos.second_factor_requirement.manage` at the platform. `PUT` and `DELETE
+  /api/v1/installation/second-factor-requirement` do the same, through `Ehos.RequiredSecondFactor`,
+  which checks and records each decision. While the Enterprise license does not turn on
+  `required_second_factor`, the card says why (D-247) and stops the button that turns the
+  requirement on; moving the day and turning it off stay, and an earlier day is refused with the
+  same sentence.
+  """
+
+  use EhosWeb, :live_view
+  use EhosWeb.Authorize, "ehos.second_factor_requirement.manage"
+
+  import EhosWeb.InstallationComponents
+  import EhosWeb.LicenseComponents
+
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
+  alias Ehos.Accounts
+  alias Ehos.Licensing
+  alias Ehos.Licensing.Features
+  alias Ehos.RequiredSecondFactor
+  alias EhosWeb.EnterpriseRequired
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.installation_frame object={@object} active="second-factor" />
+
+      <.section id="second-factor-requirement" title="Second factor for everyone">
+        <:description>
+          If EHOS requires a second factor of everyone, each person needs a passkey or a code from
+          an app on their phone to sign in. Until the day you set, EHOS asks each person who has
+          none to add one, by mail and at each sign-in. From that day, a person with no second
+          factor can only add one.
+        </:description>
+
+        <.enterprise_off
+          :let={stop}
+          id="required-second-factor-off"
+          feature={Features.required_second_factor()}
+          manages={@manages}
+        >
+          <div class="space-y-4">
+            <p id="requirement-state" class="text-sm">
+              <%= cond do %>
+                <% is_nil(@reading.starts_on) -> %>
+                  EHOS does not require a second factor. Each person can add one of their own.
+                <% @reading.in_force -> %>
+                  EHOS requires a second factor of everyone since {day(@reading.starts_on)}.
+                <% true -> %>
+                  EHOS requires a second factor of everyone from {day(@reading.starts_on)}.
+              <% end %>
+            </p>
+
+            <p id="without-second-factor" class="text-sm">
+              {without(@reading.without_second_factor)}
+              <.link navigate={~p"/people"} class="underline">See who on the page People</.link>
+            </p>
+
+            <.notice :if={!@own_factor} id="own-second-factor-first" class="flex gap-3">
+              <.icon name="hero-exclamation-triangle" class="size-5 shrink-0 text-fg-tertiary" />
+              <p>
+                Add a second factor of your own before you set a day, so that the requirement does not stop you.
+                <.link navigate={~p"/account/second-factor"} class="underline">
+                  Add a second factor
+                </.link>
+              </p>
+            </.notice>
+
+            <.form
+              for={@form}
+              id="requirement-form"
+              phx-submit="require"
+              class="flex max-w-md flex-wrap items-end gap-3"
+            >
+              <.input
+                field={@form[:starts_on]}
+                type="date"
+                label="First day, UTC"
+                min={Date.to_iso8601(@today)}
+                required
+              />
+              <%= if is_nil(@reading.starts_on) do %>
+                <.button id="require-submit" variant="primary" {stop}>
+                  Require a second factor
+                </.button>
+              <% else %>
+                <.button id="move-submit" variant="primary">Move the day</.button>
+              <% end %>
+            </.form>
+
+            <.button
+              :if={@reading.starts_on}
+              id="turn-off"
+              variant="danger"
+              phx-click="turn_off"
+              data-confirm="Turn the requirement off? People without a second factor can then sign in with a password or a link alone."
+            >
+              Turn the requirement off
+            </.button>
+          </div>
+        </.enterprise_off>
+      </.section>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    scope = socket.assigns.current_scope
+
+    {:ok,
+     socket
+     |> assign(:page_title, "Second factor")
+     |> assign(:manages, Licensing.manages?(scope))
+     |> assign(:own_factor, Accounts.second_factor?(scope.person))
+     |> assign(:today, DateTime.to_date(Ehos.Clock.current().utc_now()))
+     |> read()}
+  end
+
+  defp read(socket) do
+    reading = RequiredSecondFactor.show(socket.assigns.current_scope)
+    starts_on = reading.starts_on && Date.to_iso8601(reading.starts_on)
+
+    socket
+    |> assign(:reading, reading)
+    |> assign(:form, to_form(%{"starts_on" => starts_on}, as: "requirement"))
+  end
+
+  @impl true
+  def handle_event("require", %{"requirement" => %{"starts_on" => starts_on}}, socket) do
+    case RequiredSecondFactor.require_from(socket.assigns.current_scope, starts_on) do
+      {:ok, %{starts_on: day}} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "EHOS requires a second factor of everyone from #{day(day)}.")
+         |> read()}
+
+      {:error, refusal} ->
+        {:noreply, put_flash(socket, :error, refused(refusal, socket.assigns.manages))}
+    end
+  end
+
+  def handle_event("turn_off", _params, socket) do
+    case RequiredSecondFactor.turn_off(socket.assigns.current_scope) do
+      {:ok, _reading} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "EHOS no longer requires a second factor of everyone.")
+         |> read()}
+
+      {:error, refusal} ->
+        {:noreply, put_flash(socket, :error, refused(refusal, socket.assigns.manages))}
+    end
+  end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp refused({:enterprise_required, refused}, manages),
+    do: EnterpriseRequired.sentence(refused, manages)
+
+  defp refused(refusal, _manages), do: refusal(refusal)
+
+  @doc """
+  The sentence for a refusal of `Ehos.RequiredSecondFactor` other than `enterprise_required`,
+  which the console and EHOS's API both say (`docs/refusals.md`).
+  """
+  @spec refusal(:no_second_factor | :date_passed | :missing_capability) :: String.t()
+  def refusal(:no_second_factor),
+    do:
+      "EHOS did not set the day. You have no second factor, and the requirement would stop you. Add one on the tab Second factor of your account first."
+
+  def refusal(:date_passed),
+    do: "EHOS did not set the day. The day has passed. Choose today or a later day."
+
+  def refusal(:missing_capability),
+    do:
+      "Reading and changing the requirement of a second factor needs ehos.second_factor_requirement.manage. Ask an administrator of EHOS."
+
+  defp without(0), do: "Every person has a second factor."
+  defp without(1), do: "1 person has no second factor yet."
+  defp without(n), do: "#{n} people have no second factor yet."
+
+  defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
+end

@@ -9,6 +9,13 @@ consulted: [D-24, D-35, D-47, D-64, D-89, D-113, D-163, D-203, D-208, D-212, D-2
 
 *Accepted by Emil on 22 December 2026, after the red team changed it. Not built yet.*
 
+*Amended on 27 December 2026 ([#2942](https://github.com/EmpoweredHouse/eh-os/issues/2942)):* "Not
+built yet" and "Nothing is built yet" no longer hold. A person's own second factors, the codes that
+stand in for a mailbox, the removals and the command on the server are built and released in EHOS
+0.48.0 and 0.49.0. The requirement is built with
+[#2952](https://github.com/EmpoweredHouse/eh-os/issues/2952). The plan
+[a-second-factor-at-sign-in.md](../plans/a-second-factor-at-sign-in.md) says what is left.
+
 ## In short
 
 A person signs in to EHOS with a password or a mailed link. Whoever steals that password can open
@@ -206,6 +213,10 @@ password. The user chose all four on 22 December 2026.
   administrator. The command works for any person, as today's command that prints an invitation
   does. It removes any factors, ends the sessions and prints a sign-in link that also lets them add
   a first factor.
+  *Amended on 27 December 2026 ([#2942](https://github.com/EmpoweredHouse/eh-os/issues/2942)):* the
+  command prints two things: a link that resets the password, and, apart from it, a code that
+  stands in for the mailbox, as the amendment of 25 December 2026 asks. The link alone does not let
+  the person add a first factor (`Ehos.Release.reset_second_factor/1`).
   [D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
   says how a company reaches the server when no installation administrator is left either.
 - **Each of these is an audit record, and mail to the person.** The mail names the change and never
