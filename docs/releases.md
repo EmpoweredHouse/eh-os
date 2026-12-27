@@ -236,7 +236,7 @@ exactly what that third job made, and that each file is the one it hashed: code 
 `release.json` was written cannot change the chart, the modules or the notes. Which tags may be
 released is that environment's deployment rule and the repository's tag ruleset, the
 maintainer's settings; who must approve a release is
-the environment's too, where the GitHub plan allows reviewers on a private repository.
+the environment's too.
 
 The section is taken with [parse-changelog](https://github.com/taiki-e/parse-changelog) and the
 release published with `gh release create`. In ehos_contract the notes are each package's
@@ -391,7 +391,6 @@ of eh-os or copies a digest from CI.
   a release left unapproved is run again. Read it by its digest:
 
   ```sh
-  helm registry login ghcr.io --username <you> --password-stdin   # while the repository is private
   helm pull oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>
   ```
 

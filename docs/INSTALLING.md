@@ -36,7 +36,7 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 | --- | --- | --- |
 | `ehosctl` 0.19.0 or later, and 0.41.0 or later for EHOS 0.29.0 and later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools` ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
 | mise, and the tools `ehosctl` runs | OpenTofu, Helm and kubectl, at the versions EHOS is tested with | [mise](https://mise.jdx.dev/installing-mise.html); `ehosctl doctor` says which tool is missing and the `mise install` that adds it |
-| A GitHub token that reads eh-os | EHOS's releases, which `ehosctl` reads what to install from, are private | `GITHUB_TOKEN`: a fine-grained token with read-only *Contents* on eh-os |
+| A GitHub token | EHOS's releases are public, but GitHub limits the requests without a token from one address, and `ehosctl doctor` asks for a token | `GITHUB_TOKEN`: a fine-grained token with read-only access to public repositories |
 | **On Oracle:** an account | The server | The company that owns the installation signs up at cloud.oracle.com ([Who owns the installation](#who-owns-the-installation)); an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
 | **On Oracle:** an API key | `ehosctl server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
 | **On AWS:** an account and a profile | The server, about 60 USD a month while it runs | A profile in `~/.aws`, SSO included (`aws configure sso`); its name is given as `--aws-profile` or `AWS_PROFILE` |
@@ -44,7 +44,7 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 | **On OVHcloud:** a Public Cloud project and an OpenStack user | The server, about 26 EUR a month while it runs, and a few for its router and address | In the Control Panel: *Public Cloud*, the project, *Users & Roles*, a user with the *Compute Operator*, *Network Operator* and *Network Security Operator* roles, *Download OpenStack's clouds.yaml file*; save its entry in `~/.config/openstack/clouds.yaml` (or an absolute `OS_CLIENT_CONFIG_FILE`) with the password added, named `ovh` or given as `--os-cloud` |
 | An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
 | A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
-| A GitHub token with `read:packages` | EHOS's image and chart, and the application's image, are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from a machine account that sees only the packages the installation pulls ([below](#a-token-for-the-cluster)), given as `GHCR_TOKEN` |
+| A GitHub token with `read:packages` | `ehosctl install` asks for it. The image of an application is usually a private package on `ghcr.io` | A classic token, `read:packages` only, 90 days, from a machine account that sees only the packages the installation pulls ([below](#a-token-for-the-cluster)), given as `GHCR_TOKEN` |
 
 On macOS the secrets can live in the keychain and reach a command without being typed or shown:
 
@@ -151,7 +151,7 @@ Use a token of a machine account, not the token of a person:
 
 1. Make a GitHub account for the installation, such as `ehos-trial-pull`.
 2. Give it read access to each package that the installation pulls, and to nothing else. These
-   are the image and the chart of EHOS, and the image of each application. GitHub's
+   are the private images of the applications. GitHub's
    [access control for packages](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
    says how.
 3. Sign in as the machine account and make a classic token with `read:packages` only, for 90 days.
@@ -3023,7 +3023,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel`, with `EHOS_STATE_PASSPHRASE` as in step 2 |
 | `Permission denied (publickey)` from `ehosctl server tunnel` | The tunnel tried `~/.ssh/ehos_oci`, and `up` put another key on the server | `ehosctl server tunnel --ssh-key <the key up was given>` |
 | `403` or `rate limit` from `mise use -g github:EmpoweredHouse/ehos-tools` | GitHub limits requests without a token from one address | `MISE_GITHUB_TOKEN` set to any GitHub token, on the same command |
-| `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases, such as `server up`, `install`, `upgrade` or `versions` | EHOS's releases are private | `GITHUB_TOKEN` set to a fine-grained token with read-only *Contents* on eh-os, on the same command. `gh auth token` works too, but it can also write to every repository you can |
+| `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases, such as `server up`, `install`, `upgrade` or `versions` | GitHub refused a request without a token | `GITHUB_TOKEN` set to a fine-grained token with read-only access to public repositories, on the same command. `gh auth token` works too, but it can also write to every repository you can |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |

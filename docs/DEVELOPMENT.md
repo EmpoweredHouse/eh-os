@@ -361,7 +361,7 @@ this repository's workflows read access
 a classic personal one, not an installation token of the App.
 
 To run it on your own machine, start from no cluster (`mix ehos.cluster down`). The release is read
-with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`, which must read eh-os; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
+with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
 pull credential every environment is given, and `up` writes it, so the Secret in "A private
 registry" is not created by hand. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`, and is skipped without it:
 
@@ -430,7 +430,7 @@ installation administrator:
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
-| `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | EHOS's releases are in eh-os, which is private. Set `EHOS_RELEASE_TOKEN` to a token that reads eh-os, or sign in with `gh auth login`, then run it again |
+| `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | The task reads the release with a token. Set `EHOS_RELEASE_TOKEN` to a GitHub token, or sign in with `gh auth login`, then run it again |
 | `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. If the message says that k3d could not remove what it made, run `mix ehos.cluster down` first. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |

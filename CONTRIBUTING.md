@@ -123,8 +123,8 @@ sections; `retro` also reads [What leaves eh-os](#what-leaves-eh-os). This repos
 
 ## What leaves eh-os
 
-This repository is private, and ehos-tools and ehos_contract are public. These rules apply to
-every session, in a retro or not.
+This repository, ehos-tools and ehos_contract are public. ehos-tools and ehos_contract stand alone:
+their readers do not have to know eh-os. These rules apply to every session, in a retro or not.
 
 - **What may cross.** [The console, the API and `ehosctl`](#the-console-the-api-and-ehosctl)
   asks an `ehosctl` pull request or issue in ehos-tools to link its counterpart in eh-os. It names
@@ -141,11 +141,11 @@ every session, in a retro or not.
 - **The user reads it first.** An assistant shows the user each issue, comment or report about a
   defect or a lesson before it goes to a public repository. A run with no user sends none, and
   reports its drafts.
-- **A defect that may be a security one** is never an issue in a public repository. If you are not
+- **A defect that may be a security one** is never an issue. If you are not
   sure that a defect is not a security one, ask the user. One in ehos-tools or ehos_contract goes
   through that repository's private vulnerability report. That report follows the same rules,
   because a maintainer can publish its text as an advisory once the fix is released. One in eh-os
-  is an issue here.
+  goes through [the private vulnerability report of eh-os](SECURITY.md), never an issue.
 
 ## Following a line back to its reason
 
