@@ -16,6 +16,7 @@ defmodule EhosWeb.EiRecipientController do
 
   alias Ehos.EiRecipients
   alias Ehos.EiRecipients.KeyFile
+  alias EhosWeb.NamedParts
 
   @doc "`GET /api/v1/ei-recipients`: the live recipients, by name, with their keys."
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -32,7 +33,7 @@ defmodule EhosWeb.EiRecipientController do
   """
   @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, params) do
-    asked = Map.take(params, ["name", "expiresInDays"])
+    {asked, conn} = NamedParts.given(conn, params)
 
     case EiRecipients.add(conn.assigns.current_scope, asked) do
       {:ok, file} -> key_file(conn, file)
@@ -55,7 +56,9 @@ defmodule EhosWeb.EiRecipientController do
   """
   @spec add_key(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def add_key(conn, %{"id" => id} = params) do
-    case EiRecipients.add_key(conn.assigns.current_scope, id, Map.take(params, ["expiresInDays"])) do
+    {asked, conn} = NamedParts.given(conn, params)
+
+    case EiRecipients.add_key(conn.assigns.current_scope, id, asked) do
       {:ok, file} -> key_file(conn, file)
       {:error, reason} -> refused(conn, reason)
     end
@@ -81,6 +84,12 @@ defmodule EhosWeb.EiRecipientController do
     do:
       "This installation does not run the ei role, so a key file has no address to name. Turn " <>
         "the role on with the chart value ei.enabled, then try again."
+
+  def refusal(:invalid),
+    do:
+      "The request has a field EHOS does not take, or a body EHOS did not read. Send a JSON " <>
+        "object with the content type application/json. A new recipient takes name and " <>
+        "expiresInDays, and a new key takes expiresInDays."
 
   def refusal(:invalid_name),
     do:

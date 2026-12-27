@@ -104,6 +104,17 @@ defmodule Ehos.EiRecipientsTest do
       assert length(refused("ei_recipient.add", "invalid_expiry")) == 4
     end
 
+    test "refuses a field it does not take, and adds nothing, recorded", c do
+      name = unique_recipient_name()
+
+      assert EiRecipients.add(c.admin, %{"name" => name, "expiresInDay" => 7}) ==
+               {:error, :invalid}
+
+      assert [_invalid] = refused("ei_recipient.add", "invalid")
+      assert {:ok, recipients} = EiRecipients.list(c.admin)
+      refute Enum.any?(recipients, &(&1.name == name))
+    end
+
     test "refuses a name that is empty, not a label, or a live recipient's; a removed one's is free",
          c do
       name = unique_recipient_name()
@@ -184,6 +195,17 @@ defmodule Ehos.EiRecipientsTest do
       assert [_two_keys] = refused("ei_recipient_key.add", "two_keys")
       assert length(rows("ei_recipient_key.add", id)) == 2
       assert [%Event{outcome: :allowed}] = rows("ei_recipient_key.remove", id)
+    end
+
+    test "a second key with a field it does not take is refused, recorded", c do
+      %{recipient_id: id} = ei_recipient_fixture(c.admin)
+
+      for params <- [%{"expiresInDay" => 7}, %{"expiresInDays" => 7, "name" => "other"}] do
+        assert EiRecipients.add_key(c.admin, id, params) == {:error, :invalid}
+      end
+
+      assert length(refused("ei_recipient_key.add", "invalid")) == 2
+      assert rows("ei_recipient_key.add", id) == []
     end
 
     test "a key removed, or one of another recipient, is not found, recorded", c do

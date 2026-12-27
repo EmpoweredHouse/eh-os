@@ -86,7 +86,7 @@ defmodule EhosWeb.EiRecipientControllerTest do
   test "adds a second key with its key file, refuses a third, and removes one", c do
     id = post_recipient(c)["recipient"]["id"]
 
-    conn = c.conn |> as(c.administrator) |> post(~p"/api/v1/ei-recipients/#{id}/keys", %{})
+    conn = c.conn |> as(c.administrator) |> post(~p"/api/v1/ei-recipients/#{id}/keys")
     assert get_resp_header(conn, "cache-control") == ["no-store"]
     second = json_response(conn, 201)
     assert second["recipient"]["id"] == id
@@ -94,7 +94,7 @@ defmodule EhosWeb.EiRecipientControllerTest do
 
     assert c.conn
            |> as(c.administrator)
-           |> post(~p"/api/v1/ei-recipients/#{id}/keys", %{})
+           |> post(~p"/api/v1/ei-recipients/#{id}/keys")
            |> json_response(409) == %{
              "error" => "two_keys",
              "message" =>
@@ -141,6 +141,51 @@ defmodule EhosWeb.EiRecipientControllerTest do
            }
   end
 
+  # A key with no life named lives 365 days, so a life EHOS did not read must not count as none.
+  test "refuses a life it did not read, and adds no key", c do
+    id = post_recipient(c)["recipient"]["id"]
+    path = "/api/v1/ei-recipients/#{id}/keys"
+    json = {"content-type", "application/json"}
+    form = {"content-type", "application/x-www-form-urlencoded"}
+
+    for {body, headers} <- [
+          {~s({"expiresInDays": 7}), [{"content-type", "text/plain"}]},
+          {~s({"expiresInDays": 7}), []},
+          {~s({"expiresInDays": 7}), [form]},
+          {~s({"expiresInDay": 7}), [json]},
+          {~s([7]), [json]}
+        ] do
+      assert %{"error" => "invalid", "message" => message} =
+               c.administrator |> unparsed(path, body, headers) |> json_response(422)
+
+      assert message =~ "expiresInDays", inspect({body, headers})
+    end
+
+    assert %{"error" => "invalid"} =
+             c.administrator
+             |> unparsed(
+               "/api/v1/ei-recipients",
+               ~s({"name": "#{unique_recipient_name()}", "expiresInDay": 7}),
+               [json]
+             )
+             |> json_response(422)
+
+    assert %{"recipients" => recipients} =
+             c.conn
+             |> as(c.administrator)
+             |> get(~p"/api/v1/ei-recipients")
+             |> json_response(200)
+
+    assert [%{"keys" => [_first]}] = recipients
+
+    # No body names no life, and is a key of 365 days.
+    assert %{"notAfter" => not_after} =
+             c.administrator |> unparsed(path, "", []) |> json_response(201)
+
+    {:ok, not_after, 0} = DateTime.from_iso8601(not_after)
+    assert DateTime.diff(not_after, DateTime.utc_now(), :day) in 364..365
+  end
+
   test "refuses every route to a person who is not the installation administrator", c do
     id = post_recipient(c)["recipient"]["id"]
     operator = person_fixture()
@@ -164,6 +209,17 @@ defmodule EhosWeb.EiRecipientControllerTest do
     log = capture_log([level: :debug], fn -> send(self(), {:file, post_recipient(c)}) end)
     assert_received {:file, file}
     refute log =~ file["privateJwk"]["d"]
+  end
+
+  # Through the endpoint with these headers alone: Phoenix's `dispatch/5` needs a content type.
+  defp unparsed(person, path, body, headers) do
+    {:ok, %{token: token}} = ehos_credential(person)
+    conn = Plug.Test.conn(:post, path, body)
+
+    @endpoint.call(
+      %{conn | req_headers: [{"authorization", "Bearer #{token}"} | headers]},
+      @endpoint.init([])
+    )
   end
 
   defp post_recipient(c) do
