@@ -1,6 +1,6 @@
 project: ehos
 kind: Added
-body: 'An installation administrator, and `ehosctl`, can ask EHOS on the server whether the key of second factors is the one its phones were added under: `bin/ehos eval ''Ehos.Release.check_second_factor_key()''` in the governance pod prints `second_factor_key: right`, `second_factor_key: wrong` or, when nobody has a phone, `second_factor_key: no_phone`. It never prints the key.'
+body: 'An installation administrator can ask EHOS on the server whether the key of second factors is the one its phones were added under: `bin/ehos eval ''Ehos.Release.check_second_factor_key()''` in the governance pod prints `second_factor_key: right`, `second_factor_key: wrong` or, when nobody has a phone, `second_factor_key: no_phone`. It never prints the key.'
 time: 2026-12-27T18:16:36.408081+01:00
 custom:
     Breaking: "No"

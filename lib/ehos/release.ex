@@ -378,9 +378,10 @@ defmodule Ehos.Release do
 
       $ bin/ehos eval 'Ehos.Release.check_second_factor_key()'
 
-  `ehosctl` runs it in the governance pod before and after it puts a key back, and reads what it
-  prints, so the lines below are a contract: a change to one breaks the `ehosctl` that reads it. It
-  prints exactly one of them, on a line of its own on standard output, and exits with status 0:
+  It is made for `ehosctl` to run in the governance pod before and after it puts a key back
+  (ehos-tools#1820), and to read what it prints, so the lines below are a contract: a change to one
+  breaks an `ehosctl` that reads it. It prints exactly one of them, on a line of its own on standard
+  output, and exits with status 0:
 
     * `second_factor_key: right` - the key reads the secret of the phone added last;
     * `second_factor_key: wrong` - it does not, so EHOS accepts no code from that phone;
@@ -388,7 +389,8 @@ defmodule Ehos.Release do
 
   Log lines may stand before or after it; none starts with `second_factor_key: `. When it cannot
   tell, as when the database does not answer or the key is not one, it raises: it prints none of
-  the three lines and exits with another status. It never prints a key or a secret.
+  the three lines and exits with another status. It never prints the key, or the secret of a phone
+  in plain text: the error for a damaged row shows the encrypted bytes it holds.
 
   The key is the one the pod started with. A key replaced in the Secret counts only once the pod
   has restarted: until then the command answers for the key before it.
@@ -403,7 +405,7 @@ defmodule Ehos.Release do
     IO.puts("second_factor_key: #{second_factor_key_answer(checked)}")
   end
 
-  # Written out, not made from the atoms: `ehosctl` reads these words.
+  # Written out, not made from the atoms: these words are the contract with `ehosctl`.
   defp second_factor_key_answer(:ok), do: "right"
   defp second_factor_key_answer(:wrong_key), do: "wrong"
   defp second_factor_key_answer(:none), do: "no_phone"

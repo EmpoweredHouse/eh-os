@@ -1,7 +1,7 @@
 defmodule Ehos.ReleaseSecondFactorKeyTest do
-  # D-257, #2889: `ehosctl` asks EHOS whether the key of second factors reads the phones in the
-  # database, before and after it puts a key back. It reads the one line the command prints, so the
-  # line is compared whole here. Not async: a test stops the vault every other test shares.
+  # D-257, #2889: the command is made for `ehosctl` to ask whether the key of second factors reads
+  # the phones in the database, before and after it puts a key back. The one line it prints is a
+  # contract, so it is compared whole here. Not async: a test stops the vault every other test shares.
   use Ehos.DataCase, async: false
 
   import ExUnit.CaptureIO
