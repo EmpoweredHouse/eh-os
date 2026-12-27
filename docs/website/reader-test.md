@@ -40,7 +40,7 @@ compare the answers with the expected ones. A person or a new AI agent can be th
 | --- | --- | --- |
 | 21 | Does a company pay to use EHOS in production? | No |
 | 22 | Is EHOS open source? | No, its code is available under the Elastic License 2.0, with limits; the tools are open source |
-| 23 | When does a partner need an agreement with EmpoweredHouse? | When the partner administers EHOS for the client or is responsible for its operation, or offers it as a service |
+| 23 | When does a partner need an agreement with EmpoweredHouse? | When the partner, not the client, administers EHOS from day to day, or offers it as a service |
 | 24 | How fast does someone answer a question? | No time is promised, except for a report of a security problem |
 | 25 | Where does a person report an error? | As an issue on GitHub |
 | 26 | Can EmpoweredHouse build an application for the company? | Yes, it has a team for this, which can also lead Event Storming workshops |
