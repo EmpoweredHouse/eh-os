@@ -260,7 +260,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
     refute has_element?(view, "#remove-ei-recipient-#{file.recipient_id}[disabled]")
   end
 
-  test "is not open to a person who does not manage recipients", c do
+  test "is not open to a person who does not manage recipients" do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
 
