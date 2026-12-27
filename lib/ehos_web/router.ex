@@ -626,11 +626,6 @@ defmodule EhosWeb.Router do
       live "/account/profile/confirm-email/:token", PersonLive.Settings, :confirm_email
       live "/account/sign-ins", MySignInsLive, :index
       live "/account/profile/theme", SystemSettingsLive, :index
-      # D-257: one's own second factors. The live_session's `:require_authenticated` runs before
-      # the page's own sudo hook, which needs a person signed in. The link the page mails opens it
-      # with its token.
-      live "/account/second-factor", PersonLive.Settings.SecondFactors, :index
-      live "/account/second-factor/:token", PersonLive.Settings.SecondFactors, :link
     end
 
     # D-131: the console, for whoever holds `ehos.console.use`.
@@ -715,6 +710,28 @@ defmodule EhosWeb.Router do
     end
 
     post "/people/update-password", PersonSessionController, :update_password
+  end
+
+  # D-257: one's own second factors, apart from the other pages of the account. While a second
+  # factor is required of everyone, a session without one opens this page alone (#2952), so its
+  # plug and its hook let that session in. The hook runs before the page's own sudo hook, which
+  # needs the person. The link the page mails opens it with its token.
+  scope "/", EhosWeb do
+    pipe_through [:browser, :require_authenticated_person_or_second_factor_due]
+
+    live_session :second_factor,
+      on_mount: [
+        EhosWeb.StorableText,
+        {EhosWeb.PersonAuth, :require_authenticated_or_second_factor_due},
+        EhosWeb.Navigation
+      ] do
+      live "/account/second-factor", PersonLive.Settings.SecondFactors, :index
+      live "/account/second-factor/:token", PersonLive.Settings.SecondFactors, :link
+    end
+  end
+
+  scope "/", EhosWeb do
+    pipe_through [:browser, :require_authenticated_person]
 
     # D-222 (#2349): the GitHub accounts page's form, which asks for a recent sign-in, keeps the
     # PKCE verifier in the session and sends the browser to GitHub.

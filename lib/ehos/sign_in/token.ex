@@ -70,7 +70,8 @@ defmodule Ehos.SignIn.Token do
   alias Attesto.IDToken
   alias Attesto.RefreshToken
   alias Attesto.Secret
-  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Factors, Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Clock
@@ -97,6 +98,8 @@ defmodule Ehos.SignIn.Token do
   @max_jti_bytes 255
   # How long past its expiry a used assertion is kept: more than replicas' clocks disagree by.
   @assertion_kept_after_expiry_seconds 60
+  # D-257 (#2952): why a sign-in without a second factor gets no credential while one is required.
+  @second_factor_required "a second factor is required; add one in the console, then sign in again"
 
   @typedoc "A response of the token endpoint: its body, or its HTTP status and OAuth error."
   @type response ::
@@ -560,6 +563,7 @@ defmodule Ehos.SignIn.Token do
       case exchange_stopped(client, grant, person) ||
              Enum.find(audiences, &capable?(client, person, &1)) do
         :ended -> {:error, :session_ended}
+        :second_factor_required -> {:error, :second_factor_required}
         :terminal_signed_out -> {:error, :terminal_signed_out}
         :without_console -> {:error, :without_console}
         %DateTime{} -> {:error, {:disabled, List.first(audiences)}}
@@ -573,7 +577,15 @@ defmodule Ehos.SignIn.Token do
   defp exchange_stopped(client, grant, person) do
     session_ended(grant.claims["sid"]) || person.disabled_at ||
       terminal_signed_out(client, grant, person) ||
-      (without_console?(client, person) && :without_console)
+      (without_console?(client, person) && :without_console) ||
+      (second_factor_required?(grant.claims) && :second_factor_required)
+  end
+
+  # D-257 (#2952): while a second factor is required of everyone, a sign-in that gave none gets no
+  # credential: neither at the exchange of its code, made before the day, nor at a renewal.
+  defp second_factor_required?(claims) do
+    claims |> Map.get("factors") |> Factors.from_claims() |> Factors.count() == 1 and
+      Accounts.second_factor_required_now?()
   end
 
   defp issue_tokens(client, code, grant, person, audience) do
@@ -613,6 +625,9 @@ defmodule Ehos.SignIn.Token do
 
   defp exchanged({:error, :session_ended}, _client, _person, _resource),
     do: invalid_grant("the session signed out")
+
+  defp exchanged({:error, :second_factor_required}, _client, _person, _resource),
+    do: invalid_grant(@second_factor_required)
 
   defp exchanged({:error, :terminal_signed_out}, %Client{kind: :assistant}, _person, _resource),
     do: invalid_grant("the person's sign-ins from their computer were ended; sign in again")
@@ -755,6 +770,9 @@ defmodule Ehos.SignIn.Token do
       cond do
         SignIn.session_ended?(record.data.claims["sid"]) ->
           {:ok, {:error, "the session signed out"}}
+
+        second_factor_required?(record.data.claims) ->
+          {:ok, {:error, @second_factor_required}}
 
         person.disabled_at ->
           {:error, :disabled}
