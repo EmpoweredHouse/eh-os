@@ -29,8 +29,8 @@ The record is proposed, so this page describes a plan. "What runs today" says wh
 3. **The role `ei`** is a role of EHOS's image, at `https://ei.<host>/`, that the chart runs only
    when it is turned on. It has no connection to EHOS's database, no access to OpenBao, no
    signing key and no access to the cluster's API. It holds the installation's pseudonym key and
-   the key that seals its cursors
-   ([`ei.yaml`](../../../deploy/charts/ehos/templates/ei.yaml)).
+   the key that seals its cursors. The chart makes each key in a Secret where the installer names
+   none ([`ei.yaml`](../../../deploy/charts/ehos/templates/ei.yaml)).
 4. **The governance plane** decides each request of the role at its internal listener. It checks
    that the recipient and its key are live. It allows a view only when an accepted export document
    of a deployment in force in production lists it. For a read, it issues a credential of 60
@@ -46,6 +46,12 @@ role binding names a recipient, so its reach changes only with a deployment. The
 open to every recipient for each application in force in production, whatever its export. EHOS
 renders it from the deployment's graph documents, which the application's team writes, and does
 not check what they say.
+
+An administrator gives a recipient access: they add the recipient, and its keys. This needs an
+Enterprise license ([editions and licenses](../platform/editions-and-licenses.md)). So does a key
+that ends later than every key the recipient ever had. A replacement that ends no later, a removal
+and a read need no license. After the license lapses, a recipient reads until its last key ends, at
+most 365 days, also from an application that is new in production.
 
 ## How one page of a view is read
 
@@ -83,6 +89,9 @@ parts again.
   widens it.
 - **A removed key stops at the next request.** The governance plane checks the recipient and its
   key at each request.
+- **A changed pseudonym key is refused.** The governance plane pins the fingerprint of the key at
+  the first read. It refuses every read with another key, so a lost key gives nobody a new
+  pseudonym in silence.
 - **Each request is recorded.** The audit record holds each request that the governance plane
   decided, allowed or refused.
 - **No identifier of a person leaves in the clear.** The role puts a pseudonym in its place. A
@@ -103,6 +112,9 @@ parts again.
   what the application erased. The recipient keeps what it read before.
 - **A private key that leaks from the recipient.** The key's end, its removal and the reads
   recorded under it bound the leak.
+- **A pseudonym key lost together with the pin.** The pin is in EHOS's database, and a restore can
+  bring back a database from before the first read. If the Secret is lost too, the next read pins
+  a new key. The recipient then gets new pseudonyms and no refusal.
 
 ## What runs today
 

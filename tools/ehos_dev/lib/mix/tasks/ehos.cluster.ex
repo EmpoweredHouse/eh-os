@@ -24,7 +24,8 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   `ei-recipient` adds a recipient of the role `ei` with that name, on a cluster where the role is
   on, and writes its key file, which holds its private key, to a file that does not exist yet,
-  readable by you alone. It prints only the recipient's id and the key's `kid`.
+  readable by you alone. It needs no license, and prints only the recipient's id and the key's
+  `kid`.
 
   `candidate` deploys an application to the environment `NAME` through EHOS's API, from the
   directory `mix ehos_contract.bundle` writes, with the image `IMAGE` (pinned by digest) and the

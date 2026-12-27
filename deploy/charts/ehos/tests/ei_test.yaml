@@ -167,13 +167,96 @@ tests:
           path: spec.template.spec.containers[0].resources.limits.memory
           value: 512Mi
 
-  # The pseudonym key is the installation's: the chart never makes it.
-  - it: refuses to run without the installation's pseudonym key
+  # So that `ei.enabled: true` alone runs the role.
+  - it: generates a pseudonym key of 32 random bytes in Base64 when no Secret is named, keeps it on uninstall, and restarts the pods when it changes
     set:
       ei.pseudonymKey.existingSecret: ""
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-pseudonym-key
+    asserts:
+      - equal:
+          path: kind
+          value: Secret
+      # Base64 of the 44 characters that are Base64 of 32 bytes: 60 characters, one "=" at the end.
+      - matchRegex:
+          path: data.key
+          pattern: ^[A-Za-z0-9+/]{59}=$
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.template.spec.volumes[3].secret.secretName
+          value: ehos-ei-pseudonym-key
+        documentSelector:
+          path: kind
+          value: Deployment
+      - exists:
+          path: spec.template.metadata.annotations["checksum/pseudonym-key"]
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: generates the pseudonym key when the value is missing
+    set:
+      ei.pseudonymKey: null
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-pseudonym-key
+    asserts:
+      - exists:
+          path: data.key
+
+  - it: keeps the pseudonym key it made across an upgrade
+    set:
+      ei.pseudonymKey.existingSecret: ""
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-ei-pseudonym-key
+            namespace: ehos-system
+          data:
+            key: a2VwdC1rZXk=
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-pseudonym-key
+    asserts:
+      - equal:
+          path: data.key
+          value: a2VwdC1rZXk=
+
+  - it: reads the pseudonym key from the Secret the installation names, and makes none
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: ehos-ei-pseudonym-key
+        not: true
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/pseudonym-key"]
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: refuses the chart's own pseudonym key Secret for the cursors
+    set:
+      ei.pseudonymKey.existingSecret: ""
+      ei.cursorKey.existingSecret: ehos-ei-pseudonym-key
     asserts:
       - failedTemplate:
-          errorPattern: "ei.pseudonymKey.existingSecret must name a Secret in EHOS's namespace"
+          errorPattern: "ei.cursorKey.existingSecret must not be the pseudonym key's Secret"
 
   - it: refuses a pseudonym key Secret that is not a name
     set:

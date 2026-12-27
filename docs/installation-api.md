@@ -418,6 +418,108 @@ allowed or refused. A refused read is recorded as `assistant_client.read`.
 | 422 | `unknown_assistant` | `known` names no AI assistant that EHOS knows |
 | 422 | `host_not_named` | The chart does not name the host of the URL |
 
+## The recipients of the role `ei`
+
+A recipient is a system outside the installation, such as Empowered Intelligence, that reads what
+production applications let out. It reads through the role `ei`, at `https://ei.<host>/`, and it
+proves itself with a key that EHOS makes. These calls list the recipients, add one, add a key,
+and remove either. Each call needs `ehos.ei_recipient.manage` at the whole platform, which only
+`ehos.administrator` grants.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/ei-recipients` | 200, `{"recipients": [recipient]}`, in the order of the name |
+| `POST /api/v1/ei-recipients` | 201, the key file of the first key of the new recipient |
+| `DELETE /api/v1/ei-recipients/:id` | 200, the recipient as it was before EHOS removed it |
+| `POST /api/v1/ei-recipients/:id/keys` | 201, the key file of the new key |
+| `DELETE /api/v1/ei-recipients/:id/keys/:kid` | 200, the key as it was before EHOS removed it |
+
+The body of a new recipient:
+
+```json
+{"name": "Empowered Intelligence", "expiresInDays": 90}
+```
+
+- `name` has 1 to 256 characters. Two recipients cannot have the same name.
+- `expiresInDays` is a whole number from 1 to 365. If the body does not give it, the key lives 365
+  days.
+
+The body of a new key holds `expiresInDays` alone. A recipient has at most 2 live keys, so that it
+can change from one to the other.
+
+A recipient:
+
+```json
+{
+  "id": "0d6f8a52-5c6e-4b8e-9a51-6c1b0f3e2a10",
+  "name": "Empowered Intelligence",
+  "clientId": "recipient:0d6f8a52-5c6e-4b8e-9a51-6c1b0f3e2a10",
+  "address": "https://ei.ehos.client.example/",
+  "pseudonymGeneration": 1,
+  "keys": [
+    {
+      "kid": "nPzL5s0c7n0o2V4m1S8yqkq3vZ0b8uT6w1xR9dHfJkM",
+      "notAfter": "2030-04-15T10:00:00Z",
+      "addedAt": "2030-01-15T10:00:00Z"
+    }
+  ]
+}
+```
+
+- `keys` holds the keys that nobody removed, with the ones that ended.
+- `pseudonymGeneration` is the number at the start of each pseudonym that the recipient gets, as in
+  `p1_…`.
+
+**Keep the key file now.** EHOS gives it one time, in the answer that made the key. It holds the
+private key, and EHOS keeps no copy. The answer has `Cache-Control: no-store`. If you lose the file,
+remove the key and add another.
+
+```json
+{
+  "format": "ehos.ei_key/v1",
+  "recipient": {"id": "0d6f8a52-5c6e-4b8e-9a51-6c1b0f3e2a10", "name": "Empowered Intelligence"},
+  "clientId": "recipient:0d6f8a52-5c6e-4b8e-9a51-6c1b0f3e2a10",
+  "tokenEndpoint": "https://ehos.client.example/oauth/token",
+  "roleAddress": "https://ei.ehos.client.example/",
+  "notAfter": "2030-04-15T10:00:00Z",
+  "privateJwk": {"kty": "OKP", "crv": "Ed25519", "x": "…", "d": "…", "kid": "…"}
+}
+```
+
+A removed key, or a key of a removed recipient, stops at the next read. You cannot undo a removal.
+
+### What needs an Enterprise license for a recipient
+
+Two of these calls give access that was not there before. For them, the license in force must turn
+on the Enterprise feature `empowered_intelligence_export`:
+
+- a new recipient;
+- a new key that ends later than every key that the recipient ever had, removed keys included.
+
+If the feature is off, EHOS refuses as `enterprise_required`, as
+[An action that needs an Enterprise feature that is off](#an-action-that-needs-an-enterprise-feature-that-is-off)
+says. The list, the removals, and a new key that ends no later need no license. To replace a key
+with no license, give an `expiresInDays` that ends no later than the last key. A key lives for at
+least 1 day. So in the last 24 hours of the last key, each new key ends later and needs a license.
+
+If the Enterprise license ends, a recipient reads until its last key ends. It then also reads the
+applications that came to production after the license ended.
+
+Each change is recorded as `ei_recipient.add`, `ei_recipient.remove`, `ei_recipient_key.add` or
+`ei_recipient_key.remove`, allowed or refused. A refused read is recorded as `ei_recipient.read`.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `ehos.ei_recipient.manage` is not held at the whole platform |
+| 404 | `not_found` | No recipient has the id, or the recipient has no key with that `kid` |
+| 409 | `enterprise_required` | The license in force does not turn on `empowered_intelligence_export`, and the call adds a recipient or a later end |
+| 409 | `not_enabled` | The installation does not run the role `ei` |
+| 409 | `taken` | A recipient has the name already |
+| 409 | `two_keys` | The recipient has 2 live keys |
+| 422 | `invalid` | The body has a field that the call does not take, or EHOS did not read it |
+| 422 | `invalid_name` | The name is not a text of 1 to 256 characters |
+| 422 | `invalid_expiry` | `expiresInDays` is not a whole number from 1 to 365 |
+
 ## The license
 
 A license turns on the Enterprise features that it names. EHOS runs in full without one. These

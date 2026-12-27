@@ -24,10 +24,9 @@ defmodule Ehos.Dev.Cluster do
       instance `shared` than the chart gives, a smaller CPU request for the keeper, the data gateway
       and an environment's container that names none, for the cluster tests, and waits until
       everything is ready and the console's certificate is issued. It turns on the role `ei` at
-      `https://ei.ehos.localhost/`, with a pseudonym key made once in `_build/k3d/ei/` and kept
-      there, since EHOS refuses the role's reads with a key other than the one it first read with.
-      When `ehos-system` holds the Secret `ehos-pull-credential`, which the developer creates, the
-      chart gives it to environments as their pull credential;
+      `https://ei.ehos.localhost/`, whose keys the chart makes. When `ehos-system` holds the Secret
+      `ehos-pull-credential`, which the developer creates, the chart gives it to environments as
+      their pull credential;
     * `start/1` starts a stopped cluster again. When the API server came back at another address
       than the chart's network policies name, as k3d can give it, it installs the chart again with
       the image that runs, so EHOS's pods reach the API server again;
@@ -49,8 +48,6 @@ defmodule Ehos.Dev.Cluster do
   @config_file "deploy/k3d/ehos.yaml"
   @ca_file "_build/k3d/ca.crt"
   @values_file "_build/k3d/values.json"
-  @ei_dir "_build/k3d/ei"
-  @ei_secret "ehos-ei-pseudonym-key"
   @chart_values "deploy/charts/ehos/values.yaml"
 
   # #1158: the cluster tests leave about eight applications running on `shared`, each holding its
@@ -256,8 +253,6 @@ defmodule Ehos.Dev.Cluster do
     * `:values_file` — where `deploy/1` writes the chart values that size the instance `shared`
       and the CPU requests of the keeper and of environments' containers for the cluster tests.
       Defaults to `#{@values_file}`.
-    * `:ei_dir` — where `deploy/1` keeps the role `ei`'s pseudonym key, which it makes there once
-      and writes into `ehos-system` at each deploy. Defaults to `#{@ei_dir}`.
     * `:from_release` — an EHOS release, `"newest"` or a version, installed before the build, so
       that `deploy/1` upgrades it and its migrations run over that release's data (D-92, #422).
       Its `release.json` is read from EmpoweredHouse/eh-os with `EHOS_RELEASE_TOKEN`, else
@@ -400,7 +395,6 @@ defmodule Ehos.Dev.Cluster do
     with :ok <- Install.write_pull_credential(target, "ghcr.io", username, token),
          :ok <- write_ca_certificate(cluster, target.runner, ca_file),
          :ok <- write_values(values_file, target.runner, outside_dir(opts)),
-         :ok <- write_ei_key(target, ei_dir(opts)),
          # The release's chart; the modules stay the checkout's, which nothing here reads.
          :ok <-
            Install.chart(%{target | source: %{target.source | chart: {:oci, release.chart}}},
@@ -476,7 +470,6 @@ defmodule Ehos.Dev.Cluster do
          {:ok, pull_credential?} <- Install.pull_credential(target),
          values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end),
          :ok <- write_values(values_file, runner, outside_dir(opts)),
-         :ok <- write_ei_key(target, ei_dir(opts)),
          :ok <- nats_claims_current(target),
          :ok <-
            Install.chart(target,
@@ -1068,8 +1061,8 @@ defmodule Ehos.Dev.Cluster do
         "license" => %{"serverUrl" => ""}
       },
       # D-EI: the role ei, which the chart leaves off, is on, so the cluster tests and the local
-      # check reach it at https://ei.ehos.localhost/, with the pseudonym key `write_ei_key/2` writes.
-      "ei" => %{"enabled" => true, "pseudonymKey" => %{"existingSecret" => @ei_secret}},
+      # check reach it at https://ei.ehos.localhost/.
+      "ei" => %{"enabled" => true},
       # D-206: the cluster tests run the NATS server, on by default, on a volume smaller than the
       # chart's, with streams of 8 MiB, so the many ephemeral environments the tests make at once
       # fit it.
@@ -1091,81 +1084,6 @@ defmodule Ehos.Dev.Cluster do
 
   defp outside_dir(opts),
     do: Keyword.get_lazy(opts, :outside_database_dir, &OutsideDatabase.dir/0)
-
-  defp ei_dir(opts), do: Keyword.get_lazy(opts, :ei_dir, fn -> Ehos.Dev.path(@ei_dir) end)
-
-  # D-EI: the installation's pseudonym key, which the chart requires and never makes, written into
-  # ehos-system as the Secret the values name, as `Install` writes the SMTP password: from a file
-  # only this user reads, the key never an argument of a program nor in what a failure prints.
-  defp write_ei_key(target, dir) do
-    with {:ok, key} <- ei_key(dir) do
-      target.progress.({:step, "Writing the role ei's pseudonym key (#{@ei_secret})"})
-      encoded = Base.encode64(key)
-
-      secret = %{
-        "apiVersion" => "v1",
-        "kind" => "Secret",
-        "type" => "Opaque",
-        "metadata" => %{"name" => @ei_secret, "namespace" => @namespace},
-        "data" => %{"key" => encoded}
-      }
-
-      Install.apply_secret(target, secret, [key, encoded], "[the pseudonym key]")
-    end
-  end
-
-  # 32 random bytes in base64, as `openssl rand -base64 32` writes them, made once and kept: the
-  # governance plane pins the fingerprint of the key the role first reads with and refuses every
-  # read with another (D-EI), and nothing pins another key yet. The directory is `_build/k3d/ei`
-  # or the `:ei_dir` a caller of this module passes, never input from a request.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp ei_key(dir) do
-    path = Path.join(dir, "pseudonym-key")
-    path |> File.read() |> kept_or_new(path)
-  end
-
-  # A file a run stopped in before it wrote the key is empty: it is no key, and is never sent.
-  defp kept_or_new({:ok, key}, path) do
-    case key |> String.trim() |> Base.decode64() do
-      {:ok, <<_key::binary-size(32)>>} ->
-        {:ok, key}
-
-      _not_a_key ->
-        {:error,
-         "The role ei's pseudonym key, #{path}, is not 32 bytes in base64. Restore the key " <>
-           "the governance plane pinned, or remove the file and make the cluster again " <>
-           "(`mix ehos.cluster down`, then `up`)."}
-    end
-  end
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp kept_or_new({:error, :enoent}, path) do
-    dir = Path.dirname(path)
-    File.mkdir_p!(dir)
-    File.chmod!(dir, 0o700)
-    path |> File.open([:write, :exclusive, :binary]) |> new_key(path)
-  end
-
-  defp kept_or_new({:error, reason}, path),
-    do:
-      {:error,
-       "Could not read the role ei's pseudonym key, #{path}: #{:file.format_error(reason)}"}
-
-  # Made only where no file is, in a directory no other user opens, and the file closed to them
-  # too before the key is in it.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp new_key({:ok, io}, path) do
-    File.chmod!(path, 0o600)
-    key = 32 |> :crypto.strong_rand_bytes() |> Base.encode64()
-    :ok = IO.binwrite(io, key)
-    :ok = File.close(io)
-    {:ok, key}
-  end
-
-  defp new_key({:error, reason}, path),
-    do:
-      {:error,
-       "Could not write the role ei's pseudonym key, #{path}: #{:file.format_error(reason)}"}
 
   # A LimitRange's items, as the chart gives them, with a container's default CPU request made
   # small; Helm replaces a list whole, so each item is repeated.

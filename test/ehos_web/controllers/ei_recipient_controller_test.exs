@@ -1,15 +1,21 @@
 defmodule EhosWeb.EiRecipientControllerTest do
   # D-EI: the recipients of the `ei` role and their keys, through EHOS's API: the key file answered
   # once and kept by no cache, the list, a second key and the removals, each refused to anyone who
-  # is not the installation administrator.
-  use EhosWeb.ConnCase, async: true
+  # is not the installation administrator, and a new recipient refused as `enterprise_required`
+  # without an Enterprise license that names the feature (D-260).
+  #
+  # Not async: the licensing node's process runs under its own name, as a release starts it, and
+  # reads the clock and the database the test owns, as global mocks and a shared sandbox give them.
+  use EhosWeb.ConnCase, async: false, group: :licensing
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.EiLicenseFixtures
   import Ehos.EiRecipientsFixtures
   import ExUnit.CaptureLog
   import Hammox
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Credentials
   alias Ehos.EiRecipients.Key
   alias Ehos.Repo
@@ -19,10 +25,13 @@ defmodule EhosWeb.EiRecipientControllerTest do
   setup :verify_on_exit!
 
   setup do
+    licensing = start_licensing()
     stub_ei_address()
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    %{administrator: administrator}
+    admin = Scope.for_person(administrator)
+    license(licensing, admin, until: 10)
+    %{administrator: administrator, admin: admin, licensing: licensing}
   end
 
   defp as(conn, person) do
@@ -137,7 +146,8 @@ defmodule EhosWeb.EiRecipientControllerTest do
              "error" => "not_enabled",
              "message" =>
                "This installation does not run the ei role, so a key file has no address to " <>
-                 "name. Turn the role on with the chart value ei.enabled, then try again."
+                 "name. Turn the role on with ehosctl upgrade --ei, or with the chart value " <>
+                 "ei.enabled, then try again."
            }
   end
 
@@ -182,8 +192,35 @@ defmodule EhosWeb.EiRecipientControllerTest do
     assert %{"notAfter" => not_after} =
              c.administrator |> unparsed(path, "", []) |> json_response(201)
 
-    {:ok, not_after, 0} = DateTime.from_iso8601(not_after)
-    assert DateTime.diff(not_after, DateTime.utc_now(), :day) in 364..365
+    assert not_after == "2031-01-15T00:00:00Z"
+  end
+
+  test "after the Enterprise license ended, refuses a recipient and a key that ends later, and takes a key that replaces one",
+       c do
+    id = post_recipient(c)["recipient"]["id"]
+    after_days(c.licensing, 20)
+
+    for {path, body} <- [
+          {~p"/api/v1/ei-recipients", %{"name" => unique_recipient_name()}},
+          {~p"/api/v1/ei-recipients/#{id}/keys", %{"expiresInDays" => 346}}
+        ] do
+      assert c.conn |> as(c.administrator) |> post(path, body) |> json_response(409) == %{
+               "error" => "enterprise_required",
+               "feature" => "empowered_intelligence_export",
+               "state" => "lapsed",
+               "message" =>
+                 "The Enterprise license ended on 25 January 2030, so export to Empowered " <>
+                   "Intelligence adds nothing new. What it set up still holds. Install a new " <>
+                   "Enterprise license on the License page, or with `ehosctl license install " <>
+                   "<file>`."
+             }
+    end
+
+    assert %{"notAfter" => "2031-01-15T00:00:00Z"} =
+             c.conn
+             |> as(c.administrator)
+             |> post(~p"/api/v1/ei-recipients/#{id}/keys", %{"expiresInDays" => 345})
+             |> json_response(201)
   end
 
   test "refuses every route to a person who is not the installation administrator", c do

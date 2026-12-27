@@ -2,7 +2,8 @@ defmodule EhosWeb.EiRecipientController do
   @moduledoc """
   The recipients of the `ei` role and their keys, through EHOS's API (D-EI): the list, a new
   recipient, a second key and the removals, from `Ehos.EiRecipients`. A refusal answers
-  `{"error", "message"}`, with the sentence of `refusal/1`.
+  `{"error", "message"}`, with the sentence of `refusal/1`; an Enterprise license that does not
+  turn the feature on answers `enterprise_required` (D-247).
 
   A recipient is `id`; `name`; `clientId`, `recipient:<id>`; `address`, the `ei` role's;
   `pseudonymGeneration`; and `keys`, each `kid`, `notAfter` and `addedAt`, ISO 8601. Adding a
@@ -12,7 +13,7 @@ defmodule EhosWeb.EiRecipientController do
 
   use EhosWeb, :controller
 
-  import EhosWeb.APIRefusal, only: [refuse: 4]
+  import EhosWeb.APIRefusal, only: [refuse: 4, enterprise_required: 3]
 
   alias Ehos.EiRecipients
   alias Ehos.EiRecipients.KeyFile
@@ -73,8 +74,8 @@ defmodule EhosWeb.EiRecipientController do
     end
   end
 
-  @doc "What a refusal of `reason` says, and what to do."
-  @spec refusal(EiRecipients.refusal()) :: String.t()
+  @doc "What a refusal of `reason` says, and what to do. `EhosWeb.EnterpriseRequired` says the license's."
+  @spec refusal(atom()) :: String.t()
   def refusal(:forbidden),
     do:
       "Managing the recipients of the ei role needs ehos.ei_recipient.manage. Ask an " <>
@@ -83,7 +84,7 @@ defmodule EhosWeb.EiRecipientController do
   def refusal(:not_enabled),
     do:
       "This installation does not run the ei role, so a key file has no address to name. Turn " <>
-        "the role on with the chart value ei.enabled, then try again."
+        "the role on with ehosctl upgrade --ei, or with the chart value ei.enabled, then try again."
 
   def refusal(:invalid),
     do:
@@ -109,6 +110,9 @@ defmodule EhosWeb.EiRecipientController do
 
   def refusal(:not_found),
     do: "EHOS has no such recipient or key. List the recipients to see them."
+
+  defp refused(conn, {:enterprise_required, refused}),
+    do: enterprise_required(conn, refused, conn.assigns.current_scope)
 
   defp refused(conn, reason), do: refuse(conn, status(reason), reason, refusal(reason))
 

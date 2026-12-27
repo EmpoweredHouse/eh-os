@@ -127,12 +127,11 @@ node and no CPU to spare, so the local cluster asks for less CPU too:
 An installation keeps the numbers of the chart.
 
 The local cluster also runs the role `ei`, which the chart leaves off, at
-`https://ei.ehos.localhost/`. `up` and `deploy` need a pseudonym key for it. The first deploy makes
-the key from 32 random bytes and keeps it in `_build/k3d/ei/pseudonym-key`. Each deploy writes the
-key into `ehos-system` as the Secret `ehos-ei-pseudonym-key`, before the chart. Keep the file.
-EHOS keeps the key of the role's first read and refuses each read with another key. If you delete
-the file, the next deploy makes a new key. The role then answers each request with 503 until you
-make the cluster again with `mix ehos.cluster down` and `up`.
+`https://ei.ehos.localhost/`. The chart makes the pseudonym key of the role and keeps it in the
+Secret `ehos-ei-pseudonym-key` of `ehos-system`. EHOS keeps the fingerprint of the key that the role
+first read with, and refuses each read with another key. If you delete the Secret, the next deploy
+makes a new key. The role then answers each request with 503 until you make the cluster again with
+`mix ehos.cluster down` and `up`.
 
 `up` takes a few minutes from nothing. When it finishes, EHOS answers on
 [https://ehos.localhost](https://ehos.localhost), on this machine and, under the same name, inside

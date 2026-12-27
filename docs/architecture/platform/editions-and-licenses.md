@@ -105,10 +105,15 @@ Where it falls short of the target:
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
   `ehosctl` 0.74.0 still calls the route that EHOS had before the page. A later release prints the
   address of the page ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)).
-- **One Enterprise feature exists**: the requirement of a second factor of everyone
-  ([a second factor](../authority/second-factor.md)). A lapse leaves it in force. The release trusts
-  EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
-- **A feature says that it needs Enterprise** in the list of features, which names one
+- **Two Enterprise features exist.** One is the requirement of a second factor of everyone
+  ([a second factor](../authority/second-factor.md)). A lapse leaves it in force. The other is the
+  export to Empowered Intelligence. It gives a system outside the installation a key to read
+  production applications ([what leaves to a recipient](../authority/recipients.md), planned in
+  [D-260](../../adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md)). A
+  lapse stops new recipients and later ends of keys, and a recipient reads until its last key
+  ends. The release trusts EmpoweredHouse's keys (`priv/licensing/keys.json`, held by
+  `test/ehos/licensing/keys_test.exs`).
+- **A feature says that it needs Enterprise** in the list of features, which names two
   ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The one way a feature asks, `Ehos.Licensing.require/2`, and
   the generated list of places are built. So are the state of a feature that is off, with its
   date, and the refusal `enterprise_required` in EHOS's API
@@ -125,8 +130,8 @@ Where it falls short of the target:
   adds the day to each answer to a person, and `ehosctl` says it once a day. The off state in the
   console is built too: a card of a feature that is off says why in the refusal's words, and
   stops its controls that add something but not those that remove
-  ([#2923](https://github.com/EmpoweredHouse/eh-os/issues/2923)). No page uses it yet, since no
-  feature exists. Both are parts of the
+  ([#2923](https://github.com/EmpoweredHouse/eh-os/issues/2923)). The page of the required second
+  factor uses it. Both are parts of the
   [plan for Enterprise features that are off](../../plans/enterprise-features-off.md).
 
 ## What it will not protect against

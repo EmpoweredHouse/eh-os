@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-12-23
 decision-makers: [Emil]
-consulted: [D-07, D-26, D-31, D-33, D-39, D-40, D-43, D-57, D-64, D-105, D-119, D-123, D-134, D-145, D-149, D-154, D-175, D-214, G-19, "RFC 7523", "RFC 7638", "RFC 5869", "the design of EI's integration with EHOS, 8 December 2026"]
+consulted: [D-07, D-26, D-31, D-33, D-39, D-40, D-43, D-57, D-64, D-105, D-119, D-123, D-134, D-145, D-149, D-154, D-175, D-212, D-214, D-247, G-19, "RFC 7523", "RFC 7638", "RFC 5869", "the design of EI's integration with EHOS, 8 December 2026"]
 ---
 
 # D-260 · A recipient outside the installation reads the views production applications export and their domain feed through a role of EHOS of its own, each read decided and recorded by EHOS
@@ -23,11 +23,11 @@ narrows [G-19](../ADR.md#g-19). None of them is rewritten.
 The company's intelligence product, Empowered Intelligence (EI), needs the data of the company's
 applications and a description of their business. Today, no system outside the installation can
 read an application, and EHOS gives no key to a system. With this decision, EHOS runs a new part
-of its own, the role `ei`, at its own address. A system that EHOS gives a key, a recipient, reads
+of its own, the role `ei`. A system that EHOS gives a key, a recipient, reads
 through it the views that production applications let out, and a description of their business.
-EHOS decides and records each read, and the application still decides each query. A person's
-identifier leaves only as a pseudonym. What leaves is what the application's own code says, and
-the person who approves a promotion sees it.
+EHOS decides and records each read. A person's identifier leaves only as a pseudonym. What leaves
+is what the application's own code says, and the person who approves a promotion sees it. To give
+a system a key needs an Enterprise license.
 
 ## Context and problem statement
 
@@ -94,11 +94,17 @@ What the reader is:
 - (ii) An agent.
 - (iii) A workload of no application.
 
+Which edition it is in ([D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)):
+
+- I. All of it in the Community edition (CE).
+- II. A recipient is given access in the Enterprise edition (EE); everything else is in CE.
+- III. As II, and every read is refused from the day the license lapses.
+
 ## Decision outcome
 
 Chosen: **a role of its own (2), `private_key_jwt` with a key EHOS makes (A), a new kind of
-principal (i)**, because they keep every driver above. The governance plane still calls no
-application. The engine decides each read. The reader holds no long-lived secret that EHOS stores,
+principal (i), and access given in EE (II)**, because they keep every driver above and D-212's
+rule of a lapse. The governance plane still calls no application. The engine decides each read. The reader holds no long-lived secret that EHOS stores,
 and the part that faces the internet holds nothing that opens the database.
 
 ### The `ei` role
@@ -117,8 +123,12 @@ and the part that faces the internet holds nothing that opens the database.
   alone, on a database pool of its own, so one caller's traffic does not take another's
   connections. The role's routes: the catalog, a read of a view's rows or of a document view's
   documents, the domain feed and the current description.
-- The role holds two keys from Secrets: the pseudonym key, which the installer provides
-  (`existingSecret`), and the key that seals its cursors.
+- The role holds two keys from Secrets: the pseudonym key, and the key that seals its cursors. The
+  chart makes each one where the installer names no Secret (`existingSecret`), so one setting turns
+  the role on. It keeps the pseudonym key across upgrades and an uninstall, and the recovery kit
+  holds a copy. The chart may make that key because the governance plane pins its fingerprint, as
+  "Reading an application" says: a key made again is refused, and gives nobody a new pseudonym in
+  silence.
 - The role limits the requests of each recipient, and how many it holds open at once. The
   governance plane bounds each recipient's reads apart from it, at 600 a minute on each of its
   nodes.
@@ -305,12 +315,40 @@ cluster's API, or read anything without a recipient's credential. An application
 outside its engine, that checks only that a credential is valid, and no capability, would admit a
 system credential for its 60 seconds; ehos_contract's documentation says to check a capability.
 
+### Community and Enterprise
+
+- The feature in a license is `empowered_intelligence_export`, with the label "Export to Empowered
+  Intelligence". EHOS asks for it with `Ehos.Licensing.require/1` inside the recorded decision,
+  after the capability, and it shows as
+  [D-247](0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)
+  says while it is off.
+
+| Action | Edition |
+| --- | --- |
+| Add a recipient, which makes its first key | EE |
+| Add a key that ends later than every key the recipient ever had | EE |
+| Add a key that ends no later, such as one that replaces a leaked key | CE |
+| List the recipients, remove a recipient or remove a key | CE |
+| Read, with a live key of a live recipient | CE: a read asks for no license |
+| Bring an export document with a deployment, and the promotion's review and approval of it | CE, because they protect |
+
+- **Why it starts in EE.** The export protects no team. It takes what all production applications
+  hold to another product of the company, which is what an organization adds around its teams
+  (D-212). A feature in CE never moves to EE, and one in EE can move to CE. So the first release
+  that has the role also has this check.
+- **When the EE license lapses, access already given holds until it ends or is removed.** A
+  recipient reads until its last key ends, at most 365 days after that key was added. An
+  administrator can still replace a key with one that ends no later, and remove keys and
+  recipients. A key lives for at least a day, so the last day of the last key is the exception: a
+  key leaked then can be removed, not replaced. A new recipient and a later end wait for a license.
+- **An accepted cost: the access given covers the installation, not a list of applications.** An
+  application first deployed to production after the lapse is read too, until the recipient's last
+  key ends. Its export document came with its own promotion, which a person approved.
+
 ### What this does not decide
 
 How EI keeps and uses what it reads, and who inside EI sees it: that is EI's design. Aggregates.
-Reading environments other than production. Which edition holds the role, as
-[D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md) asks: Community is proposed, since the role serves the company's own data to a
-recipient the company chooses, and the person who accepts this record decides it.
+Reading environments other than production.
 
 ### Consequences
 
@@ -335,6 +373,12 @@ recipient the company chooses, and the person who accepts this record decides it
   before the role is turned on.
 - Bad, because whoever holds the pseudonym key and a list of identifiers can tell who a pseudonym
   is: the role, the installer, and a backup of the Secret.
+- Bad, because the pinned fingerprint is in EHOS's database. If the Secret is lost and the database
+  is restored from a backup older than the role's first read, nothing is pinned. The first read
+  then pins the chart's new key, and a recipient that read after that backup gets new pseudonyms
+  under the same generation, with no refusal. The copy of the key in the recovery kit avoids this.
+- Bad, because a recipient can read for up to 365 days after the license lapsed, new applications
+  included, as "Community and Enterprise" says.
 - Bad, because one of EHOS's people has one pseudonym in every application for a recipient, so the
   recipient can join what each application says about them. That is what EI's design wants, and it
   is personal data all the same.
@@ -358,6 +402,9 @@ These tests would fail if the decision stopped holding:
 - the recipient, its keys and its credential: `test/ehos/ei_recipients_test.exs`,
   `test/ehos_web/sign_in/ei_recipient_token_test.exs`,
   `test/ehos_web/controllers/ei_recipient_controller_test.exs`;
+- the license that a new recipient and a later end need, and that a removal, a replacement and a
+  read do not, with the license on, missing, not started and lapsed: "the Enterprise license" in
+  `test/ehos/ei_recipients_test.exs` and `test/ehos_web/controllers/ei_recipient_controller_test.exs`;
 - each request decided and recorded, the credential of 60 seconds, the recipient's bound and the
   pinned fingerprint: `test/ehos/ei_reads_test.exs`;
 - the role's routes, its refusals and its limits: `test/ehos/ei/endpoint_test.exs`,
@@ -380,7 +427,8 @@ These tests would fail if the decision stopped holding:
   `test/ehos_web/controllers/promotion_controller_test.exs`;
 - the domain feed: `test/ehos/domain_feed_test.exs`, `test/ehos/domain_activations_test.exs`;
 - the internal listener's callers: `test/ehos_web/internal/router_test.exs`;
-- the chart: `deploy/charts/ehos/tests/ei_test.yaml`, `deploy/charts/ehos/tests/ei_wiring_test.yaml`;
+- the chart, and the pseudonym key that it makes and keeps: `deploy/charts/ehos/tests/ei_test.yaml`,
+  `deploy/charts/ehos/tests/ei_wiring_test.yaml`;
 - the whole read on a cluster: `test/cluster/recipient_reads_test.exs`; the local cluster's
   certificate for the role's name: `test/cluster/local_ca_test.exs`, which fails until
   ehos_platform's policy `ehos-local-ca` admits that name.
@@ -431,6 +479,18 @@ pseudonym key.
   application has no owner who holds all of them; no agent holds a credential.
 - **(iii) A workload of no application.** Bad, because a workload is an application's, and its
   credential would be taken by applications as one of their own.
+
+### Which edition it is in
+
+- **I. All of it in CE.** Good, because the role serves the company's own data to a recipient the
+  company chooses. Bad, because D-212 then forbids that it ever moves to EE.
+- **II. Access given in EE.** Good, because it follows D-212's rule: a lapse stops what widens and
+  breaks no nightly read. Good, because everything that protects stays in CE. Bad, because a
+  recipient reads on after the lapse, until its last key ends.
+- **III. As II, and every read refused from the day of the lapse.** Good, because access ends with
+  the license. Bad, because D-212 says that access given before a lapse holds until it ends or is
+  removed, and the refusal of D-247 tells the administrator that what the feature set up still
+  holds.
 
 ## More information
 

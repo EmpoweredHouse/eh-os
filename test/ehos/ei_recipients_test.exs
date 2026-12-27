@@ -1,11 +1,17 @@
 defmodule Ehos.EiRecipientsTest do
   # D-EI: the installation administrator adds and removes the recipients of the `ei` role and their
   # keys; a key file is answered once, its private half kept nowhere, and every change is recorded.
-  use Ehos.DataCase, async: true
+  # A new recipient, and a key that ends later than every key the recipient ever had, ask for an
+  # Enterprise license that names `empowered_intelligence_export` (D-260); nothing else does.
+  #
+  # Not async: the licensing node's process runs under its own name, as a release starts it, and
+  # reads the clock and the database the test owns, as global mocks and a shared sandbox give them.
+  use Ehos.DataCase, async: false, group: :licensing
 
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.EiLicenseFixtures
   import Ehos.EiRecipientsFixtures
   import Hammox
 
@@ -13,6 +19,7 @@ defmodule Ehos.EiRecipientsTest do
   alias Ehos.Audit.Event
   alias Ehos.Authority.Principal
   alias Ehos.Credentials
+  alias Ehos.EiReads
   alias Ehos.EiRecipients
   alias Ehos.EiRecipients.{Key, KeyFile, Recipient}
   alias Ehos.Principals
@@ -25,16 +32,20 @@ defmodule Ehos.EiRecipientsTest do
   setup :verify_on_exit!
 
   setup do
+    licensing = start_licensing()
     stub_ei_address()
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    %{admin: Scope.for_person(administrator), administrator: administrator}
+    %{admin: Scope.for_person(administrator), administrator: administrator, licensing: licensing}
   end
 
+  defp licensed(c), do: license(c.licensing, c.admin)
+
   describe "adding a recipient" do
+    setup :licensed
+
     test "answers its key file once, with the private half, and keeps only the public one", c do
       name = unique_recipient_name()
-      before = DateTime.utc_now() |> DateTime.truncate(:second)
 
       assert {:ok, %KeyFile{} = file} = EiRecipients.add(c.admin, %{"name" => name})
 
@@ -57,8 +68,7 @@ defmodule Ehos.EiRecipientsTest do
       assert kid == JOSE.JWK.thumbprint(public)
       assert file.recipient_id == String.downcase(file.recipient_id)
 
-      {:ok, not_after, 0} = DateTime.from_iso8601(document["notAfter"])
-      assert DateTime.diff(not_after, before, :day) in 364..365
+      assert document["notAfter"] == "2031-01-15T00:00:00Z"
 
       key = Repo.get!(Key, kid)
       refute Map.has_key?(key.public_jwk, "d")
@@ -73,7 +83,9 @@ defmodule Ehos.EiRecipientsTest do
                client_id: "recipient:" <> file.recipient_id,
                address: ei_address(),
                pseudonym_generation: 1,
-               keys: [%{kid: kid, not_after: not_after, added_at: key.inserted_at}]
+               keys: [
+                 %{kid: kid, not_after: ~U[2031-01-15 00:00:00Z], added_at: key.inserted_at}
+               ]
              }
 
       assert [%Event{outcome: :allowed} = event] = rows("ei_recipient.add", file.recipient_id)
@@ -82,7 +94,7 @@ defmodule Ehos.EiRecipientsTest do
     end
 
     test "leaves the private half out of what is shown of the key file", c do
-      file = ei_recipient_fixture(c.admin)
+      {:ok, file} = EiRecipients.add(c.admin, %{"name" => unique_recipient_name()})
 
       refute inspect(file) =~ file.private_jwk["d"]
       refute inspect(Repo.all(Event)) =~ file.private_jwk["d"]
@@ -90,8 +102,11 @@ defmodule Ehos.EiRecipientsTest do
     end
 
     test "takes a key's life in days, from 1 to 365, and refuses any other, recorded", c do
-      file = ei_recipient_fixture(c.admin, %{"expiresInDays" => 1})
-      assert DateTime.diff(file.not_after, DateTime.utc_now(), :hour) in 23..24
+      assert {:ok, %KeyFile{not_after: ~U[2030-01-16 00:00:00Z]}} =
+               EiRecipients.add(c.admin, %{
+                 "name" => unique_recipient_name(),
+                 "expiresInDays" => 1
+               })
 
       for days <- [0, 366, "30", 1.5] do
         assert EiRecipients.add(c.admin, %{
@@ -129,7 +144,7 @@ defmodule Ehos.EiRecipientsTest do
       assert length(refused("ei_recipient.add", "invalid_name")) == 3
 
       {:ok, _removed} = EiRecipients.remove(c.admin, file.recipient_id)
-      again = ei_recipient_fixture(c.admin, %{"name" => name})
+      assert {:ok, again} = EiRecipients.add(c.admin, %{"name" => name})
       assert again.recipient_id != file.recipient_id
     end
 
@@ -169,14 +184,106 @@ defmodule Ehos.EiRecipientsTest do
 
       for action <- ~w(ei_recipient.add ei_recipient_key.add ei_recipient_key.remove
                        ei_recipient.remove) do
-        assert length(refused(action, "forbidden")) == 3, action
+        assert length(refused(action, "missing_capability")) == 3, action
       end
 
       assert {:ok, %{recipient: %{id: _}}} = EiRecipients.client(file.recipient_id)
     end
   end
 
+  describe "the Enterprise license" do
+    test "missing, not started or ended, refuses a new recipient, and says which, recorded", c do
+      community_license(c.licensing, c.admin)
+      assert_not_added(c, :not_licensed, nil)
+
+      license(c.licensing, c.admin, from: 3, until: 5)
+      assert_not_added(c, :starts_later, ~D[2030-01-18])
+
+      after_days(c.licensing, 4)
+      assert {:ok, _file} = EiRecipients.add(c.admin, %{"name" => unique_recipient_name()})
+
+      after_days(c.licensing, 2)
+      assert_not_added(c, :lapsed, ~D[2030-01-20])
+
+      assert Enum.map(refused("ei_recipient.add", "enterprise_required"), & &1.details["state"])
+             |> Enum.sort() == ["lapsed", "not_licensed", "starts_later"]
+    end
+
+    test "that ended refuses a key that ends later than each the recipient had, and no other",
+         c do
+      license(c.licensing, c.admin, until: 10)
+      {:ok, first} = EiRecipients.add(c.admin, %{"name" => unique_recipient_name()})
+      id = first.recipient_id
+      after_days(c.licensing, 20)
+
+      # The first key ends in 345 days, and is removed after a leak.
+      {:ok, _} = EiRecipients.remove_key(c.admin, id, first.private_jwk["kid"])
+
+      for params <- [%{}, %{"expiresInDays" => 346}] do
+        assert {:error, {:enterprise_required, %{state: :lapsed, date: ~D[2030-01-25]}}} =
+                 EiRecipients.add_key(c.admin, id, params)
+      end
+
+      assert [%Event{details: details}, _second] =
+               refused("ei_recipient_key.add", "enterprise_required")
+
+      assert %{"feature" => "empowered_intelligence_export", "id" => ^id} = details
+
+      assert {:ok, %KeyFile{not_after: ~U[2031-01-15 00:00:00Z]}} =
+               EiRecipients.add_key(c.admin, id, %{"expiresInDays" => 345})
+    end
+
+    test "is asked for before the room for a key, so nobody removes a key for nothing", c do
+      community_license(c.licensing, c.admin)
+      # Another recipient's longer key gives this one no later end.
+      _other = ei_recipient_fixture(c.admin, %{"expiresInDays" => 300})
+      first = ei_recipient_fixture(c.admin, %{"expiresInDays" => 30})
+      _second = ei_key_fixture(c.admin, first, 30)
+
+      assert {:error, {:enterprise_required, %{state: :not_licensed}}} =
+               EiRecipients.add_key(c.admin, first.recipient_id, %{"expiresInDays" => 31})
+
+      assert EiRecipients.add_key(c.admin, first.recipient_id, %{"expiresInDays" => 30}) ==
+               {:error, :two_keys}
+    end
+
+    test "that ended leaves a recipient reading until its key ends, and every removal allowed",
+         c do
+      license(c.licensing, c.admin, until: 10)
+      {:ok, file} = EiRecipients.add(c.admin, %{"name" => unique_recipient_name()})
+      {:ok, other} = EiRecipients.add(c.admin, %{"name" => unique_recipient_name()})
+      {id, kid} = {file.recipient_id, file.private_jwk["kid"]}
+
+      after_days(c.licensing, 364)
+      assert {:ok, %{id: ^id}} = EiRecipients.live(id, kid)
+      assert {:ok, %{jwks: [%{"kid" => ^kid}]}} = EiRecipients.client(id)
+      assert {:ok, %{recipient: %{id: ^id}}} = EiReads.catalog(catalog_params(file))
+
+      assert {:ok, [_, _]} = EiRecipients.list(c.admin)
+      assert {:ok, _} = EiRecipients.remove(c.admin, other.recipient_id)
+
+      after_days(c.licensing, 1)
+      assert EiRecipients.live(id, kid) == :error
+      assert EiRecipients.client(id) == :error
+    end
+
+    test "is asked for after the capability", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      file = ei_recipient_fixture(c.admin, %{"expiresInDays" => 30})
+
+      for scope <- [Scope.for_person(operator), nil] do
+        assert EiRecipients.add(scope, %{"name" => unique_recipient_name()}) ==
+                 {:error, :forbidden}
+
+        assert EiRecipients.add_key(scope, file.recipient_id, %{}) == {:error, :forbidden}
+      end
+    end
+  end
+
   describe "a recipient's keys" do
+    setup :licensed
+
     test "a second key is added; a third is refused while two are live; removing one frees room",
          c do
       first = ei_recipient_fixture(c.admin)
@@ -234,8 +341,7 @@ defmodule Ehos.EiRecipientsTest do
       assert {:ok, %{jwks: [%{"kid" => ^kid}]}} = EiRecipients.client(id)
       assert EiRecipients.live(id, "another") == :error
 
-      later = DateTime.add(DateTime.utc_now(), 2, :day)
-      stub(Ehos.ClockMock, :utc_now, fn -> later end)
+      after_days(c.licensing, 2)
 
       assert EiRecipients.live(id, kid) == :error
       assert EiRecipients.client(id) == :error
@@ -302,6 +408,38 @@ defmodule Ehos.EiRecipientsTest do
       assert Enum.map(rows, & &1.details["client_id"]) |> Enum.sort() ==
                Enum.sort([client_id, unknown])
     end
+  end
+
+  defp assert_not_added(c, state, date) do
+    name = unique_recipient_name()
+
+    assert EiRecipients.add(c.admin, %{"name" => name}) ==
+             {:error,
+              {:enterprise_required,
+               %{
+                 feature: "empowered_intelligence_export",
+                 label: "Export to Empowered Intelligence",
+                 state: state,
+                 date: date
+               }}}
+
+    {:ok, recipients} = EiRecipients.list(c.admin)
+    refute Enum.any?(recipients, &(&1.name == name))
+  end
+
+  # A read of the catalog as the `ei` role relays it, with a credential of the key of `file`.
+  defp catalog_params(file) do
+    kid = file.private_jwk["kid"]
+
+    {:ok, %{token: token}} =
+      Credentials.issue_for_recipient(
+        %{id: file.recipient_id},
+        "recipient:" <> file.recipient_id,
+        kid,
+        ei_address()
+      )
+
+    %{"subjectToken" => token, "keyFingerprint" => String.duplicate("a1", 32)}
   end
 
   defp only({:ok, listed}, id), do: {:ok, Enum.filter(listed, &(&1.id == id))}
