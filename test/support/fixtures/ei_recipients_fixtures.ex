@@ -81,10 +81,9 @@ defmodule Ehos.EiRecipientsFixtures do
   end
 
   @doc """
-  An assertion signed by the key of `file`, for the token endpoint, as RFC 7523 says and the plan
-  asks: `alg` `EdDSA` and the key's `kid` in the header, `iss` and `sub` the `client_id`, sixty
-  seconds by EHOS's clock. `claims` and `header` change or add members; a member given `nil` is
-  left out.
+  An assertion signed by the key of `file`, for the token endpoint, as RFC 7523 and D-EI say: `alg`
+  `EdDSA` and the key's `kid` in the header, `iss` and `sub` the `client_id`, sixty seconds by
+  EHOS's clock. `claims` and `header` change or add members; a member given `nil` is left out.
   """
   @spec ei_assertion(KeyFile.t(), map(), map()) :: String.t()
   def ei_assertion(%KeyFile{} = file, claims \\ %{}, header \\ %{}) do

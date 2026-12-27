@@ -1,8 +1,8 @@
 defmodule Ehos.Cluster.RecipientReadsTest do
-  # D-EI, steps 1 and 2: a recipient of the role `ei`, whose rows the test's script writes since the
-  # image takes no license of a test, gets an access token at EHOS's token endpoint with its key,
-  # and reads the catalog through the role at `https://ei.<host>/`, which `mix ehos.cluster up` and
-  # `deploy` turn on. Removing its key stops the token it already holds at the next read.
+  # D-EI: a recipient of the role `ei`, whose rows the test's script writes since the image takes no
+  # license of a test, gets an access token at EHOS's token endpoint with its key, and reads the
+  # catalog through the role at `https://ei.<host>/`, which `mix ehos.cluster up` and `deploy` turn
+  # on. Removing its key stops the token it already holds at the next read.
   #
   # Each test adds a recipient of its own and removes it, so the order ExUnit runs them in does not
   # matter.
@@ -55,7 +55,8 @@ defmodule Ehos.Cluster.RecipientReadsTest do
     assert catalog["recipient"]["pseudonymGeneration"] == 1
     assert is_list(catalog["applications"])
 
-    # No export document reaches production before step 4, so every export is `none`.
+    # No application that the cluster tests deploy carries an export document, so every export is
+    # `none`.
     for application <- catalog["applications"], environment <- application["environments"] do
       assert environment["export"] == %{"state" => "none", "reasons" => []}
     end
