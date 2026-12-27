@@ -560,6 +560,21 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
   ## The client
 
+  # D-257 (#2952): a code made for a session without a second factor before the requirement's day
+  # gives no credential once the day has come.
+  test "a code from a sign-in without a second factor is refused once a second factor is required",
+       %{grace: grace} do
+    code = code(grace)
+    administrator = person_fixture()
+    :ok = Accounts.put_second_factor_requirement!(Date.utc_today(), administrator)
+
+    assert exchange(code) |> json_response(400) == %{
+             "error" => "invalid_grant",
+             "error_description" =>
+               "a second factor is required; add one in the console, then sign in again"
+           }
+  end
+
   describe "the client" do
     test "the terminal may not prove itself with an assertion or a secret", %{grace: grace} do
       for extra <- [

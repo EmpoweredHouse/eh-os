@@ -107,6 +107,9 @@ words, starting with "None:".
 | GET | /api/v1/installation | `ehosctl status`; a lowered `database_channel_binding` in EmpoweredHouse/ehos-tools#1669, in no ehosctl release yet |
 | GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl status domain`, which exits 1 while a record is not right (D-162) |
 | POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl status domain --check` (D-162) |
+| GET | /api/v1/installation/second-factor-requirement | `ehosctl second-factor show` (D-257, in no ehosctl release yet) |
+| PUT | /api/v1/installation/second-factor-requirement | `ehosctl second-factor require --from DAY` (D-257, in no ehosctl release yet) |
+| DELETE | /api/v1/installation/second-factor-requirement | `ehosctl second-factor off` (D-257, in no ehosctl release yet) |
 | GET | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains`, which exits 1 while a domain is not active (D-155); `?application=<name>` lists the domains of one application, EmpoweredHouse/ehos-tools#1656, `ehosctl domains --app <application>` |
 | POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map <domain> --app <application> --env <environment> [--entry <entry>]` (D-155) |
 | GET | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains show` (D-155) |
@@ -243,6 +246,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | installation.read | `GET /api/v1/installation` |
 | installation.domain_read | `GET /api/v1/installation/domain` |
 | installation.domain_check | `POST /api/v1/installation/domain/check` |
+| installation.second_factor_requirement | `PUT /api/v1/installation/second-factor-requirement`, `DELETE /api/v1/installation/second-factor-requirement` (D-257) |
 | manifest.activate | None: nobody puts a version in force by hand since D-154; the action names the activations recorded before it |
 | manifest.read | `GET /api/v1/applications/:name/versions`, recorded only when refused |
 | manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |

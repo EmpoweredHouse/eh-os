@@ -106,9 +106,10 @@ Where it falls short of the target:
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
   `ehosctl` 0.74.0 still calls the route that EHOS had before the page. A later release prints the
   address of the page ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)).
-- **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
+- **One Enterprise feature exists**: the requirement of a second factor of everyone
+  ([a second factor](../authority/second-factor.md)). A lapse leaves it in force. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
-- **Nothing yet says that a feature needs Enterprise.** The list of features is empty
+- **A feature says that it needs Enterprise** in the list of features, which names one
   ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The one way a feature asks, `Ehos.Licensing.require/2`, and
   the generated list of places are built. So are the state of a feature that is off, with its
   date, and the refusal `enterprise_required` in EHOS's API

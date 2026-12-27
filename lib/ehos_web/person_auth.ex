@@ -10,7 +10,7 @@ defmodule EhosWeb.PersonAuth do
   import Phoenix.Controller
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Authentication, Scope}
+  alias Ehos.Accounts.{Authentication, Factors, Scope}
   alias Ehos.Audit
 
   # Make the remember me cookie valid for 14 days. This should match
@@ -33,6 +33,10 @@ defmodule EhosWeb.PersonAuth do
   # An open page checks its session's end at least this often, so a timer never waits past what
   # `Process.send_after/3` can hold, and a clock that moved is read again.
   @max_session_check_ms 24 * 60 * 60 * 1000
+  # D-257 (#2952): a page of a session with one factor reads its end at least this often, since a
+  # change of the requirement of a second factor made on another replica is not told to it: EHOS's
+  # nodes form no cluster (D-26).
+  @one_factor_check_ms 5 * 60 * 1000
 
   @doc """
   Logs the person in: starts a new session for `authentication`, a sign-in just made (D-257).
@@ -46,14 +50,14 @@ defmodule EhosWeb.PersonAuth do
   @spec log_in_person(Plug.Conn.t(), Authentication.t(), map(), keyword()) :: Plug.Conn.t()
   def log_in_person(
         conn,
-        %Authentication{person: person} = authentication,
+        %Authentication{} = authentication,
         params \\ %{},
         opts \\ []
       ) do
     method = Keyword.get_lazy(opts, :method, fn -> method(authentication) end)
 
     case start_session(conn, authentication, params, method) do
-      {:ok, started} -> signed_in(started, conn, person, opts)
+      {:ok, started} -> signed_in(started, conn, authentication, opts)
       {:error, reason} -> not_started(conn, reason)
     end
   end
@@ -62,7 +66,7 @@ defmodule EhosWeb.PersonAuth do
   defp method(%Authentication{factors: %{first: :mailbox}}), do: "magic_link"
   defp method(%Authentication{factors: %{first: :passkey}}), do: "passkey"
 
-  defp signed_in(started, conn, person, opts) do
+  defp signed_in(started, conn, %Authentication{person: person} = authentication, opts) do
     person_return_to = return_to(conn)
     pending = if Keyword.get(opts, :password, false), do: pending_sign_in(conn)
     to = person_return_to || after_log_in_path(conn, person)
@@ -76,7 +80,18 @@ defmodule EhosWeb.PersonAuth do
     |> delete_session(:sign_in_why)
     |> delete_session(:landing)
     |> landing(to, Keyword.get(opts, :landing))
-    |> redirect(to: to)
+    |> second_factor_asked(authentication, to)
+  end
+
+  # D-257 (#2952): while a day for the requirement of a second factor is set, a sign-in with none
+  # goes to the page that adds one. Before the day the page reminds the person, who can go on to
+  # where the sign-in was going; from the day it is the one page the session opens, and goes on
+  # there once a factor is added.
+  defp second_factor_asked(conn, %Authentication{factors: factors}, to) do
+    if Factors.count(factors) == 1 and Accounts.second_factor_required_from(),
+      do:
+        conn |> put_session(:after_second_factor, to) |> redirect(to: ~p"/account/second-factor"),
+      else: conn |> delete_session(:after_second_factor) |> redirect(to: to)
   end
 
   # D-257: where EHOS sends no mail, the console tells the person of each change to their second
@@ -340,13 +355,36 @@ defmodule EhosWeb.PersonAuth do
   """
   @spec fetch_current_scope_for_person(Plug.Conn.t(), term()) :: Plug.Conn.t()
   def fetch_current_scope_for_person(conn, _opts) do
-    with {token, conn} <- ensure_person_token(conn),
-         {person, token_inserted_at} <- Accounts.get_person_by_session_token(token) do
-      conn
-      |> assign(:current_scope, Scope.for_person(person))
-      |> maybe_reissue_person_session_token(token, token_inserted_at)
-    else
+    case ensure_person_token(conn) do
+      {token, conn} -> scope_of_token(conn, token)
       nil -> assign(conn, :current_scope, Scope.for_person(nil))
+    end
+  end
+
+  # The conn is the one `ensure_person_token/1` gave, which holds a remembered token in the session:
+  # the page that adds a second factor reads it there.
+  defp scope_of_token(conn, token) do
+    case person_or_due(token) do
+      {person, token_inserted_at} ->
+        conn
+        |> assign(:current_scope, Scope.for_person(person))
+        |> maybe_reissue_person_session_token(token, token_inserted_at)
+
+      :second_factor_due ->
+        conn
+        |> assign(:current_scope, Scope.for_person(nil))
+        |> assign(:second_factor_due, true)
+
+      nil ->
+        assign(conn, :current_scope, Scope.for_person(nil))
+    end
+  end
+
+  # D-257 (#2952): a session without a second factor, once the requirement is in force, is no
+  # session but for the page that adds a factor.
+  defp person_or_due(token) do
+    with nil <- Accounts.get_person_by_session_token(token) do
+      if Accounts.get_person_to_add_second_factor(token), do: :second_factor_due
     end
   end
 
@@ -581,7 +619,10 @@ defmodule EhosWeb.PersonAuth do
       end
   """
   @spec on_mount(
-          :mount_current_scope | :require_authenticated | :require_sudo_mode,
+          :mount_current_scope
+          | :require_authenticated
+          | :require_authenticated_or_second_factor_due
+          | :require_sudo_mode,
           map() | :not_mounted_at_router,
           map(),
           Phoenix.LiveView.Socket.t()
@@ -593,15 +634,41 @@ defmodule EhosWeb.PersonAuth do
   def on_mount(:require_authenticated, _params, session, socket) do
     socket = mount_current_scope(socket, session)
 
-    if socket.assigns.current_scope && socket.assigns.current_scope.person do
-      {:cont, close_at_session_end(socket, session["person_token"])}
-    else
-      socket =
-        socket
-        |> Phoenix.LiveView.put_flash(:error, "Sign in to open this page.")
-        |> Phoenix.LiveView.redirect(to: ~p"/people/log-in")
+    cond do
+      socket.assigns.current_scope && socket.assigns.current_scope.person ->
+        {:cont, close_at_session_end(socket, session["person_token"])}
 
-      {:halt, socket}
+      Accounts.get_person_to_add_second_factor(session["person_token"]) ->
+        {:halt, to_second_factor(socket)}
+
+      true ->
+        socket =
+          socket
+          |> Phoenix.LiveView.put_flash(:error, "Sign in to open this page.")
+          |> Phoenix.LiveView.redirect(to: ~p"/people/log-in")
+
+        {:halt, socket}
+    end
+  end
+
+  # D-257 (#2952): the page that adds a second factor opens for a person signed in, and for a
+  # session that the requirement leaves no other page, whose scope it names with `second_factor_due`.
+  def on_mount(:require_authenticated_or_second_factor_due, params, session, socket) do
+    case Accounts.get_person_to_add_second_factor(session["person_token"]) do
+      nil ->
+        on_mount(
+          :require_authenticated,
+          params,
+          session,
+          Phoenix.Component.assign(socket, :second_factor_due, false)
+        )
+
+      person ->
+        {:cont,
+         socket
+         |> Phoenix.Component.assign(:current_scope, Scope.for_person(person))
+         |> Phoenix.Component.assign(:second_factor_due, true)
+         |> close_at_session_end(session["person_token"])}
     end
   end
 
@@ -622,12 +689,21 @@ defmodule EhosWeb.PersonAuth do
 
   # D-257: an open page closes when its session ends by its age: at the end it reads at its mount,
   # it reads the end again, and goes to the log-in page once the session is not live.
+  # A change of the requirement of a second factor reads the end again: a day set while the page is
+  # open, today's included, closes it at that day (#2952).
   defp close_at_session_end(socket, token) do
     if Phoenix.LiveView.connected?(socket) do
+      Process.put(
+        {__MODULE__, :session_check_ms},
+        session_check_ms(socket.assigns[:current_scope])
+      )
+
       check_session_end_at(Accounts.session_ends_at(token), token)
+      :ok = Ehos.RequiredSecondFactor.subscribe()
 
       Phoenix.LiveView.attach_hook(socket, :session_end, :handle_info, fn
         {__MODULE__, :session_end, ^token}, socket -> {:halt, session_end(socket, token)}
+        {Ehos.RequiredSecondFactor, :changed}, socket -> {:halt, session_end(socket, token)}
         _other, socket -> {:cont, socket}
       end)
     else
@@ -638,9 +714,7 @@ defmodule EhosWeb.PersonAuth do
   defp session_end(socket, token) do
     case Accounts.session_ends_at(token) do
       nil ->
-        socket
-        |> Phoenix.LiveView.put_flash(:error, "Your sign-in has expired. Sign in again.")
-        |> Phoenix.LiveView.redirect(to: ~p"/people/log-in")
+        session_ended(socket, token)
 
       ends_at ->
         check_session_end_at(ends_at, token)
@@ -648,12 +722,55 @@ defmodule EhosWeb.PersonAuth do
     end
   end
 
+  # D-257 (#2952): a session that the requirement of a second factor ended goes to the page that
+  # adds one; that page stays open until the session ends by its age or is signed out. Any other
+  # ended session goes to the log-in page.
+  defp session_ended(socket, token) do
+    case {Accounts.due_session_ends_at(token), socket.assigns[:second_factor_due] == true} do
+      {nil, _page} ->
+        socket
+        |> Phoenix.LiveView.put_flash(:error, "Your sign-in has expired. Sign in again.")
+        |> Phoenix.LiveView.redirect(to: ~p"/people/log-in")
+
+      {ends_at, true = _page} ->
+        check_session_end_at(ends_at, token)
+        socket
+
+      {_ends_at, false = _page} ->
+        to_second_factor(socket)
+    end
+  end
+
+  defp to_second_factor(socket) do
+    socket
+    |> Phoenix.LiveView.put_flash(:error, second_factor_due_message())
+    |> Phoenix.LiveView.redirect(to: ~p"/account/second-factor")
+  end
+
   # A session that is not live is checked at once, and closes the page. The wait is rounded up, so
   # the check does not come in the millisecond before the end and find the session still live.
+  #
+  # A page keeps one check: a new one, as after a change of the requirement, takes the place of the
+  # one pending. The page's process is the LiveView's alone, so its dictionary holds the timer and
+  # the longest wait, which `close_at_session_end/2` sets at mount.
   defp check_session_end_at(ends_at, token) do
-    wait = ends_at |> wait_ms() |> max(0) |> min(@max_session_check_ms)
-    Process.send_after(self(), {__MODULE__, :session_end, token}, wait)
+    longest = Process.get({__MODULE__, :session_check_ms}, @max_session_check_ms)
+    wait = ends_at |> wait_ms() |> max(0) |> min(longest)
+
+    _cancelled =
+      with ref when is_reference(ref) <- Process.get({__MODULE__, :session_check}),
+           do: Process.cancel_timer(ref)
+
+    Process.put(
+      {__MODULE__, :session_check},
+      Process.send_after(self(), {__MODULE__, :session_end, token}, wait)
+    )
   end
+
+  defp session_check_ms(%Scope{person: %{factors: %Factors{} = factors}}),
+    do: if(Factors.count(factors) == 1, do: @one_factor_check_ms, else: @max_session_check_ms)
+
+  defp session_check_ms(_scope), do: @max_session_check_ms
 
   defp wait_ms(nil), do: 0
 
@@ -685,16 +802,40 @@ defmodule EhosWeb.PersonAuth do
   """
   @spec require_authenticated_person(Plug.Conn.t(), term()) :: Plug.Conn.t()
   def require_authenticated_person(conn, _opts) do
-    if conn.assigns.current_scope && conn.assigns.current_scope.person do
-      conn
-    else
-      conn
-      |> put_flash(:error, "Sign in to open this page.")
-      |> maybe_store_return_to()
-      |> redirect(to: ~p"/people/log-in")
-      |> halt()
+    cond do
+      conn.assigns.current_scope && conn.assigns.current_scope.person ->
+        conn
+
+      conn.assigns[:second_factor_due] ->
+        conn
+        |> put_flash(:error, second_factor_due_message())
+        |> redirect(to: ~p"/account/second-factor")
+        |> halt()
+
+      true ->
+        conn
+        |> put_flash(:error, "Sign in to open this page.")
+        |> maybe_store_return_to()
+        |> redirect(to: ~p"/people/log-in")
+        |> halt()
     end
   end
+
+  @doc """
+  Plug for the page that adds a second factor and its mailed link (D-257): a person signed in, or
+  a session that the requirement of a second factor leaves no other page.
+  """
+  @spec require_authenticated_person_or_second_factor_due(Plug.Conn.t(), term()) :: Plug.Conn.t()
+  def require_authenticated_person_or_second_factor_due(conn, opts) do
+    if conn.assigns[:second_factor_due],
+      do: conn,
+      else: require_authenticated_person(conn, opts)
+  end
+
+  @doc "What a page says to a person whom the requirement of a second factor sends to add one."
+  @spec second_factor_due_message() :: String.t()
+  def second_factor_due_message,
+    do: "EHOS requires a second factor of everyone now. Add one to go on."
 
   # D-214: a console page asked for supersedes an assistant's consent still asked, as a sign-in begun
   # at the authorization endpoint does, and a path longer than a client's request is not kept: the

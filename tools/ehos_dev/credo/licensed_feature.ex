@@ -141,6 +141,11 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
       else: {{:alias, meta, []}, acc}
   end
 
+  # A boundary that depends on Ehos.Licensing names it in `use Boundary`'s deps: a declaration for
+  # the compiler, which reaches no function and no feature.
+  defp visit({:use, meta, [{:__aliases__, _, [:Boundary]} | _]}, acc),
+    do: {{:use, meta, []}, acc}
+
   # A local call after `import Ehos.Licensing`, or of a feature after `import ...Features`, is
   # not seen as a check.
   defp visit({:import, meta, [module | _]} = ast, acc) do

@@ -122,7 +122,7 @@ three repositories, each joined to the others by a named, versioned **interface*
 compatible.
 
 EHOS has two editions, Community and Enterprise, from the one image. A signed license is to turn on
-the features of Enterprise. No such feature exists yet, so nothing is withheld
+the features of Enterprise. One exists: an administrator requires a second factor of everyone
 ([editions and licenses](architecture/platform/editions-and-licenses.md),
 [D-212](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
 

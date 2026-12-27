@@ -24,6 +24,9 @@ defmodule Ehos.Accounts.PersonNotifier do
   # The License page, where the Enterprise warning sends its reader; the warnings test holds it to
   # the router.
   @license_path "/installation/license"
+  # The account's page that adds a second factor, where the mail of the requirement sends its
+  # reader (D-257); the requirement's test opens it.
+  @second_factor_path "/account/second-factor"
 
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
@@ -159,6 +162,38 @@ defmodule Ehos.Accounts.PersonNotifier do
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_second_factor_link(%Person{} = person, url) do
     deliver(person.email, second_factor_link(person, url))
+  end
+
+  @doc """
+  Mails `person`, who has no second factor, that every person needs one from `day` (D-257,
+  #2952): what changes on that day, and the page that adds one. It holds no link that signs in.
+  """
+  @spec deliver_second_factor_required(Person.t(), Date.t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_second_factor_required(%Person{} = person, %Date{} = day) do
+    deliver(person.email, second_factor_required(day))
+  end
+
+  defp second_factor_required(day) do
+    {%{context: installation} = base, console} = base()
+    date = Calendar.strftime(day, "%-d %B %Y")
+
+    Map.merge(base, %{
+      subject: "Add a second factor by #{date}",
+      preview: "From #{date}, #{installation} asks for one at each sign-in.",
+      label: "Second factor",
+      heading: "Add a second factor by #{date}",
+      body: [
+        {:paragraph,
+         "From #{date}, each person who signs in to #{installation} needs a second factor: a " <>
+           "passkey, or a code from an app on their phone. A stolen password alone then opens " <>
+           "nothing."},
+        {:paragraph,
+         "Your account has no second factor yet. Add one on the tab Second factor of your " <>
+           "account. If you have none on that day, EHOS shows you only that page until you add one."},
+        action("Add a second factor", "#{console}#{@second_factor_path}")
+      ]
+    })
   end
 
   @doc """
