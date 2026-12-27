@@ -4,8 +4,8 @@ production applications export, and the description of their domain. It asks the
 internal listener to decide and record each read, as the data gateway and the MCP server reach it
 (D-149, D-214), and calls an application at its public address. It has no connection to EHOS's
 database, no access to OpenBao or to the cluster's API, and holds no key that signs. It holds the
-installation's pseudonym key, which the installation makes and backs up, and the key its cursors
-are sealed with. It runs only where `ei.enabled` is `true`, and the chart fails without the
+installation's pseudonym key, which the installation backs up, and the key its cursors are sealed
+with. It runs only where `ei.enabled` is `true`, and the chart fails without the
 gateway and HTTPS-only applications (`ehos.eiEnabled`).
 
 Its address is served as the MCP server's is (D-117, D-215): an ExternalName Service and an
@@ -55,17 +55,20 @@ reaches the role over plain HTTP inside the cluster.
   "healthPort" 4001
 -}}
 {{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
-{{- /* The pseudonym key is the installation's: the chart never makes it, since a new one would give every person a new pseudonym in every recipient's copy. */ -}}
 {{- $ownCursor := printf "%s-cursor-key" $name -}}
+{{- /* The pseudonym key: a Secret the installation makes, or one the chart makes and keeps. */ -}}
 {{- $pseudonymSecret := dig "pseudonymKey" "existingSecret" "" $given -}}
 {{- if not (kindIs "string" $pseudonymSecret) -}}
 {{- fail "ei.pseudonymKey.existingSecret must be a Secret's name" -}}
 {{- end -}}
-{{- if not $pseudonymSecret -}}
-{{- fail "ei.pseudonymKey.existingSecret must name a Secret in EHOS's namespace that holds the pseudonym key under `key`, such as one made from `openssl rand -base64 32`. Back it up with the recovery kit: a lost key gives every person a new pseudonym" -}}
-{{- end -}}
 {{- if eq $pseudonymSecret $ownCursor -}}
 {{- fail (printf "ei.pseudonymKey.existingSecret must not be %s, which the chart makes for the cursors and would delete: make a Secret of another name" $ownCursor) -}}
+{{- end -}}
+{{- $pseudonymName := $pseudonymSecret | default (printf "%s-pseudonym-key" $name) -}}
+{{- $pseudonymKey := "" -}}
+{{- if not $pseudonymSecret -}}
+{{- $kept := dig "data" "key" "" (lookup "v1" "Secret" $namespace $pseudonymName) -}}
+{{- $pseudonymKey = $kept | default (randBytes 32 | b64enc) -}}
 {{- end -}}
 {{- /* The cursor key: a Secret the installation makes, or one the chart makes and keeps. */ -}}
 {{- $cursorSecret := dig "cursorKey" "existingSecret" "" $given -}}
@@ -75,7 +78,7 @@ reaches the role over plain HTTP inside the cluster.
 {{- if eq $cursorSecret $ownCursor -}}
 {{- fail (printf "ei.cursorKey.existingSecret must not be %s, which the chart makes and would delete: copy its key into a Secret of another name" $ownCursor) -}}
 {{- end -}}
-{{- if and $cursorSecret (eq $cursorSecret $pseudonymSecret) -}}
+{{- if eq $cursorSecret $pseudonymName -}}
 {{- fail "ei.cursorKey.existingSecret must not be the pseudonym key's Secret: each key has one use" -}}
 {{- end -}}
 {{- $cursorName := $cursorSecret | default $ownCursor -}}
@@ -85,6 +88,28 @@ reaches the role over plain HTTP inside the cluster.
 {{- $cursorKey = randAlphaNum 64 | b64enc -}}
 {{- with $existing }}{{ $cursorKey = dig "data" "key" $cursorKey . }}{{ end -}}
 {{- end -}}
+{{- if $pseudonymKey }}
+# The installation's pseudonym key: 32 random bytes in Base64, generated once and read back on an
+# upgrade. The secret outlives an uninstall, and an upgrade that turns the role off. The governance
+# plane pins the fingerprint of the key that the first read used, and refuses every read with
+# another key, so a key generated anew never gives a person a new pseudonym in silence. A render
+# without the cluster (`helm template`, Argo CD) cannot read it back and would generate a new key on
+# every render: values.yaml and the README say to name an existing secret there.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $pseudonymName | quote }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  key: {{ $pseudonymKey }}
+---
+{{- end }}
 {{- if $cursorKey }}
 # The key every pod shares to seal the cursors it gives a recipient, generated once and read back on
 # an upgrade. A render without the cluster makes a new one, which refuses every cursor given before
@@ -148,12 +173,17 @@ spec:
       labels:
         {{- include "ehos.labels" . | nindent 8 }}
         app.kubernetes.io/component: ei
-      {{- if $cursorKey }}
+      {{- if or $cursorKey $pseudonymKey }}
       annotations:
-        # A new cursor key restarts the pods, so all of them seal with the same one. A key in the
-        # installation's own Secret, and the pseudonym key, are read as each pod starts: restart
-        # them when one changes.
+        # A new key restarts the pods, so all of them seal with the same cursor key, and a changed
+        # pseudonym key is refused at the upgrade that changed it, not at a later restart. A key in
+        # the installation's own Secret is read as each pod starts: restart them when one changes.
+        {{- if $cursorKey }}
         checksum/cursor-key: {{ $cursorKey | sha256sum | trunc 16 | quote }}
+        {{- end }}
+        {{- if $pseudonymKey }}
+        checksum/pseudonym-key: {{ $pseudonymKey | sha256sum | trunc 16 | quote }}
+        {{- end }}
       {{- end }}
     spec:
       serviceAccountName: {{ $name }}
@@ -251,7 +281,7 @@ spec:
                 path: ca.crt
         - name: pseudonym-key
           secret:
-            secretName: {{ $pseudonymSecret | quote }}
+            secretName: {{ $pseudonymName | quote }}
             defaultMode: 288
             items:
               - key: key

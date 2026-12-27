@@ -49,18 +49,20 @@ as behind a proxy that ends TLS. With `governance.database.tls=false` the value 
 CloudNativePG it is always `require`. A lowered value is logged as the governance plane starts,
 and shown on the console's installation page and in `ehosctl status`.
 
-Five secrets are generated on first install and read back from the cluster on every upgrade: the key
+These secrets are generated on first install and read back from the cluster on every upgrade: the key
 that signs sessions, the password of the database role the server connects as (D-39), the keys that
-sign credentials (D-33), the key that encrypts the secrets of second factors (D-257), and the log
-store's credentials (D-232). Tools that render the chart without the cluster, such as `helm
+sign credentials (D-33), the key that encrypts the secrets of second factors (D-257), the log
+store's credentials (D-232), and, where the role `ei` runs, its pseudonym key (D-260). Tools that render the chart without the cluster, such as `helm
 template` or Argo CD, cannot read them back and would generate new ones on each render. A new
 session key logs everyone out, a new password is applied to the role while the server still holds
 the old one, a new signing key makes every credential issued so far fail to verify, a new key of
-second factors makes EHOS refuse every code from an app added before, and new store credentials
-stop the collector's writes and the console's reads of the logs until their pods restart. With such
+second factors makes EHOS refuse every code from an app added before, new store credentials
+stop the collector's writes and the console's reads of the logs until their pods restart, and a new
+pseudonym key makes EHOS refuse every read of a recipient. With such
 a tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
 `governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret`,
-`governance.secondFactorKey.existingSecret` and `telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
+`governance.secondFactorKey.existingSecret`, `telemetry.store.existingSecret` and
+`ei.pseudonymKey.existingSecret`. The same tools cannot read the Kubernetes API server's address,
 which narrows where the data instances, the log collector, OpenBao and the operator may connect,
 so they give them `dataResources.apiServer`, any address on 6443 unless you name the API server's
 own.
@@ -676,7 +678,7 @@ Kubernetes: `>=1.33.0-0`
 | ei.cursorKey.existingSecret | string | `""` | An existing Secret in EHOS's namespace that holds, under `key`, the key that every pod of the role seals its cursors with: at least 32 bytes, such as `openssl rand -base64 32`. When empty, the chart creates one and keeps it across upgrades. Tools that render the chart without the cluster (`helm template`, Argo CD) make a new key on every render, and each recipient then starts again the reads it was in the middle of. Name a Secret here when you deploy with them. The chart refuses its own Secret, `<release>-ei-cursor-key`. |
 | ei.enabled | bool | `false` | Run the role `ei`, at `ei.<host>`. A recipient reads the views that the production applications export through it, and the description of the domain of every production application, whatever its export. It is off unless set to `true`. Turn it on only where the data processing agreement covers the recipient. It needs the data gateway, applications that serve HTTPS alone (`environments.ingress.tls` and `httpsOnly`), and EHOS's issuer with no port (`governance.url.port` 443). Without them, the chart fails. |
 | ei.poolSize | int | `3` | The governance plane's database connections for the role's calls, from 1 to 20. They are a pool of their own, so the role's reads never take the console's connections or the data gateway's. |
-| ei.pseudonymKey.existingSecret | string | `""` | Required when `enabled`: an existing Secret in EHOS's namespace that holds, under `key`, the installation's pseudonym key, at least 32 bytes, such as `openssl rand -base64 32`. The role turns each identifier that leaves into a pseudonym with it. Back it up with the recovery kit. If the key is lost or changes, EHOS refuses every read. EHOS cannot pin a new key yet, so restore the key from the recovery kit. |
+| ei.pseudonymKey.existingSecret | string | `""` | An existing Secret in EHOS's namespace that holds, under `key`, the installation's pseudonym key: at least 32 bytes, such as `openssl rand -base64 32`. The role turns each identifier that leaves into a pseudonym with it. When empty, the chart creates one, `<release>-ei-pseudonym-key`, and keeps it across upgrades and reinstalls. Back it up with the recovery kit. If the key is lost or changes, EHOS refuses every read. EHOS cannot pin a new key yet, so restore the key from the recovery kit. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render: name a Secret here when you deploy with them. |
 | ei.rateLimit.average | int | `20` | The requests one client address may send each second, on average. |
 | ei.rateLimit.burst | int | `40` | The most requests one client address may send at once, above the average. |
 | ei.replicas | int | `2` | How many pods of the role run, at least 2. Any pod answers any request. Each pod holds at most 8 connections to EHOS's internal listener, and the chart adds them to the listener's connections. |
