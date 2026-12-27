@@ -7,7 +7,7 @@ defmodule Ehos.Accounts.SecondFactor.Vault do
   In the cluster the key is `SECOND_FACTOR_KEY`, 32 random bytes in Base64, from a Secret the chart
   makes once and keeps. In development and in tests it is fixed in the configuration. The
   governance plane does not start without a valid key; a release command such as `bin/migrate`
-  needs none.
+  needs none, and one that reads a secret starts the vault itself (`while_started/1`).
   """
 
   use Cloak.Vault, otp_app: :ehos
@@ -31,6 +31,28 @@ defmodule Ehos.Accounts.SecondFactor.Vault do
   # The state holds the key: a crash report or `:sys.get_status/1` shows it redacted.
   @impl GenServer
   def format_status(status), do: Map.update(status, :state, :redacted, fn _state -> :redacted end)
+
+  @doc """
+  What `fun` returns, run while the vault is started: the one that runs, or, where no server does,
+  as in a release command, one started for `fun` and stopped after it. With no vault started, a
+  query of a secret raises. Raises as `key!/1` does when the configured key is not one.
+  """
+  @spec while_started((-> result)) :: result when result: var
+  def while_started(fun) do
+    if Process.whereis(__MODULE__), do: fun.(), else: started_for(fun)
+  end
+
+  # The key is checked here first: a vault that fails to start would end its caller with an exit.
+  defp started_for(fun) do
+    _key = :ehos |> Application.fetch_env!(__MODULE__) |> Keyword.get(:key) |> key!()
+    {:ok, vault} = start_link()
+
+    try do
+      fun.()
+    after
+      GenServer.stop(vault)
+    end
+  end
 
   @doc """
   The key that `encoded`, Base64 of #{@key_bytes} bytes, holds. Raises `ArgumentError` for one that

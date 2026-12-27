@@ -39,6 +39,7 @@ defmodule Ehos.Accounts do
     SecondFactor
   }
 
+  alias Ehos.Accounts.SecondFactor.Vault
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
@@ -1789,6 +1790,15 @@ defmodule Ehos.Accounts do
         "see \"Back up the key of second factors\" in docs/INSTALLING.md."
     )
   end
+
+  @doc """
+  Whether the key of second factors in use reads the secret of the phone added last (D-257), for
+  the release command that `ehosctl` runs: `:ok`, `:wrong_key`, or `:none` when nobody has a phone.
+  It answers also where no server runs, as in `bin/ehos eval`, and raises when the key is missing
+  or is not one.
+  """
+  @spec check_second_factor_key() :: :ok | :wrong_key | :none
+  def check_second_factor_key, do: Vault.while_started(&SecondFactor.key_check/0)
 
   @doc """
   What follows a correct password of `person` (D-257): `:session`, a session at once;

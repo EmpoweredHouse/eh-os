@@ -260,7 +260,7 @@ if config_env() == :prod and role == :governance do
 
   # D-257: the key that encrypts the secrets of second factors, from a Secret the chart makes. It is
   # checked when the governance plane starts, which fails without it; a release command such as
-  # bin/migrate needs none.
+  # bin/migrate needs none, and Ehos.Release.check_second_factor_key/0 checks it itself.
   config :ehos, Ehos.Accounts.SecondFactor.Vault, key: System.get_env("SECOND_FACTOR_KEY")
 
   config :ehos, EhosWeb.Endpoint,
