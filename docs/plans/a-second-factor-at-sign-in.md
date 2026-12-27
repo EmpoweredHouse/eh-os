@@ -36,7 +36,7 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | 5 · A lost phone, and the page that adds a factor opens | ☑ | [#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851): [#2859](https://github.com/EmpoweredHouse/eh-os/pull/2859), which closed [#2843](https://github.com/EmpoweredHouse/eh-os/issues/2843), [#2862](https://github.com/EmpoweredHouse/eh-os/pull/2862), which closed [#2831](https://github.com/EmpoweredHouse/eh-os/issues/2831), [#2863](https://github.com/EmpoweredHouse/eh-os/pull/2863), [ehos-tools#1781](https://github.com/EmpoweredHouse/ehos-tools/pull/1781), [#2867](https://github.com/EmpoweredHouse/eh-os/pull/2867) |
 | 6 · The release, and the run on ehos.empowered.house | ☑ | [#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873): [#2878](https://github.com/EmpoweredHouse/eh-os/pull/2878), which closed [#2869](https://github.com/EmpoweredHouse/eh-os/issues/2869), [#2879](https://github.com/EmpoweredHouse/eh-os/pull/2879) (EHOS 0.48.0) |
 | 7 · Passkeys | ☑ | [#2898](https://github.com/EmpoweredHouse/eh-os/issues/2898): [#2901](https://github.com/EmpoweredHouse/eh-os/pull/2901), [#2900](https://github.com/EmpoweredHouse/eh-os/pull/2900), which closed [#2896](https://github.com/EmpoweredHouse/eh-os/issues/2896) and [#2897](https://github.com/EmpoweredHouse/eh-os/issues/2897), [#2906](https://github.com/EmpoweredHouse/eh-os/pull/2906) (EHOS 0.49.0) |
-| 8 · The requirement, with an Enterprise license | ☐ | |
+| 8 · The requirement, with an Enterprise license | ◐ | [#2952](https://github.com/EmpoweredHouse/eh-os/issues/2952) |
 | 9 · The judge, and the architecture | ☐ | |
 
 **Current:** step 7 is done: EHOS 0.49.0 is released with passkeys, and ehos.empowered.house runs
