@@ -693,7 +693,11 @@ defmodule EhosWeb.PersonAuth do
   # open, today's included, closes it at that day (#2952).
   defp close_at_session_end(socket, token) do
     if Phoenix.LiveView.connected?(socket) do
-      Process.put({__MODULE__, :session_check_ms}, session_check_ms(socket.assigns[:current_scope]))
+      Process.put(
+        {__MODULE__, :session_check_ms},
+        session_check_ms(socket.assigns[:current_scope])
+      )
+
       check_session_end_at(Accounts.session_ends_at(token), token)
       :ok = Ehos.RequiredSecondFactor.subscribe()
 
