@@ -3055,6 +3055,28 @@ defmodule Ehos.Accounts do
 
   def session_ends_at(_none), do: nil
 
+  @doc """
+  When the session of `token` ends by its age, for a session that the requirement of a second
+  factor leaves only the page that adds one (D-257); nil for any other token. That page closes
+  then, as `session_ends_at/1` answers nil for such a session.
+  """
+  @spec due_session_ends_at(binary() | nil) :: DateTime.t() | nil
+  def due_session_ends_at(token) when is_binary(token) do
+    limit = console_session_seconds()
+
+    with %PersonToken{} = row <-
+           token
+           |> PersonToken.newest_live_token_query(Ehos.Clock.current().utc_now(), limit)
+           |> Repo.one(),
+         :due <- second_factor_due(row) do
+      PersonToken.session_ends_at(row, limit)
+    else
+      _other -> nil
+    end
+  end
+
+  def due_session_ends_at(_none), do: nil
+
   defp ends_at(nil, _limit), do: nil
 
   # D-257 (#2952): a session without a second factor ends for the console's pages where the

@@ -24,6 +24,9 @@ defmodule Ehos.Accounts.PersonNotifier do
   # The License page, where the Enterprise warning sends its reader; the warnings test holds it to
   # the router.
   @license_path "/installation/license"
+  # The account's page that adds a second factor, where the mail of the requirement sends its
+  # reader (D-257); the requirement's test opens it.
+  @second_factor_path "/account/second-factor"
 
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
@@ -188,7 +191,7 @@ defmodule Ehos.Accounts.PersonNotifier do
         {:paragraph,
          "Your account has no second factor yet. Add one on the tab Second factor of your " <>
            "account. If you have none on that day, EHOS shows you only that page until you add one."},
-        action("Add a second factor", "#{console}/account/second-factor")
+        action("Add a second factor", "#{console}#{@second_factor_path}")
       ]
     })
   end

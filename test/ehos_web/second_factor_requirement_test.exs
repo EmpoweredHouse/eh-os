@@ -109,6 +109,52 @@ defmodule EhosWeb.SecondFactorRequirementTest do
     end
   end
 
+  describe "a page open when the requirement changes" do
+    test "closes at once when the day set while it is open is today", c do
+      conn = log_in(build_conn(), c.person)
+      {:ok, view, _html} = live(recycle(conn), ~p"/account/roles")
+
+      :ok = Accounts.put_second_factor_requirement!(today(), c.administrator)
+      send(view.pid, {Ehos.RequiredSecondFactor, :changed})
+
+      assert_redirect(view, ~p"/account/second-factor")
+    end
+
+    test "the page that adds a factor goes to the log-in page once its session is signed out",
+         c do
+      :ok = Accounts.put_second_factor_requirement!(today(), c.administrator)
+      conn = log_in(build_conn(), c.person)
+      token = get_session(conn, :person_token)
+      {:ok, view, _html} = live(recycle(conn), ~p"/account/second-factor")
+
+      :ok = Accounts.delete_person_session_token(token)
+      send(view.pid, {EhosWeb.PersonAuth, :session_end, token})
+
+      assert_redirect(view, ~p"/people/log-in")
+    end
+  end
+
+  describe "a remembered sign-in from the day" do
+    test "opens the page that adds a factor from its cookie alone", c do
+      :ok = Accounts.put_second_factor_requirement!(today(), c.administrator)
+
+      signed_in =
+        post(build_conn(), ~p"/people/log-in", %{
+          "person" => %{
+            "email" => c.person.email,
+            "password" => valid_person_password(),
+            "remember_me" => "true"
+          }
+        })
+
+      %{value: cookie} = signed_in.resp_cookies["_ehos_web_person_remember_me"]
+      conn = put_req_cookie(build_conn(), "_ehos_web_person_remember_me", cookie)
+
+      assert {:ok, view, _html} = live(conn, ~p"/account/second-factor")
+      assert has_element?(view, "#second-factor-required", "since")
+    end
+  end
+
   describe "before the day" do
     setup c do
       :ok = Accounts.put_second_factor_requirement!(Date.add(today(), 7), c.administrator)

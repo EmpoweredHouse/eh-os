@@ -74,6 +74,21 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
              ]
     end
 
+    test "tells every open page of each change, once it is made, so a page reads its end again",
+         c do
+      licensed(c)
+      :ok = RequiredSecondFactor.subscribe()
+
+      {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, ~D[2030-02-01])
+      assert_receive {RequiredSecondFactor, :changed}
+
+      {:ok, _reading} = RequiredSecondFactor.turn_off(c.admin)
+      assert_receive {RequiredSecondFactor, :changed}
+
+      {:error, :date_passed} = RequiredSecondFactor.require_from(c.admin, ~D[2020-01-01])
+      refute_received {RequiredSecondFactor, :changed}
+    end
+
     test "without a license that names the feature, is refused as enterprise_required", c do
       install(c, ee_claims(c.sub, @start, features: []))
 
@@ -131,9 +146,14 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
 
       assert {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, ~D[2030-02-01])
 
-      assert_receive {:email, %Swoosh.Email{to: [{_, address}], subject: subject}}, 1_000
+      assert_receive {:email, %Swoosh.Email{to: [{_, address}], subject: subject} = email}, 1_000
       assert address == without.email
       assert subject == "Add a second factor by 1 February 2030"
+      # The mail's button opens the account's page that adds a factor.
+      assert email.text_body =~ "/account/second-factor"
+
+      assert %{phoenix_live_view: {EhosWeb.PersonLive.Settings.SecondFactors, _, _, _}} =
+               Phoenix.Router.route_info(EhosWeb.Router, "GET", "/account/second-factor", "")
       refute_receive {:email, %Swoosh.Email{to: [{_, _}]}}, 200
     end
   end

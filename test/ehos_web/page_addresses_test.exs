@@ -30,6 +30,9 @@ defmodule EhosWeb.PageAddressesTest do
     # The License page in the Enterprise warning's mail, built in a context; warnings_test asks
     # the router for its route.
     {"lib/ehos/accounts/person_notifier.ex", "@license_path"},
+    # The page that adds a second factor in the mail of the requirement (D-257);
+    # second_factor_requirement_test asks the router for its route.
+    {"lib/ehos/accounts/person_notifier.ex", "@second_factor_path \""},
     # A doctest's argument, not an address the console builds.
     {"lib/ehos_web/controllers/sign_in_controller.ex", "iex>"},
     # The prefixes the menu marks, which match an address rather than build one.

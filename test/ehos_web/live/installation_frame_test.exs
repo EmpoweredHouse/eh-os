@@ -15,7 +15,7 @@ defmodule EhosWeb.InstallationFrameTest do
   @moduletag evidence: "D-223"
   @moduletag :capture_log
 
-  @tabs ~w(overview environments templates resources domains assistant-clients license mail logs audit)
+  @tabs ~w(overview environments templates resources domains assistant-clients license second-factor mail logs audit)
 
   setup %{conn: conn} do
     administrator = person_fixture()
@@ -51,6 +51,7 @@ defmodule EhosWeb.InstallationFrameTest do
       {~p"/installation/domains", "domains"},
       {~p"/installation/assistant-clients", "assistant-clients"},
       {~p"/installation/license", "license"},
+      {~p"/installation/second-factor", "second-factor"},
       {~p"/installation/logs", "logs"},
       {~p"/installation/audit", "audit"}
     ]

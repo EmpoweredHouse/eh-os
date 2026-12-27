@@ -33,6 +33,7 @@ defmodule Ehos.RequiredSecondFactor do
   alias Ehos.Mailer
 
   @manage "ehos.second_factor_requirement.manage"
+  @topic "second_factor_requirement"
   @action "installation.second_factor_requirement"
 
   @typedoc """
@@ -93,6 +94,7 @@ defmodule Ehos.RequiredSecondFactor do
       )
 
     with {:ok, {starts_on, was}} <- decided do
+      :ok = changed()
       if starts_on != was, do: :ok = mail(starts_on)
       {:ok, show(scope)}
     end
@@ -119,12 +121,26 @@ defmodule Ehos.RequiredSecondFactor do
         bounded: true
       )
 
-    with {:ok, nil} <- decided, do: {:ok, show(scope)}
+    with {:ok, nil} <- decided do
+      :ok = changed()
+      {:ok, show(scope)}
+    end
   end
 
+  @doc """
+  Subscribes the caller to each change of the requirement, once it is committed, on every node:
+  it receives `{Ehos.RequiredSecondFactor, :changed}`. An open page of the console reads its
+  session's end again then, so a day set while it is open closes it at that day.
+  """
+  @spec subscribe() :: :ok | {:error, term()}
+  def subscribe, do: Phoenix.PubSub.subscribe(Ehos.PubSub, @topic)
+
+  defp changed, do: Phoenix.PubSub.broadcast(Ehos.PubSub, @topic, {__MODULE__, :changed})
+
+  # The administrator's own factor is read under the requirement's lock, which a removal of a last
+  # factor takes too: a removal that commits first is seen, one that comes after finds the day.
   defp required_from(person, day) do
     with :ok <- may(person),
-         :ok <- own_factor(person),
          {:ok, day} <- day(day) do
       put(person, day, Accounts.lock_second_factor_requirement())
     end
@@ -132,7 +148,8 @@ defmodule Ehos.RequiredSecondFactor do
 
   # Under the lock, `was` is the day in force; the license is checked against it.
   defp put(person, day, was) do
-    with :ok <- licensed(day, was) do
+    with :ok <- own_factor(person),
+         :ok <- licensed(day, was) do
       :ok = Accounts.put_second_factor_requirement!(day, person)
       {:ok, {day, was}, details: details(day, was)}
     end
