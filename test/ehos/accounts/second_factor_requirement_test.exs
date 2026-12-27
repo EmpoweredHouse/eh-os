@@ -154,6 +154,7 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
 
       assert %{phoenix_live_view: {EhosWeb.PersonLive.Settings.SecondFactors, _, _, _}} =
                Phoenix.Router.route_info(EhosWeb.Router, "GET", "/account/second-factor", "")
+
       refute_receive {:email, %Swoosh.Email{to: [{_, _}]}}, 200
     end
   end

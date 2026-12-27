@@ -94,7 +94,7 @@ defmodule Ehos.RequiredSecondFactor do
       )
 
     with {:ok, {starts_on, was}} <- decided do
-      :ok = changed()
+      _ = changed()
       if starts_on != was, do: :ok = mail(starts_on)
       {:ok, show(scope)}
     end
@@ -122,15 +122,17 @@ defmodule Ehos.RequiredSecondFactor do
       )
 
     with {:ok, nil} <- decided do
-      :ok = changed()
+      _ = changed()
       {:ok, show(scope)}
     end
   end
 
   @doc """
-  Subscribes the caller to each change of the requirement, once it is committed, on every node:
-  it receives `{Ehos.RequiredSecondFactor, :changed}`. An open page of the console reads its
-  session's end again then, so a day set while it is open closes it at that day.
+  Subscribes the caller to each change of the requirement made on this node, once it is
+  committed: it receives `{Ehos.RequiredSecondFactor, :changed}`. An open page of the console
+  reads its session's end again then, so a day set while it is open closes it at that day. EHOS's
+  nodes form no cluster (D-26), so a page on another replica learns of the change when it next
+  reads its end, within 5 minutes for a session with one factor (`EhosWeb.PersonAuth`).
   """
   @spec subscribe() :: :ok | {:error, term()}
   def subscribe, do: Phoenix.PubSub.subscribe(Ehos.PubSub, @topic)

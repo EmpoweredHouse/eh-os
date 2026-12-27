@@ -120,6 +120,25 @@ defmodule EhosWeb.SecondFactorRequirementTest do
       assert_redirect(view, ~p"/account/second-factor")
     end
 
+    # EHOS's nodes form no cluster, so a change made on another replica is not told to this page:
+    # a page of a session with one factor reads its end again within 5 minutes, and keeps one
+    # check however often the requirement changes.
+    test "of a session with one factor reads its end within 5 minutes, with one check pending",
+         c do
+      conn = log_in(build_conn(), c.person)
+      {:ok, view, _html} = live(recycle(conn), ~p"/account/roles")
+      first = pending_check(view)
+
+      assert Process.read_timer(first) <= 5 * 60 * 1000
+
+      send(view.pid, {Ehos.RequiredSecondFactor, :changed})
+      second = pending_check(view)
+
+      assert second != first
+      assert Process.read_timer(first) == false
+      assert Process.read_timer(second) <= 5 * 60 * 1000
+    end
+
     test "the page that adds a factor goes to the log-in page once its session is signed out",
          c do
       :ok = Accounts.put_second_factor_requirement!(today(), c.administrator)
@@ -199,6 +218,14 @@ defmodule EhosWeb.SecondFactorRequirementTest do
   end
 
   ## Helpers
+
+  # The check of its session's end that the page `view` has pending: its process keeps the timer.
+  defp pending_check(view) do
+    _rendered = render(view)
+    {:dictionary, dictionary} = Process.info(view.pid, :dictionary)
+    {_key, check} = List.keyfind(dictionary, {EhosWeb.PersonAuth, :session_check}, 0)
+    check
+  end
 
   defp today, do: Date.utc_today()
 

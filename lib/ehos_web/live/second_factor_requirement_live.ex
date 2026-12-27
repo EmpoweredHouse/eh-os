@@ -181,7 +181,7 @@ defmodule EhosWeb.SecondFactorRequirementLive do
 
   def refusal(:missing_capability),
     do:
-      "The requirement of a second factor needs ehos.second_factor_requirement.manage. Ask an administrator of EHOS."
+      "Reading and changing the requirement of a second factor needs ehos.second_factor_requirement.manage. Ask an administrator of EHOS."
 
   defp without(0), do: "Every person has a second factor."
   defp without(1), do: "1 person has no second factor yet."

@@ -33,6 +33,10 @@ defmodule EhosWeb.PersonAuth do
   # An open page checks its session's end at least this often, so a timer never waits past what
   # `Process.send_after/3` can hold, and a clock that moved is read again.
   @max_session_check_ms 24 * 60 * 60 * 1000
+  # D-257 (#2952): a page of a session with one factor reads its end at least this often, since a
+  # change of the requirement of a second factor made on another replica is not told to it: EHOS's
+  # nodes form no cluster (D-26).
+  @one_factor_check_ms 5 * 60 * 1000
 
   @doc """
   Logs the person in: starts a new session for `authentication`, a sign-in just made (D-257).
@@ -689,6 +693,7 @@ defmodule EhosWeb.PersonAuth do
   # open, today's included, closes it at that day (#2952).
   defp close_at_session_end(socket, token) do
     if Phoenix.LiveView.connected?(socket) do
+      Process.put({__MODULE__, :session_check_ms}, session_check_ms(socket.assigns[:current_scope]))
       check_session_end_at(Accounts.session_ends_at(token), token)
       :ok = Ehos.RequiredSecondFactor.subscribe()
 
@@ -740,10 +745,28 @@ defmodule EhosWeb.PersonAuth do
 
   # A session that is not live is checked at once, and closes the page. The wait is rounded up, so
   # the check does not come in the millisecond before the end and find the session still live.
+  #
+  # A page keeps one check: a new one, as after a change of the requirement, takes the place of the
+  # one pending. The page's process is the LiveView's alone, so its dictionary holds the timer and
+  # the longest wait, which `close_at_session_end/2` sets at mount.
   defp check_session_end_at(ends_at, token) do
-    wait = ends_at |> wait_ms() |> max(0) |> min(@max_session_check_ms)
-    Process.send_after(self(), {__MODULE__, :session_end, token}, wait)
+    longest = Process.get({__MODULE__, :session_check_ms}, @max_session_check_ms)
+    wait = ends_at |> wait_ms() |> max(0) |> min(longest)
+
+    _cancelled =
+      with ref when is_reference(ref) <- Process.get({__MODULE__, :session_check}),
+           do: Process.cancel_timer(ref)
+
+    Process.put(
+      {__MODULE__, :session_check},
+      Process.send_after(self(), {__MODULE__, :session_end, token}, wait)
+    )
   end
+
+  defp session_check_ms(%Scope{person: %{factors: %Factors{} = factors}}),
+    do: if(Factors.count(factors) == 1, do: @one_factor_check_ms, else: @max_session_check_ms)
+
+  defp session_check_ms(_scope), do: @max_session_check_ms
 
   defp wait_ms(nil), do: 0
 
