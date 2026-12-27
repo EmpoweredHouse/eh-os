@@ -120,7 +120,7 @@ defmodule EhosWeb.SignIn.EiRecipientTokenTest do
 
   describe "a refused assertion" do
     test "is one with no kid, or a kid of the recipient's other key", c do
-      {:ok, second} = EiRecipients.add_key(c.admin, c.key_file.recipient_id, %{})
+      second = ei_key_fixture(c.admin, c.key_file)
 
       assert c
              |> request(%{}, ei_assertion(c.key_file, %{}, %{"kid" => nil}))
@@ -140,9 +140,7 @@ defmodule EhosWeb.SignIn.EiRecipientTokenTest do
     test "is one by a removed key, an expired key or a removed recipient", c do
       kid = c.key_file.private_jwk["kid"]
 
-      {:ok, second} =
-        EiRecipients.add_key(c.admin, c.key_file.recipient_id, %{"expiresInDays" => 1})
-
+      second = ei_key_fixture(c.admin, c.key_file, 1)
       {:ok, _} = EiRecipients.remove_key(c.admin, c.key_file.recipient_id, kid)
 
       assert c |> request() |> json_response(401) == @invalid_client

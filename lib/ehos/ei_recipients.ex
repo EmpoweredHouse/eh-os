@@ -11,6 +11,11 @@ defmodule Ehos.EiRecipients do
     (`Ehos.EiRecipients.KeyFile`): the private half is kept nowhere, written in no log line and in
     no audit row. A key lives at most 365 days, and a recipient holds at most two live keys, so
     that it can switch from one to the next.
+  - Adding a recipient, and a key that ends later than every key the recipient ever had, widen what
+    leaves the installation, so each asks the Enterprise license for
+    `empowered_intelligence_export` (D-247). A key that ends no later replaces one, for example
+    after a leak, and asks nothing of it; nor does a removal, the list or a read (D-212). After the
+    license lapses, a recipient so reads until its last key ends.
   - `client/1` and `live/2` are what the token endpoint and the governance plane ask at each
     request: a recipient not removed, and its keys not removed and before their end.
   """
@@ -22,6 +27,7 @@ defmodule Ehos.EiRecipients do
       Ehos.Authority,
       Ehos.Clock,
       Ehos.Console,
+      Ehos.Licensing,
       Ehos.Repo,
       Ehos.Text
     ],
@@ -36,6 +42,8 @@ defmodule Ehos.EiRecipients do
   alias Ehos.Authority.Principal
   alias Ehos.Clock
   alias Ehos.EiRecipients.{Key, KeyFile, Recipient, Settings}
+  alias Ehos.Licensing
+  alias Ehos.Licensing.Features
   alias Ehos.Repo
 
   @manage "ehos.ei_recipient.manage"
@@ -56,6 +64,8 @@ defmodule Ehos.EiRecipients do
   @typedoc """
   Why a change was refused; each is recorded:
     * `:forbidden` — the caller does not hold `ehos.ei_recipient.manage` at the platform;
+    * `{:enterprise_required, refused}` — the change widens what leaves the installation, and the
+      license in force does not turn `empowered_intelligence_export` on;
     * `:not_enabled` — the installation runs no `ei` role, so a key file would name no address;
     * `:invalid` — `params` names something the change does not take, such as a misspelt field;
     * `:invalid_name` — a name that is empty or not a label (D-75);
@@ -66,6 +76,7 @@ defmodule Ehos.EiRecipients do
   """
   @type refusal ::
           :forbidden
+          | {:enterprise_required, Licensing.enterprise_required()}
           | :not_enabled
           | :invalid
           | :invalid_name
@@ -102,7 +113,8 @@ defmodule Ehos.EiRecipients do
 
   @doc """
   Adds, as a decision of `scope`, a recipient named `"name"` from `params`, with its first key,
-  which ends after `"expiresInDays"` days, 365 when none is given. Answers the key file, once.
+  which ends after `"expiresInDays"` days, 365 when none is given. Answers the key file, once. It
+  needs an Enterprise license that names `empowered_intelligence_export`.
   """
   @spec add(Scope.t() | nil, map()) :: {:ok, KeyFile.t()} | {:error, refusal()}
   def add(scope, params) when is_map(params) do
@@ -117,11 +129,12 @@ defmodule Ehos.EiRecipients do
         :ok = Authority.lock_bindings(:shared)
 
         with :ok <- allowed(scope),
+             :ok <- Licensing.require(Features.empowered_intelligence_export()),
              {:ok, address} <- enabled(),
              :ok <- only(params, ["name", "expiresInDays"]),
-             {:ok, days} <- days(params["expiresInDays"]),
+             {:ok, not_after} <- not_after(params["expiresInDays"]),
              {:ok, recipient} <- inserted(scope, name),
-             {:ok, key, file} <- key_added(scope, recipient, days, address) do
+             {:ok, key, file} <- key_added(scope, recipient, not_after, address) do
           {:ok, file,
            subject_id: recipient.id,
            details: %{
@@ -130,7 +143,8 @@ defmodule Ehos.EiRecipients do
              "not_after" => DateTime.to_iso8601(key.not_after)
            }}
         end
-      end
+      end,
+      bounded: true
     )
   end
 
@@ -164,7 +178,8 @@ defmodule Ehos.EiRecipients do
   @doc """
   Adds, as a decision of `scope`, a second key to the recipient `id`, which ends after
   `"expiresInDays"` days from `params`, 365 when none is given; refused while it holds two live
-  keys. Answers the key file, once.
+  keys. Answers the key file, once. A key that ends later than every key the recipient ever had,
+  removed ones included, needs an Enterprise license that names `empowered_intelligence_export`.
   """
   @spec add_key(Scope.t() | nil, term(), map()) :: {:ok, KeyFile.t()} | {:error, refusal()}
   def add_key(scope, id, params) when is_map(params) do
@@ -178,15 +193,18 @@ defmodule Ehos.EiRecipients do
         with :ok <- allowed(scope),
              {:ok, address} <- enabled(),
              :ok <- only(params, ["expiresInDays"]),
-             {:ok, days} <- days(params["expiresInDays"]),
+             {:ok, not_after} <- not_after(params["expiresInDays"]),
              {:ok, recipient} <- locked(id),
+             # Before the room: nobody removes a key to make room for one the license refuses.
+             :ok <- licensed_until(recipient, not_after),
              :ok <- room_for_a_key(recipient),
-             {:ok, key, file} <- key_added(scope, recipient, days, address) do
+             {:ok, key, file} <- key_added(scope, recipient, not_after, address) do
           {:ok, file,
            subject_id: recipient.id,
            details: %{"kid" => key.kid, "not_after" => DateTime.to_iso8601(key.not_after)}}
         end
-      end
+      end,
+      bounded: true
     )
   end
 
@@ -314,9 +332,25 @@ defmodule Ehos.EiRecipients do
     if Map.drop(params, taken) == %{}, do: :ok, else: {:error, :invalid}
   end
 
-  defp days(nil), do: {:ok, @max_days}
-  defp days(days) when is_integer(days) and days in 1..@max_days, do: {:ok, days}
-  defp days(_days), do: {:error, :invalid_expiry}
+  # The end of a key that lives `days`.
+  defp not_after(nil), do: not_after(@max_days)
+
+  defp not_after(days) when is_integer(days) and days in 1..@max_days,
+    do: {:ok, DateTime.add(now(), days * 86_400, :second)}
+
+  defp not_after(_days), do: {:error, :invalid_expiry}
+
+  # D-EI: a key that ends later than every key the recipient ever had lets it read for longer, so
+  # it asks the license. One that ends no later replaces a key, and a removed key still counts: a
+  # leaked key is removed first and replaced after.
+  defp licensed_until(recipient, not_after) do
+    last =
+      Repo.one(from k in Key, where: k.recipient_id == ^recipient.id, select: max(k.not_after))
+
+    if last && DateTime.compare(not_after, last) != :gt,
+      do: :ok,
+      else: Licensing.require(Features.empowered_intelligence_export())
+  end
 
   defp inserted(scope, name) do
     principal = Repo.insert!(%Principal{kind: :recipient})
@@ -340,13 +374,12 @@ defmodule Ehos.EiRecipients do
   end
 
   # D-EI: the pair is made here and its private half leaves only in the key file.
-  defp key_added(scope, recipient, days, address) do
+  defp key_added(scope, recipient, not_after, address) do
     jwk = JOSE.JWK.generate_key({:okp, :Ed25519})
     public = JOSE.JWK.to_public(jwk)
     kid = JOSE.JWK.thumbprint(public)
     {_modules, public_map} = JOSE.JWK.to_map(public)
     {_modules, private_map} = JOSE.JWK.to_map(jwk)
-    not_after = now() |> DateTime.add(days * 86_400, :second) |> DateTime.truncate(:second)
 
     key =
       Repo.insert!(%Key{

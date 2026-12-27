@@ -1,10 +1,10 @@
 defmodule Ehos.Dev.EiRecipient do
   @moduledoc """
-  `mix ehos.cluster ei-recipient`: adds a recipient of the role `ei` on the local cluster, as the
-  platform's administrator, and writes its key file, so a person can try the role's API with a
-  client of their own. The recipient is added as `POST /api/v1/ei-recipients` adds one, by
-  `test/support/cluster/ei_recipients.exs` in the governance pod (`Ehos.Dev.ServerCheck`), since
-  this tool holds no token of EHOS's API.
+  `mix ehos.cluster ei-recipient`: adds a recipient of the role `ei` on the local cluster and writes
+  its key file, so a person can try the role's API with a client of their own. The cluster has no
+  Enterprise license, which `POST /api/v1/ei-recipients` asks for (D-260), so
+  `test/support/cluster/ei_recipients.exs` writes the recipient's rows itself in the governance pod
+  (`Ehos.Dev.ServerCheck`), and the audit record has no row of the addition.
 
   The key file holds the recipient's private key. So the task writes it to a file that did not
   exist, readable by its owner alone (mode 0600), before it asks the cluster, and prints only the

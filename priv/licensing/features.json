@@ -4,5 +4,11 @@
     "label": "Required second factor",
     "record": "D-257",
     "retired": false
+  },
+  {
+    "name": "empowered_intelligence_export",
+    "label": "Export to Empowered Intelligence",
+    "record": "D-260",
+    "retired": false
   }
 ]

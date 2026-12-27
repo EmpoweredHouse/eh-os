@@ -547,7 +547,7 @@ defmodule Ehos.EiReadsTest do
     test "with the credential of a key or a recipient removed since is refused, and recorded",
          c do
       kid = c.key_file.private_jwk["kid"]
-      {:ok, _second} = EiRecipients.add_key(c.admin, c.key_file.recipient_id, %{})
+      _second = ei_key_fixture(c.admin, c.key_file)
       {:ok, _} = EiRecipients.remove_key(c.admin, c.key_file.recipient_id, kid)
 
       assert EiReads.catalog(params(c)) == {:error, :invalid_token}

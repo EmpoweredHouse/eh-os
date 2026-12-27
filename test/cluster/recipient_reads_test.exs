@@ -1,8 +1,8 @@
 defmodule Ehos.Cluster.RecipientReadsTest do
-  # D-EI, steps 1 and 2: a recipient of the role `ei`, added as the platform's administrator adds
-  # one, gets an access token at EHOS's token endpoint with the key EHOS generated for it, and reads
-  # the catalog through the role at `https://ei.<host>/`, which `mix ehos.cluster up` and `deploy`
-  # turn on. Removing its key stops the token it already holds at the next read.
+  # D-EI, steps 1 and 2: a recipient of the role `ei`, whose rows the test's script writes since the
+  # image takes no license of a test, gets an access token at EHOS's token endpoint with its key,
+  # and reads the catalog through the role at `https://ei.<host>/`, which `mix ehos.cluster up` and
+  # `deploy` turn on. Removing its key stops the token it already holds at the next read.
   #
   # Each test adds a recipient of its own and removes it, so the order ExUnit runs them in does not
   # matter.
@@ -38,7 +38,7 @@ defmodule Ehos.Cluster.RecipientReadsTest do
   end
 
   @tag evidence: "D-EI"
-  test "a recipient reads the catalog with a credential got with the key EHOS generated", %{
+  test "a recipient reads the catalog with a credential got with the key of its key file", %{
     key_file: key_file
   } do
     # A failed match prints its right side, and the key file holds a private key: compare a copy

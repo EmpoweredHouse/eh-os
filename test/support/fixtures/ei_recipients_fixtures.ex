@@ -1,15 +1,18 @@
 defmodule Ehos.EiRecipientsFixtures do
   @moduledoc """
-  Recipients of the `ei` role (D-EI) for tests: one added through `Ehos.EiRecipients.add/2`, as an
-  administrator adds it, with its key file, and an assertion signed by a key file, as the role's
-  reader signs one at the token endpoint. A test that adds one stubs the role's address first
+  Recipients of the `ei` role (D-EI) for tests: one with its key file, a second key, and an
+  assertion signed by a key file, as the role's reader signs one at the token endpoint. The rows are
+  written here, as `Ehos.EiRecipients.add/2` and `add_key/3` write them, since those ask the
+  Enterprise license, whose node an async test does not run; `ei_recipients_test.exs` holds what
+  they write themselves. A test that adds one stubs the role's address first
   (`stub_ei_address/0`): without it, the installation runs no `ei` role.
   """
 
+  alias Ehos.Authority.Principal
   alias Ehos.Clock
   alias Ehos.Credentials
-  alias Ehos.EiRecipients
-  alias Ehos.EiRecipients.KeyFile
+  alias Ehos.EiRecipients.{Key, KeyFile, Recipient}
+  alias Ehos.Repo
 
   @address "https://ei.ehos.test/"
 
@@ -29,15 +32,52 @@ defmodule Ehos.EiRecipientsFixtures do
   def unique_recipient_name, do: "reader-#{System.unique_integer([:positive])}"
 
   @doc """
-  Adds a recipient as `scope` decides, named uniquely unless `params` names it, and answers its key
-  file; raises when it is refused.
+  A recipient that `scope`'s person added, named uniquely unless `params` has `"name"`, and the key
+  file of its first key, which lives `"expiresInDays"` days, 365 unless given.
   """
   @spec ei_recipient_fixture(Ehos.Accounts.Scope.t(), map()) :: KeyFile.t()
   def ei_recipient_fixture(scope, params \\ %{}) do
-    {:ok, file} =
-      EiRecipients.add(scope, Map.put_new_lazy(params, "name", &unique_recipient_name/0))
+    principal = Repo.insert!(%Principal{kind: :recipient})
 
-    file
+    recipient =
+      Repo.insert!(%Recipient{
+        id: principal.id,
+        name: Map.get_lazy(params, "name", &unique_recipient_name/0),
+        created_by_id: scope.person.id
+      })
+
+    key_fixture(scope, recipient, Map.get(params, "expiresInDays", 365))
+  end
+
+  @doc "The key file of a further key of the recipient `file` names, which lives `days` days."
+  @spec ei_key_fixture(Ehos.Accounts.Scope.t(), KeyFile.t(), pos_integer()) :: KeyFile.t()
+  def ei_key_fixture(scope, %KeyFile{recipient_id: id}, days \\ 365),
+    do: key_fixture(scope, Repo.get!(Recipient, id), days)
+
+  defp key_fixture(scope, recipient, days) do
+    jwk = JOSE.JWK.generate_key({:okp, :Ed25519})
+    kid = JOSE.JWK.thumbprint(jwk)
+    {_modules, public} = JOSE.JWK.to_public_map(jwk)
+    {_modules, private} = JOSE.JWK.to_map(jwk)
+
+    key =
+      Repo.insert!(%Key{
+        kid: kid,
+        recipient_id: recipient.id,
+        public_jwk: Map.put(public, "kid", kid),
+        not_after:
+          Clock.current().utc_now() |> DateTime.add(days, :day) |> DateTime.truncate(:second),
+        added_by_id: scope.person.id
+      })
+
+    %KeyFile{
+      recipient_id: recipient.id,
+      recipient_name: recipient.name,
+      token_endpoint: Credentials.issuer() <> "/oauth/token",
+      role_address: @address,
+      not_after: key.not_after,
+      private_jwk: Map.put(private, "kid", kid)
+    }
   end
 
   @doc """

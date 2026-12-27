@@ -115,7 +115,7 @@ defmodule Ehos.Dev.EiRecipientTest do
                                          script
                                        ] ->
       assert script =~ ~r/\Aaction = "add"\nname = "EI"\n/
-      assert script =~ "EiRecipients.add(admin"
+      assert script =~ "Repo.insert!(%Recipient{"
       printed
     end)
   end

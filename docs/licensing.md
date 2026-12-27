@@ -111,6 +111,8 @@ removes a check changes this page too.
 
 | Feature | Module | Function |
 | --- | --- | --- |
+| `empowered_intelligence_export` | `Ehos.EiRecipients` | `add/2` |
+| `empowered_intelligence_export` | `Ehos.EiRecipients` | `licensed_until/2` |
 | `required_second_factor` | `Ehos.RequiredSecondFactor` | `licensed/2` |
 | `required_second_factor` | `EhosWeb.SecondFactorRequirementLive` | `render/1` |
 
