@@ -302,7 +302,7 @@ Enterprise feature "Export to Empowered Intelligence". While it is off, EHOS ref
 | --- | --- | --- |
 | `forbidden` | Refused | Managing the recipients of the ei role needs ehos.ei_recipient.manage. Ask an administrator of EHOS to do it. |
 | `not_found` | Not found | EHOS has no such recipient or key. List the recipients to see them. |
-| `not_enabled` | Conflict | This installation does not run the ei role, so a key file has no address to name. Turn the role on with ehosctl upgrade --ei, or with the chart value ei.enabled, then try again. |
+| `not_enabled` | Conflict | This installation does not run the ei role, so a key file has no address to name. Turn the role on with ehosctl install --version `<the version that runs>` --ei, or with the chart value ei.enabled, then try again. |
 | `taken` | Conflict | A recipient has this name already. Give another name, or remove that recipient first. |
 | `two_keys` | Conflict | This recipient has two live keys already. Remove the key it no longer uses, then add the new key. |
 | `invalid` | Invalid | The request has a field EHOS does not take, or a body EHOS did not read. Send a JSON object with the content type application/json. A new recipient takes name and expiresInDays, and a new key takes expiresInDays. |

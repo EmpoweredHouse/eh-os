@@ -146,8 +146,8 @@ defmodule EhosWeb.EiRecipientControllerTest do
              "error" => "not_enabled",
              "message" =>
                "This installation does not run the ei role, so a key file has no address to " <>
-                 "name. Turn the role on with ehosctl upgrade --ei, or with the chart value " <>
-                 "ei.enabled, then try again."
+                 "name. Turn the role on with ehosctl install --version <the version that runs> " <>
+                 "--ei, or with the chart value ei.enabled, then try again."
            }
   end
 
