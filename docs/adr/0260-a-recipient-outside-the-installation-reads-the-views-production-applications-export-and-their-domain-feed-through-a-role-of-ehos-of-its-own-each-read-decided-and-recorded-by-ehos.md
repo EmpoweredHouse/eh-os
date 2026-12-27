@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-12-23
 decision-makers: [Emil]
-consulted: [D-07, D-26, D-31, D-33, D-39, D-40, D-43, D-57, D-64, D-105, D-119, D-123, D-134, D-145, D-149, D-154, D-175, D-212, D-214, D-247, G-19, "RFC 7523", "RFC 7638", "RFC 5869", "the design of EI's integration with EHOS, 8 December 2026"]
+consulted: [D-07, D-26, D-31, D-33, D-39, D-40, D-43, D-57, D-64, D-105, D-119, D-123, D-134, D-145, D-149, D-154, D-175, D-212, D-214, D-247, D-265, G-19, "RFC 7523", "RFC 7638", "RFC 5869", "the design of EI's integration with EHOS, 8 December 2026"]
 ---
 
 # D-260 · A recipient outside the installation reads the views production applications export and their domain feed through a role of EHOS of its own, each read decided and recorded by EHOS
@@ -351,8 +351,10 @@ system credential for its 60 seconds; ehos_contract's documentation says to chec
 
 - **Why it starts in EE.** The export protects no team. It takes what all production applications
   hold to another product of the company, which is what an organization adds around its teams
-  (D-212). A feature in CE never moves to EE, and one in EE can move to CE. So the first release
-  that has the role also has this check.
+  (D-212). A feature in a release of CE stays in CE as it was released, and only a new capability of
+  it may be in EE ([D-265](0265-who-administers-ehos-day-to-day-decides-what-is-a-service-a-community-feature-stays-as-released-and-a-contribution-is-licensed-to-empoweredhouse-alone.md)).
+  A feature in EE can move to CE. So the first release that has the role also has this check: in a
+  release without it, access could be given in CE from then on.
 - **When the EE license lapses, access already given holds until it ends or is removed.** A
   recipient reads until its last key ends, at most 365 days after that key was added. An
   administrator can still replace a key with one that ends no later, and remove keys and
@@ -501,7 +503,8 @@ These tests would fail if the decision stopped holding:
 ### Which edition it is in
 
 - **I. All of it in CE.** Good, because the role serves the company's own data to a recipient the
-  company chooses. Bad, because D-212 then forbids that it ever moves to EE.
+  company chooses. Bad, because access given to a recipient would then stay in CE, as it was
+  released (D-212, as D-265 amends it).
 - **II. Access given in EE.** Good, because it follows D-212's rule: a lapse stops what widens and
   breaks no nightly read. Good, because everything that protects stays in CE. Bad, because a
   recipient reads on after the lapse, until its last key ends.

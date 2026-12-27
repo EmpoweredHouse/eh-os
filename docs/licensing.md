@@ -43,12 +43,14 @@ keeps what narrows access or protects the installation. It stops what widens acc
 
 For an installation of Community that a company runs itself, EmpoweredHouse promises two things:
 
-- Community has no limit on the number of applications, domains, environments, repositories,
+- Community has no license limit on the number of applications, domains, environments, repositories,
   people or utility services.
-- A feature that is in Community never moves to Enterprise. A feature can move from Enterprise to
-  Community.
+- A feature that is in a release of Community stays in Community in later releases, as it was in
+  that release. A new capability of that feature can be an Enterprise feature. A feature can move
+  from Enterprise to Community.
 
-These promises do not apply to a service that EmpoweredHouse hosts.
+EmpoweredHouse can remove a feature from all editions for a technical or security reason. These
+promises do not apply to a service that EmpoweredHouse hosts.
 
 ## May I do paid work for clients with EHOS?
 
@@ -57,11 +59,14 @@ Yes, without an agreement. You may do these things for a client, for pay:
 - build applications on EHOS;
 - install EHOS, and change it;
 - train people in EHOS, and give advice about it;
-- support and maintain EHOS, when the client asks for each piece of work.
+- support and maintain EHOS.
 
 The client runs EHOS: the client holds the administration of EHOS and is responsible for its
 operation. The client is the licensee. If the client needs an Enterprise feature, the client buys
 the Enterprise license.
+
+A support contract with a fixed fee or agreed response times is allowed, when the client holds the
+administration of EHOS. You may have administrator access for the time of a piece of work.
 
 ## When do I need an agreement with EmpoweredHouse?
 
@@ -69,13 +74,13 @@ You need a partner agreement if you provide EHOS to others as a hosted or manage
 applies when the service gives them a substantial set of the features of EHOS. It applies on your infrastructure and on
 the infrastructure of your client.
 
-You provide EHOS as a service in these cases:
+You provide EHOS as a service when you, not your client, operate EHOS: you hold the administration
+of EHOS day to day. These are signs that you operate EHOS:
 
-- You, not your client, hold the administration of EHOS day to day.
-- You are responsible for the operation of EHOS, for example under a promise of availability.
+- You promise the availability of EHOS as a whole.
+- The client gives you a standing instruction to keep EHOS running, not single pieces of work.
 
-A standing instruction to keep EHOS running is operation. It is not a piece of work that the
-client asks for. If you are not sure, ask EmpoweredHouse before you start.
+This is how EmpoweredHouse reads ELv2. If you are not sure, ask EmpoweredHouse before you start.
 
 ## May I sell a copy of EHOS?
 
@@ -90,7 +95,7 @@ EmpoweredHouse. The [trademark policy](../TRADEMARKS.md) says how you may name y
 
 ## What must I not change?
 
-Do not remove, change, disable or work around the license check. Do not remove or hide a feature
+Do not move, remove, change, disable or work around the license check. Do not remove or hide a feature
 that the license check protects. The license check is these parts of EHOS:
 
 - the module `Ehos.Licensing` and the modules under it, in `lib/ehos/licensing.ex` and
@@ -160,12 +165,15 @@ license of the installation sets, 7 days by default. The report contains these i
 - the number of applications, utility services and environments;
 - the names of the Enterprise features in use.
 
-The report contains no names of applications, no data of applications and no information about
-the people of your company. When a person registers the installation, the license server keeps
-the email address of that person and the name of their company. The license server links each
-report to that person and that company. Of the reports, it keeps the latest list of Enterprise
-features in use and a SHA-256 hash of the last report. It keeps the identifier of each report for
-5 minutes, to refuse a copy of the report. It also sees the IP address that the report comes from.
+The report contains no names of applications, no data of applications and no information about the
+people of your company. When a person registers the installation, the license server keeps the email
+address of that person and the name of their company. The license server links each report to that
+person and that company. Of the reports, it keeps only the last one, until the next report replaces
+it. It keeps the time when the report came, a SHA-256 hash of it, and the license, the version, the
+numbers and the Enterprise features that it names. If the report does not agree with the licenses
+that EmpoweredHouse issued, the license server keeps a mark that only the staff of EmpoweredHouse
+see. The license server keeps the identifier of each report for up to 15 minutes, to refuse a copy
+of the report. It also sees the IP address that the report comes from.
 
 The digest and the commit are for EmpoweredHouse to tell which build of EHOS runs, such as a
 release, a changed copy or a rebuilt image. The license server does not keep or compare them yet.
