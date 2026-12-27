@@ -372,15 +372,18 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     refute has_element?(view, "#in-force-undescribed")
 
     failed = DomainFeedFixtures.activated(feed, [DomainFeedFixtures.graph(feed, "Accounts")])
-    render_too_large()
-    assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
-
     {:ok, view, _html} = live(conn, path)
     assert has_element?(view, "#in-force-image", failed.image)
+    refute has_element?(view, "#in-force-undescribed")
+
+    # The description fails while the page is open, and its next refresh says so.
+    mock_diff_too_large()
+    assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
+    send(view.pid, :refresh)
     assert has_element?(view, "#in-force-undescribed[data-reason='too_large']")
   end
 
-  defp render_too_large do
+  defp mock_diff_too_large do
     stub(RenderMock, :digest, &RenderImpl.digest/0)
 
     stub(RenderMock, :diff, fn from, to, budget ->

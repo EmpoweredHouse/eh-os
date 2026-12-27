@@ -320,10 +320,15 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
     end
   end
 
-  # The queue of events read again while the page shows.
+  # What nothing announces, read again while the page shows: the queue of events and the
+  # description of the deployment in force.
   # #2375: a page in a hidden tab reads nothing, and reads again when it is shown.
   def handle_info(:refresh, %{assigns: %{hidden?: true}} = socket),
     do: {:noreply, assign(socket, :refresh, nil)}
+
+  # A description is written after the deployment is activated, and nothing announces its outcome.
+  def handle_info(:refresh, %{assigns: %{history: %{in_force: in_force}}} = socket),
+    do: {:noreply, socket |> assign(:undescribed, undescribed(in_force)) |> read_status()}
 
   def handle_info(:refresh, socket), do: {:noreply, read_status(socket)}
 

@@ -14,7 +14,7 @@ defmodule Ehos.EiRecipients do
   - Adding a recipient, and a key that ends later than every key the recipient ever had, widen what
     leaves the installation, so each asks the Enterprise license for
     `empowered_intelligence_export` (D-247). A key that ends no later replaces one, for example
-    after a leak, and asks nothing of it; nor does a removal, the list or a read (D-212). After the
+    after a leak, and asks nothing of it; nor does a removal, the list or a read. After the
     license lapses, a recipient so reads until its last key ends.
   - `client/1` and `live/2` are what the token endpoint and the governance plane ask at each
     request: a recipient not removed, and its keys not removed and before their end.
@@ -146,6 +146,7 @@ defmodule Ehos.EiRecipients do
       end,
       bounded: true
     )
+    |> told_forbidden()
   end
 
   @doc """
@@ -173,6 +174,7 @@ defmodule Ehos.EiRecipients do
         end
       end
     )
+    |> told_forbidden()
   end
 
   @doc """
@@ -206,6 +208,7 @@ defmodule Ehos.EiRecipients do
       end,
       bounded: true
     )
+    |> told_forbidden()
   end
 
   @doc """
@@ -235,6 +238,7 @@ defmodule Ehos.EiRecipients do
         end
       end
     )
+    |> told_forbidden()
   end
 
   @doc """
@@ -457,7 +461,12 @@ defmodule Ehos.EiRecipients do
 
   defp now, do: Clock.current().utc_now() |> DateTime.truncate(:second)
 
-  defp allowed(scope), do: if(allowed?(scope), do: :ok, else: {:error, :forbidden})
+  # A lost capability is `missing_capability` inside the decision, so a bounded one counts it apart
+  # from the other refusals (D-47), and is answered as forbidden.
+  defp allowed(scope), do: if(allowed?(scope), do: :ok, else: {:error, :missing_capability})
+
+  defp told_forbidden({:error, :missing_capability}), do: {:error, :forbidden}
+  defp told_forbidden(result), do: result
 
   defp allowed?(scope), do: Authority.allowed?(scope && scope.person, @manage, :platform)
 

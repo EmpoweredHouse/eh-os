@@ -184,7 +184,7 @@ defmodule Ehos.EiRecipientsTest do
 
       for action <- ~w(ei_recipient.add ei_recipient_key.add ei_recipient_key.remove
                        ei_recipient.remove) do
-        assert length(refused(action, "forbidden")) == 3, action
+        assert length(refused(action, "missing_capability")) == 3, action
       end
 
       assert {:ok, %{recipient: %{id: _}}} = EiRecipients.client(file.recipient_id)
@@ -235,6 +235,8 @@ defmodule Ehos.EiRecipientsTest do
 
     test "is asked for before the room for a key, so nobody removes a key for nothing", c do
       community_license(c.licensing, c.admin)
+      # Another recipient's longer key gives this one no later end.
+      _other = ei_recipient_fixture(c.admin, %{"expiresInDays" => 300})
       first = ei_recipient_fixture(c.admin, %{"expiresInDays" => 30})
       _second = ei_key_fixture(c.admin, first, 30)
 

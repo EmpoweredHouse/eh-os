@@ -459,8 +459,8 @@ A recipient:
   "keys": [
     {
       "kid": "nPzL5s0c7n0o2V4m1S8yqkq3vZ0b8uT6w1xR9dHfJkM",
-      "notAfter": "2030-04-15T10:00:00.000000Z",
-      "addedAt": "2030-01-15T10:00:00.000000Z"
+      "notAfter": "2030-04-15T10:00:00Z",
+      "addedAt": "2030-01-15T10:00:00Z"
     }
   ]
 }
@@ -481,7 +481,7 @@ remove the key and add another.
   "clientId": "recipient:0d6f8a52-5c6e-4b8e-9a51-6c1b0f3e2a10",
   "tokenEndpoint": "https://ehos.client.example/oauth/token",
   "roleAddress": "https://ei.ehos.client.example/",
-  "notAfter": "2030-04-15T10:00:00.000000Z",
+  "notAfter": "2030-04-15T10:00:00Z",
   "privateJwk": {"kty": "OKP", "crv": "Ed25519", "x": "…", "d": "…", "kid": "…"}
 }
 ```
@@ -499,7 +499,8 @@ on the Enterprise feature `empowered_intelligence_export`:
 If the feature is off, EHOS refuses as `enterprise_required`, as
 [An action that needs an Enterprise feature that is off](#an-action-that-needs-an-enterprise-feature-that-is-off)
 says. The list, the removals, and a new key that ends no later need no license. To replace a key
-with no license, give an `expiresInDays` that ends no later than the last key.
+with no license, give an `expiresInDays` that ends no later than the last key. A key lives for at
+least 1 day. So in the last 24 hours of the last key, each new key ends later and needs a license.
 
 If the Enterprise license ends, a recipient reads until its last key ends. It then also reads the
 applications that came to production after the license ended.

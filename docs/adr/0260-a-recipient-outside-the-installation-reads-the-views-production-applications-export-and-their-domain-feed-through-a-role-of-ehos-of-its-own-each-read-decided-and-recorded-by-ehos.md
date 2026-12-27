@@ -312,7 +312,8 @@ system credential for its 60 seconds; ehos_contract's documentation says to chec
 - **When the EE license lapses, access already given holds until it ends or is removed.** A
   recipient reads until its last key ends, at most 365 days after that key was added. An
   administrator can still replace a key with one that ends no later, and remove keys and
-  recipients. A new recipient and a later end wait for a license.
+  recipients. A key lives for at least a day, so the last day of the last key is the exception: a
+  key leaked then can be removed, not replaced. A new recipient and a later end wait for a license.
 - **An accepted cost: the access given covers the installation, not a list of applications.** An
   application first deployed to production after the lapse is read too, until the recipient's last
   key ends. Its export document came with its own promotion, which a person approved.
