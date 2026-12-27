@@ -201,12 +201,16 @@ password. The user chose all four on 22 December 2026.
   or to ask for a new link there. The session is its sign-in: a renewal of the session, and a sign-in
   again by the person over their own session that opens the console, keep the link working. A new
   session does not, nor a sign-in again from a session that the requirement leaves only the page
-  that adds a factor: the person asks for a new link there. So a
-  person who forwards that link too no longer lets its holder add a factor. A link mailed before an
+  that adds a factor: the person asks for a new link there. Only a session signed in with a password
+  asks for the link and uses it. A session signed in with a link that EHOS mailed, with a reset or
+  with an invitation does not: the person signs in with their password, after a reset if they do not
+  know it. So someone signed in as the person with a forwarded mail, who is forwarded this link too,
+  adds no factor; whoever holds the password still can, as before. A link mailed before an
   installation takes this change works nowhere, and the person asks for a new one. A code from a
-  people manager or from the command on the server stays as above.
-  `test/ehos/accounts/own_second_factors_test.exs`, "with the link asked for in another session of
-  the person, is refused and leaves the link to that session", holds the refusal.
+  people manager or from the command on the server stays as above. The cost is a sign-in with the
+  password for a person who signs in with links. `test/ehos/accounts/own_second_factors_test.exs`,
+  "with the link asked for in another session of the person, is refused and leaves the link to that
+  session" and "a session signed in with a mailed link asks for no link", hold the refusals.
 - **A change of email address is confirmed from both mailboxes**, the old one and the new one. Today
   the new one is enough, so a thief with the password could first make the mailbox theirs. A person
   who has lost the old mailbox uses a code from a people manager instead.

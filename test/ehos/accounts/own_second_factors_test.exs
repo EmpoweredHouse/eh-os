@@ -150,6 +150,36 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
                {:error, :mailbox_required}
     end
 
+    # #2943: someone who signed in with a forwarded mail, and is forwarded this link too, adds no
+    # factor. A mailed link signs in with :mailbox, as a reset and an invitation do.
+    test "a session signed in with a mailed link asks for no link", c do
+      {scope, keep} = signed_in(c.person, {:mailbox, nil})
+
+      refute Accounts.second_factor_link_askable?(scope, keep)
+
+      assert Accounts.request_second_factor_link(scope, keep, & &1) ==
+               {:error, :password_sign_in_required}
+
+      refute_received {:email, _mail}
+    end
+
+    test "a link is refused in its session once the person signed in again there with a mailed link",
+         c do
+      sign_in = PersonToken.new_sign_in_sid()
+      asked_in = session_token_with(c.person, {:password, nil}, sign_in)
+      token = second_factor_link(c.person, asked_in)
+      again = session_token_with(c.person, {:mailbox, nil}, sign_in)
+      scope = scope_of(again)
+
+      assert Accounts.second_factor_link(scope, again, token) ==
+               {:error, :password_sign_in_required}
+
+      assert Accounts.add_own_phone(scope, phone(c, "Phone"), {:link, token}, again) ==
+               {:error, :mailbox_required}
+
+      assert Accounts.second_factor_link(scope, asked_in, token) == :ok
+    end
+
     test "a link is asked for only from a session of the person", c do
       {scope, _keep} = signed_in(c.person, {:password, nil})
       stranger = session_token_with(person_fixture(), {:password, nil})

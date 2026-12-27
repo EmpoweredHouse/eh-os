@@ -2192,17 +2192,23 @@ defmodule Ehos.Accounts do
   #{@link_requests_an_hour} an hour. The session is its sign-in (D-64): a reissue of it, or a sign-in
   again by the person over their own session where it opens the console, keeps the link working.
   A new session does not, nor a sign-in again from a session that the requirement of a second
-  factor leaves only the page that adds one.
+  factor leaves only the page that adds one. Only a session signed in with a password asks for it
+  and uses it: a session signed in with a mailed link may be someone's who was forwarded a mail.
 
   It refuses with `:sign_in_again` without a recent sign-in or when `keep` is no session of the
-  person, with `:has_second_factor` for a person
-  who has one, with `:mail_required` where the installation sends no mail, and with
+  person, with `:password_sign_in_required` for a session signed in otherwise than with a password,
+  with `:has_second_factor` for a person who has one, with `:mail_required` where the installation sends no mail, and with
   `:too_many_links` past the limit. A relay that refuses gives `:not_mailed`.
   """
   @spec request_second_factor_link(Scope.t(), binary() | nil, (String.t() -> String.t())) ::
           :ok
           | {:error,
-             :sign_in_again | :has_second_factor | :mail_required | :too_many_links | :not_mailed}
+             :sign_in_again
+             | :password_sign_in_required
+             | :has_second_factor
+             | :mail_required
+             | :too_many_links
+             | :not_mailed}
   def request_second_factor_link(%Scope{person: person} = scope, keep, url_fun)
       when is_function(url_fun, 1) do
     decided =
@@ -2213,9 +2219,9 @@ defmodule Ehos.Accounts do
         fn ->
           with :ok <- changeable(scope),
                :ok <- code_needed(person, :second_factor),
-               {:ok, sign_in_sid} <- own_sign_in_sid(person, keep),
+               {:ok, sign_in_sid} <- password_session(person, keep),
                :ok <- mail_enabled(),
-               :ok <- second_factor_link_allowed(person) do
+               :ok <- second_factor_link_counted(person) do
             {token, row} = PersonToken.build_second_factor_token(person, sign_in_sid)
             Repo.insert!(row)
             {:ok, token, []}
@@ -2233,7 +2239,7 @@ defmodule Ehos.Accounts do
   defp link_mailed({:ok, _email}), do: :ok
   defp link_mailed({:error, _reason}), do: {:error, :not_mailed}
 
-  defp second_factor_link_allowed(person) do
+  defp second_factor_link_counted(person) do
     case link_hit("accounts:second_factor_links:#{person.id}") do
       {:allow, _count} -> :ok
       {:deny, _retry_after_ms} -> {:error, :too_many_links}
@@ -2241,29 +2247,49 @@ defmodule Ehos.Accounts do
   end
 
   # #2943: the sign-in of the person's session `keep`, which names the session through its
-  # reissues and the person's sign-ins again over it.
-  defp own_sign_in_sid(person, keep) when is_binary(keep) do
+  # reissues and the person's sign-ins again over it, and the first factor it was signed in with.
+  defp own_session(person, keep) when is_binary(keep) do
     case Repo.one(
            from t in PersonToken,
              where: t.person_id == ^person.id and t.token == ^keep and t.context == "session",
              where: not is_nil(t.sign_in_sid),
-             select: t.sign_in_sid
+             select: {t.sign_in_sid, t.first_factor}
          ) do
       nil -> {:error, :sign_in_again}
-      sign_in_sid -> {:ok, sign_in_sid}
+      session -> {:ok, session}
     end
   end
 
-  defp own_sign_in_sid(_person, _none), do: {:error, :sign_in_again}
+  defp own_session(_person, _none), do: {:error, :sign_in_again}
+
+  # #2943: someone signed in as the person with a forwarded mail, who is forwarded this link too,
+  # adds no factor: a mailed link, a reset or an invitation does not ask for it, and neither does a
+  # session from before EHOS recorded its first factor.
+  defp password_session(person, keep) do
+    case own_session(person, keep) do
+      {:ok, {sign_in_sid, :password}} -> {:ok, sign_in_sid}
+      {:ok, _other_factor} -> {:error, :password_sign_in_required}
+      refused -> refused
+    end
+  end
+
+  @doc """
+  Whether the session `keep` of the person `scope` names may ask for the link of
+  `request_second_factor_link/3`: one signed in with a password (D-257).
+  """
+  @spec second_factor_link_askable?(Scope.t(), binary() | nil) :: boolean()
+  def second_factor_link_askable?(%Scope{person: person}, keep),
+    do: match?({:ok, _sign_in_sid}, password_session(person, keep))
 
   @doc """
   Whether `token` is a valid link that shows the mailbox of the person `scope` names, in the
   session `keep` (D-257): `:ok` in the session that asked for it, `{:error, :another_session}` in
-  any other, and `{:error, :invalid_link}` for a link that is not theirs, ended or was used. It
-  uses nothing: adding the factor uses the link.
+  any other, `{:error, :password_sign_in_required}` there once the person signed in again over it
+  otherwise than with a password, and `{:error, :invalid_link}` for a link that is not theirs,
+  ended or was used. It uses nothing: adding the factor uses the link.
   """
   @spec second_factor_link(Scope.t(), binary() | nil, term()) ::
-          :ok | {:error, :another_session | :invalid_link}
+          :ok | {:error, :another_session | :password_sign_in_required | :invalid_link}
   def second_factor_link(%Scope{person: person}, keep, token) do
     case second_factor_link_row(person, token) do
       nil -> {:error, :invalid_link}
@@ -2275,9 +2301,11 @@ defmodule Ehos.Accounts do
   defp asked_in(%PersonToken{sign_in_sid: nil}, _person, _keep), do: {:error, :invalid_link}
 
   defp asked_in(%PersonToken{sign_in_sid: sign_in_sid}, person, keep) do
-    if own_sign_in_sid(person, keep) == {:ok, sign_in_sid},
-      do: :ok,
-      else: {:error, :another_session}
+    case own_session(person, keep) do
+      {:ok, {^sign_in_sid, :password}} -> :ok
+      {:ok, {^sign_in_sid, _other_factor}} -> {:error, :password_sign_in_required}
+      _other -> {:error, :another_session}
+    end
   end
 
   defp second_factor_link_row(person, token) do
