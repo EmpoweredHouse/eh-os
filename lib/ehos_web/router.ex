@@ -353,6 +353,14 @@ defmodule EhosWeb.Router do
       get "/audit", AuditController, :index
       get "/installation", InstallationController, :show
       # D-158, D-162 (#1282): the company's DNS records for the installation, and a check now.
+      # D-257 (#2952): whether a second factor is required of everyone, and from which day.
+      get "/installation/second-factor-requirement", SecondFactorRequirementController, :show
+      put "/installation/second-factor-requirement", SecondFactorRequirementController, :update
+
+      delete "/installation/second-factor-requirement",
+             SecondFactorRequirementController,
+             :delete
+
       get "/installation/domain", InstallationDomainController, :show
       post "/installation/domain/check", InstallationDomainController, :check
       # D-155 (#1371): the domains of the company mapped to applications.
@@ -681,6 +689,8 @@ defmodule EhosWeb.Router do
       live "/installation/assistant-clients", AssistantClientsLive, :index
       # D-212 (#2589): the installation's licenses.
       live "/installation/license", LicenseLive, :index
+      # D-257 (#2952): whether a second factor is required of everyone, and from which day.
+      live "/installation/second-factor", SecondFactorRequirementLive, :index
       live "/installation/logs", PlatformLogsLive, :index
       # D-244: the security logs, under the same tab.
       live "/installation/logs/security", SecurityLogsLive, :index
