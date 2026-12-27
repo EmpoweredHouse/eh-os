@@ -1045,7 +1045,12 @@ defmodule Ehos.EiReadsTest do
   end
 
   defp renewals,
-    do: Repo.all(from e in Event, where: e.action == "ei_pseudonym_key.renew", order_by: e.id)
+    do:
+      Repo.all(
+        from e in Event,
+          where: e.action == "ei_pseudonym_key.renew",
+          order_by: [e.occurred_at, e.id]
+      )
 
   defp production,
     do:
