@@ -8,8 +8,11 @@ defmodule EhosWeb.TemplateEntryController do
   - `POST …/role-entries` with `{"person": "<principal id>", "role": "<application>.<role>"}` sets
     one;
   - `DELETE …/role-entries/:id` removes one;
-  - `GET …/people` says whether the template holds a standing people agreement, and who set it;
-  - `POST …/people` sets it, and `DELETE …/people` withdraws it.
+  - `GET …/people` says whether the template holds a standing people agreement, its two parts, and
+    who set it;
+  - `POST …/people` with `{"list": "company" | "application", "capabilities": "check"}` sets it,
+    `capabilities` left out for no check, and with neither leaves one already set as it is;
+    `DELETE …/people` withdraws it.
 
   `…` is `/api/v1/applications/:name/templates/:template`, as a template's secret defaults are.
   """
@@ -19,7 +22,10 @@ defmodule EhosWeb.TemplateEntryController do
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
   alias Ehos.Environments.{TemplatePeopleAgreement, TemplateRoleEntry}
+  alias Ehos.People.Parts
   alias Ehos.TemplateEntries
+  alias EhosWeb.NamedParts
+  alias EhosWeb.PeopleLive
 
   @doc """
   `GET /api/v1/applications/:name/templates/:template/role-entries`: the template's role entries
@@ -92,10 +98,13 @@ defmodule EhosWeb.TemplateEntryController do
     end
   end
 
-  @doc "`POST /api/v1/applications/:name/templates/:template/people`: agrees that it may."
+  @doc "`POST /api/v1/applications/:name/templates/:template/people`: agrees how far it may."
   @spec people_agree(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def people_agree(conn, %{"name" => application, "template" => template}) do
-    case TemplateEntries.agree_people(conn.assigns.current_scope, application, template) do
+  def people_agree(conn, %{"name" => application, "template" => template} = params) do
+    scope = conn.assigns.current_scope
+    {named, conn} = NamedParts.given(conn, params)
+
+    case TemplateEntries.agree_people(scope, application, template, named) do
       {:ok, agreement} -> json(conn, agreed(application, template, shown(agreement)))
       {:error, reason} -> refused(conn, :people, reason, application, template)
     end
@@ -125,11 +134,15 @@ defmodule EhosWeb.TemplateEntryController do
   end
 
   defp shown(%{agreement: %TemplatePeopleAgreement{} = agreement, agreed_by: agreed_by}),
-    do: %{
-      agreed_by_id: agreement.agreed_by_id,
-      agreed_by: agreed_by,
-      agreed_at: agreement.inserted_at
-    }
+    do:
+      agreement
+      |> Parts.of()
+      |> Parts.to_map()
+      |> Map.merge(%{
+        agreed_by_id: agreement.agreed_by_id,
+        agreed_by: agreed_by,
+        agreed_at: agreement.inserted_at
+      })
 
   # Each answer about the people agreement names the place it is about, as the reading does.
   defp agreed(application, template, agreement),
@@ -199,13 +212,16 @@ defmodule EhosWeb.TemplateEntryController do
       "The environment template #{template} holds #{TemplateEntries.max_role_entries()} role " <>
         "entries for #{application}, the most it can hold. Remove one first."
 
+  def message(:invalid, _application, _template), do: PeopleLive.reading_refusal(:invalid)
+
   # docs/refusals.md's kinds, as statuses.
   defp status(:not_found), do: :not_found
   defp status(:not_a_person), do: :forbidden
   defp status(:unknown_principal), do: :not_found
 
-  defp status(reason) when reason in [:platform_role, :wrong_application, :unknown_role],
-    do: :unprocessable_entity
+  defp status(reason)
+       when reason in [:platform_role, :wrong_application, :unknown_role, :invalid],
+       do: :unprocessable_entity
 
   defp status(_reason), do: :conflict
 end

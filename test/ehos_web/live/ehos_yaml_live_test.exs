@@ -193,7 +193,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
   end
 
   @tag evidence: "D-259"
-  test "a v9 file shows whose people it lists, whether it asks to check them, and that neither is given yet",
+  test "a v9 file shows whose people it lists, and whether it asks to check them",
        %{conn: conn} do
     file = """
     schema: ehos.yaml/v9
@@ -208,7 +208,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
 
     own = conn |> open() |> paste(file <> "needs:\n  people:\n    list: application\n")
     assert text(own, "#check-people") =~ "only the people with a role in this application."
-    assert text(own, "#check-people") =~ "cannot agree to them yet"
+    refute text(own, "#check-people") =~ "check which capabilities"
 
     both = "needs:\n  people:\n    list: company\n    capabilities: check\n"
     shown = conn |> open() |> paste(file <> both) |> text("#check-people")

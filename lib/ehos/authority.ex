@@ -191,6 +191,15 @@ defmodule Ehos.Authority do
           "their keys. A recipient reads that data outside the installation.",
       stage: 16
     },
+    # D-257: whether every person needs a second factor, and from which day, so who reaches any
+    # application with a password alone. Only the administrator holds it.
+    %{
+      name: "ehos.second_factor_requirement.manage",
+      description:
+        "Require a second factor of every person from a date, move the date, and turn the " <>
+          "requirement off.",
+      stage: 16
+    },
     # D-131: the console itself, which a person a process brought in through an application never
     # opens. Every other capability implies it.
     %{

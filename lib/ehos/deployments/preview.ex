@@ -14,6 +14,7 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Environments.Environment
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.People.Agreements, as: PeopleAgreements
+  alias Ehos.People.Parts
   alias Ehos.Services.Agreements
 
   @deploy "ehos.application.deploy"
@@ -143,7 +144,7 @@ defmodule Ehos.Deployments.Preview do
         "(#{Enum.join(opened, ", ")}), which also needs #{@register} there"
     ]
 
-  # D-214: what the assistant document opens that the one in force hides, read as the deployment
+  # D-214: what the assistant document opens that one that may be in force hides, read as the deployment
   # reads it, from its bytes or, for a build, as it was kept; one refused opens nothing, and its
   # reasons say why the deployment would be refused. The third element says whether there was one
   # to read.
@@ -228,15 +229,21 @@ defmodule Ehos.Deployments.Preview do
   defp sign_in_names(%EhosYaml{sign_in: %EhosYaml.SignIn{applications: names}}),
     do: Enum.sort(names)
 
-  # D-81: what the deployment asks of the people, against the deployment in force there, which the
-  # authority digest does not show: needs.people is not part of a manifest's authority.
-  defp people(environment, application, %EhosYaml{people: people}) do
-    # An application EHOS does not know yet has no deployment there, so nothing reads.
-    case {people, application != nil and PeopleAgreements.asks?(application.id, environment.id)} do
-      {:read, reads?} -> %{adds: not reads?}
-      # D-259: a deployment that asks in parts reads nobody yet, so it stops what reads now.
-      {_nobody, true} -> %{removes: true}
-      {_nobody, _none} -> nil
-    end
+  # D-81, D-259: what the deployment asks of the people, against the deployments in force there,
+  # which the authority digest does not show: needs.people is not part of a manifest's authority.
+  # An application EHOS does not know yet has no deployment there, so nothing asks or reads.
+  defp people(_environment, nil, %EhosYaml{people: people}),
+    do: people_against(people, nil)
+
+  defp people(environment, application, %EhosYaml{people: people}),
+    do: people_against(people, PeopleAgreements.asked(application.id, environment.id))
+
+  defp people_against(nil, nil), do: nil
+  defp people_against(nil, _asked_now), do: %{removes: true}
+
+  defp people_against(people, asked_now) do
+    parts = Parts.of_needs(people)
+    added = Parts.added(parts, asked_now)
+    parts |> Parts.to_map() |> Map.merge(%{added: added, adds: added != []})
   end
 end

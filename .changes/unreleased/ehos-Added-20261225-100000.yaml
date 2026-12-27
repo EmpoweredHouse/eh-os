@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'An application can ask EHOS which people hold capabilities of its own in its environment. `POST /api/v1/people/capability-checks` answers yes or no for up to 100 people, and `GET /api/v1/people?in=application&capability=<names>` lists the people who hold each capability. The application must ask for it with `capabilities: check` in `ehos.yaml/v9`, and a people manager must agree. EHOS refuses a person or a capability that it does not know, and does not answer `false`. A yes does not say that the role gives the capability only for some records, so the application still decides when the person acts.'
+time: 2026-12-25T10:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2926

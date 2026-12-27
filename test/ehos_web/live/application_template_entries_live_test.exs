@@ -138,7 +138,8 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
              "may not read the list of people"
            )
 
-    view |> element("#give-template-people-#{c.template}") |> render_click()
+    # Nothing bounds a template's: what a version asks bounds each preview's.
+    view |> element("#give-template-people-#{c.template}-company") |> render_click()
 
     assert has_element?(
              view,
@@ -167,6 +168,37 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
              c.application,
              c.template
            ) == {:ok, nil}
+  end
+
+  @tag evidence: "D-259"
+  test "a people manager changes each part of the standing people agreement", c do
+    {:ok, view, _html} = tab(c, c.administrator)
+    give = "#give-template-people-#{c.template}"
+
+    for key <- ~w(application application-check company company-check),
+        do: assert(has_element?(view, "#{give}-#{key}"))
+
+    for {key, said, named_only?} <- [
+          {"company-check", "list everyone in the company, and check which", false},
+          {"application", "list only the people with a role in it, as far as", true}
+        ] do
+      view |> element("#{give}-#{key}") |> render_click()
+
+      assert has_element?(view, "#template-people-state-#{c.template}", said)
+
+      assert has_element?(view, "#flash-info", "only to a request that names it") ==
+               named_only?
+
+      # The one that stands is not offered again.
+      refute has_element?(view, "#{give}-#{key}")
+    end
+
+    assert {:ok, %{agreement: %{list: :application, checks_capabilities: false}}} =
+             TemplateEntries.people_agreement(
+               Scope.for_person(c.administrator),
+               c.application,
+               c.template
+             )
   end
 
   test "a person who loses the right meanwhile is refused and leaves the tab", c do

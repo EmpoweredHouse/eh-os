@@ -357,12 +357,12 @@ defmodule EhosWeb.EhosYamlLive do
       "The workload reads the people directory as itself, after a people manager agrees. " <>
         "EHOS gives it a key to identify itself."
 
-  # D-259: both parts, each with what it asks. Nothing answers either yet, so the page says so.
+  # D-259: both parts, each with what it asks.
   defp people(%People{list: list, capabilities: capabilities}),
     do:
       "The workload asks to list #{listed(list)}#{checked(capabilities)}. " <>
-        "EHOS gives it a key to identify itself. This version of EHOS refuses these requests, " <>
-        "and a people manager cannot agree to them yet."
+        "A people manager agrees to each part, or to less. EHOS gives the workload a key to " <>
+        "identify itself."
 
   defp listed(:company), do: "everyone in the company"
   defp listed(:application), do: "only the people with a role in this application"

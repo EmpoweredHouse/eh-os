@@ -36,6 +36,7 @@ defmodule Ehos.Licensing do
       Ehos.Clock,
       Ehos.EgressProxy,
       Ehos.Environments,
+      Ehos.Mailer,
       Ehos.Repo,
       Ehos.Version
     ],
@@ -70,7 +71,8 @@ defmodule Ehos.Licensing do
     Release,
     Report,
     Server,
-    Store
+    Store,
+    Warnings
   }
 
   @manage "ehos.license.manage"
@@ -91,7 +93,8 @@ defmodule Ehos.Licensing do
   @typedoc """
   The installation's licenses as the License page shows them: its identifier, its state
   (`t:Ehos.Licensing.Queue.state/0`), the license in force, every license it holds, the latest
-  `iat` first, and the features this release knows.
+  `iat` first, and the features this release knows, by name in `known_features` and in
+  `features` with each one's label and whether it is on (D-247).
   """
   @type reading :: %{
           identifier: String.t(),
@@ -99,11 +102,54 @@ defmodule Ehos.Licensing do
           in_force: license_reading() | nil,
           licenses: [license_reading()],
           known_features: [String.t()],
+          features: [feature_reading()],
           server: String.t() | nil,
           registration: registration_reading() | nil,
           report: report_reading(),
           enterprise_request: enterprise_reading() | nil,
-          enterprise: term_reading() | nil
+          enterprise: term_reading() | nil,
+          warning: warning_reading() | nil,
+          lapses: [lapse_reading()]
+        }
+
+  @typedoc """
+  A warning about the end of the Enterprise license (D-247): `ending` before it, `lapsed` for 30
+  days after it; its threshold (`t:Ehos.Licensing.Queue.threshold/0`); the end, as a time and as a
+  UTC date; the whole days left, 0 once it passed; whether a person may close the banner that
+  shows it; and the features that end then, with their labels.
+  """
+  @type warning_reading :: %{
+          state: :ending | :lapsed,
+          threshold: Queue.threshold(),
+          ends_at: DateTime.t(),
+          date: Date.t(),
+          days_left: non_neg_integer(),
+          closable: boolean(),
+          features: [%{name: String.t(), label: String.t()}]
+        }
+
+  @typedoc """
+  The banner a person sees in the console (D-247): the warning, and whether the person may install
+  a license, which gives them the way to the License page.
+  """
+  @type banner :: %{warning: warning_reading(), manages: boolean()}
+
+  @typedoc "A lapse the License page names: the UTC date the features stopped, and the features."
+  @type lapse_reading :: %{date: Date.t(), features: [%{name: String.t(), label: String.t()}]}
+
+  @typedoc "An Enterprise feature this release knows: its name, its label, and whether it is on."
+  @type feature_reading :: %{name: String.t(), label: String.t(), on: boolean()}
+
+  @typedoc """
+  Why `require/1` refused an Enterprise feature (D-247): the feature's name and label, its state,
+  and the date of that state, a UTC date: when the license that turns it on starts, or when the
+  last one ended; `nil` for `not_licensed`. Everything the refusal's sentence needs.
+  """
+  @type enterprise_required :: %{
+          feature: String.t(),
+          label: String.t(),
+          state: :not_licensed | :starts_later | :lapsed,
+          date: Date.t() | nil
         }
 
   @typedoc """
@@ -216,10 +262,66 @@ defmodule Ehos.Licensing do
 
   @doc """
   Whether the Enterprise feature `feature` is on, from this node's memory and the clock. Called
-  only as `enabled?(Features.<name>())` (D-247).
+  only as `enabled?(Features.<name>())` (D-247), to show it: an action that widens access or adds
+  something asks `require/2`, whose memory saying on counts for an hour only.
   """
   @spec enabled?(Feature.t()) :: boolean()
   def enabled?(%Feature{} = feature), do: feature |> Feature.name() |> Node.enabled?()
+
+  @doc """
+  Whether the Enterprise feature `feature` may widen access or add something now (D-247): `:ok`,
+  or the refusal `enterprise_required`, with what its sentence needs
+  (`t:enterprise_required/0`) and the feature and its state for the audit record. Called only as
+  `require(Features.<name>())`, inside `Ehos.Audit.decide/5` after the capability is checked, with
+  `bounded: true`, since a caller who holds the capability can repeat the refusal at will. What
+  narrows or protects never asks.
+
+  It reads this node's memory (`node`), as `enabled?/1` does, and no database in the caller's
+  process. Memory saying on counts for an hour after the node last read the version of the
+  licenses: past that, it waits for a read, and raises if the read fails, as the action would.
+  """
+  @spec require(Feature.t(), atom()) ::
+          :ok | {:error, {:enterprise_required, enterprise_required()}, Audit.entry()}
+  def require(%Feature{} = feature, node \\ Node) do
+    case Node.feature(feature.name, node) do
+      :on -> :ok
+      {state, at} -> enterprise_required(feature, state, at)
+    end
+  end
+
+  @doc """
+  Why the Enterprise feature `feature` is off (`t:enterprise_required/0`), or `nil` while it is
+  on, for its notice in the console (D-247). Called only by `EhosWeb.LicenseComponents`, whose
+  `<.enterprise_off>` takes the feature as a direct `Features.<name>()` call. It reads this node's
+  memory as `enabled?/1` does, so it never waits for a read of the licenses' version past
+  2 seconds and never fails. The notice says what the refusal of its action would say when the page
+  is drawn, with one exception: memory says on more than an hour after the last read of the
+  version, and the read fails. Then the page shows the feature on, and its action, which asks
+  `require/2`, fails with the read.
+  """
+  @spec off(Feature.t()) :: enterprise_required() | nil
+  def off(%Feature{} = feature) do
+    case Node.shown(feature.name) do
+      :on -> nil
+      {state, at} -> refused(feature, state, at)
+    end
+  end
+
+  defp enterprise_required(feature, state, at) do
+    refused = refused(feature, state, at)
+
+    {:error, {:enterprise_required, refused},
+     details: %{"feature" => feature.name, "state" => Atom.to_string(state)}}
+  end
+
+  defp refused(feature, state, at) do
+    %{
+      feature: feature.name,
+      label: feature.label,
+      state: state,
+      date: at && at |> DateTime.from_unix!() |> DateTime.to_date()
+    }
+  end
 
   @doc """
   The process that loads the keys and revocations the release carries, read once when the node
@@ -229,12 +331,15 @@ defmodule Ehos.Licensing do
   def keys_child, do: Keys.child_spec([])
 
   @doc """
-  The node's processes: the licenses it holds in memory, and the calls to the license server, when
+  The node's processes: the licenses it holds in memory, the calls to the license server, and the
+  warnings loop (D-247), when
   `start?` is true, as a release starts them; none when it is false, as in the tests, which start
   their own.
   """
   @spec node_children(boolean()) :: [Supervisor.child_spec()]
-  def node_children(true = _start?), do: [Node.child_spec([]), Caller.child_spec([])]
+  def node_children(true = _start?),
+    do: [Node.child_spec([]), Caller.child_spec([]), Warnings.child_spec([])]
+
   def node_children(false = _start?), do: []
 
   @doc "The longest license the installation keeps, in bytes."
@@ -315,23 +420,38 @@ defmodule Ehos.Licensing do
     sub = identifier()
     licenses = verified(sub, now)
     in_force = Queue.in_force(licenses, now)
-    ee_exp = Store.ee_exp()
+    ends = Store.ends(now)
+    features = Release.current().features()
 
     %{
       identifier: sub,
-      state: Queue.state(licenses, now, ee_exp),
+      state: Queue.state(licenses, now, ends),
       in_force: in_force && license_reading(in_force, in_force),
       licenses:
         licenses
         |> Enum.sort_by(&{&1.iat, &1.jti}, :desc)
         |> Enum.map(&license_reading(&1, in_force)),
-      known_features: Enum.map(Release.current().features(), &Feature.name/1),
+      known_features: Enum.map(features, &Feature.name/1),
+      features: Enum.map(features, &feature_reading(&1, licenses, now)),
       server: Server.current().address(),
       registration:
         current_registration(registration_reading(Store.registration(), now), in_force),
       report: report_reading(Store.report()),
       enterprise_request: enterprise_request(Store.enterprise_request(), in_force, licenses, now),
-      enterprise: term_reading(EnterpriseTerm.of(licenses, now, ee_exp), in_force)
+      enterprise: term_reading(term(licenses, now, ends), in_force),
+      warning: warning_reading(licenses, now, ends, features),
+      lapses:
+        licenses
+        |> Queue.lapses(now, ends, Enum.map(features, &Feature.name/1))
+        |> Enum.map(&%{date: date(&1.ended_at), features: labeled(&1.features, features)})
+    }
+  end
+
+  defp feature_reading(feature, licenses, now) do
+    %{
+      name: feature.name,
+      label: feature.label,
+      on: Queue.enabled?(licenses, feature.name, now)
     }
   end
 
@@ -350,6 +470,120 @@ defmodule Ehos.Licensing do
   defp online?(%{report: report}) when report != :none, do: Server.current().address() != nil
   defp online?(_in_force), do: false
 
+  # The thresholds at which a person may close the banner: none in the last 7 days, nor on the
+  # day of the lapse (D-247).
+  @closable [:days_30, :lapsed]
+
+  @doc """
+  The warning about the end of the Enterprise license, or `nil`, from what the node `node` holds
+  in memory, so each answer of EHOS's API can ask it (D-247). While a warning holds, it waits for
+  a read of the licenses' version at most once every 5 seconds, as `banner/2` does, so a renewal
+  installed through another node ends it. `node` is the node's own process when `nil`.
+  """
+  @spec warning(atom() | nil) :: warning_reading() | nil
+  def warning(node \\ Node)
+  def warning(nil), do: warning(Node)
+
+  def warning(node) do
+    now = Clock.unix_now()
+    names = Enum.map(Release.current().features(), &Feature.name/1)
+
+    case Node.held_licenses(node, fn {licenses, ends} ->
+           Queue.warning(licenses, now, ends, names) != nil
+         end) do
+      {licenses, ends} -> warning_reading(licenses, now, ends, Release.current().features())
+      nil -> nil
+    end
+  end
+
+  @doc """
+  The banner the person of `scope` sees in the console (D-247), or `nil`: the warning while one
+  holds, unless the person closed that same warning, with whether they may install a license.
+  While a warning holds, it waits for a read of the licenses' version at most once every 5
+  seconds, as Home's notice does, so a renewal installed through any node shows at once.
+  """
+  @spec banner(Scope.t() | nil, atom()) :: banner() | nil
+  def banner(scope, node \\ Node)
+  def banner(nil, _node), do: nil
+
+  def banner(%Scope{person: person} = scope, node) do
+    with {warning, features, now} <- current_warning(node),
+         false <- closed?(Store.warning_closed(person.id), warning) do
+      %{warning: shown(warning, features, now), manages: allowed?(scope)}
+    else
+      _none_or_closed -> nil
+    end
+  end
+
+  @doc """
+  Closes, for the person of `scope`, the warning that holds now, from the server's own reading
+  (D-247): `:ok`, or `{:error, :not_closable}` when none holds or it may not be closed, in the
+  last 7 days before the end and on the day of the lapse. The banner shows again at the next
+  threshold, or for a warning that names other features.
+  """
+  @spec close_warning(Scope.t() | nil, atom()) :: :ok | {:error, :not_closable}
+  def close_warning(scope, node \\ Node)
+
+  def close_warning(%Scope{person: %{id: id}}, node) do
+    case current_warning(node) do
+      {%{threshold: threshold} = warning, _features, now} when threshold in @closable ->
+        Store.close_warning(id, warning, now)
+
+      _none_or_not_closable ->
+        {:error, :not_closable}
+    end
+  end
+
+  def close_warning(_scope, _node), do: {:error, :not_closable}
+
+  defp current_warning(node) do
+    now = Clock.unix_now()
+    features = Release.current().features()
+    names = Enum.map(features, &Feature.name/1)
+
+    with {licenses, ends} <-
+           Node.held_licenses(node, fn {licenses, ends} ->
+             Queue.warning(licenses, now, ends, names) != nil
+           end),
+         %{} = warning <- Queue.warning(licenses, now, ends, names) do
+      {warning, features, now}
+    end
+  end
+
+  defp closed?(nil, _warning), do: false
+
+  defp closed?(closed, warning) do
+    warning.threshold in @closable and closed.ends_at == warning.ends_at and
+      closed.threshold == warning.threshold and closed.features == warning.features
+  end
+
+  defp warning_reading(licenses, now, ends, features) do
+    case Queue.warning(licenses, now, ends, Enum.map(features, &Feature.name/1)) do
+      nil -> nil
+      warning -> shown(warning, features, now)
+    end
+  end
+
+  defp shown(warning, features, now) do
+    %{
+      state: Queue.side(warning.ends_at, now),
+      threshold: warning.threshold,
+      ends_at: DateTime.from_unix!(warning.ends_at),
+      date: date(warning.ends_at),
+      days_left: Queue.days_left(warning.ends_at, now),
+      closable: warning.threshold in @closable,
+      features: labeled(warning.features, features)
+    }
+  end
+
+  defp labeled(names, features) do
+    for feature <- features,
+        feature.name in names,
+        do: %{name: feature.name, label: feature.label}
+  end
+
+  defp date(unix), do: unix |> DateTime.from_unix!() |> DateTime.to_date()
+
   @doc "How many days before the end of the Enterprise license a renewal opens."
   @spec renewal_days() :: pos_integer()
   def renewal_days, do: EnterpriseTerm.renewal_days()
@@ -364,16 +598,19 @@ defmodule Ehos.Licensing do
   def enterprise_notice(node \\ Node) do
     now = Clock.unix_now()
 
-    with {licenses, ee_exp} <- Node.held_licenses(node, &notice?(&1, now)),
-         %{notice: notice} = term when notice != nil <- EnterpriseTerm.of(licenses, now, ee_exp) do
+    with {licenses, ends} <- Node.held_licenses(node, &notice?(&1, now)),
+         %{notice: notice} = term when notice != nil <- term(licenses, now, ends) do
       term_reading(term, Queue.in_force(licenses, now))
     else
       _none -> nil
     end
   end
 
-  defp notice?({licenses, ee_exp}, now),
-    do: match?(%{notice: notice} when notice != nil, EnterpriseTerm.of(licenses, now, ee_exp))
+  defp notice?({licenses, ends}, now),
+    do: match?(%{notice: notice} when notice != nil, term(licenses, now, ends))
+
+  defp term(licenses, now, ends),
+    do: EnterpriseTerm.of(licenses, now, Queue.enterprise_ended(licenses, now, ends))
 
   # A registration that brought a license ended when no license is in force any more, as after
   # the license server erased the installation: the installation must register again.

@@ -1,7 +1,7 @@
 defmodule EhosWeb.PersonLive.Login do
   @moduledoc """
-  Shows the log-in page: a person signs in with their password, or asks for a sign-in link by
-  mail. It is the page a visitor gets, whoever the browser is signed in as, and at
+  Shows the log-in page: a person signs in with their password or a passkey, or asks for a
+  sign-in link by mail. It is the page a visitor gets, whoever the browser is signed in as, and at
   `/people/reauthenticate` the page that asks a signed-in person to sign in again.
   """
   use EhosWeb, :live_view
@@ -98,12 +98,14 @@ defmodule EhosWeb.PersonLive.Login do
               the MCP Inspector, close this page.
             </p>
             <p :if={!@current_scope}>
-              Only your password signs in {program_name(@program)}. A sign-in link by email does
-              not.
+              Only your password or a passkey on this page signs in {program_name(@program)}. A
+              sign-in link by email does not.
             </p>
             <p :if={@current_scope} id="terminal-needs-password">
-              You are signed in, but {program_name(@program)} needs your password on this page. A
-              sign-in link, or an earlier sign-in, does not sign in {program_name(@program)}.
+              You are signed in, but {program_name(@program)} needs your password or a passkey on
+              this page. A sign-in link, or an earlier sign-in, does not sign in {program_name(
+                @program
+              )}.
             </p>
             <p :if={@current_scope}>
               If you do not want to sign in {program_name(@program)}, <.link
@@ -126,7 +128,10 @@ defmodule EhosWeb.PersonLive.Login do
               An AI assistant asks to sign in as you. Its client is <code id="assistant-sign-in-client">{@assistant}</code>. If you did not add EHOS to
               an AI assistant, close this page.
             </p>
-            <p>Only your password signs in the assistant. A sign-in link by email does not.</p>
+            <p>
+              Only your password or a passkey on this page signs in the assistant. A sign-in link
+              by email does not.
+            </p>
             <p :if={@current_scope}>
               If you do not want to sign in the assistant, <.link
                 id="cancel-assistant-sign-in"
@@ -206,6 +211,29 @@ defmodule EhosWeb.PersonLive.Login do
           <.button class="btn btn-secondary w-full mt-2">
             Sign in only this time
           </.button>
+        </.form>
+
+        <%!-- D-257: a passkey alone is both factors. The browser offers the passkeys it holds for
+        this console, so the page asks for no address. --%>
+        <div class="divider">or</div>
+        <.form
+          for={@form}
+          id="login_form_passkey"
+          action={~p"/people/log-in?_action=passkey"}
+          method="post"
+        >
+          <input :if={@reauthenticate} type="hidden" name="from" value="reauthenticate" />
+          <%!-- #2904: the person chooses here, as with a password, whether the session outlives
+          the browser. --%>
+          <.input
+            field={@form[:remember_me]}
+            id="passkey_remember_me"
+            type="checkbox"
+            label="Stay signed in"
+          />
+          <EhosWeb.Passkeys.passkey_button id="passkey-sign-in">
+            Sign in with a passkey
+          </EhosWeb.Passkeys.passkey_button>
         </.form>
 
         <%!-- D-163: a forgotten password is set again from a link mailed to the address. --%>
@@ -320,6 +348,12 @@ defmodule EhosWeb.PersonLive.Login do
   defp assistant(client_id), do: if(AssistantClients.url?(client_id), do: client_id)
 
   @impl true
+  def handle_event("passkey_options", _params, socket),
+    do: {:reply, EhosWeb.Passkeys.options(nil, :sign_in), socket}
+
+  def handle_event("passkey_failed", %{"name" => name}, socket),
+    do: {:noreply, put_flash(socket, :error, EhosWeb.Passkeys.failed(name))}
+
   def handle_event("submit_password", _params, socket) do
     {:noreply, assign(socket, :trigger_submit, true)}
   end

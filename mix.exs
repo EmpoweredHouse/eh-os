@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.48.0",
+      version: "0.49.0",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -181,6 +181,10 @@ defmodule Ehos.MixProject do
       {:cloak_ecto, "~> 1.3"},
       # D-257: the QR code of a phone's secret, drawn as an SVG on the server.
       {:eqrcode, "~> 0.3.0"},
+      # D-257: passkeys (WebAuthn): the check of a registration and of each assertion.
+      {:wax_, "~> 0.7.2"},
+      # The public keys of passkeys are kept as CBOR (Ehos.Accounts.SecondFactor.CoseKey).
+      {:cbor, "~> 1.0"},
       {:phoenix, "~> 1.8.0"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},

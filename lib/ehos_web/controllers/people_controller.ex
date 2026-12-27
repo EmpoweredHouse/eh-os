@@ -1,12 +1,14 @@
 defmodule EhosWeb.PeopleController do
   @moduledoc """
-  Reads and changes the people through EHOS's API (D-80, D-81), for a caller
+  Reads and changes the people through EHOS's API (D-80, D-81), and answers an application which of
+  them hold its capabilities, for a caller
   `EhosWeb.Plugs.APIAuth` has authenticated and `EhosWeb.Plugs.RateLimit` has let through.
   `Ehos.People` authorizes and records the reads, which an application's workload may make too,
   and `Ehos.Accounts` the changes, as it does for
   the console; `docs/people-api.md` describes each call.
 
-  A person is `{id, email, name, state}`. Every write and every refusal is recorded with
+  A person is `{id, email, name, state, second_factor}`, the last left out for an application that
+  is given only its own people. Every write and every refusal is recorded with
   `via: api`; an allowed read is not. A request that is not well formed is answered 422 and
   recorded nowhere, as no decision was made about anyone. A refusal answers `{"error",
   "message"}` with `docs/refusals.md`'s code and the console's sentence.
@@ -16,6 +18,7 @@ defmodule EhosWeb.PeopleController do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
+  alias Ehos.Audit
   alias Ehos.People
   alias Ehos.SignIn.Terminals
   alias EhosWeb.PeopleLive
@@ -24,42 +27,183 @@ defmodule EhosWeb.PeopleController do
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3, sentence: 1]
 
   @states %{"invited" => :invited, "joined" => :joined, "disabled" => :disabled}
+  # What a request for a page may name; the next page's address carries each it was given.
+  @parameters ["in", "capability", "state", "q", "limit", "after"]
   @default_limit 100
   @max_limit 500
   # A prefix longer than any name or email matches nothing, so it is refused; counted in bytes, as
   # one character a person sees can hold any number of code points (D-75).
   @max_q_bytes 2048
+  # D-259: assumed, not measured.
+  @max_checked_people 100
+  @max_capabilities 20
 
   @doc "`GET /api/v1/people`: a page of the people."
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
-    case page_query(params) do
+    case page_query(conn, params) do
       {:ok, query} ->
-        conn.assigns.current_scope |> People.page_people(query) |> listed(conn, params)
+        conn.assigns.current_scope |> People.page_people(query) |> listed(conn, params, query)
 
       {:error, detail} ->
         unprocessable(conn, detail)
     end
   end
 
-  defp listed({:ok, people, next}, conn, params),
+  defp listed({:ok, people, next}, conn, params, query),
     do:
       conn
       |> next_link(params, next)
-      |> json(%{people: people_with_factor(people)})
+      |> json(%{people: people_listed(people, query.list)})
 
-  defp listed({:error, :forbidden}, conn, _params),
+  defp listed({:error, :forbidden}, conn, _params, _query),
     do:
       forbidden(
         conn,
         "Reading the people needs ehos.people.read, and ehos.people.manage for disabled people."
       )
 
+  defp listed({:error, :not_agreed}, conn, _params, query),
+    do: refuse(conn, :forbidden, :not_agreed, not_agreed(query))
+
+  defp listed({:error, {:unknown_capabilities, names}}, conn, _params, _query),
+    do: unknown_capability(conn, names)
+
+  defp listed({:error, malformed}, conn, _params, _query),
+    do: unprocessable(conn, malformed(malformed))
+
+  defp not_agreed(%{capabilities: [_ | _]}),
+    do:
+      "The application may not list the people who hold its capabilities in this environment. Its " <>
+        "active deployment must ask for the check of capabilities, and a person who manages " <>
+        "people must agree to it on the People page."
+
+  defp not_agreed(%{list: list}) do
+    asked =
+      case list do
+        :company -> "everyone in the company"
+        :application -> "the people with a role in it"
+      end
+
+    "The application may not list #{asked} in this environment. Its active deployment must ask " <>
+      "for this list, and a person who manages people must agree to it on the People page."
+  end
+
+  defp malformed(:list_required),
+    do: "in is required: company, or application for the people with a role in this application"
+
+  defp malformed(:list_of_an_application),
+    do: "in=application is only for the credential of an application, and this one is a person's"
+
+  defp malformed(:capabilities_of_a_list),
+    do: "capability is only for in=application, the people with a role in this application"
+
+  defp malformed({:unknown_parameters, names}),
+    do: "EHOS does not know these parameters: #{Enum.join(names, ", ")}"
+
+  defp unknown_capability(conn, names),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :unknown_capability,
+        "The version of the application in force in this environment does not declare these " <>
+          "capabilities: #{quoted(names)}. EHOS answered nothing. Name capabilities that this " <>
+          "version declares."
+      )
+
+  # What the caller wrote, cut as the audit record cuts it, so an answer stays short.
+  defp quoted(given), do: Enum.map_join(given, ", ", &Audit.given/1)
+
+  @doc """
+  `POST /api/v1/people/capability-checks`: whether each person named holds every capability named,
+  in the application and environment of the workload that asks (D-259). It changes nothing, and is a
+  `POST` so that the ids stay out of addresses and their logs: only the body is read.
+  """
+  @spec check_capabilities(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def check_capabilities(conn, _params) do
+    with {:ok, people, capabilities} <- check_query(conn.body_params),
+         {:ok, checks} <-
+           People.check_capabilities(conn.assigns.current_scope, people, capabilities) do
+      json(conn, %{
+        checks: Enum.map(checks, fn {id, holds?} -> %{person: id, holds_all: holds?} end)
+      })
+    else
+      {:error, reason} -> check_refused(conn, reason)
+    end
+  end
+
+  defp check_refused(conn, :forbidden),
+    do: forbidden(conn, "Only an application's credential checks what people may do in it.")
+
+  defp check_refused(conn, :not_agreed),
+    do:
+      refuse(
+        conn,
+        :forbidden,
+        :not_agreed,
+        "The application may not check which capabilities people hold in this environment. Its " <>
+          "active deployment must ask for the check, and a person who manages people must agree " <>
+          "to it on the People page."
+      )
+
+  defp check_refused(conn, {:unknown_capabilities, names}), do: unknown_capability(conn, names)
+
+  defp check_refused(conn, {:unknown_people, ids}),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :unknown_person,
+        "These ids name no person: #{quoted(ids)}. EHOS answered nothing. Name people by the " <>
+          "ids that EHOS gave."
+      )
+
+  defp check_refused(conn, detail) when is_binary(detail), do: unprocessable(conn, detail)
+
+  # A field EHOS does not read, such as a scope, could be taken for a part of the answer.
+  defp check_query(body) do
+    with [] <- Map.keys(body) -- ["people", "capabilities"],
+         {:ok, people} <- checked_people(body["people"]),
+         {:ok, capabilities} <- checked_capabilities(body["capabilities"]) do
+      {:ok, people, capabilities}
+    else
+      [_ | _] -> {:error, "only people and capabilities can be given, as a JSON object"}
+      error -> error
+    end
+  end
+
+  defp checked_people([_ | _] = given) when length(given) <= @max_checked_people do
+    case Enum.reject(given, &person_id?/1) do
+      [] -> {:ok, Enum.map(given, &String.downcase/1)}
+      malformed -> {:error, "people holds what is not the id of a person: #{quoted(malformed)}"}
+    end
+  end
+
+  defp checked_people(_given),
+    do: {:error, "people is a list of 1 to #{@max_checked_people} ids of people"}
+
+  # In its text form: `Ecto.UUID.cast/1` alone would take sixteen raw bytes too.
+  defp person_id?(id),
+    do: is_binary(id) and byte_size(id) == 36 and match?({:ok, _id}, Ecto.UUID.cast(id))
+
+  defp checked_capabilities([_ | _] = given) when length(given) <= @max_capabilities do
+    if Enum.all?(given, &(is_binary(&1) and &1 != "")),
+      do: {:ok, given},
+      else: capabilities_refused()
+  end
+
+  defp checked_capabilities(_given), do: capabilities_refused()
+
+  defp capabilities_refused,
+    do: {:error, "capabilities is a list of 1 to #{@max_capabilities} names of capabilities"}
+
   @doc "`GET /api/v1/people/:id`: one person."
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"id" => id}) do
     case People.read_person(conn.assigns.current_scope, id) do
-      {:ok, person} -> json(conn, %{person: person(person)})
+      {:ok, person, :company} -> json(conn, %{person: person(person)})
+      {:ok, person, :application} -> json(conn, %{person: known_person(person)})
       {:error, :forbidden} -> forbidden(conn, "Reading the people needs ehos.people.read.")
       {:error, :not_found} -> not_found(conn)
     end
@@ -430,14 +574,64 @@ defmodule EhosWeb.PeopleController do
 
   defp missing(key), do: {:error, "#{key} is required"}
 
-  defp page_query(params) do
-    with {:ok, states} <- states(params["state"]),
+  defp page_query(conn, params) do
+    with {:ok, list} <- list(params["in"]),
+         :ok <- given_once(conn, list),
+         {:ok, capabilities} <- capabilities(params),
+         {:ok, states} <- states(params["state"]),
          {:ok, q} <- q(params["q"]),
          {:ok, limit} <- limit(params["limit"]),
          {:ok, after_key} <- after_key(params["after"]) do
-      {:ok, %{states: states, q: q, limit: limit, after: after_key}}
+      {:ok,
+       %{
+         list: list,
+         capabilities: capabilities,
+         unknown: Enum.sort(Map.keys(params) -- @parameters),
+         states: states,
+         q: q,
+         limit: limit,
+         after: after_key
+       }}
     end
   end
+
+  defp list(nil), do: {:ok, nil}
+  defp list("company"), do: {:ok, :company}
+  defp list("application"), do: {:ok, :application}
+  defp list(_given), do: {:error, "in is company or application"}
+
+  # D-259: the parser keeps the last value of a name given twice, which could name another list or
+  # widen a filter. It files `state[]` under `state` and skips an empty pair, and so does this. A
+  # request that names no list is answered as before there were two.
+  defp given_once(_conn, nil), do: :ok
+
+  defp given_once(conn, _list) do
+    names =
+      for {name, _value} <- URI.query_decoder(conn.query_string),
+          name != "",
+          do: name |> String.split("[", parts: 2) |> hd()
+
+    case Enum.uniq(names -- Enum.uniq(names)) do
+      [] -> :ok
+      repeated -> {:error, "EHOS takes each parameter once: #{Enum.join(repeated, ", ")}"}
+    end
+  end
+
+  # D-259: the filter lists the joined, so a state beside it would ask for something else.
+  defp capabilities(%{"capability" => _given, "state" => _state}),
+    do: {:error, "state does not go with capability, which lists only people who have joined"}
+
+  defp capabilities(%{"capability" => given}) when is_binary(given) do
+    names = String.split(given, ",", trim: true)
+
+    if length(names) in 1..@max_capabilities, do: {:ok, names}, else: capability_refused()
+  end
+
+  defp capabilities(%{"capability" => _given}), do: capability_refused()
+  defp capabilities(_params), do: {:ok, []}
+
+  defp capability_refused,
+    do: {:error, "capability is a comma-separated list of 1 to #{@max_capabilities} capabilities"}
 
   defp states(nil), do: {:ok, [:invited, :joined]}
 
@@ -494,9 +688,13 @@ defmodule EhosWeb.PeopleController do
 
   defp next_link(conn, params, {email, id}) do
     cursor = Base.url_encode64(Jason.encode!([email, id]), padding: false)
-    query = params |> Map.take(["state", "q", "limit"]) |> Map.put("after", cursor)
+    query = params |> Map.take(@parameters) |> Map.put("after", cursor)
     put_resp_header(conn, "link", ~s(<#{url(~p"/api/v1/people?#{query}")}>; rel="next"))
   end
+
+  # D-259: the list of an application's own people does not say who has a second factor.
+  defp people_listed(people, :application), do: Enum.map(people, &known_person/1)
+  defp people_listed(people, _company), do: people_with_factor(people)
 
   # D-257: whether a person has a second factor, never which; one query for a page of people.
   defp people_with_factor(people) do
@@ -507,12 +705,14 @@ defmodule EhosWeb.PeopleController do
   defp person(%Person{} = person), do: person(person, Accounts.second_factor?(person))
 
   defp person(%Person{} = person, second_factor?),
+    do: person |> known_person() |> Map.put(:second_factor, second_factor?)
+
+  defp known_person(%Person{} = person),
     do: %{
       id: person.id,
       email: person.email,
       name: person.name,
-      state: Accounts.state(person),
-      second_factor: second_factor?
+      state: Accounts.state(person)
     }
 
   defp forbidden(conn, message), do: refuse(conn, :forbidden, :forbidden, message)

@@ -63,7 +63,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
           />
           <%!-- D-257: a person who has a second factor gives it with the link, which is used only
           once the code is accepted. --%>
-          <.second_factor_code :if={@second_factor} id="invitation_code" />
+          <.second_factor_code :if={@second_factor} id="invitation_code" passkey={@passkey} />
           <.input
             name="person[remember_me]"
             id="invitation_remember_me"
@@ -160,7 +160,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
           <input type="hidden" name={@form[:token].name} value={@form[:token].value} />
           <%!-- D-257: a person who has a second factor gives it with the link, which is used only
           once the code is accepted. --%>
-          <.second_factor_code :if={@second_factor} id="login_code" />
+          <.second_factor_code :if={@second_factor} id="login_code" passkey={@passkey} />
           <%= if @current_scope && !@signed_in_as do %>
             <.button phx-disable-with="Signing in..." class="btn btn-primary w-full">
               Sign in
@@ -192,12 +192,22 @@ defmodule EhosWeb.PersonLive.Confirmation do
   end
 
   attr :id, :string, required: true
+  attr :passkey, :boolean, required: true
 
   # The code from an app, or a recovery code: Ehos.Accounts tells them apart. The page renders the
   # form again on each change and submission, which would empty a field it does not hold, so the
-  # field is left to the browser.
+  # field is left to the browser. D-257: a passkey stands for the code, which it then does not
+  # require, and posts the form with the link.
   defp second_factor_code(assigns) do
     ~H"""
+    <div :if={@passkey} class="mb-4">
+      <p class="mb-2 text-sm text-fg-secondary">
+        Your account has a second factor. Use your passkey, or enter a code.
+      </p>
+      <EhosWeb.Passkeys.passkey_button id={"#{@id}-passkey"}>
+        Use your passkey
+      </EhosWeb.Passkeys.passkey_button>
+    </div>
     <div id={"#{@id}-field"} phx-update="ignore">
       <.input
         name="person[code]"
@@ -208,10 +218,15 @@ defmodule EhosWeb.PersonLive.Confirmation do
         autocomplete="one-time-code"
         spellcheck="false"
         required
+        data-passkey-optional
       />
       <p class="-mt-1 mb-4 text-sm text-fg-secondary">
-        Your account has a second factor. Enter the 6-digit code that your app shows, or one of
-        your recovery codes.
+        <%= if @passkey do %>
+          Or enter the 6-digit code that your app shows, or one of your recovery codes.
+        <% else %>
+          Your account has a second factor. Enter the 6-digit code that your app shows, or one of
+          your recovery codes.
+        <% end %>
       </p>
     </div>
     """
@@ -264,6 +279,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
       remember_me: true,
       may_skip: may_skip,
       second_factor: Accounts.second_factor?(person),
+      passkey: Accounts.passkey?(person),
       skip_form: to_form(%{"token" => token}, as: "person"),
       trigger_submit: false,
       signed_in_as: signed_in_as(socket.assigns.current_scope, person)
@@ -297,6 +313,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
          person: person,
          form: form,
          second_factor: Accounts.second_factor?(person),
+         passkey: Accounts.passkey?(person),
          trigger_submit: false,
          signed_in_as: signed_in_as(socket.assigns.current_scope, person)
        ), temporary_assigns: [form: nil]}
@@ -335,6 +352,12 @@ defmodule EhosWeb.PersonLive.Confirmation do
        trigger_submit: form.source.valid?
      )}
   end
+
+  def handle_event("passkey_options", _params, socket),
+    do: {:reply, EhosWeb.Passkeys.options(socket.assigns.person, :second_factor), socket}
+
+  def handle_event("passkey_failed", %{"name" => name}, socket),
+    do: {:noreply, put_flash(socket, :error, EhosWeb.Passkeys.failed(name))}
 
   def handle_event("submit", %{"person" => params}, socket) do
     {:noreply, assign(socket, form: to_form(params, as: "person"), trigger_submit: true)}

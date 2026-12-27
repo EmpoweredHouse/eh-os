@@ -48,6 +48,7 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     "/installation/domains/applications",
     "/installation/assistant-clients",
     "/installation/license",
+    "/installation/second-factor",
     "/installation/logs",
     "/installation/logs/security",
     "/installation/audit",

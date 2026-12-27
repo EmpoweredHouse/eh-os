@@ -74,12 +74,17 @@ needs:
 | `list` | `company` | To list everyone in the people directory, as `read` does |
 | `capabilities` | `check` | To ask whether a person holds capabilities of this application, in the environment it runs in |
 
-**This version of EHOS refuses these requests.** It accepts and deploys a v9 file, and gives the
-workload its client key. But when such a deployment is active, its workload reads nobody, and a
-people manager cannot agree to it. This is so for `list: company` too, and also where an agreement
-from an earlier deployment stands. If the application reads the people today, keep its file at v8
-with `people: read`. The parts of the agreement and of the API come in later versions
-([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
+A people manager agrees to each part, or to less
+([the agreements API](agreements-api.md#the-people-d-81-d-259)). The application then lists the
+people as far as both allow, and names the list in each request
+([the people API](people-api.md#whose-people-an-application-lists)). Under either list, it can also
+read a person whose id it has, also one who is not on its list. **Before you move an
+application from `people: read` to v9, make sure that its code names the list.** When the v9
+deployment is active, EHOS refuses a request for a list that does not name it.
+
+With `capabilities: check`, the application can ask which people hold capabilities that it declares
+([the people API](people-api.md#what-people-may-do-in-the-application)). A yes does not say that the
+role gives the capability for each record.
 
 - `list` is required when `needs.people` is given.
 - `needs.people` is not part of the authority of the application. A deployment that changes it

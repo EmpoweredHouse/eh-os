@@ -6,15 +6,20 @@ defmodule Ehos.Accounts.Factors do
   from them.
 
   The first factor is a `:password`, or the `:mailbox`, shown by a sign-in link, a reset link or an
-  invitation link that EHOS mailed. A session, a code or a refresh token made before EHOS recorded
+  invitation link that EHOS mailed. A passkey alone, from the log-in page, is both: its first
+  factor and its second are `:passkey`. A session, a code or a refresh token made before EHOS recorded
   factors has none: it counts as one factor.
+
+  A sign-in just made also names what answered as its second factor, `second_id`: the id of the
+  phone, the passkey or the recovery code. The session starts only while it is still the
+  person's, so a removal at the same moment ends the sign-in. Nothing keeps it after the start.
   """
 
   @enforce_keys [:first]
-  defstruct [:first, second: nil, second_at: nil]
+  defstruct [:first, second: nil, second_at: nil, second_id: nil]
 
   @typedoc "The kind of a first factor."
-  @type first :: :password | :mailbox
+  @type first :: :password | :mailbox | :passkey
 
   @typedoc "The kind of a second factor."
   @type second :: :totp | :recovery_code | :passkey
@@ -22,10 +27,11 @@ defmodule Ehos.Accounts.Factors do
   @type t :: %__MODULE__{
           first: first() | nil,
           second: second() | nil,
-          second_at: DateTime.t() | nil
+          second_at: DateTime.t() | nil,
+          second_id: Ecto.UUID.t() | nil
         }
 
-  @firsts [:password, :mailbox]
+  @firsts [:password, :mailbox, :passkey]
   @seconds [:totp, :recovery_code, :passkey]
 
   @doc "The kinds of a first factor, as `Ecto.Enum` keeps them."

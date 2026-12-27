@@ -72,8 +72,8 @@ When a person loses a role binding, or is disabled:
   watch, in about 10 seconds, and the data gateway closes its tunnels at its next check, within 15
   seconds more. With the governance plane stopped, the session lasts to the end it had
   ([reaching an application's data](../operation/data-sessions.md)).
-- **An application reading the people directory** is refused at its next read once its people
-  agreement is withdrawn ([people directory](people-directory.md)).
+- **An application reading the people directory**, or asking what people may do in it, is refused at
+  its next request once its people agreement is withdrawn ([people directory](people-directory.md)).
 
 When a version drops a subscription or a publication, its bus proxy goes on using it until the
 operator's next pass, and while a rollout runs, until no pod of the old version is left. With the
@@ -127,6 +127,8 @@ Some refusals are recorded elsewhere, or not at all:
   ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md));
 - these refusals have the same bound, each counted against its own key:
   - a caller who may not register, or not read, a build (`Ehos.Builds`);
+  - a caller who may not ask what people may do, counted apart from refused reads of the people
+    (`Ehos.People`, [D-259](../../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md));
   - a tunnel to a data session that exists, counted for the session
     ([D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md));
   - an AI assistant's exchange (`Ehos.SignIn.AssistantExchange`);
@@ -137,9 +139,13 @@ Some refusals are recorded elsewhere, or not at all:
   - a change to the installation's license or its registration (`Ehos.Licensing`);
   - a password, or a mailed link, that a person asks EHOS to accept or send before they sign in
     (`Ehos.Accounts`);
-- the cluster's refusals, and its writes, would stay in the cluster's own audit log, which no
-  installation keeps yet ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)); a dropped
-  packet is recorded nowhere.
+- the cluster's writes, and its refusals of a write, are in the cluster's own audit log, which EHOS's
+  log collector keeps with the security logs ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)). A change of a Secret is there without its
+  outcome. A read that the cluster refuses a workload or a component is there only for a Secret, a
+  token or a way into a pod. A server made
+  before it has none until its administrator adds it
+  ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)). A dropped packet is recorded
+  nowhere.
 
 ## What no place refuses
 

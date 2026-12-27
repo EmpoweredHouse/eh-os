@@ -21,10 +21,9 @@ governance plane. One more is answered 429 with `Retry-After`, in seconds.
 
 An application's server can read the people as itself
 ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)),
-when its `ehos.yaml/v3` asks `needs.people: read` and a people manager has agreed, on the people
-page, for that environment. A workload that asks in the form of
-[`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9) gets its credential in the same way, and
-EHOS refuses each of its readings for now, from when that deployment is active. The workload takes a credential at `/oauth/token` with OAuth's client
+when its `ehos.yaml` asks for the people in `needs.people` and a people manager has agreed, on the
+people page, for that environment. [Whose people it lists](#whose-people-an-application-lists)
+depends on both. The workload takes a credential at `/oauth/token` with OAuth's client
 credentials grant, proving itself with the key EHOS gave it (`private_key_jwt`):
 
 ```http
@@ -48,12 +47,133 @@ grant_type=client_credentials
   for a grant is counted apart, against that person; only one whose subject token does not verify
   as the client's own sign-in got it is counted here ([the grants API](grants-api.md)).
 
-The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of `ehos.people.read`
-does, and nothing else: it is never listed the disabled, though it reads one by id as a reader
-does; every other call of EHOS's API but sending mail under a mail agreement
-([mail-api.md](mail-api.md)) answers it 403,
-and both reads answer 403 unless the agreement holds and the deployment there still asks, which is
-checked at each call. A withdrawal refuses the very next call, with a credential already issued.
+The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of
+`ehos.people.read` does, and [checks what people may do](#what-people-may-do-in-the-application)
+with `POST /api/v1/people/capability-checks`. It does nothing else here: it is never listed the
+disabled, though it reads one by id as a reader does; every other call of EHOS's API but sending
+mail under a mail agreement ([mail-api.md](mail-api.md)) answers it 403. A well-formed read is 403
+too unless an agreement holds and the deployment there still asks, which is checked at each call. A
+withdrawal refuses the very next call, with a credential already issued.
+
+### Whose people an application lists
+
+There are two lists
+([D-259](adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
+The request names one in `in`:
+
+| `in` | Lists | Needs |
+| --- | --- | --- |
+| `company` | Everyone in the directory | An agreement for everyone in the company |
+| `application` | The people with at least one role in the application, in the environment of the workload | An agreement for either list |
+
+```http
+GET /api/v1/people?in=application&limit=100
+Authorization: Bearer <the credential of the workload>
+```
+
+- **EHOS gives the list that the request names, or refuses the request.** It does not give a
+  shorter list in place of the one that is not agreed. The refusal is 403 `not_agreed`.
+- **The deployment must ask for the list too.** `list: company` and `people: read` include the list
+  of the application.
+- **With `list` in its `ehos.yaml`** ([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)), an
+  application names `in` in each request for a list. EHOS refuses a request without it, or with a
+  parameter it does not know or that is given twice, as 422 `invalid`: a misspelt or repeated filter
+  must not give more people.
+- **With `people: read`**, an application can leave `in` out. The request is then for everyone in
+  the company. If a person lowered the agreement to the people with a role, that request is refused
+  (403 `forbidden`), and `in=application` gives the shorter list.
+
+The list of the application holds only people whose role the version in force there declares. A role
+of the platform, a role in another environment and a role in another application do not put a person
+on it. The list is not "the employees": a client with a role in the application is on it. EHOS reads
+the roles at each call, so a role taken away is seen at the next one.
+
+In the list of the application, a person has no `second_factor`. EHOS answers one person by id under
+either agreement, also a person with no role in the application. An old record can then show a name.
+Under an agreement for the people with a role, that answer has no `second_factor` either.
+
+### What people may do in the application
+
+An application can ask EHOS which people hold capabilities of its own, in the environment of the
+workload. Use it to offer only the people who can do a task, and to check the person whom someone
+chose. There are two calls:
+
+- **The filter** `capability` on the list of the application: the people who hold each capability.
+- **The check**, `POST /api/v1/people/capability-checks`: yes or no for each person you name.
+
+Both need the check of capabilities. The `ehos.yaml` of the application asks for it with
+`capabilities: check` ([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)), and a people
+manager agrees to it. The filter also needs an agreement for either list. The check works under
+either list, also for a person who is not on it.
+
+> **Do not read `true` as "may do this to this record".** A role can grant a capability with a scope:
+> for example, only for one branch. EHOS then answers `true`, and does not say that there is a scope,
+> or which. Your application must still decide on the record when the person acts, with the credential
+> of that person.
+>
+> **Check the person who assigns, too.** EHOS answers the application and does not know who asked it.
+> Before you show a list of people or accept a choice, make sure that the person who is signed in may
+> assign this task.
+
+To list the people who hold each of 2 capabilities:
+
+```http
+GET /api/v1/people?in=application&capability=billing.approve_invoice,billing.read_invoice
+Authorization: Bearer <the credential of the workload>
+```
+
+- `capability` holds 1 to 20 names, with commas between them. A person is on the list when they hold
+  each of them.
+- Write the full name of a capability as the manifest has it: the name of the application, a dot, and
+  the command, the query or the recording.
+- The list holds only people who have joined and are not disabled. So EHOS refuses `state` beside
+  `capability` (422 `invalid`).
+- `capability` goes only with `in=application`. With `in=company`, or without `in`, EHOS refuses the
+  request (422 `invalid`).
+- `q`, `limit` and `after` work as in each list.
+
+To check people:
+
+```http
+POST /api/v1/people/capability-checks
+Authorization: Bearer <the credential of the workload>
+Content-Type: application/json
+
+{"people": ["6f1c…", "91b4…"], "capabilities": ["billing.approve_invoice", "billing.read_invoice"]}
+```
+
+```json
+{"checks": [{"person": "6f1c…", "holds_all": true}, {"person": "91b4…", "holds_all": false}]}
+```
+
+- `people` holds 1 to 100 ids, and `capabilities` 1 to 20 names. EHOS refuses any other field.
+- The answer has each person one time, in the order of the request, with the id in lowercase.
+- `holds_all` is `true` when the person has joined, is not disabled, and their roles grant each
+  capability there. More than one role can grant them together.
+- `false` does not say why.
+
+EHOS answers by the version in force in the environment, which is the rule for the credentials that
+it issues. It reads the roles at each call. A credential that a person already has can differ for up
+to 10 minutes.
+
+**EHOS does not answer `false` for a question that it cannot answer.** It refuses the full request:
+
+| Answer | Why | What to do |
+| --- | --- | --- |
+| 403 `not_agreed` | The active deployment does not ask for the check, or no people manager agreed to it. Or the agreement came from an environment template, and [a pipeline's deployment is in force](architecture/authority/people-directory.md#an-application-reading-it) | Ask for the check in `ehos.yaml` and deploy. Then ask a people manager to agree on the People page |
+| 403 `forbidden` | The credential is not the credential of an application | Use the credential of the workload |
+| 422 `unknown_person` | An id names no person in EHOS. The message names the ids | Correct or remove the ids |
+| 422 `unknown_capability` | The version in force does not declare a capability. The message names it | Correct the name. If a newer version dropped the capability, do not repeat the request: tell the person who runs the application |
+| 422 `invalid` | The form of the request is not correct | Read the message |
+| 429 `too_many_calls` | More than 600 calls in a minute, together with the other calls here | Wait for the seconds in `Retry-After` |
+
+A version is in force from the decision to deploy it, also when that deployment then fails. Until
+the next deployment, the pods of the earlier version can still run. For a capability that the new
+version dropped, they get `unknown_capability`. For one that it took from a role, they can get
+`false`.
+
+If EHOS does not answer, or refuses, do not treat it as `false` or as `true`. Tell the person that
+the application cannot check it now.
 
 ## A person
 
@@ -67,7 +187,8 @@ checked at each call. A withdrawal refuses the very next call, with a credential
   the email beside it.
 - `state` is `invited`, `joined` or `disabled`.
 - `second_factor` is `true` when the person signs in with a second factor, such as a phone. It
-  does not say which factor.
+  does not say which factor. An application that is given only the people with a role in it does not
+  get this field.
 
 ## The calls
 
@@ -75,6 +196,7 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 | --- | --- | --- |
 | `GET /api/v1/people` | `ehos.people.read`, which `ehos.people.manage` implies | 200 `{"people": [...]}`, ordered by email |
 | `GET /api/v1/people/:id` | the same | 200 `{"person": ...}`, a disabled person included; 404 for an id that is not a person's |
+| `POST /api/v1/people/capability-checks` | The credential of an application, with [the check agreed](#what-people-may-do-in-the-application) | 200 `{"checks": [...]}` |
 | `POST /api/v1/people` | `ehos.people.manage` | 201 `{"person": ..., "delivery": "mailed" \| "none"}` |
 | `PATCH /api/v1/people/:id` | `ehos.people.manage` | 200 `{"person": ...}` |
 | `POST /api/v1/people/:id/disable` | `ehos.people.manage` | 200 `{"person": ...}` |
@@ -86,21 +208,26 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 | `POST /api/v1/people/:id/second-factor-count` | `ehos.people.manage` | 200 `{"person": ...}` |
 | `DELETE /api/v1/people/:id/terminals` | `ehos.people.manage` | 200 `{"signed_out": <count>}` |
 
-Both capabilities are held at the whole platform. Without the one a call needs, it is answered 403,
+Both capabilities are held at the whole platform. Without what a call needs, it is answered 403,
 before the id is looked up, so a caller without it learns nothing of who exists.
 
 ### Listing
 
 | Parameter | Default | |
 | --- | --- | --- |
+| `in` | `company` | `company` or `application`, given once. [An application](#whose-people-an-application-lists) can have to name it. `application` is only for the credential of an application: with a person's it is 422 `invalid` |
+| `capability` | none | 1 to 20 [capabilities of the application](#what-people-may-do-in-the-application), comma-separated. Only with `in=application`, and not with `state` |
 | `state` | `invited,joined` | Comma-separated. `disabled` only for a people manager |
 | `q` | none | A prefix of the name or the email, case-insensitive, at most 2048 bytes |
 | `limit` | 100 | From 1 to 500 |
 | `after` | none | The cursor from the previous page's `Link` |
 
 When there is another page, the answer has `Link: <…>; rel="next"`, the same query with `after`
-set. Follow it rather than building the cursor. A person whose email changes between two pages may
-be skipped or repeated.
+set, so each page is of the same list. Follow it rather than building the cursor. A person whose
+email changes between two pages may be skipped or repeated.
+
+A request that names `in` is 422 `invalid` when it also has a parameter that EHOS does not know, or
+gives a parameter twice.
 
 ### Inviting
 
@@ -245,14 +372,16 @@ Every invitation, rename, disabling and enabling, every reset of a password
 (`person.password_reset`), every invitation sent again (`person.invitation_resend`), every code
 given in place of a mailbox (`person.mailbox_code`, with its purpose and never the code), every
 removal of another person's second factors (`person.second_factors_remove`, with how many), every
-count of wrong codes started again (`person.second_factor_count`), and every
-signing out of their terminals
-(`sign_in.revoke`), allowed or refused, and every refused read, with `via: api`. An allowed read is
-not recorded. A request that is not well formed is answered 422 and recorded nowhere.
+count of wrong codes started again (`person.second_factor_count`), and every signing out of their
+terminals (`sign_in.revoke`), allowed or refused, every refused read, and every refused check of
+capabilities (`person.check_capabilities`), with `via: api`. An allowed read is not recorded, and
+neither is the answer of a check. A request that is not well formed is answered 422 and recorded
+nowhere.
 
 An application's workload is recorded as itself: each credential it takes (`credential.issue`), the
 reads refused to it, and the calls it makes outside reading the people (`api.call`, refused). Its
-refused reads are rows up to 60 a minute, and its refused calls up to 60 a minute of one
-credential and 60 of all its credentials', counted apart, each on each node of the governance
-plane; past them it is refused all the same, unrecorded, so a workload looping on what it may not
-do cannot fill the record (#974). A person's own refused reads are each recorded.
+refused reads are rows up to 60 a minute, its refused checks up to 60 a minute, and its refused
+calls up to 60 a minute of one credential and 60 of all its credentials', counted apart, each on
+each node of the governance plane; past them it is refused all the same, unrecorded, so a workload
+looping on what it may not do cannot fill the record (#974). A person's own refused reads are each
+recorded, and their refused checks are rows up to 60 a minute.

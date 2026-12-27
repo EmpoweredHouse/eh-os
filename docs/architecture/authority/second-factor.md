@@ -19,12 +19,21 @@ again, and the sign-in of an application, a terminal and an AI assistant
 password, the browser keeps only a mark of it for 10 minutes, which opens nothing. A link is used
 only once its code is accepted. The start of a session refuses a sign-in without a second factor
 for a person who has one, so a way in that does not ask starts nothing, and only the check of a
-code makes a proof of one
+code makes a proof of one. It also refuses a sign-in whose phone, passkey or recovery code the
+person removed after it answered, under the same lock as the removal
 ([`second_factor_sign_in_test.exs`](../../../test/ehos/accounts/second_factor_sign_in_test.exs)).
-A person adds a phone on the account's page Second factor, after a recent sign-in
+A person adds a phone or a passkey on the account's page Second factor, after a recent sign-in
 ([`second_factors_test.exs`](../../../test/ehos_web/live/person_live/second_factors_test.exs)).
-Nothing requires one yet: a password or a mailed link alone still signs in a person who has not
-added a phone ([the plan](../../plans/a-second-factor-at-sign-in.md)).
+A passkey stands for the code on every way in, and alone signs a person in from the log-in page,
+for a terminal too; a mailed link with a passkey still does not sign in a terminal.
+An administrator of the platform can require a second factor of everyone from a day, with an
+Enterprise license. Until an administrator does, a password or a mailed link alone still signs in
+a person who has not added one. From the day, a session without a second factor opens only the page
+that adds one, and EHOS gives it no code for an application or a terminal and renews none
+([`second_factor_requirement_test.exs`](../../../test/ehos/accounts/second_factor_requirement_test.exs),
+[the console's side](../../../test/ehos_web/second_factor_requirement_test.exs)). The check sits
+where a session is looked up and where a code or a renewal is given, not in each page. An open page
+closes at the day, as at the end of its session.
 
 Other parts run too. A change of email address waits for a link from the old mailbox and a link
 from the new one ([`email_change_test.exs`](../../../test/ehos/accounts/email_change_test.exs)), so
@@ -34,7 +43,11 @@ fixed time after its sign-in, whatever its reissues, and its open pages close th
 ([`person_auth_test.exs`](../../../test/ehos_web/person_auth_test.exs), "the end of a session").
 EHOS keeps the secret of a phone encrypted with a key of its own. A code is accepted once, on every
 node, wrong codes are limited, and a recovery code works once
-([`second_factor_test.exs`](../../../test/ehos/accounts/second_factor_test.exs)).
+([`second_factor_test.exs`](../../../test/ehos/accounts/second_factor_test.exs)). A passkey is
+accepted only with user verification, at the console's address, as the answer to a challenge that
+works once on any node, and with a signature count that grows, or that stays 0 for a passkey that
+counts nothing; EHOS keeps its public key and no secret ([`passkey_test.exs`](../../../test/ehos/accounts/passkey_test.exs), on answers that a
+browser's authenticator gave).
 
 After a lost phone, a person who manages people removes the person's factors, and their sessions
 end. Their old password alone then starts no session, with mail or without it, until they set a new
@@ -49,7 +62,8 @@ A person chooses between a code from an app on their phone and a passkey, and ma
 ([D-257](../../adr/0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md)).
 A passkey stands for the password as well, and the browser offers it only at the console's own
 address, so a false page cannot use it. A code from an app can be passed on by a false page.
-Recovery codes stand in when a phone is lost.
+Recovery codes stand in when a phone is lost. For the same reason, a change of the console's
+address ends every passkey, and each person adds a new one at the new address.
 
 EHOS must read the secret of a phone back to check a code, so it cannot keep only a hash of it. It
 keeps the secret encrypted with a key of its own, which only the governance plane's server is
@@ -81,9 +95,11 @@ correct code.
 - **A person who manages people** can remove another person's factors, after a lost phone. The
   person then sets a new password too, so an old one that was stolen opens nothing. Only an
   administrator of the whole platform can do so for another such administrator.
-- **An administrator of the platform** can require a second factor of everyone, from a date. This
-  needs an Enterprise license to turn on, and stays in force when the license lapses. Everything else
-  here is in every edition.
+- **An administrator of the platform** can require a second factor of everyone, from a date, once
+  they have one of their own. This needs an Enterprise license to turn on or to bring the date
+  earlier, and stays in force when the license lapses, for people who join later too. Turning it
+  off or moving the date later needs no license. While a date is set, nobody removes their last
+  factor. The requirement applies to everyone or nobody. Everything else here is in every edition.
 
 ## What it does not protect against
 
@@ -93,7 +109,10 @@ correct code.
 - Whoever can write to the governance database can remove a person's factors, or add one, without
   the key. The key protects the secrets of phones in a copy of the database, not from a write to it.
 - Until a person has a factor, whoever holds their mailbox can add one. Without mail, so can a person
-  who manages people, since the code they give the person adds it.
+  who manages people, since the code they give the person adds it. Under the requirement, the link
+  that EHOS mails for a first factor is the way every person without one comes back, and that link
+  is bound to the person, not to the browser that asked for it
+  ([#2943](https://github.com/EmpoweredHouse/eh-os/issues/2943)).
 - Where several people share one account of a computer's operating system, a passkey kept there opens
   for each of them.
 - It is asked at sign-in, not when a person walks away from a shared workstation

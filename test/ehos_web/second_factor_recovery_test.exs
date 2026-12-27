@@ -172,6 +172,20 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
     assert told =~ "If it was not you, set a new password now"
   end
 
+  # A passkey signs in alone, so a new password does not shut it out: it is removed first.
+  test "tells the person of a passkey added as them, and asks them to remove it first", c do
+    Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+    SecondFactor.keep_notice!(c.person, :passkey_added)
+
+    signed_in =
+      c.person |> post_password(valid_person_password()) |> answer(app_code(c.secret))
+
+    told = Phoenix.Flash.get(signed_in.assigns.flash, :error)
+    assert told =~ "someone signed in as you added a passkey"
+    assert told =~ "Remove the passkey that you do not know"
+    refute told =~ "set a new password now"
+  end
+
   describe "an administrator of the platform" do
     test "has their second factors removed only by another one, never by themselves", c do
       bind_role(c.person, "ehos.administrator")

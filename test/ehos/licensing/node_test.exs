@@ -323,6 +323,12 @@ defmodule Ehos.Licensing.NodeTest do
     refute Node.enabled?("sso", :licensing_a)
   end
 
+  test "a node loads again a minute before the hour its load marks ends", _c do
+    # The clock stands still, so the load took no time: the next is due 59 minutes after it.
+    remaining = :licensing_a |> :sys.get_state() |> Map.fetch!(:timer) |> Process.read_timer()
+    assert remaining in (:timer.minutes(59) - 1_000)..:timer.minutes(59)
+  end
+
   test "asking whether a feature is on reads nothing between two reads of the version", c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)
@@ -425,6 +431,25 @@ defmodule Ehos.Licensing.NodeTest do
     stub(ServerMock, :address, fn -> nil end)
 
     refute Licensing.waits_for_license?(:licensing_a)
+  end
+
+  test "a node of a release that revokes the key of a stored license shows its features lapsed from its first load",
+       c do
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
+    assert Node.feature("sso", :licensing_a) == :on
+
+    advance(c.clock, @day, 0)
+    keys = %{trusted([c.key]) | revoked_kids: MapSet.new([kid(c.key, :ee)])}
+
+    _pid =
+      start_supervised!(
+        {Node, name: :licensing_c, keys: keys, features: [ExampleFeature.feature("sso")]},
+        id: :licensing_c
+      )
+
+    _state = :sys.get_state(:licensing_c)
+
+    assert Node.feature("sso", :licensing_c) == {:lapsed, @start + @day}
   end
 
   defp start_node(name, key) do

@@ -67,6 +67,9 @@ defmodule EhosWeb.LicenseControllerTest do
              "in_force" => installed,
              "licenses" => [installed],
              "known_features" => ["sso"],
+             "features" => [
+               %{"name" => "sso", "label" => "The example feature sso", "on" => true}
+             ],
              "server" => nil,
              "registration" => nil,
              "report" => %{"full" => true, "next_at" => nil, "last" => nil},
@@ -80,9 +83,64 @@ defmodule EhosWeb.LicenseControllerTest do
                "ended" => false,
                "notice" => "ending",
                "online" => false
-             }
+             },
+             # D-247 (#2924): the warning from 30 days before the end, in the console's words.
+             "warning" => %{
+               "state" => "ending",
+               "threshold" => "days_30",
+               "ends_at" => iso(c.now + 30 * @day),
+               "date" => date(c.now + 30 * @day),
+               "days_left" => 30,
+               "closable" => true,
+               "features" => [%{"name" => "sso", "label" => "The example feature sso"}],
+               "message" =>
+                 "The Enterprise license of this installation ends on #{day(c.now + 30 * @day)}. " <>
+                   "Then the example feature sso adds nothing new. Install a new Enterprise " <>
+                   "license on the License page, or with `ehosctl license install <file>`."
+             },
+             "lapses" => []
            }
   end
+
+  test "after a lapse, the reading says so and names the day of each lapse", c do
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now - 30 * @day) end)
+    post_license(c, claims(c.sub, c.now - 31 * @day))
+    post_license(c, ee_claims(c.sub, c.now - 30 * @day, exp: c.now - 2 * @day))
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now) end)
+
+    reading = c.conn |> as(c.administrator) |> get(~p"/api/v1/license") |> json_response(200)
+
+    sentence =
+      "The Enterprise license ended on #{day(c.now - 2 * @day)}, so the example feature sso " <>
+        "adds nothing new. What it set up still holds."
+
+    assert reading["lapses"] == [
+             %{
+               "date" => date(c.now - 2 * @day),
+               "features" => [%{"name" => "sso", "label" => "The example feature sso"}],
+               "message" => sentence
+             }
+           ]
+
+    assert reading["warning"]["state"] == "lapsed"
+
+    assert reading["warning"]["message"] ==
+             sentence <>
+               " Install a new Enterprise license on " <>
+               "the License page, or with `ehosctl license install <file>`."
+  end
+
+  defp post_license(c, claims) do
+    assert c.conn
+           |> as(c.administrator)
+           |> post(~p"/api/v1/license", %{"license" => sign(c.key, claims)})
+           |> json_response(201)
+  end
+
+  defp date(unix), do: unix |> DateTime.from_unix!() |> DateTime.to_date() |> Date.to_iso8601()
+
+  defp day(unix),
+    do: unix |> DateTime.from_unix!() |> Calendar.strftime("%-d %B %Y")
 
   test "refuses a license that fails the check, with the console's sentence", c do
     body =

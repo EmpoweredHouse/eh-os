@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'Before a first second factor, the tab Second factor shows one step at a time: first a mailed link, or a code from a people manager, then the buttons that add a passkey or a phone. The forms that add a factor no longer ask for the code.'
+time: 2026-12-25T01:45:26.559393+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2913

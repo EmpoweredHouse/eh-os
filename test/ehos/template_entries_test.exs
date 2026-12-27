@@ -479,9 +479,9 @@ defmodule Ehos.TemplateEntriesTest do
   end
 
   describe "the agreement an environment gets from its template" do
-    # D-259: a template's agreement has no parts yet, and means the whole company.
+    # What the deployment asks bounds what it reads, not what the environment gets (D-259).
     @tag evidence: "D-259"
-    test "is given to a deployment that asks to read the people, and to none that asks in parts",
+    test "is given to a deployment that asks for the people, in either form, and to no other",
          context do
       %{application: app, template: template, administrator: administrator} = context
       {:ok, _standing} = TemplateEntries.agree_people(administrator, app, template.name)
@@ -505,24 +505,85 @@ defmodule Ehos.TemplateEntriesTest do
         }
       end
 
-      for access <- [
-            %{"list" => "application"},
-            %{"list" => "company"},
-            %{"list" => "company", "capabilities" => "check"}
-          ] do
-        spec = %{"people" => "read", "peopleAccess" => access}
-
-        assert TemplateEntries.give_people_agreement(administrator, deployment.(spec)) ==
-                 {:ok, nil}
-      end
-
+      # One that asks nothing of the people gets nothing.
+      assert TemplateEntries.give_people_agreement(administrator, deployment.(%{})) == {:ok, nil}
       refute Agreements.any?(context.application_id, environment.id)
 
-      assert {:ok, %Agreement{}} =
-               TemplateEntries.give_people_agreement(
-                 administrator,
-                 deployment.(%{"people" => "read"})
-               )
+      in_parts = %{
+        "people" => "read",
+        "peopleAccess" => %{"list" => "application", "capabilities" => "check"}
+      }
+
+      # The template's parts, whatever the deployment asks.
+      assert {:ok, %Agreement{list: :company, checks_capabilities: false}} =
+               TemplateEntries.give_people_agreement(administrator, deployment.(in_parts))
+    end
+
+    @tag evidence: "D-259"
+    test "takes both parts, and setting them again changes both and who set them", context do
+      %{application: app, template: template, administrator: administrator} = context
+      other = person_fixture()
+      bind_role(other, "ehos.administrator")
+      other = Scope.for_person(other)
+
+      for {scope, named, parts} <- [
+            {administrator, %{"list" => "application", "capabilities" => "check"},
+             {:application, true}},
+            {other, %{"list" => "company"}, {:company, false}},
+            {administrator, %{"list" => "company", "capabilities" => "check"}, {:company, true}},
+            {other, %{"list" => "application"}, {:application, false}}
+          ] do
+        assert {:ok, %{agreement: agreement, agreed_by: by}} =
+                 TemplateEntries.agree_people(scope, app, template.name, named)
+
+        assert {agreement.list, agreement.checks_capabilities} == parts
+        assert {agreement.agreed_by_id, by} == {scope.person.id, scope.person.email}
+
+        assert {:ok, %{agreement: ^agreement}} =
+                 TemplateEntries.people_agreement(administrator, app, template.name)
+      end
+
+      # An older ehosctl, which names no part, changes neither, nor who set them.
+      assert {:ok, %{agreement: kept}} =
+               TemplateEntries.agree_people(administrator, app, template.name, %{})
+
+      assert {kept.list, kept.checks_capabilities, kept.agreed_by_id} ==
+               {:application, false, other.person.id}
+
+      {:ok, _} = TemplateEntries.withdraw_people(administrator, app, template.name)
+
+      assert "environment_template.agree_people"
+             |> events(context.application_id)
+             |> Enum.frequencies_by(&{&1.details["list"], &1.details["capabilities"]}) ==
+               %{
+                 {"application", "check"} => 1,
+                 {"application", nil} => 2,
+                 {"company", "check"} => 1,
+                 {"company", nil} => 1
+               }
+
+      assert [%{details: %{"list" => "application", "capabilities" => nil}}] =
+               events("environment_template.withdraw_people", context.application_id)
+    end
+
+    @tag evidence: "D-259"
+    test "with no part named is for the whole company with no check, and is refused with others",
+         context do
+      %{application: app, template: template, administrator: administrator} = context
+
+      for named <- [
+            %{"list" => "everyone"},
+            %{"capabilities" => "check"},
+            %{"lists" => "company"}
+          ] do
+        assert TemplateEntries.agree_people(administrator, app, template.name, named) ==
+                 {:error, :invalid}
+      end
+
+      assert {:ok, %{agreement: agreement}} =
+               TemplateEntries.agree_people(administrator, app, template.name, %{})
+
+      assert {agreement.list, agreement.checks_capabilities} == {:company, false}
     end
   end
 

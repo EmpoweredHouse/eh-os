@@ -112,7 +112,7 @@ pinned is the digest.
 | --- | --- | --- |
 | 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"`, `source`, `build` (null when made from files) | The deployment was decided, and its objects written |
 | 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | As for a submission |
-| 403 | `forbidden` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force, or for an assistant document that opens a capability the deployment in force hides |
+| 403 | `forbidden` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force, or for an assistant document that opens a capability that a deployment there hides, counted as `diff.capabilities_opened` counts them below |
 | 404 | `not_found` | No environment has that name, or it was removed meanwhile |
 | 409 | `unbound`, `database_kept`, `name_taken`, `name_too_long`, `host_too_long`, `object_taken`, `schema_taken`, `binding_moved`, `not_its_environment`, `conflict` | The environment cannot take it: a need it cannot bind, a database the application used there that the manifest drops, a name another application's there, an entry's name past 63 characters or an address past 253, the deployment's object or a schema another's, a binding that moved meanwhile, an ephemeral environment of another application (D-98), or the deployment could not be recorded |
 | 413 | `too_large` | The body is larger than 1 MiB |
@@ -197,9 +197,11 @@ but does not check them. A body with more graph documents than a deployment may 
 `too_large`. It reads the `assistant` part as the deployment does.
 
 - `diff.capabilities_opened` names each capability that the document opens to an assistant and
-  that the deployment in force hides. It is given whenever the body has an `assistant` part: `[]`
-  when the document opens none, or when EHOS refuses it, and then `refusals` says why. It is
-  missing when the body has no `assistant` part;
+  that a deployment there hides. EHOS counts each deployment there that is pending, activating or
+  active, because an earlier one is in force again if the newer ones fail. When there is none, the
+  field names each capability that the document opens. It is given whenever the body has an
+  `assistant` part: `[]` when the document opens none, or when EHOS refuses it, and then
+  `refusals` says why. It is missing when the body has no `assistant` part;
 - `register.needed` is `true` when it names one, because the deployment then needs
   `ehos.application.register`;
 - a document that EHOS refuses gives its reasons in `refusals`.
@@ -513,8 +515,8 @@ Every other field, check and rule of v10 holds for v11 as written above, `schema
 carries an older file can keep its version.
 
 `needs.people` stays outside the authority form in its new form too. A version that asks for another
-list, or for the check, has another manifest digest and the same authority digest. EHOS deploys a
-workload that asks in this form and refuses each of its readings of the people for now
+list, or for the check, has another manifest digest and the same authority digest. What EHOS
+answers a workload that asks in this form is in the fields of its file
 ([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)).
 
 ## The digests

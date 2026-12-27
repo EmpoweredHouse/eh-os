@@ -538,7 +538,7 @@ defmodule EhosWeb.BindingsLive do
   # The principal's label, an email or an agent's name, titles every other page.
   defp heading(socket, %{kind: :person} = principal, true = _people_reader?) do
     case People.read_person(socket.assigns.current_scope, principal.id) do
-      {:ok, person} -> person.name || person.email
+      {:ok, person, _list} -> person.name || person.email
       {:error, _forbidden_or_not_found} -> principal.label
     end
   end

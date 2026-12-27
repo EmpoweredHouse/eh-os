@@ -86,6 +86,16 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       view
     end
 
+    # tax's manifest, asking for the people as an ehos.yaml of `schema` does.
+    defp asking(schema, manifest_schema, people) do
+      "tax"
+      |> manifest(nil)
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => manifest_schema, "ehos_yaml" => schema})
+      |> put_in(["needs", "people"], people)
+      |> Jason.encode!()
+    end
+
     @tag evidence: "D-81"
     test "says a deployment asks to read the people, which waits for a people manager", c do
       document =
@@ -97,14 +107,15 @@ defmodule EhosWeb.SignInAgreementLiveTest do
         |> Jason.encode!()
 
       view = preview(c, document)
-      assert has_element?(view, "#deploy-people", "asks to read the company's people")
+      assert has_element?(view, "#deploy-people", "asks to list everyone in the company")
+      assert has_element?(view, "#deploy-people", "with this deployment: the list.")
       refute has_element?(view, "#deploy-refusals")
 
       refute has_element?(preview(c, manifest("ledger", nil)), "#deploy-people")
     end
 
     @tag evidence: "D-81"
-    test "says a deployment stops reading the people the deployment in force reads", c do
+    test "says a deployment does not ask for the people that another one there asks for", c do
       reading =
         "tax"
         |> manifest(nil)
@@ -116,7 +127,44 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       {:ok, _} = Deployments.deploy(c.admin, c.target, @image, reading)
 
       view = preview(c, manifest("tax", nil))
-      assert has_element?(view, "#deploy-people", "stops reading the company's people")
+      assert has_element?(view, "#deploy-people", "and this one does not")
+    end
+
+    @tag evidence: "D-259"
+    test "names both parts a deployment asks, and what each adds", c do
+      both = %{"list" => "application", "capabilities" => "check"}
+      in_parts = asking("ehos.yaml/v9", "ehos.manifest/v11", both)
+
+      view = preview(c, in_parts)
+
+      assert has_element?(
+               view,
+               "#deploy-people",
+               "list only the people with a role in it, and check which of its capabilities"
+             )
+
+      assert has_element?(view, "#deploy-people", "the list and the check.")
+
+      {:ok, _} =
+        Deployments.deploy(
+          c.admin,
+          c.target,
+          @image,
+          asking("ehos.yaml/v3", "ehos.manifest/v3", "read")
+        )
+
+      # The one in force asks for the wider list, so only the check is new.
+      assert has_element?(preview(c, in_parts), "#deploy-people", "this deployment: the check.")
+    end
+
+    @tag evidence: "D-259"
+    test "says a deployment asks for no more than one that asks for the same list in parts",
+         c do
+      in_parts = asking("ehos.yaml/v9", "ehos.manifest/v11", %{"list" => "company"})
+      {:ok, _} = Deployments.deploy(c.admin, c.target, @image, in_parts)
+
+      view = preview(c, asking("ehos.yaml/v3", "ehos.manifest/v3", "read"))
+      assert has_element?(view, "#deploy-people", "That is not more than tax asks")
     end
 
     test "says a deployment adds sign-in, and that the application it names waits", c do

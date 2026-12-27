@@ -2,7 +2,8 @@ defmodule Ehos.People.AgreementsTest do
   # D-81: an application asks in its ehos.yaml/v3 to read the company's people; its workload becomes
   # a principal that can hold no role, and reads only once someone who holds ehos.people.manage at
   # the platform agrees, while its active deployment still asks. Each agreement and withdrawal is
-  # recorded.
+  # recorded. What it asks and what is agreed each have two parts (D-259): whose people it lists, and
+  # whether it may check what they may do in it.
   use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
@@ -18,7 +19,7 @@ defmodule Ehos.People.AgreementsTest do
   alias Ehos.Deployments.ClusterMock
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
-  alias Ehos.People.{Agreement, Agreements}
+  alias Ehos.People.{Agreement, Agreements, Parts}
   alias Ehos.Principals
   alias Ehos.RoleBindings
   alias Ehos.Workloads
@@ -56,7 +57,17 @@ defmodule Ehos.People.AgreementsTest do
     }
   end
 
-  # An ehos.manifest/v3 of ledger, asking to read the people when `people?`.
+  # An ehos.manifest of ledger: a v11 that asks in parts when `people` is a mapping, and otherwise
+  # a v3, asking to read the people when it is true.
+  defp manifest(%{} = people) do
+    @v2
+    |> File.read!()
+    |> Jason.decode!()
+    |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+    |> put_in(["needs", "people"], people)
+    |> Jason.encode!()
+  end
+
   defp manifest(people?) do
     @v2
     |> File.read!()
@@ -66,8 +77,8 @@ defmodule Ehos.People.AgreementsTest do
     |> Jason.encode!()
   end
 
-  defp deploy(c, people?, image \\ @image) do
-    {:ok, deployment} = Deployments.deploy(c.admin, c.target, image, manifest(people?))
+  defp deploy(c, people, image \\ @image) do
+    {:ok, deployment} = Deployments.deploy(c.admin, c.target, image, manifest(people))
     deployment
   end
 
@@ -211,8 +222,8 @@ defmodule Ehos.People.AgreementsTest do
     # Sixteen raw bytes are an id to Ecto.UUID.cast/1, never to an event.
     {:ok, raw} = Ecto.UUID.dump(ledger().id)
     assert Agreements.agree(c.admin, raw, c.target.id) == {:error, :not_found}
-    refute Agreements.reading?(raw, c.target.id)
-    refute Agreements.reading?("not an id", nil)
+    refute Agreements.holding(raw, c.target.id)
+    refute Agreements.holding("not an id", nil)
 
     assert Agreements.agree(c.admin, Ecto.UUID.generate(), c.target.id) ==
              {:error, :not_found}
@@ -234,20 +245,20 @@ defmodule Ehos.People.AgreementsTest do
     test "holds only while agreed and the active deployment asks", c do
       asking = deploy(c, true)
       application = ledger()
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       {:ok, _} = Agreements.agree(c.admin, application.id, c.target.id)
       # Agreed while the deployment is on its way: it reads once it is active.
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       activate(asking)
-      assert Agreements.reading?(application.id, c.target.id)
+      assert Agreements.holding(application.id, c.target.id)
 
       # A later deployment that no longer asks: asked while it rolls out, not once it is active.
       dropping = deploy(c, false, @later)
-      assert Agreements.reading?(application.id, c.target.id)
+      assert Agreements.holding(application.id, c.target.id)
       activate(dropping)
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       assert {:ok, [%{asks: false, agreement: %Agreement{}}]} = Agreements.requests(c.admin)
     end
@@ -256,13 +267,13 @@ defmodule Ehos.People.AgreementsTest do
       c |> deploy(true) |> activate()
       application = ledger()
       {:ok, _} = Agreements.agree(c.admin, application.id, c.target.id)
-      assert Agreements.reading?(application.id, c.target.id)
+      assert Agreements.holding(application.id, c.target.id)
 
       assert Agreements.withdraw(c.operator, application.id, c.target.id) ==
                {:error, :forbidden}
 
       assert {:ok, %Agreement{}} = Agreements.withdraw(c.admin, application.id, c.target.id)
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       assert [%{reason: "forbidden"}, %{outcome: :allowed}] = events("people.withdraw")
     end
@@ -288,7 +299,7 @@ defmodule Ehos.People.AgreementsTest do
                Agreements.agree(c.admin, application.id, c.target.id)
 
       assert {id, by} == {given.id, c.admin.person.id}
-      assert Agreements.reading?(application.id, c.target.id)
+      assert Agreements.holding(application.id, c.target.id)
     end
 
     # Its states are literal in Ehos.People.Agreements' queries, which name the table: held here to
@@ -315,11 +326,254 @@ defmodule Ehos.People.AgreementsTest do
         set: [removed_at: DateTime.utc_now()]
       )
 
-      refute Agreements.reading?(application.id, c.target.id)
+      refute Agreements.holding(application.id, c.target.id)
 
       successor = environment_fixture(%{name: c.target.name})
-      refute Agreements.reading?(application.id, successor.id)
+      refute Agreements.holding(application.id, successor.id)
     end
+  end
+
+  describe "the two parts of an agreement (D-259)" do
+    @describetag evidence: "D-259"
+
+    @application %{"list" => "application"}
+    @application_check %{"list" => "application", "capabilities" => "check"}
+    @company %{"list" => "company"}
+    @company_check %{"list" => "company", "capabilities" => "check"}
+
+    test "are given, lowered and raised again, each time by whoever names them, and recorded",
+         c do
+      c |> deploy(@company_check) |> activate()
+      other = person_fixture()
+      bind_role(other, "ehos.administrator")
+      other = Scope.for_person(other)
+
+      for {scope, named} <- [
+            {c.admin, @company_check},
+            {other, @company},
+            {c.admin, @application_check},
+            {other, @application},
+            {c.admin, @company_check}
+          ] do
+        assert {:ok, agreement} = agree(scope, c, named)
+
+        assert {parts(agreement), agreement.agreed_by_id} == {named, scope.person.id}
+        assert holding(c) == named
+
+        event = "people.agree" |> events() |> List.last()
+        assert {event.outcome, event.actor_id} == {:allowed, scope.person.id}
+
+        assert Map.take(event.details, ["list", "capabilities"]) ==
+                 Map.merge(%{"capabilities" => nil}, named)
+      end
+
+      assert Repo.aggregate(Agreement, :count) == 1
+
+      # A withdrawal is recorded with what it withdrew.
+      {:ok, _} = Agreements.withdraw(c.admin, ledger().id, c.target.id)
+      assert holding(c) == nil
+
+      assert [%{details: %{"list" => "company", "capabilities" => "check"}}] =
+               events("people.withdraw")
+    end
+
+    test "are refused when either is wider than asked, and the standing agreement stays", c do
+      deploy(c, @application)
+      {:ok, _} = agree(c.admin, c, @application)
+
+      for named <- [@company, @application_check, @company_check] do
+        assert agree(c.admin, c, named) == {:error, :wider_than_asked}
+      end
+
+      assert parts(Repo.one!(Agreement)) == @application
+
+      assert [_allowed | refused] = events("people.agree")
+
+      assert Enum.map(refused, &{&1.reason, Map.take(&1.details, ["list", "capabilities"])}) ==
+               for(
+                 named <- [@company, @application_check, @company_check],
+                 do: {"wider_than_asked", Map.merge(%{"capabilities" => nil}, named)}
+               )
+    end
+
+    test "with people: read asked, take the narrower list, and no check", c do
+      c |> deploy(true) |> activate()
+
+      assert agree(c.admin, c, @company_check) == {:error, :wider_than_asked}
+      assert {:ok, _} = agree(c.admin, c, @company)
+      assert holding(c) == @company
+
+      assert {:ok, _} = agree(c.admin, c, @application)
+      assert holding(c) == @application
+    end
+
+    test "that a deployment still rolling out asks are agreed, and hold once it is active", c do
+      c |> deploy(@application) |> activate()
+      wider = deploy(c, @company_check, @later)
+
+      assert {:ok, [%{asked: asked}]} = Agreements.requests(c.admin)
+      assert Parts.to_map(asked) == %{list: :company, capabilities: :check}
+
+      assert {:ok, _} = agree(c.admin, c, @company_check)
+      # What the active one asks bounds what holds.
+      assert holding(c) == @application
+
+      activate(wider)
+      assert holding(c) == @company_check
+    end
+
+    test "hold each at the lower of what is agreed and what the active deployment asks", c do
+      c |> deploy(@company_check) |> activate()
+
+      for {agreed, asked, holds} <- [
+            {@company_check, @application, @application},
+            {@company, @application_check, @application},
+            {@application_check, @company, @application},
+            {@application, @company_check, @application},
+            {@company_check, @company_check, @company_check}
+          ] do
+        deploy_only(c, @company_check)
+        {:ok, _} = agree(c.admin, c, agreed)
+        deploy_only(c, asked)
+
+        assert {agreed, asked, holding(c)} == {agreed, asked, holds}
+      end
+    end
+
+    test "are asked by the deployments in force together, each part by the widest", c do
+      deploy(c, @company)
+      deploy(c, @application_check, @later)
+
+      assert {:ok, _} = agree(c.admin, c, @company_check)
+    end
+
+    test "are not asked by a spec whose peopleAccess is null, unlike one without the key", c do
+      deployment = deploy(c, true)
+      activate(deployment)
+      assert {:ok, _} = agree(c.admin, c, @company)
+      assert Agreements.reading(ledger().id, c.target.id) == {false, Parts.company()}
+
+      spec = Map.put(deployment.spec, "peopleAccess", nil)
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(deployment), spec: spec))
+
+      assert Agreements.reading(ledger().id, c.target.id) == {true, nil}
+      assert Agreements.asked(ledger().id, c.target.id) == nil
+    end
+
+    test "are read by a deployment that asks in parts only with the list named, agreed or not",
+         c do
+      for {asked, names_list?} <- [
+            {true, false},
+            {@application, true},
+            {@application_check, true},
+            {@company, true},
+            {@company_check, true}
+          ] do
+        deploy_only(c, asked)
+        assert {asked, reading(c)} == {asked, {names_list?, nil}}
+
+        {:ok, _} = agree(c.admin, c, if(asked == true, do: @company, else: asked))
+        held = if asked == true, do: @company, else: asked
+        assert {asked, reading(c)} == {asked, {names_list?, held}}
+
+        {:ok, _} = Agreements.withdraw(c.admin, ledger().id, c.target.id)
+      end
+    end
+  end
+
+  # What an ehosctl older than the parts sends.
+  describe "a request that names no part (D-259)" do
+    @describetag evidence: "D-259"
+
+    test "changes neither part of a standing agreement, nor whose it is, and is recorded", c do
+      deploy(c, @company_check)
+      {:ok, given} = agree(c.admin, c, @application_check)
+      other = person_fixture()
+      bind_role(other, "ehos.administrator")
+
+      assert {:ok, same} = agree(Scope.for_person(other), c, %{})
+      assert same == given
+
+      assert %{outcome: :allowed, details: %{"list" => "application", "capabilities" => "check"}} =
+               "people.agree" |> events() |> List.last()
+    end
+
+    test "agrees to the whole company with no check where a deployment asks people: read", c do
+      deploy(c, true)
+      deploy(c, @application_check, @later)
+
+      assert {:ok, agreement} = agree(c.admin, c, %{})
+      assert parts(agreement) == @company
+    end
+
+    test "is refused where none stands and deployments ask only in parts", c do
+      for asked <- [@application, @company, @company_check] do
+        deploy_only(c, asked)
+        assert agree(c.admin, c, %{}) == {:error, :invalid}
+      end
+
+      assert Repo.aggregate(Agreement, :count) == 0
+      assert Enum.all?(events("people.agree"), &(&1.reason == "invalid"))
+    end
+
+    test "after a withdrawal, takes nothing from the agreement withdrawn", c do
+      deploy(c, true)
+      {:ok, _} = agree(c.admin, c, @application)
+      {:ok, _} = Agreements.withdraw(c.admin, ledger().id, c.target.id)
+
+      assert {:ok, agreement} = agree(c.admin, c, %{})
+      assert parts(agreement) == @company
+    end
+  end
+
+  @tag evidence: "D-259"
+  test "a request that names something else than the two parts is refused, and recorded", c do
+    deploy(c, true)
+
+    for named <- [
+          %{"list" => "everyone"},
+          %{"list" => nil},
+          %{"list" => ["company"]},
+          %{"capabilities" => "check"},
+          %{"capabilities" => nil},
+          %{"list" => "company", "capabilities" => "all"},
+          %{"list" => "company", "capabilities" => true},
+          %{"lists" => "application"},
+          %{"list" => "company", "check" => true}
+        ] do
+      assert {named, agree(c.admin, c, named)} == {named, {:error, :invalid}}
+    end
+
+    assert Repo.aggregate(Agreement, :count) == 0
+    assert Enum.all?(events("people.agree"), &(&1.reason == "invalid"))
+  end
+
+  defp agree(scope, c, named), do: Agreements.agree(scope, ledger().id, c.target.id, named)
+
+  # The deployment the only one in force there, and active.
+  defp deploy_only(c, people) do
+    deployment = deploy(c, people)
+    id = deployment.id
+    Repo.update_all(from(d in Deployment, where: d.id != ^id), set: [state: :superseded])
+    Repo.update_all(from(d in Deployment, where: d.id == ^id), set: [state: :active])
+  end
+
+  defp reading(c) do
+    {names_list?, held} = Agreements.reading(ledger().id, c.target.id)
+    {names_list?, held && named(held)}
+  end
+
+  defp holding(c),
+    do: with(%Parts{} = held <- Agreements.holding(ledger().id, c.target.id), do: named(held))
+
+  defp parts(%Agreement{} = agreement), do: agreement |> Parts.of() |> named()
+
+  # The parts as a request names them.
+  defp named(%Parts{} = parts) do
+    for {key, value} <- Parts.to_map(parts),
+        value != nil,
+        into: %{},
+        do: {Atom.to_string(key), Atom.to_string(value)}
   end
 
   describe "the application's environment tab" do

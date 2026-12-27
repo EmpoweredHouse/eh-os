@@ -46,10 +46,18 @@ defmodule EhosWeb.AgreementControllerTest do
     token
   end
 
-  defp call(conn, person, method, path) do
+  defp call(conn, person, method, path, body \\ nil) do
     conn
     |> put_req_header("authorization", "Bearer #{credential(person)}")
-    |> dispatch(@endpoint, method, path)
+    |> put_req_header("content-type", "application/json")
+    |> dispatch(@endpoint, method, path, body && Jason.encode!(body))
+  end
+
+  # Through the endpoint with these headers alone: Phoenix's `dispatch/5` needs a content type.
+  defp unparsed(person, path, body, headers) do
+    conn = Plug.Test.conn(:post, path, body)
+    headers = [{"authorization", "Bearer #{credential(person)}"} | headers]
+    @endpoint.call(%{conn | req_headers: headers}, @endpoint.init([]))
   end
 
   defp v2(name) do
@@ -62,7 +70,10 @@ defmodule EhosWeb.AgreementControllerTest do
   defp refusals(action),
     do: Repo.all(from e in Event, where: e.action == ^action and e.outcome == :refused)
 
-  # The record of a refusal, as either surface leaves it; `via` is the surface itself.
+  defp allowed(action),
+    do: Repo.all(from e in Event, where: e.action == ^action and e.outcome == :allowed)
+
+  # The record of a decision, as either surface leaves it; `via` is the surface itself.
   defp kept(event),
     do:
       Map.take(event, [
@@ -234,6 +245,103 @@ defmodule EhosWeb.AgreementControllerTest do
 
       assert %{"agreed" => false} =
                build_conn() |> call(c.administrator, :delete, path) |> json_response(200)
+    end
+
+    @tag evidence: "D-259"
+    test "takes both parts, up and down, with the record of the people page", c do
+      deploy!(
+        c,
+        v2("ledger")
+        |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+        |> put_in(["needs", "people"], %{"list" => "application", "capabilities" => "check"})
+      )
+
+      ledger = Applications.get_application_by_name("ledger")
+      path = "/api/v1/applications/ledger/environments/#{c.target.name}/people"
+      manager = Scope.for_person(c.administrator)
+
+      # Each deployment in force there counts: one lists the company, the other checks.
+      for {list, capabilities} <- [
+            {"company", "check"},
+            {"application", nil},
+            {"application", "check"},
+            {"company", nil}
+          ] do
+        assert build_conn()
+               |> call(c.administrator, :post, path, %{list: list, capabilities: capabilities})
+               |> json_response(200) == %{
+                 "application" => "ledger",
+                 "environment" => c.target.name,
+                 "agreed" => true,
+                 "list" => list,
+                 "capabilities" => capabilities
+               }
+
+        assert %{
+                 "requests" => [
+                   %{
+                     "asks" => true,
+                     "asked" => %{"list" => "company", "capabilities" => "check"},
+                     "agreed" => true,
+                     "agreement" => %{"list" => ^list, "capabilities" => ^capabilities}
+                   }
+                 ]
+               } =
+                 build_conn()
+                 |> call(c.administrator, :get, "/api/v1/people-agreements")
+                 |> json_response(200)
+      end
+
+      # What an ehosctl older than the parts sends, which keeps them.
+      assert %{"agreed" => true, "list" => "company", "capabilities" => nil} =
+               build_conn() |> call(c.administrator, :post, path, %{}) |> json_response(200)
+
+      made = allowed("people.agree")
+      assert Enum.all?(made, &(&1.via == :api))
+
+      {:ok, _} = People.Agreements.agree(manager, ledger.id, c.target.id, %{"list" => "company"})
+      [console] = allowed("people.agree") -- made
+      assert kept(console) in Enum.map(made, &kept/1)
+
+      assert %{"agreed" => false, "list" => nil, "capabilities" => nil} =
+               build_conn() |> call(c.administrator, :delete, path) |> json_response(200)
+    end
+
+    @tag evidence: "D-259"
+    test "refuses a part wider than asked, and a request that is not the two parts", c do
+      path = "/api/v1/applications/ledger/environments/#{c.target.name}/people"
+
+      assert %{"error" => "wider_than_asked", "message" => wider} =
+               c.conn
+               |> call(c.administrator, :post, path, %{list: "company", capabilities: "check"})
+               |> json_response(409)
+
+      assert wider =~ "asks for less"
+
+      for body <- [%{list: "all"}, %{lists: "application"}, %{capabilities: "check"}] do
+        assert %{"error" => "invalid", "message" => invalid} =
+                 build_conn()
+                 |> call(c.administrator, :post, path, body)
+                 |> json_response(422)
+
+        assert invalid =~ "company or application"
+      end
+
+      # In the address too, where a part would otherwise be missed.
+      assert build_conn()
+             |> call(c.administrator, :post, path <> "?lists=application")
+             |> json_response(422)
+
+      # A body no parser read is not a request that names no part, which agrees to the company.
+      for headers <- [[{"content-type", "text/plain"}], []] do
+        conn = unparsed(c.administrator, path, ~s({"list": "application"}), headers)
+        assert %{"error" => "invalid"} = json_response(conn, 422)
+      end
+
+      assert %{"requests" => [%{"agreed" => false, "agreement" => nil}]} =
+               build_conn()
+               |> call(c.administrator, :get, "/api/v1/people-agreements")
+               |> json_response(200)
     end
 
     test "is refused and recorded as the people page refuses and records it", c do

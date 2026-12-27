@@ -26,12 +26,12 @@ defmodule Ehos.Dev.Chart.Usage do
   @mib 1_048_576
   @step 16 * @mib
 
-  # D-241's minimum server, until ehos_platform gives it: 4952 MiB, less k3s's 1Gi reserve and
-  # the kubelet's default eviction threshold of 100 MiB; and 2 CPUs, of which k3s reserves none.
-  @minimum_mib 4952
+  # D-241: what the minimum server, `EhosPlatform.Install.minimum_server/0`, does not leave to
+  # pods: the 1Gi reserve and the 100 MiB eviction threshold that EHOS sets for k3s, as
+  # `system-reserved` and `eviction-hard` in `deploy/tofu/cloud-init/k3s.yaml.tftpl`. No CPU is
+  # reserved.
   @reserve_mib 1024
   @eviction_mib 100
-  @minimum_millicores 2000
 
   # D-241: every role of EHOS's release starts together on an upgrade (#1984).
   @beam_millicores 50
@@ -263,17 +263,18 @@ defmodule Ehos.Dev.Chart.Usage do
           {:ok, String.t()} | {:error, [String.t()]}
   def check(measured, pods, others) do
     {memory, cpu} = sum(measured, pods, others)
-    budget = (@minimum_mib - @reserve_mib - @eviction_mib) * @mib
+    minimum = EhosPlatform.Install.minimum_server()
+    budget = (minimum.memory_mib - @reserve_mib - @eviction_mib) * @mib
 
     refusals =
       Enum.flat_map(pods, &refusals(&1, measured)) ++
-        over(memory, budget, cpu)
+        over(memory, budget, cpu, minimum)
 
     case refusals do
       [] ->
         {:ok,
          "every pod requests what it was measured to use; the requests take " <>
-           "#{mib(memory)} of #{mib(budget)} MiB and #{cpu}m of #{@minimum_millicores}m"}
+           "#{mib(memory)} of #{mib(budget)} MiB and #{cpu}m of #{minimum.millicores}m"}
 
       _refused ->
         {:error, refusals}
@@ -456,15 +457,15 @@ defmodule Ehos.Dev.Chart.Usage do
     end)
   end
 
-  defp over(memory, budget, cpu) do
+  defp over(memory, budget, cpu, minimum) do
     [
       memory > budget &&
         "the requests take #{mib(memory)} MiB of memory, more than the #{mib(budget)} MiB that " <>
-          "the minimum server's #{@minimum_mib} MiB leaves after k3s's reserve and the kubelet's " <>
+          "the minimum server's #{minimum.memory_mib} MiB leaves after k3s's reserve and the kubelet's " <>
           "eviction threshold (D-241)",
-      cpu > @minimum_millicores &&
+      cpu > minimum.millicores &&
         "the requests take #{cpu}m of CPU, more than the minimum server's " <>
-          "#{@minimum_millicores}m (D-241)"
+          "#{minimum.millicores}m (D-241)"
     ]
     |> Enum.filter(&is_binary/1)
   end
