@@ -14,20 +14,22 @@ defmodule Ehos.EiExport.Document do
   5. validates it against the schema, `priv/schemas/ehos.ei_export/v1.json`, copied unchanged
      from ehos_contract;
   6. refuses an `application` other than the manifest's;
-  7. refuses a field whose schema `Ehos.EiExport.FieldSchema` refuses, a field of a view by
+  7. refuses a view that leaves and names no table, and one that does not leave and does not say
+     why;
+  8. refuses a field whose schema `Ehos.EiExport.FieldSchema` refuses, a field of a view by
      a name another field of the view has, whether either leaves or not, and a view by a name an
-     earlier view has;
-  8. refuses an exportable view whose `key` names a field it does not list, or one that is not one
+     earlier view has, when either leaves;
+  9. refuses an exportable view whose `key` names a field it does not list, or one that is not one
      leaf, as an array or an object of one value is not;
-  9. refuses an exportable document view whose `title` is not an exported, plain field of one
+  10. refuses an exportable document view whose `title` is not an exported, plain field of one
      leaf, not an array or an object, that is not personal, and two such views keyed by one
      entity, so that a reference is given one title at most, and only of a view that leaves;
-  10. refuses a `date` on a view that is not a document view, and on an exportable document view one
+  11. refuses a `date` on a view that is not a document view, and on an exportable document view one
       that is not an exported, plain field of one day or one instant; it may be personal, as only
       its own document shows it;
-  11. refuses a label, a title or a context's name that is not a label as
+  12. refuses a label, a title or a context's name that is not a label as
       `Ehos.Text.label_refusal/1` reads one (D-75, D-220);
-  12. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
+  13. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
       given, `format` included, which EHOS compares and never computes.
 
   A refusal gives at least one reason and at most `max_reasons/0`, each at most
@@ -107,6 +109,7 @@ defmodule Ehos.EiExport.Document do
          read = pruned(decoded),
          :ok <- validate(read),
          :ok <- same_application(read, application),
+         :ok <- placed(ways_out(read)),
          :ok <- placed(fields(read)),
          :ok <- placed(repeated_names(decoded)),
          :ok <- placed(repeated_views(decoded)),
@@ -275,6 +278,22 @@ defmodule Ehos.EiExport.Document do
     |> Enum.take(@max_reasons)
   end
 
+  # A view that leaves is read by its table, and the catalog says why each other one does not.
+  defp ways_out(document) do
+    document["views"]
+    |> Enum.with_index()
+    |> Enum.flat_map(fn
+      {%{"exportable" => true, "name" => nil}, v} ->
+        [{["views", v, "name"], "is null, and the view leaves; a view is read by its table"}]
+
+      {%{"exportable" => false, "because" => nil}, v} ->
+        [{["views", v, "because"], "is null, and the view does not leave; it says why"}]
+
+      _said ->
+        []
+    end)
+  end
+
   # A row, and the names the role leaves out of it, name each field by its name, so one view's
   # fields have a name each, the fields that do not leave with the others. The schema checked
   # every field's name that is left, and `pruned/1` the others'.
@@ -285,11 +304,14 @@ defmodule Ehos.EiExport.Document do
         do: {["views", v, "fields", f, "name"], "is #{name}, which another field of the view is"}
   end
 
-  # The role finds a view by its name, and a promotion's review compares views by it, so each
-  # name is one view's: two would let the role read one and the review show the other.
+  # The role finds a view by its name, and a promotion's review compares views by it, so the name of
+  # a view that leaves is no other view's: two would let the role read one and the review show the
+  # other. Views that do not leave can share one: those with no table have none, and ehos_contract
+  # lets out neither of two that name one table.
   defp repeated_views(document) do
-    for {%{"name" => name}, v} <- Enum.with_index(document["views"]),
-        Enum.any?(Enum.take(document["views"], v), &(&1["name"] == name)),
+    for {%{"name" => name} = view, v} when is_binary(name) <- Enum.with_index(document["views"]),
+        earlier = document["views"] |> Enum.take(v) |> Enum.filter(&(&1["name"] == name)),
+        earlier != [] and Enum.any?([view | earlier], & &1["exportable"]),
         do: {["views", v, "name"], "is #{name}, which another view is"}
   end
 

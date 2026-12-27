@@ -405,6 +405,42 @@ defmodule Ehos.EiExport.DocumentTest do
     assert reason =~ "date"
   end
 
+  test "accepts any number of views with no table, which have no name and do not leave" do
+    untabled = %{audit_log() | "name" => nil, "because" => "no_table"}
+    second = %{untabled | "read_model" => "drafts", "contract" => "ledger.drafts"}
+
+    assert {:ok, _kept} =
+             read(export_document(%{"views" => [entries(), accounts(), untabled, second]}))
+  end
+
+  test "accepts two views of one table when neither leaves, and refuses them when one does" do
+    refused = %{audit_log() | "because" => "refused"}
+    second = %{refused | "read_model" => "audit_again", "contract" => "ledger.audit_again"}
+    views = &export_document(%{"views" => [entries(), refused, second | &1]})
+    assert {:ok, _kept} = read(views.([]))
+
+    leaving = view("audit_log", entries()["fields"], ["entry_id"])
+
+    assert read(views.([leaving])) ==
+             {:error, ["export document: /views/3/name: is audit_log, which another view is"]}
+  end
+
+  test "refuses a view that leaves with no table, and one that does not leave and does not say why" do
+    assert read(with_view(0, &Map.put(&1, "name", nil))) ==
+             {:error,
+              [
+                "export document: /views/0/name: is null, and the view leaves; a view is read by " <>
+                  "its table"
+              ]}
+
+    assert read(with_view(2, &Map.put(&1, "because", nil))) ==
+             {:error,
+              [
+                "export document: /views/2/because: is null, and the view does not leave; it says " <>
+                  "why"
+              ]}
+  end
+
   test "refuses two document views keyed by one entity" do
     second =
       Map.merge(accounts(), %{"name" => "accounts_again", "read_model" => "accounts_again"})
