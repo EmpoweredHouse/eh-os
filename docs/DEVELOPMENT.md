@@ -349,7 +349,7 @@ cluster as `ehos-pull-credential` before the release is installed: in `ehos-syst
 `ehos-ledger`'s image and acme-dns's, ehos-tools' build of it, too, because each package grants
 this repository's workflows read access
 ("Manage Actions access" in the package's settings on GitHub). GitHub Packages takes that token or
-a classic personal one, not an installation token of the App.
+a classic personal one, not an installation token of a GitHub App.
 
 To run it on your own machine, start from no cluster (`mix ehos.cluster down`). The release is read
 with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`, which must read eh-os; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the

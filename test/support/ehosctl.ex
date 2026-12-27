@@ -133,15 +133,15 @@ defmodule Ehos.Ehosctl do
   end
 
   @doc """
-  Runs `ehosctl` with `args` in `terminal`, in its directory or `cd:`, and returns its exit status
-  and what it printed, stdout and stderr together.
+  Runs `ehosctl` with `args` in `terminal`, in its directory, and returns its exit status and what it
+  printed, stdout and stderr together.
   """
-  @spec run(terminal(), [String.t()], keyword()) :: {non_neg_integer(), String.t()}
-  def run(terminal, args, opts \\ []) do
+  @spec run(terminal(), [String.t()]) :: {non_neg_integer(), String.t()}
+  def run(terminal, args) do
     {output, status} =
       System.cmd(terminal.binary, args,
         env: terminal.env,
-        cd: Keyword.get(opts, :cd, terminal.dir),
+        cd: terminal.dir,
         stderr_to_stdout: true
       )
 

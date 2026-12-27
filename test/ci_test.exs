@@ -778,7 +778,8 @@ defmodule Ehos.CITest do
 
   # D-197: whoever may read this repository's runs may read their artifacts, caches and logs, so no
   # workflow names the CI App's key, mints an App token or checks another repository out. This holds
-  # against a mistake: a name built by an expression passes it.
+  # against a mistake: a name built by an expression, a clone or a download in a `run:`, and a
+  # workflow called from another repository pass it. The Cluster job still pulls ehos-ledger's image.
   test "no workflow or action mints an App token or checks out another repository" do
     files = Path.wildcard(".github/**/*.{yml,yaml}")
     assert files != []
@@ -790,9 +791,10 @@ defmodule Ehos.CITest do
 
     others =
       for file <- files,
-          {_name, job} <- YamlElixir.read_from_file!(file)["jobs"] || %{},
+          yaml = YamlElixir.read_from_file!(file),
+          job <- [yaml["runs"] || %{} | Map.values(yaml["jobs"] || %{})],
           step <- job["steps"] || [],
-          action(step) == "actions/checkout",
+          String.downcase(action(step) || "") == "actions/checkout",
           repository = get_in(step, ["with", "repository"]),
           do: {file, repository}
 
