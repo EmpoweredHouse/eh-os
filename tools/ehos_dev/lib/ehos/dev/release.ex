@@ -4,8 +4,7 @@ defmodule Ehos.Dev.Release do
   build (D-92): its `release.json` (`docs/releases.md`), read from eh-os's GitHub releases, with
   the image and the chart it names, each by digest.
 
-  eh-os is private, so the release is read with a token that may read its contents: CI's job
-  token, as `EHOS_RELEASE_TOKEN`, or a developer's own, from `GITHUB_TOKEN` or `gh auth token`. The
+  The release is read with a token, since GitHub limits requests without one: CI's job token, as `EHOS_RELEASE_TOKEN`, or a developer's own, from `GITHUB_TOKEN` or `gh auth token`. The
   token goes to GitHub's API alone: the asset is asked of it only at an address under this
   repository's release assets, and the API redirects to where the asset is kept, which Req
   reaches without the token, since it sends credentials on a redirect to the same host only.

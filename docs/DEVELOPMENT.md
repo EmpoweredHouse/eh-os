@@ -430,7 +430,7 @@ installation administrator:
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
-| `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | The task reads the release with a token. Set `EHOS_RELEASE_TOKEN` to a GitHub token, or sign in with `gh auth login`, then run it again |
+| `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | The task reads the release with a token. Set `EHOS_RELEASE_TOKEN` to a fine-grained token with read-only access to public repositories, or sign in with `gh auth login`, then run it again |
 | `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. If the message says that k3d could not remove what it made, run `mix ehos.cluster down` first. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |

@@ -2,7 +2,7 @@
 
 EHOS is a governed platform for company-owned applications: a Phoenix application that is both the
 governance plane (console and API) and, started in another role, the Kubernetes operator. It is
-built to be read, reviewed and eventually opened by people who were not in the room.
+built to be read and reviewed by people who were not in the room.
 
 ## Start here
 
