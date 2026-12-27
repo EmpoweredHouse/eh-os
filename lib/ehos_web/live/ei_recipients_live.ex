@@ -73,9 +73,7 @@ defmodule EhosWeb.EiRecipientsLive do
           <:description>
             A recipient is a system outside the installation, such as Empowered Intelligence. With a
             key that EHOS makes, it reads what the applications in production let out.
-            <.docs_link path="architecture/authority/recipients.md">
-              What leaves to a recipient
-            </.docs_link>
+            <.docs_link path="architecture/authority/recipients.md">What leaves</.docs_link>
           </:description>
           <:actions>
             <.button
@@ -110,7 +108,7 @@ defmodule EhosWeb.EiRecipientsLive do
                 class="mt-1 flex items-start gap-1.5 text-fg"
               >
                 <.icon name="hero-exclamation-triangle" class="mt-0.5 size-4 shrink-0" />
-                <span>{warning(recipient)}</span>
+                <span>{warning(recipient, stop == %{})}</span>
               </span>
             </:col>
             <:col :let={{_id, recipient}} label="Keys">
@@ -121,7 +119,7 @@ defmodule EhosWeb.EiRecipientsLive do
                 class="flex flex-wrap items-center gap-x-3 gap-y-1 py-0.5"
               >
                 <span class="font-mono text-xs" title={key.kid}>{String.slice(key.kid, 0, 8)}</span>
-                <span class="eh-record whitespace-nowrap">
+                <span class="whitespace-nowrap text-xs">
                   {if key.ended, do: "ended", else: "ends"} {day(key.not_after)}
                 </span>
                 <button
@@ -314,7 +312,7 @@ defmodule EhosWeb.EiRecipientsLive do
         <p :for={reason <- @export.reasons} class="font-mono text-xs">{reason}</p>
       </div>
       <div :if={@export.views != []}>
-        <h3 class="text-fg">These views leave</h3>
+        <h3 class="font-medium text-fg">These views leave</h3>
         <ul class="mt-1 space-y-1">
           <li :for={view <- @export.views} data-view={view.name}>
             <bdi class="text-fg">{view.label || view.name}</bdi>
@@ -326,7 +324,7 @@ defmodule EhosWeb.EiRecipientsLive do
         </ul>
       </div>
       <div :if={@export.not_exported != []}>
-        <h3 class="text-fg">These do not leave</h3>
+        <h3 class="font-medium text-fg">These do not leave</h3>
         <ul class="mt-1 space-y-1">
           <li
             :for={left <- @export.not_exported}
@@ -431,7 +429,9 @@ defmodule EhosWeb.EiRecipientsLive do
 
       recipient ->
         {:noreply,
-         socket |> closed() |> assign(adding: recipient, form: form(:key, %{"days" => @days}))}
+         socket
+         |> closed()
+         |> assign(adding: recipient, form: form(:key, %{"days" => offered_days(recipient)}))}
     end
   end
 
@@ -544,6 +544,18 @@ defmodule EhosWeb.EiRecipientsLive do
 
   defp said(socket, reason), do: put_flash(socket, :error, EiRecipientController.refusal(reason))
 
+  # The days the form of a new key offers: the most a key lives, or while the license is off, as
+  # many whole days as end no later than the recipient's last key, which need none.
+  defp offered_days(recipient) do
+    last = recipient.keys |> Enum.map(& &1.not_after) |> Enum.max(DateTime, fn -> nil end)
+
+    if last && Licensing.off(Features.empowered_intelligence_export()) do
+      last |> DateTime.diff(Ehos.Clock.current().utc_now(), :day) |> max(1) |> Integer.to_string()
+    else
+      @days
+    end
+  end
+
   defp recipient(socket, id) do
     case EiRecipients.list(socket.assigns.current_scope) do
       {:ok, recipients} -> Enum.find(recipients, &(&1.id == id))
@@ -551,11 +563,19 @@ defmodule EhosWeb.EiRecipientsLive do
     end
   end
 
-  defp warning(%{ends: :soon, last_end: last}),
+  # `extendable?` while the license lets a key end later than the last one.
+  defp warning(%{ends: :soon, last_end: last}, true = _extendable?),
     do: "Its last key ends on #{day(last)}. Add a key before that day, or it stops reading."
 
-  defp warning(%{last_end: nil}), do: "It has no key, so it cannot read."
-  defp warning(%{last_end: last}), do: "Its last key ended on #{day(last)}, so it cannot read."
+  defp warning(%{ends: :soon, last_end: last}, false = _extendable?),
+    do:
+      "Its last key ends on #{day(last)}, and it then stops reading. A key that ends later needs " <>
+        "an Enterprise license."
+
+  defp warning(%{last_end: nil}, _extendable?), do: "It has no key, so it cannot read."
+
+  defp warning(%{last_end: last}, _extendable?),
+    do: "Its last key ended on #{day(last)}, so it cannot read."
 
   defp state("exported"), do: "Exports"
   defp state("paused"), do: "Paused"
@@ -570,7 +590,7 @@ defmodule EhosWeb.EiRecipientsLive do
   defp leaving(views) do
     case Enum.count(views, & &1.document) do
       0 -> "#{length(views)}"
-      documents -> "#{length(views)}, #{documents} of them also as documents"
+      documents -> "#{length(views)} (#{documents} also as documents)"
     end
   end
 

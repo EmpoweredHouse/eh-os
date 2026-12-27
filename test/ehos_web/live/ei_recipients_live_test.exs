@@ -205,7 +205,10 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(view, "#ei-export-off[data-state=lapsed]", "25 January 2030")
       refute has_element?(view, "#start-ei-key-#{id}[aria-disabled]")
 
+      # The form offers the most days that need no license: 100, less the 20 that passed.
       view |> element("#start-ei-key-#{id}") |> render_click()
+      assert has_element?(view, ~s(#ei-key-form input[name="key[days]"][value="80"]))
+
       view |> form("#ei-key-form", key: %{days: "81"}) |> render_submit()
       assert has_element?(view, "#flash-error", "The Enterprise license ended on 25 January 2030")
       assert has_element?(view, "#ei-key-form")
@@ -217,6 +220,17 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       view |> element("#remove-ei-key-#{file.private_jwk["kid"]}") |> render_click()
       view |> element("#remove-ei-recipient-#{other.recipient_id}") |> render_click()
       assert {:ok, [%{id: ^id, keys: [_one]}]} = EiRecipients.list(c.admin)
+    end
+
+    test "after a lapse, the warning asks for a license, not for a key it would refuse", c do
+      license(c.licensing, c.admin, until: 1)
+      file = ei_recipient_fixture(c.admin, %{"expiresInDays" => 20})
+      warning = "#ei-recipient-warning-#{file.recipient_id}"
+      assert has_element?(page(c), warning, "Add a key before that day, or it stops reading.")
+
+      after_days(c.licensing, 2)
+      view = page(%{c | conn: log_in_person(build_conn(), c.administrator)})
+      assert has_element?(view, warning, "A key that ends later needs an Enterprise license.")
     end
   end
 
@@ -233,7 +247,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       row = &"#ei-export-#{production.name}-#{&1.name}"
 
       assert has_element?(view, "#{row.(exporting)}-state[data-state=exported]", "Exports")
-      assert has_element?(view, "#{row.(exporting)}-views", "2, 1 of them also as documents")
+      assert has_element?(view, "#{row.(exporting)}-views", "2 (1 also as documents)")
       detail = "#{row.(exporting)}-detail"
       assert has_element?(view, "#{detail} [data-view=entries]", "4 fields")
       assert has_element?(view, "#{detail} [data-view=accounts]", "also read as documents")
