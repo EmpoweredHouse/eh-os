@@ -692,7 +692,7 @@ page as `license.open_enterprise_page`.
 An administrator of EHOS can require a second factor of every person from a day. Before that day,
 EHOS mails each person who has no second factor, and asks them at each sign-in to add one. From
 that day, a person with no second factor can open only the page that adds one. EHOS also refuses
-their terminal's sign-in, and does not renew its credential. The console's tab **Second factor** of
+the sign-in of their terminal or application, and does not renew its credential. The console's tab **Second factor** of
 the installation does the same, through the same functions. The requirement applies to every
 person. It has no groups and no exceptions.
 
@@ -727,8 +727,9 @@ The reading:
 - `PUT` sets the first day, or moves it. The day must be today or later, in UTC.
 - The administrator who sets the day must have a second factor. Otherwise the requirement would
   stop them too.
-- When the day is set or moves, EHOS mails each enabled person who has no second factor. It sends
-  the mail one time, not again before the day.
+- When the day is set or moves, and the installation sends mail, EHOS mails each enabled person
+  who has no second factor. It mails one time for each day that is set. A `PUT` of the same day
+  mails nobody.
 - `DELETE` turns the requirement off. People keep the second factors that they added.
 - While a day is set, a person cannot remove their last second factor.
 

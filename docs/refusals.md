@@ -293,8 +293,9 @@ the feature that the console shows, and `<date>` is a day in UTC, as "18 January
 ### A second factor that EHOS requires of everyone
 
 From the day an administrator sets, a person with no second factor can open only the page that
-adds one. EHOS refuses the terminal's sign-in of such a person, and does not renew its credential.
-The terminal gets the error `invalid_grant` of OAuth, with this sentence as its description.
+adds one. EHOS refuses the sign-in of such a person's terminal or application, and does not renew its
+credential. The terminal or the application gets the error `invalid_grant` of OAuth, with this
+sentence as its description.
 
 | Code | Kind | Sentence |
 | --- | --- | --- |
