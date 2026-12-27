@@ -462,6 +462,8 @@ Found while building Stages 3 and 4, each once at least.
 - **Release commands.** The release does not start distribution, so `bin/ehos rpc` fails;
   `bin/ehos eval` reads `config/runtime.exs` as the server does. One that needs the database wraps
   itself in `Ecto.Migrator.with_repo(Ehos.Repo, fn _ -> … end)`, as `Ehos.Release` does.
+  That starts the repository alone. A command that reads a secret of a second factor also needs the
+  vault that holds the key, or the query raises: `Ehos.Release.check_second_factor_key/0` starts it.
 - **A migration edited on a branch.** A cluster that already ran it keeps the old one: roll it back
   there first with `Ehos.Release.rollback/2`, then deploy. The governance container runs as
   `ehos_app`, which cannot roll back, so give that one command the owner's URL from the Secret
