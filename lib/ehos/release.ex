@@ -372,6 +372,44 @@ defmodule Ehos.Release do
       "They have not joined yet. Give them this invitation link. It works for " <>
         "#{Accounts.invitation_validity_in_days()} days:"
 
+  @doc """
+  Says whether the key of second factors in this pod's environment is the one that this database's
+  phones were added under (D-257). It changes nothing.
+
+      $ bin/ehos eval 'Ehos.Release.check_second_factor_key()'
+
+  It is made for `ehosctl` to run in the governance pod before and after it puts a key back
+  (ehos-tools#1820), and to read what it prints, so the lines below are a contract: a change to one
+  breaks an `ehosctl` that reads it. It prints exactly one of them, on a line of its own on standard
+  output, and exits with status 0:
+
+    * `second_factor_key: right` - the key reads the secret of the phone added last;
+    * `second_factor_key: wrong` - it does not, so EHOS accepts no code from that phone;
+    * `second_factor_key: no_phone` - nobody has a phone, so nothing shows whether the key is right.
+
+  Log lines may stand before or after it; none starts with `second_factor_key: `. When it cannot
+  tell, as when the database does not answer or the key is not one, it raises: it prints none of
+  the three lines and exits with another status. It never prints the key, or the secret of a phone
+  in plain text: the error for a damaged row shows the encrypted bytes it holds.
+
+  The key is the one the pod started with. A key replaced in the Secret counts only once the pod
+  has restarted: until then the command answers for the key before it.
+  """
+  @spec check_second_factor_key() :: :ok
+  def check_second_factor_key do
+    :ok = load_app()
+
+    {:ok, checked, _apps} =
+      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> Accounts.check_second_factor_key() end)
+
+    IO.puts("second_factor_key: #{second_factor_key_answer(checked)}")
+  end
+
+  # Written out, not made from the atoms: these words are the contract with `ehosctl`.
+  defp second_factor_key_answer(:ok), do: "right"
+  defp second_factor_key_answer(:wrong_key), do: "wrong"
+  defp second_factor_key_answer(:none), do: "no_phone"
+
   # D-49: the command's argument is Elixir source, which can hold a NUL or bytes that are not UTF-8.
   # PostgreSQL would refuse either in the address's lookup and end the decision before its row, so
   # it is refused, and recorded, first, as the changeset refuses an address that is not one.
