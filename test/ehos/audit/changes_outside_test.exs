@@ -280,13 +280,15 @@ defmodule Ehos.Audit.ChangesOutsideTest do
       capture_log(fn ->
         pid = start_supervised!({ChangesOutside, name: :changes_outside_test, interval: 10})
         assert eventually(fn -> :sys.get_state(pid).mark != nil end)
-        {_seen, next} = :sys.get_state(pid).mark
+        test = self()
 
         transaction(fn ->
           Repo.query!("DELETE FROM role_bindings WHERE principal_id = $1", [dump(c.person)])
+          send(test, {:deletion, Repo.query!("SELECT pg_current_xact_id()::text").rows})
         end)
 
-        assert eventually(fn -> elem(:sys.get_state(pid).mark, 1) > next end)
+        assert_received {:deletion, [[deletion]]}
+        assert eventually(fn -> seen?(deletion, :sys.get_state(pid).mark) end)
         :ok = stop_supervised!(ChangesOutside)
       end)
 
@@ -309,6 +311,17 @@ defmodule Ehos.Audit.ChangesOutsideTest do
   defp outside_the_sandbox do
     Sandbox.mode(Repo, :auto)
     on_exit(fn -> Sandbox.mode(Repo, :manual) end)
+  end
+
+  # Not by the mark's next transaction number, which moves on while the transaction is still open.
+  defp seen?(transaction, {snapshot, _next}) do
+    %{rows: [[seen?]]} =
+      Repo.query!(
+        "SELECT pg_visible_in_snapshot($1::text::xid8, $2::text::pg_snapshot)",
+        [transaction, snapshot]
+      )
+
+    seen?
   end
 
   defp eventually(check, tries \\ 200)

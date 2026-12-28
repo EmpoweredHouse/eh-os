@@ -145,8 +145,9 @@ later. It reads the changes from the trace, which the server
 cannot write, by the same test as the trigger. A report whose transaction changed no right is forged:
 it is counted in a warning of its own, and nothing it holds is read. A pass that the
 database refuses is made again a minute later. A node that starts looks back over the
-last day, so a restart can log a report twice. The logs miss one only after more than a day with no node; the report stays in
-the audit record.
+last day, so a restart can log a report twice. The logs miss one only after more than a day with no node, or
+when its transaction stayed open for more than a day and committed while no node ran. The report stays
+in the audit record.
 
 **A migration that changes these tables** writes its audit row in its own transaction, as EHOS does.
 The migration of `github_accounts` already does. It is not exempt because it runs as the owner: then
@@ -170,7 +171,8 @@ the audit row in the transaction of the change. Changes made before the migratio
 - Good, because a defect of ours, a new decision that forgets its audit row, is reported too.
 - Bad, because the change is found, not stopped. Until a person acts, the right holds.
 - Bad, because `ehos_app` may insert audit rows. Someone who adds a false one in the same
-  transaction gets no report (#571). The trace keeps the change.
+  transaction gets no report (#571). So does any allowed decision there, whatever it decides. The trace
+  keeps the change.
 - Bad, because whoever holds the owner's password, or is the database's superuser, can drop the
   triggers and empty the trace. The migrations of each start hold that password
   ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)).
@@ -191,6 +193,8 @@ the audit row in the transaction of the change. Changes made before the migratio
 - Bad, because each allowed audit row now has an entry in one more index.
 - Bad, because the migration locks each table for a moment, and up to 5 seconds pass while other
   writes to it wait behind the lock.
+- Bad, because a pod of the release before refuses every decision from the first of these migrations until
+  the new pod serves, as in each upgrade that brings a migration. A lock that is not given in time makes that longer.
 - Bad, because a migration that changes these tables and forgets its audit row raises a false report
   on every installation. Only the review of migrations catches it, since a test's database is empty
   when it migrates.

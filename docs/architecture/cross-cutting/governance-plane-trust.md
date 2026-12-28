@@ -135,7 +135,7 @@ application, without anything in EHOS saying so
    one for anyone, with any capability
    ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
    It gives any principal any role in EHOS, since it writes the database that holds them. The
-   database traces that change, and reports it unless a false decision is added beside it
+   database traces that change, and reports it unless the same transaction records an allowed decision, true or false
    ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
 2. **Every application's secrets and data.** It writes a deployment of any application, in any
    environment, production included, with any allowed image and any command for its migrations.

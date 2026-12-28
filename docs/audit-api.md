@@ -80,9 +80,12 @@ the number of such rows.
 
 EHOS does not undo the change. If nobody on your team made it, do these steps:
 
-1. Remove the right in the console, for example the role binding.
-2. Change the password of the database role that `database_role` names.
-3. Find out who had that password, or who could run code in EHOS.
+1. Read the row of the table `state_changes` whose `id` is `change`. The running server cannot write this table.
+2. Compare the row with the report. If there is no such row, or the two differ, someone added the report by
+   hand. Then use what the table says, not the report.
+3. Remove the right in the console, for example the role binding.
+4. Change the password of the database role that `database_role` names.
+5. Find out who had that password, or who could run code in EHOS.
 
 An upgrade of EHOS that changes rights records a decision of its own, so it gives no report.
 
