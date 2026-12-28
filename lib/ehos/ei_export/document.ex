@@ -24,10 +24,10 @@ defmodule Ehos.EiExport.Document do
   10. refuses an exportable document view whose `title` is not an exported, plain field of one
      leaf, not an array or an object, that is not personal, and two such views keyed by one
      entity, so that a reference is given one title at most, and only of a view that leaves;
-  11. refuses a `date` on a view that is not a document view, and on an exportable document view one
-      that is not an exported, plain field of one day or one instant; it may be personal, as only
-      its own document shows it;
-  12. refuses a `medium` on a view that is not a document view, since it says what a document is;
+  11. refuses an exportable document view whose `date` is not an exported, plain field of one day or
+      one instant; it may be personal, as only its own document shows it;
+  12. refuses a `title`, a `date` or a `medium` on a view that is not a document view, as each says
+      something of a document;
   13. refuses a label, a title or a context's name that is not a label as
       `Ehos.Text.label_refusal/1` reads one (D-75, D-220);
   14. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
@@ -117,7 +117,7 @@ defmodule Ehos.EiExport.Document do
          :ok <- placed(keys(read)),
          :ok <- placed(titles(read)),
          :ok <- placed(dates(read)),
-         :ok <- placed(mediums(read)),
+         :ok <- placed(without_documents(read)),
          :ok <- placed(labels(read)) do
       {:ok, %{document: decoded, digest: decoded |> Jcs.encode() |> Manifest.digest()}}
     else
@@ -382,16 +382,12 @@ defmodule Ehos.EiExport.Document do
   # it may be personal, as the attribute of its field is. As a title, it stands for nothing on a
   # document view that does not leave.
   defp dates(document) do
-    for {%{"date" => date} = view, v} <- Enum.with_index(document["views"]),
+    for {%{"document" => true, "exportable" => true, "date" => date} = view, v} <-
+          Enum.with_index(document["views"]),
         date != nil,
         reason = date_reason(view, date),
         do: {["views", v, "date"], reason}
   end
-
-  defp date_reason(%{"document" => false}, date),
-    do: "names #{date}, and the view is not read as documents; only a document has a date"
-
-  defp date_reason(%{"exportable" => false}, _date), do: nil
 
   defp date_reason(view, date) do
     field = fields_by_name(view)[date]
@@ -411,11 +407,14 @@ defmodule Ehos.EiExport.Document do
     end
   end
 
-  defp mediums(document) do
-    for {%{"document" => false, "medium" => medium}, v} <- Enum.with_index(document["views"]),
-        medium != nil do
-      {["views", v, "medium"],
-       "is #{medium}, and the view is not read as documents; only a document has a medium"}
+  # Each says something of a document, so the role's API gives null for it on any other view. A
+  # recipient that holds the API to its word would refuse the application's whole catalog.
+  defp without_documents(document) do
+    for {%{"document" => false} = view, v} <- Enum.with_index(document["views"]),
+        key <- ["title", "date", "medium"],
+        value = view[key] do
+      {["views", v, key],
+       "is #{value}, and the view is not read as documents; only a document has a #{key}"}
     end
   end
 

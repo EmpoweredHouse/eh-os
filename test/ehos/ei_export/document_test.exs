@@ -359,7 +359,7 @@ defmodule Ehos.EiExport.DocumentTest do
     end
   end
 
-  test "refuses a date that is no exported, plain date or timestamp, and one of no document view" do
+  test "refuses a date that is no exported, plain date or timestamp" do
     assert read(with_view(1, &Map.put(&1, "date", "opened"))) ==
              {:error,
               [
@@ -390,13 +390,6 @@ defmodule Ehos.EiExport.DocumentTest do
                 "export document: /views/1/date: names opened, a field that is not one date or " <>
                   "one timestamp"
               ]}
-
-    assert read(with_view(0, &Map.put(&1, "date", "entry_id"))) ==
-             {:error,
-              [
-                "export document: /views/0/date: names entry_id, and the view is not read as " <>
-                  "documents; only a document has a date"
-              ]}
   end
 
   test "refuses a view that does not say its date, or that it has none" do
@@ -413,13 +406,24 @@ defmodule Ehos.EiExport.DocumentTest do
     assert {:ok, %{entry: %{"medium" => "transcript"}}} = Document.entry(document, "accounts")
   end
 
-  test "refuses a medium of a view that is not read as documents" do
-    assert read(with_view(0, &Map.put(&1, "medium", "transcript"))) ==
+  test "refuses a title, a date and a medium of a view that is not read as documents" do
+    given = %{"title" => "entry_id", "date" => "entry_id", "medium" => "transcript"}
+
+    assert read(with_view(0, &Map.merge(&1, given))) ==
              {:error,
               [
+                "export document: /views/0/title: is entry_id, and the view is not read as " <>
+                  "documents; only a document has a title",
+                "export document: /views/0/date: is entry_id, and the view is not read as " <>
+                  "documents; only a document has a date",
                 "export document: /views/0/medium: is transcript, and the view is not read as " <>
                   "documents; only a document has a medium"
               ]}
+  end
+
+  test "refuses a title of a view that is not read as documents, and does not leave either" do
+    assert {:error, ["export document: /views/2/title: is entry_id, and the view" <> _]} =
+             read(with_view(2, &Map.put(&1, "document", false)))
   end
 
   test "refuses a medium it does not know, and a view that does not say its medium" do
