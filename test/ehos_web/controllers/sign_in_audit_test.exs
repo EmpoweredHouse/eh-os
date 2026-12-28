@@ -1,8 +1,8 @@
 defmodule EhosWeb.SignInAuditTest do
   use EhosWeb.ConnCase, async: true
 
+  import EhosWeb.PlainPage
   import Ecto.Query
-  import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
@@ -32,8 +32,9 @@ defmodule EhosWeb.SignInAuditTest do
   end
 
   defp ask_for_link(conn, email) do
-    {:ok, lv, _html} = live(conn, ~p"/people/log-in")
-    lv |> form("#login_form_magic", person: %{email: email}) |> render_submit()
+    conn
+    |> open_page(~p"/people/log-in")
+    |> submit("#login_form_magic", %{"person[email]" => email})
   end
 
   defp disable(person) do
@@ -139,8 +140,8 @@ defmodule EhosWeb.SignInAuditTest do
     {token, _hashed} = generate_person_magic_link_token(person)
     post(conn, ~p"/people/log-in", %{"person" => %{"token" => token}})
 
-    assert {:error, {:live_redirect, %{to: "/people/log-in?link=refused"}}} =
-             live(build_conn(), ~p"/people/log-in/#{token}")
+    assert build_conn() |> get(~p"/people/log-in/#{token}") |> redirected_to() ==
+             ~p"/people/log-in?link=refused"
 
     assert [%Event{outcome: :allowed}, %Event{outcome: :refused} = refused] =
              Enum.sort_by(sign_ins(), &(&1.outcome == :refused))
@@ -154,7 +155,7 @@ defmodule EhosWeb.SignInAuditTest do
     {token, hashed} = generate_person_magic_link_token(person)
     offset_person_token(hashed, -1, :day)
 
-    assert {:error, {:live_redirect, _}} = live(conn, ~p"/people/log-in/#{token}")
+    assert conn |> get(~p"/people/log-in/#{token}") |> redirected_to() =~ "link=refused"
     post(build_conn(), ~p"/people/log-in", %{"person" => %{"token" => token}})
 
     assert [opened, posted] = sign_ins()
@@ -210,11 +211,9 @@ defmodule EhosWeb.SignInAuditTest do
     test "with no address, or one that is not a string, is refused as nobody's",
          %{conn: conn} do
       for params <- [%{"person" => %{"email" => %{"x" => "1"}}}, %{"person" => "x"}, %{}] do
-        {:ok, lv, _html} = live(conn, ~p"/people/log-in")
-
         # Answered as any address is, which the page does not say is anyone's.
-        assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
-                 render_hook(lv, "submit_magic", params)
+        assert conn |> post(~p"/people/log-in/link", params) |> redirected_to() ==
+                 ~p"/people/log-in"
       end
 
       assert [_, _, _] = rows = link_requests()

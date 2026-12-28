@@ -99,18 +99,17 @@ custom classes must fully style the input
 ## Authentication
 
 - **Always** handle authentication flow at the router level with proper redirects
-- **Always** be mindful of where to place routes. `phx.gen.auth` creates multiple router plugs and `live_session` scopes:
+- **Always** be mindful of where to place routes. `phx.gen.auth` created router plugs and a `live_session` scope:
   - A plug `:fetch_current_scope_for_person` that is included in the default browser pipeline
   - A plug `:require_authenticated_person` that redirects to the log in page when the person is not authenticated
-  - A `live_session :current_person` scope - for routes that need the current person but don't require authentication, similar to `:fetch_current_scope_for_person`
   - A `live_session :require_authenticated_person` scope - for routes that require authentication, similar to the plug with the same name
-  - In both cases, a `@current_scope` is assigned to the Plug connection and LiveView socket
+  - A `@current_scope` is assigned to the Plug connection and LiveView socket
   - A plug `redirect_if_person_is_authenticated` that redirects to a default path in case the person is authenticated - useful for a registration page that should only be shown to unauthenticated people
 - **Always let the user know in which router scopes, `live_session`, and pipeline you are placing the route, AND SAY WHY**
 - `phx.gen.auth` assigns the `current_scope` assign - it **does not assign a `current_person` assign**
 - Always pass the assign `current_scope` to context modules as first argument. When performing queries, use `current_scope.person` to filter the query results
 - To derive/access `current_person` in templates, **always use the `@current_scope.person`**, never use **`@current_person`** in templates or LiveViews
-- **Never** duplicate `live_session` names. A `live_session :current_person` can only be defined __once__ in the router, so all routes for the `live_session :current_person`  must be grouped in a single block
+- **Never** duplicate `live_session` names: each is defined __once__ in the router, with all its routes in one block
 - Anytime you hit `current_scope` errors or the logged in session isn't displaying the right content, **always double check the router and ensure you are using the correct plug and `live_session` as described below**
 
 ### Routes that require authentication
@@ -140,19 +139,9 @@ Controller routes must be placed in a scope that sets the `:require_authenticate
 
 ### Routes that work with or without authentication
 
-LiveViews that can work with or without authentication, **always use the __existing__ `:current_person` scope**, ie:
-
-    scope "/", MyAppWeb do
-      pipe_through [:browser]
-
-      live_session :current_person,
-        on_mount: [{EhosWeb.PersonAuth, :mount_current_scope}] do
-        # our own routes that work with or without authentication
-        live "/", PublicLive
-      end
-    end
-
-Controllers automatically have the `current_scope` available if they use the `:browser` pipeline.
+**Never a LiveView**: only a signed-in person opens a live connection (D-261, `EhosWeb.LiveSocket`), so a
+LiveView would be drawn for a visitor and never connect. Such a page is a controller's, with plain
+forms, as `EhosWeb.LogInController` is, and `EhosWeb.PlainPage` opens it in a test. Controllers automatically have the `current_scope` available if they use the `:browser` pipeline.
 
 <!-- phoenix-gen-auth-end -->
 

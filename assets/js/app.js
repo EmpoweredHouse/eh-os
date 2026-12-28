@@ -28,6 +28,9 @@ import {hooks as designHooks} from "phoenix-colocated/ehos_design"
 import topbar from "../vendor/topbar"
 // D-257: a passkey made and used through the browser's own WebAuthn functions.
 import {Passkey} from "./passkey"
+// D-261: the pages before a sign-in are plain forms, and only a signed-in person opens the socket.
+import {reloadWhenRefused} from "./refused_connection"
+import {submitOnce} from "./submit_once"
 
 // D-123, #799: the graph canvas's hook, from ehos_contract_graph: its layout, pan, zoom and
 // panels. Its code is imported on the first mount of a canvas, into a chunk of its own, so a page
@@ -70,6 +73,9 @@ const liveSocket = new LiveSocket("/live", Socket, {
 topbar.config({barColors: {0: "#29d"}, shadowColor: "rgba(0, 0, 0, .3)"})
 window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
+
+submitOnce()
+reloadWhenRefused(liveSocket.getSocket())
 
 // connect if there are any LiveViews on the page
 liveSocket.connect()
