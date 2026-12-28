@@ -34,7 +34,7 @@ earlier address sends the browser to the new one (D-230).
 
 ## Pages
 
-| Route | LiveView | Place |
+| Route | LiveView or controller | Place |
 | --- | --- | --- |
 | `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main), led by "No license is in force" while the installation waits for a license. A person without the console gets the page "Your applications" alone (No-console). |
 | `/account/profile` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). |
@@ -91,11 +91,11 @@ earlier address sends the browser to the new one (D-230).
 | `/installation/audit` | `EhosWeb.AuditLive` | Installation › Audit, with the place and the decision as filters (Audit). Application › Overview opens it narrowed to the application (Audit-app). |
 | `/installation/logs` | `EhosWeb.PlatformLogsLive` | Installation › Logs, the same card as Application › Logs (Inst-Logs). |
 | `/installation/logs/security` | `EhosWeb.SecurityLogsLive` | Installation › Logs, with "Security" picked above the card: the same card, of the security logs (Inst-Logs). |
-| `/people/log-in` | `EhosWeb.PersonLive.Login` | Stays as it is. A person who is not signed in sees it, without the menu. |
-| `/people/reauthenticate` | `EhosWeb.PersonLive.Login` | Stays as it is, as the sign-in page. |
-| `/people/log-in/:token` | `EhosWeb.PersonLive.Confirmation` | Stays as it is, as the sign-in page. |
-| `/people/second-factor` | `EhosWeb.PersonLive.SecondFactor` | Stays as it is, as the sign-in page. |
-| `/people/reset-password` | `EhosWeb.PersonLive.ForgotPassword` | Stays as it is, as the sign-in page. |
+| `/people/log-in` | `EhosWeb.LogInController` | Stays as it is. A person who is not signed in sees it, without the menu. |
+| `/people/reauthenticate` | `EhosWeb.LogInController` | Stays as it is, as the sign-in page. |
+| `/people/log-in/:token` | `EhosWeb.MailedLinkController` | Stays as it is, as the sign-in page. |
+| `/people/second-factor` | `EhosWeb.SecondFactorController` | Stays as it is, as the sign-in page. |
+| `/people/reset-password` | `EhosWeb.PasswordResetController` | Stays as it is, as the sign-in page. |
 | `/oauth/authorize` | `EhosWeb.SignInController` | Stays as it is: the consent of a person when an application or an AI assistant signs them in. |
 | `/oauth/authorize/continue` | `EhosWeb.SignInController` | Stays as it is: the link back to the application after sign-in. |
 | `/oauth/end_session` | `EhosWeb.SignInController` | Stays as it is: the question before an application signs a person out. |
@@ -232,18 +232,6 @@ or `JS.push`. The module is the one whose code sends the event.
 | `search` | `EhosWeb.PeopleLive` | Shows only the people whose name or email holds the text typed. | People, the search in the head of the card, past 8 rows (People). |
 | `agree` | `EhosWeb.PeopleLive` | Agrees how far an application reads the people: whose people it lists, and whether it checks capabilities. | The page of an environment, the card "Agreements" (Environment). |
 | `withdraw` | `EhosWeb.PeopleLive` | Withdraws that agreement. | The page of an environment, the card "Agreements" (Environment). |
-| `validate` | `EhosWeb.PersonLive.Confirmation` | Checks the form of an invited person. | Stays on the sign-in page. |
-| `join` | `EhosWeb.PersonLive.Confirmation` | Accepts the invitation. | Stays on the sign-in page. |
-| `submit` | `EhosWeb.PersonLive.Confirmation` | Signs in with the link. | Stays on the sign-in page. |
-| `passkey_options` | `EhosWeb.PersonLive.Confirmation` | Gives the browser a challenge for the person's passkey, which stands for the code. | Stays on the sign-in page. |
-| `passkey_failed` | `EhosWeb.PersonLive.Confirmation` | Says why the browser used no passkey. | Stays on the sign-in page. |
-| `submit` | `EhosWeb.PersonLive.ForgotPassword` | Asks for a link to set a new password. | Stays on the sign-in page. |
-| `submit_magic` | `EhosWeb.PersonLive.Login` | Asks for a sign-in link by email. | Stays on the sign-in page. |
-| `submit_password` | `EhosWeb.PersonLive.Login` | Signs in with a password. | Stays on the sign-in page. |
-| `passkey_options` | `EhosWeb.PersonLive.Login` | Gives the browser a challenge for any passkey of this console, which signs in alone. | Stays on the sign-in page. |
-| `passkey_failed` | `EhosWeb.PersonLive.Login` | Says why the browser used no passkey. | Stays on the sign-in page. |
-| `passkey_options` | `EhosWeb.PersonLive.SecondFactor` | Gives the browser a challenge for the person's passkey, after their password. | Stays on the sign-in page. |
-| `passkey_failed` | `EhosWeb.PersonLive.SecondFactor` | Says why the browser used no passkey. | Stays on the sign-in page. |
 | `update_name` | `EhosWeb.PersonLive.Settings.Profile` | Changes your name. | Account › Profile, the row "Name" (Account-Profile). |
 | `validate_email` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new email while you type it. | Account › Profile, the row "Email" (Account-Profile). |
 | `update_email` | `EhosWeb.PersonLive.Settings.Profile` | Asks to change your email. EHOS mails a link to the old address and to the new address. | Account › Profile, the row "Email" (Account-Profile). |

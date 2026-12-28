@@ -7,6 +7,7 @@ defmodule EhosWeb.Passkeys do
   """
 
   use Phoenix.Component
+  use EhosWeb, :verified_routes
 
   @fields ~w(id authenticator_data client_data_json signature user_handle)
   @salt "passkey challenge"
@@ -25,7 +26,7 @@ defmodule EhosWeb.Passkeys do
     }
 
   @doc """
-  What a page replies to the hook's "passkey_options": a new challenge's options for `person`, or
+  What the browser's hook asks for before it uses a passkey: a new challenge's options for `person`, or
   for any passkey with `nil`, and the challenge signed for `purpose`, which the form posts back
   with the answer. EHOS keeps nothing until a passkey answers, so a page anyone opens writes
   nothing. `:sign_in` is the log-in page's passkey alone; `:second_factor` is a passkey after a
@@ -95,11 +96,13 @@ defmodule EhosWeb.Passkeys do
 
   @doc """
   The hidden fields that carry a passkey's answer, which the hook fills, and the button that starts
-  it, inside a form. `action` is where the form then posts, when not to its own action. A browser
-  without passkeys hides the button.
+  it, inside a form that posts. `for` says what the passkey stands for: a sign-in alone, or the
+  second factor. The browser asks `EhosWeb.PasskeyController` for the challenge. Why it used no
+  passkey is on the page, hidden until the hook shows it. A browser without passkeys hides the
+  button.
   """
   attr :id, :string, required: true
-  attr :action, :string, default: nil
+  attr :for, :atom, required: true, values: [:sign_in, :second_factor]
   attr :class, :any, default: "btn btn-secondary w-full"
   slot :inner_block, required: true
 
@@ -108,25 +111,34 @@ defmodule EhosWeb.Passkeys do
     assigns = assign(assigns, :fields, @fields ++ ["token"])
 
     ~H"""
-    <div id={"#{@id}-fields"} phx-update="ignore">
-      <input
-        :for={field <- @fields}
-        type="hidden"
-        name={"person[passkey][#{field}]"}
-        id={"#{@id}-#{field}"}
-        value=""
-      />
-    </div>
+    <input
+      :for={field <- @fields}
+      type="hidden"
+      name={"person[passkey][#{field}]"}
+      id={"#{@id}-#{field}"}
+      value=""
+    />
     <button
       type="button"
       id={@id}
       phx-hook="Passkey"
       data-passkey="sign-in"
-      data-passkey-action={@action}
+      data-passkey-for={@for}
+      data-passkey-options={~p"/people/passkey-options"}
       class={@class}
     >
       {render_slot(@inner_block)}
     </button>
+    <p
+      :for={name <- ["NotAllowedError", "Error"]}
+      id={"#{@id}-failed-#{name}"}
+      data-passkey-failed={name}
+      role="alert"
+      hidden
+      class="mt-2 text-sm text-error-ink"
+    >
+      {failed(name)}
+    </p>
     """
   end
 end
