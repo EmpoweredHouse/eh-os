@@ -194,6 +194,25 @@ password. The user chose all four on 22 December 2026.
   who forwards that link too lets its holder add a factor. The cost is one more mail, for the first
   factor only. `test/ehos/accounts/own_second_factors_test.exs`, "with a session signed in with a
   link alone, is refused", holds the refusal.
+  *Amended on 27 December 2026 (the user's decision on
+  [#2943](https://github.com/EmpoweredHouse/eh-os/issues/2943)):* the link for a first factor works
+  only in the browser session that asked for it, not in any browser signed in as the person. Another
+  session refuses it, does not use it up, and tells the person to open it in the browser that asked
+  or to ask for a new link there. The session is its sign-in: a renewal of the session, and a sign-in
+  again by the person over their own session that opens the console, keep the link working. A new
+  session does not, nor a sign-in again from a session that the requirement leaves only the page
+  that adds a factor: the person asks for a new link there. So a link that the person asks for, and
+  that someone else holds, adds no factor in that other person's browser. A link mailed before an
+  installation takes this change works nowhere, and the person asks for a new one. A code from a
+  people manager or from the command on the server stays as above. What stays open: someone signed in
+  as the person with a forwarded mail, who asks for the link in their own browser and is forwarded
+  that mail too, adds a factor. Refusing the link to a session signed in with a mailed link does not
+  close it, since the holder of the mail can set a password and sign in with it; the user decided on
+  28 December 2026 against that cost. What limits it: the mail says to open the link only in the
+  browser that asked, and not to open it if the person did not ask; EHOS mails the person when a
+  factor is added; a people manager can remove the factors.
+  `test/ehos/accounts/own_second_factors_test.exs`, "with the link asked for in another session of
+  the person, is refused and leaves the link to that session", holds the refusal.
 - **A change of email address is confirmed from both mailboxes**, the old one and the new one. Today
   the new one is enough, so a thief with the password could first make the mailbox theirs. A person
   who has lost the old mailbox uses a code from a people manager instead.
