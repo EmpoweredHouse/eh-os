@@ -30,20 +30,53 @@ defmodule EhosWeb.EiExportComponentsTest do
                "production at the request. No view of the application left production then."
   end
 
+  test "says of a value that took another's place that it is not the one before, and of no other" do
+    stops = %{value() | field: "reason", label: "Reason", from: "plain"}
+    starts = %{stops | change: "starts", from: nil, to: "plain"}
+    note = %{starts | field: "note", label: "Note"}
+    inside = %{starts | path: ["code"]}
+
+    said = shown([stops, starts, inside, note])
+
+    assert texts(said, ".ei-export-field[data-field=reason]") == [
+             "Reason reason stops leaving.",
+             "Reason reason starts to leave as it is. It is another value than before, under the " <>
+               "same name.",
+             "Reason reason.code starts to leave as it is."
+           ]
+
+    assert texts(said, ".ei-export-field[data-field=note]") == [
+             "Note note starts to leave as it is."
+           ]
+  end
+
   test "marks no identifier with no referent once it stops leaving" do
-    value = %{
+    marked = %{value() | personal: true, free_text: true, untyped_id: true}
+    shown = shown([marked])
+
+    assert shown |> LazyHTML.query("[data-field=account_id]") |> LazyHTML.text() =~
+             "stops leaving."
+
+    assert shown |> LazyHTML.query("[data-mark]") |> LazyHTML.to_tree() == []
+  end
+
+  defp value do
+    %{
       field: "account_id",
       path: [],
       label: "Account",
       change: "stops",
       from: "pseudonym",
       to: nil,
-      personal: true,
-      free_text: true,
-      untyped_id: true,
+      personal: false,
+      free_text: false,
+      untyped_id: false,
       widens: false
     }
+  end
 
+  # The review of a view on both sides whose values `fields` change.
+  defp shown(fields) do
     view = %{
       view: "entries",
       label: "Entries",
@@ -51,7 +84,7 @@ defmodule EhosWeb.EiExportComponentsTest do
       read_model: "entries",
       change: "changes",
       document: %{from: false, to: false},
-      fields: [value]
+      fields: fields
     }
 
     export = %{
@@ -60,14 +93,13 @@ defmodule EhosWeb.EiExportComponentsTest do
       views: [view]
     }
 
-    shown =
-      (&EiExportComponents.ei_export_changes/1)
-      |> render_component(export: export, environment: "production", id: "review")
-      |> LazyHTML.from_fragment()
+    (&EiExportComponents.ei_export_changes/1)
+    |> render_component(export: export, environment: "production", id: "review")
+    |> LazyHTML.from_fragment()
+  end
 
-    assert shown |> LazyHTML.query("[data-field=account_id]") |> LazyHTML.text() =~
-             "stops leaving."
-
-    assert shown |> LazyHTML.query("[data-mark]") |> LazyHTML.to_tree() == []
+  defp texts(html, selector) do
+    for node <- LazyHTML.query(html, selector),
+        do: node |> LazyHTML.text() |> String.split() |> Enum.join(" ")
   end
 end

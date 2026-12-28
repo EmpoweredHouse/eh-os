@@ -2231,6 +2231,40 @@ defmodule Ehos.PromotionsTest do
                events("promotion.approve", :refused)
     end
 
+    test "one whose list of words becomes personal text under the same name widens", c do
+      reason = &Ehos.EiExportFixtures.field("reason", &1, "plain", %{"personal_allowed" => &2})
+      words = %{"enum" => ["lost", "stolen"]}
+      listed = reason.(Ehos.EiExportFixtures.leaf("string", "enum", words), false)
+      text = %{"x-ehos-contract-text" => true}
+      written = reason.(Ehos.EiExportFixtures.leaf("string", "string", text), true)
+
+      with_reason = fn field ->
+        update_in(
+          Ehos.EiExportFixtures.export_document(),
+          ["views", Access.at(0), "fields"],
+          &(&1 ++ [field])
+        )
+      end
+
+      exported_in_production(c, with_reason.(listed))
+      promotion = promoting(c, with_reason.(written))
+
+      assert {:ok, %{register: %{needed: true}, ei_export: %{widens: true} = ei_export}} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert [%{fields: [%{change: "stops"}, %{change: "starts", free_text: true, widens: true}]}] =
+               ei_export.views
+
+      assert Promotions.waiting(c.approver) == []
+      assert Promotions.approve(c.approver, promotion.id) == {:error, :forbidden}
+
+      assert [%Event{details: %{"exports_personal" => ["entries.reason"]}}] =
+               events("promotion.approve", :refused)
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promotion.id)
+      assert_received {:written, _spec}
+    end
+
     test "one that lets out the fields marked personal that production lets out needs no other right",
          c do
       exported_in_production(c, with_email(true))

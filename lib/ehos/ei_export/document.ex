@@ -338,11 +338,13 @@ defmodule Ehos.EiExport.Document do
   end
 
   # A row's key repeats its values, so each part of it is a field that leaves, as one value. A view
-  # that does not leave lists no fields, and gives no rows.
+  # that does not leave lists no fields, and gives no rows. The schema bounds no key's length, so the
+  # fields are put by name once for a view, not once for each name.
   defp keys(document) do
     for {%{"exportable" => true} = view, v} <- Enum.with_index(document["views"]),
+        fields = fields_by_name(view),
         {name, k} <- Enum.with_index(view["key"]),
-        reason = key_reason(fields_by_name(view)[name], name),
+        reason = key_reason(fields[name], name),
         do: {["views", v, "key", k], reason}
   end
 
