@@ -135,6 +135,7 @@ The tables hold these rows too, which the picture leaves out:
 - the NATS server, its keys, its volume and the bus proxies
 - the log collectors' metrics, their queues, and the destination outside the installation
 - the governance plane's connection to its own database, and OpenBao's administration account
+- a contributor's signature to CLA Assistant, and the status it returns on a pull request
 
 ### Where people come in
 
