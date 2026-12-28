@@ -577,7 +577,9 @@ logs.
   its TLS port, and an `IngressRoute` sends plain HTTP to its plain listener, which only
   redirects. Traefik names each connection's client in a PROXY protocol v2 header, and the
   governance plane holds a client to `governance.ingress.connectionsPerClient` connections, bounds
-  a TLS handshake to ten seconds and holds at most a thousand connections in all. A client is the
+  a TLS handshake to ten seconds and holds at most a thousand connections in all. It also counts
+  the requests of each client that come without a sign-in, and answers 429 past a limit, except for
+  the addresses in `governance.ingress.uncountedAddresses` (D-262). A client is the
   address Traefik sees, its own only where nothing in front hides it: the installer gives the
   Traefik it installs `externalTrafficPolicy: Local`, and a client entering through a node with no Traefik
   pod counts as that node.
@@ -747,6 +749,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.ingress.enabled | bool | `true` | Expose the console through the ingress controller. Health endpoints are never exposed: they are served on an internal port the Service does not carry (docs/architecture/cross-cutting/properties.md). |
 | governance.ingress.tls.clusterIssuer | string | `""` | The cert-manager ClusterIssuer the chart's Certificate for `governance.host` is issued from, into `secretName`. Empty: the Secret is filled by something else, by hand or by another controller, and the governance plane does not start until it is. |
 | governance.ingress.tls.secretName | string | `""` | The Secret holding the console's certificate and key (`tls.crt`, `tls.key`). Set: the governance plane ends the console's TLS itself (D-117), Traefik passes `governance.host` through to it by SNI, unopened, and plain HTTP to the host is redirected and HTTPS answered with HSTS by the governance plane. The local cluster and `ehosctl` set it. Empty: TLS ends at a proxy in front, which must redirect plain HTTP and send HSTS itself; EHOS cannot tell, and does neither. |
+| governance.ingress.uncountedAddresses | list | `[]` | Addresses and ranges, such as `203.0.113.7` or `198.51.100.0/24`, whose requests without a sign-in EHOS does not count, with `tls.secretName` set (D-262). From any other address, EHOS answers 429 past 600 such requests a minute, or 30 that ask for a mailed link. List a large office, or a load balancer that hides the addresses of its clients. The limits for a password stay for a listed address. |
 | governance.license.serverUrl | string | `"https://get-license.empowered.house"` | The address of the license server, an `https` URL (D-212). By default it is EmpoweredHouse's: an administrator can register the installation, and the egress proxy admits its host. Empty: the installation makes no call to it, and an administrator installs each license from a file. The chart refuses an address that is not `https`, or that names a port other than 443. |
 | governance.mail.from | string | `""` | The address EHOS sends mail from. Required when `smtp.host` is set. |
 | governance.mail.smtp.host | string | `""` | The SMTP server EHOS sends mail through (D-36). Empty: EHOS sends no mail, and the console says so where it would have mailed; people are then invited with the release command. |

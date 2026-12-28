@@ -1,7 +1,7 @@
 defmodule Ehos.Repo.Migrations.AddTransactionToAuditEvents do
   use Ecto.Migration
 
-  # D-262 (#2442): each audit row says which transaction wrote it, so the database can tell a change
+  # D-266 (#2442): each audit row says which transaction wrote it, so the database can tell a change
   # of rights with a decision beside it from one without. A trigger sets it, whatever the insert
   # says, so a row added later cannot name an earlier transaction. Rows written before have none.
   #

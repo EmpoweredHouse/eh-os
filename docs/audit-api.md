@@ -62,7 +62,7 @@ one's own activity is never refused.
 
 A row with the action `rights.change_outside` is a report. Someone changed who may do what straight
 in EHOS's database, and no decision of EHOS explains the change
-([D-262](adr/0262-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
+([D-266](adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
 The database adds the row itself. EHOS also writes a warning to its own logs, within a minute.
 
 The row has no `actor`, since the database does not know the person. Its `details` hold what the

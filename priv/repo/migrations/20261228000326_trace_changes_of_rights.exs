@@ -1,7 +1,7 @@
 defmodule Ehos.Repo.Migrations.TraceChangesOfRights do
   use Ecto.Migration
 
-  # D-262 (#2442): from here on, a change of one of these tables leaves a row in state_changes.
+  # D-266 (#2442): from here on, a change of one of these tables leaves a row in state_changes.
   #
   # Each table in a transaction of its own, which holds that table's lock alone and waits for it 5
   # seconds at most, since writes wait behind it. A table that does not get its lock fails the
@@ -79,7 +79,7 @@ defmodule Ehos.Repo.Migrations.TraceChangesOfRights do
   LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
   BEGIN
     IF EXISTS (SELECT FROM public.principals WHERE id = NEW.id AND kind <> 'workload') THEN
-      RAISE EXCEPTION 'a workload is no other kind of principal (D-262)'
+      RAISE EXCEPTION 'a workload is no other kind of principal (D-266)'
         USING ERRCODE = 'check_violation';
     END IF;
 

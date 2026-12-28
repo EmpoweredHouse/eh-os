@@ -48,7 +48,7 @@ defmodule Ehos.ApplicationTest do
             Ehos.Builds.Expirer,
             # D-203: the removal of role bindings past their end.
             Ehos.RoleBindings.Expirer,
-            # D-262: the reports of rights changed outside EHOS, in its own logs.
+            # D-266: the reports of rights changed outside EHOS, in its own logs.
             Ehos.Audit.ChangesOutside,
             Ehos.Installation.Domain.Checker,
             Ehos.Domains.Checker,

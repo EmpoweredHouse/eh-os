@@ -259,7 +259,7 @@ defmodule Ehos.Audit do
         "refused, D-195)",
     "rights.change_outside" =>
       "Change a right straight in the database, past EHOS: a report the database adds itself " <>
-        "when no decision explains a change (D-262)",
+        "when no decision explains a change (D-266)",
     "telemetry.read" =>
       "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }

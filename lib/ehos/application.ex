@@ -27,7 +27,7 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212, D-262: the processes a governance
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212, D-266: the processes a governance
   # node starts beside the ones it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a

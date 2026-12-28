@@ -3,7 +3,7 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
 
   @role "ehos_app"
 
-  # D-262 (#2442): what the database itself writes down of each change of rights, and the report it
+  # D-266 (#2442): what the database itself writes down of each change of rights, and the report it
   # adds to the audit record, as the transaction commits, when no decision explains the change.
   #
   # Both functions run as the owner, with a fixed search path and every name of ours qualified: they
@@ -39,7 +39,7 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
     execute("""
     CREATE FUNCTION public.state_changes_are_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
-      RAISE EXCEPTION 'state_changes is append-only (D-262)' USING ERRCODE = 'restrict_violation';
+      RAISE EXCEPTION 'state_changes is append-only (D-266)' USING ERRCODE = 'restrict_violation';
     END
     $$
     """)

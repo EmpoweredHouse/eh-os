@@ -10,7 +10,7 @@ decision-makers: [Emil]
 installation names a receiver for evidence, each row also leaves the server as a numbered, chained
 log line, to that receiver, which the company holds.
 
-*Amended by [D-262](0262-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md) (accepted, 28 December 2026):* the database itself writes down each change
+*Amended by [D-266](0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md) (accepted, 28 December 2026):* the database itself writes down each change
 of who may do what, and adds a row to `audit_events` as the change commits when no decision of the
 same transaction explains it.
 

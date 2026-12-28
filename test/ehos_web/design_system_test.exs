@@ -94,7 +94,9 @@ defmodule EhosWeb.DesignSystemTest do
         assert get_resp_header(response, "x-content-type-options") == ["nosniff"]
 
         assert get_resp_header(response, "content-security-policy") ==
-                 ["default-src 'none'; style-src 'unsafe-inline'; sandbox"]
+                 [
+                   "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; sandbox"
+                 ]
       end
     end
 

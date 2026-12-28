@@ -53,7 +53,7 @@ This page states both halves, and what would contain it, which is only an idea.
 - **Its database.** Its server changes the tables that hold who may do what, and most others. To the
   audit record it can only add ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). It
   cannot write the list of migrations run, nor the trace that the database keeps of each change of
-  rights ([D-262](../../adr/0262-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
+  rights ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
   Each start of its image first migrates the database as its owner.
 - **What its pods are given**: a password for the log store's proxy, which reads every
   application's logs, EHOS's own and the security logs, and writes none
@@ -136,7 +136,7 @@ application, without anything in EHOS saying so
    ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
    It gives any principal any role in EHOS, since it writes the database that holds them. The
    database traces that change, and reports it unless a false decision is added beside it
-   ([D-262](../../adr/0262-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
+   ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
 2. **Every application's secrets and data.** It writes a deployment of any application, in any
    environment, production included, with any allowed image and any command for its migrations.
    The operator checks what it is given only against what the governance plane wrote, and no

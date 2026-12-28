@@ -10,6 +10,14 @@ defmodule EhosWeb.EndpointTest do
 
   setup :set_mox_global
 
+  # What protects a browser on every answer that is no page of the console.
+  @protecting [
+    {"content-security-policy",
+     "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
+    {"referrer-policy", "strict-origin-when-cross-origin"},
+    {"x-content-type-options", "nosniff"}
+  ]
+
   describe "HTTP/2" do
     # EEF-CVE-2026-105659: Bandit's HTTP/2 stack is not served, so an h2c client inside the cluster
     # reaches HTTP/1.1 alone, on the endpoint and on the probes' listener.
@@ -111,7 +119,7 @@ defmodule EhosWeb.EndpointTest do
     end
 
     @tag evidence: "#794"
-    test "tells the browser not to sniff an answer: an API's, a page's, a static file's, a socket's" do
+    test "protects the browser on an answer: an API's, an error's, a static file's, a socket's" do
       for {path, status} <- [
             {"/api/v1/environments/staging/landscape", 401},
             {"/api/v1/no-such-route", 401},
@@ -120,7 +128,6 @@ defmodule EhosWeb.EndpointTest do
             {"/api/environments/staging", 401},
             {"/.well-known/jwks.json", 200},
             {"/robots.txt", 200},
-            {"/people/log-in", 200},
             {"/live/longpoll", 200}
           ] do
         # A POST with no token, so the long-poll answers without starting a session; as a
@@ -131,20 +138,46 @@ defmodule EhosWeb.EndpointTest do
             else: get(build_conn(), path)
 
         assert conn.status == status, path
-        assert get_resp_header(conn, "x-content-type-options") == ["nosniff"], path
+        assert protecting(conn.resp_headers) == @protecting, path
       end
     end
 
-    @tag evidence: "#794"
-    test "tells it the same on an error raised before the router, which Phoenix renders itself" do
-      {400, headers, _body} =
-        assert_error_sent(400, fn ->
-          build_conn()
-          |> Plug.Conn.put_req_header("content-type", "application/json")
-          |> post("/api/v1/environments", "{not json")
-        end)
+    # L7 of the penetration test of December 2026.
+    @tag evidence: "#2840"
+    test "protects it on an error that Phoenix renders itself, before the router and in it" do
+      for {status, request} <- [
+            {400,
+             fn ->
+               build_conn()
+               |> Plug.Conn.put_req_header("content-type", "application/json")
+               |> post("/api/v1/environments", "{not json")
+             end},
+            {406,
+             fn ->
+               build_conn()
+               |> Plug.Conn.put_req_header("accept", "application/json")
+               |> get("/people/log-in")
+             end},
+            {403,
+             fn ->
+               build_conn()
+               |> Plug.Conn.put_private(:plug_skip_csrf_protection, false)
+               |> post("/people/log-in", %{})
+             end}
+          ] do
+        {^status, headers, _body} = assert_error_sent(status, request)
+        assert protecting(headers) == @protecting, "#{status}"
+      end
+    end
 
-      assert {"x-content-type-options", "nosniff"} in headers
+    @tag evidence: "#2840"
+    test "gives a page of the console its own policy in place of the one of every other answer" do
+      conn = get(build_conn(), "/people/log-in")
+
+      assert [policy] = get_resp_header(conn, "content-security-policy")
+      assert policy =~ "default-src 'self'"
+      assert get_resp_header(conn, "x-content-type-options") == ["nosniff"]
+      assert get_resp_header(conn, "referrer-policy") == ["strict-origin-when-cross-origin"]
     end
 
     # Phoenix renders a parser's refusal on the conn from before the body was read, which Bandit
@@ -287,5 +320,10 @@ defmodule EhosWeb.EndpointTest do
       assert options[:websocket][:log] == :debug
       assert options[:longpoll][:log] == :debug
     end
+  end
+
+  defp protecting(headers) do
+    names = Enum.map(@protecting, &elem(&1, 0))
+    headers |> Enum.filter(fn {name, _value} -> name in names end) |> Enum.sort()
   end
 end

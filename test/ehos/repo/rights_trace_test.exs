@@ -1,5 +1,5 @@
 defmodule Ehos.Repo.RightsTraceTest do
-  # D-262: the database writes down each change of a table that holds rights. Each test is one
+  # D-266: the database writes down each change of a table that holds rights. Each test is one
   # transaction that is rolled back, so the report due at commit is asked for with SET CONSTRAINTS;
   # Ehos.Audit.ChangesOutsideTest commits. A test of one table drops that table's constraints, whose
   # lock would stop another test, so none runs beside these.
@@ -7,7 +7,7 @@ defmodule Ehos.Repo.RightsTraceTest do
 
   import Ehos.AccountsFixtures
 
-  @moduletag evidence: "D-262"
+  @moduletag evidence: "D-266"
 
   @every ~w(insert update delete)
 
@@ -118,7 +118,7 @@ defmodule Ehos.Repo.RightsTraceTest do
     named = Enum.sort(Map.keys(@rights) ++ Map.keys(@no_rights))
 
     assert tables -- named == [],
-           "say whether a change of these by hand gives a right that lasts, and trace it if so (D-262)"
+           "say whether a change of these by hand gives a right that lasts, and trace it if so (D-266)"
 
     assert named -- tables == []
     assert named == Enum.uniq(named)

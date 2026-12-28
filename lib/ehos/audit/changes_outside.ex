@@ -1,7 +1,7 @@
 defmodule Ehos.Audit.ChangesOutside do
   @moduledoc """
   Says in EHOS's own logs that someone changed who may do what past EHOS, straight in the
-  database (D-262).
+  database (D-266).
 
   The database finds such a change itself: as a transaction that changed a right commits with no
   allowed decision beside it, a trigger adds a `rights.change_outside` row, the report, to the audit

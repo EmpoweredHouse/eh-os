@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: [D-39, D-104, D-225, "the measurement on #2442"]
 ---
 
-# D-262 · The database traces every change of rights in a table the server cannot write, and reports at commit each one with no audit row of its transaction
+# D-266 · The database traces every change of rights in a table the server cannot write, and reports at commit each one with no audit row of its transaction
 
 ## In short
 

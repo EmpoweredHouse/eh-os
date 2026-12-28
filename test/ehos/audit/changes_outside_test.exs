@@ -1,5 +1,5 @@
 defmodule Ehos.Audit.ChangesOutsideTest do
-  # D-262: a change of rights that commits with no decision beside it is reported in the audit
+  # D-266: a change of rights that commits with no decision beside it is reported in the audit
   # record, and said in EHOS's own logs. The database reports as a transaction commits, and finds
   # the decision by the transaction, so these tests commit: see Ehos.Unboxed.
   use Ehos.DataCase, async: false
@@ -18,7 +18,7 @@ defmodule Ehos.Audit.ChangesOutsideTest do
   alias Ehos.Authority.RoleBinding
   alias Ehos.RoleBindings
 
-  @moduletag evidence: "D-262"
+  @moduletag evidence: "D-266"
 
   @day :timer.hours(24)
 

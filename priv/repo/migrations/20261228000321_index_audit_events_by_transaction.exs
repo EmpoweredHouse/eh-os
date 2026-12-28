@@ -1,7 +1,7 @@
 defmodule Ehos.Repo.Migrations.IndexAuditEventsByTransaction do
   use Ecto.Migration
 
-  # D-262 (#2442): two indexes on the transaction that wrote an audit row, neither of which holds a
+  # D-266 (#2442): two indexes on the transaction that wrote an audit row, neither of which holds a
   # row written before there was one. By the first, the database looks for the decision that explains
   # a change of rights, as each such change commits. It leaves the reports out, or a change of many
   # rows would read each report it had written so far for each row. By the second, each governance

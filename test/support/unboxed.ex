@@ -181,7 +181,7 @@ defmodule Ehos.Unboxed do
   end
 
   @doc """
-  Removes what the database wrote of changes with no decision beside them (D-262), as every
+  Removes what the database wrote of changes with no decision beside them (D-266), as every
   fixture and removal a test commits is: the rows of `state_changes`, and their reports in the audit
   record. Each removal of this module ends with it; a test that removes its rows itself calls it
   last. Only tests that are `async: false` commit, so the rows are no other test's.

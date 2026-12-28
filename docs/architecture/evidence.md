@@ -45,7 +45,7 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 - **Rows added in someone's name.** EHOS's running server may add any row, so whoever runs code in
   it can record an act under any person ([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)).
   A change of rights with no decision beside it is reported, one with a false decision beside it is not
-  ([D-262](../adr/0262-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
+  ([D-266](../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
 - **A person's data kept for good.** EHOS keeps every person's address and every act of theirs, and
   has no way to erase them; an application can erase a person's personal fields from its events
   ([#570](https://github.com/EmpoweredHouse/eh-os/issues/570)).
