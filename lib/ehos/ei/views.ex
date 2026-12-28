@@ -260,6 +260,9 @@ defmodule Ehos.Ei.Views do
 
         {:error, :page_too_large}
 
+      {:error, :too_large} ->
+        too_large(request, grant)
+
       {:error, refusal} ->
         {:error, refusal}
     end
@@ -295,16 +298,18 @@ defmodule Ehos.Ei.Views do
   defp answered(page, next, grant, request) do
     body = request.kind |> body(page, next, grant) |> Jason.encode!()
 
-    if byte_size(body) <= Ehos.Ei.max_answer_bytes() do
-      {:ok, body}
-    else
-      Logger.warning(
-        "a page of the view #{where(request)} is larger than the ei role sends once " <>
-          "pseudonymised (read #{grant.read})"
-      )
+    if byte_size(body) <= Ehos.Ei.max_answer_bytes(),
+      do: {:ok, body},
+      else: too_large(request, grant)
+  end
 
-      {:error, :page_too_large}
-    end
+  defp too_large(request, grant) do
+    Logger.warning(
+      "a page of the view #{where(request)} is larger than the ei role sends, with the " <>
+        "pseudonyms and units it adds (read #{grant.read})"
+    )
+
+    {:error, :page_too_large}
   end
 
   defp body(:rows, page, next, grant),

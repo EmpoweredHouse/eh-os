@@ -109,10 +109,12 @@ defmodule Ehos.Ei.DocumentPage do
   @doc """
   The page `answer`, the application's answer of status 200, for `read` of the document view of
   `entry`, checked within `limits` (`Ehos.Ei.ViewPage.limits/0`) and pseudonymised; or why it is
-  withheld, as `Ehos.Ei.ViewPage.page/4` says.
+  withheld, as `Ehos.Ei.ViewPage.page/4` says, or `:too_large` when its units alone are more than
+  the role answers.
   """
   @spec page(entry(), ViewPage.read(), term(), ViewPage.limits()) ::
-          {:ok, t()} | {:error, :format_changed | :too_long | {:invalid_value, String.t()}}
+          {:ok, t()}
+          | {:error, :format_changed | :too_long | :too_large | {:invalid_value, String.t()}}
   def page(
         entry,
         read,
@@ -221,7 +223,7 @@ defmodule Ehos.Ei.DocumentPage do
   defp units_fit(entry, documents) do
     if length(documents) * entry.units_bytes <= Ehos.Ei.max_answer_bytes(),
       do: :ok,
-      else: {:error, :too_long}
+      else: {:error, :too_large}
   end
 
   # Runs in the task `Ehos.Ei.PageCheck.bounded/2` starts, so it answers every raise: an
