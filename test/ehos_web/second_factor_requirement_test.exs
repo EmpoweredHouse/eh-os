@@ -247,6 +247,30 @@ defmodule EhosWeb.SecondFactorRequirementTest do
     end
   end
 
+  # #2961: after the last Enterprise license that named the feature ended, a person whose account
+  # was made after that end is not covered.
+  describe "from the day, for a person who joined after the license ended" do
+    setup c do
+      :ok = Accounts.put_second_factor_requirement!(today(), c.administrator)
+      now = DateTime.utc_now()
+      _ended = Accounts.put_second_factor_cover!(DateTime.add(now, -1), now)
+      :ok
+    end
+
+    test "a sign-in with no factor goes where it was going", c do
+      conn = log_in(build_conn(), c.person)
+
+      assert redirected_to(conn) == ~p"/"
+      assert conn |> recycle() |> get(~p"/account/roles") |> html_response(200)
+    end
+
+    test "a terminal's sign-in without a second factor is renewed", c do
+      %{token: refresh_token} = terminal_sign_in_fixture(c.person)
+
+      assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
+    end
+  end
+
   test "with no requirement, a sign-in with no factor goes where it was going", c do
     conn = log_in(build_conn(), c.person)
 

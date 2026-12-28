@@ -693,8 +693,10 @@ An administrator of EHOS can require a second factor of every person from a day.
 EHOS mails each person who has no second factor, and asks them at each sign-in to add one. From
 that day, a person with no second factor can open only the page that adds one. EHOS also refuses
 the sign-in of their terminal or application, and does not renew its credential. The console's tab **Second factor** of
-the installation does the same, through the same functions. The requirement applies to every
-person. It has no groups and no exceptions.
+the installation does the same, through the same functions. While the Enterprise license is in
+force, the requirement applies to every person, with no groups and no exceptions. After the
+license ends, it applies only to the people whose accounts existed then, as
+[After the Enterprise license ends](#after-the-enterprise-license-ends) says.
 
 Each call needs `ehos.second_factor_requirement.manage` at the whole platform, which only
 `ehos.administrator` grants.
@@ -714,13 +716,26 @@ The body of `PUT` holds the first day, as an ISO 8601 date:
 The reading:
 
 ```json
-{"starts_on": "2030-02-01", "in_force": false, "without_second_factor": 12}
+{
+  "starts_on": "2030-02-01",
+  "in_force": false,
+  "without_second_factor": 12,
+  "lapsed_on": null,
+  "started": true,
+  "not_covered": 0
+}
 ```
 
 - `starts_on` is the first day on which EHOS requires a second factor, or `null` while it requires
   none. The day starts at 00:00 UTC.
-- `in_force` is `true` from that day.
-- `without_second_factor` is the number of enabled people who have no second factor.
+- `in_force` is `true` from that day, for the people whom the requirement covers.
+- `without_second_factor` is the number of enabled people whom the requirement covers and who have
+  no second factor.
+- `lapsed_on` is the day, in UTC, on which the last Enterprise license that turned on
+  `required_second_factor` ended. It is `null` while the requirement covers everyone.
+- `started` is `false` if the Enterprise license ended before the first day. The requirement then
+  covers nobody.
+- `not_covered` is the number of enabled people whom the requirement does not cover.
 
 ### Set the day, move it, or turn the requirement off
 
@@ -728,10 +743,10 @@ The reading:
 - The administrator who sets the day must have a second factor. Otherwise the requirement would
   stop them too.
 - When the day is set or moves, and the installation sends mail, EHOS mails each enabled person
-  who has no second factor. It mails one time for each day that is set. A `PUT` of the same day
-  mails nobody.
+  whom the requirement covers and who has no second factor. It mails one time for each day that is
+  set. A `PUT` of the same day mails nobody.
 - `DELETE` turns the requirement off. People keep the second factors that they added.
-- While a day is set, a person cannot remove their last second factor.
+- While a day is set, a person whom the requirement covers cannot remove their last second factor.
 
 ### What needs an Enterprise license
 
@@ -740,8 +755,21 @@ Enterprise feature `required_second_factor`. If it does not, EHOS refuses as
 `enterprise_required`, as [An action that needs an Enterprise feature that is off](#an-action-that-needs-an-enterprise-feature-that-is-off)
 says. An administrator can turn the requirement off, or move the day later, with no license.
 
-If the Enterprise license ends, the requirement stays as it is. A day that is still ahead still
-starts, and the requirement applies also to the people who join after the license ended.
+### After the Enterprise license ends
+
+The Enterprise license ends at its end date, or when the installation learns that it was revoked.
+A gap before a license that you bought ahead is not an end.
+
+- If the first day had come, the requirement stays in force for each person whose account existed
+  when the license ended. These people still cannot remove their last second factor.
+- A person who joins later is not covered. They can sign in without a second factor, and can add
+  one of their own. `not_covered` counts these people.
+- If the first day had not come, the requirement does not start, and covers nobody.
+- A new Enterprise license that turns on `required_second_factor` covers everyone again. Each person
+  that it adds needs a second factor from 7 days after the day, in UTC, on which it is installed,
+  or from the first day if that is later. EHOS mails them, and asks them at each sign-in until
+  then.
+- An administrator can turn the requirement off, or move the day later, with no license.
 
 Each change is recorded as `installation.second_factor_requirement`, allowed or refused, with the
 day before and after it.

@@ -33,7 +33,12 @@ that adds one, and EHOS gives it no code for an application or a terminal and re
 ([`second_factor_requirement_test.exs`](../../../test/ehos/accounts/second_factor_requirement_test.exs),
 [the console's side](../../../test/ehos_web/second_factor_requirement_test.exs)). The check sits
 where a session is looked up and where a code or a renewal is given, not in each page. An open page
-closes at the day, as at the end of its session.
+closes at the day, as at the end of its session. After the last Enterprise license that names the
+requirement ends, it covers only the people whose accounts existed then, and a day not reached by
+then does not start. The licensing context writes when the cover ends into the accounts context in
+each write of licenses, since the accounts context cannot read the licenses. That end is known
+ahead, so the answer follows the clock, not a job
+([`second_factor_cover_test.exs`](../../../test/ehos/accounts/second_factor_cover_test.exs)).
 
 Other parts run too. A change of email address waits for a link from the old mailbox and a link
 from the new one ([`email_change_test.exs`](../../../test/ehos/accounts/email_change_test.exs)), so
@@ -97,9 +102,10 @@ correct code.
   administrator of the whole platform can do so for another such administrator.
 - **An administrator of the platform** can require a second factor of everyone, from a date, once
   they have one of their own. This needs an Enterprise license to turn on or to bring the date
-  earlier, and stays in force when the license lapses, for people who join later too. Turning it
-  off or moving the date later needs no license. While a date is set, nobody removes their last
-  factor. The requirement applies to everyone or nobody. Everything else here is in every edition.
+  earlier. When the license lapses, the requirement stays in force for the people it covered then,
+  and covers nobody who joins later until a new license, which gives each person it adds 7 days.
+  Turning it off or moving the date later needs no license. While a date is set, nobody whom it
+  covers removes their last factor. The requirement applies to everyone or nobody. Everything else here is in every edition.
 
 ## What it does not protect against
 

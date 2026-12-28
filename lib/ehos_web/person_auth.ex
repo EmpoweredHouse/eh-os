@@ -83,12 +83,12 @@ defmodule EhosWeb.PersonAuth do
     |> second_factor_asked(authentication, to)
   end
 
-  # D-257 (#2952): while a day for the requirement of a second factor is set, a sign-in with none
-  # goes to the page that adds one. Before the day the page reminds the person, who can go on to
+  # D-257 (#2952): while a day for the requirement of a second factor is set and it covers the
+  # person, a sign-in with none goes to the page that adds one. Before the day the page reminds the person, who can go on to
   # where the sign-in was going; from the day it is the one page the session opens, and goes on
   # there once a factor is added.
-  defp second_factor_asked(conn, %Authentication{factors: factors}, to) do
-    if Factors.count(factors) == 1 and Accounts.second_factor_required_from(),
+  defp second_factor_asked(conn, %Authentication{person: person, factors: factors}, to) do
+    if Factors.count(factors) == 1 and Accounts.second_factor_required_from(person),
       do:
         conn |> put_session(:after_second_factor, to) |> redirect(to: ~p"/account/second-factor"),
       else: conn |> delete_session(:after_second_factor) |> redirect(to: to)

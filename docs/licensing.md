@@ -116,6 +116,7 @@ removes a check changes this page too.
 
 | Feature | Module | Function |
 | --- | --- | --- |
+| `required_second_factor` | `Ehos.Licensing.Store` | `second_factor_covered_until/1` |
 | `required_second_factor` | `Ehos.RequiredSecondFactor` | `licensed/2` |
 | `required_second_factor` | `EhosWeb.SecondFactorRequirementLive` | `render/1` |
 

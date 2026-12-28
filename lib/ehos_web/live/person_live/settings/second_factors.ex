@@ -45,20 +45,20 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         email={@current_scope.person.email}
         active="second-factor"
       />
-      <%!-- D-257 (#2952): while a day for the requirement is set, a person with no second
-      factor reads it here. Before the day they can go on to where their sign-in was going; from
+      <%!-- D-257 (#2952): while a day for the requirement is set and it covers the person, a
+      person with no second factor reads their own day here. Before the day they can go on to where their sign-in was going; from
       the day this page is the only one, and they go on once they add a factor. --%>
       <.notice :if={@required_from} id="second-factor-required" class="flex gap-3">
         <.icon name="hero-shield-check" class="size-5 shrink-0 text-fg-tertiary" />
         <div class="space-y-2 text-sm">
           <p :if={@factors == [] and !@due?}>
-            From {day(@required_from)}, EHOS requires a second factor of everyone. Add one now, or before that day. Until you add one, EHOS asks you at each sign-in.
+            From {day(@required_from)}, EHOS requires a second factor of you. Add one now, or before that day. Until you add one, EHOS asks you at each sign-in.
           </p>
           <p :if={@factors == [] and @due?}>
-            EHOS requires a second factor of everyone since {day(@required_from)}. Add a passkey or a phone to open the console and your applications.
+            EHOS requires a second factor of you since {day(@required_from)}. Add a passkey or a phone to open the console and your applications.
           </p>
           <p :if={@factors != []}>
-            You have a second factor. EHOS requires one of everyone from {day(@required_from)}, so you cannot remove your last one.
+            You have a second factor. EHOS requires one of you from {day(@required_from)}, so you cannot remove your last one.
           </p>
           <p :if={@go_on}>
             <.link
@@ -409,7 +409,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
        # D-257 (#2952): a session that the requirement leaves no other page shows this one bare.
        |> assign(:console?, !due? and EhosWeb.Authorize.console?(held))
        |> assign(:due?, due?)
-       |> assign(:required_from, Accounts.second_factor_required_from())
+       |> assign(:required_from, Accounts.second_factor_required_from(scope.person))
        |> assign(:go_on, session["after_second_factor"] || if(due?, do: ~p"/"))
        |> assign(:page_title, "Second factor")
        |> assign(:keep, session["person_token"])

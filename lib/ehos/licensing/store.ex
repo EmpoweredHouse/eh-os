@@ -9,11 +9,13 @@ defmodule Ehos.Licensing.Store do
 
   import Ecto.Query, only: [from: 2]
 
+  alias Ehos.Accounts
   alias Ehos.Clock
 
   alias Ehos.Licensing.{
     EnterpriseRequest,
     Feature,
+    Features,
     InstallationKey,
     Keys,
     License,
@@ -562,6 +564,73 @@ defmodule Ehos.Licensing.Store do
 
   defp raised do
     {1, _rows} = Repo.update_all("licensing_version", inc: [version: 1])
+    second_factor_cover()
+  end
+
+  # D-257: after the last license that names `required_second_factor` ends, the requirement covers
+  # only the people whose accounts existed then. `Ehos.Accounts` cannot read the licenses, since
+  # this context depends on it, so each write of licenses tells it when the feature's cover ends,
+  # in the same transaction. The end is known ahead, so a lapse by time needs no write.
+  defp second_factor_cover do
+    _renewed = Accounts.put_second_factor_cover!(second_factor_covered_until(), Clock.current().utc_now())
+    :ok
+  end
+
+  # The latest end of the stored licenses that name the feature, a license bought ahead included,
+  # so a gap before it is no end (D-212), or of the end already recorded for it; nil if none ever
+  # named it.
+  defp second_factor_covered_until(opts \\ []) do
+    name = Feature.name(Features.required_second_factor())
+
+    recorded =
+      Repo.one(from(e in "licensing_feature_ends", where: e.name == ^name, select: e.ended_at), opts)
+
+    stored =
+      Repo.all(
+        from(l in StoredLicense, where: l.edition == "ee" and ^name in l.features),
+        opts
+      )
+
+    revoked = revoked_at(stored, opts)
+
+    [recorded | Enum.map(stored, &ended_at(&1, revoked, nil))]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max(fn -> nil end)
+    |> then(&(&1 && DateTime.from_unix!(&1)))
+  end
+
+  @doc """
+  Writes when the cover of `required_second_factor` ends, as each write of licenses does (D-257),
+  where it was never written: on an installation that held licenses before EHOS kept it. A node
+  calls it when it loads the licenses. `opts` go to the reads and to the transaction, as
+  `timeout:`; the transaction waits at most 2 seconds for the version's lock, as
+  `release_revocations/2` does.
+  """
+  @spec first_second_factor_cover(keyword()) :: :ok
+  def first_second_factor_cover(opts \\ []) do
+    if Accounts.second_factor_cover_stored?(), do: :ok, else: write_first_cover(opts)
+  end
+
+  defp write_first_cover(opts) do
+    {:ok, :ok} =
+      Repo.transact(
+        fn ->
+          %{num_rows: _rows} = Repo.query!("SET LOCAL lock_timeout = '2s'")
+          :ok = lock()
+
+          if not Accounts.second_factor_cover_stored?() do
+            _renewed =
+              Accounts.put_second_factor_cover!(
+                second_factor_covered_until(opts),
+                Clock.current().utc_now()
+              )
+          end
+
+          {:ok, :ok}
+        end,
+        opts
+      )
+
     :ok
   end
 

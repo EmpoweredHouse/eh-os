@@ -37,6 +37,9 @@ defmodule Ehos.Accounts do
     PersonToken,
     Scope,
     SecondFactor,
+    SecondFactorCover,
+    SecondFactorMail,
+    SecondFactorRenewal,
     SecondFactorRequirement
   }
 
@@ -2501,7 +2504,7 @@ defmodule Ehos.Accounts do
   end too. It ends the person's other sessions and their terminals, and keeps the session `keep`;
   the answer holds the rows it ended. It refuses with `:not_found` for a factor that is not theirs,
   and with `:second_factor_required` for their last factor once a date for the requirement of a
-  second factor is set (D-257).
+  second factor is set and the requirement covers them (D-257).
   """
   @spec remove_own_second_factor(Scope.t(), term(), String.t()) ::
           {:ok, %{last: boolean(), kind: SecondFactor.Factor.kind(), ended: [PersonToken.t()]}}
@@ -2516,7 +2519,7 @@ defmodule Ehos.Accounts do
           with :ok <- changeable(person, locked_factors?(person)),
                :ok <- kept_live(person, keep),
                {:ok, %{last: last, kind: kind}} <- SecondFactor.remove_factor(person, id),
-               :ok <- last_allowed(last) do
+               :ok <- last_allowed(last, person) do
             {:ok, %{last: last, kind: kind, ended: other_sessions_ended(person, keep)},
              details: %{"second_factor" => Atom.to_string(kind)}}
           end
@@ -2557,13 +2560,17 @@ defmodule Ehos.Accounts do
     with {:ok, _codes} <- decided, do: told(person, :recovery_codes, decided)
   end
 
-  # D-257: once a date for the requirement is set, nobody removes their last factor, also before
-  # the date. Read under the requirement's lock, so a date set meanwhile is seen, or comes after
-  # and finds the factor. The removal rolls back with the refusal.
-  defp last_allowed(false = _last), do: :ok
+  # D-257: once a date for the requirement is set, nobody it covers removes their last factor,
+  # also before the date. Read under the requirement's lock, so a date set meanwhile is seen, or
+  # comes after and finds the factor. The removal rolls back with the refusal. A person the
+  # requirement does not cover, after the Enterprise license ended, may remove it.
+  defp last_allowed(false = _last, _person), do: :ok
 
-  defp last_allowed(true = _last) do
-    case SecondFactorRequirement.locked_starts_on() do
+  defp last_allowed(true = _last, %Person{inserted_at: joined}) do
+    day = SecondFactorRequirement.locked_starts_on()
+    now = Ehos.Clock.current().utc_now()
+
+    case SecondFactorCover.required_from(day, SecondFactorCover.read(), joined, now) do
       nil -> :ok
       %Date{} -> {:error, :second_factor_required}
     end
@@ -3162,11 +3169,12 @@ defmodule Ehos.Accounts do
   end
 
   # What the requirement of a second factor means for the session of `row`: nothing for one that
-  # gave a second factor, or while the requirement is off; `:due` once it is in force, as the
-  # session then opens nothing but the page that adds a factor; and when it starts, before that.
+  # gave a second factor, while the requirement is off, or when it does not cover the person;
+  # `:due` once it is in force for them, as the session then opens nothing but the page that adds a
+  # factor; and when it starts for them, before that.
   defp second_factor_due(%PersonToken{} = row) do
     with 1 <- row |> PersonToken.factors() |> Factors.count(),
-         %Date{} = day <- SecondFactorRequirement.starts_on() do
+         %Date{} = day <- required_day(row.person_id) do
       if SecondFactorRequirement.in_force?(day, Ehos.Clock.current().utc_now()),
         do: :due,
         else: {:from, SecondFactorRequirement.starts_at(day)}
@@ -3175,23 +3183,66 @@ defmodule Ehos.Accounts do
     end
   end
 
+  defp required_day(person_id) do
+    with %Date{} = day <- SecondFactorRequirement.starts_on(),
+         %DateTime{} = joined <-
+           Repo.one(from p in Person, where: p.id == ^person_id, select: p.inserted_at) do
+      SecondFactorCover.required_from(
+        day,
+        SecondFactorCover.read(),
+        joined,
+        Ehos.Clock.current().utc_now()
+      )
+    end
+  end
+
   ## The requirement of a second factor
 
   @doc """
-  The day from which every person needs a second factor (D-257), or nil while the requirement is
-  off. It starts at 00:00 UTC that day.
+  The day from which the requirement asks every person it covers for a second factor (D-257), or
+  nil while it is off. It starts at 00:00 UTC that day. A person's own day can be later, or the
+  requirement may not cover them (`second_factor_required_from/1`).
   """
-  @spec second_factor_required_from() :: Date.t() | nil
-  def second_factor_required_from, do: SecondFactorRequirement.starts_on()
+  @spec second_factor_requirement_day() :: Date.t() | nil
+  def second_factor_requirement_day, do: SecondFactorRequirement.starts_on()
 
-  @doc "Whether every person needs a second factor now (D-257)."
-  @spec second_factor_required_now?() :: boolean()
-  def second_factor_required_now?,
+  @doc """
+  The day from which `person` needs a second factor (D-257), or nil when the requirement is off or
+  does not cover them. After the last Enterprise license that names `required_second_factor`
+  ends, it covers only the people whose accounts existed then; a renewal covers everyone again,
+  and gives each person it newly covers a later day (`Ehos.Accounts.SecondFactorCover`).
+  """
+  @spec second_factor_required_from(Person.t()) :: Date.t() | nil
+  def second_factor_required_from(%Person{inserted_at: joined}) do
+    SecondFactorCover.required_from(
+      SecondFactorRequirement.starts_on(),
+      SecondFactorCover.read(),
+      joined,
+      Ehos.Clock.current().utc_now()
+    )
+  end
+
+  @doc "Whether `person` needs a second factor now (D-257)."
+  @spec second_factor_required_now?(Person.t()) :: boolean()
+  def second_factor_required_now?(%Person{} = person),
     do:
       SecondFactorRequirement.in_force?(
-        SecondFactorRequirement.starts_on(),
+        second_factor_required_from(person),
         Ehos.Clock.current().utc_now()
       )
+
+  @doc """
+  Whether the requirement still covers everyone (D-257): nil while it does or while it is off,
+  and else when the last Enterprise license that named `required_second_factor` ended, with
+  whether the requirement's day had come by then. If it had not, the requirement covers nobody.
+  """
+  @spec second_factor_lapse() :: nil | %{lapsed_at: DateTime.t(), started: boolean()}
+  def second_factor_lapse do
+    case SecondFactorRequirement.starts_on() do
+      nil -> nil
+      day -> SecondFactorCover.lapse(day, SecondFactorCover.read(), Ehos.Clock.current().utc_now())
+    end
+  end
 
   @doc """
   The day the requirement starts, read under a lock that the next change waits for, for
@@ -3213,29 +3264,131 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  The enabled people who have no second factor, whom the requirement asks to add one (D-257), in
-  the order of their email addresses.
+  Stores when the cover of `required_second_factor` ends (D-257): `covered_until`, the latest end
+  of the licenses that name it, or nil when none ever did. Called by `Ehos.Licensing` alone, in the
+  transaction of each write of licenses, at `now`. A cover that had ended and holds again is a
+  renewal, `:renewed`: after the write commits, `mail_second_factor_renewals/0` mails the people it
+  newly covers.
   """
-  @spec people_without_second_factor() :: [Person.t()]
+  @spec put_second_factor_cover!(DateTime.t() | nil, DateTime.t()) :: :ok | :renewed
+  defdelegate put_second_factor_cover!(covered_until, now), to: SecondFactorCover, as: :put!
+
+  @doc "How many days after a renewal the people it newly covers need a second factor (D-257)."
+  @spec second_factor_renewal_days() :: pos_integer()
+  defdelegate second_factor_renewal_days, to: SecondFactorCover, as: :renewal_days
+
+  @doc "Whether the end of the cover of `required_second_factor` is stored (D-257)."
+  @spec second_factor_cover_stored?() :: boolean()
+  defdelegate second_factor_cover_stored?, to: SecondFactorCover, as: :stored?
+
+  @doc """
+  The enabled people without a second factor whom the requirement covers (D-257), each with the
+  day from which it asks them for one, in the order of their email addresses. None while it is off.
+  """
+  @spec people_without_second_factor() :: [{Person.t(), Date.t()}]
   def people_without_second_factor do
-    Repo.all(
-      from p in Person,
-        where: is_nil(p.disabled_at),
-        where: p.id not in subquery(SecondFactor.people_with_factor_query()),
-        order_by: p.email
-    )
+    case SecondFactorRequirement.starts_on() do
+      nil -> []
+      day -> required_of(without_factor_query(), day)
+    end
   end
 
-  @doc "How many enabled people have no second factor (D-257)."
-  @spec count_people_without_second_factor() :: non_neg_integer()
-  def count_people_without_second_factor do
-    Repo.aggregate(
+  defp required_of(query, day) do
+    cover = SecondFactorCover.read()
+    now = Ehos.Clock.current().utc_now()
+
+    for person <- Repo.all(from p in query, order_by: p.email),
+        %Date{} = due <- [SecondFactorCover.required_from(day, cover, person.inserted_at, now)],
+        do: {person, due}
+  end
+
+  defp without_factor_query,
+    do:
       from(p in Person,
         where: is_nil(p.disabled_at),
         where: p.id not in subquery(SecondFactor.people_with_factor_query())
-      ),
-      :count
-    )
+      )
+
+  @doc """
+  How many enabled people without a second factor the requirement covers (D-257); while it is off,
+  how many enabled people have none.
+  """
+  @spec count_people_without_second_factor() :: non_neg_integer()
+  def count_people_without_second_factor do
+    case SecondFactorRequirement.starts_on() do
+      nil -> Repo.aggregate(without_factor_query(), :count)
+      day -> Repo.aggregate(covered(without_factor_query(), day, true), :count)
+    end
+  end
+
+  @doc """
+  How many enabled people the requirement does not cover (D-257): those who joined after the last
+  Enterprise license that named `required_second_factor` ended, or everyone when the
+  requirement's day had not come by then. 0 while it is off or covers everyone.
+  """
+  @spec count_people_not_covered() :: non_neg_integer()
+  def count_people_not_covered do
+    case SecondFactorRequirement.starts_on() do
+      nil ->
+        0
+
+      day ->
+        Repo.aggregate(
+          covered(from(p in Person, where: is_nil(p.disabled_at)), day, false),
+          :count
+        )
+    end
+  end
+
+  defp covered(query, day, covered?),
+    do:
+      SecondFactorCover.where_covered(
+        query,
+        day,
+        SecondFactorCover.read(),
+        Ehos.Clock.current().utc_now(),
+        covered?
+      )
+
+  @doc """
+  Mails each person whom a renewal of `required_second_factor` newly covers, who has no second
+  factor, the day from which they need one (D-257), off the caller's process. Each renewal is
+  claimed once in the database, so a renewal that two nodes see is mailed once; a node calls this
+  after each load of the licenses. Nothing where the installation sends no mail (D-36): the
+  renewals are claimed all the same.
+  """
+  @spec mail_second_factor_renewals() :: :ok
+  def mail_second_factor_renewals do
+    case SecondFactorCover.claim_unmailed(Ehos.Clock.current().utc_now()) do
+      [] -> :ok
+      renewals -> SecondFactorMail.renewed(renewals)
+    end
+  end
+
+  @doc """
+  Mails each enabled person without a second factor whom the requirement covers the day from which
+  they need one (D-257), off the caller's process, and returns at once: whether a message reached
+  anyone decides nothing. Nothing while the requirement is off, or where the installation sends no
+  mail (D-36).
+  """
+  @spec mail_second_factor_required() :: :ok
+  defdelegate mail_second_factor_required, to: SecondFactorMail, as: :required
+
+  @doc "The process that sends the mail of the requirement of a second factor, for `Ehos.Application`."
+  @spec second_factor_mail_child() :: Supervisor.child_spec()
+  def second_factor_mail_child, do: SecondFactorMail.child_spec([])
+
+  @doc """
+  The people of `renewals` whom one of them newly covers, without a second factor, each with the
+  day from which the requirement asks them for one. None while the requirement is off.
+  """
+  @spec people_newly_covered([SecondFactorRenewal.t()]) :: [{Person.t(), Date.t()}]
+  def people_newly_covered(renewals) do
+    day = SecondFactorRequirement.starts_on()
+
+    for {person, due} <- people_without_second_factor(),
+        Enum.any?(renewals, &SecondFactorCover.newly_covered?(&1, day, person.inserted_at)),
+        do: {person, due}
   end
 
   @doc """
