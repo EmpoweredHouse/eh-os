@@ -28,6 +28,9 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
     )
     """)
 
+    # Each governance node reads the changes made since it last did, by their transaction.
+    execute("CREATE INDEX state_changes_transaction_index ON public.state_changes (transaction)")
+
     # The default privileges gave the runtime role every right a table has.
     execute("REVOKE ALL ON public.state_changes FROM #{@role}")
     execute("REVOKE ALL ON SEQUENCE public.state_changes_id_seq FROM #{@role}")

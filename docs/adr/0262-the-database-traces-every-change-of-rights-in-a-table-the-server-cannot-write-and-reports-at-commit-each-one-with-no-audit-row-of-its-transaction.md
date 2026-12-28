@@ -62,7 +62,7 @@ principal may do, what an application may reach, or how a person proves who they
 | What a role means | `versions_in_force`, `manifest_versions` | every change |
 | What a workload may reach | `deployments` | a new one, one that ended brought back in force, and every other change but what the governance plane sets as it writes and watches one: `state`, `failure`, `client_key` |
 | Which rules an environment follows | `environments` | every change of one but of its quota, its limits, its seed profile and when its template's role bindings were given |
-| What a right names | `principals`, `workloads`, `applications`, `environment_templates` | every change of one: whoever holds a right of one row must not become another by an `UPDATE`. A new row holds no right until another table names it |
+| What a right names | `principals`, `workloads`, `applications`, `environment_templates` | every change of one: whoever holds a right of one row must not become another by an `UPDATE`. A deleted workload too. A new row holds no right until another table names it, and a new workload with the id of another kind of principal is refused |
 | Who acts for whom | `agents`, `deployment_identities`, `github_accounts` | every change |
 | What an application may reach | `people_agreements`, `service_agreements`, `mail_agreements`, `sign_in_agreements`, `assistant_clients` | every change |
 | What an ephemeral environment gets | `environment_template_role_entries`, `environment_template_people_agreements`, `environment_template_service_entries` | every change |
@@ -141,8 +141,9 @@ is built.
 **The scheduled check** runs on each governance node each minute. It logs one warning in EHOS's own
 logs for each change reported since its last pass, at most 100, and counts the rest. It reads by what
 had committed then, not by time: a transaction can write its report, stay open, and commit an hour
-later. The words of a warning come from the trace, which the server cannot write. A report of no change
-there is forged: it is counted in a warning of its own, and nothing it holds is read. A pass that the
+later. It reads the changes from the trace, which the server
+cannot write, by the same test as the trigger. A report whose transaction changed no right is forged:
+it is counted in a warning of its own, and nothing it holds is read. A pass that the
 database refuses is made again a minute later. A node that starts looks back over the
 last day, so a restart can log a report twice. The logs miss one only after more than a day with no node; the report stays in
 the audit record.
@@ -184,6 +185,9 @@ the audit row in the transaction of the change. Changes made before the migratio
 - Bad, because a forged session, code, token or client key is outside it (above).
 - Bad, because the logs name 100 changes a minute at most. Someone who makes more than 100 at once can keep one
   of them out of the logs, where it is only counted. The audit record has each.
+- Bad, because the link is a transaction's number. A database rebuilt from a logical dump counts from the
+  start again, so a change by hand there can meet the number of an old audit row, and is then not
+  reported. The trace keeps it.
 - Bad, because each allowed audit row now has an entry in one more index.
 - Bad, because the migration locks each table for a moment, and up to 5 seconds pass while other
   writes to it wait behind the lock.

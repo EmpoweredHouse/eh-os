@@ -218,9 +218,9 @@ defmodule Ehos.Audit.ChangesOutsideTest do
           VALUES (gen_random_uuid(), 'governance', 'rights.change_outside', 'allowed', '#{details}', #{at})
           """)
         end
-
-        bind_by_hand(c.person)
       end)
+
+      transaction(fn -> bind_by_hand(c.person) end)
 
       {mark, log} = pass(nil)
 
@@ -231,6 +231,28 @@ defmodule Ehos.Audit.ChangesOutsideTest do
 
       # What holds no object is no event any reader can load, the last test's cleanup included.
       :ok = Ehos.Unboxed.forget_changes()
+    end
+
+    test "reads nothing of what a forged report holds, whose size would hold a pass up" do
+      transaction(fn ->
+        Repo.query!("""
+        INSERT INTO audit_events (id, via, action, outcome, details)
+        VALUES (gen_random_uuid(), 'governance', 'rights.change_outside', 'allowed',
+          jsonb_build_object('change', repeat('1', 50000000)))
+        """)
+
+        Repo.query!("""
+        INSERT INTO audit_events (id, via, action, outcome, details)
+        SELECT gen_random_uuid(), via, action, outcome, details
+        FROM audit_events, generate_series(1, 40) WHERE action = 'rights.change_outside'
+        """)
+      end)
+
+      {microseconds, {_mark, log}} = :timer.tc(fn -> pass(nil) end)
+
+      assert log =~ "The audit record has 41 new rows"
+      # To read them takes some 50 ms each.
+      assert microseconds < 1_000_000
     end
 
     test "says once a change of which a second report is forged", c do

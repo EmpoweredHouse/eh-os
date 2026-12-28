@@ -23,12 +23,14 @@ defmodule Ehos.Repo.Migrations.TraceChangesOfRights do
      "application_id digest authority_digest submitted_by_id"},
     # What the governance plane sets as it writes a deployment and watches it, with no decision.
     {"deployments", "INSERT OR UPDATE", "state failure client_key updated_at", "", @deployment},
-    {"environments", "UPDATE",
-     "template_role_bindings_at quota limits seed_profile extended_at updated_at", "",
+    {"environments", "UPDATE", "template_role_bindings_at quota limits seed_profile updated_at",
+     "",
      "name type application_id template_id template_entries created_by_id removed_at expires_at"},
-    # A new row of these holds no right, and one that others name is what they say it is.
+    # A new row of these holds no right, and one that others name is what they say it is. What names
+    # one keeps it from being deleted, except a workload, which EHOS never deletes: put back under
+    # another application, it would hand that application its principal.
     {"principals", "UPDATE", "", "", "kind"},
-    {"workloads", "UPDATE", "", "", "application_id environment_id"},
+    {"workloads", "UPDATE OR DELETE", "", "", "application_id environment_id"},
     {"applications", "UPDATE", "", "", "name kind"},
     {"environment_templates", "UPDATE", "", "", "name default removed_at"},
     {"agents", @every, "", "", "owner_id"},
@@ -70,6 +72,28 @@ defmodule Ehos.Repo.Migrations.TraceChangesOfRights do
   EXECUTE FUNCTION public.trace_change_of_rights('failure client_key updated_at', '', 'state #{@deployment}')
   """
 
+  # EHOS makes a workload with no decision, as it first signs in, so a new one is not traced. One
+  # that takes the id of a person, an agent or a pipeline, and so their roles, is refused.
+  @workload_function """
+  CREATE OR REPLACE FUNCTION public.workload_is_a_principal_of_its_own() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+  BEGIN
+    IF EXISTS (SELECT FROM public.principals WHERE id = NEW.id AND kind <> 'workload') THEN
+      RAISE EXCEPTION 'a workload is no other kind of principal (D-262)'
+        USING ERRCODE = 'check_violation';
+    END IF;
+
+    RETURN NEW;
+  END
+  $$
+  """
+
+  @workload_trigger """
+  CREATE OR REPLACE TRIGGER workload_is_a_principal_of_its_own
+  BEFORE INSERT ON public.workloads
+  FOR EACH ROW EXECUTE FUNCTION public.workload_is_a_principal_of_its_own()
+  """
+
   def up do
     for {table, operations, untraced, emptied, kept} <- @tables do
       locked("""
@@ -80,9 +104,13 @@ defmodule Ehos.Repo.Migrations.TraceChangesOfRights do
     end
 
     locked(@brought_back)
+    locked(@workload_function)
+    locked(@workload_trigger)
   end
 
   def down do
+    locked("DROP TRIGGER IF EXISTS workload_is_a_principal_of_its_own ON public.workloads")
+    locked("DROP FUNCTION IF EXISTS public.workload_is_a_principal_of_its_own()")
     locked("DROP TRIGGER IF EXISTS trace_deployment_brought_back ON public.deployments")
 
     for {table, _operations, _untraced, _emptied, _kept} <- @tables,

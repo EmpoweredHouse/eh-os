@@ -5,12 +5,13 @@ defmodule Ehos.Audit.ChangesOutside do
 
   The database finds such a change itself: as a transaction that changed a right commits with no
   allowed decision beside it, a trigger adds a `rights.change_outside` row, the report, to the audit
-  record. This process reads the reports every `interval` milliseconds and logs one warning for
-  each change: at most 100 at a time, the first made first, and the rest counted in one more line.
+  record. This process finds the same changes every `interval` milliseconds and logs one warning for
+  each: at most 100 at a time, the first made first, and the rest counted in one more line.
 
-  The runtime role may add rows to the audit record, so a report can be forged. What a line says is
-  therefore read from the trace, `state_changes`, which that role cannot write, and a report of no
-  change there is only counted, in a line of its own.
+  The runtime role may add rows to the audit record, so a report can be forged and hold anything of
+  any size. So the changes are read from the trace, `state_changes`, which that role cannot write,
+  and no report is read. Those of a transaction that changed no right are only counted, in a line of
+  their own.
 
   One runs on each governance node, and each logs what it finds, so two nodes log a change twice.
   One that starts logs those of the last `look_back` milliseconds, so a restart can log a change
@@ -26,7 +27,9 @@ defmodule Ehos.Audit.ChangesOutside do
 
   require Logger
 
+  @action "rights.change_outside"
   @logged 100
+  @counted 10_000
   @defaults [interval: :timer.minutes(1), look_back: :timer.hours(24)]
 
   @typedoc """
@@ -34,14 +37,6 @@ defmodule Ehos.Audit.ChangesOutside do
   the first transaction number not yet given then.
   """
   @type mark :: {String.t(), non_neg_integer()}
-
-  # Of the reports a pass reads, the change each is about. The number is read only if it is one.
-  @change """
-  state_changes AS change
-  ON change.transaction = report.transaction
-    AND change.id = CASE WHEN report.details ->> 'change' ~ '^[0-9]{1,18}$'
-      THEN (report.details ->> 'change')::bigint END
-  """
 
   @doc "Starts it. `opts` may give another `interval`, `look_back` and `name`."
   @spec start_link(keyword()) :: GenServer.on_start()
@@ -51,8 +46,8 @@ defmodule Ehos.Audit.ChangesOutside do
   end
 
   @doc """
-  One pass, as the process makes it every interval: logs each change reported by a transaction that
-  committed since `mark`, what the pass before returned, or, without one, in the last `look_back`
+  One pass, as the process makes it every interval: logs each change with no decision that committed
+  since `mark`, what the pass before returned, or, without one, in the last `look_back`
   milliseconds.
 
   It reads by what had committed and not by time: a transaction can write its report, stay open,
@@ -64,8 +59,10 @@ defmodule Ehos.Audit.ChangesOutside do
     {snapshot, next} = seen = seen()
     {since, value} = since(mark, next, look_back)
 
-    log_changes(changes(since, [snapshot, value]))
-    log_forged(forged(since, [snapshot, value]))
+    # Both read first: a pass that fails between them would log its changes again.
+    {changes, forged} = {changes(since, [snapshot, value]), forged(since, [snapshot, value])}
+    log_changes(changes)
+    log_forged(forged)
 
     seen
   end
@@ -107,52 +104,64 @@ defmodule Ehos.Audit.ChangesOutside do
     {snapshot, next}
   end
 
+  # Which rows a pass reads: those of the transactions that committed since the mark, or, without
+  # one, those written since `time`, a column of each table. $1 is what `seen/0` saw: what commits
+  # meanwhile is the next pass's, and only the next's.
   defp since({snapshot, next_then}, next, _look_back) when next_then <= next do
-    {"""
-     report.transaction >= pg_snapshot_xmin($2::text::pg_snapshot)
-     AND NOT pg_visible_in_snapshot(report.transaction, $2::text::pg_snapshot)
-     """, snapshot}
+    {fn _time ->
+       """
+       pg_visible_in_snapshot(transaction, $1::text::pg_snapshot)
+       AND transaction >= pg_snapshot_xmin($2::text::pg_snapshot)
+       AND NOT pg_visible_in_snapshot(transaction, $2::text::pg_snapshot)
+       """
+     end, snapshot}
   end
 
   defp since(_none, _next, look_back) do
     from = DateTime.add(Ehos.Clock.current().utc_now(), -look_back, :millisecond)
-    {"report.occurred_at >= $2::timestamp", DateTime.to_naive(from)}
+
+    {fn time ->
+       "pg_visible_in_snapshot(transaction, $1::text::pg_snapshot) AND #{time} >= $2::timestamp"
+     end, DateTime.to_naive(from)}
   end
 
-  # Both read what `seen/0` saw, so what commits meanwhile is the next pass's, and only the next's.
-  defp reported(since) do
-    """
-    report.action = 'rights.change_outside'
-    AND pg_visible_in_snapshot(report.transaction, $1::text::pg_snapshot)
-    AND #{since}
-    """
-  end
-
-  # Grouped, since a report can be forged of a change that has one. The SQL is this module's own
+  # From the trace, by the same test as the trigger that reports. The SQL is this module's own
   # constants, here and in forged/2: each value is a parameter.
   # sobelow_skip ["SQL.Query"]
   defp changes(since, params) do
     Repo.query!(
       """
-      SELECT change.id, change.operation, change.table_name, change.row_id, change.database_role,
-        host(change.address), count(*) OVER ()
-      FROM audit_events AS report JOIN #{@change}
-      WHERE #{reported(since)}
-      GROUP BY change.id
-      ORDER BY change.id
+      SELECT id, operation, table_name, row_id, database_role, host(address), count(*) OVER ()
+      FROM state_changes AS change
+      WHERE #{since.("changed_at AT TIME ZONE 'UTC'")}
+        AND NOT EXISTS (
+          SELECT FROM audit_events AS decision
+          WHERE decision.transaction = change.transaction
+            AND decision.outcome = 'allowed'
+            AND decision.action <> '#{@action}'
+        )
+      ORDER BY id
       LIMIT #{@logged}
       """,
       params
     ).rows
   end
 
+  # Never the reports' details, which can be of any size, nor more than @counted of them.
   # sobelow_skip ["SQL.Query"]
   defp forged(since, params) do
     %{rows: [[count]]} =
       Repo.query!(
         """
-        SELECT count(*) FROM audit_events AS report LEFT JOIN #{@change}
-        WHERE change.id IS NULL AND #{reported(since)}
+        SELECT count(*) FROM (
+          SELECT FROM audit_events AS report
+          WHERE action = '#{@action}'
+            AND #{since.("occurred_at")}
+            AND NOT EXISTS (
+              SELECT FROM state_changes AS change WHERE change.transaction = report.transaction
+            )
+          LIMIT #{@counted}
+        ) AS forged
         """,
         params
       )
@@ -179,8 +188,8 @@ defmodule Ehos.Audit.ChangesOutside do
 
   defp log_forged(count) do
     Logger.warning(
-      "The audit record has #{count} new rows under rights.change_outside that EHOS's database " <>
-        "did not write: someone added them by hand"
+      "The audit record has #{if count == @counted, do: "at least "}#{count} new rows under " <>
+        "rights.change_outside that EHOS's database did not write: someone added them by hand"
     )
   end
 

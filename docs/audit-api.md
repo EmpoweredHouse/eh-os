@@ -74,9 +74,9 @@ database knows:
 - `database_role` and `address` say which role signed in to the database, and from where.
 - `change` is the number of the change in the table `state_changes`.
 
-Someone who has the password of EHOS's database role can also add a row with this action by hand. EHOS
-compares each row with its own trace of the changes. If a row matches no change, EHOS writes a different
-warning to its logs, with the number of such rows.
+Someone who has the password of EHOS's database role can also add a row with this action by hand. If the
+database transaction that added the row changed no right, EHOS writes a different warning to its logs, with
+the number of such rows.
 
 EHOS does not undo the change. If nobody on your team made it, do these steps:
 

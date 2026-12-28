@@ -22,11 +22,10 @@ defmodule Ehos.Repo.RightsTraceTest do
     "deployments" => {~w(insert update), ~w(state failure client_key updated_at), []},
     # When its template's role bindings were given, and what it may use, never who may do what.
     "environments" =>
-      {~w(update), ~w(template_role_bindings_at quota limits seed_profile extended_at updated_at),
-       []},
+      {~w(update), ~w(template_role_bindings_at quota limits seed_profile updated_at), []},
     # A new row of these four holds no right until another names it; one that is named does.
     "principals" => {~w(update), [], []},
-    "workloads" => {~w(update), [], []},
+    "workloads" => {~w(update delete), [], []},
     "applications" => {~w(update), [], []},
     "environment_templates" => {~w(update), [], []},
     "agents" => {@every, [], []},
@@ -197,6 +196,16 @@ defmodule Ehos.Repo.RightsTraceTest do
     assert was_the_administrators == administrator.id
     assert was == %{"id" => intruder.id}
     assert Enum.count(reported("people"), &(&1 == "update")) == 2
+  end
+
+  test "a workload is given no id of a person, whose roles it would take" do
+    person = person_fixture()
+    without_constraints("workloads")
+
+    assert refused(
+             "INSERT INTO workloads (id, application_id, environment_id, inserted_at) " <>
+               "VALUES ('#{person.id}', gen_random_uuid(), gen_random_uuid(), now())"
+           ) == :check_violation
   end
 
   test "a deployment that ended is traced when it is brought back in force, and not as EHOS moves one" do
