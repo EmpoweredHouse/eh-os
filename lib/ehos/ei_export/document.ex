@@ -301,9 +301,21 @@ defmodule Ehos.EiExport.Document do
   # every field's name that is left, and `pruned/1` the others'.
   defp repeated_names(document) do
     for {view, v} <- Enum.with_index(document["views"]),
-        {%{"name" => name}, f} <- Enum.with_index(view["fields"]),
-        Enum.any?(Enum.take(view["fields"], f), &(&1["name"] == name)),
+        {name, f} <- repeated(view["fields"]),
         do: {["views", v, "fields", f, "name"], "is #{name}, which another field of the view is"}
+  end
+
+  # The names that an earlier one of `fields` has, each with its place. The schema does not read
+  # the fields that do not leave, so there can be thousands: each name is looked up once.
+  defp repeated(fields) do
+    {repeated, _seen} =
+      fields
+      |> Enum.with_index()
+      |> Enum.flat_map_reduce(MapSet.new(), fn {%{"name" => name}, f}, seen ->
+        {if(name in seen, do: [{name, f}], else: []), MapSet.put(seen, name)}
+      end)
+
+    repeated
   end
 
   # The role finds a view by its name, and a promotion's review compares views by it, so the name of
