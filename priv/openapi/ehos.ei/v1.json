@@ -1657,7 +1657,7 @@
       },
       "TokenRefusal": {
         "type": "object",
-        "description": "Not served by this role: the token endpoint's refusal, with `Cache-Control: no-store` (RFC 6749, section 5.2). 401 `invalid_client` for every assertion that fails (a removed or expired key or recipient, no `kid` or another key's, a replayed `jti`, a wrong `aud`, a clock that is off). 400 `invalid_target` for a `resource` that is not `roleAddress`, or while the installation has no address for the role. 400 `invalid_scope` for any `scope`. 400 `invalid_request` for a malformed request. 429 `slow_down` past 60 token requests a minute by one client: a recipient needs one every 10 minutes. It carries no `Retry-After`: wait a minute.",
+        "description": "Not served by this role: the token endpoint's refusal, with `Cache-Control: no-store` (RFC 6749, section 5.2). 401 `invalid_client` for every assertion that fails (a removed or expired key or recipient, no `kid` or another key's, a replayed `jti`, a wrong `aud`, a clock that is off). 400 `invalid_target` for a `resource` that is not `roleAddress`, or while the installation has no address for the role. 400 `invalid_scope` for any `scope`. 400 `invalid_request` for a malformed request. 429 `slow_down` past 60 token requests a minute by one client, where a recipient needs one every 10 minutes. Past 600 refused credentials a minute from one address, 429 `slow_down` also comes in place of each refusal here. Wait `Retry-After` seconds.",
         "required": [
           "error",
           "error_description"
