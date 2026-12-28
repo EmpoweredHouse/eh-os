@@ -6,64 +6,86 @@ defmodule Ehos.Repo.Migrations.TraceChangesOfRights do
   # Each table in a transaction of its own, which holds that table's lock alone and waits for it 5
   # seconds at most, since writes wait behind it. A table that does not get its lock fails the
   # migration, which runs again as the pod starts again: replacing a trigger already made is no
-  # change. Each trigger says which columns count, which count only when emptied, and
+  # change. Each trigger says which columns do not count, which of those count once emptied, and
   # whose values are kept (see trace_change_of_rights).
   @disable_ddl_transaction true
 
   @every "INSERT OR UPDATE OR DELETE"
 
+  @deployment "application_id environment_id manifest_version_id image_digest deployed_by_id deployed_through_id build_id"
+
   @tables [
-    {"role_bindings", @every, "*", "",
+    {"role_bindings", @every, "", "",
      "principal_id role granted_by_id application_id environment_id granted_under granted_through_id from_template_id expires_at"},
-    {"versions_in_force", @every, "*", "",
+    {"versions_in_force", @every, "", "",
      "application_id environment_id manifest_version_id activated_by_id"},
-    {"manifest_versions", @every, "*", "",
+    {"manifest_versions", @every, "", "",
      "application_id digest authority_digest submitted_by_id"},
-    {"deployments", "INSERT OR UPDATE", "spec image image_digest", "",
-     "application_id environment_id manifest_version_id image_digest deployed_by_id deployed_through_id build_id"},
-    {"environments", "UPDATE", "type application_id", "", "type application_id template_id"},
-    {"agents", @every, "*", "", "owner_id"},
-    {"deployment_identities", @every, "*", "",
+    # What the governance plane sets as it writes a deployment and watches it, with no decision.
+    {"deployments", "INSERT OR UPDATE", "state failure client_key updated_at", "", @deployment},
+    {"environments", "UPDATE",
+     "template_role_bindings_at quota limits seed_profile extended_at updated_at", "",
+     "name type application_id template_id template_entries created_by_id removed_at expires_at"},
+    # A new row of these holds no right, and one that others name is what they say it is.
+    {"principals", "UPDATE", "", "", "kind"},
+    {"workloads", "UPDATE", "", "", "application_id environment_id"},
+    {"applications", "UPDATE", "", "", "name kind"},
+    {"environment_templates", "UPDATE", "", "", "name default removed_at"},
+    {"agents", @every, "", "", "owner_id"},
+    {"deployment_identities", @every, "", "",
      "application_id repository_owner_id repository_id refs environments ref_protected workflow created_by_id removed_at removed_by_id"},
-    {"github_accounts", @every, "*", "", "person_id github_id proof removed_at"},
-    {"people_agreements", @every, "*", "",
+    {"github_accounts", @every, "", "", "person_id github_id proof removed_at"},
+    {"people_agreements", @every, "", "",
      "application_id environment_id agreed_by_id from_template_id withdrawn_at list checks_capabilities"},
-    {"service_agreements", @every, "*", "",
+    {"service_agreements", @every, "", "",
      "service_id application_id environment_id agreed_by_id withdrawn_at application_agreed_by_id application_hosts from_template_id"},
-    {"mail_agreements", @every, "*", "",
+    {"mail_agreements", @every, "", "",
      "application_id environment_id level reply_domains agreed_by_id"},
-    {"sign_in_agreements", @every, "*", "",
+    {"sign_in_agreements", @every, "", "",
      "client_application_id application_id environment_id agreed_by_id"},
-    {"assistant_clients", @every, "*", "", "url on_computer listed_by_id"},
-    {"environment_template_role_entries", @every, "*", "",
+    {"assistant_clients", @every, "", "", "url on_computer listed_by_id"},
+    {"environment_template_role_entries", @every, "", "",
      "template_id application_id person_id role set_by_id"},
-    {"environment_template_people_agreements", @every, "*", "",
+    {"environment_template_people_agreements", @every, "", "",
      "template_id application_id agreed_by_id list checks_capabilities"},
-    {"environment_template_service_entries", @every, "*", "",
+    {"environment_template_service_entries", @every, "", "",
      "template_id application_id service_id source_id set_by_id application_agreed_by_id application_hosts"},
-    {"people", "UPDATE OR DELETE", "email hashed_password disabled_at new_password_required_at",
-     "", "disabled_at new_password_required_at"},
-    {"person_email_changes", "INSERT OR UPDATE", "*", "", "person_id"},
+    {"people", @every, "name confirmed_at terminals_signed_out_at updated_at", "",
+     "disabled_at new_password_required_at"},
+    {"person_email_changes", "INSERT OR UPDATE", "", "", "person_id"},
     {"second_factors", @every,
-     "person_id kind totp_secret passkey_credential_id passkey_public_key passkey_user_handle",
-     "", "person_id kind"},
-    {"second_factor_recovery_codes", "INSERT OR UPDATE", "person_id code_hash", "used_at",
-     "person_id"},
-    {"second_factor_requirement", @every, "*", "", "starts_on set_by_id"}
+     "name totp_last_step passkey_sign_count passkey_aaguid passkey_transports updated_at", "",
+     "person_id kind"},
+    {"second_factor_recovery_codes", "INSERT OR UPDATE", "used_at", "used_at", "person_id"},
+    {"second_factor_requirement", @every, "", "", "starts_on set_by_id"}
   ]
 
+  # A deployment that ended is never in force again by EHOS's own hand: an older one is deployed anew.
+  @brought_back """
+  CREATE OR REPLACE TRIGGER trace_deployment_brought_back
+  AFTER UPDATE ON public.deployments
+  FOR EACH ROW
+  WHEN (OLD.state IN ('failed', 'superseded', 'withdrawn')
+    AND NEW.state IN ('pending', 'activating', 'active'))
+  EXECUTE FUNCTION public.trace_change_of_rights('failure client_key updated_at', '', 'state #{@deployment}')
+  """
+
   def up do
-    for {table, operations, traced, emptied, kept} <- @tables do
+    for {table, operations, untraced, emptied, kept} <- @tables do
       locked("""
       CREATE OR REPLACE TRIGGER trace_change_of_rights
       AFTER #{operations} ON public.#{table}
-      FOR EACH ROW EXECUTE FUNCTION public.trace_change_of_rights('#{traced}', '#{emptied}', '#{kept}')
+      FOR EACH ROW EXECUTE FUNCTION public.trace_change_of_rights('#{untraced}', '#{emptied}', '#{kept}')
       """)
     end
+
+    locked(@brought_back)
   end
 
   def down do
-    for {table, _operations, _traced, _emptied, _kept} <- @tables,
+    locked("DROP TRIGGER IF EXISTS trace_deployment_brought_back ON public.deployments")
+
+    for {table, _operations, _untraced, _emptied, _kept} <- @tables,
         do: locked("DROP TRIGGER IF EXISTS trace_change_of_rights ON public.#{table}")
   end
 

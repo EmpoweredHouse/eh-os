@@ -70,9 +70,13 @@ database knows:
 
 - `table`, `row` and `operation` say what changed: `insert`, `update` or `delete`.
 - `columns` names the columns that changed. A password, a secret or an email address is only named.
-- `values` holds the ids, roles, scopes and ends of the row, and `was` what an update replaced.
+- `values` holds the ids, roles, scopes and ends of the row, and `was` what an update replaced, the row's id included.
 - `database_role` and `address` say which role signed in to the database, and from where.
 - `change` is the number of the change in the table `state_changes`.
+
+Someone who has the password of EHOS's database role can also add a row with this action by hand. EHOS
+compares each row with its own trace of the changes. If a row matches no change, EHOS writes a different
+warning to its logs, with the number of such rows.
 
 EHOS does not undo the change. If nobody on your team made it, do these steps:
 

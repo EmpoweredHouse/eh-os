@@ -54,15 +54,16 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
     """)
 
     # A trigger gives it three lists of columns, separated by spaces:
-    #   1. those whose change is traced, or * for every one;
-    #   2. those traced only when they are emptied, as a used recovery code made unused;
+    #   1. those whose change is not traced. Every other one is, a column added later too, and the
+    #      id: a row that takes another's id takes what others say of that id;
+    #   2. those of the first traced once they are emptied, as a used recovery code made unused;
     #   3. those whose values are kept. Any other column that changed is only named: a password's
     #      hash, a secret, a key or an email address is never written here.
     execute("""
     CREATE FUNCTION public.trace_change_of_rights() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     DECLARE
-      traced text[] := string_to_array(TG_ARGV[0], ' ');
+      untraced text[] := string_to_array(TG_ARGV[0], ' ');
       emptied text[] := string_to_array(TG_ARGV[1], ' ');
       keep text[] := string_to_array(TG_ARGV[2], ' ');
       old_row jsonb := CASE WHEN TG_OP = 'INSERT' THEN '{}' ELSE to_jsonb(OLD) END;
@@ -77,8 +78,7 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
       WHERE coalesce(old_row -> name, 'null') <> coalesce(new_row -> name, 'null');
 
       IF TG_OP = 'UPDATE'
-        AND NOT (traced = '{*}' AND cardinality(changed) > 0)
-        AND NOT changed && traced
+        AND changed <@ untraced
         AND NOT EXISTS (
           SELECT FROM unnest(emptied) AS name
           WHERE name = ANY (changed) AND new_row -> name = 'null'
@@ -98,7 +98,7 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
          WHERE key = ANY (keep) AND value <> 'null'),
         CASE WHEN TG_OP = 'UPDATE' THEN
           (SELECT coalesce(jsonb_object_agg(key, value), '{}') FROM jsonb_each(old_row)
-           WHERE key = ANY (keep) AND key = ANY (changed))
+           WHERE key = ANY (keep || 'id'::text) AND key = ANY (changed))
         ELSE '{}' END,
         session_user,
         inet_client_addr()
@@ -109,10 +109,7 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
     $$
     """)
 
-    # The rows of this transaction were written since it began, which the index on occurred_at
-    # finds. That column's default is the session's local time, so the transaction's start is read
-    # the same way; the report's own time is UTC whatever time zone the session was set to.
-    #
+    # By the transaction alone, never by a time: a clock can step back, and a session has a time zone.
     # A report explains nothing, or one written by hand would hide the change beside it.
     execute("""
     CREATE FUNCTION public.report_change_outside() RETURNS trigger
@@ -120,8 +117,7 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
     BEGIN
       IF NOT EXISTS (
         SELECT FROM public.audit_events
-        WHERE occurred_at >= transaction_timestamp()::timestamp
-          AND transaction = NEW.transaction
+        WHERE transaction = NEW.transaction
           AND outcome = 'allowed'
           AND action <> 'rights.change_outside'
       ) THEN
@@ -164,9 +160,14 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
   end
 
   def down do
-    # A test rolls migrations back inside its own transaction, where reports are still due, and a
-    # table with a trigger due is not dropped.
-    execute("SET CONSTRAINTS ALL IMMEDIATE")
+    # A test rolls migrations back inside its own transaction, where reports are still due: a table
+    # with a trigger due is not dropped, and the older constraints refuse a report. Each is let go.
+    execute("""
+    CREATE OR REPLACE FUNCTION public.report_change_outside() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$
+    """)
+
+    execute("SET CONSTRAINTS public.report_change_outside IMMEDIATE")
     execute("DROP TABLE public.state_changes")
     execute("DROP FUNCTION public.report_change_outside()")
     execute("DROP FUNCTION public.trace_change_of_rights()")

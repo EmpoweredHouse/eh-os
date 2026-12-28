@@ -11,39 +11,49 @@ defmodule Ehos.Repo.RightsTraceTest do
 
   @every ~w(insert update delete)
 
-  # Each table that holds rights: what is traced, the columns whose change is (every one, or
-  # these), and those traced only once they are emptied.
+  # Each table that holds rights: what is traced, the columns whose change alone is not, and those
+  # of them that are once emptied. A column added later is traced unless it is named here.
   @rights %{
-    "role_bindings" => {@every, :every, []},
-    "versions_in_force" => {@every, :every, []},
-    "manifest_versions" => {@every, :every, []},
-    "deployments" => {~w(insert update), ~w(spec image image_digest), []},
-    "environments" => {~w(update), ~w(type application_id), []},
-    "agents" => {@every, :every, []},
-    "deployment_identities" => {@every, :every, []},
-    "github_accounts" => {@every, :every, []},
-    "people_agreements" => {@every, :every, []},
-    "service_agreements" => {@every, :every, []},
-    "mail_agreements" => {@every, :every, []},
-    "sign_in_agreements" => {@every, :every, []},
-    "assistant_clients" => {@every, :every, []},
-    "environment_template_role_entries" => {@every, :every, []},
-    "environment_template_people_agreements" => {@every, :every, []},
-    "environment_template_service_entries" => {@every, :every, []},
-    "people" =>
-      {~w(update delete), ~w(email hashed_password disabled_at new_password_required_at), []},
-    "person_email_changes" => {~w(insert update), :every, []},
+    "role_bindings" => {@every, [], []},
+    "versions_in_force" => {@every, [], []},
+    "manifest_versions" => {@every, [], []},
+    # What the governance plane sets as it writes a deployment and watches it, with no decision. A
+    # state that brings one that ended back in force has a trigger of its own.
+    "deployments" => {~w(insert update), ~w(state failure client_key updated_at), []},
+    # When its template's role bindings were given, and what it may use, never who may do what.
+    "environments" =>
+      {~w(update), ~w(template_role_bindings_at quota limits seed_profile extended_at updated_at),
+       []},
+    # A new row of these four holds no right until another names it; one that is named does.
+    "principals" => {~w(update), [], []},
+    "workloads" => {~w(update), [], []},
+    "applications" => {~w(update), [], []},
+    "environment_templates" => {~w(update), [], []},
+    "agents" => {@every, [], []},
+    "deployment_identities" => {@every, [], []},
+    "github_accounts" => {@every, [], []},
+    "people_agreements" => {@every, [], []},
+    "service_agreements" => {@every, [], []},
+    "mail_agreements" => {@every, [], []},
+    "sign_in_agreements" => {@every, [], []},
+    "assistant_clients" => {@every, [], []},
+    "environment_template_role_entries" => {@every, [], []},
+    "environment_template_people_agreements" => {@every, [], []},
+    "environment_template_service_entries" => {@every, [], []},
+    # What a sign-in sets, and what the person is called.
+    "people" => {@every, ~w(name confirmed_at terminals_signed_out_at updated_at), []},
+    "person_email_changes" => {~w(insert update), [], []},
+    # What each use of a factor sets, and what it is called.
     "second_factors" =>
       {@every,
-       ~w(person_id kind totp_secret passkey_credential_id passkey_public_key passkey_user_handle),
+       ~w(name totp_last_step passkey_sign_count passkey_aaguid passkey_transports updated_at),
        []},
-    "second_factor_recovery_codes" => {~w(insert update), ~w(person_id code_hash), ~w(used_at)},
-    "second_factor_requirement" => {@every, :every, []}
+    "second_factor_recovery_codes" => {~w(insert update), ~w(used_at), ~w(used_at)},
+    "second_factor_requirement" => {@every, [], []}
   }
 
   @sessions "a forged one is a forged sign-in, whose decisions are recorded under the wrong name"
   @no_right "it changes no one's rights, though a change can do harm"
-  @names "a row holds no right until another table names it"
   @kept "what EHOS keeps of what was built, deployed or sent, which grants nothing"
   @bounds "it counts or bounds attempts, and grants nothing"
   @licensing "it says what the license allows the installation, not what a person may do"
@@ -65,10 +75,6 @@ defmodule Ehos.Repo.RightsTraceTest do
     "data_gateway_replicas" => @state,
     "subscription_grants" =>
       "since when a subscription holds: which there are comes from the version in force",
-    "principals" => @names,
-    "workloads" => @names,
-    "applications" => @names,
-    "environment_templates" => @names,
     "resources" => @no_right,
     "promotions" => @no_right,
     "resource_bindings" => @no_right,
@@ -125,14 +131,13 @@ defmodule Ehos.Repo.RightsTraceTest do
 
   test "each column a trigger names is one of its table" do
     for {table, arguments} <- arguments(),
-        name <- Enum.flat_map(arguments, &String.split/1),
-        name != "*" do
+        name <- Enum.flat_map(arguments, &String.split/1) do
       assert name in columns(table), "#{table} has no column #{name}, which its trigger names"
     end
   end
 
   test "no trigger keeps the value of a secret, a key, a hash, a token or an email address" do
-    for {table, [_traced, _emptied, kept]} <- arguments(), name <- String.split(kept) do
+    for {table, [_untraced, _emptied, kept]} <- arguments(), name <- String.split(kept) do
       refute name =~
                ~r/email|password\z|secret|token|hash|key|handle|credential|totp|canonical|spec/,
              "#{table}'s trigger keeps #{name}"
@@ -141,20 +146,80 @@ defmodule Ehos.Repo.RightsTraceTest do
     end
   end
 
-  # A row made by hand, past every check that is EHOS's or the database's.
-  for {table, {operations, traced, _emptied}} <- @rights do
+  # A row made by hand, past every check that is EHOS's or the database's, and each of its columns
+  # changed alone.
+  for {table, {operations, untraced, _emptied}} <- @rights do
     test "a change of #{table} with no decision beside it is traced and reported" do
       table = unquote(table)
       operations = unquote(operations)
       without_constraints(table)
+      without_other_triggers(table)
+      set_by_hand = columns(table)
 
       Repo.query!("INSERT INTO #{table} #{any_row(table)}")
-      Repo.query!("UPDATE #{table} SET #{changed(table, unquote(traced))}")
+      for name <- set_by_hand, do: Repo.query!("UPDATE #{table} SET #{changed(table, name)}")
       Repo.query!("DELETE FROM #{table}")
 
-      assert Enum.map(traces(table), &hd/1) == operations
-      assert reported(table) == operations
+      whole = Enum.sort(columns(table))
+      each = for name <- set_by_hand -- unquote(untraced), do: ["update", [name]]
+
+      expected =
+        Enum.filter(
+          [["insert", whole]] ++ each ++ [["delete", whole]],
+          fn [operation, _columns] -> operation in operations end
+        )
+
+      assert Enum.map(traces(table), &Enum.take(&1, 2)) == expected
+      assert reported(table) == Enum.map(expected, &hd/1)
     end
+  end
+
+  test "a person given another's id, and so another's roles, is traced with both ids" do
+    [administrator, intruder] = [person_fixture(), person_fixture()]
+    spare = Ecto.UUID.generate()
+    Repo.query!("DELETE FROM people_tokens")
+    as_runtime_role()
+
+    Repo.query!("INSERT INTO principals (id, kind, inserted_at) VALUES ($1, 'person', now())", [
+      Ecto.UUID.dump!(spare)
+    ])
+
+    for {from, to} <- [{administrator.id, spare}, {intruder.id, administrator.id}] do
+      Repo.query!("UPDATE people SET id = $2 WHERE id = $1", [
+        Ecto.UUID.dump!(from),
+        Ecto.UUID.dump!(to)
+      ])
+    end
+
+    assert [["update", ["id"], _, %{"id" => was_the_administrators}], ["update", ["id"], _, was]] =
+             Enum.filter(traces("people"), &(hd(&1) == "update"))
+
+    assert was_the_administrators == administrator.id
+    assert was == %{"id" => intruder.id}
+    assert Enum.count(reported("people"), &(&1 == "update")) == 2
+  end
+
+  test "a deployment that ended is traced when it is brought back in force, and not as EHOS moves one" do
+    without_constraints("deployments")
+    Repo.query!("INSERT INTO deployments #{any_row("deployments")}")
+
+    for state <- ~w(pending activating active superseded),
+        do: Repo.query!("UPDATE deployments SET state = $1", [state])
+
+    assert Enum.map(traces("deployments"), &hd/1) == ["insert"]
+
+    for state <- ~w(pending failed activating withdrawn active),
+        do: Repo.query!("UPDATE deployments SET state = $1", [state])
+
+    assert [_insert | brought_back] = traces("deployments")
+
+    assert for(
+             ["update", ["state"], kept, was] <- brought_back,
+             do: {was["state"], kept["state"]}
+           ) ==
+             [{"superseded", "pending"}, {"failed", "activating"}, {"withdrawn", "active"}]
+
+    assert reported("deployments") == ~w(insert update update update)
   end
 
   test "a change of what no right hangs on is not traced" do
@@ -172,7 +237,7 @@ defmodule Ehos.Repo.RightsTraceTest do
 
     Repo.query!("UPDATE second_factor_recovery_codes SET used_at = now()")
 
-    assert traces("people") == []
+    assert Enum.map(traces("people"), &hd/1) == ["insert"]
     assert Enum.map(traces("second_factor_recovery_codes"), &hd/1) == ["insert"]
   end
 
@@ -203,7 +268,7 @@ defmodule Ehos.Repo.RightsTraceTest do
     Repo.query!("DELETE FROM people WHERE id = $1", [id])
 
     assert Enum.map(traces("second_factors"), &hd/1) == ["insert", "delete"]
-    assert Enum.map(traces("people"), &hd/1) == ["delete"]
+    assert Enum.map(traces("people"), &hd/1) == ["insert", "delete"]
   end
 
   test "a new password and a new address are named, never written down" do
@@ -214,12 +279,18 @@ defmodule Ehos.Repo.RightsTraceTest do
       [Ecto.UUID.dump!(person.id)]
     )
 
-    assert traces("people") == [["update", ["email", "hashed_password"], %{}, %{}]]
+    assert [_insert, ["update", ["email", "hashed_password"], %{} = kept, %{} = was]] =
+             traces("people")
+
+    assert {kept, was} == {%{}, %{}}
 
     Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
 
-    [report] =
-      column("SELECT details::text FROM audit_events WHERE action = 'rights.change_outside'")
+    [_insert, report] =
+      column(
+        "SELECT details::text FROM audit_events WHERE action = 'rights.change_outside' " <>
+          "ORDER BY (details->>'change')::bigint"
+      )
 
     refute report =~ "intruder"
     refute report =~ "a-hash"
@@ -281,7 +352,7 @@ defmodule Ehos.Repo.RightsTraceTest do
       for function <- ~w(trace_change_of_rights report_change_outside) do
         assert refused(
                  "CREATE TRIGGER forged AFTER INSERT ON pg_temp.role_bindings " <>
-                   "FOR EACH ROW EXECUTE FUNCTION public.#{function}('*', '', '')"
+                   "FOR EACH ROW EXECUTE FUNCTION public.#{function}('', '', '')"
                ) == :insufficient_privilege
       end
     end
@@ -306,7 +377,7 @@ defmodule Ehos.Repo.RightsTraceTest do
 
       assert column("SELECT count(*) FROM pg_temp.state_changes") == [0]
       assert column("SELECT count(*) FROM pg_temp.audit_events") == [0]
-      assert column("SELECT count(*) FROM public.state_changes") == [1]
+      assert Enum.map(traces("role_bindings"), &hd/1) == ["insert"]
       assert reported("role_bindings") == ["insert"]
     end
   end
@@ -350,8 +421,9 @@ defmodule Ehos.Repo.RightsTraceTest do
 
     Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
 
-    [at] = column("SELECT occurred_at FROM audit_events WHERE action = 'rights.change_outside'")
-    assert abs(NaiveDateTime.diff(at, NaiveDateTime.utc_now())) < 60
+    times = column("SELECT occurred_at FROM audit_events WHERE action = 'rights.change_outside'")
+    assert times != []
+    for at <- times, do: assert(abs(NaiveDateTime.diff(at, NaiveDateTime.utc_now())) < 60)
   end
 
   defp as_runtime_role, do: Repo.query!("SET LOCAL ROLE ehos_app")
@@ -388,15 +460,14 @@ defmodule Ehos.Repo.RightsTraceTest do
   # From the catalogue: bits 2, 3 and 4 of a trigger's type are insert, delete and update.
   defp triggers do
     Map.new(arguments_and_types(), fn [table, type, arguments] ->
-      [traced, emptied, _kept] = arguments(arguments)
+      [untraced, emptied, _kept] = arguments(arguments)
 
       operations =
         for {name, bit} <- [{"insert", 4}, {"update", 16}, {"delete", 8}],
             Bitwise.band(type, bit) != 0,
             do: name
 
-      traced = if traced == "*", do: :every, else: String.split(traced)
-      {table, {operations, traced, String.split(emptied)}}
+      {table, {operations, String.split(untraced), String.split(emptied)}}
     end)
   end
 
@@ -409,7 +480,8 @@ defmodule Ehos.Repo.RightsTraceTest do
   defp arguments_and_types do
     Repo.query!("""
     SELECT tgrelid::regclass::text, tgtype::int, tgargs FROM pg_trigger
-    WHERE tgfoid = 'public.trace_change_of_rights'::regproc AND tgenabled = 'O'
+    WHERE tgname = 'trace_change_of_rights' AND tgenabled = 'O'
+      AND tgfoid = 'public.trace_change_of_rights'::regproc
     """).rows
   end
 
@@ -438,18 +510,29 @@ defmodule Ehos.Repo.RightsTraceTest do
     for name <- names, do: Repo.query!("ALTER TABLE #{table} DROP CONSTRAINT #{name}")
   end
 
+  # Such as the one that sets versions_in_force.writes from the version.
+  defp without_other_triggers(table) do
+    names =
+      column(
+        "SELECT quote_ident(tgname) FROM pg_trigger WHERE tgrelid = $1::text::regclass " <>
+          "AND NOT tgisinternal AND tgfoid <> 'public.trace_change_of_rights'::regproc",
+        [table]
+      )
+
+    for name <- names, do: Repo.query!("ALTER TABLE #{table} DISABLE TRIGGER #{name}")
+  end
+
   defp any_row(table) do
     {names, values} =
       for([name, type, _nullable] <- described(table), do: {name, a_value(type)}) |> Enum.unzip()
 
-    "(#{Enum.join(names, ", ")}) VALUES (#{Enum.join(values, ", ")})"
+    "(#{Enum.map_join(names, ", ", &quoted/1)}) VALUES (#{Enum.join(values, ", ")})"
   end
 
-  # Each traced column takes another value; of every column, all but the id.
-  defp changed(table, :every), do: changed(table, columns(table) -- ["id"])
+  defp changed(table, name), do: "#{quoted(name)} = #{another_value(type(table, name))}"
 
-  defp changed(table, names),
-    do: Enum.map_join(names, ", ", &"#{&1} = #{another_value(type(table, &1))}")
+  # A column may have a keyword's name, such as `default`.
+  defp quoted(name), do: ~s("#{name}")
 
   defp a_value("uuid"), do: "gen_random_uuid()"
   defp a_value("bool"), do: "true"
@@ -467,6 +550,8 @@ defmodule Ehos.Repo.RightsTraceTest do
   defp another_value("jsonb"), do: "'{\"y\": 1}'"
   defp another_value("date"), do: "'2026-12-29'"
   defp another_value("timestamp"), do: "'2026-12-29 09:00:00'"
+  defp another_value("_jsonb"), do: "ARRAY['{}'::jsonb]"
+  defp another_value("_int" <> _bits), do: "'{2}'"
   defp another_value("_" <> _type), do: "'{y}'"
   defp another_value("int" <> _bits), do: "2"
   defp another_value(_text), do: "'y'"

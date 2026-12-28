@@ -60,13 +60,14 @@ principal may do, what an application may reach, or how a person proves who they
 | --- | --- | --- |
 | Who holds which role | `role_bindings` | every change |
 | What a role means | `versions_in_force`, `manifest_versions` | every change |
-| What a workload may reach | `deployments` | a new one, or a change of its spec or its image |
-| Which rules an environment follows | `environments` | a change of its type or its application |
+| What a workload may reach | `deployments` | a new one, one that ended brought back in force, and every other change but what the governance plane sets as it writes and watches one: `state`, `failure`, `client_key` |
+| Which rules an environment follows | `environments` | every change of one but of its quota, its limits, its seed profile and when its template's role bindings were given |
+| What a right names | `principals`, `workloads`, `applications`, `environment_templates` | every change of one: whoever holds a right of one row must not become another by an `UPDATE`. A new row holds no right until another table names it |
 | Who acts for whom | `agents`, `deployment_identities`, `github_accounts` | every change |
 | What an application may reach | `people_agreements`, `service_agreements`, `mail_agreements`, `sign_in_agreements`, `assistant_clients` | every change |
 | What an ephemeral environment gets | `environment_template_role_entries`, `environment_template_people_agreements`, `environment_template_service_entries` | every change |
-| How a person signs in | `people` | a delete, or a change of the email address, the password, whether they are disabled, or whether they must set a new password |
-| How a person signs in | `second_factors`, `second_factor_recovery_codes` | a factor or a code added, a factor removed, a change of a secret, a key or whose it is, a used code made unused |
+| Who a person is, and how they sign in | `people` | a new one, a delete, and every change, of the id too, but of the name and of what a sign-in sets |
+| How a person signs in | `second_factors`, `second_factor_recovery_codes` | a factor or a code added, a factor removed, a used code made unused, and every other change but a factor's name and what each use of it sets |
 | How a person signs in | `person_email_changes` | a new one, or a change: EHOS turns it into a new email address |
 | How everyone signs in | `second_factor_requirement` | every change: its one row is the day from which everyone needs a second factor |
 
@@ -79,12 +80,15 @@ These are left out, each for its reason:
   and renews a session with no audit row.
 - **`subscription_grants`**: a row only says since when a subscription holds. Which subscriptions
   there are comes from the version in force.
-- **`principals` and `workloads`**: a row there holds no right until another table names it.
+- **A deployment's `client_key`**, the public key by which its workload asks for credentials. The governance
+  plane takes it from the pod and writes it with no decision, and puts a wrong one right on its next
+  pass, seconds later. A key put there by hand is a forged sign-in, as those above are.
 - **`promotions`, `resource_bindings`, `secrets`, `domain_mappings`**: a change there can do harm, but
   it changes no one's rights. A promotion reaches production only through a row of `deployments`.
 
-A test names every table of the schema as one that holds rights or one that does not, with the
-reason, the ones this record does not name among them. A new table fails it until someone decides
+Each trigger names the columns whose change is not traced, never those whose change is, so a column
+added later is traced until someone decides otherwise. A test names every table of the schema as one
+that holds rights or one that does not, with the reason, the ones this record does not name among them. A new table fails it until someone decides
 (driver 6).
 
 ## Considered options
@@ -111,7 +115,7 @@ changes none of EHOS's writes.
 
 **The trace.** `state_changes` has a number, the time, the transaction, the table, the operation, the
 row's id, the names of the columns that changed, the values of those that are ids, roles, scopes and
-ends, and what those were before an update, the database role that signed in, and the network address it came from. The names of the columns that
+ends, what those and the row's id were before an update, the database role that signed in, and the network address it came from. The names of the columns that
 hold a password hash, a factor's secret or key, a code's hash, or an email address are kept, never their
 values. It has no foreign keys. `ehos_app` may only read it, and triggers refuse a change or a delete
 to the owner too, as on `audit_events`.
@@ -128,15 +132,18 @@ insert says: an audit row added later cannot name an earlier transaction.
 the owner. It looks for an allowed audit row of the same transaction. The match is by transaction,
 not by what the audit row says. If there is none, it adds one row to `audit_events`, with a new
 action and the change's number, table, operation, columns and values. The report commits with the
-change, or neither does. It needs no list of what was checked, and reads only the audit rows written
-since the transaction began. A report explains no change, so a forged one hides nothing. Since it is
+change, or neither does. It needs no list of what was checked, and finds the audit row by an index on
+the transaction, never by a time, which a clock can move. A report explains no change, so a forged one hides nothing. Since it is
 an audit row, nobody can delete it with the server's password, and it leaves the server with the
 record once [D-225](0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md)
 is built.
 
 **The scheduled check** runs on each governance node each minute. It logs one warning in EHOS's own
-logs for each report it has not logged. It reads the reports by transaction, not by time: a transaction
-can write its report, stay open, and commit an hour later. A node that starts looks back over the
+logs for each change reported since its last pass, at most 100, and counts the rest. It reads by what
+had committed then, not by time: a transaction can write its report, stay open, and commit an hour
+later. The words of a warning come from the trace, which the server cannot write. A report of no change
+there is forged: it is counted in a warning of its own, and nothing it holds is read. A pass that the
+database refuses is made again a minute later. A node that starts looks back over the
 last day, so a restart can log a report twice. The logs miss one only after more than a day with no node; the report stays in
 the audit record.
 
@@ -146,9 +153,9 @@ whoever has the owner's password would be exempt as well.
 
 **The upgrade** has an order, since a decision writes the change first and its audit row last. First,
 alone in its transaction, `audit_events` gets its column, empty for old rows, and the trigger that
-fills it. Then `state_changes` is made, and each table gets its trigger in a transaction of its own.
+fills it. Then come the indexes and `state_changes`, and each table gets its trigger in a transaction of its own.
 So the migration never holds two of these tables at once, and no change is traced whose audit row
-has no transaction. The index that finds the reports is built last, while EHOS writes. Each other step waits at most 5 seconds for its lock, then fails, and runs again as the
+has no transaction. The two indexes on the transaction are built in between, while EHOS writes. Each other step waits at most 5 seconds for its lock, then fails, and runs again as the
 pod starts again. No table is rewritten. The triggers work whichever release writes, since both write
 the audit row in the transaction of the change. Changes made before the migration are not traced.
 
@@ -174,7 +181,10 @@ the audit row in the transaction of the change. Changes made before the migratio
   function working, or a change of rights with no audit row fails to commit.
 - Bad, because what sends the audit record off the server must also read the rows that the database
   wrote. Step 3.2 of the plan has to provide for it.
-- Bad, because a forged session, code or token is outside it (above).
+- Bad, because a forged session, code, token or client key is outside it (above).
+- Bad, because the logs name 100 changes a minute at most. Someone who makes more than 100 at once can keep one
+  of them out of the logs, where it is only counted. The audit record has each.
+- Bad, because each allowed audit row now has an entry in one more index.
 - Bad, because the migration locks each table for a moment, and up to 5 seconds pass while other
   writes to it wait behind the lock.
 - Bad, because a migration that changes these tables and forgets its audit row raises a false report
@@ -191,7 +201,9 @@ commit is in `test/ehos/repo/rights_trace_test.exs`, which asks for the report b
 
 - A role binding written by raw SQL as `ehos_app` is reported once, and one written through EHOS is
   not. A change of each table of the list, made by hand, is traced and reported.
-- An audit row of another transaction, or of a refusal, explains nothing. A forged report hides none.
+- A person given another's id, and a deployment brought back in force, are traced.
+- An audit row of another transaction, or of a refusal, explains nothing. A forged report hides none, and
+  none stops the process that logs them, whatever it holds.
 - `ehos_app` is refused an insert, update, delete and truncate of `state_changes`, the disabling of a
   trigger and `session_replication_role`; a temporary table of the same name catches no row; an
   audit row that names another transaction gets its own.
@@ -258,3 +270,9 @@ forged audit row from a true one, or when migrations stop running as the owner o
 The red team of this record ran on 25 December 2026, one round, before the user was asked. It moved
 the report from a scheduled comparison into the database, added `deployments`, `person_email_changes`
 and new rows of `manifest_versions` to the tables, and set the order of the migration.
+Its report is on [the issue](https://github.com/EmpoweredHouse/eh-os/issues/2442#issuecomment-8133938468).
+
+The reviews of the code, on 28 December 2026, found that a person could be given an administrator's id, and an
+ended deployment brought back in force, with no trace. So each trigger now names what it leaves out, and not
+what it traces, and the tables that a right names are traced too. They also found that one forged report
+could stop the process that logs them.
