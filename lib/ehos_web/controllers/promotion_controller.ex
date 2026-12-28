@@ -318,8 +318,11 @@ defmodule EhosWeb.PromotionController do
         :forbidden,
         :forbidden,
         "#{Promotions.summary(:forbidden)}: requesting or withdrawing needs " <>
-          "ehos.application.deploy in that production environment, approving or refusing " <>
-          "ehos.release.approve there, and ehos.application.register too when the authority changes."
+          "ehos.application.deploy in that production environment, and approving or refusing " <>
+          "needs ehos.release.approve there. Approving needs ehos.application.register there " <>
+          "too, for any of these: the promotion changes the authority, it opens to an assistant " <>
+          "a capability that production hides, it starts to let out a personal value to " <>
+          "recipients, or it lets out as it is a value that left as a pseudonym."
       )
 
   defp refused(conn, :not_found),

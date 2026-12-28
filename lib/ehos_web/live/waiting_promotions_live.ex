@@ -42,9 +42,10 @@ defmodule EhosWeb.WaitingPromotionsLive do
         <:notice>
           <p id="who-approves" class="text-sm text-fg-secondary">
             You approve or refuse a promotion with the process owner role or the administrator
-            role. If a promotion changes the authority of its application, you also need the right
-            to register the application. If four eyes is on, the person who deployed a candidate or
-            asked for its promotion cannot approve it.
+            role. Some promotions also need the right to register the application. They change its
+            authority, open a capability to an AI assistant, or let out more personal data to
+            recipients. If four eyes is on, the person who deployed a candidate or asked for its
+            promotion cannot approve it.
           </p>
         </:notice>
         <:empty>

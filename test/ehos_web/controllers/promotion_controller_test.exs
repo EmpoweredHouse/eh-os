@@ -22,6 +22,13 @@ defmodule EhosWeb.PromotionControllerTest do
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @forbidden "the promotion needs a capability the caller does not hold there: requesting or " <>
+               "withdrawing needs ehos.application.deploy in that production environment, and " <>
+               "approving or refusing needs ehos.release.approve there. Approving needs " <>
+               "ehos.application.register there too, for any of these: the promotion changes the " <>
+               "authority, it opens to an assistant a capability that production hides, it starts " <>
+               "to let out a personal value to recipients, or it lets out as it is a value that " <>
+               "left as a pseudonym."
 
   setup :verify_on_exit!
 
@@ -163,8 +170,7 @@ defmodule EhosWeb.PromotionControllerTest do
   test "a request is refused to someone who may not deploy there, and when it cannot be", c do
     assert json_response(request(build_conn(), c, c.owner), 403) == %{
              "error" => "forbidden",
-             "message" =>
-               "the promotion needs a capability the caller does not hold there: requesting or withdrawing needs ehos.application.deploy in that production environment, approving or refusing ehos.release.approve there, and ehos.application.register too when the authority changes."
+             "message" => @forbidden
            }
 
     Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
@@ -262,8 +268,7 @@ defmodule EhosWeb.PromotionControllerTest do
 
     assert json_response(refused, 403) == %{
              "error" => "forbidden",
-             "message" =>
-               "the promotion needs a capability the caller does not hold there: requesting or withdrawing needs ehos.application.deploy in that production environment, approving or refusing ehos.release.approve there, and ehos.application.register too when the authority changes."
+             "message" => @forbidden
            }
 
     not_found = build_conn() |> as(c.owner) |> get(~p"/api/v1/applications/none/promotions")
@@ -300,8 +305,7 @@ defmodule EhosWeb.PromotionControllerTest do
 
     assert json_response(stranger, 403) == %{
              "error" => "forbidden",
-             "message" =>
-               "the promotion needs a capability the caller does not hold there: requesting or withdrawing needs ehos.application.deploy in that production environment, approving or refusing ehos.release.approve there, and ehos.application.register too when the authority changes."
+             "message" => @forbidden
            }
   end
 
@@ -390,6 +394,10 @@ defmodule EhosWeb.PromotionControllerTest do
              "register" => %{"needed" => true, "held" => false},
              "approvable" => false
            } = json_response(review, 200)
+
+    # The owner may approve, but not let out the personal value: the refusal says what is needed.
+    refused = build_conn() |> as(c.owner) |> post(~p"/api/v1/promotions/#{id}/approve", %{})
+    assert json_response(refused, 403) == %{"error" => "forbidden", "message" => @forbidden}
 
     # No deployment was in force in production, so `from` is null.
     assert ei_export == %{
