@@ -44,7 +44,8 @@ defmodule EhosWeb.Endpoint do
   # words: the bound is twice that, and a long-poll message of up to 512 KiB that needs more closes
   # its socket.
   # D-233: nor does a socket's connection, for the same reason as a request's.
-  socket "/live", Phoenix.LiveView.Socket,
+  # D-261: only a signed-in person opens it.
+  socket "/live", EhosWeb.LiveSocket,
     websocket: [
       connect_info: [session: {__MODULE__, :session_options, []}],
       max_frame_size: 262_144,
