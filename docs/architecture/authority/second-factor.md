@@ -109,10 +109,10 @@ correct code.
 - Whoever can write to the governance database can remove a person's factors, or add one, without
   the key. The key protects the secrets of phones in a copy of the database, not from a write to it.
 - Until a person has a factor, whoever holds their mailbox can add one. Without mail, so can a person
-  who manages people, since the code they give the person adds it. Under the requirement, the link
-  that EHOS mails for a first factor is the way every person without one comes back, and that link
-  is bound to the person, not to the browser that asked for it
-  ([#2943](https://github.com/EmpoweredHouse/eh-os/issues/2943)).
+  who manages people, since the code they give the person adds it. The link that EHOS mails for a
+  first factor works only in the session that asked for it. Someone signed in as the person with a
+  forwarded mail, who asks for the link and is forwarded it too, still adds a factor. EHOS then mails
+  the person, and a person who manages people can remove the factor.
 - Where several people share one account of a computer's operating system, a passkey kept there opens
   for each of them.
 - It is asked at sign-in, not when a person walks away from a shared workstation
