@@ -132,6 +132,26 @@ defmodule Ehos.Ei.DocumentsTest do
     refute log =~ "secret-7"
   end
 
+  test "a page whose units alone are more than the role answers is page_too_large, and logs that",
+       c do
+    [first | fields] = DocumentsFixtures.entry()["fields"]
+    unit = String.duplicate("u", Ehos.Ei.max_answer_bytes())
+    counted = put_in(first, ["schema", "x-ehos-contract-unit"], unit)
+
+    mock_read(%{first: true}, %{
+      entry: %{DocumentsFixtures.entry() | "fields" => [counted | fields]}
+    })
+
+    mock_export([{"limit", "500"}], {:ok, 200, page(["p-1"])})
+
+    log = capture_log(fn -> assert answer(get(c, @path)) == refusal(413, :page_too_large) end)
+
+    assert log =~
+             "a page of the view production/paper-mill/products is larger than the ei role sends"
+
+    refute log =~ "took longer"
+  end
+
   test "an entry that is not a document view is unavailable, and the application is not called",
        c do
     mock_read(%{first: true}, %{entry: %{DocumentsFixtures.entry() | "document" => false}})

@@ -224,7 +224,7 @@ defmodule Ehos.Ei.DocumentPageTest do
     document = put_value(DocumentsFixtures.document("p-1"), "costs", nil)
     page = &DocumentPage.page(entry, @read, DocumentsFixtures.page(&1), ViewPage.limits())
 
-    assert page.(List.duplicate(document, 200)) == {:error, :too_long}
+    assert page.(List.duplicate(document, 200)) == {:error, :too_large}
     assert {:ok, %{documents: [_first, _second]}} = page.(List.duplicate(document, 2))
   end
 

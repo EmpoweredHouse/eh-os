@@ -6,6 +6,7 @@ defmodule Ehos.EiExport.DocumentTest do
   import Ehos.EiExportFixtures
 
   alias Ehos.EiExport.Document
+  alias Ehos.Reductions
 
   @moduletag evidence: "D-EI"
 
@@ -88,6 +89,17 @@ defmodule Ehos.EiExport.DocumentTest do
                     "another field of the view is"
                 ]}
     end
+  end
+
+  # No schema reads a field of an exit EHOS does not know, so a small document can hold thousands.
+  # This one takes 9 million reductions, and took 333 million, 1.6 s alone on a laptop, while each
+  # name was compared with every one before it.
+  test "looks for a repeated name among thousands of fields without comparing each with each" do
+    unread = for n <- 1..9_000, do: %{"name" => "unread_#{n}", "exit" => "hashed"}
+    many = with_view(0, &Map.update!(&1, "fields", fn fields -> fields ++ unread end))
+
+    {reductions, {:ok, _kept}} = Reductions.counted(fn -> read(many) end)
+    assert reductions < 30_000_000, "took #{reductions} reductions"
   end
 
   # The role reads a view by its name, and a promotion's review compares views by it.
@@ -453,6 +465,18 @@ defmodule Ehos.EiExport.DocumentTest do
 
     assert read(views.([leaving])) ==
              {:error, ["export document: /views/3/name: is audit_log, which another view is"]}
+  end
+
+  # The role finds each row by its key and holds each page to the format, and its catalog names both.
+  test "refuses a view that leaves with no key or no format" do
+    assert read(with_view(0, &Map.merge(&1, %{"key" => [], "format" => nil}))) ==
+             {:error,
+              [
+                "export document: /views/0/key: is empty, and the view leaves; a row is known by " <>
+                  "its key",
+                "export document: /views/0/format: is null, and the view leaves; each page of it " <>
+                  "carries its format"
+              ]}
   end
 
   test "refuses a view that leaves with no table, and one that does not leave and does not say why" do
