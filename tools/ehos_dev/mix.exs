@@ -149,7 +149,7 @@ defmodule EhosDev.MixProject do
       ehos_platform(),
       # #2966: eh-os's mix.lock, which this project shares, holds public_sufx 0.10, since Hex
       # retired 0.8 and 0.9; ehos_platform still asks for `~> 0.8.20261106`. As eh-os's own
-      # mix.exs, until ehos_platform allows 0.10.
+      # mix.exs, until ehos_platform allows 0.10 (#2973).
       {:public_sufx, "~> 0.10.20261223", override: true},
       # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
       # ehos-tools (T-21), which reads the host's ehos_design and the vocabulary Ehos.Dev.Diagrams

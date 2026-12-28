@@ -258,7 +258,7 @@ defmodule Ehos.MixProject do
       # The same library ehos_platform's installer refuses one with.
       # 0.10.20261223 is the first release that Hex has not retired since 0.7: the 0.8 and 0.9
       # releases raise an error on some invalid UTF-8 (#2966). ehos_platform still asks for
-      # `~> 0.8.20261106`; `override: true` goes once it allows 0.10.
+      # `~> 0.8.20261106`; `override: true` goes once it allows 0.10 (#2973).
       {:public_sufx, "~> 0.10.20261223", override: true},
       # D-155: a domain is kept as its IDNA A-label; already a dependency of public_sufx.
       # EEF-CVE-2026-117678: idna before 8.0.0 Punycode-decodes a label before it checks the
