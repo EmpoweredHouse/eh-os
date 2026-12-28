@@ -3,9 +3,9 @@ defmodule EhosWeb.EiExportComponents do
   Shows what a promotion lets out to recipients, the systems outside the installation that read
   through the role `ei` (D-EI): the export on each side, and each view and value of the candidate's
   export document that starts or stops leaving against production's, or changes, as
-  `Ehos.EiExport.changes/2` gives them. A personal value, a value a person writes and an
-  identifier with no referent are marked, for the approver to read before the rest. A
-  label is isolated in `<bdi>`, as a capability's is (D-75).
+  `Ehos.EiExport.changes/2` gives them. A value that took another's place says so. A personal
+  value, a value a person writes and an identifier with no referent are marked, for the approver to
+  read before the rest. A label is isolated in `<bdi>`, as a capability's is (D-75).
   """
 
   use Phoenix.Component
@@ -61,7 +61,7 @@ defmodule EhosWeb.EiExportComponents do
             {document_said(view.document)}
           </span>
           <span
-            :for={value <- view.fields}
+            :for={{before, value} <- Enum.zip([nil | view.fields], view.fields)}
             class="ei-export-field block pl-4"
             data-field={value.field}
             data-path={Enum.join(value.path, ".")}
@@ -76,6 +76,9 @@ defmodule EhosWeb.EiExportComponents do
               {Enum.join([value.field | value.path], ".")}
             </span>
             {value_said(value)}
+            <span :if={took_its_place?(before, value)}>
+              It is another value than before, under the same name.
+            </span>
             <strong :if={value.personal and value.to != nil} class="block" data-mark="personal">
               The contract marks this field personal. The team of the application lets it out.
             </strong>
@@ -96,6 +99,16 @@ defmodule EhosWeb.EiExportComponents do
   defp view_said(%{change: "stops"}), do: "Stops leaving."
   defp view_said(%{change: "changes", fields: []}), do: "Leaves on both sides."
   defp view_said(%{change: "changes"}), do: "Leaves on both sides. These values change:"
+
+  # `Ehos.EiExport.changes/2` gives a value that stops right before the one that took its place.
+  defp took_its_place?(%{change: "stops", field: field, path: path}, %{
+         change: "starts",
+         field: field,
+         path: path
+       }),
+       do: true
+
+  defp took_its_place?(_before, _value), do: false
 
   # A recipient turns documents into statements with a language model, so this is said apart.
   defp document_said(%{from: false, to: true}),

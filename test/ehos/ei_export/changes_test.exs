@@ -33,6 +33,8 @@ defmodule Ehos.EiExport.ChangesTest do
 
   defp email, do: field("email", leaf("string", "string"), "plain", %{"personal_allowed" => true})
 
+  defp reason_enum, do: leaf("string", "enum", %{"enum" => ["lost", "stolen"]})
+
   defp views(changes), do: Enum.map(changes.views, &{&1.view, &1.change})
 
   defp values(view), do: Enum.map(view.fields, &{&1.field, &1.path, &1.change, &1.from, &1.to})
@@ -135,6 +137,154 @@ defmodule Ehos.EiExport.ChangesTest do
                EiExport.changes(candidate, production)
 
       assert back == %{value | from: "plain", to: "pseudonym", widens: false}
+    end
+  end
+
+  # The same name says nothing of what leaves under it, so the approver reads both values.
+  test "a value that becomes another under its name stops, and beside it the new one starts" do
+    text = %{"x-ehos-contract-text" => true}
+    account = %{"x-ehos-contract-refers-to" => "account"}
+
+    for {what, exit, before, now} <- [
+          {"contract type", "plain", reason_enum(), leaf("string", "string")},
+          {"text a person writes", "plain", leaf("string", "string"),
+           leaf("string", "string", text)},
+          {"entity it refers to", "plain", leaf("string", "id", account),
+           leaf("string", "id", %{account | "x-ehos-contract-refers-to" => "shop"})},
+          {"entity of its pseudonym", "pseudonym", member_id(),
+           %{member_id() | "x-ehos-pseudonym" => "ehos.person"}}
+        ] do
+      production = add_field(export_document(), "entries", field("reason", before, exit))
+      candidate = add_field(export_document(), "entries", field("reason", now, exit))
+
+      assert %{views: [%{change: "changes"} = view], widens: false} =
+               EiExport.changes(production, candidate)
+
+      assert values(view) == [
+               {"reason", [], "stops", exit, nil},
+               {"reason", [], "starts", nil, exit}
+             ],
+             what
+
+      assert EiExport.personal_started(production, candidate) == [], what
+    end
+  end
+
+  test "an enum that becomes text a person writes is marked as text, and widens when it is personal" do
+    text = leaf("string", "string", %{"x-ehos-contract-text" => true})
+    production = add_field(export_document(), "entries", field("reason", reason_enum()))
+
+    for personal <- [false, true] do
+      now = field("reason", text, "plain", %{"personal_allowed" => personal})
+      candidate = add_field(export_document(), "entries", now)
+
+      assert %{views: [%{fields: values}], widens: ^personal} =
+               EiExport.changes(production, candidate)
+
+      stops = %{
+        field: "reason",
+        path: [],
+        label: "Reason",
+        change: "stops",
+        from: "plain",
+        to: nil,
+        personal: false,
+        free_text: false,
+        untyped_id: false,
+        widens: false
+      }
+
+      assert values == [
+               stops,
+               %{
+                 stops
+                 | change: "starts",
+                   from: nil,
+                   to: "plain",
+                   personal: personal,
+                   free_text: true,
+                   widens: personal
+               }
+             ]
+
+      assert EiExport.personal_started(production, candidate) ==
+               if(personal, do: ["entries.reason"], else: [])
+    end
+  end
+
+  test "a reference that becomes an identifier with no referent stops, and the identifier is marked" do
+    untyped = %{"view" => "entries", "field" => "account_id", "path" => [], "exit" => "plain"}
+
+    candidate =
+      export_document()
+      |> Map.put("untyped_ids", [untyped])
+      |> with_field("entries", "account_id", &%{&1 | "schema" => leaf("string", "id")})
+
+    assert [%{fields: [stops, starts]}] = EiExport.changes(export_document(), candidate).views
+    assert {stops.change, stops.untyped_id} == {"stops", false}
+    assert {starts.change, starts.to, starts.untyped_id} == {"starts", "plain", true}
+
+    # The leaf can stay as it was: an id of one of the contracts' units names no entity either, and
+    # only the document's list tells the two apart.
+    unit = %{candidate | "untyped_ids" => [], "unit_ids" => [untyped]}
+
+    assert [%{fields: [%{change: "stops"}, %{change: "starts", untyped_id: true}]}] =
+             EiExport.changes(unit, candidate).views
+  end
+
+  test "the two entries of another value stand where the new one is, before what stops elsewhere" do
+    kind = &put_in(&1, ["schema", "items", "properties", "kind"], leaf("string", "string"))
+
+    candidate =
+      export_document()
+      |> with_field("entries", "lines", kind)
+      |> with_view("entries", &update_in(&1, ["fields"], fn [_id | fields] -> fields end))
+      |> add_field("entries", field("note", leaf("string", "string")))
+
+    assert [entries] = EiExport.changes(export_document(), candidate).views
+
+    assert values(entries) == [
+             {"lines", ["kind"], "stops", "plain", nil},
+             {"lines", ["kind"], "starts", nil, "plain"},
+             {"note", [], "starts", nil, "plain"},
+             {"entry_id", [], "stops", "plain", nil}
+           ]
+  end
+
+  # Production's pseudonym is what shows that the value named someone, so the entry keeps both exits.
+  test "a pseudonym that leaves as it is stays one change of exit, whatever else changed about it" do
+    production =
+      add_field(export_document(), "entries", field("contact", member_id(), "pseudonym"))
+
+    text = leaf("string", "string", %{"x-ehos-contract-text" => true})
+    candidate = add_field(export_document(), "entries", field("contact", text))
+
+    assert %{views: [%{fields: [value]}], widens: true} = EiExport.changes(production, candidate)
+
+    assert %{change: "exit", from: "pseudonym", to: "plain", free_text: true, widens: true} =
+             value
+
+    assert EiExport.personal_started(production, candidate) == ["entries.contact"]
+
+    assert %{views: [%{fields: [%{change: "exit", to: "pseudonym"}]}], widens: false} =
+             EiExport.changes(candidate, production)
+  end
+
+  test "a value whose label, unit, words, bounds or null alone change is the same value" do
+    amount = leaf("integer", "integer", %{"minimum" => 0, "x-ehos-contract-unit" => "cents"})
+
+    for {what, before, now} <- [
+          {"unit", amount, %{amount | "x-ehos-contract-unit" => "euros"}},
+          {"bound", amount, %{amount | "minimum" => 1}},
+          {"null", amount, %{amount | "type" => ["integer", "null"]}},
+          {"words", reason_enum(), %{reason_enum() | "enum" => ["lost", "stolen", "broken"]}},
+          {"words' labels", reason_enum(),
+           Map.put(reason_enum(), "x-ehos-contract-enum-labels", %{"lost" => "Missing"})}
+        ] do
+      production = add_field(export_document(), "entries", field("value", before))
+      candidate = add_field(export_document(), "entries", field("value", now))
+
+      assert EiExport.changes(production, candidate) == %{views: [], widens: false}, what
     end
   end
 
@@ -306,8 +456,8 @@ defmodule Ehos.EiExport.ChangesTest do
   end
 
   # The fixture's document, each view exportable or not and read as documents or not, each field
-  # kept or not, with either exit and either personal mark, and an identifier with no referent on
-  # any field, plain or not.
+  # kept or not, with either exit, either personal mark and either of two contract types, and an
+  # identifier with no referent on any field, plain or not.
   defp document do
     gen all views <- fixed_list(Enum.map(export_document()["views"], &view/1)),
             ids <- list_of(untyped_id(views), max_length: 3) do
@@ -330,16 +480,23 @@ defmodule Ehos.EiExport.ChangesTest do
   defp maybe_field(field) do
     gen all kept <- boolean(),
             exit <- member_of(["plain", "pseudonym"]),
-            personal <- boolean() do
+            personal <- boolean(),
+            retyped <- boolean() do
       if kept,
         do: %{
           field
           | "exit" => exit,
             "personal_allowed" => personal,
-            "schema" => marked(field["schema"], exit)
+            "schema" => field["schema"] |> marked(exit) |> typed(retyped)
         }
     end
   end
+
+  # A leaf of another contract type is another value under the field's name.
+  defp typed(%{"x-ehos-contract-type" => _type} = leaf, true),
+    do: %{leaf | "x-ehos-contract-type" => "decimal"}
+
+  defp typed(schema, _retyped), do: schema
 
   # A field's one leaf carries a marker exactly when the field leaves as a pseudonym; a composite
   # value stays as the fixture has it.

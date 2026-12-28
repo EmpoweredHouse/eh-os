@@ -181,14 +181,25 @@ the promotion is decided, and for a utility service.
 - `fields` has one entry for each value that changes, not for each field. `path` leads to the
   value inside a field that holds an object, as in the export document's `untyped_ids`. It is `[]`
   for a field of one value, and a list adds nothing to it.
-- A value's `change` is the first that applies:
+- A value's `change` is one of these:
   - `starts` or `stops`: the value starts or stops leaving;
   - `exit`: it leaves on both sides, as it is on one side and as a pseudonym on the other;
   - `personal`: it leaves the same way on both sides, and the contract's personal mark on its
     field came or went.
+- **Another value can take the place of a value**, under the same `field` and `path`. The review then
+  has two entries next to each other: the old value `stops`, and the new value `starts`. The new
+  value's marks and `widens` are those of any value that starts. It is another value when one of these
+  is different:
+  - its type in the contract, such as a list of words that becomes text;
+  - the entity that it refers to;
+  - whose pseudonym it leaves as, such as a customer's before and an EHOS person's now;
+  - `free_text` or `untyped_id`.
+
+  If `exit` applies, the review has that one entry, whatever else is different.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
-  does not leave. A change of a label alone is not listed. A change of a view's title, date or
-  medium alone is not listed either, because the same values leave.
+  does not leave. The review does not list a value when only these change: its label, its unit, the
+  words of its list, its limits, or whether it can be null. It does not list a change of a view's
+  title, date or medium alone either, because the same values leave.
 - These marks are as the value is on the side shown, the candidate's where it leaves:
   - `personal` is true for a value of a field that the contract marks personal and that the team
     of the application lets out;

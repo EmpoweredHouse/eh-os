@@ -106,7 +106,8 @@ parts again.
 
 - **What an application's team does not mark.** EHOS cannot tell health data, or any other kind
   of data, from the rest. What leaves is what the export document says. The review of a promotion
-  shows what starts to leave, value by value. It marks the values that the contract marks personal
+  shows what starts to leave, value by value. A value that becomes another one under the same name
+  shows as one that starts. The review marks the values that the contract marks personal
   and the values that a person writes. The person who approves the promotion decides from what the
   review shows.
 - **A compromised role `ei`.** It reads the identifiers in the clear before it puts in

@@ -253,7 +253,12 @@ and the part that faces the internet holds nothing that opens the database.
   know v4 sends v3, without the part.
 - A promotion's review shows, value by value, what the candidate would let out that production
   does not, what stops leaving, and what leaves another way: a value is a leaf of a field's value,
-  so one field can leave partly as pseudonyms and partly as it is. It marks the personal values
+  so one field can leave partly as pseudonyms and partly as it is. A value can become another one
+  under the same name: its contract type changes, or the entity it refers to, or whose pseudonym it
+  leaves as, or whether a person writes it, or whether its contract says what it names. The review
+  then shows the old value as one that stops and the new one as one that starts. A value that left
+  as a pseudonym and now leaves as it is stays one change, whatever else about it changed. The
+  review marks the personal values
   whose block the team overrode, the values a person writes, which the contract marks, and the
   identifiers whose contract does not say what they name, and it says when a view starts or stops
   being read as documents. Whoever may approve the promotion decides it (D-105), and the approval is
