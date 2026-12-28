@@ -405,6 +405,32 @@ defmodule Ehos.EiExport.DocumentTest do
     assert reason =~ "date"
   end
 
+  test "accepts a document view whose documents are speech, and gives the role its medium" do
+    document = with_view(1, &Map.put(&1, "medium", "transcript"))
+
+    assert {:ok, %{document: ^document}} = read(document)
+
+    assert {:ok, %{entry: %{"medium" => "transcript"}}} = Document.entry(document, "accounts")
+  end
+
+  test "refuses a medium of a view that is not read as documents" do
+    assert read(with_view(0, &Map.put(&1, "medium", "transcript"))) ==
+             {:error,
+              [
+                "export document: /views/0/medium: is transcript, and the view is not read as " <>
+                  "documents; only a document has a medium"
+              ]}
+  end
+
+  test "refuses a medium it does not know, and a view that does not say its medium" do
+    assert {:error, ["export document: /views/1/medium: " <> _]} =
+             read(with_view(1, &Map.put(&1, "medium", "email")))
+
+    assert {:error, [reason]} = read(with_view(1, &Map.delete(&1, "medium")))
+    assert reason =~ "/views/1"
+    assert reason =~ "medium"
+  end
+
   test "accepts any number of views with no table, which have no name and do not leave" do
     untabled = %{audit_log() | "name" => nil, "because" => "no_table"}
     second = %{untabled | "read_model" => "drafts", "contract" => "ledger.drafts"}
@@ -454,8 +480,8 @@ defmodule Ehos.EiExport.DocumentTest do
               ]}
   end
 
-  test "accepts a blocked document view whose title and date name no field" do
-    blocked = %{audit_log() | "date" => "entered_on"}
+  test "accepts a blocked document view whose title and date name no field, and its medium" do
+    blocked = %{audit_log() | "date" => "entered_on", "medium" => "transcript"}
     assert {:ok, _kept} = read(export_document(%{"views" => [blocked]}))
   end
 

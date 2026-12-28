@@ -187,7 +187,8 @@ the promotion is decided, and for a utility service.
   - `personal`: it leaves the same way on both sides, and the contract's personal mark on its
     field came or went.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
-  does not leave. A change of a label alone is not listed.
+  does not leave. A change of a label alone is not listed. A change of a view's title, date or
+  medium alone is not listed either, because the same values leave.
 - These marks are as the value is on the side shown, the candidate's where it leaves:
   - `personal` is true for a value of a field that the contract marks personal and that the team
     of the application lets out;

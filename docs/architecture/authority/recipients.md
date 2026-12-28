@@ -69,7 +69,9 @@ document it refers to. It does so only when that document view leaves, and its t
 is and is not personal. Otherwise it shows its id. A reference to a person is always a pseudonym.
 The role adds two things that the application's page does not say. The first is the date of the
 document: when what it tells of happened. The second is what the numbers of a field count, such as
-`cents`. The export document names both, and nobody converts a value.
+`cents`. The export document names both, and nobody converts a value. The export document also says
+when the documents of a view are speech, such as the transcripts of calls. The catalog passes this
+on, so that a recipient can read speech as speech and not as a written text.
 
 ## How a deployment becomes an item of the domain feed
 

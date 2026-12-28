@@ -1052,6 +1052,7 @@
           "document",
           "title",
           "date",
+          "medium",
           "fields"
         ],
         "properties": {
@@ -1094,6 +1095,17 @@
               "null"
             ],
             "description": "With `document`: the field whose value dates a document, such as the day of a visit. Else `null`."
+          },
+          "medium": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "transcript",
+              null
+            ],
+            "description": "With `document`: `transcript` when a document is what people said, written down, such as the transcript of a call. `null` when it is a written text, and without `document`. A recipient that does not know a value reads the document as a written text."
           },
           "fields": {
             "type": "array",
@@ -1807,6 +1819,7 @@
               "document": true,
               "title": "product",
               "date": null,
+              "medium": null,
               "fields": [
                 {
                   "name": "line_id",
@@ -1905,6 +1918,7 @@
               "document": true,
               "title": null,
               "date": "stopped_at",
+              "medium": null,
               "fields": [
                 {
                   "name": "machine",

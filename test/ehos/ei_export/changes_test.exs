@@ -199,6 +199,15 @@ defmodule Ehos.EiExport.ChangesTest do
     assert document == %{from: false, to: true}
   end
 
+  # The same values leave, so the approver is asked for nothing more.
+  test "a view is not listed when only its title, its date or its medium changes" do
+    for {key, value} <- [{"title", nil}, {"date", "name"}, {"medium", "transcript"}] do
+      candidate = with_view(export_document(), "accounts", &Map.put(&1, key, value))
+
+      assert EiExport.changes(export_document(), candidate) == %{views: [], widens: false}, key
+    end
+  end
+
   test "a field stops leaving where it was, and a field of an exit EHOS does not know does not leave" do
     candidate = with_field(export_document(), "entries", "lines", &%{&1 | "exit" => "hashed"})
 

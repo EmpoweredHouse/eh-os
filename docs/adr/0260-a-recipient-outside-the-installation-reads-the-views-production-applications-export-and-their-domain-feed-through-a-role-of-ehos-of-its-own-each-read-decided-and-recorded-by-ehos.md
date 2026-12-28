@@ -229,6 +229,12 @@ and the part that faces the internet holds nothing that opens the database.
   personal, because only its own document shows it. A field's schema says what its numbers count, in
   `x-ehos-contract-unit`, such as `cents`. The role adds both to the page. Nobody converts a value,
   so a recipient that sums or orders values reads the unit and the date beside them.
+- **The export document says when a view's documents are speech**, such as the transcript of a call:
+  the view's `medium` is then `transcript`, and the catalog gives it to the recipient. People who
+  talk revise what they said, agree in passing and drop ideas, so a recipient that reads speech as a
+  written text takes as settled what nobody settled. Only the author of the contract knows which one
+  a document is. Documents with no medium are written texts, and a recipient that does not know a
+  medium reads the documents as written texts. The medium changes no row and no page.
 - **A reference in a document** shows the title of the document it refers to only where one
   exportable document view is keyed by that entity, and its title is a field that leaves as it is
   and is not personal. The governance plane names those titles to the role with the grant.

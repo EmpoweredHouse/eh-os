@@ -189,7 +189,7 @@ defmodule Ehos.EiReadsTest do
 
       dated =
         EiExportFixtures.accounts()
-        |> Map.put("date", "opened_on")
+        |> Map.merge(%{"date" => "opened_on", "medium" => "transcript"})
         |> Map.update!("fields", &(&1 ++ [opened]))
 
       document =
@@ -232,10 +232,13 @@ defmodule Ehos.EiReadsTest do
                format: "0123456789ab",
                document: false,
                title: nil,
-               date: nil
+               date: nil,
+               medium: nil
              }
 
-      assert {accounts.document, accounts.title, accounts.date} == {true, "name", "opened_on"}
+      assert Map.take(accounts, [:document, :title, :date, :medium]) ==
+               %{document: true, title: "name", date: "opened_on", medium: "transcript"}
+
       assert Enum.map(fields, & &1.name) == ["entry_id", "member_id", "account_id", "lines"]
 
       assert Enum.find(fields, &(&1.name == "entry_id")).schema ==
