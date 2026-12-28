@@ -34,9 +34,12 @@ defmodule Ehos.Cluster.AlertsTest do
 
     awaited(since, fn -> Enum.any?(servers(since), &(&1["pod"] == pod)) end)
 
-    # The old server wrote that it was asked to stop, so nobody looks for it.
-    assert %{"stopped" => true, "ended" => false} =
-             Enum.find(servers(since), &(&1["pod"] == old))
+    # The old server writes that it was asked to stop, so nobody looks for it. The rollout is over
+    # before that: the pod's preStop holds the stop back for 5 seconds.
+    stopped =
+      awaited(since, fn -> Enum.find(servers(since), &(&1["pod"] == old and &1["stopped"])) end)
+
+    assert %{"ended" => false} = stopped
 
     # SIGUSR1 ends the Erlang VM at once, with no stop of the application, and the kubelet starts
     # the container again in the same pod.
