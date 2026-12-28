@@ -1182,6 +1182,69 @@ tests:
       - failedTemplate:
           errorPattern: 'uncountedAddresses must list addresses or ranges, such as 203.0.113.7 or 198.51.100.0/24, not "office.example.com"'
 
+  # What the server would refuse at its start is refused here.
+  - it: refuses the uncounted address 999.1.1.1
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["999.1.1.1"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "999.1.1.1"'
+
+  - it: refuses the uncounted address 203.0.113.0/33
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["203.0.113.0/33"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "203.0.113.0/33"'
+
+  - it: refuses the uncounted address 1:2
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["1:2"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "1:2"'
+
+  - it: refuses the uncounted address 1::2::3
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["1::2::3"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "1::2::3"'
+
+  - it: refuses the uncounted address 2001:db8::/129
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["2001:db8::/129"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "2001:db8::/129"'
+
+  - it: refuses the uncounted address ::ffff:cb00:7100/95
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["::ffff:cb00:7100/95"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "::ffff:cb00:7100/95"'
+
+  - it: takes each way to write an IPv6 address
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["::", "::1", "2001:db8::", "2001:db8:0:0:0:0:0:7", "fe80::1:2/64", "::ffff:cb00:7100/120"]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_UNCOUNTED_ADDRESSES
+            value: "::,::1,2001:db8::,2001:db8:0:0:0:0:0:7,fe80::1:2/64,::ffff:cb00:7100/120"
+        documentSelector:
+          path: kind
+          value: Deployment
+
   - it: gives the server the certificate, its TLS port and where to find them
     set:
       governance.ingress.tls.secretName: ehos-governance-tls

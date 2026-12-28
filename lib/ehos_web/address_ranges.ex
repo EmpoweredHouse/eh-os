@@ -2,7 +2,7 @@ defmodule EhosWeb.AddressRanges do
   @moduledoc """
   Reads the address ranges an administrator lists, such as `203.0.113.7` or `198.51.100.0/24`, and
   says whether an address is in one. An IPv4 address written as IPv6 (`::ffff:a.b.c.d`) is that
-  IPv4 address.
+  IPv4 address, so a range of them has a prefix of at least 96.
 
   Written here because no dependency of EHOS reads ranges, and OTP has only `:inet.parse_address/1`.
   """
@@ -59,18 +59,21 @@ defmodule EhosWeb.AddressRanges do
 
     with {:ok, address} <- :inet.parse_strict_address(String.to_charlist(address)),
          {number, bits} = number(address),
-         {:ok, prefix} <- prefix(prefix, bits) do
+         {:ok, prefix} <- prefix(prefix, bits, tuple_size(address)) do
       {number, prefix, bits}
     else
       _no_range -> :error
     end
   end
 
-  defp prefix(nil, bits), do: {:ok, bits}
+  defp prefix(nil, bits, _parts), do: {:ok, bits}
 
-  defp prefix(text, bits) do
+  # The prefix as it was written, less the 96 bits that say an IPv6 address holds an IPv4 one.
+  defp prefix(text, bits, parts) do
+    said = if parts == 8 and bits == 32, do: 96, else: 0
+
     case Integer.parse(text) do
-      {prefix, ""} when prefix in 0..bits//1 -> {:ok, prefix}
+      {prefix, ""} when (prefix - said) in 0..bits//1 -> {:ok, prefix - said}
       _no_prefix -> :error
     end
   end

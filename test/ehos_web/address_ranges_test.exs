@@ -34,6 +34,13 @@ defmodule EhosWeb.AddressRangesTest do
     refute AddressRanges.member?(ranges, {0x2001, 0xDB8, 0, 0, 0, 0, 0, 1})
   end
 
+  test "a range of IPv4 addresses written as IPv6 is that IPv4 range" do
+    assert AddressRanges.parse("::ffff:198.51.100.0/120") ==
+             AddressRanges.parse("198.51.100.0/24")
+
+    assert AddressRanges.parse("::ffff:0.0.0.0/95") == {:error, "::ffff:0.0.0.0/95"}
+  end
+
   test "names the first part that is no address or range" do
     for part <- [
           "office.example.com",

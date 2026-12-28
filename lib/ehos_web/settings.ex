@@ -49,5 +49,5 @@ defmodule EhosWeb.SettingsImpl do
 
   @impl true
   def uncounted_addresses,
-    do: :ehos |> Application.get_env(EhosWeb.AnonymousCalls, []) |> Keyword.get(:uncounted, [])
+    do: :ehos |> Application.fetch_env!(EhosWeb.AnonymousCalls) |> Keyword.fetch!(:uncounted)
 end

@@ -175,8 +175,13 @@ only the server decides promotions. */}}
 {{- if not (kindIs "slice" $uncounted) }}
 {{- fail "governance.ingress.uncountedAddresses must be a list of addresses or ranges" }}
 {{- end }}
+{{- /* An IPv6 address has eight groups, or fewer around one `::`; one that holds an IPv4
+address has a prefix of at least 96. */}}
 {{- range $uncounted }}
-{{- if not (or (regexMatch "^([0-9]{1,3}[.]){3}[0-9]{1,3}(/([0-9]|[12][0-9]|3[0-2]))?$" (toString .)) (regexMatch "^[0-9a-fA-F:]*:[0-9a-fA-F:]*(/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))?$" (toString .))) }}
+{{- $address := toString . }}
+{{- $v4 := regexMatch "^(([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])[.]){3}([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])(/([0-9]|[12][0-9]|3[0-2]))?$" $address }}
+{{- $v6 := and (regexMatch "^[0-9a-fA-F:]+(/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))?$" $address) (or (regexMatch "^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(/.*)?$" $address) (and (regexMatch "^([0-9a-fA-F]{1,4}(:[0-9a-fA-F]{1,4})*)?::([0-9a-fA-F]{1,4}(:[0-9a-fA-F]{1,4})*)?(/.*)?$" $address) (lt (len (regexFindAll "[0-9a-fA-F]{1,4}" (regexReplaceAll "/.*$" $address "") -1)) 8))) (not (regexMatch "(?i)^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}/([0-9]|[1-8][0-9]|9[0-5])$" $address)) }}
+{{- if not (or $v4 $v6) }}
 {{- fail (printf "governance.ingress.uncountedAddresses must list addresses or ranges, such as 203.0.113.7 or 198.51.100.0/24, not %q" (toString .)) }}
 {{- end }}
 {{- end }}

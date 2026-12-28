@@ -872,6 +872,10 @@ governance:
       - 198.51.100.0/24
 ```
 
+`ehosctl upgrade` does not keep this value yet
+([#2968](https://github.com/EmpoweredHouse/eh-os/issues/2968)). Upgrade such an installation with
+`helm upgrade` and your own values, and keep the value in them.
+
 If a load balancer in front of the server hides the addresses of its clients, all of them share one
 count. Without its address on the list, anyone who sends 10 requests in a second keeps new people
 from signing in. The limits for wrong passwords stay for an address on the list.

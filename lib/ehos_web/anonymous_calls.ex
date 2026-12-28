@@ -11,7 +11,8 @@ defmodule EhosWeb.AnonymousCalls do
 
   An address is counted as `EhosWeb.TLSTransport` counts it. Nothing is counted where the
   request's address is not its client's, nor for an address the installation lists
-  (`c:EhosWeb.Settings.uncounted_addresses/0`).
+  (`c:EhosWeb.Settings.uncounted_addresses/0`). Nor is what the endpoint answers before the
+  router: a connection to `/live` it refuses, and the redirect of an address the console had earlier.
   """
 
   import Plug.Conn

@@ -149,6 +149,28 @@ defmodule EhosWeb.AnonymousLimitsTest do
     assert Enum.sort(uncounted) == Enum.sort(@uncounted)
   end
 
+  describe "what another site's page loads" do
+    test "is refused and not counted, whether an image or a frame", %{address: address} do
+      spend(address, :pages, 599)
+
+      for dest <- ["image", "iframe", "empty"], path <- ["/people/log-in", "/oauth/authorize"] do
+        conn = address |> visitor() |> fetched("cross-site", dest) |> get(path)
+        assert response(conn, 403) == ""
+      end
+
+      # The one request that is left is still there for a link followed from another site.
+      conn = address |> visitor() |> fetched("cross-site", "document") |> get("/people/log-in")
+      assert html_response(conn, 200)
+    end
+
+    test "is counted when it comes from the console's own page", %{address: address} do
+      spend(address, :pages, 600)
+
+      conn = address |> visitor() |> fetched("same-origin", "empty")
+      assert conn |> post("/people/passkey-options") |> refused_page()
+    end
+  end
+
   describe "while the address is past every limit, EHOS still answers" do
     setup :deny_anonymous
 
@@ -218,6 +240,11 @@ defmodule EhosWeb.AnonymousLimitsTest do
   # With the check of a form's token on, as a browser meets it.
   defp from(conn, address),
     do: Plug.Conn.put_private(%{conn | remote_ip: address}, :plug_skip_csrf_protection, false)
+
+  # As a browser says where a request comes from and what it is for.
+  defp fetched(conn, site, dest) do
+    conn |> put_req_header("sec-fetch-site", site) |> put_req_header("sec-fetch-dest", dest)
+  end
 
   defp bearer(address, credential),
     do: address |> visitor() |> put_req_header("authorization", "Bearer " <> credential)
