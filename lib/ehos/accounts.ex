@@ -372,6 +372,25 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
+  The people who administer the whole platform (D-37), have signed in and are not disabled: whom
+  EHOS tells about the installation itself (D-263). Ordered by address.
+  """
+  @spec platform_administrators() :: [Person.t()]
+  def platform_administrators do
+    administrators =
+      from b in Authority.platform_administrators(),
+        where: ^Authority.unended(),
+        select: b.principal_id
+
+    Repo.all(
+      from p in Person,
+        where: p.id in subquery(administrators),
+        where: is_nil(p.disabled_at) and not is_nil(p.confirmed_at),
+        order_by: p.email
+    )
+  end
+
+  @doc """
   Whether `principal` administers the whole platform and no other person who is not disabled
   does. Removing that from them would leave nobody who can bind anything (D-37), so it is refused.
 

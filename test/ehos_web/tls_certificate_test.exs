@@ -4,6 +4,7 @@ defmodule EhosWeb.TLSCertificateTest do
   # would, which certificate it serves for the console's name.
   use ExUnit.Case, async: true
 
+  alias Ehos.Alerts.Refusals
   alias EhosWeb.TLSCertificate
 
   @moduletag :tmp_dir
@@ -304,6 +305,12 @@ defmodule EhosWeb.TLSCertificateTest do
 
       held = for _ <- 1..3, do: held(port, {198, 51, 100, 9})
       assert {:error, _closed} = connect(port, {198, 51, 100, 9})
+
+      # D-263: the refusal counts toward an alert.
+      now = Refusals.minute(DateTime.utc_now())
+      counted = for({{_at, "198.51.100.9"}, n} <- Refusals.counts(now - 1, now + 1), do: n)
+      assert Enum.sum(counted) >= 1
+
       assert {:ok, other} = connect(port, {198, 51, 100, 10})
 
       # One closed, its share is free again once the process that served it has gone.

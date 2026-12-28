@@ -20,6 +20,7 @@ defmodule Ehos.ApplicationTest do
       role: role,
       server?: true,
       health_port: 4001,
+      pod: "ehos-governance-0",
       tls: nil,
       starts: Application.starts!([])
     }
@@ -61,6 +62,14 @@ defmodule Ehos.ApplicationTest do
             Ehos.Licensing.Caller
           ],
           do: assert(process in modules, inspect(process))
+
+      # D-263: the watch of restarts and refusals, in the pod it runs in, and the count of refusals.
+      assert Ehos.Alerts.Refusals in children
+
+      assert {Ehos.Alerts.Alive, server: %{pod: "ehos-governance-0", id: id}} =
+               List.keyfind(Enum.filter(children, &is_tuple/1), Ehos.Alerts.Alive, 0)
+
+      assert {Ehos.Alerts.Watch, server: id} in children
 
       assert {Ehos.DeploymentIdentities.Refusals, flush: true} in children
       assert {Ehos.Audit.Unrecorded, flush: true} in children

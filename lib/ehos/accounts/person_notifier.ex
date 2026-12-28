@@ -27,6 +27,12 @@ defmodule Ehos.Accounts.PersonNotifier do
   # The account's page that adds a second factor, where the mail of the requirement sends its
   # reader (D-257); the requirement's test opens it.
   @second_factor_path "/account/second-factor"
+  # EHOS's own logs and the security logs, where the alerts send their readers (D-263); their test
+  # holds both to the router.
+  @logs_path "/installation/logs"
+  @security_logs_path "/installation/logs/security"
+  # A mail names at most this many restarts; the log has each.
+  @restarts_named 10
 
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
@@ -173,6 +179,115 @@ defmodule Ehos.Accounts.PersonNotifier do
   def deliver_second_factor_required(%Person{} = person, %Date{} = day) do
     deliver(person.email, second_factor_required(day))
   end
+
+  @doc """
+  Mails `person`, who administers the platform, that the governance plane stopped outside an
+  upgrade and started again (D-263), once for each of `ends`: its pod, when it ended, to about a
+  minute, and when the server that found it started.
+  """
+  @spec deliver_restarted(Person.t(), [
+          %{pod: String.t(), ended_at: DateTime.t(), back_at: DateTime.t()},
+          ...
+        ]) :: {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_restarted(%Person{} = person, ends) do
+    deliver(person.email, restarted(ends))
+  end
+
+  @doc """
+  Mails `person`, who administers the platform, that EHOS refused many connections and requests
+  (D-263): how many, since when, and the address with the most of them, `:all` for the bound of all
+  addresses together.
+  """
+  @spec deliver_refusals(Person.t(), %{
+          count: pos_integer(),
+          since: DateTime.t(),
+          most: {String.t() | :all, pos_integer()} | nil
+        }) :: {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_refusals(%Person{} = person, refused) do
+    deliver(person.email, refusals(refused))
+  end
+
+  defp restarted(ends) do
+    {%{context: installation} = base, console} = base()
+    {named, more} = Enum.split(ends, @restarts_named)
+    pod = List.last(ends).pod
+
+    Map.merge(base, %{
+      subject: "EHOS stopped and started again in #{installation}",
+      preview: "It was not an upgrade. Look at why it stopped.",
+      label: "Installation",
+      heading: "EHOS stopped and started again",
+      body:
+        [
+          {:paragraph,
+           "The server that serves the console of #{installation} stopped outside an upgrade."}
+        ] ++
+          Enum.map(named, &{:paragraph, stopped(&1)}) ++
+          if(more == [],
+            do: [],
+            else: [{:paragraph, "It stopped #{length(more)} more times. The logs show each one."}]
+          ) ++
+          [
+            {:paragraph,
+             "If you restarted the server yourself, you do not need to do anything. If not, find the reason with this command: " <>
+               "`kubectl -n #{Ehos.Cluster.namespace()} describe pod #{pod}`. Under \"Last State\", " <>
+               "`OOMKilled` means that EHOS used all of its memory."},
+            action("Open the logs of EHOS", console <> @logs_path),
+            administrator_notice(installation)
+          ]
+    })
+  end
+
+  # Another server may have answered all the time, as when one of two is lost.
+  defp stopped(%{ended_at: ended_at, back_at: back_at}) do
+    if DateTime.after?(back_at, ended_at),
+      do: "It stopped at about #{utc(ended_at)}, and answered again at about #{utc(back_at)}.",
+      else: "One server stopped at about #{utc(ended_at)}. Another server was running."
+  end
+
+  defp refusals(%{count: count, since: since, most: most}) do
+    {%{context: installation} = base, console} = base()
+
+    Map.merge(base, %{
+      subject: "EHOS refused #{count} connections and requests in #{installation}",
+      preview: "One address, or many together, sent more than EHOS accepts.",
+      label: "Installation",
+      heading: "EHOS refused many connections and requests",
+      body:
+        [
+          {:paragraph,
+           "Since #{utc(since)}, EHOS refused #{count} connections and requests in #{installation}. They were past the limits that keep it running."}
+        ] ++
+          most_refused(most) ++
+          [
+            {:paragraph,
+             "If you know the address, look for a script or a program there that does not stop. If you do not know it, block it at the firewall of your provider."},
+            action("Open the security logs", console <> @security_logs_path),
+            administrator_notice(installation)
+          ]
+    })
+  end
+
+  defp most_refused(nil), do: []
+
+  defp most_refused({:all, count}),
+    do: [
+      {:paragraph,
+       "All addresses together reached the limit of open connections, #{count} times. While that lasts, new people cannot open the console or an application."}
+    ]
+
+  defp most_refused({address, count}),
+    do: [{:paragraph, "The address #{address} has the most of them: #{count}."}]
+
+  defp administrator_notice(installation),
+    do:
+      {:notice,
+       [
+         "You are told because you administer #{installation}.",
+         "EHOS sends at most one such message in an hour."
+       ]}
+
+  defp utc(time), do: Calendar.strftime(time, "%H:%M UTC on %-d %B %Y")
 
   defp second_factor_required(day) do
     {%{context: installation} = base, console} = base()

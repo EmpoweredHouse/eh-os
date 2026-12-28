@@ -7,6 +7,7 @@ defmodule Ehos.TelemetryTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.LogStore
+  import Hammox, only: [expect: 3, stub: 3]
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
@@ -43,6 +44,51 @@ defmodule Ehos.TelemetryTest do
       staging: staging,
       production: production
     }
+  end
+
+  # D-263: what EHOS asks for itself, in the words the ingress controller writes.
+  describe "the connections the ingress controller refused" do
+    @from ~U[2027-01-10 11:00:00Z]
+    @to ~U[2027-01-10 12:00:00Z]
+    @refusals ~s|_time:[2027-01-10T11:00:00Z, 2027-01-10T12:00:00Z) middlewareType:="InFlightConnTCP" error:"max number of connections reached for" \| |
+
+    test "are counted by minute, with no scope and no audit record" do
+      asked = @refusals <> "stats by (_time:1m) count() refused"
+
+      expect(Telemetry.StoreMock, :query, fn :security, %{"ehos.source" => "security"}, ^asked ->
+        {:ok, [%{"_time" => "2027-01-10T11:58:00Z", "refused" => "60"}], :whole}
+      end)
+
+      assert Telemetry.connections_refused(@from, @to) == {:ok, %{~U[2027-01-10 11:58:00Z] => 60}}
+      refute Repo.exists?(from e in Event, where: e.action == "telemetry.read")
+    end
+
+    test "name the address with the most, or the bound of all addresses" do
+      asked =
+        @refusals <>
+          ~s|extract "reached for <address>" from error \| stats by (address) count() refused | <>
+          "| sort by (refused desc) | limit 1"
+
+      for {rows, most} <- [
+            {[%{"address" => "203.0.113.7", "refused" => "8"}], {"203.0.113.7", 8}},
+            {[%{"address" => "127.0.0.1", "refused" => "9"}], {:all, 9}},
+            {[], nil}
+          ] do
+        expect(Telemetry.StoreMock, :query, fn :security, _stream, ^asked ->
+          {:ok, rows, :whole}
+        end)
+
+        assert Telemetry.most_refused(@from, @to) == {:ok, most}
+      end
+    end
+
+    test "are unavailable when the store refuses the query or does not answer" do
+      for reason <- [:unavailable, {:invalid, ["no"]}] do
+        stub(Telemetry.StoreMock, :query, fn _tenant, _stream, _logsql -> {:error, reason} end)
+        assert Telemetry.connections_refused(@from, @to) == {:error, :unavailable}
+        assert Telemetry.most_refused(@from, @to) == {:error, :unavailable}
+      end
+    end
   end
 
   defp line(time, message), do: %{"_time" => time, "_msg" => message}

@@ -181,6 +181,7 @@ defmodule EhosWeb.TLSTransport do
       {:ok, _owner} = Registry.register(clients(), counted, nil)
       :ok
     else
+      :ok = Ehos.Alerts.refused(client_address(address))
       {:error, :too_many_connections_from_client}
     end
   end

@@ -334,6 +334,61 @@ defmodule Ehos.Telemetry do
     end
   end
 
+  # What Traefik writes for a connection past a bound of D-229 (v3.7.15): a JSON line whose fields a
+  # request cannot set, unlike the text of an access line. `test/cluster/alerts_test.exs` fails when
+  # a later Traefik writes other words.
+  @refused ~s|middlewareType:="InFlightConnTCP" error:"max number of connections reached for"|
+
+  @doc """
+  How many connections the ingress controller refused in each minute from `from` to before `to`,
+  minutes without one left out. EHOS asks this of the security logs for itself, not for a person
+  (D-263): it reads numbers and never a line, so it needs no scope and leaves no audit record.
+  """
+  @spec connections_refused(DateTime.t(), DateTime.t()) ::
+          {:ok, %{DateTime.t() => pos_integer()}} | {:error, :unavailable}
+  def connections_refused(from, to) do
+    with {:ok, rows} <- refused(from, to, "stats by (_time:1m) count() refused") do
+      {:ok,
+       for %{"_time" => time, "refused" => count} <- rows, into: %{} do
+         {:ok, time, _offset} = DateTime.from_iso8601(time)
+         {time, String.to_integer(count)}
+       end}
+    end
+  end
+
+  @doc """
+  The address the ingress controller refused most often from `from` to before `to`, with how many
+  times, read as `connections_refused/2` does; `nil` when it refused none. `:all` stands for the
+  bound of all addresses together, whose refusals name no client.
+  """
+  @spec most_refused(DateTime.t(), DateTime.t()) ::
+          {:ok, {String.t() | :all, pos_integer()} | nil} | {:error, :unavailable}
+  def most_refused(from, to) do
+    by_address =
+      ~s'extract "reached for <address>" from error | stats by (address) count() refused ' <>
+        "| sort by (refused desc) | limit 1"
+
+    with {:ok, rows} <- refused(from, to, by_address), do: {:ok, address(rows)}
+  end
+
+  defp address([]), do: nil
+
+  defp address([%{"address" => "127.0.0.1", "refused" => count}]),
+    do: {:all, String.to_integer(count)}
+
+  defp address([%{"address" => address, "refused" => count}]),
+    do: {address, String.to_integer(count)}
+
+  defp refused(from, to, count) do
+    logsql =
+      "_time:[#{DateTime.to_iso8601(from)}, #{DateTime.to_iso8601(to)}) #{@refused} | #{count}"
+
+    case Store.current().query(:security, @security_stream, logsql) do
+      {:ok, rows, _read} -> {:ok, rows}
+      {:error, _reason} -> {:error, :unavailable}
+    end
+  end
+
   @doc "Whether `scope` may read EHOS's own logs."
   @spec platform_readable?(Scope.t() | nil) :: boolean()
   def platform_readable?(scope),

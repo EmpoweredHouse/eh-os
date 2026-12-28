@@ -16,7 +16,7 @@ defmodule Ehos.Cluster.IngressBoundsTest do
 
   @moduletag evidence: "FM-30"
   @moduletag :tmp_dir
-  @moduletag timeout: :timer.minutes(8)
+  @moduletag timeout: :timer.minutes(12)
 
   @traefik "app.kubernetes.io/name=traefik"
   # Go's memory limit in Traefik's container, 90% of its 512Mi.
@@ -74,6 +74,15 @@ defmodule Ehos.Cluster.IngressBoundsTest do
            "the five pods held #{held} connections together\n" <> state(since)
 
     assert refused_in_log?("127.0.0.1", since), state(since)
+
+    # D-263: the governance plane counts them from the log store, by the words Traefik writes, and
+    # names the bound of all addresses.
+    await("the governance plane did not count #{refused} refusals", 120, fn ->
+      counted = governance_eval!("test/support/cluster/alerts.exs", "ALERTS", since: since)
+
+      is_integer(counted["refused"]) and counted["refused"] >= refused and
+        match?(%{"address" => "all"}, counted["most"])
+    end)
 
     assert peak() < @go_limit, "Traefik's memory peaked at #{div(peak(), 1024 * 1024)} MiB"
     assert restarts() == restarts, state(since)
