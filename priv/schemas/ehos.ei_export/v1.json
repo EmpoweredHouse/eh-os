@@ -170,7 +170,7 @@
           ]
         },
         "document": {
-          "description": "Whether the view is read as documents (ei: :document) as well as rows.",
+          "description": "Whether the view is read as documents (ei: :document or ei: :transcript) as well as rows.",
           "type": "boolean"
         },
         "title": {
