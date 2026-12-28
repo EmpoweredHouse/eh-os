@@ -7,11 +7,11 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
   # the test writes, as a role that grants people management without the platform would.
   use EhosWeb.ConnCase, async: true
 
+  import EhosWeb.PlainPage
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.SecondFactorFixtures
-  import Phoenix.LiveViewTest
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Factors, MailboxCode, PersonToken, Scope, SecondFactor}
@@ -82,10 +82,10 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
       assert redirected_to(asked) == ~p"/people/second-factor"
       refute get_session(asked, :person_token)
 
-      {:ok, lv, _html} = asked |> recycle() |> live(~p"/people/second-factor")
-      assert has_element?(lv, "#second-factor-removed")
-      assert has_element?(lv, "#second_factor_form input[name='person[code]']")
-      assert has_element?(lv, "#second_factor_form input[name='person[password]']")
+      lv = asked |> recycle() |> open_page(~p"/people/second-factor")
+      assert on_page?(lv, "#second-factor-removed")
+      assert on_page?(lv, "#second_factor_form input[name='person[code]']")
+      assert on_page?(lv, "#second_factor_form input[name='person[password]']")
     end
 
     test "refuses a code from a people manager who is not an administrator of the platform, to one",
@@ -221,9 +221,12 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
     |> recycle()
     |> post(~p"/people/log-in", %{
       "_action" => "second_factor",
-      "person" => Map.put(fields, "code", code)
+      "person" => Map.merge(fields, %{"code" => code, "attempt" => attempt(conn)})
     })
   end
+
+  # The attempt that the question's page posts, from the session that `conn` was answered with.
+  defp attempt(conn), do: conn.private[:plug_session]["second_factor"]["attempt"]
 
   defp post_link(token, action, fields) do
     post(build_conn(), ~p"/people/log-in", %{

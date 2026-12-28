@@ -3196,6 +3196,14 @@ defmodule Ehos.Accounts do
 
   def get_person_to_add_second_factor(_none), do: nil
 
+  @doc """
+  Whether `token` is the token of a live session, one that the requirement of a second factor
+  leaves only the page that adds one included (D-257): its person signed in, and that page too
+  opens a live connection (D-261).
+  """
+  @spec live_session?(binary()) :: boolean()
+  def live_session?(token) when is_binary(token), do: live_session(token) != nil
+
   defp live_session(token) do
     token
     |> PersonToken.verify_session_token_query(

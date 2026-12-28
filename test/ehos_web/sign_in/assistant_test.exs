@@ -3,11 +3,11 @@ defmodule EhosWeb.SignIn.AssistantTest do
   # client: the two scopes, the consent page, the assistant token, and the client turned off.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
+  import EhosWeb.PlainPage
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
-  import Phoenix.LiveViewTest, only: [live: 2, element: 2, has_element?: 2, render: 1]
 
   alias Attesto.Secret
   alias Ehos.Accounts.Scope
@@ -272,13 +272,13 @@ defmodule EhosWeb.SignIn.AssistantTest do
       sent = build_conn() |> log_in_person(grace) |> authorize()
       assert redirected_to(sent) == ~p"/people/log-in"
 
-      {:ok, lv, _html} = sent |> recycle() |> live(~p"/people/log-in")
+      lv = sent |> recycle() |> open_page(~p"/people/log-in")
 
       notice =
-        lv |> element("#inspector-sign-in") |> render()
+        page_text(lv, "#inspector-sign-in")
 
       assert notice =~ "port 6274"
-      assert has_element?(lv, "#terminal-needs-password")
+      assert on_page?(lv, "#terminal-needs-password")
 
       cancelled = sent |> recycle() |> delete(~p"/people/log-in/sign-in")
       assert redirected_to(cancelled) == ~p"/"
