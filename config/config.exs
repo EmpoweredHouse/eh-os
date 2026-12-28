@@ -111,6 +111,9 @@ config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsImpl
 # it itself.
 config :ehos, EhosWeb.Plugs.ForceSSL, enabled: false
 
+# D-263: outside a pod, the server goes by its host's name.
+config :ehos, Ehos.Alerts, pod: nil
+
 # D-262: the addresses whose requests without a sign-in are not counted, which config/runtime.exs
 # reads where the release ends the console's TLS.
 config :ehos, EhosWeb.AnonymousCalls, uncounted: []

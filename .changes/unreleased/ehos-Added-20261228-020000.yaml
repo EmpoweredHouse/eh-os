@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: EHOS mails the administrators of the whole platform when it stopped outside an upgrade and runs again, and when EHOS and the ingress controller refused 1,000 connections and requests in 5 minutes. It sends at most one mail of each kind in an hour, and writes a line at `warning` in its own log each time. `INSTALLING.md` tells how to check the console from outside the server.
+time: 2026-12-28T02:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2840

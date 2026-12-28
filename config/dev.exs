@@ -121,7 +121,8 @@ config :ehos, Ehos.Application,
     role_binding_expirer: false,
     domain_checker: false,
     mapping_checker: false,
-    data_sessions: false
+    data_sessions: false,
+    alerts: false
   ]
 
 # D-54: the data resource the chart installs by default in the local cluster, which
