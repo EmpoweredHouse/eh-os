@@ -76,10 +76,11 @@ Authorization: Bearer <the credential of the workload>
 - **The answer says which list it is**, in `list`. In `capabilities`, it says the
   [capabilities](#what-people-may-do-in-the-application) that the list is filtered by: each name
   once, in the order of the request, or `[]`.
-- **Compare both fields of each page with the request.** EHOS 0.49.0 and earlier have neither field
-  and ignore `in` and `capability`. They can give everyone in the company in place of the list that
-  you name. During an upgrade of EHOS, an older one can answer beside the newer. EHOS 0.49.0 refuses
-  an application with `list` in its `ehos.yaml` (403 `forbidden`).
+- **Compare both fields of each page with the request, and do not use a page that differs.** EHOS
+  0.49.0 and earlier have neither field and ignore `in` and `capability`. They can give everyone in
+  the company in place of the list that you name. During an upgrade of EHOS, an older one can answer
+  beside the newer. EHOS 0.49.0 refuses an application with `list` in its `ehos.yaml` (403
+  `forbidden`).
 - **The deployment must ask for the list too.** `list: company` and `people: read` include the list
   of the application.
 - **With `list` in its `ehos.yaml`** ([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)), an
