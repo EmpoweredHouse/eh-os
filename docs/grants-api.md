@@ -50,7 +50,7 @@ exchange answers `invalid_client`, `unauthorized_client`, `invalid_request`, `in
 `invalid_target`.
 
 **What is counted.** An exchange is counted once its client has authenticated and may exchange,
-before the request is checked further; past the limit it answers 429 `slow_down` and is not
+before the request is checked further; past the limit it answers 429 `slow_down`, with `Retry-After`, and is not
 recorded. Its subject token is verified first, and decides what it is counted against:
 
 - one that verifies as in the second check, against the person it names: at most 60 a minute for

@@ -248,7 +248,7 @@ defmodule Ehos.SignIn do
   defdelegate token(params), to: Token
 
   @doc "Serves a revocation request (`Ehos.SignIn.Token.revoke/1`, D-89)."
-  @spec revoke(map()) :: Token.response()
+  @spec revoke(map()) :: Token.revocation()
   defdelegate revoke(params), to: Token
 
   ## The userinfo endpoint

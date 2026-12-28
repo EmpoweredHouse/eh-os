@@ -37,7 +37,7 @@ defmodule EhosWeb.Plugs.APIAuth do
   alias Ehos.DeploymentIdentities
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
-  alias EhosWeb.EnterpriseWarning
+  alias EhosWeb.{AnonymousCalls, EnterpriseWarning}
 
   @impl true
   def init(opts) do
@@ -287,22 +287,20 @@ defmodule EhosWeb.Plugs.APIAuth do
     |> refusal(reason)
   end
 
-  defp refuse(conn, :missing) do
-    conn
-    |> put_resp_header("www-authenticate", ~s(Bearer realm="ehos"))
-    |> put_status(:unauthorized)
-    |> refusal(:missing)
+  # D-262: counted against the caller's address, and past the limit answered 429 in its place.
+  defp refuse(conn, reason) do
+    AnonymousCalls.refused(conn, :api, fn conn ->
+      conn
+      |> put_resp_header("www-authenticate", challenge(reason))
+      |> put_status(:unauthorized)
+      |> refusal(reason)
+    end)
   end
 
-  defp refuse(conn, reason) do
-    conn
-    |> put_resp_header(
-      "www-authenticate",
-      ~s(Bearer realm="ehos", error="invalid_token", error_description="#{reason}")
-    )
-    |> put_status(:unauthorized)
-    |> refusal(reason)
-  end
+  defp challenge(:missing), do: ~s(Bearer realm="ehos")
+
+  defp challenge(reason),
+    do: ~s(Bearer realm="ehos", error="invalid_token", error_description="#{reason}")
 
   defp refusal(conn, reason) do
     conn

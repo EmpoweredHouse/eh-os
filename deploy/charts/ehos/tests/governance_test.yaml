@@ -1146,6 +1146,42 @@ tests:
       - failedTemplate:
           errorPattern: "connectionsPerClient must be a whole number of at least 1"
 
+  # D-262: the addresses whose requests without a sign-in are not counted.
+  - it: names the addresses it does not count
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["203.0.113.7", "198.51.100.0/24", "2001:db8::/32"]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_UNCOUNTED_ADDRESSES
+            value: "203.0.113.7,198.51.100.0/24,2001:db8::/32"
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: names none when none is listed
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_UNCOUNTED_ADDRESSES
+          any: true
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: refuses an uncounted address that is no address or range
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["office.example.com"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges, such as 203.0.113.7 or 198.51.100.0/24, not "office.example.com"'
+
   - it: gives the server the certificate, its TLS port and where to find them
     set:
       governance.ingress.tls.secretName: ehos-governance-tls

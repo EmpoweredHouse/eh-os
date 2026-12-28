@@ -26,9 +26,10 @@ defmodule EhosWeb.TLSTransport do
   the handshake, so such a connection is closed before Thousand Island's connection telemetry
   starts. The header is believed as it comes, so a pod in the cluster that reaches the port
   directly can name any address, and so use up that address's share or set the `remote_ip` a
-  request is seen from. EHOS decides two things by it, each by `client_address/1`: the log-in
-  page's count of a client's passwords, and the data gateway's bound on a source's requests. Such
-  a pod can use up another client's share of either. A `LOCAL` header, which Traefik sends for
+  request is seen from. EHOS decides three things by it, each by `client_address/1`: the log-in
+  page's count of a client's passwords, the data gateway's bound on a source's requests, and the
+  count of the requests that bring no proof of who sends them (`EhosWeb.AnonymousCalls`). Such a
+  pod can use up another client's share of each. A `LOCAL` header, which Traefik sends for
   its own health checks, and a `PROXY` one whose family is unspecified count against the address
   the connection comes from. Checking and counting a client's connections are two steps,
   so connections opened at the same instant may pass the limit by a few.

@@ -22,6 +22,12 @@ defmodule EhosWeb.PageHTML do
   @spec no_console(map()) :: Phoenix.LiveView.Rendered.t()
   def no_console(assigns)
 
+  @doc """
+  The page for a visitor whose address sent too many requests (D-262): it says the `wait`.
+  """
+  @spec too_many_calls(map()) :: Phoenix.LiveView.Rendered.t()
+  def too_many_calls(assigns)
+
   defp day(time), do: Calendar.strftime(time, "%-d %B %Y")
 
   defp notice_icon(:urgent), do: "size-5 text-error-ink"

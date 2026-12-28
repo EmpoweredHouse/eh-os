@@ -1,7 +1,7 @@
 ---
-status: proposed
-date: 2026-12-25
-decision-makers: []
+status: accepted
+date: 2026-12-28
+decision-makers: [Emil]
 consulted: []
 ---
 

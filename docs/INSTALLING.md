@@ -844,6 +844,41 @@ The limits hold between reloads of the ingress controller's configuration. The i
 reloads when a route or its pods change, for example when an application deploys. After a reload
 it counts again from zero, while the connections that were open stay open (#2533).
 
+### How many requests an address can send without a sign-in
+
+EHOS counts the requests of each client address that come without a sign-in. Past a limit, it
+answers 429, "too many requests", with the time to wait:
+
+| What the address sends | Requests in a minute |
+| --- | --- |
+| Pages of the console, from a browser that is not signed in | 600 |
+| Forms that ask EHOS to mail a link | 30 |
+| Requests for the keys that applications verify credentials with | 600 |
+| Requests for the schemas | 600 |
+| Credentials that EHOS refuses | 600 |
+
+EHOS does not count a person who signed in, or a credential that it accepts. A person who signs in
+opens about 10 pages first. So about 60 people behind one address can sign in with a password
+during the same minute, and about 30 can ask for a mailed link.
+
+If more people sign in at the same time from one address, list that address in the values of the
+chart. Also list each address that you gave to `--ingress-uncapped`:
+
+```yaml
+governance:
+  ingress:
+    uncountedAddresses:
+      - 203.0.113.7
+      - 198.51.100.0/24
+```
+
+If a load balancer in front of the server hides the addresses of its clients, all of them share one
+count. Without its address on the list, anyone who sends 10 requests in a second keeps new people
+from signing in. The limits for wrong passwords stay for an address on the list.
+
+If TLS ends at a proxy in front of EHOS (`governance.ingress.tls.secretName` is empty), EHOS does
+not know the clients' addresses and counts none. Set limits at that proxy.
+
 ### How long an upload to the server can take
 
 `ehosctl deploy` can send up to 32 MiB of graph documents. It waits as long as the upload takes at

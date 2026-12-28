@@ -20,6 +20,12 @@ defmodule EhosWeb.Settings do
   """
   @callback client_addresses?() :: boolean()
 
+  @doc """
+  The addresses whose requests `EhosWeb.AnonymousCalls` does not count, as the installation lists
+  them in `governance.ingress.uncountedAddresses`.
+  """
+  @callback uncounted_addresses() :: [EhosWeb.AddressRanges.range()]
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -40,4 +46,8 @@ defmodule EhosWeb.SettingsImpl do
   @impl true
   def client_addresses?,
     do: Keyword.has_key?(Application.get_env(:ehos, EhosWeb.TLSCertificate, []), :directory)
+
+  @impl true
+  def uncounted_addresses,
+    do: :ehos |> Application.get_env(EhosWeb.AnonymousCalls, []) |> Keyword.get(:uncounted, [])
 end

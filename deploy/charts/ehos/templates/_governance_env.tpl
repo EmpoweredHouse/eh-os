@@ -170,6 +170,20 @@ only the server decides promotions. */}}
 {{- end }}
 - name: EHOS_TLS_CONNECTIONS_PER_CLIENT
   value: {{ $perClient | int | quote }}
+{{- /* D-262: the addresses whose requests without a sign-in are not counted. */}}
+{{- $uncounted := .Values.governance.ingress.uncountedAddresses | default list }}
+{{- if not (kindIs "slice" $uncounted) }}
+{{- fail "governance.ingress.uncountedAddresses must be a list of addresses or ranges" }}
+{{- end }}
+{{- range $uncounted }}
+{{- if not (or (regexMatch "^([0-9]{1,3}[.]){3}[0-9]{1,3}(/([0-9]|[12][0-9]|3[0-2]))?$" (toString .)) (regexMatch "^[0-9a-fA-F:]*:[0-9a-fA-F:]*(/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))?$" (toString .))) }}
+{{- fail (printf "governance.ingress.uncountedAddresses must list addresses or ranges, such as 203.0.113.7 or 198.51.100.0/24, not %q" (toString .)) }}
+{{- end }}
+{{- end }}
+{{- with $uncounted }}
+- name: EHOS_UNCOUNTED_ADDRESSES
+  value: {{ join "," . | quote }}
+{{- end }}
 {{- end }}
 {{- /* D-125: the proxy the server reaches the internet through; the migrations never leave. */}}
 - name: EHOS_EGRESS_PROXY
