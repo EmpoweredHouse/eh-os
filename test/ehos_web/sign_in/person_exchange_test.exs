@@ -421,7 +421,10 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       grace = subject_token(context, context.grace)
       stub_hits(%{"token:exchange:#{context.own}" => {:deny, 30_000}})
 
-      assert context |> exchange_params(grace) |> token() |> json_response(429) == %{
+      conn = context |> exchange_params(grace) |> token()
+      assert Plug.Conn.get_resp_header(conn, "retry-after") == ["30"]
+
+      assert json_response(conn, 429) == %{
                "error" => "slow_down",
                "error_description" => "too many token requests"
              }

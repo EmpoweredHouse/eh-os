@@ -220,9 +220,9 @@ defmodule Ehos.DeploymentIdentities.Exchange do
       {:allow, _count} ->
         :ok
 
-      {:deny, _retry_after_ms} ->
+      {:deny, retry_after_ms} ->
         _ = rate_limited(rate_limit, identity, application, claims)
-        {:error, 429, "slow_down", "too many token exchanges for this repository"}
+        {:slow_down, "too many token exchanges for this repository", retry_after_ms}
     end
   end
 
