@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: EHOS decides which domain is a public suffix, under which it maps no domain, from the Public Suffix List of 23 December 2026. Before, it used the list of 6 November 2026.
+body: EHOS refuses to map a domain that is a public suffix, or that is under an allowed domain that is one. It now reads the Public Suffix List of 23 December 2026. Before, it read the list of 6 November 2026.
 time: 2026-12-28T01:09:29.776085+01:00
 custom:
     Breaking: "No"
