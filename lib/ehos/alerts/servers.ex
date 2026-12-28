@@ -58,11 +58,12 @@ defmodule Ehos.Alerts.Servers do
     now = Ehos.Clock.current().utc_now()
     row = Map.merge(server, %{alive_at: now, alive_since: now, stopped_at: now})
 
-    Repo.insert_all(Server, [row],
-      on_conflict: [set: [stopped_at: now]],
-      conflict_target: :id,
-      timeout: 2_000
-    )
+    _written =
+      Repo.insert_all(Server, [row],
+        on_conflict: [set: [stopped_at: now]],
+        conflict_target: :id,
+        timeout: 2_000
+      )
 
     :ok
   rescue
