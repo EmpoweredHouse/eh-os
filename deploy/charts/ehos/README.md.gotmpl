@@ -581,7 +581,9 @@ logs.
   its TLS port, and an `IngressRoute` sends plain HTTP to its plain listener, which only
   redirects. Traefik names each connection's client in a PROXY protocol v2 header, and the
   governance plane holds a client to `governance.ingress.connectionsPerClient` connections, bounds
-  a TLS handshake to ten seconds and holds at most a thousand connections in all. A client is the
+  a TLS handshake to ten seconds and holds at most a thousand connections in all. It also counts
+  the requests of each client that come without a sign-in, and answers 429 past a limit, except for
+  the addresses in `governance.ingress.uncountedAddresses` (D-262). A client is the
   address Traefik sees, its own only where nothing in front hides it: the installer gives the
   Traefik it installs `externalTrafficPolicy: Local`, and a client entering through a node with no Traefik
   pod counts as that node.

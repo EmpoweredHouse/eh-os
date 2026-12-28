@@ -111,10 +111,19 @@ defmodule Ehos.SignIn.Token do
   # D-257 (#2952): why a sign-in without a second factor gets no credential while one is required.
   @second_factor_required "a second factor is required; add one in the console, then sign in again"
 
-  @typedoc "A response of the token endpoint: its body, or its HTTP status and OAuth error."
+  @typedoc """
+  A response of the token endpoint: its body, its HTTP status and OAuth error, or, past a limit of
+  a caller EHOS knows, why and how long until the limit's window ends.
+  """
   @type response ::
           {:ok, map()}
-          | {:error, 400 | 401 | 429, error :: String.t(), description :: String.t()}
+          | {:error, 400 | 401, error :: String.t(), description :: String.t()}
+          | {:slow_down, description :: String.t(), retry_after_ms :: non_neg_integer()}
+
+  @typedoc "A response of the revocation endpoint: whether it ended a sign-in, or its error."
+  @type revocation ::
+          {:ok, :ended | :nothing}
+          | {:error, 400 | 401, error :: String.t(), description :: String.t()}
 
   @doc "The token endpoint's path, under the issuer."
   @spec path() :: String.t()
@@ -181,7 +190,7 @@ defmodule Ehos.SignIn.Token do
   defp within_rate(bucket, factor) do
     case Ehos.RateLimit.current().hit(bucket, @token_window_ms, @token_limit * factor, 1) do
       {:allow, _count} -> :ok
-      {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
+      {:deny, retry_after_ms} -> {:slow_down, "too many token requests", retry_after_ms}
     end
   end
 
@@ -212,7 +221,7 @@ defmodule Ehos.SignIn.Token do
            1
          ) do
       {:allow, _count} -> :ok
-      {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
+      {:deny, retry_after_ms} -> {:slow_down, "too many token requests", retry_after_ms}
     end
   end
 
@@ -384,16 +393,15 @@ defmodule Ehos.SignIn.Token do
   client proves itself with a key (D-219). Only these clients may ask, and only their own refresh
   tokens are revoked:
   the whole family of the one presented, recorded as `sign_in.revoke`. Anything else presented, an
-  unknown token, one already revoked or a credential, is answered as served and changes nothing
-  (RFC 7009 §2.2), so the answer says nothing of what a token was.
+  unknown token, one already revoked or a credential, changes nothing, and is `{:ok, :nothing}`: the
+  endpoint answers it as served (RFC 7009 §2.2), and counts it against its caller's address (D-262).
   """
-  @spec revoke(map()) :: response()
+  @spec revoke(map()) :: revocation()
   def revoke(params) when is_map(params) do
     with {:ok, %Client{kind: kind} = client} when kind in [:terminal, :assistant] <-
            revoking(params),
          token when is_binary(token) <- params["token"] do
-      :ok = revoke_terminal(client, token)
-      {:ok, %{}}
+      {:ok, revoke_terminal(client, token)}
     else
       {:ok, %Client{}} ->
         {:error, 400, "unauthorized_client",
@@ -452,9 +460,9 @@ defmodule Ehos.SignIn.Token do
           {:ok, :ok}
         end)
 
-      :ok
+      :ended
     else
-      _nothing_to_revoke -> :ok
+      _nothing_to_revoke -> :nothing
     end
   end
 
