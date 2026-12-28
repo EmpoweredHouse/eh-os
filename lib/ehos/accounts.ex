@@ -3239,8 +3239,11 @@ defmodule Ehos.Accounts do
   @spec second_factor_lapse() :: nil | %{lapsed_at: DateTime.t(), started: boolean()}
   def second_factor_lapse do
     case SecondFactorRequirement.starts_on() do
-      nil -> nil
-      day -> SecondFactorCover.lapse(day, SecondFactorCover.read(), Ehos.Clock.current().utc_now())
+      nil ->
+        nil
+
+      day ->
+        SecondFactorCover.lapse(day, SecondFactorCover.read(), Ehos.Clock.current().utc_now())
     end
   end
 

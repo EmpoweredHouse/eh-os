@@ -572,7 +572,9 @@ defmodule Ehos.Licensing.Store do
   # this context depends on it, so each write of licenses tells it when the feature's cover ends,
   # in the same transaction. The end is known ahead, so a lapse by time needs no write.
   defp second_factor_cover do
-    _renewed = Accounts.put_second_factor_cover!(second_factor_covered_until(), Clock.current().utc_now())
+    _renewed =
+      Accounts.put_second_factor_cover!(second_factor_covered_until(), Clock.current().utc_now())
+
     :ok
   end
 
@@ -583,7 +585,10 @@ defmodule Ehos.Licensing.Store do
     name = Feature.name(Features.required_second_factor())
 
     recorded =
-      Repo.one(from(e in "licensing_feature_ends", where: e.name == ^name, select: e.ended_at), opts)
+      Repo.one(
+        from(e in "licensing_feature_ends", where: e.name == ^name, select: e.ended_at),
+        opts
+      )
 
     stored =
       Repo.all(

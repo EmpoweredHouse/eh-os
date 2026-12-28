@@ -78,7 +78,9 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
       assert Accounts.second_factor_required_from(c.covered) == @today
       assert Accounts.second_factor_required_now?(c.covered)
 
-      assert {_person, _at} = Accounts.get_person_by_session_token(person_session_token(c.newcomer))
+      assert {_person, _at} =
+               Accounts.get_person_by_session_token(person_session_token(c.newcomer))
+
       assert Accounts.second_factor_required_from(c.newcomer) == nil
       refute Accounts.second_factor_required_now?(c.newcomer)
     end
@@ -161,7 +163,8 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
       assert %{lapsed_on: nil, not_covered: 0} = RequiredSecondFactor.show(c.admin)
     end
 
-    test "ends at the license before it, if the one bought ahead is revoked before it starts", c do
+    test "ends at the license before it, if the one bought ahead is revoked before it starts",
+         c do
       :ok = Store.revoke(:jti, c.ahead["jti"], c.ahead["exp"])
       read_licenses(c)
 

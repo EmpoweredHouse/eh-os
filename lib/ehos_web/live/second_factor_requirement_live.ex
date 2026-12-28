@@ -53,7 +53,9 @@ defmodule EhosWeb.SecondFactorRequirementLive do
                 <% is_nil(@reading.starts_on) -> %>
                   EHOS does not require a second factor. Each person can add one of their own.
                 <% !@reading.started -> %>
-                  EHOS does not require a second factor. The Enterprise license ended on {day(@reading.lapsed_on)}, before the first day, {day(@reading.starts_on)}.
+                  EHOS does not require a second factor. The Enterprise license ended on {day(
+                    @reading.lapsed_on
+                  )}, before the first day, {day(@reading.starts_on)}.
                 <% @reading.in_force and @reading.lapsed_on -> %>
                   EHOS requires a second factor since {day(@reading.starts_on)} of the people it still covers.
                 <% @reading.in_force -> %>
