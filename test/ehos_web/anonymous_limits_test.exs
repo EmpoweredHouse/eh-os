@@ -163,6 +163,29 @@ defmodule EhosWeb.AnonymousLimitsTest do
       assert html_response(conn, 200)
     end
 
+    test "is refused for a public document too, but not to a page on this computer",
+         %{address: address} do
+      for {group, path} <- [
+            keys: "/.well-known/openid-configuration",
+            schemas: "/schemas/ehos.yaml/v1.json"
+          ] do
+        spend(address, group, 599)
+        conn = address |> visitor() |> fetched("cross-site", "image") |> get(path)
+        assert response(conn, 403) == ""
+        assert address |> visitor() |> get(path) |> json_response(200)
+      end
+
+      # The MCP Inspector, which reads the metadata from its own origin.
+      Hammox.stub(EhosWeb.SettingsMock, :client_addresses?, fn -> false end)
+
+      assert address
+             |> visitor()
+             |> fetched("cross-site", "empty")
+             |> put_req_header("origin", "http://127.0.0.1:6274")
+             |> get("/.well-known/openid-configuration")
+             |> json_response(200)
+    end
+
     test "is counted when it comes from the console's own page", %{address: address} do
       spend(address, :pages, 600)
 

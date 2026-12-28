@@ -8,8 +8,9 @@ defmodule EhosWeb.Plugs.APIAuth do
   disabled gives the connection `@current_scope`, with `via: :api` for the audit record.
 
   Anything else is answered 401 with a `WWW-Authenticate` challenge (RFC 6750) and reaches
-  nothing. Past 600 of these a minute from one address, 429 `too_many_calls` takes the place of the
-  401 (`EhosWeb.AnonymousCalls`, D-262). A credential refused on its own claims, or none, is not recorded, as a console request
+  nothing.
+  Past 600 of these a minute from one address, 429 `too_many_calls` takes the place of the 401
+  (`EhosWeb.AnonymousCalls`). A credential refused on its own claims, or none, is not recorded, as a console request
   without a session is not: nothing was decided about a principal. A verified credential is
   refused on what EHOS holds: its subject is looked up, and one who does not exist is refused as
   `unknown_principal`, with no row, and one disabled as `disabled`, which is a decision on their
@@ -210,9 +211,10 @@ defmodule EhosWeb.Plugs.APIAuth do
     do: ["api_refused:credential:#{claims["jti"]}", "api_refused:#{kind}:#{id}"]
 
   @doc false
-  # #980: the 401, or the 429 in its place, this plug answers a credential it does not take, for `EhosWeb.Plugs.Parsers` to
-  # answer before it reads a body, as this plug would after, and for `EhosWeb.MeController` to
-  # answer a scope its context refuses as this plug answers someone disabled.
+  # #980: the 401, or the 429 in its place, this plug answers a credential it does not take, for
+  # `EhosWeb.Plugs.Parsers` to answer before it reads a body, as this plug would after, and for
+  # `EhosWeb.MeController` to answer a scope its context refuses as this plug answers someone
+  # disabled.
   @spec unauthorized(Plug.Conn.t(), atom()) :: Plug.Conn.t()
   def unauthorized(conn, reason), do: refuse(conn, reason)
 

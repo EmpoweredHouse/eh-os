@@ -1231,6 +1231,22 @@ tests:
       - failedTemplate:
           errorPattern: 'uncountedAddresses must list addresses or ranges.*not "::ffff:cb00:7100/95"'
 
+  - it: refuses the uncounted address 0:0:0:0:0:ffff:cb00:7100/95
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["0:0:0:0:0:ffff:cb00:7100/95"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "0:0:0:0:0:ffff:cb00:7100/95"'
+
+  - it: refuses the uncounted address 0::ffff:cb00:7100/64
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["0::ffff:cb00:7100/64"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "0::ffff:cb00:7100/64"'
+
   - it: takes each way to write an IPv6 address
     set:
       governance.ingress.tls.secretName: ehos-governance-tls
