@@ -1689,13 +1689,12 @@ EHOS mails each administrator of the whole platform who has signed in when one o
 - EHOS stopped outside an upgrade, and runs again. The mail says when it stopped, and gives the
   command that shows why.
 - EHOS and the ingress controller refused 1,000 connections and requests in 5 minutes. The mail says
-  how many, and names the address with the most.
+  how many at least, and names the address with the most if EHOS knows it.
 
 EHOS sends at most one mail of each kind in an hour. If the installation sends no mail, EHOS writes
 only a line at `warning` in its own log. EHOS counts the refusals of the ingress controller only
 where the installation keeps its security logs. If you run more than one server of EHOS, each one
-counts only its own refusals. If you restart the server yourself, EHOS sends the
-mail too.
+counts only its own refusals. If you restart the server yourself, EHOS sends the mail too.
 
 EHOS cannot tell you that it is down. Let a service outside the server check the console:
 
