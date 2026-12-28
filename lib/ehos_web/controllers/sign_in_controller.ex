@@ -14,6 +14,7 @@ defmodule EhosWeb.SignInController do
 
   alias Ehos.SignIn
   alias Ehos.SignIn.Client
+  alias EhosWeb.AnonymousCalls
   alias Plug.Conn.Utils
 
   # A request a browser carries, and EHOS keeps in the session cookie while the person signs in,
@@ -402,7 +403,7 @@ defmodule EhosWeb.SignInController do
   def token(conn, _params) do
     case form_params(conn) do
       {:ok, params} -> respond(conn, SignIn.token(params))
-      {:error, error, description} -> respond(conn, {:error, 400, error, description})
+      {:error, error, description} -> refuse(conn, 400, error, description)
     end
   end
 
@@ -411,8 +412,8 @@ defmodule EhosWeb.SignInController do
   @spec revoke(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def revoke(conn, _params) do
     case form_params(conn) do
-      {:ok, params} -> respond(conn, SignIn.revoke(params))
-      {:error, error, description} -> respond(conn, {:error, 400, error, description})
+      {:ok, params} -> respond_revoked(conn, SignIn.revoke(params))
+      {:error, error, description} -> refuse(conn, 400, error, description)
     end
   end
 
@@ -465,17 +466,32 @@ defmodule EhosWeb.SignInController do
     end
   end
 
-  defp respond(conn, response) do
-    case response do
-      {:ok, body} ->
-        conn |> no_store() |> json(body)
+  defp respond(conn, {:ok, body}), do: conn |> no_store() |> json(body)
 
-      {:error, status, error, description} ->
-        conn
-        |> no_store()
-        |> put_status(status)
-        |> json(%{"error" => error, "error_description" => description})
-    end
+  # A limit of a client, a person or a repository EHOS knows, so not a refused credential.
+  defp respond(conn, {:slow_down, description, retry_after_ms}),
+    do: AnonymousCalls.slow_down(conn, description, AnonymousCalls.seconds(retry_after_ms))
+
+  defp respond(conn, {:error, status, error, description}),
+    do: refuse(conn, status, error, description)
+
+  # RFC 7009 §2.2: a token that ends nothing is answered as one that ended a sign-in, until its
+  # caller's address sent too many (D-262).
+  defp respond_revoked(conn, {:ok, :ended}), do: conn |> no_store() |> json(%{})
+
+  defp respond_revoked(conn, {:ok, :nothing}),
+    do: AnonymousCalls.refused(conn, :oauth, &(&1 |> no_store() |> json(%{})))
+
+  defp respond_revoked(conn, {:error, status, error, description}),
+    do: refuse(conn, status, error, description)
+
+  defp refuse(conn, status, error, description) do
+    AnonymousCalls.refused(conn, :oauth, fn conn ->
+      conn
+      |> no_store()
+      |> put_status(status)
+      |> json(%{"error" => error, "error_description" => description})
+    end)
   end
 
   @doc "`GET /oauth/userinfo`: the signed-in person's claims, for a bearer token."
@@ -548,19 +564,21 @@ defmodule EhosWeb.SignInController do
 
       # RFC 6750 §3.1: a request with no token is told only the scheme.
       :error when is_nil(access_token) ->
-        conn
-        |> no_store()
-        |> put_resp_header("www-authenticate", "Bearer")
-        |> put_status(:unauthorized)
-        |> json(%{})
+        unauthorized(conn, "Bearer", %{})
 
       :error ->
-        conn
-        |> no_store()
-        |> put_resp_header("www-authenticate", ~s(Bearer error="invalid_token"))
-        |> put_status(:unauthorized)
-        |> json(%{"error" => "invalid_token"})
+        unauthorized(conn, ~s(Bearer error="invalid_token"), %{"error" => "invalid_token"})
     end
+  end
+
+  defp unauthorized(conn, challenge, body) do
+    AnonymousCalls.refused(conn, :oauth, fn conn ->
+      conn
+      |> no_store()
+      |> put_resp_header("www-authenticate", challenge)
+      |> put_status(:unauthorized)
+      |> json(body)
+    end)
   end
 
   # RFC 6749 §5.1: a token response is never cached.

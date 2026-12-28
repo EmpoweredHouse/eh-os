@@ -4,19 +4,14 @@ defmodule EhosWeb.Router do
   its controller or LiveView. The console's routes and the authorization endpoint pass `:browser`,
   and each API scope a pipeline that authenticates the caller, most of them with a rate limit. The
   well-known documents, the schemas and the OAuth endpoints a client calls (`/oauth/token`,
-  `/revoke`, `/userinfo`) are public, and each authenticates for itself; the token, revocation and
-  discovery endpoints pass only `:loopback_cors`.
+  `/revoke`, `/userinfo`) are public, and each authenticates for itself. What needs no sign-in is
+  counted by the caller's address (`EhosWeb.AnonymousCalls`, D-262).
   """
   use EhosWeb, :router
 
   import EhosWeb.PersonAuth
 
   pipeline :browser do
-    plug :accepts, ["html"]
-    plug :fetch_session
-    plug :fetch_live_flash
-    plug :put_root_layout, html: {EhosWeb.Layouts, :root}
-    plug :protect_from_forgery
     # Only the application's own origin may supply scripts, styles, connections and frames.
     plug :put_secure_browser_headers, %{
       "content-security-policy" =>
@@ -24,7 +19,29 @@ defmodule EhosWeb.Router do
           "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     }
 
+    plug :put_root_layout, html: {EhosWeb.Layouts, :root}
+    plug :fetch_session
+    # D-262: a visitor is counted before the CSRF check and before any query, so what fails the
+    # check counts too. Only what draws the refusal's page comes before it.
+    plug EhosWeb.Plugs.AnonymousCalls, :pages
+    plug :accepts, ["html"]
+    plug :fetch_live_flash
+    plug :protect_from_forgery
     plug :fetch_current_scope_for_person
+  end
+
+  # D-262: the forms that ask EHOS to mail a link, after `:browser`, which counts them as pages.
+  pipeline :mails_link do
+    plug EhosWeb.Plugs.AnonymousCalls, :mail
+  end
+
+  # D-262: the public documents a program reads.
+  pipeline :keys do
+    plug EhosWeb.Plugs.AnonymousCalls, :keys
+  end
+
+  pipeline :schemas do
+    plug EhosWeb.Plugs.AnonymousCalls, :schemas
   end
 
   pipeline :api do
@@ -48,9 +65,11 @@ defmodule EhosWeb.Router do
   end
 
   # D-33: the public keys applications verify credentials with, and D-44: the issuer document
-  # beside them. Public, and in no pipeline: a verifier fetches them without a session or a
-  # credential, whatever it accepts.
+  # beside them. Public: a verifier fetches them without a session or a credential, whatever it
+  # accepts.
   scope "/.well-known", EhosWeb do
+    pipe_through :keys
+
     get "/jwks.json", JWKSController, :show
     get "/ehos-issuer", IssuerController, :show
   end
@@ -63,7 +82,7 @@ defmodule EhosWeb.Router do
   end
 
   scope "/.well-known", EhosWeb do
-    pipe_through :loopback_cors
+    pipe_through [:loopback_cors, :keys]
 
     # D-64: OpenID Connect discovery, beside D-44's document.
     get "/openid-configuration", SignInController, :discovery
@@ -107,6 +126,8 @@ defmodule EhosWeb.Router do
   # D-51: the JSON Schema of each version of ehos.yaml, public for the same reason; D-146: and of
   # a bundle's index.
   scope "/schemas", EhosWeb do
+    pipe_through :schemas
+
     get "/ehos.yaml/:file", SchemaController, :show
     get "/ehos.bundle/:file", SchemaController, :bundle
   end
@@ -766,17 +787,22 @@ defmodule EhosWeb.Router do
     # socket, so a `live` route here would be drawn and never connect.
     get "/people/log-in", LogInController, :new
     get "/people/reauthenticate", LogInController, :reauthenticate
-    post "/people/log-in/link", LogInController, :request_link
     # D-257: the question for a second factor, between a password and the session.
     get "/people/second-factor", SecondFactorController, :new
     post "/people/passkey-options", PasskeyController, :options
     get "/people/log-in/:token", MailedLinkController, :show
     # D-163: "Forgot your password?", for anyone, signed in or not.
     get "/people/reset-password", PasswordResetController, :new
-    post "/people/reset-password", PasswordResetController, :create
 
     post "/people/log-in", PersonSessionController, :create
     delete "/people/log-in/sign-in", PersonSessionController, :cancel_sign_in
     delete "/people/log-out", PersonSessionController, :delete
+  end
+
+  scope "/", EhosWeb do
+    pipe_through [:browser, :mails_link]
+
+    post "/people/log-in/link", LogInController, :request_link
+    post "/people/reset-password", PasswordResetController, :create
   end
 end
