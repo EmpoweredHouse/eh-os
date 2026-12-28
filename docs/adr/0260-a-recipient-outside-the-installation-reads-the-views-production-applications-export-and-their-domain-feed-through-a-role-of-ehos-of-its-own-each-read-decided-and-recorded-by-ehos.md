@@ -254,11 +254,11 @@ and the part that faces the internet holds nothing that opens the database.
 - A promotion's review shows, value by value, what the candidate would let out that production
   does not, what stops leaving, and what leaves another way: a value is a leaf of a field's value,
   so one field can leave partly as pseudonyms and partly as it is. A value can become another one
-  under the same name: its contract type changes, or the entity it refers to, or whose pseudonym it
-  leaves as, or whether a person writes it, or whether its contract says what it names. The review
-  then shows the old value as one that stops and the new one as one that starts. Where the value
-  also goes from leaving as it is to leaving as a pseudonym, or back, the review shows that one
-  change, whatever else about the value changed. The review marks the personal values whose block
+  under the same name: its contract type changes, or the entity it refers to, or, where it leaves
+  the same way as before, whose pseudonym it leaves as, whether a person writes it, or whether its
+  contract says what it names. The review then shows the old value as one that stops and the new
+  one as one that starts. A value that left as a pseudonym and now leaves as it is always shows as
+  that one change. The review marks the personal values whose block
   the team overrode, the values a person writes, which the contract marks, and the identifiers whose
   contract does not say what they name, and it says when a view starts or stops being read as
   documents. Whoever may approve the promotion decides it (D-105), and the approval is
@@ -266,8 +266,10 @@ and the part that faces the internet holds nothing that opens the database.
   assistant document. A promotion that starts to export a personal value, or that lets any value
   out as it is where production lets it out, under the same name, as a pseudonym, widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
-  whoever approves it also holds `ehos.application.register` there. A value that production lets out
-  as it is, and that now leaves as a pseudonym, does not widen, also when it is now marked personal.
+  whoever approves it also holds `ehos.application.register` there. The same value that production
+  lets out as it is and that now leaves as a pseudonym does not widen, also when it is now marked
+  personal, since less of it leaves. EHOS knows the same value by its type and its entity, so it
+  takes one text that becomes another under the same name, and leaves as a pseudonym, for the same.
 - The export document lists only what leaves. So a field that starts to leave because its
   contract no longer marks it personal shows in the review as one that starts, not as personal.
 - A field whose exit EHOS does not know leaves nothing, but the kept document still holds it, and

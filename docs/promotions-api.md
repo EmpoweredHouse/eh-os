@@ -192,10 +192,9 @@ the promotion is decided, and for a utility service.
   is different:
   - its type in the contract, such as a list of words that becomes text;
   - the entity that it refers to;
-  - whose pseudonym it leaves as, such as a customer's before and an EHOS person's now;
-  - `free_text` or `untyped_id`.
+  - if it leaves the same way on both sides: whose pseudonym it is, `free_text` or `untyped_id`.
 
-  If `exit` applies, the review has that one entry, whatever else is different.
+  A value that left as a pseudonym and now leaves as it is always has one entry, `exit`.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
   does not leave. The review does not list a value when only these change: its label, its unit, the
   words that it can be, its limits, whether it can be null, or whether it is one value or a list of
