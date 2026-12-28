@@ -63,7 +63,9 @@ defmodule Ehos.Accounts.PersonToken do
     field :first_factor, Ecto.Enum, values: Factors.firsts()
     field :second_factor, Ecto.Enum, values: Factors.seconds()
     field :second_factor_at, :utc_datetime
-    # D-64: what a session signs in to through EHOS names it, so that ending it ends them.
+    # D-64: what a session signs in to through EHOS names it, so that ending it ends them. A link
+    # that shows the mailbox before a first second factor names the session that asked for it, and
+    # works only there (D-257).
     field :sign_in_sid, :string
     belongs_to :person, Ehos.Accounts.Person
     # D-163: the application environment an invitation made through an application takes them to.
@@ -218,6 +220,17 @@ defmodule Ehos.Accounts.PersonToken do
   end
 
   @doc """
+  Builds the token of a link that shows the mailbox of `person` before their first second factor
+  (D-257), as `build_email_token/2` builds a sign-in link's, for the session `sign_in_sid` that
+  asked for it: the link works only in that session.
+  """
+  @spec build_second_factor_token(Ehos.Accounts.Person.t(), String.t()) :: {String.t(), t()}
+  def build_second_factor_token(person, sign_in_sid) when is_binary(sign_in_sid) do
+    {encoded, row} = build_hashed_token(person, "second_factor", person.email)
+    {encoded, %{row | sign_in_sid: sign_in_sid}}
+  end
+
+  @doc """
   Builds an invitation token to mail to the person (D-163), as `build_email_token/2` builds a
   sign-in link's: the encoded token for the link, and the row that holds its hash, with the
   application and environment `target` names, or none.
@@ -283,6 +296,9 @@ defmodule Ehos.Accounts.PersonToken do
   The query for the row of a valid link that shows the mailbox of `person_id` before their first
   second factor (D-257): within `magic_link_validity_in_minutes/0`, made for that person, and sent
   to their present address, which they did not disable. `:error` for a token that is not Base64.
+  The row names the session that asked for the link in `sign_in_sid`, which the caller compares
+  with the session in use: a link opened in another session is refused, and told apart from one
+  that is not valid.
   """
   @spec verify_second_factor_token_query(String.t(), Ecto.UUID.t()) ::
           {:ok, Ecto.Query.t()} | :error

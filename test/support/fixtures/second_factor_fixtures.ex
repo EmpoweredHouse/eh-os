@@ -114,4 +114,16 @@ defmodule Ehos.SecondFactorFixtures do
     Ehos.Repo.insert!(row)
     token
   end
+
+  @doc """
+  The token of a link that shows the mailbox of `person` before their first second factor, as
+  `Ehos.Accounts.request_second_factor_link/3` mails one, asked for in the session `keep` (D-257).
+  """
+  @spec second_factor_link(Ehos.Accounts.Person.t(), binary()) :: String.t()
+  def second_factor_link(person, keep) do
+    sign_in_sid = Accounts.session_sign_in_sid(keep)
+    {token, row} = PersonToken.build_second_factor_token(person, sign_in_sid)
+    Ehos.Repo.insert!(row)
+    token
+  end
 end

@@ -26,8 +26,7 @@ defmodule Ehos.Accounts.SessionReissueRaceTest do
       Unboxed.run(fn ->
         older = session_token_with(c.person, {:password, nil}, c.sid)
         keep = session_token_with(c.person, {:password, nil}, c.sid)
-        {link, row} = PersonToken.build_email_token(c.person, "second_factor")
-        Repo.insert!(row)
+        link = second_factor_link(c.person, keep)
         {older, keep, link}
       end)
 
@@ -63,8 +62,7 @@ defmodule Ehos.Accounts.SessionReissueRaceTest do
       Unboxed.run(fn ->
         older = session_token_with(c.person, {:password, nil}, c.sid)
         keep = session_token_with(c.person, {:password, nil}, c.sid)
-        {link, row} = PersonToken.build_email_token(c.person, "second_factor")
-        Repo.insert!(row)
+        link = second_factor_link(c.person, keep)
         {older, keep, link}
       end)
 
@@ -100,8 +98,7 @@ defmodule Ehos.Accounts.SessionReissueRaceTest do
     {keep, link} =
       Unboxed.run(fn ->
         keep = session_token_with(c.person, {:password, nil}, c.sid)
-        {link, row} = PersonToken.build_email_token(c.person, "second_factor")
-        Repo.insert!(row)
+        link = second_factor_link(c.person, keep)
         {keep, link}
       end)
 
