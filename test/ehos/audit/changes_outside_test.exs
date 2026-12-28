@@ -135,15 +135,15 @@ defmodule Ehos.Audit.ChangesOutsideTest do
   end
 
   describe "a pass" do
-    test "logs each report once", c do
+    test "logs each change once", c do
       transaction(fn -> bind_by_hand(c.person) end)
       [report] = reports()
 
       {mark, log} = pass(nil)
 
-      assert log =~ ~s("insert" in "role_bindings")
+      assert log =~ "insert in role_bindings of the row "
       assert log =~ ~s(by the database role "ehos")
-      assert log =~ report.id
+      assert log =~ "as change #{report.details["change"]}"
 
       assert {_mark, ""} = pass(mark)
     end
@@ -179,13 +179,20 @@ defmodule Ehos.Audit.ChangesOutsideTest do
     test "starts over on a database whose transactions have lower numbers", c do
       transaction(fn -> bind_by_hand(c.person) end)
 
-      assert {_mark, log} = pass({9_000_000_000_000, MapSet.new()})
+      assert {_mark, log} = pass({"9000000000000:9000000000000:", 9_000_000_000_000})
       assert log =~ "role_bindings"
     end
 
-    test "logs at most 100 reports, and counts the rest" do
+    test "logs at most 100 changes, and counts the rest", c do
       transaction(fn ->
-        for n <- 1..103, do: decided("rights.change_outside", %{"table" => "t#{n}"})
+        bind_by_hand(c.person)
+
+        for n <- 1..102,
+            do:
+              Repo.query!("UPDATE role_bindings SET role = $1 WHERE principal_id = $2", [
+                "ehos.r#{n}",
+                dump(c.person)
+              ])
       end)
 
       {_mark, log} = pass(nil)
@@ -194,42 +201,89 @@ defmodule Ehos.Audit.ChangesOutsideTest do
       assert log =~ "3 more rights were changed outside EHOS"
     end
 
-    test "lets a forged report start no line of its own" do
+    test "counts forged reports, whatever they hold, and logs the change they would hide", c do
       transaction(fn ->
-        decided("rights.change_outside", %{"table" => "x\n[error] forged", "row" => %{}})
+        for details <- [
+              "{}",
+              "[]",
+              "null",
+              ~s({"change": "x"}),
+              ~s({"change": 1, "table": "forged"})
+            ],
+            at <- ["now()", "'infinity'"],
+            _copy <- 1..20 do
+          Repo.query!("""
+          INSERT INTO audit_events (id, via, action, outcome, details, occurred_at)
+          VALUES (gen_random_uuid(), 'governance', 'rights.change_outside', 'allowed', '#{details}', #{at})
+          """)
+        end
+
+        bind_by_hand(c.person)
+      end)
+
+      {mark, log} = pass(nil)
+
+      assert log =~ "insert in role_bindings"
+      assert log =~ "The audit record has 200 new rows under rights.change_outside"
+      refute log =~ "forged"
+      assert {_mark, ""} = pass(mark)
+
+      # What holds no object is no event any reader can load, the last test's cleanup included.
+      :ok = Ehos.Unboxed.forget_changes()
+    end
+
+    test "says once a change of which a second report is forged", c do
+      transaction(fn ->
+        Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
+        bind_by_hand(c.person)
+        %{rows: [[change]]} = Repo.query!("SELECT max(id) FROM state_changes")
+        decided("rights.change_outside", %{"change" => change, "table" => "forged"})
       end)
 
       {_mark, log} = pass(nil)
 
-      assert log =~ ~S("x\n[error] forged")
-      refute log =~ "\n[error] forged"
+      assert length(String.split(log, "insert in role_bindings")) == 2
+      refute log =~ "forged"
     end
   end
 
-  test "the process passes as it starts, and again every interval", c do
+  test "the process passes every interval, and logs each change once", c do
     transaction(fn -> bind_by_hand(c.person) end)
-
-    # The process reads outside the sandbox, as in production.
-    Ecto.Adapters.SQL.Sandbox.mode(Repo, :auto)
-    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual) end)
+    outside_the_sandbox()
 
     log =
       capture_log(fn ->
         pid = start_supervised!({ChangesOutside, name: :changes_outside_test, interval: 10})
-        # Answered once the pass of the start is done.
-        first = :sys.get_state(pid).mark
-        assert {_oldest_open, _logged} = first
+        assert eventually(fn -> :sys.get_state(pid).mark != nil end)
+        {_seen, next} = :sys.get_state(pid).mark
 
         transaction(fn ->
           Repo.query!("DELETE FROM role_bindings WHERE principal_id = $1", [dump(c.person)])
         end)
 
-        assert eventually(fn -> elem(:sys.get_state(pid).mark, 0) > elem(first, 0) end)
+        assert eventually(fn -> elem(:sys.get_state(pid).mark, 1) > next end)
         :ok = stop_supervised!(ChangesOutside)
       end)
 
-    assert length(String.split(log, ~s("insert" in "role_bindings"))) == 2
-    assert length(String.split(log, ~s("delete" in "role_bindings"))) == 2
+    assert length(String.split(log, "insert in role_bindings")) == 2
+    assert length(String.split(log, "delete in role_bindings")) == 2
+  end
+
+  test "the process outlives a pass that the database refuses, and keeps its mark" do
+    outside_the_sandbox()
+    # No snapshot, so the database refuses to read since it.
+    state = %{mark: {"none", 0}, look_back: @day, interval: @day}
+
+    log =
+      capture_log(fn -> assert ChangesOutside.handle_info(:pass, state) == {:noreply, state} end)
+
+    assert log =~ "The changes made outside EHOS could not be read"
+  end
+
+  # The process reads outside the sandbox, as in production.
+  defp outside_the_sandbox do
+    Ecto.Adapters.SQL.Sandbox.mode(Repo, :auto)
+    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual) end)
   end
 
   defp eventually(check, tries \\ 200)
