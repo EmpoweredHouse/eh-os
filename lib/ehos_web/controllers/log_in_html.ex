@@ -1,18 +1,17 @@
-defmodule EhosWeb.PersonLive.Login do
+defmodule EhosWeb.LogInHTML do
   @moduledoc """
-  Shows the log-in page: a person signs in with their password or a passkey, or asks for a
-  sign-in link by mail. It is the page a visitor gets, whoever the browser is signed in as, and at
-  `/people/reauthenticate` the page that asks a signed-in person to sign in again.
+  Draws the log-in page for `EhosWeb.LogInController`: a person signs in with their password or a
+  passkey, or asks for a sign-in link by mail. Each form posts, and the page opens no live
+  connection (D-261).
   """
-  use EhosWeb, :live_view
+  use EhosWeb, :html
 
-  alias Ehos.Accounts
   alias Ehos.Mailer
-  alias Ehos.SignIn.{AssistantClients, Client}
-  alias EhosWeb.SignInController
+  alias Ehos.SignIn.Client
 
-  @impl true
-  def render(assigns) do
+  @doc "The log-in page, or the page that asks a signed-in person to sign in again."
+  @spec page(map()) :: Phoenix.LiveView.Rendered.t()
+  def page(assigns) do
     ~H"""
     <%!-- #832: the log-in page is the page a visitor gets, whoever the browser is signed in as:
     whoever logs in here may be someone else, or have come to use an application, not the console.
@@ -159,9 +158,12 @@ defmodule EhosWeb.PersonLive.Login do
           :let={f}
           for={@form}
           id="login_form_magic"
-          action={~p"/people/log-in"}
-          phx-submit="submit_magic"
+          action={~p"/people/log-in/link"}
+          method="post"
+          data-submit-once
         >
+          <%!-- The answer comes back to the page that asked. --%>
+          <input :if={@reauthenticate} type="hidden" name="from" value="reauthenticate" />
           <.input
             readonly={@own_email}
             field={f[:email]}
@@ -170,7 +172,7 @@ defmodule EhosWeb.PersonLive.Login do
             autocomplete="username"
             spellcheck="false"
             required
-            phx-mounted={JS.focus()}
+            autofocus
           />
           <.button class="btn btn-primary w-full">
             Sign in with email <span aria-hidden="true">→</span>
@@ -184,8 +186,8 @@ defmodule EhosWeb.PersonLive.Login do
           for={@form}
           id="login_form_password"
           action={~p"/people/log-in"}
-          phx-submit="submit_password"
-          phx-trigger-action={@trigger_submit}
+          method="post"
+          data-submit-once
         >
           <%!-- A wrong password brings the person back here, not to the log-in page. --%>
           <input :if={@reauthenticate} type="hidden" name="from" value="reauthenticate" />
@@ -231,14 +233,14 @@ defmodule EhosWeb.PersonLive.Login do
             type="checkbox"
             label="Stay signed in"
           />
-          <EhosWeb.Passkeys.passkey_button id="passkey-sign-in">
+          <EhosWeb.Passkeys.passkey_button id="passkey-sign-in" for={:sign_in}>
             Sign in with a passkey
           </EhosWeb.Passkeys.passkey_button>
         </.form>
 
         <%!-- D-163: a forgotten password is set again from a link mailed to the address. --%>
         <p :if={!@current_scope} class="text-center text-sm text-fg-secondary">
-          <.link id="forgot-password" navigate={~p"/people/reset-password"} class="underline">
+          <.link id="forgot-password" href={~p"/people/reset-password"} class="underline">
             Forgot your password?
           </.link>
         </p>
@@ -265,136 +267,10 @@ defmodule EhosWeb.PersonLive.Login do
     """
   end
 
-  @impl true
-  # Nobody to re-authenticate: whoever comes here logs in.
-  def mount(
-        _params,
-        _session,
-        %{assigns: %{live_action: :reauthenticate, current_scope: nil}} = socket
-      ),
-      do: {:ok, push_navigate(socket, to: ~p"/people/log-in")}
-
-  def mount(params, session, socket) do
-    scope = socket.assigns.current_scope
-    link_refused = params["link"] == "refused"
-    pending = SignInController.pending_sign_in(session["person_return_to"], session["sign_in"])
-    # A log-in made here returns to the sign-in in progress, whatever sent the person here: the
-    # page is that sign-in's.
-    reauthenticate = socket.assigns.live_action == :reauthenticate and is_nil(pending)
-    own_email = own_email?(scope, reauthenticate, link_refused, pending)
-
-    email =
-      Phoenix.Flash.get(socket.assigns.flash, :email) || if(own_email, do: scope.person.email)
-
-    {:ok,
-     assign(socket,
-       form: to_form(%{"email" => email}, as: "person"),
-       trigger_submit: false,
-       reauthenticate: reauthenticate,
-       own_email: own_email,
-       link_refused: link_refused,
-       link_minutes: Accounts.magic_link_validity_in_minutes(),
-       invitation_days: Accounts.invitation_validity_in_days(),
-       mail: Mailer.enabled?(),
-       application: pending && application(pending.client_id),
-       assistant: pending && assistant(pending.client_id),
-       why: pending && pending.why,
-       terminal_port: pending && terminal_port(pending.client_id, session["person_return_to"]),
-       program: pending && pending.client_id
-     )}
-  end
-
-  # #832: the address is the signed-in person's only where it is they who must log in again: for
-  # the console's sensitive actions, or for the sign-in in progress (#179, D-89). Anywhere else,
-  # whoever logs in may be someone else, as whoever opened a refused link likely is.
-  defp own_email?(nil, _reauthenticate, _link_refused, _pending), do: false
-  defp own_email?(_scope, _reauthenticate, true, _pending), do: false
-  defp own_email?(_scope, reauthenticate, false, pending), do: reauthenticate or !!pending
-
-  # D-89: the local port the terminal's request returns to, from the request the log-in returns to;
-  # D-214: the MCP Inspector's, the same.
-  defp terminal_port(client_id, "/oauth/authorize/continue?" <> query) do
-    with {:ok, client} <- loopback_client(client_id),
-         %{"redirect_uri" => uri} <- URI.decode_query(query),
-         true <- Client.loopback_redirect?(client, uri) do
-      URI.parse(uri).port
-    else
-      _other -> nil
-    end
-  end
-
-  defp terminal_port(_client_id, _return_to), do: nil
-
-  defp loopback_client(client_id) do
-    cond do
-      client_id == Client.terminal_id() -> {:ok, Client.terminal()}
-      client_id == Client.inspector_id() -> {:ok, Client.inspector()}
-      true -> :error
-    end
-  end
-
   defp terminal?(client_id), do: client_id == Client.terminal_id()
 
   defp program_name(client_id),
     do: if(terminal?(client_id), do: "the terminal", else: "the MCP Inspector")
-
-  # The application a sign-in is in progress for, from its client. It is not looked up again: the
-  # authorization endpoint found it, and decides the request again once the person has signed in,
-  # where one EHOS no longer serves is refused on its own page.
-  # D-214: a listed AI assistant's client is no application; its URL names it.
-  defp application(client_id),
-    do: if(AssistantClients.url?(client_id), do: nil, else: Client.named(client_id))
-
-  defp assistant(client_id), do: if(AssistantClients.url?(client_id), do: client_id)
-
-  @impl true
-  def handle_event("passkey_options", _params, socket),
-    do: {:reply, EhosWeb.Passkeys.options(nil, :sign_in), socket}
-
-  def handle_event("passkey_failed", %{"name" => name}, socket),
-    do: {:noreply, put_flash(socket, :error, EhosWeb.Passkeys.failed(name))}
-
-  def handle_event("submit_password", _params, socket) do
-    {:noreply, assign(socket, :trigger_submit, true)}
-  end
-
-  # D-36: an installation without SMTP says it cannot mail, rather than promising a link that never
-  # comes. Neither answer discloses whether the address belongs to anyone. An event can carry a map,
-  # a list or nothing where the address should be, which is asked for as an address nobody has.
-  def handle_event("submit_magic", params, socket) do
-    email =
-      case params do
-        %{"person" => %{"email" => email}} -> email
-        _malformed -> nil
-      end
-
-    if Mailer.enabled?() do
-      scope = socket.assigns.current_scope
-      url = &url(~p"/people/log-in/#{&1}")
-
-      # D-163, #1320: asked for apart from this page's process, so the time of the answer does not
-      # say whether the address is someone's.
-      :ok = EhosWeb.LinkRequests.start(fn -> Accounts.request_login_link(scope, email, url) end)
-
-      info =
-        "If EHOS knows this email address, it sends a sign-in link to it now."
-
-      {:noreply,
-       socket
-       |> put_flash(:info, info)
-       |> push_navigate(to: here(socket))}
-    else
-      {:noreply, put_flash(socket, :error, no_mail_message())}
-    end
-  end
-
-  defp here(%{assigns: %{reauthenticate: true}}), do: ~p"/people/reauthenticate"
-  defp here(_socket), do: ~p"/people/log-in"
-
-  defp no_mail_message,
-    do:
-      "This installation does not send email. " <>
-        "Ask the installation administrator for a sign-in link."
 
   # Production keeps the Local adapter when SMTP is off; the hint about the development mailbox is
   # only true where mail is actually being stored there.
