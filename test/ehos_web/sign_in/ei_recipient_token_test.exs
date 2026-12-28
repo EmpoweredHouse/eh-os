@@ -236,13 +236,33 @@ defmodule EhosWeb.SignIn.EiRecipientTokenTest do
       bucket = "token:" <> c.client_id
       stub_hits(%{bucket => {:deny, 30_000}})
 
-      assert c |> request() |> json_response(429) == %{
+      conn = request(c)
+      assert get_resp_header(conn, "retry-after") == ["30"]
+
+      assert json_response(conn, 429) == %{
                "error" => "slow_down",
                "error_description" => "too many token requests"
              }
 
       assert_received {:hit, ^bucket, 60_000, 60, 1}
     end
+  end
+
+  # D-262: the address is past its limit of refused credentials, and a good assertion is no refusal.
+  test "past its address's limit, a refused assertion is told to wait, and a good one is answered",
+       c do
+    stub(EhosWeb.SettingsMock, :client_addresses?, fn -> true end)
+
+    stub(Ehos.RateLimitMock, :hit, fn
+      "anonymous:refused_credentials:" <> _address, _window, _limit, _increment -> {:deny, 9_000}
+      key, window, limit, increment -> Ehos.RateLimitImpl.hit(key, window, limit, increment)
+    end)
+
+    conn = request(c, %{}, "not-an-assertion")
+    assert get_resp_header(conn, "retry-after") == ["9"]
+    assert %{"error" => "slow_down"} = json_response(conn, 429)
+
+    assert %{"access_token" => _token} = c |> request() |> json_response(200)
   end
 
   test "the private half of a key is in no log line", c do
