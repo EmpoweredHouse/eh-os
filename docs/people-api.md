@@ -73,11 +73,13 @@ Authorization: Bearer <the credential of the workload>
 
 - **EHOS gives the list that the request names, or refuses the request.** It does not give a
   shorter list in place of the one that is not agreed. The refusal is 403 `not_agreed`.
-- **The answer says which list it is**, in `list`, and in `capabilities` the
-  [capabilities](#what-people-may-do-in-the-application) that the list is filtered by. EHOS 0.49.0
-  and earlier ignore `in` and `capability`, give everyone in the company, and have neither field.
-  Before you use the list, compare both fields with the request: during an upgrade of EHOS, an
-  older one can answer beside the newer.
+- **The answer says which list it is**, in `list`. In `capabilities`, it says the
+  [capabilities](#what-people-may-do-in-the-application) that the list is filtered by: each name
+  once, in the order of the request, or `[]`.
+- **Compare both fields of each page with the request.** EHOS 0.49.0 and earlier have neither field
+  and ignore `in` and `capability`. They can give everyone in the company in place of the list that
+  you name. During an upgrade of EHOS, an older one can answer beside the newer. EHOS 0.49.0 refuses
+  an application with `list` in its `ehos.yaml` (403 `forbidden`).
 - **The deployment must ask for the list too.** `list: company` and `people: read` include the list
   of the application.
 - **With `list` in its `ehos.yaml`** ([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)), an
