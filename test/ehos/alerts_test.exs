@@ -181,7 +181,9 @@ defmodule Ehos.AlertsTest do
   end
 
   test "a writer that crashed goes on with the row of its server, and nothing is told", c do
-    [_refusals, {Alive, opts}, {Watch, [server: id]}] = Alerts.children("gov-a", true)
+    [_refusals, {Alive, opts}, {Watch, [server: id]}] =
+      Alerts.children(Alerts.server("gov-a"), true)
+
     opts = [name: :"alive_#{id}", interval: :timer.hours(1)] ++ opts
 
     for _start <- 1..2 do
@@ -205,12 +207,33 @@ defmodule Ehos.AlertsTest do
 
   test "a server asked to stop writes it in its own row, not in an earlier one of its pod" do
     ran("gov-a", from: -600, to: -240)
-    server("gov-a", -60)
 
-    assert Alerts.stopping("gov-a") == :ok
+    # Its row is not written yet.
+    assert Alerts.stopping(Ecto.UUID.generate()) == :ok
+    assert [%Server{stopped_at: nil}] = Ehos.Repo.all(Server)
+
+    own = server("gov-a", -60)
+    assert Alerts.stopping(own.id) == :ok
 
     assert [%Server{stopped_at: nil}, %Server{stopped_at: @start}] =
              Enum.sort_by(Ehos.Repo.all(Server), & &1.started_at, DateTime)
+  end
+
+  test "an end found while the mail of the one before it was sent stays to be told" do
+    ran("gov-a", from: -600, to: -240)
+    own = server("gov-a", -60)
+    [told] = Servers.ended(own, @start, told?: false)
+
+    alive("gov-a", -600, at: 60)
+    later = server("gov-a", 120)
+
+    [anew] =
+      Servers.ended(later, after_start(180), told?: false) |> Enum.filter(&(&1.id == told.id))
+
+    :ok = Servers.told([told], after_start(200))
+    assert told.id in Enum.map(Servers.untold(), & &1.id)
+    :ok = Servers.told([anew], after_start(200))
+    refute told.id in Enum.map(Servers.untold(), & &1.id)
   end
 
   test "a server of a week ago is forgotten", c do
@@ -238,7 +261,7 @@ defmodule Ehos.AlertsTest do
       assert [%{subject: "EHOS refused 1000 connections and requests in " <> _, text_body: text}] =
                mails()
 
-      assert text =~ "The address 203.0.113.7 has the most of them, at least 700."
+      assert text =~ "EHOS counted the most for the address 203.0.113.7, at least 700."
       assert text =~ "/installation/logs/security"
       assert routed?("/installation/logs/security", EhosWeb.SecurityLogsLive)
 
@@ -332,6 +355,12 @@ defmodule Ehos.AlertsTest do
     assert by_minute |> Map.values() |> Enum.sum() == 10_050
     # The one with the most may be one that is not in the table.
     assert Refusals.most(now - 2, now + 1, c.table) == nil
+
+    # Not once the table has room again either: the addresses of that minute were not all counted.
+    :ets.match_delete(c.table, {{:_, :"$1"}, 1})
+    Refusals.count("203.0.113.7", c.table)
+    assert :ets.info(c.table, :size) < 10
+    assert Refusals.most(now - 2, now + 1, c.table) == nil
   end
 
   test "the address with the most is an IPv6 one's /64", c do
@@ -421,6 +450,14 @@ defmodule Ehos.AlertsTest do
     # One that stopped while it mailed holds the others back for 10 minutes.
     refute Notice.claim?(:refusals, after_start(599))
     assert Notice.claim?(:refusals, after_start(600))
+
+    # The slow one answers late, and changes nothing of the claim that is another's now.
+    :ok = Notice.not_mailed(:refusals, @start)
+    refute Notice.claim?(:refusals, after_start(601))
+    :ok = Notice.mailed(:refusals, @start)
+    assert %Notice{mailed_at: nil} = Notice.get(:refusals)
+    :ok = Notice.mailed(:refusals, after_start(600))
+    assert Notice.get(:refusals).mailed_at == after_start(600)
   end
 
   ## Helpers

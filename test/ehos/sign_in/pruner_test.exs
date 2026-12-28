@@ -194,7 +194,7 @@ defmodule Ehos.SignIn.PrunerTest do
       role: :governance,
       server?: false,
       health_port: nil,
-      pod: "ehos-governance-0",
+      this_server: Ehos.Alerts.server("ehos-governance-0"),
       tls: nil,
       starts: Ehos.Application.starts!(starts)
     }

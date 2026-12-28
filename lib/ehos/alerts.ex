@@ -15,18 +15,26 @@ defmodule Ehos.Alerts do
 
   alias Ehos.Alerts.{Alive, Refusals, Servers, Watch}
 
-  @doc """
-  The processes a governance node starts, for the server in the pod named `pod`: the count of what
-  it refused, always, and the two that write and tell, unless `watch?` is false.
-  """
-  @spec children(String.t(), boolean()) :: [Supervisor.module_spec()]
-  def children(_pod, false), do: [Refusals]
+  @typedoc "One server of the governance plane, from its start to its end."
+  @type server :: %{id: Ecto.UUID.t(), pod: String.t(), started_at: DateTime.t()}
 
-  def children(pod, true) do
-    # Of the node, not of the process: one that crashed and started again goes on with its row.
-    server = %{id: Ecto.UUID.generate(), pod: pod, started_at: DateTime.utc_now()}
-    [Refusals, {Alive, server: server}, {Watch, server: server.id}]
-  end
+  @doc """
+  A server that starts now in the pod named `pod`. Made once as a node starts, and not by a process:
+  one that crashed and started again goes on with its row.
+  """
+  @spec server(String.t()) :: server()
+  def server(pod), do: %{id: Ecto.UUID.generate(), pod: pod, started_at: DateTime.utc_now()}
+
+  @doc """
+  The processes a governance node starts, for `server`: the count of what it refused, always, and
+  the two that write and tell, unless `watch?` is false.
+  """
+  @spec children(server(), boolean()) :: [Supervisor.module_spec()]
+  def children(server, watch?)
+  def children(_server, false), do: [Refusals]
+
+  def children(server, true),
+    do: [Refusals, {Alive, server: server}, {Watch, server: server.id}]
 
   @doc """
   Counts one connection or request that this node refused to a caller at `address`, written as an
@@ -36,9 +44,10 @@ defmodule Ehos.Alerts do
   def refused(address), do: Refusals.count(address)
 
   @doc """
-  Writes that the server in the pod named `pod` was asked to stop, so its end is no restart. A
-  database that does not answer within 2 seconds is not waited for, and the end is then told.
+  Writes that the server of the id `server` was asked to stop, so its end is no restart; nothing
+  when its row is not written yet, and never in the row of an earlier server of its pod. A database
+  that does not answer within 2 seconds is not waited for, and the end is then told.
   """
-  @spec stopping(String.t()) :: :ok
-  defdelegate stopping(pod), to: Servers
+  @spec stopping(Ecto.UUID.t()) :: :ok
+  defdelegate stopping(server), to: Servers
 end

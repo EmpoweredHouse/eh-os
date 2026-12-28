@@ -78,9 +78,10 @@ defmodule Ehos.Cluster.IngressBoundsTest do
     # D-263: the governance plane counts them from the log store, by the words Traefik writes, and
     # names the bound of all addresses.
     counted = counted(since, refused, System.monotonic_time(:second) + 120)
-    assert is_integer(counted["refused"]), inspect(counted) <> "\n" <> state(since)
-    assert counted["refused"] >= refused, inspect(counted) <> "\n" <> state(since)
-    assert %{"address" => "all"} = counted["most"], state(since)
+    shown = fn -> "#{inspect(counted)}\n#{state(since)}\n#{store_failures(since)}" end
+    assert is_integer(counted["refused"]), shown.()
+    assert counted["refused"] >= refused, shown.()
+    assert %{"address" => "all"} = counted["most"], shown.()
 
     assert peak() < @go_limit, "Traefik's memory peaked at #{div(peak(), 1024 * 1024)} MiB"
     assert restarts() == restarts, state(since)
@@ -160,6 +161,20 @@ defmodule Ehos.Cluster.IngressBoundsTest do
 
     last = since |> refusals() |> Enum.take(-20) |> Enum.join("\n")
     "Traefik's Service: #{String.trim(ports)}\nIts last refusals:\n#{last}"
+  end
+
+  # Why the governance plane could not read the log store: it asks the same each minute, and says
+  # the store's status or error in its log.
+  defp store_failures(since) do
+    lines =
+      ["-n", "ehos-system", "logs", "deployment/ehos-governance", "--since-time=#{since}"]
+      |> kubectl_stdout()
+      |> elem(0)
+      |> String.split("\n")
+      |> Enum.filter(&(&1 =~ "the log store"))
+      |> Enum.take(-20)
+
+    redacted("What the governance plane said of the log store:\n" <> Enum.join(lines, "\n"))
   end
 
   defp traefik_pod do

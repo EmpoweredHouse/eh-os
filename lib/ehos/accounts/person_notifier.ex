@@ -277,7 +277,7 @@ defmodule Ehos.Accounts.PersonNotifier do
     ]
 
   defp most_refused({address, count}),
-    do: [{:paragraph, "The address #{address} has the most of them, at least #{count}."}]
+    do: [{:paragraph, "EHOS counted the most for the address #{address}, at least #{count}."}]
 
   defp administrator_notice(installation),
     do:

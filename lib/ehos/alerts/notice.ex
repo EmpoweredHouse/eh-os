@@ -44,7 +44,8 @@ defmodule Ehos.Alerts.Notice do
 
   @doc """
   Whether the caller mails `kind` at `now`: no mail of it was sent within the hour, and no other
-  server is sending one. Whoever gets true answers with `mailed/2` or `not_mailed/1`.
+  server is sending one. Whoever gets true answers with `mailed/2` or `not_mailed/2`, with the same
+  `now`.
   """
   @spec claim?(kind(), DateTime.t()) :: boolean()
   def claim?(kind, now) do
@@ -61,16 +62,23 @@ defmodule Ehos.Alerts.Notice do
     )
   end
 
-  @doc "Writes that a mail of `kind`, with what was known at `now`, was accepted by the relay."
+  @doc """
+  Writes that a mail of `kind`, claimed at `now` and with what was known then, was accepted by the
+  relay. Nothing when another server took the claim over meanwhile: it answers for it then.
+  """
   @spec mailed(kind(), DateTime.t()) :: :ok
-  def mailed(kind, now), do: release(kind, mailed_at: now, claimed_at: nil)
+  def mailed(kind, now), do: release(kind, now, mailed_at: now, claimed_at: nil)
 
-  @doc "Gives the claim of `kind` back: no message was accepted, and the next minute tries again."
-  @spec not_mailed(kind()) :: :ok
-  def not_mailed(kind), do: release(kind, claimed_at: nil)
+  @doc """
+  Gives the claim of `kind` made at `now` back: no message was accepted, and the next minute tries
+  again. Nothing when another server took it over meanwhile.
+  """
+  @spec not_mailed(kind(), DateTime.t()) :: :ok
+  def not_mailed(kind, now), do: release(kind, now, claimed_at: nil)
 
-  defp release(kind, changes) do
-    _updated = Repo.update_all(from(n in __MODULE__, where: n.kind == ^kind), set: changes)
+  defp release(kind, claimed_at, changes) do
+    own = from n in __MODULE__, where: n.kind == ^kind and n.claimed_at == ^claimed_at
+    _updated = Repo.update_all(own, set: changes)
     :ok
   end
 

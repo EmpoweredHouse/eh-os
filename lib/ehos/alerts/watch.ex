@@ -199,7 +199,7 @@ defmodule Ehos.Alerts.Watch do
     if Notice.claim?(kind, now) do
       case send.(Accounts.platform_administrators()) do
         :accepted -> Notice.mailed(kind, now)
-        :refused -> Notice.not_mailed(kind)
+        :refused -> Notice.not_mailed(kind, now)
         :unknown -> :ok
       end
     else

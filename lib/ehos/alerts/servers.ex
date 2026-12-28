@@ -54,12 +54,10 @@ defmodule Ehos.Alerts.Servers do
   end
 
   @doc "As `Ehos.Alerts.stopping/1` says."
-  @spec stopping(String.t()) :: :ok
-  def stopping(pod) do
-    newest = from s in Server, where: s.pod == ^pod, order_by: [desc: s.started_at], limit: 1
-
+  @spec stopping(Ecto.UUID.t()) :: :ok
+  def stopping(id) do
     Repo.update_all(
-      from(s in Server, join: n in subquery(newest), on: n.id == s.id),
+      from(s in Server, where: s.id == ^id),
       [set: [stopped_at: Ehos.Clock.current().utc_now()]],
       timeout: 2_000
     )
@@ -122,11 +120,19 @@ defmodule Ehos.Alerts.Servers do
     |> Enum.sort_by(&ended_at/1, DateTime)
   end
 
-  @doc "Marks `servers` as told at `now`."
+  @doc """
+  Marks the ends of `servers` as told at `now`. One that wrote again and ended anew while the mail
+  was sent has another end, which stays to be told.
+  """
   @spec told([Server.t()], DateTime.t()) :: :ok
   def told(servers, now) do
-    ids = Enum.map(servers, & &1.id)
-    _updated = Repo.update_all(from(s in Server, where: s.id in ^ids), set: [told_at: now])
+    for %Server{id: id, back_at: back_at} <- servers do
+      Repo.update_all(
+        from(s in Server, where: s.id == ^id and s.back_at == ^back_at),
+        set: [told_at: now]
+      )
+    end
+
     :ok
   end
 

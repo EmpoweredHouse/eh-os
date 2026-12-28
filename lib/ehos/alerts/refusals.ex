@@ -4,8 +4,9 @@ defmodule Ehos.Alerts.Refusals do
   (D-263), and says when refusals are so many that a person must know.
 
   The counts are in a table of this process, which any process adds to, so a flood never fills a
-  mailbox. They are the node's own, for a little over an hour, and lost when it stops. A caller with many
-  addresses adds no more than 10,000 of them to the table; past that, only the minute counts.
+  mailbox. They are the node's own, for a little over an hour, and lost when it stops. The table takes
+  no new address past about 10,000 rows, so a caller with many addresses does not fill the memory;
+  past that, only the minute counts.
   """
 
   use GenServer
@@ -13,7 +14,7 @@ defmodule Ehos.Alerts.Refusals do
   @threshold 1_000
   @within 5
   @kept 70
-  # About 1.3 MB.
+  # About 1.3 MB. Processes that count at the same moment can each add one row more.
   @most_rows 10_000
 
   @typedoc "A minute, in whole minutes since the Unix epoch."
@@ -40,7 +41,10 @@ defmodule Ehos.Alerts.Refusals do
     minute = this_minute()
     add(table, {minute, :all})
     key = {minute, address}
-    if not full?(table) or :ets.member(table, key), do: add(table, key), else: :ok
+
+    if full?(table) and not :ets.member(table, key),
+      do: add(table, {minute, :uncounted}),
+      else: add(table, key)
   rescue
     # The count is starting again after a crash: a refusal is answered whether it is counted or not.
     ArgumentError -> :ok
@@ -65,17 +69,18 @@ defmodule Ehos.Alerts.Refusals do
   @doc """
   The address this node refused most often from the minute `from` to before `to`, and how many
   times; an IPv6 one, which stands for its /64, with its prefix. `nil` when it refused
-  none, or so many addresses that it did not count each.
+  none, or when it did not count each address in one of these minutes.
   """
   @spec most(minute(), minute(), atom()) :: {String.t(), pos_integer()} | nil
   def most(from, to, table \\ __MODULE__) do
-    if not full?(table), do: counted_most(from, to, table)
+    if not Enum.any?(from..(to - 1)//1, &:ets.member(table, {&1, :uncounted})),
+      do: counted_most(from, to, table)
   end
 
   defp counted_most(from, to, table) do
     table
     |> :ets.select([
-      {{{:"$1", :"$2"}, :"$3"}, [{:>=, :"$1", from}, {:<, :"$1", to}, {:"/=", :"$2", :all}],
+      {{{:"$1", :"$2"}, :"$3"}, [{:>=, :"$1", from}, {:<, :"$1", to}, {:is_binary, :"$2"}],
        [{{:"$2", :"$3"}}]}
     ])
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))

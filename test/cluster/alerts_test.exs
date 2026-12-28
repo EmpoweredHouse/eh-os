@@ -67,7 +67,12 @@ defmodule Ehos.Cluster.AlertsTest do
 
       true ->
         logs = Enum.map_join(pods(), "\n", &(&1 <> ":\n" <> log(&1, since, 40)))
-        flunk("not within 4 minutes; the servers: #{read(since)}\n#{logs}")
+
+        flunk(
+          redacted(
+            "not within 4 minutes; the servers: #{read(since)}\nthe pods:\n#{statuses()}\n#{logs}"
+          )
+        )
     end
   end
 
@@ -85,6 +90,17 @@ defmodule Ehos.Cluster.AlertsTest do
   end
 
   defp servers(since), do: governance_eval!(@script, "ALERTS", since: since)["servers"]
+
+  # Each pod's conditions, and its containers' states with the last one's end.
+  defp statuses do
+    path =
+      ~S({range .items[*]}{.metadata.name}{"\n"}{.status.conditions}{"\n"}) <>
+        ~S({range .status.containerStatuses[*]}{.name} {.state} last: {.lastState}{"\n"}{end}{end})
+
+    ["-n", "ehos-system", "get", "pods", "-l", @label, "-o", "jsonpath=" <> path]
+    |> kubectl_stdout()
+    |> elem(0)
+  end
 
   # The pods that run and are not being removed.
   defp pods do

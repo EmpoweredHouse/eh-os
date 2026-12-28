@@ -20,7 +20,7 @@ defmodule Ehos.ApplicationTest do
       role: role,
       server?: true,
       health_port: 4001,
-      pod: "ehos-governance-0",
+      this_server: Ehos.Alerts.server("ehos-governance-0"),
       tls: nil,
       starts: Application.starts!([])
     }
