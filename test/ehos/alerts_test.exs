@@ -233,7 +233,7 @@ defmodule Ehos.AlertsTest do
       refuse(c.table, "198.51.100.1", 1, at: -180)
 
       assert capture_log(fn -> pass("gov-a", c.table) end) =~
-               "EHOS refused 1000 connections and requests since 2027-01-10 10:55 UTC"
+               "EHOS refused at least 1000 connections and requests since 2027-01-10 10:55 UTC"
 
       assert [%{subject: "EHOS refused 1000 connections and requests in " <> _, text_body: text}] =
                mails()
@@ -253,7 +253,9 @@ defmodule Ehos.AlertsTest do
       refuse(c.table, "203.0.113.7", 400, at: -120)
       stored(%{-120 => 600}, {"127.0.0.1", 500})
 
-      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "EHOS refused 1000 connections"
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~
+               "EHOS refused at least 1000 connections"
+
       assert [%{text_body: text}] = mails()
       assert text =~ "All addresses together reached the limit of open connections, 500 times."
     end
@@ -262,12 +264,19 @@ defmodule Ehos.AlertsTest do
       server("gov-a", -60)
 
       stub(StoreMock, :query, fn _tenant, _stream, logsql ->
-        if logsql =~ "[2027-01-10T11:55:00Z",
+        if logsql =~ "[2027-01-10T11:55:00Z" and logsql =~ "stats by (_time:1m)",
           do: {:ok, [%{"_time" => "2027-01-10T11:58:00Z", "refused" => "9000"}], :whole},
           else: {:error, :unavailable}
       end)
 
-      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "EHOS refused 9000"
+      refuse(c.table, "203.0.113.7", 2, at: -120)
+
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "EHOS refused at least 9002"
+
+      # The store does not say whom, so the mail names nobody to block.
+      assert [%{text_body: text}] = mails()
+      assert text =~ "EHOS refused at least 9002"
+      refute text =~ "203.0.113.7"
     end
 
     test "right after a mail are in the next one, though it comes some minutes late", c do
@@ -290,7 +299,7 @@ defmodule Ehos.AlertsTest do
 
       refuse(c.table, "203.0.113.7", 3_000, at: 600)
       at(after_start(720))
-      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "EHOS refused 3000"
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "EHOS refused at least 3000"
       assert mails() == []
 
       at(after_start(3_600))
@@ -321,8 +330,34 @@ defmodule Ehos.AlertsTest do
     assert :ets.info(c.table, :size) <= 10_002
     by_minute = Refusals.by_minute(now - 2, now + 1, c.table)
     assert by_minute |> Map.values() |> Enum.sum() == 10_050
-    assert {"2001:db8:" <> rest, 1} = Refusals.most(now - 2, now + 1, c.table)
-    assert String.ends_with?(rest, "::/64")
+    # The one with the most may be one that is not in the table.
+    assert Refusals.most(now - 2, now + 1, c.table) == nil
+  end
+
+  test "the address with the most is an IPv6 one's /64", c do
+    for _refusal <- 1..2, do: Refusals.count("2001:db8:1:2::", c.table)
+    Refusals.count("203.0.113.7", c.table)
+    now = Refusals.minute(DateTime.utc_now())
+    assert Refusals.most(now - 2, now + 1, c.table) == {"2001:db8:1:2::/64", 2}
+  end
+
+  test "a relay that does not answer in time is asked again after 10 minutes, not each minute",
+       c do
+    ran("gov-a", from: -600, to: -240)
+    server("gov-a", -60)
+    stub(DeliveryMock, :deliver, fn _email -> Process.sleep(:infinity) end)
+
+    log = capture_log(fn -> pass("gov-a", c.table, message: 50) end)
+    assert log =~ "The mail relay did not answer in time"
+
+    stub_with(DeliveryMock, DeliveryImpl)
+    at(after_start(540))
+    pass("gov-a", c.table)
+    assert mails() == []
+
+    at(after_start(600))
+    pass("gov-a", c.table)
+    assert length(mails()) == 1
   end
 
   test "a server taken for gone that writes again is alive, and its end is told when it comes",
@@ -394,9 +429,9 @@ defmodule Ehos.AlertsTest do
   defp told?(pass), do: capture_log(pass) =~ ~r/stopped outside an upgrade|EHOS refused/
 
   # As the newest server of `pod`.
-  defp pass(pod, table) do
+  defp pass(pod, table, opts \\ []) do
     newest = from s in Server, where: s.pod == ^pod, order_by: [desc: s.started_at], limit: 1
-    :ok = Watch.pass(Ehos.Repo.one!(newest).id, table)
+    :ok = Watch.pass(Ehos.Repo.one!(newest).id, [refusals: table] ++ opts)
   end
 
   defp at(time), do: stub(Ehos.ClockMock, :utc_now, fn -> time end)

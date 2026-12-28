@@ -67,8 +67,15 @@ defmodule Ehos.Cluster.AlertsTest do
 
       true ->
         logs = Enum.map_join(pods(), "\n", &(&1 <> ":\n" <> log(&1, since, 40)))
-        flunk("not within 4 minutes; the servers: #{inspect(servers(since))}\n#{logs}")
+        flunk("not within 4 minutes; the servers: #{read(since)}\n#{logs}")
     end
+  end
+
+  # The pod may be the one that does not run, and then its logs say more.
+  defp read(since) do
+    inspect(servers(since))
+  rescue
+    error in ExUnit.AssertionError -> "not read: " <> error.message
   end
 
   defp log(pod, since, tail \\ -1) do

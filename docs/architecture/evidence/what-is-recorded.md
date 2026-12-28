@@ -27,7 +27,8 @@ rotation, is recorded under no principal, and so is what the installation admini
 the server; a pipeline's acts name the pipeline and the person it acted for.
 
 Reads are recorded when they are refused, and reading logs is recorded either way. The one
-exception is a number that EHOS itself asks of the security logs each minute, for an alert
+exception is what EHOS itself asks of the security logs for an alert: a number each minute, and
+the address with the most refused connections
 ([D-263](../../adr/0263-the-governance-plane-mails-the-platform-s-administrators-when-it-restarted-outside-an-upgrade-and-when-it-refuses-callers-in-number.md)).
 Text a caller
 sent is cut to a short length, and a row keeps no address from an email change or a sign-in, and no code a people manager gives

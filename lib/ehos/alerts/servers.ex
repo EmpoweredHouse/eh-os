@@ -137,7 +137,8 @@ defmodule Ehos.Alerts.Servers do
 
   @doc """
   Forgets the servers that were last alive a week before `now`, but for one whose end is still to be
-  found or told, as after an installation was off for longer.
+  found, or was found within the week and is still to be told, as after an installation was off for
+  longer.
   """
   @spec forget(DateTime.t()) :: :ok
   def forget(now) do
@@ -147,7 +148,9 @@ defmodule Ehos.Alerts.Servers do
       Repo.delete_all(
         from s in Server,
           where: s.alive_at < ^week_ago,
-          where: not is_nil(s.told_at) or (not is_nil(s.stopped_at) and is_nil(s.back_at))
+          where:
+            not is_nil(s.told_at) or s.back_at < ^week_ago or
+              (not is_nil(s.stopped_at) and is_nil(s.back_at))
       )
 
     :ok

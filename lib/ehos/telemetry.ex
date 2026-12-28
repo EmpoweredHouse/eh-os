@@ -383,7 +383,7 @@ defmodule Ehos.Telemetry do
   # It goes into a mail, so nothing but an address is taken from the line.
   defp address([%{"address" => address, "refused" => count}]) do
     case :inet.parse_strict_address(String.to_charlist(address)) do
-      {:ok, _address} -> {address, String.to_integer(count)}
+      {:ok, address} -> {address |> :inet.ntoa() |> to_string(), String.to_integer(count)}
       {:error, :einval} -> nil
     end
   end

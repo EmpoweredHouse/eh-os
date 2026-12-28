@@ -14,7 +14,7 @@ defmodule Ehos.Alerts.Watch do
   While an upgrade rolls out past this release, the newer one tells.
 
   It takes the id of the `server` it runs in, how long after its start it looks `first` (10
-  seconds), its `interval` (a minute), the `refusals` it reads and its `name` as start options.
+  seconds), its `interval` (a minute), how long a `message` may take (a minute), the `refusals` it reads and its `name` as start options.
   """
 
   use GenServer
@@ -30,12 +30,16 @@ defmodule Ehos.Alerts.Watch do
   alias Ehos.Telemetry
 
   # The first look comes soon, so a server that lives under a minute tells too.
-  @defaults [first: :timer.seconds(10), interval: :timer.minutes(1), refusals: Refusals]
+  # A relay that takes the connection and says nothing holds a message for a minute. 8 at once end
+  # before another server takes the claim over, after 10 minutes, for up to 72 administrators.
+  @defaults [
+    first: :timer.seconds(10),
+    interval: :timer.minutes(1),
+    message: :timer.minutes(1),
+    refusals: Refusals
+  ]
   # An hour in minutes, and the few by which the mail after an hour can be late.
   @back 65
-  # A relay that takes the connection and says nothing holds a message this long. All of them
-  # together end well before another server takes the claim over, after 10 minutes.
-  @message :timer.seconds(30)
   @at_once 8
 
   @doc "Starts the watch for the server `opts[:server]`."
@@ -45,14 +49,15 @@ defmodule Ehos.Alerts.Watch do
     GenServer.start_link(__MODULE__, opts, name: name)
   end
 
-  @doc "One look, as the watch makes it each minute, for the server of the id `server`."
-  @spec pass(Ecto.UUID.t(), atom()) :: :ok
-  def pass(server, refusals \\ Refusals) do
+  @doc "One look, as the watch makes it each minute, for the server of the id `server`; `opts` are its start options."
+  @spec pass(Ecto.UUID.t(), keyword()) :: :ok
+  def pass(server, opts \\ []) do
+    opts = Keyword.merge(@defaults, opts)
+
     if not Audit.upgrade_in_progress?() do
       now = Clock.current().utc_now()
-      :ok = restarts(Servers.get(server), now)
-      :ok = refusals(refusals, now)
-      :ok = Servers.forget(now)
+      :ok = restarts(Servers.get(server), now, opts[:message])
+      :ok = refusals(opts[:refusals], now, opts[:message])
     end
 
     :ok
@@ -61,9 +66,9 @@ defmodule Ehos.Alerts.Watch do
   ## Restarts
 
   # Its own row is not written yet.
-  defp restarts(nil, _now), do: :ok
+  defp restarts(nil, _now, _timeout), do: :ok
 
-  defp restarts(own, now) do
+  defp restarts(own, now, timeout) do
     mails? = Mailer.enabled?()
 
     for server <- Servers.ended(own, now, told?: not mails?) do
@@ -73,10 +78,11 @@ defmodule Ehos.Alerts.Watch do
       )
     end
 
-    if mails? and Servers.untold() != [], do: mail_restarts(now), else: :ok
+    if mails? and Servers.untold() != [], do: mail_restarts(now, timeout)
+    Servers.forget(now)
   end
 
-  defp mail_restarts(now) do
+  defp mail_restarts(now, timeout) do
     mail(:restart, now, fn people ->
       # Read again once it is this server's to tell.
       servers = Servers.untold()
@@ -85,22 +91,28 @@ defmodule Ehos.Alerts.Watch do
         for server <- servers,
             do: %{pod: server.pod, ended_at: Servers.ended_at(server), back_at: server.back_at}
 
-      sent? = ends != [] and delivered?(people, &PersonNotifier.deliver_restarted(&1, ends))
-      if sent?, do: Servers.told(servers, now)
-      sent?
+      mail_ends(ends, people, timeout, fn -> Servers.told(servers, now) end)
     end)
+  end
+
+  # Another server told of them meanwhile.
+  defp mail_ends([], _people, _timeout, _told), do: :refused
+
+  defp mail_ends(ends, people, timeout, told) do
+    answer = delivered(people, timeout, &PersonNotifier.deliver_restarted(&1, ends))
+    if answer == :accepted, do: told.()
+    answer
   end
 
   ## Refusals
 
-  defp refusals(table, now) do
+  defp refusals(table, now, timeout) do
     to = Refusals.minute(now)
     from = to - @back
 
-    by_minute =
-      Map.merge(Refusals.by_minute(from, to, table), stored(from, to), fn _minute, here, there ->
-        here + there
-      end)
+    there = stored(from, to)
+    here = Refusals.by_minute(from, to, table)
+    by_minute = Map.merge(here, there, fn _minute, here, there -> here + there end)
 
     notice = Notice.get(:refusals)
 
@@ -108,7 +120,7 @@ defmodule Ehos.Alerts.Watch do
 
     if Refusals.many?(by_minute, logged) and Notice.log?(notice, now) do
       Logger.warning(
-        "EHOS refused #{total(by_minute, logged)} connections and requests since #{time(logged)}"
+        "EHOS refused at least #{total(by_minute, logged)} connections and requests since #{time(logged)}"
       )
     end
 
@@ -119,10 +131,10 @@ defmodule Ehos.Alerts.Watch do
         refused = %{
           count: total(by_minute, mailed),
           since: start(mailed),
-          most: most(table, mailed, to)
+          most: most(table, there, mailed, to)
         }
 
-        delivered?(people, &PersonNotifier.deliver_refusals(&1, refused))
+        delivered(people, timeout, &PersonNotifier.deliver_refusals(&1, refused))
       end)
     else
       :ok
@@ -151,31 +163,45 @@ defmodule Ehos.Alerts.Watch do
     do: Enum.sum(for {minute, count} <- by_minute, minute >= from, do: count)
 
   # The address with the most refusals, here or at the ingress controller: the two are not added,
-  # so the number is the least it can be.
-  defp most(table, from, to) do
-    there =
-      case Telemetry.most_refused(start(from), start(to)) do
-        {:ok, most} -> most
-        {:error, :unavailable} -> nil
-      end
+  # so the number is the least it can be. `there` is what the ingress controller refused by minute;
+  # when the store counted that and cannot say whom, nobody is named, since an administrator may
+  # block the one who is.
+  defp most(table, there, from, to) do
+    here = Refusals.most(from, to, table)
 
-    [Refusals.most(from, to, table), there]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.max_by(&elem(&1, 1), fn -> nil end)
+    case most_there(from, to) do
+      {:ok, most} ->
+        Enum.max_by(Enum.reject([here, most], &is_nil/1), &elem(&1, 1), fn -> nil end)
+
+      {:error, :unavailable} when there == %{} ->
+        here
+
+      {:error, :unavailable} ->
+        nil
+    end
+  end
+
+  defp most_there(from, to) do
+    with {:error, :unavailable} <- Telemetry.most_refused(start(from), start(to)),
+         do: Telemetry.most_refused(start(to - 5), start(to))
   end
 
   defp start(minute), do: DateTime.from_unix!(minute * 60)
 
   ## The mail
 
-  # `send` mails the people it is given and says whether the relay accepted a message.
+  # `send` mails the people it is given and says whether the relay accepted a message. When it may
+  # have, and did not say so in time, the claim is left to run out after 10 minutes: a relay that
+  # is slow to answer does not get the same mail each minute.
   defp mail(kind, now, send) do
     _notice = Notice.get(kind)
 
     if Notice.claim?(kind, now) do
-      if send.(Accounts.platform_administrators()),
-        do: Notice.mailed(kind, now),
-        else: Notice.not_mailed(kind)
+      case send.(Accounts.platform_administrators()) do
+        :accepted -> Notice.mailed(kind, now)
+        :refused -> Notice.not_mailed(kind)
+        :unknown -> :ok
+      end
     else
       :ok
     end
@@ -183,15 +209,30 @@ defmodule Ehos.Alerts.Watch do
 
   # Each on its own and in a bounded time, so one that fails leaves the others to be sent;
   # PersonNotifier logs a refusal of the relay's.
-  defp delivered?(people, deliver) do
-    people
-    |> Task.async_stream(&taken?(&1, deliver),
-      max_concurrency: @at_once,
-      timeout: @message,
-      on_timeout: :kill_task
-    )
-    |> Enum.map(&(&1 == {:ok, true}))
-    |> Enum.any?()
+  defp delivered(people, timeout, deliver) do
+    answers =
+      people
+      |> Task.async_stream(&taken?(&1, deliver),
+        max_concurrency: @at_once,
+        timeout: timeout,
+        on_timeout: :kill_task
+      )
+      |> Enum.to_list()
+
+    cond do
+      {:ok, true} in answers ->
+        :accepted
+
+      {:exit, :timeout} in answers ->
+        Logger.warning(
+          "The mail relay did not answer in time, so EHOS may not have mailed an alert"
+        )
+
+        :unknown
+
+      true ->
+        :refused
+    end
   end
 
   defp taken?(person, deliver) do
@@ -216,7 +257,7 @@ defmodule Ehos.Alerts.Watch do
   @impl true
   def handle_info(:pass, opts) do
     try do
-      :ok = pass(Keyword.fetch!(opts, :server), Keyword.fetch!(opts, :refusals))
+      :ok = pass(Keyword.fetch!(opts, :server), opts)
     rescue
       # A database that does not answer, or a message that raised: the next minute looks again.
       exception ->

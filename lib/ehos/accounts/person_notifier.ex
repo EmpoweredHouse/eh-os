@@ -256,7 +256,7 @@ defmodule Ehos.Accounts.PersonNotifier do
       body:
         [
           {:paragraph,
-           "Since #{utc(since)}, EHOS refused #{count} connections and requests in #{installation}. They were past the limits that keep it running."}
+           "Since #{utc(since)}, EHOS refused at least #{count} connections and requests in #{installation}. They were past the limits that keep it running."}
         ] ++
           most_refused(most) ++
           [

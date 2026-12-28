@@ -39,11 +39,14 @@ defmodule Ehos.Alerts.Refusals do
   def count(address, table \\ __MODULE__) do
     minute = this_minute()
     add(table, {minute, :all})
-    if :ets.info(table, :size) < @most_rows, do: add(table, {minute, address}), else: :ok
+    key = {minute, address}
+    if not full?(table) or :ets.member(table, key), do: add(table, key), else: :ok
   rescue
     # The count is starting again after a crash: a refusal is answered whether it is counted or not.
     ArgumentError -> :ok
   end
+
+  defp full?(table), do: :ets.info(table, :size) >= @most_rows
 
   defp add(table, key) do
     _count = :ets.update_counter(table, key, 1, {key, 0})
@@ -61,10 +64,15 @@ defmodule Ehos.Alerts.Refusals do
 
   @doc """
   The address this node refused most often from the minute `from` to before `to`, and how many
-  times; an IPv6 one, which stands for its /64, with its prefix. `nil` when it refused none.
+  times; an IPv6 one, which stands for its /64, with its prefix. `nil` when it refused
+  none, or so many addresses that it did not count each.
   """
   @spec most(minute(), minute(), atom()) :: {String.t(), pos_integer()} | nil
   def most(from, to, table \\ __MODULE__) do
+    if not full?(table), do: counted_most(from, to, table)
+  end
+
+  defp counted_most(from, to, table) do
     table
     |> :ets.select([
       {{{:"$1", :"$2"}, :"$3"}, [{:>=, :"$1", from}, {:<, :"$1", to}, {:"/=", :"$2", :all}],
