@@ -183,7 +183,7 @@ defmodule Ehos.Repo.RightsTraceTest do
     previous = Code.get_compiler_option(:ignore_module_conflict)
     Code.put_compiler_option(:ignore_module_conflict, true)
     on_exit(fn -> Code.put_compiler_option(:ignore_module_conflict, previous) end)
-    [{migration, _bytecode}] = Code.require_file(@create_state_changes)
+    [{migration, _bytecode}] = Code.compile_file(@create_state_changes)
     Repo.query!("DROP TRIGGER trace_change_of_rights ON second_factor_requirement")
 
     :ok =

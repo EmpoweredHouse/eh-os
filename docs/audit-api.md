@@ -95,10 +95,13 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
 2. Compare the row with the report. If the query gives no row, or the two differ, someone added the report by
    hand. Then do not act on what the report says. Read the newest rows of `state_changes` instead.
 3. In the console, find the right that the row names. Compare its person, role and scope with `kept` in the row.
-   The right can have changed since the report.
+   The right can have changed since the report. If the row is a `delete` in `workloads`, look for a new row with
+   the same `id` in `workloads`. The database does not trace a new row there, which can name another application.
 4. Remove the right in the console, for example the role binding.
-5. Change the password of the database role that `database_role` in the row names.
-6. Find out who had that password, or who could run code in EHOS.
+5. If you removed a role binding, read the newest row of `state_changes` for the same `row_id`. Its `operation` is
+   `delete`, and its `kept` says what EHOS removed. If that is not the right you compared, someone changed it meanwhile. Start again from step 3.
+6. Change the password of the database role that `database_role` in the row names.
+7. Find out who had that password, or who could run code in EHOS.
 
 If someone rolled back the migrations of EHOS's database after the report, the old rows of `state_changes` are
 gone. The query then gives no row for a true report too. Restore a backup from before the rollback to compare them.
