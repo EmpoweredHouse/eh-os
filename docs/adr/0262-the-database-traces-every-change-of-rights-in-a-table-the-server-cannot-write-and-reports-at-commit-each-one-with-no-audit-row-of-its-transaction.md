@@ -1,7 +1,7 @@
 ---
-status: proposed
-date: 2026-12-25
-decision-makers: []
+status: accepted
+date: 2026-12-28
+decision-makers: [Emil]
 consulted: [D-39, D-104, D-225, "the measurement on #2442"]
 ---
 
@@ -68,6 +68,7 @@ principal may do, what an application may reach, or how a person proves who they
 | How a person signs in | `people` | a delete, or a change of the email address, the password, whether they are disabled, or whether they must set a new password |
 | How a person signs in | `second_factors`, `second_factor_recovery_codes` | a factor or a code added, a factor removed, a change of a secret, a key or whose it is, a used code made unused |
 | How a person signs in | `person_email_changes` | a new one, or a change: EHOS turns it into a new email address |
+| How everyone signs in | `second_factor_requirement` | every change: its one row is the day from which everyone needs a second factor |
 
 These are left out, each for its reason:
 
@@ -110,14 +111,15 @@ changes none of EHOS's writes.
 
 **The trace.** `state_changes` has a number, the time, the transaction, the table, the operation, the
 row's id, the names of the columns that changed, the values of those that are ids, roles, scopes and
-ends, the database role that signed in, and the network address it came from. The names of the columns that
+ends, and what those were before an update, the database role that signed in, and the network address it came from. The names of the columns that
 hold a password hash, a factor's secret or key, a code's hash, or an email address are kept, never their
 values. It has no foreign keys. `ehos_app` may only read it, and triggers refuse a change or a delete
 to the owner too, as on `audit_events`.
 
 **The trigger's function** runs as the owner (`SECURITY DEFINER`), with a fixed `search_path` and
 every name qualified. So it writes where `ehos_app` cannot, and a temporary table that `ehos_app`
-makes under the same name catches nothing.
+makes under the same name catches nothing. Nobody else may execute it, or the one that reports: `ehos_app`
+could otherwise hang them on a temporary table and write notes of changes never made.
 
 **The link.** `audit_events` gets the transaction that wrote the row, set by a trigger, whatever the
 insert says: an audit row added later cannot name an earlier transaction.
@@ -133,8 +135,9 @@ record once [D-225](0225-an-installation-s-evidence-leaves-the-server-over-otlp-
 is built.
 
 **The scheduled check** runs on each governance node each minute. It logs one warning in EHOS's own
-logs for each report it has not logged. A node that starts looks back over the last day, so a restart
-can log a report twice. The logs miss one only after more than a day with no node; the report stays in
+logs for each report it has not logged. It reads the reports by transaction, not by time: a transaction
+can write its report, stay open, and commit an hour later. A node that starts looks back over the
+last day, so a restart can log a report twice. The logs miss one only after more than a day with no node; the report stays in
 the audit record.
 
 **A migration that changes these tables** writes its audit row in its own transaction, as EHOS does.
@@ -145,7 +148,7 @@ whoever has the owner's password would be exempt as well.
 alone in its transaction, `audit_events` gets its column, empty for old rows, and the trigger that
 fills it. Then `state_changes` is made, and each table gets its trigger in a transaction of its own.
 So the migration never holds two of these tables at once, and no change is traced whose audit row
-has no transaction. Each step waits at most 5 seconds for its lock, then fails, and runs again as the
+has no transaction. The index that finds the reports is built last, while EHOS writes. Each other step waits at most 5 seconds for its lock, then fails, and runs again as the
 pod starts again. No table is rewritten. The triggers work whichever release writes, since both write
 the audit row in the transaction of the change. Changes made before the migration are not traced.
 
@@ -182,11 +185,12 @@ the audit row in the transaction of the change. Changes made before the migratio
 
 ### Confirmation
 
-What must be written, in `test/ehos/`. These tests commit, outside the suite's sandbox: a sandboxed
-test is one transaction, where any audit row would explain any change.
+In `test/ehos/audit/changes_outside_test.exs`, whose tests commit, outside the suite's sandbox: a
+sandboxed test is one transaction, where any audit row would explain any change. What needs no
+commit is in `test/ehos/repo/rights_trace_test.exs`, which asks for the report before it rolls back.
 
 - A role binding written by raw SQL as `ehos_app` is reported once, and one written through EHOS is
-  not. The same for each table of the list.
+  not. A change of each table of the list, made by hand, is traced and reported.
 - An audit row of another transaction, or of a refusal, explains nothing. A forged report hides none.
 - `ehos_app` is refused an insert, update, delete and truncate of `state_changes`, the disabling of a
   trigger and `session_replication_role`; a temporary table of the same name catches no row; an
@@ -244,7 +248,9 @@ test is one transaction, where any audit row would explain any change.
 ## More information
 
 Decided under [#2442](https://github.com/EmpoweredHouse/eh-os/issues/2442), step 2.4 of
-[logs and audit as evidence](../plans/logs-and-audit-as-evidence.md).
+[logs and audit as evidence](../plans/logs-and-audit-as-evidence.md), and accepted by the user on
+28 December 2026. `second_factor_requirement` came to `main` after the record was written, and was
+added to the tables as it was built.
 
 Revisit when EHOS gets a key outside the governance plane (#571), which would let the check tell a
 forged audit row from a true one, or when migrations stop running as the owner on every start (#569).

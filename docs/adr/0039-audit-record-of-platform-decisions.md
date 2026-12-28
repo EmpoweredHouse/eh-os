@@ -10,6 +10,10 @@ decision-makers: [Emil]
 installation names a receiver for evidence, each row also leaves the server as a numbered, chained
 log line, to that receiver, which the company holds.
 
+*Amended by [D-262](0262-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md) (accepted, 28 December 2026):* the database itself writes down each change
+of who may do what, and adds a row to `audit_events` as the change commits when no decision of the
+same transaction explains it.
+
 *Amended by [D-46](0046-audit-records-own-account-links-and-api-refusals.md) (accepted, 29 September 2026):*
 a person's own email and password changes, sign-in links asked for and refused, a disabled
 person's API call and a refused review of an activation are recorded too, and those rows keep no

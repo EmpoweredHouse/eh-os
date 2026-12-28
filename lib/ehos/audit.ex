@@ -35,7 +35,7 @@ defmodule Ehos.Audit do
 
   use Boundary,
     deps: [Ehos.Authority, Ehos.RateLimit, Ehos.Repo, Ehos.Text],
-    exports: [Actor, Event, NewerDatabase, NewerDatabaseLog, Unrecorded]
+    exports: [Actor, ChangesOutside, Event, NewerDatabase, NewerDatabaseLog, Unrecorded]
 
   import Ecto.Query, warn: false
 
@@ -257,6 +257,9 @@ defmodule Ehos.Audit do
     "data.session.tunnel" =>
       "Open a tunnel to a database session through the data gateway (recorded only when " <>
         "refused, D-195)",
+    "rights.change_outside" =>
+      "Change a right straight in the database, past EHOS: a report the database adds itself " <>
+        "when no decision explains a change (D-262)",
     "telemetry.read" =>
       "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }

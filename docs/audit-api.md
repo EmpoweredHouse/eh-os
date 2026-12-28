@@ -58,6 +58,30 @@ one's own activity is never refused.
 - `details` holds what the decision recorded beside, each string bounded as
   [D-46](adr/0046-audit-records-own-account-links-and-api-refusals.md) bounds it.
 
+## A right changed outside EHOS
+
+A row with the action `rights.change_outside` is a report. Someone changed who may do what straight
+in EHOS's database, and no decision of EHOS explains the change
+([D-262](adr/0262-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
+The database adds the row itself. EHOS also writes a warning to its own logs, within a minute.
+
+The row has no `actor`, since the database does not know the person. Its `details` hold what the
+database knows:
+
+- `table`, `row` and `operation` say what changed: `insert`, `update` or `delete`.
+- `columns` names the columns that changed. A password, a secret or an email address is only named.
+- `values` holds the ids, roles, scopes and ends of the row, and `was` what an update replaced.
+- `database_role` and `address` say which role signed in to the database, and from where.
+- `change` is the number of the change in the table `state_changes`.
+
+EHOS does not undo the change. If nobody on your team made it, do these steps:
+
+1. Remove the right in the console, for example the role binding.
+2. Change the password of the database role that `database_role` names.
+3. Find out who had that password, or who could run code in EHOS.
+
+An upgrade of EHOS that changes rights records a decision of its own, so it gives no report.
+
 ## Pages
 
 `limit` is a whole number from 1 to 500, 100 when left out. When a page is full, the answer names

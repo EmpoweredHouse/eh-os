@@ -7,6 +7,7 @@ defmodule Ehos.Repo.AuthorityDigestMigrationTest do
   import Ehos.AccountsFixtures
 
   alias Ehos.Applications.{Application, Manifest, ManifestVersion}
+  alias Ehos.Audit.Event
 
   @moduletag evidence: "D-52"
 
@@ -89,6 +90,10 @@ defmodule Ehos.Repo.AuthorityDigestMigrationTest do
       canonical: parsed.canonical,
       submitted_by_id: person.id
     })
+
+    # The decision that submits a version, so its trace is due no report as the migrations that made
+    # both go (D-262).
+    Repo.insert!(%Event{via: :console, action: "manifest.submit", outcome: :allowed})
 
     migrate(:down)
     migrate(:up)
