@@ -6,6 +6,7 @@ defmodule Ehos.EiExport.DocumentTest do
   import Ehos.EiExportFixtures
 
   alias Ehos.EiExport.Document
+  alias Ehos.Reductions
 
   @moduletag evidence: "D-EI"
 
@@ -81,6 +82,17 @@ defmodule Ehos.EiExport.DocumentTest do
                     "another field of the view is"
                 ]}
     end
+  end
+
+  # No schema reads a field of an exit EHOS does not know, so a small document can hold thousands.
+  # This one takes 9 million reductions, and took 333 million, 1.6 s alone on a laptop, while each
+  # name was compared with every one before it.
+  test "looks for a repeated name among thousands of fields without comparing each with each" do
+    unread = for n <- 1..9_000, do: %{"name" => "unread_#{n}", "exit" => "hashed"}
+    many = with_view(0, &Map.update!(&1, "fields", fn fields -> fields ++ unread end))
+
+    {reductions, {:ok, _kept}} = Reductions.counted(fn -> read(many) end)
+    assert reductions < 30_000_000, "took #{reductions} reductions"
   end
 
   test "gives the role each exportable view by its table, and no other" do
