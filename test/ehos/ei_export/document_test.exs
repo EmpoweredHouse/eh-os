@@ -467,6 +467,18 @@ defmodule Ehos.EiExport.DocumentTest do
              {:error, ["export document: /views/3/name: is audit_log, which another view is"]}
   end
 
+  # The role finds each row by its key and holds each page to the format, and its catalog names both.
+  test "refuses a view that leaves with no key or no format" do
+    assert read(with_view(0, &Map.merge(&1, %{"key" => [], "format" => nil}))) ==
+             {:error,
+              [
+                "export document: /views/0/key: is empty, and the view leaves; a row is known by " <>
+                  "its key",
+                "export document: /views/0/format: is null, and the view leaves; each page of it " <>
+                  "carries its format"
+              ]}
+  end
+
   test "refuses a view that leaves with no table, and one that does not leave and does not say why" do
     assert read(with_view(0, &Map.put(&1, "name", nil))) ==
              {:error,

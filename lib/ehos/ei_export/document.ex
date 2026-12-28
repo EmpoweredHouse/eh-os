@@ -14,8 +14,8 @@ defmodule Ehos.EiExport.Document do
   5. validates it against the schema, `priv/schemas/ehos.ei_export/v1.json`, copied unchanged
      from ehos_contract;
   6. refuses an `application` other than the manifest's;
-  7. refuses a view that leaves and names no table, and one that does not leave and does not say
-     why;
+  7. refuses a view that leaves and has no table's name, no key or no format, and one that does
+     not leave and does not say why;
   8. refuses a field whose schema `Ehos.EiExport.FieldSchema` refuses, a field of a view by
      a name another field of the view has, whether either leaves or not, and a view by a name an
      earlier view has, when either leaves;
@@ -280,20 +280,22 @@ defmodule Ehos.EiExport.Document do
     |> Enum.take(@max_reasons)
   end
 
-  # A view that leaves is read by its table, and the catalog says why each other one does not.
+  # What the schema lets either kind of view leave out: the role reads a view that leaves by its
+  # table, its key and its format, and the catalog says why each other one does not leave.
+  @needed %{
+    true => [
+      {"name", nil, "is null, and the view leaves; a view is read by its table"},
+      {"key", [], "is empty, and the view leaves; a row is known by its key"},
+      {"format", nil, "is null, and the view leaves; each page of it carries its format"}
+    ],
+    false => [{"because", nil, "is null, and the view does not leave; it says why"}]
+  }
+
   defp ways_out(document) do
-    document["views"]
-    |> Enum.with_index()
-    |> Enum.flat_map(fn
-      {%{"exportable" => true, "name" => nil}, v} ->
-        [{["views", v, "name"], "is null, and the view leaves; a view is read by its table"}]
-
-      {%{"exportable" => false, "because" => nil}, v} ->
-        [{["views", v, "because"], "is null, and the view does not leave; it says why"}]
-
-      _said ->
-        []
-    end)
+    for {%{"exportable" => exportable} = view, v} <- Enum.with_index(document["views"]),
+        {key, none, why} <- @needed[exportable],
+        view[key] == none,
+        do: {["views", v, key], why}
   end
 
   # A row, and the names the role leaves out of it, name each field by its name, so one view's
