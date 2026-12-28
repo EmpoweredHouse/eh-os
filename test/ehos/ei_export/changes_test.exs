@@ -212,6 +212,22 @@ defmodule Ehos.EiExport.ChangesTest do
     end
   end
 
+  # The old value's mark says nothing of the new one: nobody approved that personal text leaves.
+  test "a personal value that becomes another personal value widens" do
+    personal = %{"personal_allowed" => true}
+    text = leaf("string", "string", %{"x-ehos-contract-text" => true})
+    before = field("reason", reason_enum(), "plain", personal)
+    production = add_field(export_document(), "entries", before)
+    candidate = add_field(export_document(), "entries", field("reason", text, "plain", personal))
+
+    assert %{views: [%{fields: [stops, starts]}], widens: true} =
+             EiExport.changes(production, candidate)
+
+    assert {stops.change, stops.personal, stops.widens} == {"stops", true, false}
+    assert {starts.change, starts.personal, starts.widens} == {"starts", true, true}
+    assert EiExport.personal_started(production, candidate) == ["entries.reason"]
+  end
+
   test "a reference that becomes an identifier with no referent stops, and the identifier is marked" do
     untyped = %{"view" => "entries", "field" => "account_id", "path" => [], "exit" => "plain"}
 
@@ -224,12 +240,11 @@ defmodule Ehos.EiExport.ChangesTest do
     assert {stops.change, stops.untyped_id} == {"stops", false}
     assert {starts.change, starts.to, starts.untyped_id} == {"starts", "plain", true}
 
-    # The leaf can stay as it was: an id of one of the contracts' units names no entity either, and
-    # only the document's list tells the two apart.
-    unit = %{candidate | "untyped_ids" => [], "unit_ids" => [untyped]}
+    # The document's list alone tells it: the leaf can stay as it was.
+    unlisted = %{candidate | "untyped_ids" => []}
 
     assert [%{fields: [%{change: "stops"}, %{change: "starts", untyped_id: true}]}] =
-             EiExport.changes(unit, candidate).views
+             EiExport.changes(unlisted, candidate).views
   end
 
   test "the two entries of another value stand where the new one is, before what stops elsewhere" do
@@ -270,13 +285,14 @@ defmodule Ehos.EiExport.ChangesTest do
              EiExport.changes(candidate, production)
   end
 
-  test "a value whose label, unit, words, bounds or null alone change is the same value" do
+  test "a value whose label, unit, words, bounds or null alone change, or that becomes a list, is the same value" do
     amount = leaf("integer", "integer", %{"minimum" => 0, "x-ehos-contract-unit" => "cents"})
 
     for {what, before, now} <- [
           {"unit", amount, %{amount | "x-ehos-contract-unit" => "euros"}},
           {"bound", amount, %{amount | "minimum" => 1}},
           {"null", amount, %{amount | "type" => ["integer", "null"]}},
+          {"list", amount, %{"type" => "array", "items" => amount}},
           {"words", reason_enum(), %{reason_enum() | "enum" => ["lost", "stolen", "broken"]}},
           {"words' labels", reason_enum(),
            Map.put(reason_enum(), "x-ehos-contract-enum-labels", %{"lost" => "Missing"})}

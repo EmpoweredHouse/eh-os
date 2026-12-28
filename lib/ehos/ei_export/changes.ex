@@ -18,9 +18,9 @@ defmodule Ehos.EiExport.Changes do
   of `ehos.person` joins with other applications' rows), whether a person writes it, or whether it
   is an identifier with no referent. Else it is listed when its field's personal mark came or went
   (`personal`). A label, a unit, an enum's words, a bound or a null that changes alone is not
-  listed. A view that leaves on both sides is listed when a value changes, or when whether it is
-  also read as documents does; not when its title, its date or its medium alone does, since the
-  same values leave.
+  listed, nor is a value that becomes a list of it, whose path is the same. A view that leaves on
+  both sides is listed when a value changes, or when whether it is also read as documents does; not
+  when its title, its date or its medium alone does, since the same values leave.
   """
 
   alias Ehos.EiExport.Document

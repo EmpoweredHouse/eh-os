@@ -198,8 +198,9 @@ the promotion is decided, and for a utility service.
   If `exit` applies, the review has that one entry, whatever else is different.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
   does not leave. The review does not list a value when only these change: its label, its unit, the
-  words of its list, its limits, or whether it can be null. It does not list a change of a view's
-  title, date or medium alone either, because the same values leave.
+  words that it can be, its limits, whether it can be null, or whether it is one value or a list of
+  them. It does not list a change of a view's title, date or medium alone either, because the same
+  values leave.
 - These marks are as the value is on the side shown, the candidate's where it leaves:
   - `personal` is true for a value of a field that the contract marks personal and that the team
     of the application lets out;
