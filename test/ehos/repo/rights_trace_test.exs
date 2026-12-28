@@ -96,6 +96,8 @@ defmodule Ehos.Repo.RightsTraceTest do
     "served_domains" => @state,
     "installation_domain_checks" => @state,
     "installed_versions" => @state,
+    "governance_servers" => @state,
+    "alert_notices" => @state,
     "licenses" => @licensing,
     "license_revocations" => @licensing,
     "licensing_enterprise_request" => @licensing,

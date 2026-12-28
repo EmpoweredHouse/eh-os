@@ -1682,6 +1682,32 @@ right to end connections.
 
 ## Looking after it
 
+### Learn that EHOS stopped, or refuses callers
+
+EHOS mails each administrator of the whole platform who has signed in and is not disabled when one
+of these occurs:
+
+- EHOS stopped outside an upgrade, and runs again. The mail says when it stopped, and gives the
+  command that shows why.
+- EHOS and the ingress controller refused 1,000 connections and requests in 5 minutes. The mail says
+  how many at least, and names the address with the most if EHOS knows it.
+
+EHOS sends at most one mail of each kind in an hour. If the installation sends no mail, EHOS writes
+only a line at `warning` in its own log. EHOS counts the refusals of the ingress controller only
+where the installation keeps its security logs. If you run more than one server of EHOS, each one
+counts only its own refusals. If you restart the server yourself, EHOS sends the mail too.
+
+EHOS cannot tell you that it is down. Let a service outside the server check the console:
+
+1. Choose a service that requests an address each minute and tells you when the request fails.
+2. Give it the address `https://<your console>/.well-known/openid-configuration`.
+3. Tell it to expect the status 200.
+
+If the certificates of the installation are from its own CA, give the service that CA. If only
+listed addresses reach the server, add the address of the service to the list.
+
+### Keep it running
+
 - **A restart** (`sudo reboot` on the server, or Oracle restarting it) needs nothing: k3s, the
   databases, EHOS and the applications come back in under two minutes, with their data. Reopen
   the tunnel. Do not *stop* the instance in Oracle's console: starting it again needs free capacity,

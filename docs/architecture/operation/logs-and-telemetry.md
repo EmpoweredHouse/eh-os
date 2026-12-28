@@ -107,7 +107,7 @@ day out of every query, merge, flush or delete need a key that only the stores h
   ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
 
 Each query is narrowed to the one stream it is allowed, by a filter EHOS adds from the scope it
-checked. Every read is recorded, allowed or refused, without the lines. Following logs as they
+checked. Every read by a person is recorded, allowed or refused, without the lines. Following logs as they
 arrive is checked again while it lasts; it ends after an hour, and through the API when the
 credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md)).
 
@@ -192,11 +192,14 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
 - **A new destination gets the old one's backlog.** The lines still queued on the nodes' disks
   for the destination the installation bound before go to the one it binds next, which may belong
   to another organisation ([#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581)).
-- **Nobody is told of a restart or of refused connections yet.** The target is that the governance
-  plane mails the platform's administrators when it restarted outside an upgrade, and when an
-  installation refuses callers in number, and writes a line in its log each time
+- **Nobody is told while the console is down.** The governance plane mails the platform's
+  administrators when it restarted outside an upgrade, and when an installation refuses callers in
+  number, at most one mail of each kind in an hour, and writes a line in its log each time
   ([D-263](../../adr/0263-the-governance-plane-mails-the-platform-s-administrators-when-it-restarted-outside-an-upgrade-and-when-it-refuses-callers-in-number.md)).
-  Today a person must open the logs to find either ([#2840](https://github.com/EmpoweredHouse/eh-os/issues/2840)).
+  It is the watched part that tells, so one that does not start again tells nobody: a check of the
+  console's address from outside the server does. Without mail there is only the line, and without
+  the security logs the connections the ingress controller refused are not counted. Each server
+  counts only its own refusals.
 - **Evidence is not yet kept off the server.** The target is that the lines an investigation needs,
   EHOS's own, OpenBao's audit, the ingress controller's requests, the API server's actions and the
   server's own logs, are evidence, sent to a receiver for evidence the company holds
