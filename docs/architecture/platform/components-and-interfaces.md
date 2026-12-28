@@ -53,7 +53,7 @@ carries its version in its address
 
 | Interface | Produced by | Accepted by | What crosses |
 | --- | --- | --- | --- |
-| `ehos.api` | EHOS | `ehosctl`, an application's workload | Everything a person does outside the console, and a workload's reading of the people directory |
+| `ehos.api` | EHOS | `ehosctl`, an application's workload | Everything a person does outside the console, and a workload's reading of the people directory and its question what they may do |
 | `ehos.yaml` | The developer, from the application template | EHOS | What a workload needs in order to run |
 | `ehos.manifest` | `ehos_contract` | EHOS | What an application offers, its capabilities and roles, and what it needs, from its `ehos.yaml` |
 | `ehos.credential` | EHOS | `ehos_contract` | Who is calling, and what their roles grant |

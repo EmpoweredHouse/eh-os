@@ -16,6 +16,8 @@ defmodule Ehos.Licensing.Node do
     answer from memory. Memory saying on answers at once and has the read made after it, so no
     caller waits on the database while memory says on, and a license revoked or dropped through
     another node is gone for the questions after that read.
+  - At each load it records a key or a license that the release revokes and that covers a stored
+    license, so the features that license turned on read as lapsed from then (D-247).
   - Every hour it reads and checks everything again, so that a node nobody asks holds no license
     revoked since.
   - It also keeps when each feature, and Enterprise itself, last stopped
@@ -157,17 +159,37 @@ defmodule Ehos.Licensing.Node do
   feature this release does not know, and a node with no such process, answer `not_licensed`.
   """
   @spec feature(String.t(), atom()) :: Queue.feature_state()
-  def feature(feature, name \\ __MODULE__) when is_binary(feature) do
+  def feature(feature, name \\ __MODULE__) when is_binary(feature),
+    do: read_feature(name, feature, &state/3)
+
+  @doc """
+  Whether the feature named `feature` is on, or why it is off, as `feature/2` reads it, without its
+  rule for memory saying on past its hour: for a page that only shows the state, which neither
+  waits for that read nor fails with it. The action the page offers asks `feature/2`, through
+  `Ehos.Licensing.require/2`, before it adds anything.
+  """
+  @spec shown(String.t(), atom()) :: Queue.feature_state()
+  def shown(feature, name \\ __MODULE__) when is_binary(feature),
+    do: read_feature(name, feature, &shown_state/3)
+
+  # A feature this release does not know, and a node with no such process, are `not_licensed`.
+  defp read_feature(name, feature, state) do
     case :ets.whereis(name) do
       :undefined ->
         {:not_licensed, nil}
 
       table ->
-        if known?(table, feature), do: state(name, table, feature), else: {:not_licensed, nil}
+        if known?(table, feature), do: state.(name, table, feature), else: {:not_licensed, nil}
     end
   rescue
     # The table went with its process between the lookups: nothing is on.
     ArgumentError -> {:not_licensed, nil}
+  end
+
+  # Read as enabled?/2 reads, which waits at most 2 seconds and never fails, then the state.
+  defp shown_state(name, table, feature) do
+    _on? = answered(name, table, &held_on?(&1, feature))
+    current_state(table, feature)
   end
 
   defp state(name, table, feature) do
@@ -427,6 +449,7 @@ defmodule Ehos.Licensing.Node do
     {state, next} =
       try do
         started = Clock.current().monotonic_ms()
+        :ok = release_revocations(state.keys)
         version = Store.version(timeout: @load_ms)
         kid = Store.identity(timeout: @load_ms).kid
         now = Clock.unix_now()
@@ -444,6 +467,20 @@ defmodule Ehos.Licensing.Node do
       end
 
     %{state | timer: Process.send_after(self(), :check, next)}
+  end
+
+  # D-247: a key or a license that this release revokes ends the stored licenses it covers when a
+  # node first loads them, as a revocation in an answer does. A write that fails leaves the load to
+  # go on: the release still refuses those licenses, and the next load tries again.
+  defp release_revocations(keys) do
+    Store.release_revocations(keys, timeout: @load_ms)
+  rescue
+    exception ->
+      Logger.warning(
+        "The release's revocations could not be recorded: #{inspect(exception.__struct__)}"
+      )
+
+      :ok
   end
 
   @doc """
@@ -479,9 +516,9 @@ defmodule Ehos.Licensing.Node do
 
   @doc """
   What a license is checked against (`t:Ehos.Licensing.License.context/0`) when it is loaded again:
-  the release's `keys`, the installation's identifier `sub`, the `revocations` of its answers
-  beside the release's, the time `now`, and a day's margin past an EE license's `exp`; as from no
-  report's answer, which `checked/1` sets for each stored license from its row.
+  the release's `keys`, the installation's identifier `sub`, the `revocations` the installation
+  recorded beside the release's, the time `now`, and a day's margin past an EE license's `exp`; as
+  from no report's answer, which `checked/1` sets for each stored license from its row.
   """
   @spec context(Keys.t(), String.t(), map(), integer()) :: License.context()
   def context(%Keys{} = keys, sub, revocations, now) do

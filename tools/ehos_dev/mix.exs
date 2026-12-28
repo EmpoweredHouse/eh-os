@@ -84,7 +84,9 @@ defmodule EhosDev.MixProject do
         Ehos.Dev.ReferenceUsage.Console,
         Ehos.Dev.ReferenceUsage.Scenario,
         Ehos.Dev.ReferenceUsage.Terminal,
-        Ehos.Dev.ReferenceUsage.Traffic
+        Ehos.Dev.ReferenceUsage.Traffic,
+        # The collector in Docker, which only the tests tagged `:server_logs` run, on their own.
+        Ehos.Dev.ServerCollector
       ]
     ]
   end

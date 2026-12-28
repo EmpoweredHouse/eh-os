@@ -149,8 +149,8 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.RateLimit, name: :deployment_identity_api, limit: 600, window_ms: 60_000
   end
 
-  # D-81: reading the people admits an application's workload too, while its agreement holds; every
-  # other route of the API refuses it.
+  # D-81: reading the people admits an application's workload too, while its agreement holds, and so
+  # does the check of what they may do in it (D-259).
   pipeline :api_reading_people do
     plug :accepts, ["json"]
     plug EhosWeb.Plugs.APIAuth, workloads: true
@@ -353,6 +353,14 @@ defmodule EhosWeb.Router do
       get "/audit", AuditController, :index
       get "/installation", InstallationController, :show
       # D-158, D-162 (#1282): the company's DNS records for the installation, and a check now.
+      # D-257 (#2952): whether a second factor is required of everyone, and from which day.
+      get "/installation/second-factor-requirement", SecondFactorRequirementController, :show
+      put "/installation/second-factor-requirement", SecondFactorRequirementController, :update
+
+      delete "/installation/second-factor-requirement",
+             SecondFactorRequirementController,
+             :delete
+
       get "/installation/domain", InstallationDomainController, :show
       post "/installation/domain/check", InstallationDomainController, :check
       # D-155 (#1371): the domains of the company mapped to applications.
@@ -530,6 +538,14 @@ defmodule EhosWeb.Router do
     end
   end
 
+  # D-259: an application's workload asks which people hold its capabilities, counted with its reads
+  # of the people. The context refuses a person's credential.
+  scope "/api/v1/people", EhosWeb do
+    pipe_through [:api_reading_people, :people_api]
+
+    post "/capability-checks", PeopleController, :check_capabilities
+  end
+
   # D-140: an application's workload sending mail, only under the versioned path, which is the only
   # one since 0.5.
   scope "/api/v1", EhosWeb do
@@ -625,20 +641,18 @@ defmodule EhosWeb.Router do
       live "/account/profile/confirm-email/:token", PersonLive.Settings, :confirm_email
       live "/account/sign-ins", MySignInsLive, :index
       live "/account/profile/theme", SystemSettingsLive, :index
-      # D-257: one's own second factors. The live_session's `:require_authenticated` runs before
-      # the page's own sudo hook, which needs a person signed in. The link the page mails opens it
-      # with its token.
-      live "/account/second-factor", PersonLive.Settings.SecondFactors, :index
-      live "/account/second-factor/:token", PersonLive.Settings.SecondFactors, :link
     end
 
     # D-131: the console, for whoever holds `ehos.console.use`.
+    # D-247: the banner before the Enterprise license ends, on each console page, in its layout.
     live_session :require_authenticated_person,
+      layout: {EhosWeb.Layouts, :console},
       on_mount: [
         EhosWeb.StorableText,
         {EhosWeb.PersonAuth, :require_authenticated},
         {EhosWeb.Authorize, :console},
-        EhosWeb.Navigation
+        EhosWeb.Navigation,
+        EhosWeb.EnterpriseWarning
       ] do
       # Console pages: each names the capability it needs (EhosWeb.Authorize, D-31).
       live "/people", PeopleLive, :index
@@ -682,6 +696,8 @@ defmodule EhosWeb.Router do
       live "/installation/assistant-clients", AssistantClientsLive, :index
       # D-212 (#2589): the installation's licenses.
       live "/installation/license", LicenseLive, :index
+      # D-257 (#2952): whether a second factor is required of everyone, and from which day.
+      live "/installation/second-factor", SecondFactorRequirementLive, :index
       live "/installation/logs", PlatformLogsLive, :index
       # D-244: the security logs, under the same tab.
       live "/installation/logs/security", SecurityLogsLive, :index
@@ -711,6 +727,28 @@ defmodule EhosWeb.Router do
     end
 
     post "/people/update-password", PersonSessionController, :update_password
+  end
+
+  # D-257: one's own second factors, apart from the other pages of the account. While a second
+  # factor is required of everyone, a session without one opens this page alone (#2952), so its
+  # plug and its hook let that session in. The hook runs before the page's own sudo hook, which
+  # needs the person. The link the page mails opens it with its token.
+  scope "/", EhosWeb do
+    pipe_through [:browser, :require_authenticated_person_or_second_factor_due]
+
+    live_session :second_factor,
+      on_mount: [
+        EhosWeb.StorableText,
+        {EhosWeb.PersonAuth, :require_authenticated_or_second_factor_due},
+        EhosWeb.Navigation
+      ] do
+      live "/account/second-factor", PersonLive.Settings.SecondFactors, :index
+      live "/account/second-factor/:token", PersonLive.Settings.SecondFactors, :link
+    end
+  end
+
+  scope "/", EhosWeb do
+    pipe_through [:browser, :require_authenticated_person]
 
     # D-222 (#2349): the GitHub accounts page's form, which asks for a recent sign-in, keeps the
     # PKCE verifier in the session and sends the browser to GitHub.

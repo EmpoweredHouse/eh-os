@@ -8,7 +8,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
   import Ehos.SecondFactorFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{MailboxCode, Scope}
 
   @moduletag evidence: "D-257"
 
@@ -100,6 +100,9 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       # Where EHOS sends mail, a people manager gives no code: the refusal names the link.
       html = lv |> form("#mailbox-code-form", mailbox: %{code: "WRONGCODE1"}) |> render_submit()
       assert html =~ "Use the link that EHOS mails you, or ask the installation administrator."
+
+      assert html =~
+               "The installation administrator&#39;s code comes with a new password, and you sign in again on each device."
     end
 
     test "where EHOS sends no mail, is asked for a people manager's code alone", c do
@@ -202,6 +205,42 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
 
       assert html =~ "The link or the code ended"
       assert has_element?(lv, "#mailbox-needed")
+      refute has_element?(lv, "#new-phone")
+      assert factors(c.person) == []
+    end
+
+    # A person given a code by a people manager, who then became an administrator of the platform,
+    # needs a code from another administrator of the platform.
+    test "asks for the mailbox again when the code no longer stands in for an administrator", c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+
+      {code, row} =
+        MailboxCode.build(
+          c.person,
+          :second_factor,
+          person_fixture().id,
+          DateTime.utc_now(:second)
+        )
+
+      Ehos.Repo.insert!(row)
+      {:ok, lv, _html} = open(c.person, {:password, nil})
+
+      lv |> form("#mailbox-code-form", mailbox: %{code: code}) |> render_submit()
+      lv |> element("#start-phone") |> render_click()
+      secret = phone_secret(lv)
+      Ehos.AuthorityFixtures.bind_role(c.person, "ehos.administrator")
+
+      html =
+        lv
+        |> form("#phone_form", phone: %{name: "Phone", code: app_code(secret)})
+        |> render_submit()
+
+      assert html =~ "A person who is not an administrator of the platform gave you the code."
+
+      assert html =~
+               "An administrator of the platform asks another administrator of the platform."
+
+      assert has_element?(lv, "#mailbox-needed #mailbox-code-form")
       refute has_element?(lv, "#new-phone")
       assert factors(c.person) == []
     end

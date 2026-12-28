@@ -82,8 +82,9 @@ read a person whose id it has, also one who is not on its list. **Before you mov
 application from `people: read` to v9, make sure that its code names the list.** When the v9
 deployment is active, EHOS refuses a request for a list that does not name it.
 
-**This version of EHOS refuses the check**, also when a people manager agreed to it. The answer comes
-in a later version ([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
+With `capabilities: check`, the application can ask which people hold capabilities that it declares
+([the people API](people-api.md#what-people-may-do-in-the-application)). A yes does not say that the
+role gives the capability for each record.
 
 - `list` is required when `needs.people` is given.
 - `needs.people` is not part of the authority of the application. A deployment that changes it

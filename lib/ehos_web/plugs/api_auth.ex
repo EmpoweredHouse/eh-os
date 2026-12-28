@@ -14,6 +14,10 @@ defmodule EhosWeb.Plugs.APIAuth do
   `unknown_principal`, with no row, and one disabled as `disabled`, which is a decision on their
   state and is recorded as a refused `api.call`.
 
+  An answer to a person's credential carries the warning before the Enterprise license ends, as a
+  header (`EhosWeb.EnterpriseWarning.headers/3`); the option `licensing_node:` names the licensing
+  node whose memory it reads, the node's own by default.
+
   A credential an application's workload exchanged for a person, which names the workload
   in `act`, is admitted only by a pipeline that says `grants: true`, with a scope that holds the
   person and the workload (`Ehos.Accounts.Scope.presented/2`), while the person is not disabled and
@@ -33,13 +37,15 @@ defmodule EhosWeb.Plugs.APIAuth do
   alias Ehos.DeploymentIdentities
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
+  alias EhosWeb.EnterpriseWarning
 
   @impl true
   def init(opts) do
     %{
       workloads: Keyword.get(opts, :workloads, false),
       deployment_identities: Keyword.get(opts, :deployment_identities, false),
-      grants: Keyword.get(opts, :grants, false)
+      grants: Keyword.get(opts, :grants, false),
+      licensing_node: Keyword.get(opts, :licensing_node)
     }
   end
 
@@ -53,6 +59,8 @@ defmodule EhosWeb.Plugs.APIAuth do
       |> assign(:current_scope, scope)
       |> assign(:credential_expires_at, claims["exp"])
       |> assign(:credential_jti, claims["jti"])
+      # D-247: the warning before the Enterprise license ends, to a person's credential.
+      |> EnterpriseWarning.headers(scope, admits.licensing_node)
     else
       {:error, reason}
       when reason in [:workload, :deployment_identity, :presented, :no_console] ->
@@ -326,7 +334,9 @@ defmodule EhosWeb.Plugs.APIAuth do
     do: "This installation does not know who your credential names. Sign in again."
 
   defp message(:workload),
-    do: "An application's credential may only read the people and send mail."
+    do:
+      "An application's credential may only read the people, check what they may do in the " <>
+        "application, and send mail."
 
   defp message(:no_console),
     do:

@@ -285,12 +285,14 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
       "You removed the role #{entry.role} from the previews made from #{template}. Role " <>
         "bindings that exist already stay."
 
-  defp done_said("agree_template_people", %{agreement: agreement}, application, template),
-    do:
-      "You agreed that #{application} may #{PeopleParts.said(Parts.of(agreement))}, in the " <>
-        "previews made from #{template}. A preview gets the agreement when a person deploys a " <>
-        "version that asks to read the people, also in a preview that exists already. One that " <>
-        "has a people agreement keeps it."
+  defp done_said("agree_template_people", %{agreement: agreement}, application, template) do
+    parts = Parts.of(agreement)
+
+    "You agreed that #{application} may #{PeopleParts.said(parts)}, in the " <>
+      "previews made from #{template}.#{PeopleParts.named_only(parts)} A preview gets the " <>
+      "agreement when a person deploys a version that asks to read the people, also in a " <>
+      "preview that exists already. One that has a people agreement keeps it."
+  end
 
   defp done_said("withdraw_template_people", _agreement, application, template),
     do:

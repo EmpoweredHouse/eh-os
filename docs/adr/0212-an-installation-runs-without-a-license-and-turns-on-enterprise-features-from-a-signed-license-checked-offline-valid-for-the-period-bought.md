@@ -7,6 +7,10 @@ consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
+*Amended by [D-265](0265-who-administers-ehos-day-to-day-decides-what-is-a-service-a-community-feature-stays-as-released-and-a-contribution-is-licensed-to-empoweredhouse-alone.md) (27 December 2026):* a feature in a release of
+CE stays in CE as it was released, a new capability of it may be in EE, and a feature may leave all
+editions for a technical or security reason.
+
 *Amended by [D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) (accepted, 22 December 2026, not built yet):* it draws the line for
 multi-factor authentication. A person's own second factor is in CE. The requirement that everyone
 has one is the EE feature `required_second_factor`, and it stays in force after a lapse.
@@ -436,7 +440,9 @@ from two places. *Amended on 21 December 2026 ([#2741](https://github.com/Empowe
   registration, not per person or company (D-251). The server publishes what it keeps,
   why and for how long on the registration page, before anyone registers. It keeps only an
   installation's latest list of features in use, since that list says which controls a company
-  has, and the SHA-256 of the body of its last report (D-236). An Enterprise request's contact is
+  has, and the SHA-256 of the body of its last report (D-236). *Amended on 27 December 2026
+  ([#2622](https://github.com/EmpoweredHouse/eh-os/issues/2622)):* of the last report the server also
+  keeps when it came, the license and the version it named, its counts and the flags staff see. An Enterprise request's contact is
   kept with the registration, and no report carries it. *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):*
   an Enterprise request keeps no contact (D-251).
 - Only an issuer of EmpoweredHouse erases a registration, on a request from the email on record or

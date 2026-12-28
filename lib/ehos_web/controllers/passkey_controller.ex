@@ -10,8 +10,9 @@ defmodule EhosWeb.PasskeyController do
   @doc """
   `POST /people/passkey-options`: a new challenge. With `"for" => "sign_in"`, for any passkey, which
   signs in alone. With `"for" => "second_factor"`, for the passkeys of the person of the link that
-  `"token"` names, or, without a token, of the person whose password this browser gave. 404, and
-  nothing in it, when there is no such person.
+  `"token"` names, or, without a token, of the person whose password this browser gave, in the
+  sign-in that `"attempt"` names. 404, and nothing in it, when there is no such person or another
+  sign-in started since.
   """
   @spec options(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def options(conn, %{"for" => "sign_in"}), do: json(conn, Passkeys.options(nil, :sign_in))
@@ -33,10 +34,12 @@ defmodule EhosWeb.PasskeyController do
     end
   end
 
-  defp person(conn, _params) do
-    case SecondFactorController.question(conn) do
-      {:ok, %{person: person}} -> person
-      {:error, :expired} -> nil
+  defp person(conn, params) do
+    with true <- SecondFactorController.current_attempt?(conn, params["attempt"]),
+         {:ok, %{person: person}} <- SecondFactorController.question(conn) do
+      person
+    else
+      _none -> nil
     end
   end
 

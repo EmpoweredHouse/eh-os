@@ -21,6 +21,12 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   # The console's page that sends a new sign-in link; a test holds it to the router.
   @log_in_path "/people/log-in"
+  # The License page, where the Enterprise warning sends its reader; the warnings test holds it to
+  # the router.
+  @license_path "/installation/license"
+  # The account's page that adds a second factor, where the mail of the requirement sends its
+  # reader (D-257); the requirement's test opens it.
+  @second_factor_path "/account/second-factor"
 
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
@@ -123,6 +129,21 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   @doc """
+  Mails `person`, who may install licenses, that the Enterprise license of the installation ends
+  soon or has ended (D-247): `warning` gives the state, the date in UTC, the days left and the
+  labels of the features that stop adding anything new. It leads to the License page.
+  """
+  @spec deliver_enterprise_warning(Person.t(), %{
+          state: :ending | :lapsed,
+          date: Date.t(),
+          days_left: non_neg_integer(),
+          features: [String.t()]
+        }) :: {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_enterprise_warning(%Person{} = person, warning) do
+    deliver(person.email, enterprise_warning(warning))
+  end
+
+  @doc """
   Mails `person` that EHOS refused too many codes after their first factor `first`, a password or
   a link EHOS mailed them (D-257): someone else may know that factor. The mail says how to set a
   new password, and holds no code.
@@ -141,6 +162,38 @@ defmodule Ehos.Accounts.PersonNotifier do
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_second_factor_link(%Person{} = person, url) do
     deliver(person.email, second_factor_link(person, url))
+  end
+
+  @doc """
+  Mails `person`, who has no second factor, that every person needs one from `day` (D-257,
+  #2952): what changes on that day, and the page that adds one. It holds no link that signs in.
+  """
+  @spec deliver_second_factor_required(Person.t(), Date.t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_second_factor_required(%Person{} = person, %Date{} = day) do
+    deliver(person.email, second_factor_required(day))
+  end
+
+  defp second_factor_required(day) do
+    {%{context: installation} = base, console} = base()
+    date = Calendar.strftime(day, "%-d %B %Y")
+
+    Map.merge(base, %{
+      subject: "Add a second factor by #{date}",
+      preview: "From #{date}, #{installation} asks for one at each sign-in.",
+      label: "Second factor",
+      heading: "Add a second factor by #{date}",
+      body: [
+        {:paragraph,
+         "From #{date}, each person who signs in to #{installation} needs a second factor: a " <>
+           "passkey, or a code from an app on their phone. A stolen password alone then opens " <>
+           "nothing."},
+        {:paragraph,
+         "Your account has no second factor yet. Add one on the tab Second factor of your " <>
+           "account. If you have none on that day, EHOS shows you only that page until you add one."},
+        action("Add a second factor", "#{console}#{@second_factor_path}")
+      ]
+    })
   end
 
   @doc """
@@ -500,6 +553,43 @@ defmodule Ehos.Accounts.PersonNotifier do
       ]
     })
   end
+
+  defp enterprise_warning(warning) do
+    {%{context: installation} = base, console} = base()
+    date = Calendar.strftime(warning.date, "%-d %B %Y")
+    features = Enum.join(warning.features, ", ")
+
+    {subject, opening, preview} =
+      case warning.state do
+        :ending ->
+          {"The Enterprise license of #{installation} ends on #{date}",
+           "The Enterprise license of #{installation} ends on #{date}, UTC, in #{days(warning.days_left)}. After that, these Enterprise features add nothing new: #{features}.",
+           "Install a new Enterprise license before #{date}."}
+
+        :lapsed ->
+          {"The Enterprise license of #{installation} ended on #{date}",
+           "The Enterprise license of #{installation} ended on #{date}, UTC. These Enterprise features add nothing new now: #{features}.",
+           "Install a new Enterprise license to turn its features on again."}
+      end
+
+    Map.merge(base, %{
+      subject: subject,
+      preview: preview,
+      label: "License",
+      heading: subject,
+      body: [
+        {:paragraph, opening},
+        {:paragraph, "What these features set up still holds."},
+        {:paragraph,
+         "Install a new Enterprise license on the License page, or with `ehosctl license install <file>`."},
+        action("Open the License page", console <> @license_path),
+        {:notice, ["You are told because you may install licenses in #{installation}."]}
+      ]
+    })
+  end
+
+  defp days(1), do: "1 day"
+  defp days(count), do: "#{count} days"
 
   @spec github_account_linked(String.t(), String.t()) :: Message.t()
   defp github_account_linked(login, url) do

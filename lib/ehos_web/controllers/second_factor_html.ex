@@ -58,6 +58,12 @@ defmodule EhosWeb.SecondFactorHTML do
           method="post"
           data-submit-once
         >
+          <input
+            type="hidden"
+            id="second-factor-attempt"
+            name="person[attempt]"
+            value={@attempt}
+          />
           <%!-- D-257: a passkey stands for the code; the code is then not required. --%>
           <div :if={@passkey} class="mb-4">
             <EhosWeb.Passkeys.passkey_button

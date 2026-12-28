@@ -9,7 +9,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
   import Ehos.SecondFactorFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{PersonToken, Scope, SecondFactor}
+  alias Ehos.Accounts.{MailboxCode, PersonToken, Scope, SecondFactor}
   alias Ehos.Audit.Event
 
   @moduletag evidence: "D-257"
@@ -166,6 +166,23 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
 
       assert events(c.person, "person.second_factor_add") ==
                List.duplicate({:refused, "invalid_code", %{}}, 3)
+    end
+
+    test "refuses, and records, a code another person gave to an administrator of the platform",
+         c do
+      manager = person_fixture()
+
+      {code, row} =
+        MailboxCode.build(c.person, :second_factor, manager.id, DateTime.utc_now(:second))
+
+      Repo.insert!(row)
+      bind_role(c.person, "ehos.administrator")
+      {scope, _keep} = signed_in(c.person, {:password, nil})
+
+      assert Accounts.check_second_factor_code(scope, code) == {:error, :platform_administrator}
+
+      assert events(c.person, "person.second_factor_add") ==
+               [{:refused, "platform_administrator", %{}}]
     end
 
     test "refuses past the limit, before it checks the code", c do
@@ -360,7 +377,20 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       assert [%{kind: :totp}] = Accounts.list_own_second_factors(scope)
     end
 
-    test "refuses a passkey that EHOS holds already", c do
+    test "refuses a passkey the person holds already", c do
+      second_factor_fixture(c.person)
+      {scope, keep} = signed_in(c.person, {:password, :totp})
+      authenticator = passkey_fixture(c.person)
+      rp = EhosWeb.Passkeys.relying_party()
+      {challenge, options} = Accounts.new_passkey(scope, rp)
+      {_authenticator, again} = Ehos.SoftAuthenticator.register(authenticator, options, rp.origin)
+
+      assert Accounts.add_own_passkey(scope, {challenge, "Key", again}, nil, keep) ==
+               {:error, :known_passkey}
+    end
+
+    # The refusal does not tell the person that another account holds the passkey.
+    test "refuses another person's passkey as one that is not valid", c do
       second_factor_fixture(c.person)
       {scope, keep} = signed_in(c.person, {:password, :totp})
       authenticator = passkey_fixture(person_fixture())
@@ -369,7 +399,18 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       {_authenticator, again} = Ehos.SoftAuthenticator.register(authenticator, options, rp.origin)
 
       assert Accounts.add_own_passkey(scope, {challenge, "Key", again}, nil, keep) ==
-               {:error, :known_passkey}
+               {:error, :invalid_passkey}
+
+      # A name that is not valid is refused first, whoever holds the passkey.
+      {challenge, options} = Accounts.new_passkey(scope, rp)
+      {_authenticator, again} = Ehos.SoftAuthenticator.register(authenticator, options, rp.origin)
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Accounts.add_own_passkey(scope, {challenge, "", again}, nil, keep)
+
+      assert errors_on(changeset) == %{name: ["can't be blank"]}
+
+      assert [%{kind: :totp}] = Accounts.list_own_second_factors(scope)
     end
 
     test "is removed as a phone is, and the mail and the record name a passkey", c do

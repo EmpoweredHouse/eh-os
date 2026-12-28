@@ -14,6 +14,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   use EhosWeb, :live_view
 
+  @server_code "The installation administrator's code comes with a new password, and you sign in again on each device."
+
   on_mount {EhosWeb.PersonAuth, :require_sudo_mode}
   on_mount {EhosWeb.ObjectHooks, :account}
 
@@ -43,6 +45,36 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         email={@current_scope.person.email}
         active="second-factor"
       />
+      <%!-- D-257 (#2952): while a day for the requirement is set, a person with no second
+      factor reads it here. Before the day they can go on to where their sign-in was going; from
+      the day this page is the only one, and they go on once they add a factor. --%>
+      <.notice :if={@required_from} id="second-factor-required" class="flex gap-3">
+        <.icon name="hero-shield-check" class="size-5 shrink-0 text-fg-tertiary" />
+        <div class="space-y-2 text-sm">
+          <p :if={@factors == [] and !@due?}>
+            From {day(@required_from)}, EHOS requires a second factor of everyone. Add one now, or before that day. Until you add one, EHOS asks you at each sign-in.
+          </p>
+          <p :if={@factors == [] and @due?}>
+            EHOS requires a second factor of everyone since {day(@required_from)}. Add a passkey or a phone to open the console and your applications.
+          </p>
+          <p :if={@factors != []}>
+            You have a second factor. EHOS requires one of everyone from {day(@required_from)}, so you cannot remove your last one.
+          </p>
+          <p :if={@go_on}>
+            <.link
+              :if={@factors == [] and !@due?}
+              id="second-factor-later"
+              href={@go_on}
+              class="underline"
+            >
+              Add one later
+            </.link>
+            <.link :if={@factors != []} id="second-factor-continue" href={@go_on} class="underline">
+              Continue
+            </.link>
+          </p>
+        </div>
+      </.notice>
       <%!-- #2896: each second factor is a row of one list, so that a person sees that a new
       phone adds a row and the others stay. Another kind of factor is another row. --%>
       <.table_card id="second-factors" title="Second factors" count={length(@factors)}>
@@ -106,7 +138,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
               <p class={["mb-2", @mail? && "text-xs text-fg-tertiary"]}>
                 {if(@mail?,
                   do: "If the installation administrator gave you a code, you can enter it instead.",
-                  else: "EHOS sends no mail here. Ask a people manager for a code, and enter it here."
+                  else:
+                    "EHOS sends no mail here. Ask a people manager for a code, and enter it here. An administrator of the platform asks another administrator of the platform."
                 )}
               </p>
               <.input
@@ -360,10 +393,15 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
     if Accounts.own_second_factors_changeable?(scope) do
       {held, socket} = EhosWeb.Authorize.held(socket)
+      due? = Map.get(socket.assigns, :second_factor_due, false)
 
       {:ok,
        socket
-       |> assign(:console?, EhosWeb.Authorize.console?(held))
+       # D-257 (#2952): a session that the requirement leaves no other page shows this one bare.
+       |> assign(:console?, !due? and EhosWeb.Authorize.console?(held))
+       |> assign(:due?, due?)
+       |> assign(:required_from, Accounts.second_factor_required_from())
+       |> assign(:go_on, session["after_second_factor"] || if(due?, do: ~p"/"))
        |> assign(:page_title, "Second factor")
        |> assign(:keep, session["person_token"])
        |> assign(:mailbox, mailbox(scope, params))
@@ -609,7 +647,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       put_flash(
         socket,
         :error,
-        "EHOS did not accept the code. Only another administrator of the platform gives you a code. Ask one of them."
+        "EHOS did not accept the code. A person who is not an administrator of the platform gave it to you. " <>
+          administrator_code(socket.assigns.mail?)
       )
 
   defp code_refused(socket, {:too_many_attempts, retry_after_ms}),
@@ -620,17 +659,29 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         "EHOS did not check the code. You entered too many codes. Try again in #{minutes(retry_after_ms)}."
       )
 
-  # A people manager gives a code only where EHOS sends no mail.
+  # A people manager gives a code only where EHOS sends no mail. The installation administrator's
+  # code comes with a new password: the command on the server also ends the person's sessions.
   defp new_code(true),
-    do: "Use the link that EHOS mails you, or ask the installation administrator."
+    do:
+      "Use the link that EHOS mails you, or ask the installation administrator. " <> @server_code
 
-  defp new_code(false), do: "Ask a people manager for a new code."
+  defp new_code(false),
+    do:
+      "Ask a people manager for a new code. An administrator of the platform asks another administrator of the platform."
+
+  defp administrator_code(true), do: "Use the link that EHOS mails you."
+
+  defp administrator_code(false),
+    do:
+      "Ask another administrator of the platform, or the installation administrator. " <>
+        @server_code
 
   defp minutes(ms) when ms <= 60_000, do: "1 minute"
   defp minutes(ms), do: "#{div(ms + 59_999, 60_000)} minutes"
 
-  # A link or a code that ended meanwhile: the page asks for the mailbox again.
-  defp link_dropped(socket, :mailbox_required),
+  # A link or a code that ended meanwhile, or a code that no longer stands in for a person who
+  # became an administrator of the platform: the page asks for the mailbox again.
+  defp link_dropped(socket, refusal) when refusal in [:mailbox_required, :platform_administrator],
     do: socket |> assign(mailbox: nil, phone: nil, passkey: nil) |> read()
 
   defp link_dropped(socket, _refusal), do: socket
@@ -686,7 +737,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       "EHOS did not add the passkey. Its device did not ask for your fingerprint, your face or a PIN, or the passkey was made for another address. Try again, or use another device."
 
   defp message(:known_passkey, _limits, _noun),
-    do: "EHOS did not add the passkey. EHOS has this passkey already."
+    do: "EHOS did not add the passkey. You have this passkey already."
 
   defp message(:mailbox_required, _limits, noun),
     do:
@@ -694,7 +745,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp message(:platform_administrator, _limits, noun),
     do:
-      "EHOS did not add the #{noun}. Only another administrator of the platform gives you a code. Ask one of them."
+      "EHOS did not add the #{noun}. A person who is not an administrator of the platform gave you the code. Show again that you can open your mailbox, below."
 
   defp message(refusal, limits, _noun), do: message(refusal, limits)
 
@@ -711,17 +762,23 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       "EHOS did not mail a link. You asked for #{limits.links_an_hour} links in the last hour. Use one of them, or try again later."
 
   defp message(:mail_required, _limits),
-    do: "EHOS sends no mail here. Ask a people manager for a code, and enter it here."
+    do:
+      "EHOS sends no mail here. Ask a people manager for a code, and enter it here. An administrator of the platform asks another administrator of the platform."
 
   defp message(:has_second_factor, _limits),
     do: "You have a second factor already. Add another one without a link."
 
   defp message(:not_mailed, _limits),
     do:
-      "EHOS could not send the mail. Try again later, or ask the installation administrator for a code."
+      "EHOS could not send the mail. Try again later, or ask the installation administrator for a code. " <>
+        @server_code
 
   defp message(:not_found, _limits),
     do: "This second factor is not one of yours. Reload the page."
+
+  defp message(:second_factor_required, _limits),
+    do:
+      "EHOS did not remove your last second factor. EHOS requires a second factor of everyone, so add another one first."
 
   defp message(:no_second_factor, _limits),
     do:
@@ -732,6 +789,8 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     |> put_flash(:error, "Sign in again to change your second factor.")
     |> redirect(to: ~p"/people/reauthenticate")
   end
+
+  defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
 
   defp grouped(key), do: key |> String.graphemes() |> Enum.chunk_every(4) |> Enum.join(" ")
 end

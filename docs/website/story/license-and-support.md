@@ -20,7 +20,7 @@ available to read and to change. This is not an open source license. Its most im
 
 - No one may offer a substantial set of the functions of EHOS to others as a hosted or managed service.
   This needs an agreement with EmpoweredHouse, the company that makes EHOS.
-- No one may remove, change, disable or work around the part of EHOS that checks licenses, or remove a
+- No one may move, remove, change, disable or work around the part of EHOS that checks licenses, or remove a
   function that this part protects.
 
 ## Who owns the applications?
@@ -36,13 +36,16 @@ Yes, without an agreement. A partner may do these things for a client, for pay:
 - build applications on EHOS;
 - install EHOS and change it;
 - train people and give advice;
-- support and maintain EHOS, when the client asks for each piece of work.
+- support and maintain EHOS, also under a contract with a fixed fee or agreed response times.
 
 In these cases the client administers EHOS and is responsible for its operation. The partner needs an
-agreement with EmpoweredHouse if one of these is true, also on the server of the client:
+agreement with EmpoweredHouse if the partner, not the client, administers EHOS from day to day. This
+applies also on the server of the client. These are signs that the partner administers EHOS:
 
-- the partner, not the client, administers EHOS from day to day;
-- the partner is responsible for the operation of EHOS, for example with a promise of availability.
+- the partner promises the availability of EHOS as a whole;
+- the client gives the partner a standing instruction to keep EHOS running.
+
+This is how EmpoweredHouse reads the license.
 
 ## Who helps with a question or a problem?
 

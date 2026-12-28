@@ -221,9 +221,12 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
     |> recycle()
     |> post(~p"/people/log-in", %{
       "_action" => "second_factor",
-      "person" => Map.put(fields, "code", code)
+      "person" => Map.merge(fields, %{"code" => code, "attempt" => attempt(conn)})
     })
   end
+
+  # The attempt that the question's page posts, from the session that `conn` was answered with.
+  defp attempt(conn), do: conn.private[:plug_session]["second_factor"]["attempt"]
 
   defp post_link(token, action, fields) do
     post(build_conn(), ~p"/people/log-in", %{

@@ -1,9 +1,10 @@
 defmodule Ehos.Dev.Credo.LicensedFeature do
   @moduledoc """
   Holds the one way to check an Enterprise feature (D-247): `Ehos.Licensing.require/1`,
-  `Ehos.Licensing.enabled?/1` and the `feature` of `<.enterprise_off>` take only a direct call of a
-  function of `Ehos.Licensing.Features`, and no code outside `Ehos.Licensing` builds an
-  `Ehos.Licensing.Feature`.
+  `Ehos.Licensing.enabled?/1`, `Ehos.Licensing.off/1` and the `feature` of `<.enterprise_off>`
+  take only a direct call of a function of `Ehos.Licensing.Features`, and no code outside
+  `Ehos.Licensing` builds an `Ehos.Licensing.Feature`. Only `enterprise_off/1` in
+  `EhosWeb.LicenseComponents` passes `off/1` the feature its tag was given.
 
   A variable, a pipe or a capture hides which feature a place checks, and `mix
   ehos.gen.licensing_places` lists each place by the call it finds. So outside `Ehos.Licensing`
@@ -41,7 +42,8 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
           <.enterprise_off feature={Features.idp_sign_in()} />
 
       Pass the call itself, never a variable, a pipe or a capture, and never build an
-      `Ehos.Licensing.Feature` outside `Ehos.Licensing`.
+      `Ehos.Licensing.Feature` outside `Ehos.Licensing`. `Licensing.off/1`, which reads why a
+      feature is off, takes the same call; `<.enterprise_off>` calls it for its tag.
       """
     ]
 
@@ -61,10 +63,10 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   @blocks [:do, :else, :after, :rescue, :catch]
   @reflection [:__info__, :module_info]
   @capturing [:apply, :capture]
-  @checks [:require, :enabled?]
+  @checks [:require, :enabled?, :off]
   # The functions of Map that answer a map made from the one they are given.
   @map_writes [:put, :put_new, :replace, :replace!, :merge, :update, :update!, :delete, :drop]
-  @by_name "call Licensing.require/1, Licensing.enabled?/1 or the function you need by name."
+  @by_name "call Licensing.require/1, Licensing.enabled?/1, Licensing.off/1 or the function you need by name."
   @name_one "call the function of the feature itself, as Features.idp_sign_in()."
   @as_tag "write it as a tag, <.enterprise_off feature={Features.idp_sign_in()} />."
 
@@ -74,7 +76,8 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   @impl Credo.Check
   def run(%SourceFile{} = source_file, params) do
     issue_meta = IssueMeta.for(source_file, params)
-    acc = %{stack: [%{module: [], aliases: %{}}], issues: [], meta: issue_meta, lines: [1]}
+    frame = %{module: [], function: nil, aliases: %{}}
+    acc = %{stack: [frame], issues: [], meta: issue_meta, lines: [1]}
 
     {_ast, %{issues: issues}} =
       source_file |> SourceFile.ast() |> Macro.traverse(acc, &enter/2, &leave/2)
@@ -119,6 +122,13 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
     {ast, %{acc | stack: [%{top | module: module}, top | rest]}}
   end
 
+  # A definition's scope knows its function's name and arity, for the one function that may pass
+  # on a feature it was given.
+  defp visit({form, _meta, [head | _]} = ast, acc) when form in @definitions do
+    [top | rest] = acc.stack
+    {ast, %{acc | stack: [%{top | function: defined(head)} | rest]}}
+  end
+
   # The names an alias reads are not references; an alias of Feature outside Ehos.Licensing is.
   defp visit({:alias, meta, [_ | _] = args}, acc) do
     [top | rest] = acc.stack
@@ -130,6 +140,11 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
       do: {{:alias, meta, []}, issue(acc, meta, "Ehos.Licensing.Feature", :struct)},
       else: {{:alias, meta, []}, acc}
   end
+
+  # A boundary that depends on Ehos.Licensing names it in `use Boundary`'s deps: a declaration for
+  # the compiler, which reaches no function and no feature.
+  defp visit({:use, meta, [{:__aliases__, _, [:Boundary]} | _]}, acc),
+    do: {{:use, meta, []}, acc}
 
   # A local call after `import Ehos.Licensing`, or of a feature after `import ...Features`, is
   # not seen as a check.
@@ -248,6 +263,15 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
   end
 
   defp writes?(_module, _fun, _top), do: false
+
+  # `<.enterprise_off>` passes on the feature its tag was given, which the check reads there.
+  defp licensing_call(
+         %{stack: [%{module: @components, function: {:enterprise_off, 1}} | _]} = acc,
+         _meta,
+         :off,
+         _args
+       ),
+       do: acc
 
   defp licensing_call(acc, meta, fun, args) when fun in @checks do
     [top | _] = acc.stack
@@ -383,6 +407,11 @@ defmodule Ehos.Dev.Credo.LicensedFeature do
     do: expand(names, top) == @features
 
   defp feature_call?(_ast, _top), do: false
+
+  defp defined({:when, _, [head | _]}), do: defined(head)
+  defp defined({name, _, args}) when is_atom(name) and is_list(args), do: {name, length(args)}
+  defp defined({name, _, context}) when is_atom(name) and is_atom(context), do: {name, 0}
+  defp defined(_head), do: nil
 
   # `Ehos.Licensing` through an alias, or written as an atom.
   defp licensing?({:__aliases__, _, names}, top), do: expand(names, top) == @licensing

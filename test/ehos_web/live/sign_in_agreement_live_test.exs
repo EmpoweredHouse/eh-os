@@ -131,8 +131,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     end
 
     @tag evidence: "D-259"
-    test "names both parts a deployment asks, what each adds, and that EHOS refuses the check for now",
-         c do
+    test "names both parts a deployment asks, and what each adds", c do
       both = %{"list" => "application", "capabilities" => "check"}
       in_parts = asking("ehos.yaml/v9", "ehos.manifest/v11", both)
 
@@ -145,7 +144,6 @@ defmodule EhosWeb.SignInAgreementLiveTest do
              )
 
       assert has_element?(view, "#deploy-people", "the list and the check.")
-      assert has_element?(view, "#deploy-people", "For now, EHOS refuses the check")
 
       {:ok, _} =
         Deployments.deploy(

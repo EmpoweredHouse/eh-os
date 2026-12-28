@@ -234,9 +234,11 @@ defmodule Ehos.Accounts.SecondFactor do
   #{@recovery_codes} recovery codes, which the answer holds once.
 
   It refuses with `:invalid_passkey` for an answer that does not show such a passkey, with
-  `:known_passkey` for a passkey that a factor holds already, with `:too_many_factors` once the
-  person has #{@factors_a_person}, and with the changeset when the name is missing or too long. A
-  refusal keeps nothing.
+  `:known_passkey` for a passkey that one of the person's factors holds already, with
+  `:invalid_passkey` for one that another person's factor holds, with `:too_many_factors` once the
+  person has #{@factors_a_person}, and with the changeset when the name is missing or too long. The
+  name is checked before who holds the passkey, so that its refusal does not depend on the holder.
+  A refusal keeps nothing.
   """
   @spec add_passkey(Person.t(), term(), Wax.Challenge.t(), term()) ::
           {:ok, %{factor: Factor.t(), recovery_codes: [String.t()] | nil}}
@@ -251,19 +253,39 @@ defmodule Ehos.Accounts.SecondFactor do
     factors = locked_factor_count(person)
 
     with :ok <- below_cap(factors),
-         {:ok, factor} <-
-           person
-           |> Factor.passkey_changeset(%{name: name}, credential)
-           |> Repo.insert()
-           |> known_passkey() do
+         {:ok, changeset} <-
+           person |> Factor.passkey_changeset(%{name: name}, credential) |> valid(),
+         :ok <- new_passkey(person, credential.credential_id),
+         {:ok, factor} <- changeset |> Repo.insert() |> known_passkey() do
       {:ok,
        %{factor: factor, recovery_codes: if(factors == 0, do: replaced_recovery_codes(person))}}
     end
   end
 
+  # A name that is not valid is refused before the holder is looked up, so that its refusal does
+  # not depend on who holds the passkey.
+  defp valid(%Ecto.Changeset{valid?: true} = changeset), do: {:ok, changeset}
+  defp valid(changeset), do: {:error, changeset}
+
+  # Another person's passkey is refused as one that is not valid, so that the refusal does not tell
+  # whether another account holds a credential id.
+  defp new_passkey(person, credential_id) do
+    held_by =
+      Repo.one(
+        from f in Factor, where: f.passkey_credential_id == ^credential_id, select: f.person_id
+      )
+
+    case held_by do
+      nil -> :ok
+      id when id == person.id -> {:error, :known_passkey}
+      _another -> {:error, :invalid_passkey}
+    end
+  end
+
+  # Another person who added the same passkey meanwhile: refused as above.
   defp known_passkey({:error, %Ecto.Changeset{errors: errors} = changeset}) do
     if Keyword.has_key?(errors, :passkey_credential_id),
-      do: {:error, :known_passkey},
+      do: {:error, :invalid_passkey},
       else: {:error, changeset}
   end
 
@@ -387,6 +409,11 @@ defmodule Ehos.Accounts.SecondFactor do
     |> Repo.all()
     |> MapSet.new()
   end
+
+  @doc "A query of the ids of the people who have a second factor, for a subquery."
+  @spec people_with_factor_query() :: Ecto.Query.t()
+  def people_with_factor_query,
+    do: from(f in Factor, distinct: true, select: f.person_id)
 
   @doc "Whether `person` has a second factor."
   @spec has_second_factor?(Person.t()) :: boolean()

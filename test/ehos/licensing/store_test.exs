@@ -2,7 +2,8 @@ defmodule Ehos.Licensing.StoreTest do
   # D-247 (#2907): when an Enterprise license ends, by its `exp`, a revocation of it or of its key,
   # or a drop, the installation keeps when each feature it named stopped, and when the last
   # Enterprise license ended: the earliest of its `exp`, the moment it was revoked and the moment
-  # it went, and nothing for a license revoked before it started.
+  # it went, and nothing for a license revoked before it started. A key or a license that the
+  # release revokes ends what it covers when a node first finds it (#2925).
   use Ehos.DataCase, async: true, group: :licensing
 
   import Ehos.AccountsFixtures
@@ -116,6 +117,82 @@ defmodule Ehos.Licensing.StoreTest do
     :ok = Store.revoke(:kid, kid(c.key, :ee))
 
     assert Store.ends(@start + 2 * @day) == %{enterprise: nil, features: %{}}
+  end
+
+  test "a license whose key the release revokes ends when a node first finds it, and its row stays",
+       c do
+    claims = install(c, ee_claims(c.sub, @start))
+    release = revoking(c.key, kids: [kid(c.key, :ee)])
+
+    at(@start + 2 * @day)
+    :ok = Store.release_revocations(release)
+
+    assert Store.ends(@start + 3 * @day) ==
+             %{enterprise: @start + 2 * @day, features: %{"sso" => @start + 2 * @day}}
+
+    assert [%StoredLicense{jti: jti}] = Repo.all(StoredLicense)
+    assert jti == claims["jti"]
+  end
+
+  test "a license the release revokes by its jti ends when a node first finds it, and its row goes",
+       c do
+    claims = install(c, ee_claims(c.sub, @start))
+    release = revoking(c.key, jtis: %{claims["jti"] => claims["exp"]})
+
+    at(@start + 2 * @day)
+    :ok = Store.release_revocations(release)
+
+    assert Store.ends(@start + 3 * @day) ==
+             %{enterprise: @start + 2 * @day, features: %{"sso" => @start + 2 * @day}}
+
+    assert Repo.all(StoredLicense) == []
+  end
+
+  test "a node that finds the release's revocation again writes nothing more", c do
+    install(c, ee_claims(c.sub, @start))
+    release = revoking(c.key, kids: [kid(c.key, :ee)])
+
+    at(@start + 2 * @day)
+    :ok = Store.release_revocations(release)
+    version = Store.version()
+
+    at(@start + 4 * @day)
+    :ok = Store.release_revocations(release)
+
+    assert {Store.version(), Store.ends(@start + 5 * @day)} ==
+             {version, %{enterprise: @start + 2 * @day, features: %{"sso" => @start + 2 * @day}}}
+  end
+
+  test "a release whose revocations cover no stored license writes nothing", c do
+    install(c, ee_claims(c.sub, @start))
+    version = Store.version()
+
+    at(@start + @day)
+    :ok = Store.release_revocations(revoking(c.key, kids: ["another-key"], jtis: %{"gone" => 1}))
+
+    assert {Store.version(), Store.revocations(), Store.ends(@start + 2 * @day)} ==
+             {version, %{kids: MapSet.new(), jtis: MapSet.new()},
+              %{enterprise: nil, features: %{}}}
+  end
+
+  test "a release that revokes a license before it starts gives it no end", c do
+    install(c, claims(c.sub, @start))
+
+    claims =
+      install(c, ee_claims(c.sub, @start, nbf: @start + 10 * @day, exp: @start + 20 * @day))
+
+    at(@start + @day)
+    :ok = Store.release_revocations(revoking(c.key, jtis: %{claims["jti"] => claims["exp"]}))
+
+    assert Store.ends(@start + 30 * @day) == %{enterprise: nil, features: %{}}
+  end
+
+  defp revoking(key, revoked) do
+    %{
+      trusted([key])
+      | revoked_kids: MapSet.new(Keyword.get(revoked, :kids, [])),
+        revoked_jtis: Keyword.get(revoked, :jtis, %{})
+    }
   end
 
   defp install(c, claims) do

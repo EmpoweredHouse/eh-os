@@ -9,8 +9,8 @@ defmodule EhosWeb.LogController do
   - `GET /api/v1/platform/logs`, EHOS's own, for whoever holds `ehos.platform_telemetry.read` at
     the whole platform;
   - `GET /api/v1/platform/security-logs`, the security lines (D-244): the ingress controller's
-    access log, the cluster's own components, and the server's own lines for SSH, sudo and k3s
-    (D-245), which name their node and no pod, for whoever holds `ehos.security_telemetry.read` at
+    access log, the cluster's own components, the server's own lines for SSH, sudo and k3s
+    (D-245), and the API server's audit log (D-264), which both name their node and no pod, for whoever holds `ehos.security_telemetry.read` at
     the whole platform.
 
   Each takes `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer

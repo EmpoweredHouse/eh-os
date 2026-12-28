@@ -411,7 +411,6 @@ defmodule EhosWeb.DeployLive do
 
       <.notice :if={@pending.preview.people} id="deploy-people">
         {people_said(@pending.preview)}
-        <PeopleParts.check_refused :if={@pending.preview.people[:capabilities] == :check} />
       </.notice>
 
       <%!-- D-141: a host that is the installation's mail relay, which the approver should know. --%>

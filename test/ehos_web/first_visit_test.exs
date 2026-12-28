@@ -240,7 +240,12 @@ defmodule EhosWeb.FirstVisitTest do
 
       %{html: html} = view = open_page(c.conn, ~p"/people/log-in/#{token}")
       assert html =~ "You are invited to #{Ehos.Installation.display_name()}."
-      assert on_page?(view, "#without_password")
+
+      # The page's script sends neither password field with this button (assets/js/submit_once.js).
+      assert on_page?(
+               view,
+               ~s(#without_password[data-leaves-out="person[password] person[password_confirmation]"])
+             )
 
       conn = submit(view, "#invitation_form", %{}, button: "#without_password")
 
