@@ -50,7 +50,9 @@ one's own activity is never refused.
 - `actor` is who acted, an agent's name saying whose agent it is, or null: a release command
   (`via: release`), EHOS itself (`via: governance`), or nobody signed in.
 - `via` is the surface the decision came through: `console`, `api`, `release`, or `governance` for
-  what EHOS decided on its own, such as an expiry, a withdrawal or a secret's rotation.
+  what EHOS decided on its own, such as an expiry, a withdrawal or a secret's rotation. It is `ei`
+  for a read through the role `ei`, and for a token request that names a recipient EHOS has, whoever
+  sent it. A token request whose `recipient:` id EHOS does not have is `api`, with no `actor`.
 - `reason` is the code of a refusal, as [refusals.md](refusals.md) names it, or null for one
   allowed.
 - `application` and `environment` say where it was decided; null for the whole platform.
