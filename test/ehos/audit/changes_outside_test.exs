@@ -10,6 +10,7 @@ defmodule Ehos.Audit.ChangesOutsideTest do
   import Ehos.Unboxed, only: [committed_person: 2, remove_on_exit: 1, run: 1]
   import ExUnit.CaptureLog
 
+  alias Ecto.Adapters.SQL.Sandbox
   alias Ehos.Accounts.Scope
   alias Ehos.Audit
   alias Ehos.Audit.ChangesOutside
@@ -282,8 +283,8 @@ defmodule Ehos.Audit.ChangesOutsideTest do
 
   # The process reads outside the sandbox, as in production.
   defp outside_the_sandbox do
-    Ecto.Adapters.SQL.Sandbox.mode(Repo, :auto)
-    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual) end)
+    Sandbox.mode(Repo, :auto)
+    on_exit(fn -> Sandbox.mode(Repo, :manual) end)
   end
 
   defp eventually(check, tries \\ 200)
