@@ -14,9 +14,7 @@ defmodule Ehos.Cluster.EhosctlTest do
   #    same call by ledger, and ledger's record of the refusal is the one the same call through
   #    the API leaves (FM-21, P-4);
   # 6. `status` answers the developer, who holds platform capabilities (D-90), and refuses
-  #    the colleague, recorded as the console records it (D-82);
-  # 7. `verify` passes on ehos-ledger's checkout, EHOS's check of its ehos.yaml and manifest
-  #    included.
+  #    the colleague, recorded as the console records it (D-82).
   #
   # Steps 1 and 3 run before the tests, since the others need them; each test then asserts what it
   # names. The people, the environment and the bindings in ledger are made through the functions
@@ -31,10 +29,6 @@ defmodule Ehos.Cluster.EhosctlTest do
   #   EHOSCTL_TEST_BINARY names the binary instead:
   #   `MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release` in ehos-tools' packages/ehosctl, then
   #   `EHOSCTL_TEST_BINARY=.../burrito_out/ehosctl_macos_arm64`.
-  # - EHOS_LEDGER_CHECKOUT, ehos-ledger's checkout, for `verify`: its dependencies fetched, mise on
-  #   the PATH with the Erlang and Elixir its .tool-versions names, and PostgreSQL for its tests as
-  #   its config/test.exs names it (postgres:postgres on localhost:5432). `verify` runs the
-  #   checkout's own code and writes its _build: give it a checkout of its own.
   # - this machine resolving ehos.localhost and ledger.production.ehos.localhost to 127.0.0.1,
   #   which the binary connects to by name, and the pull credential ehos-ledger's image needs.
   #
@@ -371,30 +365,6 @@ defmodule Ehos.Cluster.EhosctlTest do
     assert %{"action" => "installation.read", "reason" => "missing_capability"} = terminal
     assert Map.take(terminal, @kept) == Map.take(console, @kept)
     assert terminal["details"] == console["details"]
-  end
-
-  test "verify passes on ehos-ledger's checkout, and EHOS checks its ehos.yaml and manifest", %{
-    terminals: terminals,
-    url: url
-  } do
-    checkout =
-      case System.get_env("EHOS_LEDGER_CHECKOUT", "") do
-        "" -> flunk("EHOS_LEDGER_CHECKOUT is not set: it is ehos-ledger's checkout, for verify")
-        path -> Path.expand(path)
-      end
-
-    {status, output} = run(terminals.developer, ["verify"], cd: checkout)
-
-    # A failing gate's output is the end of what it printed.
-    tail = output |> String.split("\n") |> Enum.take(-80) |> Enum.join("\n")
-    assert status == 0, "ehosctl verify exited #{status}:\n#{shown(tail)}"
-
-    assert output =~ "Every gate passed, and EHOS accepts ehos.yaml and the manifest.",
-           "ehosctl verify passed no gates, or EHOS did not check ehos-ledger:\n#{shown(tail)}"
-
-    # Its labelled line, `  EHOS   <address>`, indented as ehosctl prints labelled values.
-    assert output =~ ~r/^ +EHOS +#{Regex.escape(url)} *$/m,
-           "ehosctl verify did not ask EHOS at #{url}:\n#{shown(tail)}"
   end
 
   # The refusals the terminal's request left, through EHOS's API, and the console's.

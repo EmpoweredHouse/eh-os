@@ -7,6 +7,11 @@ consulted: []
 
 # D-165 · Each EHOS repository keeps its dependencies current with Renovate run under a GitHub App of its own, a weekly scan checks what installations run, and a generated application uses Dependabot
 
+*Amended on 28 December 2026 ([#2622](https://github.com/EmpoweredHouse/eh-os/issues/2622)):* eh-os has no
+`ci-token.yml` any more ([D-197](0197-ci-gets-its-read-tokens-from-one-workflow-on-main-whose-environment-alone-holds-the-ci-github-app-s-key.md)),
+so no workflow on its `main` gives a branch a read token. The Mix manager stays off in eh-os until a
+plan turns it on.
+
 ## Context and problem statement
 
 EHOS is built from three repositories: eh-os, which is private, and ehos-tools and ehos_contract,
