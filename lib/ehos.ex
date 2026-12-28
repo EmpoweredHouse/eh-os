@@ -30,6 +30,7 @@ defmodule Ehos do
       Accounts.Scope,
       Agents,
       Agents.Agent,
+      Alerts,
       Applications,
       Applications.Application,
       Applications.EhosYaml,

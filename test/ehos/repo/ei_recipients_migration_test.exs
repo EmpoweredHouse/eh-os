@@ -16,7 +16,7 @@ defmodule Ehos.Repo.EiRecipientsMigrationTest do
 
   @moduletag evidence: "D-EI"
 
-  @version 20_261_227_210_646
+  @version 20_261_228_105_646
 
   # Each run loads the migration's file again, which redefines its module.
   setup do
