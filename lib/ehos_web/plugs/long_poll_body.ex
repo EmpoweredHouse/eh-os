@@ -13,7 +13,7 @@ defmodule EhosWeb.Plugs.LongPollBody do
   a form's field that lost the focus and the form's submit, each with the whole form.
 
   Phoenix dispatches the sockets before the endpoint's own plugs, so this wraps the endpoint's
-  `call/2` from outside, as `EhosWeb.Endpoint.Nosniff` does, with
+  `call/2` from outside, as `EhosWeb.Endpoint.DefaultHeaders` does, with
   `@before_compile #{inspect(__MODULE__)}` placed after `use Phoenix.Endpoint`.
   """
 
