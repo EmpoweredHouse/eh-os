@@ -34,9 +34,9 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 
 | What | Why | How |
 | --- | --- | --- |
-| `ehosctl` 0.19.0 or later, and 0.41.0 or later for EHOS 0.29.0 and later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools` ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
+| `ehosctl` 0.76.0 or later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools` ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
 | mise, and the tools `ehosctl` runs | OpenTofu, Helm and kubectl, at the versions EHOS is tested with | [mise](https://mise.jdx.dev/installing-mise.html); `ehosctl doctor` says which tool is missing and the `mise install` that adds it |
-| A GitHub token | EHOS's releases are public, but GitHub limits the requests without a token from one address, and `ehosctl doctor` asks for a token | `GITHUB_TOKEN`: a fine-grained token with read-only access to public repositories |
+| A GitHub token | EHOS's releases are public, but GitHub limits the requests without a token from one address, so `ehosctl doctor` recommends a token | `GITHUB_TOKEN`: a fine-grained token with read-only access to public repositories |
 | **On Oracle:** an account | The server | The company that owns the installation signs up at cloud.oracle.com ([Who owns the installation](#who-owns-the-installation)); an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
 | **On Oracle:** an API key | `ehosctl server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
 | **On AWS:** an account and a profile | The server, about 60 USD a month while it runs | A profile in `~/.aws`, SSO included (`aws configure sso`); its name is given as `--aws-profile` or `AWS_PROFILE` |
@@ -44,12 +44,12 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 | **On OVHcloud:** a Public Cloud project and an OpenStack user | The server, about 26 EUR a month while it runs, and a few for its router and address | In the Control Panel: *Public Cloud*, the project, *Users & Roles*, a user with the *Compute Operator*, *Network Operator* and *Network Security Operator* roles, *Download OpenStack's clouds.yaml file*; save its entry in `~/.config/openstack/clouds.yaml` (or an absolute `OS_CLIENT_CONFIG_FILE`) with the password added, named `ovh` or given as `--os-cloud` |
 | An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
 | A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
-| A GitHub token with `read:packages` | `ehosctl install` asks for it. The image of an application is usually a private package on `ghcr.io` | A classic token, `read:packages` only, 90 days, from a machine account that sees only the packages the installation pulls ([below](#a-token-for-the-cluster)), given as `GHCR_TOKEN` |
+| A GitHub token with `read:packages`, only if an application has a private image | The packages of EHOS are public. The image of an application is usually a private package on `ghcr.io`, and the cluster pulls it with this token | A classic token, `read:packages` only, 90 days, from a machine account that sees only the packages the installation pulls ([below](#a-token-for-the-cluster)), given as `GHCR_TOKEN` |
 
 On macOS the secrets can live in the keychain and reach a command without being typed or shown:
 
 ```bash
-# asks for the passphrase, then for the token
+# asks for the passphrase, then for the token of the cluster, if you need one
 security add-generic-password -s ehos-state-trial -a "$USER" -w
 security add-generic-password -s ehos-ghcr-token -a "$USER" -w
 ```
@@ -124,7 +124,7 @@ password manager that the installation administrators share:
   ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
 - the key of second factors
   ([Back up the key of second factors](#back-up-the-key-of-second-factors));
-- the sign-in of the machine account that the cluster pulls images with, and its current token
+- if the cluster pulls private images, the sign-in of the machine account and its current token
   ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
   the machine account can make the next one.
 
@@ -142,8 +142,12 @@ says how the company uses the recovery kit.
 
 ### A token for the cluster
 
-`ehosctl install` and `upgrade` put `GHCR_TOKEN` into the cluster. The cluster then pulls the image
-of EHOS and the images of the applications with it. Anyone who may read Secrets in an environment
+The cluster needs a token only for private packages. The packages of EHOS are public. The image of
+an application is usually private.
+
+If you set `GHCR_TOKEN`, `ehosctl install` and `upgrade` put it into the cluster. The cluster then
+pulls each image with it. If you do not set it, they keep the token that the cluster holds, or
+install without one. An `ehosctl` before 0.76.0 always needs `GHCR_TOKEN`. Anyone who may read Secrets in an environment
 can read the token. A classic token with `read:packages` reads every package that its account sees,
 not only those of EHOS.
 
@@ -164,6 +168,23 @@ The token then reads only those packages. It stays valid when a person leaves. W
 the company makes a new one with the sign-in, or lets an installation administrator use the
 sign-in for it. An installation administrator then runs `ehosctl install` with the new token
 ([Looking after it](#looking-after-it)).
+
+#### Remove a token that the cluster does not need
+
+Make sure first that no application of the installation has a private image. Without the token, the
+cluster cannot pull a private image again, and a pod that moves or restarts can then stop.
+
+1. Open the tunnel with `ehosctl server tunnel`.
+2. Delete the token from the cluster:
+
+   ```bash
+   kubectl -n ehos-system delete secret ehos-pull-credential --ignore-not-found
+   kubectl -n ehos-data delete secret ehos-pull-credential --ignore-not-found
+   ```
+
+3. Run `ehosctl install --version <the version that runs>` without `GHCR_TOKEN`. EHOS then deletes
+   the copy of the token in each environment.
+4. Revoke the token on GitHub. Remove it from the shared password manager and from the recovery kit.
 
 ### A project on GCP
 
@@ -366,9 +387,17 @@ with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes
 
 ```bash
 # the newest release
-GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install
+ehosctl install
 # another
-GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install --version 0.6.0
+ehosctl install --version 0.50.0
+```
+
+If an application has a private image, give the token of the cluster in the same command
+([A token for the cluster](#a-token-for-the-cluster)). You can also give it later, with another
+`ehosctl install`:
+
+```bash
+GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install
 ```
 
 About three minutes. It reads the release's `release.json`, which names its image and its chart,
@@ -533,8 +562,7 @@ a host of your company's own, such as `ehos.client.example`, and seven DNS recor
    accounts, and stops. It prints the seven records with their values.
 
    ```bash
-   GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" \
-     ehosctl install --host ehos.client.example --public-certificates
+   ehosctl install --host ehos.client.example --public-certificates
    ```
 
 3. Make the seven records at your DNS provider, as the next section says.
@@ -697,8 +725,7 @@ Before you start:
    prints the seven records, and stops. EHOS continues to answer at the old host.
 
    ```bash
-   GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" \
-     ehosctl install --host ehos.client.example --public-certificates
+   ehosctl install --host ehos.client.example --public-certificates
    ```
 
 2. Make the seven records, as [the section above](#make-the-dns-records-for-public-certificates)
@@ -1772,8 +1799,8 @@ right to end connections.
   deleted, the operator makes new keys at its next start and restarts the server, which then trusts
   only the new keys. Uninstalling EHOS keeps the
   Secret and the volume.
-- **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
-  the new one.
+- **The token of the cluster**, if you gave one, expires after 90 days. Run
+  `ehosctl install --version <the version that runs>` with the new one as `GHCR_TOKEN`.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
   every database on it. It releases the server's address, which the provider
   may give to someone else: take it out of whatever admits it first, such as a mail relay's rule or a
@@ -2290,7 +2317,7 @@ this section, with the values of your installation.
 Keep these in a password manager that the installation administrators share:
 
 - the state passphrase;
-- the token of the machine account that the cluster pulls images with
+- if the cluster pulls private images, the token of the machine account
   ([A token for the cluster](#a-token-for-the-cluster)).
 
 The copy of `~/.ehos/<installation>/` does not go in the shared password manager.
@@ -2408,9 +2435,9 @@ To import the file on the workstation of the person:
      another name, add `--name <your entry>`.
    - For a copy, `ehosctl server tunnel` alone. Send your public IPv4 address to the owner of the
      state, who adds it with `ehosctl server allow --name <your name> --address <your address>`.
-3. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
-   token of the machine account as `GHCR_TOKEN`. It adds the installation to the configuration of
-   `ehosctl`. On the server it changes only the token that the cluster pulls images with.
+3. Run `ehosctl install --installation <installation> --version <the version that runs>`. It adds
+   the installation to the configuration of `ehosctl`. Without `GHCR_TOKEN`, the cluster keeps the
+   token that it holds.
 4. Remove the file.
 
 If the owner of the state cannot run `up` or `down` any more, a copy takes the state over with
