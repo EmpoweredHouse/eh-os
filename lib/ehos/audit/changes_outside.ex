@@ -128,7 +128,9 @@ defmodule Ehos.Audit.ChangesOutside do
     """
   end
 
-  # Grouped, since a report can be forged of a change that has one.
+  # Grouped, since a report can be forged of a change that has one. The SQL is this module's own
+  # constants, here and in forged/2: each value is a parameter.
+  # sobelow_skip ["SQL.Query"]
   defp changes(since, params) do
     Repo.query!(
       """
@@ -144,6 +146,7 @@ defmodule Ehos.Audit.ChangesOutside do
     ).rows
   end
 
+  # sobelow_skip ["SQL.Query"]
   defp forged(since, params) do
     %{rows: [[count]]} =
       Repo.query!(
