@@ -15,7 +15,8 @@ defmodule Ehos.EiExport.Changes do
   A value that leaves on both sides is listed when its exit changes (`exit`), or else when its
   field's personal mark came or went (`personal`). A label that changes alone is not listed. A view
   that leaves on both sides is listed when a value changes, or when whether it is also read as
-  documents does.
+  documents does; not when its title, its date or its medium alone does, since the same values
+  leave.
   """
 
   alias Ehos.EiExport.Document

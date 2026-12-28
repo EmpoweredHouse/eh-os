@@ -582,6 +582,7 @@ defmodule Ehos.EiReads do
       document: view["document"],
       title: view["title"],
       date: view["date"],
+      medium: view["medium"],
       fields:
         for field <- view["fields"] do
           %{

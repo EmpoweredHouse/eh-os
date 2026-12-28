@@ -27,9 +27,10 @@ defmodule Ehos.EiExport.Document do
   11. refuses a `date` on a view that is not a document view, and on an exportable document view one
       that is not an exported, plain field of one day or one instant; it may be personal, as only
       its own document shows it;
-  12. refuses a label, a title or a context's name that is not a label as
+  12. refuses a `medium` on a view that is not a document view, since it says what a document is;
+  13. refuses a label, a title or a context's name that is not a label as
       `Ehos.Text.label_refusal/1` reads one (D-75, D-220);
-  13. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
+  14. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
       given, `format` included, which EHOS compares and never computes.
 
   A refusal gives at least one reason and at most `max_reasons/0`, each at most
@@ -116,6 +117,7 @@ defmodule Ehos.EiExport.Document do
          :ok <- placed(keys(read)),
          :ok <- placed(titles(read)),
          :ok <- placed(dates(read)),
+         :ok <- placed(mediums(read)),
          :ok <- placed(labels(read)) do
       {:ok, %{document: decoded, digest: decoded |> Jcs.encode() |> Manifest.digest()}}
     else
@@ -406,6 +408,14 @@ defmodule Ehos.EiExport.Document do
 
       true ->
         nil
+    end
+  end
+
+  defp mediums(document) do
+    for {%{"document" => false, "medium" => medium}, v} <- Enum.with_index(document["views"]),
+        medium != nil do
+      {["views", v, "medium"],
+       "is #{medium}, and the view is not read as documents; only a document has a medium"}
     end
   end
 
