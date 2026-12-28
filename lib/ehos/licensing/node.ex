@@ -319,7 +319,7 @@ defmodule Ehos.Licensing.Node do
 
   It also mails, from the writer's process, the people whom a renewal of `required_second_factor`
   in the write covers again (D-257); a renewal that no writer mailed, as after a crash, goes with
-  the next write's.
+  the next write or the next load.
   """
   @spec changed(atom()) :: :ok
   def changed(name \\ __MODULE__) do
@@ -336,6 +336,11 @@ defmodule Ehos.Licensing.Node do
         "The renewal of the required second factor could not be mailed: #{inspect(exception.__struct__)}"
       )
 
+      :ok
+  catch
+    # As when the process that sends the mail is not running; its reason can carry arguments.
+    :exit, _reason ->
+      Logger.warning("The renewal of the required second factor could not be mailed: exit")
       :ok
   end
 
@@ -396,6 +401,9 @@ defmodule Ehos.Licensing.Node do
 
   @impl true
   def handle_info(:check, state), do: {:noreply, loaded(state, @check_ms)}
+
+  # A message nobody asked for, as a reply that came after its caller gave up, changes nothing.
+  def handle_info(_message, state), do: {:noreply, state}
 
   # Many callers can ask for one read; the first one due makes it.
   defp read(state) do
@@ -507,9 +515,11 @@ defmodule Ehos.Licensing.Node do
   end
 
   # D-257: the end of the cover of `required_second_factor`, written where no write of licenses
-  # wrote it yet. It does not stop the load: the next one tries again.
+  # wrote it, or wrote it out of date; then the mail of a renewal that no writer mailed. Neither
+  # stops the load: the next one tries again.
   defp second_factor_cover do
-    Store.first_second_factor_cover(timeout: @load_ms)
+    :ok = Store.sync_second_factor_cover(timeout: @load_ms)
+    renewals_mailed()
   rescue
     exception ->
       Logger.warning(

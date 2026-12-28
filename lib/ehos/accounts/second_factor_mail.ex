@@ -10,16 +10,31 @@ defmodule Ehos.Accounts.SecondFactorMail do
   require Logger
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{PersonNotifier, SecondFactorRenewal}
+  alias Ehos.Accounts.{PersonNotifier, SecondFactorCover}
   alias Ehos.Mailer
 
   @doc "Mails each person the requirement covers who has no second factor."
   @spec required() :: :ok
   def required, do: start(fn -> Accounts.people_without_second_factor() end)
 
-  @doc "Mails each person one of `renewals` newly covers who has no second factor."
-  @spec renewed([SecondFactorRenewal.t()]) :: :ok
-  def renewed(renewals), do: start(fn -> Accounts.people_newly_covered(renewals) end)
+  @doc """
+  Mails each person whom a renewal that nobody mailed yet newly covers, and who has no second
+  factor. The task claims the renewals itself, so one whose task did not start waits for the next
+  call; where the installation sends no mail, they are claimed here and mailed to nobody.
+  """
+  @spec renewed() :: :ok
+  def renewed do
+    if SecondFactorCover.unmailed?(), do: claimed(Mailer.enabled?())
+    :ok
+  end
+
+  defp claimed(true = _mail),
+    do: start(fn -> Accounts.people_newly_covered(SecondFactorCover.claim_unmailed()) end)
+
+  defp claimed(false = _mail) do
+    _claimed = SecondFactorCover.claim_unmailed()
+    :ok
+  end
 
   @doc "The process that sends the mail, which `Ehos.Application` starts."
   @spec child_spec(term()) :: Supervisor.child_spec()

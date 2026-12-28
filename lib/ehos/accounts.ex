@@ -3269,20 +3269,23 @@ defmodule Ehos.Accounts do
   @doc """
   Stores when the cover of `required_second_factor` ends (D-257): `covered_until`, the latest end
   of the licenses that name it, or nil when none ever did. Called by `Ehos.Licensing` alone, in the
-  transaction of each write of licenses, at `now`. A cover that had ended and holds again is a
-  renewal, `:renewed`: after the write commits, `mail_second_factor_renewals/0` mails the people it
-  newly covers.
+  transaction of each write of licenses, and at a load that finds the stored end out of date, at
+  `now`. A cover that had ended and holds again is a renewal: after the write commits,
+  `mail_second_factor_renewals/0` mails the people it newly covers.
   """
-  @spec put_second_factor_cover!(DateTime.t() | nil, DateTime.t()) :: :ok | :renewed
+  @spec put_second_factor_cover!(DateTime.t() | nil, DateTime.t()) :: :ok
   defdelegate put_second_factor_cover!(covered_until, now), to: SecondFactorCover, as: :put!
 
   @doc "How many days after a renewal the people it newly covers need a second factor (D-257)."
   @spec second_factor_renewal_days() :: pos_integer()
   defdelegate second_factor_renewal_days, to: SecondFactorCover, as: :renewal_days
 
-  @doc "Whether the end of the cover of `required_second_factor` is stored (D-257)."
-  @spec second_factor_cover_stored?() :: boolean()
-  defdelegate second_factor_cover_stored?, to: SecondFactorCover, as: :stored?
+  @doc """
+  The end of the cover of `required_second_factor` as stored (D-257), `{:ok, covered_until}`, or
+  `:none` when nothing is stored yet. `opts` go to the read.
+  """
+  @spec second_factor_cover_stored(keyword()) :: {:ok, DateTime.t() | nil} | :none
+  defdelegate second_factor_cover_stored(opts \\ []), to: SecondFactorCover, as: :stored
 
   @doc """
   The enabled people without a second factor whom the requirement covers (D-257), each with the
@@ -3355,18 +3358,13 @@ defmodule Ehos.Accounts do
 
   @doc """
   Mails each person whom a renewal of `required_second_factor` newly covers, who has no second
-  factor, the day from which they need one (D-257), off the caller's process. Each renewal is
-  claimed once in the database, so a renewal that two nodes see is mailed once; a node calls this
-  after each load of the licenses. Nothing where the installation sends no mail (D-36): the
-  renewals are claimed all the same.
+  factor, the day from which they need one (D-257), off the caller's process. The mail claims each
+  renewal once in the database, so a renewal that two nodes see is mailed once, and one whose mail
+  did not start goes with the next call: after a write of licenses, and at each load of them.
+  Nothing where the installation sends no mail (D-36): the renewals are claimed all the same.
   """
   @spec mail_second_factor_renewals() :: :ok
-  def mail_second_factor_renewals do
-    case SecondFactorCover.claim_unmailed(Ehos.Clock.current().utc_now()) do
-      [] -> :ok
-      renewals -> SecondFactorMail.renewed(renewals)
-    end
-  end
+  defdelegate mail_second_factor_renewals, to: SecondFactorMail, as: :renewed
 
   @doc """
   Mails each enabled person without a second factor whom the requirement covers the day from which
@@ -3386,13 +3384,22 @@ defmodule Ehos.Accounts do
   day from which the requirement asks them for one. None while the requirement is off.
   """
   @spec people_newly_covered([SecondFactorRenewal.t()]) :: [{Person.t(), Date.t()}]
-  def people_newly_covered(renewals) do
-    day = SecondFactorRequirement.starts_on()
+  def people_newly_covered([]), do: []
 
-    for {person, due} <- people_without_second_factor(),
+  def people_newly_covered(renewals) do
+    case SecondFactorRequirement.starts_on() do
+      nil -> []
+      day -> newly_covered(required_of(without_factor_query(), day), renewals, day)
+    end
+  end
+
+  defp newly_covered(people, renewals, day),
+    do:
+      for(
+        {person, due} <- people,
         Enum.any?(renewals, &SecondFactorCover.newly_covered?(&1, day, person.inserted_at)),
         do: {person, due}
-  end
+      )
 
   @doc """
   The person of the session that `token` is the token of, while the requirement of a second

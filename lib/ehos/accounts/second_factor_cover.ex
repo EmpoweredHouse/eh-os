@@ -35,10 +35,23 @@ defmodule Ehos.Accounts.SecondFactorCover do
   @doc "The cover as it is stored now."
   @spec read() :: cover()
   def read do
-    %{
-      covered_until: Repo.one(from c in __MODULE__, select: c.covered_until),
-      renewals: Repo.all(from r in SecondFactorRenewal, order_by: [r.renewed_at, r.id])
-    }
+    # One query, as a session's requests read it: a renewal is recorded only with the row.
+    rows =
+      Repo.all(
+        from c in __MODULE__,
+          left_join: r in SecondFactorRenewal,
+          on: true,
+          order_by: [r.renewed_at, r.id],
+          select: {c.covered_until, r}
+      )
+
+    case rows do
+      [] ->
+        %{covered_until: nil, renewals: []}
+
+      [{until, _first} | _rest] ->
+        %{covered_until: until, renewals: for({_until, %{} = r} <- rows, do: r)}
+    end
   end
 
   @doc "How many days after a renewal the people it newly covers need a second factor."
@@ -138,9 +151,9 @@ defmodule Ehos.Accounts.SecondFactorCover do
   @doc """
   Stores that the cover ends at `covered_until`, nil when no end is known, written at `now` in the
   transaction of a write of licenses. A cover that had ended and now holds again is a renewal: it is
-  recorded, and the answer is `:renewed`.
+  recorded, for its mail.
   """
-  @spec put!(DateTime.t() | nil, DateTime.t()) :: :ok | :renewed
+  @spec put!(DateTime.t() | nil, DateTime.t()) :: :ok
   def put!(covered_until, %DateTime{} = now) do
     # Under a lock of its own: two writes at once read the end one after the other, so a renewal
     # is recorded once, and a row that does not exist yet has no lock to take.
@@ -161,7 +174,7 @@ defmodule Ehos.Accounts.SecondFactorCover do
   defp renewed(%DateTime{} = was, until, now) do
     if ended?(was, now) and not ended?(until, now) do
       _renewal = Repo.insert!(%SecondFactorRenewal{lapsed_at: was, renewed_at: now})
-      :renewed
+      :ok
     else
       :ok
     end
@@ -172,22 +185,32 @@ defmodule Ehos.Accounts.SecondFactorCover do
   defp ended?(nil = _until, _now), do: false
   defp ended?(%DateTime{} = until, now), do: DateTime.compare(now, until) != :lt
 
-  @doc "Whether the end of the cover is stored at all."
-  @spec stored?() :: boolean()
-  def stored?, do: Repo.exists?(__MODULE__)
+  @doc "The end of the cover as stored, `{:ok, covered_until}`, or `:none` when no row is stored."
+  @spec stored(keyword()) :: {:ok, DateTime.t() | nil} | :none
+  def stored(opts \\ []) do
+    case Repo.all(from(c in __MODULE__, select: c.covered_until), opts) do
+      [until] -> {:ok, until}
+      [] -> :none
+    end
+  end
 
   @doc """
-  The renewals whose people nobody mailed yet, each now marked mailed at `now`: of two nodes that
-  ask at once, one gets each renewal.
+  The renewals whose people nobody mailed yet, each now marked mailed: of two nodes that ask at
+  once, one gets each renewal.
   """
-  @spec claim_unmailed(DateTime.t()) :: [SecondFactorRenewal.t()]
-  def claim_unmailed(%DateTime{} = now) do
+  @spec claim_unmailed() :: [SecondFactorRenewal.t()]
+  def claim_unmailed do
+    # One statement: a renewal that two nodes claim at once goes to one of them.
     {_count, claimed} =
       Repo.update_all(
         from(r in SecondFactorRenewal, where: is_nil(r.mailed_at), select: r),
-        set: [mailed_at: DateTime.truncate(now, :second)]
+        set: [mailed_at: DateTime.truncate(Ehos.Clock.current().utc_now(), :second)]
       )
 
     claimed
   end
+
+  @doc "Whether a renewal waits for its mail."
+  @spec unmailed?() :: boolean()
+  def unmailed?, do: Repo.exists?(from r in SecondFactorRenewal, where: is_nil(r.mailed_at))
 end

@@ -9,7 +9,7 @@ defmodule Ehos.RequiredSecondFactor do
   - Turning the requirement on, and a day before the one set, widen what it asks for, so each
     asks the Enterprise license for `required_second_factor` (D-247). Turning it off, a later day
     and the same day ask nothing of it: what narrows access or protects never waits for a license
-    (D-212). A lapsed license so leaves the requirement in force.
+    (D-212).
   - A day is today or later, in UTC.
   - After the last license that names `required_second_factor` ends, the requirement covers only
     the people whose accounts existed then, and does not start if its day had not come

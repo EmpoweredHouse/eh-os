@@ -17,7 +17,7 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
   import Hammox
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, Scope, SecondFactorCover}
+  alias Ehos.Accounts.{Person, Scope, SecondFactorCover, SecondFactorRenewal}
   alias Ehos.Licensing
   alias Ehos.Licensing.{Features, Node, ReleaseMock, Store}
   alias Ehos.RequiredSecondFactor
@@ -256,6 +256,51 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
     assert Accounts.second_factor_required_from(newcomer) == nil
   end
 
+  test "an end that a release which did not keep it left out of date is corrected at the next load",
+       c do
+    licensed(c, @start, @ends)
+    {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, @today)
+    advance(c.clock, 11 * @day)
+    newcomer = joined(c)
+    address = newcomer.email
+
+    # 2030-01-27: a renewal, written as such a release writes it: the stored end stays the old one.
+    advance(c.clock, @day)
+    licensed(c, now(c), now(c) + 365 * @day)
+    assert_receive {:email, %Swoosh.Email{to: [{_, ^address}]}}, 1_000
+
+    {1, _rows} =
+      Repo.update_all(SecondFactorCover, set: [covered_until: DateTime.from_unix!(@ends)])
+
+    {1, _rows} = Repo.delete_all(SecondFactorRenewal)
+
+    assert Accounts.second_factor_required_from(newcomer) == nil
+
+    loaded()
+
+    assert Repo.one(from c in SecondFactorCover, select: c.covered_until) ==
+             DateTime.from_unix!(now(c) + 365 * @day)
+
+    assert Accounts.second_factor_required_from(newcomer) == ~D[2030-02-03]
+    assert mailed() == [~U[2030-01-27 00:00:00Z]]
+  end
+
+  test "a renewal whose mail did not start is mailed at the next load", c do
+    licensed(c, @start, @ends)
+    {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, @today)
+    advance(c.clock, 11 * @day)
+    newcomer = joined(c)
+    address = newcomer.email
+    advance(c.clock, @day)
+    licensed(c, now(c), now(c) + 365 * @day)
+    assert_receive {:email, %Swoosh.Email{to: [{_, ^address}]}}, 1_000
+    {1, _rows} = Repo.update_all(SecondFactorRenewal, set: [mailed_at: nil])
+
+    loaded()
+
+    assert mailed() == [~U[2030-01-27 00:00:00Z]]
+  end
+
   ## Helpers
 
   defp licensed(c, nbf, exp) do
@@ -280,6 +325,23 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
   defp read_licenses(c) do
     Agent.update(c.clock, &%{&1 | monotonic: &1.monotonic + 5_000})
     _ = Node.enabled?("required_second_factor", Node)
+    _state = :sys.get_state(Node)
+  end
+
+  # When each renewal was mailed, once the mail that the node started is done. The node sends it,
+  # so Swoosh's test adapter hands it to the node and not to the test.
+  defp mailed do
+    for pid <- Task.Supervisor.children(Ehos.Accounts.SecondFactorMail) do
+      ref = Process.monitor(pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 1_000
+    end
+
+    Repo.all(from r in SecondFactorRenewal, order_by: r.id, select: r.mailed_at)
+  end
+
+  # The node's next load, as its timer starts it.
+  defp loaded do
+    send(Node, :check)
     _state = :sys.get_state(Node)
   end
 

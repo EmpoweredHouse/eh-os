@@ -6,6 +6,7 @@ defmodule EhosWeb.SecondFactorRequirementTest do
   # its next renewal.
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -13,7 +14,8 @@ defmodule EhosWeb.SecondFactorRequirementTest do
   import Hammox
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Factors, Scope}
+  alias Ehos.Accounts.{Factors, Person, Scope}
+  alias Ehos.Repo
 
   @moduletag evidence: "D-257"
 
@@ -250,10 +252,19 @@ defmodule EhosWeb.SecondFactorRequirementTest do
   # #2961: after the last Enterprise license that named the feature ended, a person whose account
   # was made after that end is not covered.
   describe "from the day, for a person who joined after the license ended" do
+    # The day before the end, which came before the person's account was made: neither depends on
+    # how long the setup took, nor on the hour of the run.
     setup c do
-      :ok = Accounts.put_second_factor_requirement!(today(), c.administrator)
+      :ok = Accounts.put_second_factor_requirement!(Date.add(today(), -1), c.administrator)
       now = DateTime.utc_now()
-      _ended = Accounts.put_second_factor_cover!(DateTime.add(now, -1), now)
+      :ok = Accounts.put_second_factor_cover!(DateTime.add(now, -60), now)
+      joined = DateTime.truncate(now, :second)
+
+      {1, _rows} =
+        Repo.update_all(from(p in Person, where: p.id == ^c.person.id),
+          set: [inserted_at: joined]
+        )
+
       :ok
     end
 

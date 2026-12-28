@@ -571,12 +571,9 @@ defmodule Ehos.Licensing.Store do
   # only the people whose accounts existed then. `Ehos.Accounts` cannot read the licenses, since
   # this context depends on it, so each write of licenses tells it when the feature's cover ends,
   # in the same transaction. The end is known ahead, so a lapse by time needs no write.
-  defp second_factor_cover do
-    _renewed =
+  defp second_factor_cover,
+    do:
       Accounts.put_second_factor_cover!(second_factor_covered_until(), Clock.current().utc_now())
-
-    :ok
-  end
 
   # The latest end of the stored licenses that name the feature, a license bought ahead included,
   # so a gap before it is no end (D-212), or of the end already recorded for it; nil if none ever
@@ -606,25 +603,30 @@ defmodule Ehos.Licensing.Store do
 
   @doc """
   Writes when the cover of `required_second_factor` ends, as each write of licenses does (D-257),
-  where it was never written: on an installation that held licenses before EHOS kept it. A node
-  calls it when it loads the licenses. `opts` go to the reads and to the transaction, as
-  `timeout:`; the transaction waits at most 2 seconds for the version's lock, as
-  `release_revocations/2` does.
+  where the stored end is missing or differs from the licenses': on an installation that held
+  licenses before EHOS kept it, or after a release that did not keep it wrote licenses. A node
+  calls it when it loads the licenses; it takes the version's lock only to write. `opts` go to the
+  reads and to the transaction, as `timeout:`; the transaction waits at most 2 seconds for the
+  version's lock, as `release_revocations/2` does.
   """
-  @spec first_second_factor_cover(keyword()) :: :ok
-  def first_second_factor_cover(opts \\ []) do
-    if Accounts.second_factor_cover_stored?(), do: :ok, else: write_first_cover(opts)
+  @spec sync_second_factor_cover(keyword()) :: :ok
+  def sync_second_factor_cover(opts \\ []) do
+    if out_of_date?(opts), do: write_second_factor_cover(opts), else: :ok
   end
 
-  defp write_first_cover(opts) do
+  defp out_of_date?(opts),
+    do: Accounts.second_factor_cover_stored(opts) != {:ok, second_factor_covered_until(opts)}
+
+  defp write_second_factor_cover(opts) do
     {:ok, :ok} =
       Repo.transact(
         fn ->
-          %{num_rows: _rows} = Repo.query!("SET LOCAL lock_timeout = '2s'")
+          %{num_rows: _rows} = Repo.query!("SET LOCAL lock_timeout = '2s'", [], opts)
           :ok = lock()
 
-          if not Accounts.second_factor_cover_stored?() do
-            _renewed =
+          # Read again under the lock: a write of licenses in between wrote it already.
+          if out_of_date?(opts) do
+            :ok =
               Accounts.put_second_factor_cover!(
                 second_factor_covered_until(opts),
                 Clock.current().utc_now()

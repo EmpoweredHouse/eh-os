@@ -214,7 +214,7 @@ defmodule EhosWeb.SecondFactorRequirementLive do
 
   defp renewal,
     do:
-      "A new Enterprise license covers everyone again, and gives each person it adds " <>
+      "A new Enterprise license covers everyone again, and gives each person it adds at least " <>
         "#{Accounts.second_factor_renewal_days()} days to add a second factor."
 
   defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
