@@ -235,6 +235,11 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             {{- include "ehos.governanceEnv" (dict "context" . "as" "runtime") | nindent 12 }}
+            # D-263: by its pod's name a server finds that an earlier one ended in the same pod.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
           # A terminating pod leaves the Service's endpoints at the same moment it is sent SIGTERM,
           # and the Ingress controller learns of it a little later. The pause keeps the pod serving
           # until then, so no request is routed to a closed port. The kubelet's own sleep action:

@@ -151,8 +151,8 @@ config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatus
 # (Ehos.Installation.Domain.Checker.pass/0) and the mapped domains themselves
 # (Ehos.Domains.Checker.pass/0), prune ended sign-in sessions themselves
 # (Ehos.SignIn.prune_ended_sessions/0), ask the database for the trusted repositories, whose rows
-# are each test's own, start their own licensing process (Ehos.Licensing.Node), and flush the
-# counters themselves.
+# are each test's own, start their own licensing process (Ehos.Licensing.Node), flush the
+# counters themselves, and make the passes of the alerts (Ehos.Alerts.Watch.pass/2).
 config :ehos, Ehos.Application,
   starts: [
     poller: false,
@@ -167,7 +167,8 @@ config :ehos, Ehos.Application,
     trusted: false,
     licensing: false,
     refusals_flush: false,
-    unrecorded_flush: false
+    unrecorded_flush: false,
+    alerts: false
   ]
 
 # Print only warnings and errors during test

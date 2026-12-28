@@ -192,6 +192,9 @@ Ehos.ProcessEnvironment.read!(fn ->
   config :ehos, :internal_listener, EhosWeb.Internal.from_env!(env)
   # D-EI: the ei role's address, where the chart runs the role; none otherwise.
   config :ehos, Ehos.EiRecipients, Ehos.EiRecipients.Settings.from_env!(env)
+
+  # D-263: the pod this server runs in, by which the next one finds a restart.
+  config :ehos, Ehos.Alerts, pod: env["POD_NAME"]
   # D-91: the commit the image was built from, which its build gives it.
   config :ehos, Ehos.Version, Ehos.Version.from_env!(env)
 end)
