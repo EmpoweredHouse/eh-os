@@ -200,6 +200,20 @@ defmodule Ehos.EiExport.DocumentTest do
               ]}
   end
 
+  # The schema bounds no key's length. This one takes 8.5 million reductions, and took 78 million,
+  # 1 s on a laptop, while the view's fields were put by name again for each name of the key.
+  test "checks a key of thousands of names by reading the view's fields one time" do
+    more = for n <- 1..1_000, do: field("more_#{n}", leaf("string", "string"))
+
+    many =
+      with_view(0, fn view ->
+        %{view | "fields" => view["fields"] ++ more, "key" => List.duplicate("entry_id", 9_000)}
+      end)
+
+    {reductions, {:ok, _kept}} = Reductions.counted(fn -> read(many) end)
+    assert reductions < 25_000_000, "took #{reductions} reductions"
+  end
+
   test "refuses a key or a title that names an array or an object of one value" do
     codes = field("codes", %{"type" => "array", "items" => leaf("string", "string")})
     keyed = with_view(0, &%{&1 | "fields" => &1["fields"] ++ [codes], "key" => ["codes"]})
