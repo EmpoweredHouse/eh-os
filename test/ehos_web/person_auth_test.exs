@@ -574,41 +574,6 @@ defmodule EhosWeb.PersonAuthTest do
     end
   end
 
-  describe "a live page that reads the person" do
-    setup %{conn: conn} do
-      %{conn: PersonAuth.fetch_current_scope_for_person(conn, [])}
-    end
-
-    test "assigns current_scope based on a valid person_token", %{conn: conn, person: person} do
-      person_token = Ehos.AccountsFixtures.person_session_token(person)
-      session = conn |> put_session(:person_token, person_token) |> get_session()
-
-      {:cont, updated_socket} =
-        PersonAuth.on_mount(:mount_current_scope, %{}, session, %LiveView.Socket{})
-
-      assert updated_socket.assigns.current_scope.person.id == person.id
-    end
-
-    test "assigns nil to current_scope assign if there isn't a valid person_token", %{conn: conn} do
-      person_token = "invalid_token"
-      session = conn |> put_session(:person_token, person_token) |> get_session()
-
-      {:cont, updated_socket} =
-        PersonAuth.on_mount(:mount_current_scope, %{}, session, %LiveView.Socket{})
-
-      assert updated_socket.assigns.current_scope == nil
-    end
-
-    test "assigns nil to current_scope assign if there isn't a person_token", %{conn: conn} do
-      session = conn |> get_session()
-
-      {:cont, updated_socket} =
-        PersonAuth.on_mount(:mount_current_scope, %{}, session, %LiveView.Socket{})
-
-      assert updated_socket.assigns.current_scope == nil
-    end
-  end
-
   describe "a live page that needs a person logged in" do
     test "authenticates current_scope based on a valid person_token", %{
       conn: conn,

@@ -133,7 +133,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
     # The domain builds the page's address from the console's, so nothing checks it against
     # the routes when EHOS compiles.
     test "the sign-in page an invitation names is a page of the console" do
-      assert %{route: "/people/log-in", plug: Phoenix.LiveView.Plug} =
+      assert %{route: "/people/log-in", plug: EhosWeb.LogInController} =
                Phoenix.Router.route_info(EhosWeb.Router, "GET", "/people/log-in", "localhost")
     end
 
