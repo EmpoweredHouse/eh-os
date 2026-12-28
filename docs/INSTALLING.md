@@ -2960,7 +2960,15 @@ rm /somewhere/else/ei-pseudonym-key
 of the database is from before the first read, it holds no fingerprint. The role then starts with a
 new key, and a recipient gets a new pseudonym for each person with no refusal.
 
-If the key is lost and the recovery kit has no copy, accept the new key:
+Before you accept a new key, look for the old one in two places:
+
+- the recovery kit;
+- the Secret that the role used before. If a change of the chart's values dropped or changed
+  `ei.pseudonymKey.existingSecret`, the old key is still in the earlier Secret. The chart also keeps
+  the Secret that it made, `ehos-ei-pseudonym-key`, when you name another one.
+
+If you find the old key, give the role that Secret again, or a Secret with the copy, as above.
+Nothing changes for the recipients then. If the key is in neither place, accept the new key:
 
 1. Restart the role, so that each of its pods has the new key:
    `kubectl -n ehos-system rollout restart deployment/ehos-ei`.
@@ -2973,8 +2981,28 @@ If the key is lost and the recovery kit has no copy, accept the new key:
 6. Tell the owner of each recipient to read every view again from the start. The rows that a
    recipient already has hold the old pseudonyms, which do not join with the new ones.
 
-You cannot undo this. It needs no Enterprise license. EHOS never takes a key again that it replaced.
-If the console says that a pod still runs with such a key, restart the role.
+You cannot undo this. It needs no Enterprise license.
+
+EHOS never takes a key again that it replaced. If the console says that the role used such a key,
+there are two causes:
+
+- A pod of the role still runs with it, because the role did not restart after the key changed.
+  Restart the role.
+- The Secret of the role holds it again, for example from a copy that someone restored after a
+  person accepted the new key. A restart then changes nothing. Put the key that EHOS takes now in a
+  Secret, from the recovery kit, as above. Then restart the role.
+
+If the key that EHOS takes now is lost too, give the role a new key:
+
+1. Make a Secret with a new key:
+
+   ```bash
+   openssl rand -base64 32 | kubectl -n ehos-system create secret generic ehos-ei-pseudonym-key-new --from-file=key=/dev/stdin
+   ```
+
+2. Name that Secret in the chart's `ei.pseudonymKey.existingSecret`, and upgrade.
+3. Accept the new key with the steps above, from the restart of the role on. To copy the key to the
+   recovery kit, use the name of the new Secret.
 
 ### Get a person back in after a lost phone
 

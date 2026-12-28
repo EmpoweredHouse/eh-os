@@ -446,6 +446,8 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       community_license(c.licensing, c.admin)
       view = page(c)
       assert has_element?(view, "#ei-key-changed", @offered)
+      assert has_element?(view, "#ei-key-changed", "in the recovery kit and in the Secret")
+      assert has_element?(view, "#ei-key-changed code", "ei.pseudonymKey.existingSecret")
       assert has_element?(view, "#ei-key-changed", "put it back and restart the role")
       assert has_element?(view, "#ei-key-changed", "stays until a recipient reads again")
       assert has_element?(view, "#accept-ei-key[data-confirm*='You cannot undo this.']")
@@ -466,13 +468,15 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert {:ok, %{pinned: @pinned}} = EiReads.pseudonym_key(c.admin)
     end
 
-    test "that EHOS replaced before is a pod's to restart, and has no button", c do
+    test "that EHOS replaced before is a pod's or an old copy's, and has no button", c do
       # The key the role offered was pinned once, and another one replaced it.
       Repo.insert!(%PseudonymFingerprint{fingerprint: @offered})
       Repo.insert!(%PseudonymFingerprint{fingerprint: String.duplicate("c3", 32)})
       view = page(c)
 
-      assert has_element?(view, "#ei-key-changed[data-acceptable=false]", "Restart the role.")
+      assert has_element?(view, "#ei-key-changed[data-acceptable=false] li", "Restart the role.")
+      assert has_element?(view, "#ei-key-changed li", "The Secret of the role holds it again")
+      assert has_element?(view, "#ei-key-changed", "give the role a new key")
       refute has_element?(view, "#accept-ei-key")
 
       render_click(view, "accept_key", %{"fingerprint" => @offered})

@@ -547,13 +547,21 @@ read with another key. A fingerprint tells one key from another. It gives nothin
 - `offered` is null, unless EHOS refused the last read because the role used another key. After you
   put the old key back, it stays until a recipient reads again.
 - `acceptable` is true when you can accept the offered key. It is false for a key that EHOS replaced
-  before: a pod of the role still runs with it, so restart the role.
+  before, which EHOS never takes again. There are two causes:
+  - A pod of the role still runs with that key. Restart the role.
+  - The Secret of the role holds that key again, for example from an old copy. A restart then
+    changes nothing. Put the key that EHOS takes now in the Secret, and restart the role. If that
+    key is lost, [give the role a new one](INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei).
 
-To accept that key, send its fingerprint: `{"fingerprint": "c3d4…"}`. EHOS then refuses the old
-key, and gives every recipient the next `pseudonymGeneration`. Each recipient gets a new pseudonym
-for each person, so it must read every view again from the start. You cannot undo this. If you have
-a copy of the old key, restore it instead: then nothing changes for the recipients. The call needs
-no license. It is recorded as `ei_pseudonym_key.renew`, with both fingerprints.
+Before you accept a key, look for the old one in the recovery kit, and in the Secret that the role
+used before. If the chart's `ei.pseudonymKey.existingSecret` changed, the old key is still in the
+earlier Secret. If you find the old key, restore it instead: then nothing changes for the
+recipients.
+
+To accept the offered key, send its fingerprint: `{"fingerprint": "c3d4…"}`. EHOS then refuses the
+old key, and gives every recipient the next `pseudonymGeneration`. Each recipient gets a new
+pseudonym for each person, so it must read every view again from the start. You cannot undo this.
+The call needs no license. It is recorded as `ei_pseudonym_key.renew`, with both fingerprints.
 
 | Status | `error` | When |
 | --- | --- | --- |

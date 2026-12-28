@@ -211,8 +211,8 @@ defmodule EhosWeb.EiRecipientsLive do
   attr :key, :map, required: true, doc: "as `Ehos.EiReads.pseudonym_key/1` gives it"
 
   # D-EI: the role offered a key that EHOS did not pin, so EHOS refuses the reads of its pods until a
-  # person puts the old key back or accepts the new one. A key that was replaced before is one of a
-  # pod that was not restarted: accepting it would give every recipient new pseudonyms for nothing.
+  # person puts the old key back or accepts the new one. A key that was replaced before comes from a
+  # pod that was not restarted, or from a Secret that holds an old copy again: EHOS never takes it.
   defp key_changed(assigns) do
     ~H"""
     <.notice
@@ -227,9 +227,14 @@ defmodule EhosWeb.EiRecipientsLive do
       </p>
       <%= if @key.acceptable? do %>
         <p>
-          If the recovery kit holds the old key, put it back and restart the role. Then nothing changes
-          for the recipients. This notice stays until a recipient reads again. Do not accept the new
-          key then. <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
+          Look for the old key first, in the recovery kit and in the Secret that the role used before.
+          If the chart's value <code>ei.pseudonymKey.existingSecret</code>
+          changed, the old key is still in the earlier Secret.
+        </p>
+        <p>
+          If you find the old key, put it back and restart the role. Then nothing changes for the
+          recipients. This notice stays until a recipient reads again. Do not accept the new key
+          then. <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
         </p>
         <p>
           If the old key is lost, accept the new one. Every recipient then gets a new pseudonym for
@@ -249,9 +254,20 @@ defmodule EhosWeb.EiRecipientsLive do
           Accept the new key
         </.button>
       <% else %>
+        <p>EHOS replaced this key before, and does not take it again. There are two causes:</p>
+        <ul class="list-disc space-y-1 pl-5">
+          <li>
+            A pod of the role still runs with it, because the role did not restart after the key
+            changed. Restart the role.
+          </li>
+          <li>
+            The Secret of the role holds it again, for example from an old copy. A restart then
+            changes nothing. Put the key that EHOS takes now in the Secret, and restart the role.
+          </li>
+        </ul>
         <p>
-          It is a key that EHOS replaced before, so a pod of the role still runs with it. Restart the
-          role. This notice stays until a recipient reads again.
+          This notice stays until a recipient reads again. If the key that EHOS takes now is lost,
+          give the role a new key.
           <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
         </p>
       <% end %>
