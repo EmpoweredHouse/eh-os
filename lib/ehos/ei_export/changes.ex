@@ -12,15 +12,20 @@ defmodule Ehos.EiExport.Changes do
   value, and an array adds nothing. It leaves as a pseudonym where it carries `x-ehos-pseudonym`,
   and as it is otherwise, as the role puts pseudonyms in.
 
-  A value that leaves on both sides is listed when its exit changes (`exit`), or else when another
-  value took its place: the old one stops, and the new one starts beside it. What makes it another
-  is its contract type, the entity it refers to, what its pseudonym is of (`x-ehos-pseudonym`: one
-  of `ehos.person` joins with other applications' rows), whether a person writes it, or whether it
-  is an identifier with no referent. Else it is listed when its field's personal mark came or went
-  (`personal`). A label, a unit, an enum's words, a bound or a null that changes alone is not
-  listed, nor is a value that becomes a list of it, whose path is the same. A view that leaves on
-  both sides is listed when a value changes, or when whether it is also read as documents does; not
-  when its title, its date or its medium alone does, since the same values leave.
+  A value that leaves on both sides is listed by the first of these that applies:
+
+    * it left as a pseudonym and leaves as it is (`exit`), whatever else about it changed;
+    * another value took its place: the old one stops, and the new one starts beside it. Another
+      has another contract type or refers to another entity; or, where both leave the same way,
+      its pseudonym is of another entity, or only one of them is text a person writes or an
+      identifier with no referent;
+    * it left as it is and leaves as a pseudonym (`exit`);
+    * its field's personal mark came or went (`personal`).
+
+  A label, a unit, an enum's words, a bound or a null that changes alone is not listed, nor is a
+  value that becomes a list of it, whose path is the same. A view that leaves on both sides is
+  listed when a value changes, or when whether it is also read as documents does; not when its
+  title, its date or its medium alone does, since the same values leave.
   """
 
   alias Ehos.EiExport.Document
@@ -117,9 +122,8 @@ defmodule Ehos.EiExport.Changes do
         personal: field["personal_allowed"] == true,
         free_text: free_text,
         untyped_id: untyped_id,
-        identity:
-          {leaf["x-ehos-contract-type"], leaf["x-ehos-contract-refers-to"],
-           leaf["x-ehos-pseudonym"], free_text, untyped_id}
+        kind: {leaf["x-ehos-contract-type"], leaf["x-ehos-contract-refers-to"]},
+        marks: {leaf["x-ehos-pseudonym"], free_text, untyped_id}
       }
     end
   end
@@ -184,16 +188,34 @@ defmodule Ehos.EiExport.Changes do
 
   defp value_change(nil, now), do: [value_entry("starts", nil, now)]
 
-  # The exit comes first: production's pseudonym is what shows that the value named someone, so one
-  # that now leaves as it is stays one entry that widens, whatever else about it changed.
-  defp value_change(%{exit: from} = before, %{exit: to} = now) when from != to,
+  # Production's pseudonym is what shows that the value named someone, so one that now leaves as it
+  # is stays one entry that widens, whatever else about it changed.
+  defp value_change(%{exit: "pseudonym"} = before, %{exit: "plain"} = now),
     do: [value_entry("exit", before, now)]
 
-  defp value_change(%{identity: from} = before, %{identity: to} = now) when from != to,
-    do: [value_entry("stops", before, nil), value_entry("starts", nil, now)]
+  defp value_change(before, now) do
+    cond do
+      another?(before, now) ->
+        [value_entry("stops", before, nil), value_entry("starts", nil, now)]
 
-  defp value_change(%{personal: personal}, %{personal: personal}), do: []
-  defp value_change(before, now), do: [value_entry("personal", before, now)]
+      before.exit != now.exit ->
+        [value_entry("exit", before, now)]
+
+      before.personal != now.personal ->
+        [value_entry("personal", before, now)]
+
+      true ->
+        []
+    end
+  end
+
+  # The marks follow from the exit: a pseudonym is never text a person writes, and an identifier
+  # with no referent has one once it is `ehos.person`'s. So they tell two values apart only where
+  # both leave the same way.
+  defp another?(%{exit: exit} = before, %{exit: exit} = now),
+    do: {before.kind, before.marks} != {now.kind, now.marks}
+
+  defp another?(before, now), do: before.kind != now.kind
 
   defp value_entry(change, before, now) do
     shown = now || before

@@ -280,9 +280,65 @@ defmodule Ehos.EiExport.ChangesTest do
              value
 
     assert EiExport.personal_started(production, candidate) == ["entries.contact"]
+  end
 
-    assert %{views: [%{fields: [%{change: "exit", to: "pseudonym"}]}], widens: false} =
-             EiExport.changes(candidate, production)
+  test "a value that becomes another one as a pseudonym stops, and the new one widens when it is personal" do
+    production = add_field(export_document(), "entries", field("handled_by", reason_enum()))
+    person = leaf("string", "string", %{"x-ehos-pseudonym" => "ehos.person"})
+
+    for personal <- [false, true] do
+      now = field("handled_by", person, "pseudonym", %{"personal_allowed" => personal})
+      candidate = add_field(export_document(), "entries", now)
+
+      assert %{views: [%{fields: [stops, starts]} = view], widens: ^personal} =
+               EiExport.changes(production, candidate)
+
+      assert values(view) == [
+               {"handled_by", [], "stops", "plain", nil},
+               {"handled_by", [], "starts", nil, "pseudonym"}
+             ]
+
+      assert {stops.widens, starts.personal, starts.widens} == {false, personal, personal}
+
+      assert EiExport.personal_started(production, candidate) ==
+               if(personal, do: ["entries.handled_by"], else: [])
+    end
+  end
+
+  # A pseudonym is never text a person writes, and `ehos.person` is an entity, so an identifier
+  # loses both marks as it starts to leave as one: they do not make it another value.
+  test "an identifier that leaves as a pseudonym where it left as it is lets out less, also when it is now personal" do
+    text = leaf("string", "string", %{"x-ehos-contract-text" => true})
+    untyped = %{"view" => "entries", "field" => "person", "path" => [], "exit" => "plain"}
+
+    for {what, before, ids, domain} <- [
+          {"text", text, [], "ehos.person"},
+          {"an id with no referent", leaf("string", "id"), [untyped], "ehos.person"},
+          {"a reference", Map.delete(member_id(), "x-ehos-pseudonym"), [], "member"}
+        ] do
+      now = before |> Map.delete("x-ehos-contract-text") |> Map.put("x-ehos-pseudonym", domain)
+
+      production =
+        export_document(%{"untyped_ids" => ids})
+        |> add_field("entries", field("person", before))
+
+      candidate =
+        add_field(
+          export_document(),
+          "entries",
+          field("person", now, "pseudonym", %{"personal_allowed" => true})
+        )
+
+      assert %{views: [%{fields: [value]}], widens: false} =
+               EiExport.changes(production, candidate),
+             what
+
+      assert %{change: "exit", from: "plain", to: "pseudonym", personal: true, widens: false} =
+               value,
+             what
+
+      assert EiExport.personal_started(production, candidate) == [], what
+    end
   end
 
   test "a value whose label, unit, words, bounds or null alone change, or that becomes a list, is the same value" do
@@ -431,13 +487,28 @@ defmodule Ehos.EiExport.ChangesTest do
       end
     end
 
-    property "what starts one way stops the other, a view or a value" do
+    property "what starts one way stops the other, a view, or a value that no way back leaves as it is" do
       check all from <- document(), to <- document() do
         forward = EiExport.changes(from, to)
         back = EiExport.changes(to, from)
+        exits = places(forward, "exit") ++ places(back, "exit")
 
-        assert places(forward, "starts") == places(back, "stops")
-        assert places(forward, "stops") == places(back, "starts")
+        assert places(forward, "starts") -- exits == places(back, "stops") -- exits
+        assert places(forward, "stops") -- exits == places(back, "starts") -- exits
+      end
+    end
+
+    property "a value that production lets out as a pseudonym never goes plain without widening" do
+      check all from <- document(), to <- document() do
+        for view <- EiExport.changes(from, to).views,
+            %{change: "starts", to: "plain"} = value <- view.fields,
+            view.change == "changes" do
+          refute Enum.any?(
+                   view.fields,
+                   &(&1.change == "stops" and &1.from == "pseudonym" and
+                       {&1.field, &1.path} == {value.field, value.path})
+                 )
+        end
       end
     end
 
