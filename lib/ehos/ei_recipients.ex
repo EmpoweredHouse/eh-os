@@ -304,13 +304,17 @@ defmodule Ehos.EiRecipients do
   Records a refused token request of a recipient (D-EI, D-145): counted against the recipient its
   `client_id` names when EHOS has it, and in one bucket for every other, so that made-up ids do not
   make a bucket each. `reason` is the OAuth error answered.
+
+  A refusal is `via` `ei` when the id names a recipient EHOS has, whoever sent it. One that names
+  none is `via` `api`, with no actor, as an unknown deployment identity's is: a row `via` `ei` stops
+  the rollback of the recipients' migration, and a stranger's made-up id must not.
   """
   @spec token_refused(String.t(), atom()) :: :ok
   def token_refused(client_id, reason) when is_binary(client_id) and is_atom(reason) do
     {scope, against} =
       case client_id_recipient(client_id) do
         {:ok, recipient} -> {Scope.recipient(recipient), "recipient:#{recipient.id}"}
-        :error -> {%Scope{via: :ei}, "recipient:"}
+        :error -> {%Scope{via: :api}, "recipient:"}
       end
 
     _ =

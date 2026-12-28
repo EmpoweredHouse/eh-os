@@ -406,11 +406,9 @@ defmodule Ehos.EiRecipientsTest do
       assert_received {:hit, "credential.issue_refused:recipient:", 60_000, 60, 1}
 
       rows = refused("credential.issue", "invalid_client")
-      assert Enum.map(rows, & &1.actor_id) |> Enum.sort() == Enum.sort([file.recipient_id, nil])
-      assert Enum.all?(rows, &(&1.via == :ei))
 
-      assert Enum.map(rows, & &1.details["client_id"]) |> Enum.sort() ==
-               Enum.sort([client_id, unknown])
+      assert Enum.map(rows, &{&1.actor_id, &1.via, &1.details["client_id"]}) |> Enum.sort() ==
+               Enum.sort([{file.recipient_id, :ei, client_id}, {nil, :api, unknown}])
     end
   end
 
