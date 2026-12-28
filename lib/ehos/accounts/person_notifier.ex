@@ -162,7 +162,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   @doc """
   Mails `person` the link `url` that shows their mailbox before they add their first second factor
-  (D-257), in the browser that opens it.
+  (D-257), which works only in the browser session that asked for it.
   """
   @spec deliver_second_factor_link(Person.t(), String.t()) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
@@ -440,7 +440,8 @@ defmodule Ehos.Accounts.PersonNotifier do
       body: [
         {:paragraph,
          "Someone signed in to #{installation} as #{person.email} and asked to add a second " <>
-           "factor. If it was you, open the link below in the same browser."},
+           "factor. If it was you, open the link below in the browser where you asked for it. " <>
+           "It works only there."},
         action("Add a second factor", url),
         {:notice,
          [
