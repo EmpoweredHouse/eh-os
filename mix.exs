@@ -254,7 +254,7 @@ defmodule Ehos.MixProject do
       {:gen_smtp, "~> 1.3"},
       {:req, "~> 0.5"},
       # D-155 (#1371): a mapped domain under a public suffix is refused, from the Public Suffix List
-      # with its private section, which each release of the library carries and Renovate updates.
+      # with its private section, which each release of the library carries.
       # The same library ehos_platform's installer refuses one with.
       # 0.10 is the first that takes any invalid UTF-8 without an exception (#2966); Hex retired
       # 0.8 and 0.9 for it. ehos_platform still asks for 0.8, and works with 0.10;
