@@ -3,6 +3,7 @@ defmodule EhosWeb.PasswordResetTest do
   # person on the log-in page or by a people manager in the console and through the API.
   use EhosWeb.ConnCase, async: true
 
+  import EhosWeb.PlainPage
   import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
@@ -26,18 +27,19 @@ defmodule EhosWeb.PasswordResetTest do
 
   describe "Forgot your password?" do
     test "is offered on the log-in page", c do
-      {:ok, view, _html} = live(c.conn, ~p"/people/log-in")
+      view = open_page(c.conn, ~p"/people/log-in")
 
-      assert view |> element("#forgot-password") |> render() =~
-               ~s(href="/people/reset-password")
+      assert on_page?(view, ~s(#forgot-password[href="/people/reset-password"]))
     end
 
     test "mails a person who has joined a link that sets a new password", c do
-      {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
+      view = open_page(c.conn, ~p"/people/reset-password")
 
       assert view
-             |> form("#reset_request_form", person: %{"email" => c.person.email})
-             |> render_submit() =~
+             |> submit("#reset_request_form", %{"person[email]" => c.person.email})
+             |> recycle()
+             |> open_page(~p"/people/reset-password")
+             |> page_text("#flash-info") =~
                "If EHOS knows this email address, it sends the link to it now."
 
       # The request is made in a task of its own, after the answer.
@@ -52,11 +54,13 @@ defmodule EhosWeb.PasswordResetTest do
     test "answers the same for an address nobody holds, and mails nothing", c do
       # The bound for such addresses is the installation's, which async tests share.
       stub_hits(%{"accounts:unknown_link_requests" => {:allow, 1}})
-      {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
+      view = open_page(c.conn, ~p"/people/reset-password")
 
       assert view
-             |> form("#reset_request_form", person: %{"email" => "nobody@example.com"})
-             |> render_submit() =~
+             |> submit("#reset_request_form", %{"person[email]" => "nobody@example.com"})
+             |> recycle()
+             |> open_page(~p"/people/reset-password")
+             |> page_text("#flash-info") =~
                "If EHOS knows this email address, it sends the link to it now."
 
       :ok = Ehos.DataCase.link_requests_done()
@@ -105,11 +109,13 @@ defmodule EhosWeb.PasswordResetTest do
 
     test "answers a request past the limit as any other", c do
       stub_hits(%{"accounts:reset_requests:#{c.person.id}" => {:deny, 1_000}})
-      {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
+      view = open_page(c.conn, ~p"/people/reset-password")
 
       assert view
-             |> form("#reset_request_form", person: %{"email" => c.person.email})
-             |> render_submit() =~
+             |> submit("#reset_request_form", %{"person[email]" => c.person.email})
+             |> recycle()
+             |> open_page(~p"/people/reset-password")
+             |> page_text("#flash-info") =~
                "If EHOS knows this email address, it sends the link to it now."
 
       # The page's task reads this test's stubs, so it ends before the test does.
@@ -117,15 +123,15 @@ defmodule EhosWeb.PasswordResetTest do
       refute_received {:email, _email}
     end
 
-    test "asks for nothing when an event is sent without mail", c do
+    test "asks for nothing when the form is posted without mail", c do
       mock_enabled_telling(self())
 
-      {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
-      flush_mail_asked()
-      render_hook(view, "submit", %{"person" => %{"email" => c.person.email}})
+      conn = post(c.conn, ~p"/people/reset-password", %{"person" => %{"email" => c.person.email}})
+      assert redirected_to(conn) == ~p"/people/reset-password"
       :ok = Ehos.DataCase.link_requests_done()
 
-      # A request would have asked whether mail is sent; the page asked for none.
+      # The controller asked once whether mail is sent; a request would have asked again.
+      assert_received :mail_asked
       refute_received :mail_asked
     end
 
@@ -141,8 +147,8 @@ defmodule EhosWeb.PasswordResetTest do
 
     test "mails someone who has not joined an invitation link instead", c do
       person = unconfirmed_person_fixture()
-      {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
-      view |> form("#reset_request_form", person: %{"email" => person.email}) |> render_submit()
+      view = open_page(c.conn, ~p"/people/reset-password")
+      submit(view, "#reset_request_form", %{"person[email]" => person.email})
 
       assert_receive {:email, %Swoosh.Email{subject: "Your invitation to " <> _}}, 2_000
       assert tokens(person, "reset") == []
@@ -165,26 +171,26 @@ defmodule EhosWeb.PasswordResetTest do
 
     test "says so without mail", c do
       mock_enabled(false)
-      {:ok, view, _html} = live(c.conn, ~p"/people/reset-password")
+      view = open_page(c.conn, ~p"/people/reset-password")
 
-      assert has_element?(view, "#reset-no-mail")
-      refute has_element?(view, "#reset_request_form")
+      assert on_page?(view, "#reset-no-mail")
+      refute on_page?(view, "#reset_request_form")
     end
   end
 
   describe "a reset link" do
     test "opens a page that sets a new password and signs the person in", c do
       token = reset_link(c.person)
-      {:ok, view, html} = live(c.conn, ~p"/people/log-in/#{token}")
+      %{html: html} = view = open_page(c.conn, ~p"/people/log-in/#{token}")
 
       assert html =~ "Set a new password for #{c.person.email}."
-      refute has_element?(view, "#without_password_form")
+      refute on_page?(view, "#without_password")
 
-      form =
-        form(view, "#invitation_form", person: Map.put(passwords(@new_password), "token", token))
-
-      assert render_submit(form) =~ "phx-trigger-action"
-      conn = follow_trigger_action(form, c.conn)
+      conn =
+        submit(view, "#invitation_form", %{
+          "person[password]" => @new_password,
+          "person[password_confirmation]" => @new_password
+        })
 
       assert redirected_to(conn) == ~p"/"
 
@@ -206,7 +212,7 @@ defmodule EhosWeb.PasswordResetTest do
           "person" => Map.put(passwords("short"), "token", token)
         })
 
-      assert redirected_to(conn) == ~p"/people/log-in/#{token}"
+      assert conn |> page(422) |> on_page?("#person_password-errors")
       assert Accounts.get_password_reset(token) == Repo.get!(Person, c.person.id)
       assert Accounts.get_person_by_email_and_password(c.person.email, valid_person_password())
     end
@@ -546,14 +552,6 @@ defmodule EhosWeb.PasswordResetTest do
       Repo.all(
         from e in Event, where: e.action == "session.reset_request" and is_nil(e.subject_id)
       )
-
-  defp flush_mail_asked do
-    receive do
-      :mail_asked -> flush_mail_asked()
-    after
-      0 -> :ok
-    end
-  end
 
   defp tokens(person, context),
     do:

@@ -10,10 +10,6 @@ defmodule EhosWeb.AuthorizeTest do
   # sessions (D-116), their AI assistants (#2195), their second factors (D-257), and checking an ehos.yaml, which decides
   # nothing (D-51).
   @no_capability [
-    EhosWeb.PersonLive.Login,
-    EhosWeb.PersonLive.Confirmation,
-    EhosWeb.PersonLive.SecondFactor,
-    EhosWeb.PersonLive.ForgotPassword,
     EhosWeb.PersonLive.Settings,
     EhosWeb.PersonLive.Settings.SecondFactors,
     EhosWeb.MySignInsLive,

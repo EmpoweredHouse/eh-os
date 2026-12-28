@@ -594,18 +594,25 @@ defmodule EhosWeb.Router do
     # D-123: the graph canvas under the console's own policy, which is the point of the page, so
     # it is not behind :dev_tools (#691).
     scope "/dev", EhosWeb do
-      pipe_through [:browser]
+      pipe_through [:browser, :require_authenticated_person]
 
       live_session :dev_graph,
-        on_mount: [EhosWeb.StorableText, {EhosWeb.PersonAuth, :mount_current_scope}] do
+        on_mount: [EhosWeb.StorableText, {EhosWeb.PersonAuth, :require_authenticated}] do
         live "/graph", DevGraphLive
       end
+    end
+
+    # D-261: a live page, whose connection only a signed-in person opens.
+    scope "/dev" do
+      pipe_through [:browser, :require_authenticated_person, :dev_tools]
+
+      live_dashboard "/dashboard", metrics: EhosWeb.Telemetry
     end
 
     scope "/dev" do
       pipe_through [:browser, :dev_tools]
 
-      live_dashboard "/dashboard", metrics: EhosWeb.Telemetry
+      # Open to a visitor, who reads their sign-in link there.
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
 
@@ -755,21 +762,18 @@ defmodule EhosWeb.Router do
   scope "/", EhosWeb do
     pipe_through [:browser]
 
-    # EhosWeb.Navigation: someone a console page asks to log in again keeps their sidebar (#832).
-    live_session :current_person,
-      on_mount: [
-        EhosWeb.StorableText,
-        {EhosWeb.PersonAuth, :mount_current_scope},
-        EhosWeb.Navigation
-      ] do
-      live "/people/log-in", PersonLive.Login, :new
-      live "/people/reauthenticate", PersonLive.Login, :reauthenticate
-      # D-257: the question for a second factor, between a password and the session.
-      live "/people/second-factor", PersonLive.SecondFactor, :new
-      live "/people/log-in/:token", PersonLive.Confirmation, :new
-      # D-163: "Forgot your password?", for anyone, signed in or not.
-      live "/people/reset-password", PersonLive.ForgotPassword, :new
-    end
+    # D-261: the pages of a visitor are controllers' pages. Only a signed-in person opens the live
+    # socket, so a `live` route here would be drawn and never connect.
+    get "/people/log-in", LogInController, :new
+    get "/people/reauthenticate", LogInController, :reauthenticate
+    post "/people/log-in/link", LogInController, :request_link
+    # D-257: the question for a second factor, between a password and the session.
+    get "/people/second-factor", SecondFactorController, :new
+    post "/people/passkey-options", PasskeyController, :options
+    get "/people/log-in/:token", MailedLinkController, :show
+    # D-163: "Forgot your password?", for anyone, signed in or not.
+    get "/people/reset-password", PasswordResetController, :new
+    post "/people/reset-password", PasswordResetController, :create
 
     post "/people/log-in", PersonSessionController, :create
     delete "/people/log-in/sign-in", PersonSessionController, :cancel_sign_in

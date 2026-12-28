@@ -191,7 +191,7 @@ defmodule EhosWeb.EndpointTest do
       # LiveView's default chunk, which the manifest upload uses, with room for its header.
       chunk = 64_000 + 1_024
 
-      [{"/live", Phoenix.LiveView.Socket, opts}] =
+      [{"/live", EhosWeb.LiveSocket, opts}] =
         for {"/live", _, _} = socket <- Endpoint.__sockets__(), do: socket
 
       frame = opts[:websocket][:max_frame_size]
@@ -206,7 +206,7 @@ defmodule EhosWeb.EndpointTest do
     # Phoenix's default, and room for the costliest message of 256 KiB the WebSocket takes.
     @tag evidence: "D-46"
     test "decodes the costliest message the WebSocket takes within the socket's bound" do
-      [{"/live", Phoenix.LiveView.Socket, opts}] =
+      [{"/live", EhosWeb.LiveSocket, opts}] =
         for {"/live", _, _} = socket <- Endpoint.__sockets__(), do: socket
 
       bound = opts[:max_parse_heap_size]
@@ -244,8 +244,10 @@ defmodule EhosWeb.EndpointTest do
     end
 
     test "gives the LiveView socket the same options, read when a connection arrives" do
-      for {"/live", Phoenix.LiveView.Socket, opts} <- Endpoint.__sockets__(),
-          transport <- [:websocket, :longpoll] do
+      [{"/live", EhosWeb.LiveSocket, opts}] =
+        for {"/live", _, _} = socket <- Endpoint.__sockets__(), do: socket
+
+      for transport <- [:websocket, :longpoll] do
         assert opts[transport][:connect_info][:session] == {Endpoint, :session_options, []}
       end
     end
@@ -279,7 +281,7 @@ defmodule EhosWeb.EndpointTest do
     end
 
     test "a socket's connection is set to log at :debug, over each transport" do
-      [{"/live", Phoenix.LiveView.Socket, options}] =
+      [{"/live", EhosWeb.LiveSocket, options}] =
         Enum.filter(Endpoint.__sockets__(), &match?({"/live", _module, _options}, &1))
 
       assert options[:websocket][:log] == :debug

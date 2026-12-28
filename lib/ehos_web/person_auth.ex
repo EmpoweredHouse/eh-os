@@ -591,10 +591,6 @@ defmodule EhosWeb.PersonAuth do
 
   ## `on_mount` arguments
 
-    * `:mount_current_scope` - Assigns current_scope
-      to socket assigns based on person_token, or nil if
-      there's no person_token or no matching person.
-
     * `:require_authenticated` - Authenticates the person from the session,
       and assigns the current_scope to socket assigns based
       on person_token.
@@ -602,13 +598,13 @@ defmodule EhosWeb.PersonAuth do
 
   ## Examples
 
-  Use the `on_mount` lifecycle macro in LiveViews to mount or authenticate
-  the `current_scope`:
+  Use the `on_mount` lifecycle macro in LiveViews to authenticate the
+  `current_scope`:
 
       defmodule EhosWeb.PageLive do
         use EhosWeb, :live_view
 
-        on_mount {EhosWeb.PersonAuth, :mount_current_scope}
+        on_mount {EhosWeb.PersonAuth, :require_authenticated}
         ...
       end
 
@@ -619,18 +615,13 @@ defmodule EhosWeb.PersonAuth do
       end
   """
   @spec on_mount(
-          :mount_current_scope
-          | :require_authenticated
+          :require_authenticated
           | :require_authenticated_or_second_factor_due
           | :require_sudo_mode,
           map() | :not_mounted_at_router,
           map(),
           Phoenix.LiveView.Socket.t()
         ) :: {:cont | :halt, Phoenix.LiveView.Socket.t()}
-  def on_mount(:mount_current_scope, _params, session, socket) do
-    {:cont, mount_current_scope(socket, session)}
-  end
-
   def on_mount(:require_authenticated, _params, session, socket) do
     socket = mount_current_scope(socket, session)
 

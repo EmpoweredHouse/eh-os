@@ -1,18 +1,13 @@
-defmodule EhosWeb.PersonLive.SecondFactor do
+defmodule EhosWeb.SecondFactorHTML do
   @moduledoc """
-  Asks a person who gave a correct password for their second factor (D-257): their passkey, the
-  code their app shows, or a recovery code, and a new password too when many wrong codes came after their
-  password since a correct one. After a person who manages people removed their factors, where
-  the installation sends no mail, it asks for that person's code and a new password instead. The
-  page posts to `EhosWeb.PersonSessionController`, which starts the session. The browser holds
-  only the mark the password left, which opens nothing.
+  Draws the question for a second factor (D-257) for `EhosWeb.SecondFactorController`. The page
+  opens no live connection (D-261).
   """
-  use EhosWeb, :live_view
+  use EhosWeb, :html
 
-  alias Ehos.Accounts
-
-  @impl true
-  def render(assigns) do
+  @doc "The question: a passkey or a code, and a new password when one is asked for."
+  @spec page(map()) :: Phoenix.LiveView.Rendered.t()
+  def page(assigns) do
     ~H"""
     <Layouts.app flash={@flash} log_in={false}>
       <div class="mx-auto max-w-sm space-y-4">
@@ -61,10 +56,21 @@ defmodule EhosWeb.PersonLive.SecondFactor do
           id="second_factor_form"
           action={~p"/people/log-in?_action=second_factor"}
           method="post"
+          data-submit-once
         >
+          <input
+            type="hidden"
+            id="second-factor-attempt"
+            name="person[attempt]"
+            value={@attempt}
+          />
           <%!-- D-257: a passkey stands for the code; the code is then not required. --%>
           <div :if={@passkey} class="mb-4">
-            <EhosWeb.Passkeys.passkey_button id="passkey-second-factor" class="btn btn-primary w-full">
+            <EhosWeb.Passkeys.passkey_button
+              id="passkey-second-factor"
+              for={:second_factor}
+              class="btn btn-primary w-full"
+            >
               Use your passkey
             </EhosWeb.Passkeys.passkey_button>
             <div class="divider">or enter a code</div>
@@ -77,7 +83,7 @@ defmodule EhosWeb.PersonLive.SecondFactor do
             spellcheck="false"
             required
             data-passkey-optional
-            phx-mounted={!@passkey && JS.focus()}
+            autofocus={!@passkey}
           />
           <p :if={@ask == :second_factor} class="-mt-1 mb-4 text-sm text-fg-secondary">
             If you do not have your phone, enter one of your recovery codes. Each recovery code
@@ -91,6 +97,7 @@ defmodule EhosWeb.PersonLive.SecondFactor do
             <.input
               field={@form[:password]}
               type="password"
+              value=""
               label="New password"
               autocomplete="new-password"
               required
@@ -98,6 +105,7 @@ defmodule EhosWeb.PersonLive.SecondFactor do
             <.input
               field={@form[:password_confirmation]}
               type="password"
+              value=""
               label="Enter the new password again"
               autocomplete="new-password"
               required
@@ -109,7 +117,7 @@ defmodule EhosWeb.PersonLive.SecondFactor do
         </.form>
 
         <p class="text-center text-sm text-fg-secondary">
-          <.link id="second-factor-start-again" navigate={~p"/people/log-in"} class="underline">
+          <.link id="second-factor-start-again" href={~p"/people/log-in"} class="underline">
             Sign in as another person
           </.link>
         </p>
@@ -117,40 +125,4 @@ defmodule EhosWeb.PersonLive.SecondFactor do
     </Layouts.app>
     """
   end
-
-  @impl true
-  def mount(_params, session, socket) do
-    mark = get_in(session, ["second_factor", "mark"])
-
-    case Accounts.second_factor_question(mark) do
-      {:ok, %{person: person, ask: ask, new_password: new_password}} ->
-        kinds = Accounts.second_factor_kinds(person)
-
-        {:ok,
-         assign(socket,
-           person: person,
-           ask: ask,
-           new_password: new_password,
-           passkey: ask == :second_factor and :passkey in kinds,
-           phone: :totp in kinds,
-           form: to_form(%{}, as: "person")
-         )}
-
-      {:error, :expired} ->
-        {:ok,
-         socket
-         |> put_flash(
-           :error,
-           "The time to enter a code ended, or your account changed. Sign in again."
-         )
-         |> push_navigate(to: ~p"/people/log-in")}
-    end
-  end
-
-  @impl true
-  def handle_event("passkey_options", _params, socket),
-    do: {:reply, EhosWeb.Passkeys.options(socket.assigns.person, :second_factor), socket}
-
-  def handle_event("passkey_failed", %{"name" => name}, socket),
-    do: {:noreply, put_flash(socket, :error, EhosWeb.Passkeys.failed(name))}
 end

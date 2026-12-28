@@ -947,7 +947,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
 
     # The authenticated live sessions: from the account's to the end of the console's.
     [_before, sessions] = String.split(router, "live_session :account,", parts: 2)
-    [sessions, _after] = String.split(sessions, "live_session :current_person,", parts: 2)
+    [sessions, _after] = String.split(sessions, "\n  end\n", parts: 2)
     routes = for [_, path] <- Regex.scan(~r/^\s+live "([^"]+)"/m, sessions), do: path
 
     # A token, or the id of a record the run makes, names no page known before the run.
