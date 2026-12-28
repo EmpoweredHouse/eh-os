@@ -36,12 +36,13 @@ defmodule Ehos.AuthorityTest do
       # Each of these is about people, bindings, the record, the logs or an application's secrets,
       # not the platform's infrastructure (D-103 for the secrets).
       # D-131: opening the console is not running the platform. D-155: a domain is not either, and
-      # D-214: nor is an AI assistant's client.
+      # D-214: nor is an AI assistant's client, and D-257: nor who needs a second factor.
       does_not =
         ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read
            ehos.telemetry.read ehos.platform_telemetry.read ehos.security_telemetry.read ehos.secret.manage ehos.console.use
            ehos.mail.manage ehos.domain.manage ehos.data.read ehos.data.write
-           ehos.assistant_client.manage ehos.license.manage)
+           ehos.assistant_client.manage ehos.license.manage
+           ehos.second_factor_requirement.manage)
 
       assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
     end

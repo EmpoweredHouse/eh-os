@@ -43,7 +43,7 @@ their issues.
 
 **Current:** phases 0, 1, 2, 3, 4 and 6 are done: the release holds an empty list of Enterprise features, the one way to check one, and the generated list of places that check one. A feature has a state with its dates, a widening action asks `Ehos.Licensing.require/2`, and the API refuses with `enterprise_required`, which `ehosctl` explains. A card of a feature that is off says why with `<.enterprise_off>`, and stops the controls that add something; no page uses it yet. From 30 days before an Enterprise license ends until 30 days after, the console shows a banner, administrators get mail, and EHOS's API and `ehosctl` say the day. Phase 7's report carries the digest and the commit, also in its minimum, while the license server does not yet read them (25 December 2026).
 
-**Next:** phase 5, `ehos_license` reads the list of features, once the license server of [licensing.md](licensing.md) allows it; phase 8 waits for phases 5 and 7. Phase 7 closes once the license server flags a build that no release has, in ehos_license#55.
+**Next:** phase 5, `ehos_license` reads the list of features, on the user's go: the license server of [licensing.md](licensing.md), phase 4, is done. The list stays empty until step 8 of [a-second-factor-at-sign-in.md](a-second-factor-at-sign-in.md) adds the first feature, so phase 5 has something to offer only after it. Phase 8 waits for phases 5 and 7. Phase 7 closes once the license server flags a build that no release has, in ehos_license#55.
 
 Phase 0 blocks nothing and runs at any time. Phase 2 needs phase 1. Phases 3 and 4 need phase 2,
 touch different files and run beside each other; phase 4 owns the License page's sentence for a

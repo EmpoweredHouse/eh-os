@@ -7,6 +7,10 @@ consulted: [D-20, D-212, "https://faircode.io/"]
 
 # D-211 · eh-os is published under the Elastic License 2.0, ehos-tools and ehos_contract stay Apache-2.0, and contributions come under a CLA
 
+*Amended by [D-265](0265-who-administers-ehos-day-to-day-decides-what-is-a-service-a-community-feature-stays-as-released-and-a-contribution-is-licensed-to-empoweredhouse-alone.md) (27 December 2026):* the test of a service is who
+administers EHOS day to day, a support contract with a fixed fee needs no agreement, and the CLA's
+copyright license goes to EmpoweredHouse alone.
+
 ## In short
 
 EHOS has no license today, so nobody may legally run, change or contribute to its code. Under this

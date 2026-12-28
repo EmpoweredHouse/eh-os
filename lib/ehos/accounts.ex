@@ -36,9 +36,11 @@ defmodule Ehos.Accounts do
     PersonNotifier,
     PersonToken,
     Scope,
-    SecondFactor
+    SecondFactor,
+    SecondFactorRequirement
   }
 
+  alias Ehos.Accounts.SecondFactor.Vault
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
@@ -1791,6 +1793,15 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
+  Whether the key of second factors in use reads the secret of the phone added last (D-257), for
+  the release command made for `ehosctl`: `:ok`, `:wrong_key`, or `:none` when nobody has a phone.
+  It answers also where no server runs, as in `bin/ehos eval`, and raises when the key is missing
+  or is not one.
+  """
+  @spec check_second_factor_key() :: :ok | :wrong_key | :none
+  def check_second_factor_key, do: Vault.while_started(&SecondFactor.key_check/0)
+
+  @doc """
   What follows a correct password of `person` (D-257): `:session`, a session at once;
   `:second_factor`, the question for their code; or `:mailbox_code`, the question for a people
   manager's code and a new password, after someone else removed their factors where the
@@ -2428,11 +2439,13 @@ defmodule Ehos.Accounts do
   @doc """
   Removes the factor `id` of the person `scope` names. With their last factor, their recovery codes
   end too. It ends the person's other sessions and their terminals, and keeps the session `keep`;
-  the answer holds the rows it ended. It refuses with `:not_found` for a factor that is not theirs.
+  the answer holds the rows it ended. It refuses with `:not_found` for a factor that is not theirs,
+  and with `:second_factor_required` for their last factor once a date for the requirement of a
+  second factor is set (D-257).
   """
   @spec remove_own_second_factor(Scope.t(), term(), String.t()) ::
           {:ok, %{last: boolean(), kind: SecondFactor.Factor.kind(), ended: [PersonToken.t()]}}
-          | {:error, :sign_in_again | :not_found}
+          | {:error, :sign_in_again | :not_found | :second_factor_required}
   def remove_own_second_factor(%Scope{person: person} = scope, id, keep) do
     decided =
       Audit.decide(
@@ -2442,7 +2455,8 @@ defmodule Ehos.Accounts do
         fn ->
           with :ok <- changeable(person, locked_factors?(person)),
                :ok <- kept_live(person, keep),
-               {:ok, %{last: last, kind: kind}} <- SecondFactor.remove_factor(person, id) do
+               {:ok, %{last: last, kind: kind}} <- SecondFactor.remove_factor(person, id),
+               :ok <- last_allowed(last) do
             {:ok, %{last: last, kind: kind, ended: other_sessions_ended(person, keep)},
              details: %{"second_factor" => Atom.to_string(kind)}}
           end
@@ -2481,6 +2495,18 @@ defmodule Ehos.Accounts do
       )
 
     with {:ok, _codes} <- decided, do: told(person, :recovery_codes, decided)
+  end
+
+  # D-257: once a date for the requirement is set, nobody removes their last factor, also before
+  # the date. Read under the requirement's lock, so a date set meanwhile is seen, or comes after
+  # and finds the factor. The removal rolls back with the refusal.
+  defp last_allowed(false = _last), do: :ok
+
+  defp last_allowed(true = _last) do
+    case SecondFactorRequirement.locked_starts_on() do
+      nil -> :ok
+      %Date{} -> {:error, :second_factor_required}
+    end
   end
 
   defp has_factor(true), do: :ok
@@ -3039,8 +3065,144 @@ defmodule Ehos.Accounts do
 
   def session_ends_at(_none), do: nil
 
+  @doc """
+  When the session of `token` ends by its age, for a session that the requirement of a second
+  factor leaves only the page that adds one (D-257); nil for any other token. That page closes
+  then, as `session_ends_at/1` answers nil for such a session.
+  """
+  @spec due_session_ends_at(binary() | nil) :: DateTime.t() | nil
+  def due_session_ends_at(token) when is_binary(token) do
+    limit = console_session_seconds()
+
+    with %PersonToken{} = row <-
+           token
+           |> PersonToken.newest_live_token_query(Ehos.Clock.current().utc_now(), limit)
+           |> Repo.one(),
+         :due <- second_factor_due(row) do
+      PersonToken.session_ends_at(row, limit)
+    else
+      _other -> nil
+    end
+  end
+
+  def due_session_ends_at(_none), do: nil
+
   defp ends_at(nil, _limit), do: nil
-  defp ends_at(%PersonToken{} = row, limit), do: PersonToken.session_ends_at(row, limit)
+
+  # D-257 (#2952): a session without a second factor ends for the console's pages where the
+  # requirement starts, if that comes first, and is no session from then on.
+  defp ends_at(%PersonToken{} = row, limit) do
+    ends_at = PersonToken.session_ends_at(row, limit)
+
+    case second_factor_due(row) do
+      :none -> ends_at
+      :due -> nil
+      {:from, starts_at} -> Enum.min([ends_at, starts_at], DateTime)
+    end
+  end
+
+  # What the requirement of a second factor means for the session of `row`: nothing for one that
+  # gave a second factor, or while the requirement is off; `:due` once it is in force, as the
+  # session then opens nothing but the page that adds a factor; and when it starts, before that.
+  defp second_factor_due(%PersonToken{} = row) do
+    with 1 <- row |> PersonToken.factors() |> Factors.count(),
+         %Date{} = day <- SecondFactorRequirement.starts_on() do
+      if SecondFactorRequirement.in_force?(day, Ehos.Clock.current().utc_now()),
+        do: :due,
+        else: {:from, SecondFactorRequirement.starts_at(day)}
+    else
+      _none -> :none
+    end
+  end
+
+  ## The requirement of a second factor
+
+  @doc """
+  The day from which every person needs a second factor (D-257), or nil while the requirement is
+  off. It starts at 00:00 UTC that day.
+  """
+  @spec second_factor_required_from() :: Date.t() | nil
+  def second_factor_required_from, do: SecondFactorRequirement.starts_on()
+
+  @doc "Whether every person needs a second factor now (D-257)."
+  @spec second_factor_required_now?() :: boolean()
+  def second_factor_required_now?,
+    do:
+      SecondFactorRequirement.in_force?(
+        SecondFactorRequirement.starts_on(),
+        Ehos.Clock.current().utc_now()
+      )
+
+  @doc """
+  The day the requirement starts, read under a lock that the next change waits for, for
+  `Ehos.RequiredSecondFactor` inside its transaction alone.
+  """
+  @spec lock_second_factor_requirement() :: Date.t() | nil
+  def lock_second_factor_requirement, do: SecondFactorRequirement.locked_starts_on()
+
+  @doc """
+  Sets the day the requirement starts to `day`, set by `person`, or turns it off for `nil`. Called
+  by `Ehos.RequiredSecondFactor` alone, which decides it, after `lock_second_factor_requirement/0`.
+  """
+  @spec put_second_factor_requirement!(Date.t() | nil, Person.t()) :: :ok
+  def put_second_factor_requirement!(nil, _person), do: SecondFactorRequirement.delete!()
+
+  def put_second_factor_requirement!(%Date{} = day, %Person{} = person) do
+    _row = SecondFactorRequirement.put!(day, person)
+    :ok
+  end
+
+  @doc """
+  The enabled people who have no second factor, whom the requirement asks to add one (D-257), in
+  the order of their email addresses.
+  """
+  @spec people_without_second_factor() :: [Person.t()]
+  def people_without_second_factor do
+    Repo.all(
+      from p in Person,
+        where: is_nil(p.disabled_at),
+        where: p.id not in subquery(SecondFactor.people_with_factor_query()),
+        order_by: p.email
+    )
+  end
+
+  @doc "How many enabled people have no second factor (D-257)."
+  @spec count_people_without_second_factor() :: non_neg_integer()
+  def count_people_without_second_factor do
+    Repo.aggregate(
+      from(p in Person,
+        where: is_nil(p.disabled_at),
+        where: p.id not in subquery(SecondFactor.people_with_factor_query())
+      ),
+      :count
+    )
+  end
+
+  @doc """
+  The person of the session that `token` is the token of, while the requirement of a second
+  factor is in force and the session gave none (D-257): the session then opens the page that adds
+  a factor, the link that page mails and signing out, and nothing else. Nil for any other token:
+  `get_person_by_session_token/1` reads those.
+  """
+  @spec get_person_to_add_second_factor(binary() | nil) :: Person.t() | nil
+  def get_person_to_add_second_factor(token) when is_binary(token) do
+    with {person, row} <- live_session(token),
+         :due <- second_factor_due(row) do
+      %{person | authenticated_at: row.authenticated_at, factors: PersonToken.factors(row)}
+    else
+      _other -> nil
+    end
+  end
+
+  def get_person_to_add_second_factor(_none), do: nil
+
+  @doc """
+  Whether `token` is the token of a live session, one that the requirement of a second factor
+  leaves only the page that adds one included (D-257): its person signed in, and that page too
+  opens a live connection (D-261).
+  """
+  @spec live_session?(binary()) :: boolean()
+  def live_session?(token) when is_binary(token), do: live_session(token) != nil
 
   defp live_session(token) do
     token
@@ -3108,17 +3270,18 @@ defmodule Ehos.Accounts do
 
   @doc """
   The person of the live session that `token` is the token of, with the time of its sign-in and
-  its factors (D-257), and when the token was issued; nil when the session is not live.
+  its factors (D-257), and when the token was issued; nil when the session is not live, and while
+  the requirement of a second factor is in force and the session gave none
+  (`get_person_to_add_second_factor/1`).
   """
   @spec get_person_by_session_token(binary()) :: {Person.t(), DateTime.t()} | nil
   def get_person_by_session_token(token) do
-    case live_session(token) do
-      {person, row} ->
-        {%{person | authenticated_at: row.authenticated_at, factors: PersonToken.factors(row)},
-         row.inserted_at}
-
-      nil ->
-        nil
+    with {person, row} <- live_session(token),
+         false <- second_factor_due(row) == :due do
+      {%{person | authenticated_at: row.authenticated_at, factors: PersonToken.factors(row)},
+       row.inserted_at}
+    else
+      _none_or_due -> nil
     end
   end
 

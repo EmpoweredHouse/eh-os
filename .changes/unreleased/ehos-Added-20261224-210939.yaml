@@ -1,6 +1,6 @@
 project: ehos
 kind: Added
-body: An action of EHOS's API that needs an Enterprise feature the license in force does not turn on is refused with 409 `enterprise_required`, which names the feature, why it is off (`not_licensed`, `starts_later` or `lapsed`, with the date) and what to do next. `GET /api/v1/license` lists each Enterprise feature with its label and whether it is on, as `features`. No feature of this release asks yet.
+body: An action of EHOS's API that needs an Enterprise feature the license in force does not turn on is refused with 409 `enterprise_required`, which names the feature, why it is off (`not_licensed`, `starts_later` or `lapsed`, with the date) and what to do next. `GET /api/v1/license` lists each Enterprise feature with its label and whether it is on, as `features`. In this release, only the requirement of a second factor asks.
 time: 2026-12-24T21:09:39.781924+01:00
 custom:
     Breaking: "No"
