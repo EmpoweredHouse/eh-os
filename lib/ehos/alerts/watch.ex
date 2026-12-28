@@ -4,9 +4,9 @@ defmodule Ehos.Alerts.Watch do
   callers refused in number, and tells of them (D-263).
 
   Each is a line at `warning` in EHOS's log, with or without mail, and a mail to each administrator
-  of the whole platform who has signed in. At most one mail of a kind is sent in an hour, by one
-  server; the next one has everything since the last. Until the relay accepts a message, the watch
-  tries again each minute.
+  of the whole platform who has signed in and is not disabled. At most one mail of a
+  kind is sent in an hour, by one server; the next one has everything since the last. Until the
+  relay accepts a message, the watch tries again each minute.
 
   Refusals are this node's own (`Ehos.Alerts.Refusals`), which no server adds to another's, and the
   connections the ingress controller refused, where the installation keeps the security logs. Both

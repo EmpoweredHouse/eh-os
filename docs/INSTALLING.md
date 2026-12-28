@@ -1684,7 +1684,8 @@ right to end connections.
 
 ### Learn that EHOS stopped, or refuses callers
 
-EHOS mails each administrator of the whole platform who has signed in when one of these occurs:
+EHOS mails each administrator of the whole platform who has signed in and is not disabled when one
+of these occurs:
 
 - EHOS stopped outside an upgrade, and runs again. The mail says when it stopped, and gives the
   command that shows why.
