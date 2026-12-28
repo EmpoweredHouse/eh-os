@@ -195,6 +195,9 @@ the audit row in the transaction of the change. Changes made before the migratio
   writes to it wait behind the lock.
 - Bad, because a pod of the release before refuses every decision from the first of these migrations until
   the new pod serves, as in each upgrade that brings a migration. A lock that is not given in time makes that longer.
+  Until then nobody can remove a right through EHOS. So driver 4 holds for sign-ins and for what is read, not for decisions.
+- Bad, because a rollback of these migrations deletes the trace, while the reports stay in the audit record. Nobody can then
+  tell a true report from a forged one, except with a backup from before the rollback.
 - Bad, because a migration that changes these tables and forgets its audit row raises a false report
   on every installation. Only the review of migrations catches it, since a test's database is empty
   when it migrates.

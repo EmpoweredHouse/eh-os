@@ -11,6 +11,8 @@ defmodule Ehos.Repo.RightsTraceTest do
 
   @every ~w(insert update delete)
 
+  @create_state_changes "priv/repo/migrations/20261228000322_create_state_changes.exs"
+
   # Each table that holds rights: what is traced, the columns whose change alone is not, and those
   # of them that are once emptied. A column added later is traced unless it is named here.
   @rights %{
@@ -173,6 +175,26 @@ defmodule Ehos.Repo.RightsTraceTest do
       assert Enum.map(traces(table), &Enum.take(&1, 2)) == expected
       assert reported(table) == Enum.map(expected, &hd/1)
     end
+  end
+
+  # A table whose lock was not given in time stops the migration that makes the triggers, which is
+  # then not recorded: a rollback begins with the one before it.
+  test "the trace is rolled back while some of its triggers are there" do
+    previous = Code.get_compiler_option(:ignore_module_conflict)
+    Code.put_compiler_option(:ignore_module_conflict, true)
+    on_exit(fn -> Code.put_compiler_option(:ignore_module_conflict, previous) end)
+    [{migration, _bytecode}] = Code.require_file(@create_state_changes)
+    Repo.query!("DROP TRIGGER trace_change_of_rights ON second_factor_requirement")
+
+    :ok =
+      Ecto.Migrator.down(Repo, 20_261_228_000_322, migration, log: false, migration_lock: false)
+
+    assert triggers_by_name() == []
+    person = person_fixture()
+
+    assert Repo.query!("UPDATE people SET disabled_at = now() WHERE id = $1", [
+             Ecto.UUID.dump!(person.id)
+           ]).num_rows == 1
   end
 
   test "a person given another's id, and so another's roles, is traced with both ids" do
@@ -480,6 +502,12 @@ defmodule Ehos.Repo.RightsTraceTest do
 
       {table, {operations, String.split(untraced), String.split(emptied)}}
     end)
+  end
+
+  defp triggers_by_name do
+    column(
+      "SELECT tgname::text FROM pg_trigger WHERE tgname IN ('trace_change_of_rights', 'trace_deployment_brought_back')"
+    )
   end
 
   defp arguments,

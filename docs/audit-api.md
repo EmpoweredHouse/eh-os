@@ -80,12 +80,28 @@ the number of such rows.
 
 EHOS does not undo the change. If nobody on your team made it, do these steps:
 
-1. Read the row of the table `state_changes` whose `id` is `change`. The running server cannot write this table.
-2. Compare the row with the report. If there is no such row, or the two differ, someone added the report by
-   hand. Then use what the table says, not the report.
-3. Remove the right in the console, for example the role binding.
-4. Change the password of the database role that `database_role` names.
-5. Find out who had that password, or who could run code in EHOS.
+1. In EHOS's database, find the change that the report is about. Put the `id` of the report in this query:
+
+   ```sql
+   SELECT change.*
+   FROM audit_events AS report
+   JOIN state_changes AS change
+     ON change.transaction = report.transaction
+    AND change.id::text = report.details ->> 'change'
+   WHERE report.id = '<the id of the report>';
+   ```
+
+   The running server cannot write the table `state_changes`, and cannot choose the `transaction` of a report.
+2. Compare the row with the report. If the query gives no row, or the two differ, someone added the report by
+   hand. Then do not act on what the report says. Read the newest rows of `state_changes` instead.
+3. In the console, find the right that the row names. Compare its person, role and scope with `kept` in the row.
+   The right can have changed since the report.
+4. Remove the right in the console, for example the role binding.
+5. Change the password of the database role that `database_role` in the row names.
+6. Find out who had that password, or who could run code in EHOS.
+
+If someone rolled back the migrations of EHOS's database after the report, the old rows of `state_changes` are
+gone. The query then gives no row for a true report too. Restore a backup from before the rollback to compare them.
 
 An upgrade of EHOS that changes rights records a decision of its own, so it gives no report.
 

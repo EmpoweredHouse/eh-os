@@ -179,7 +179,11 @@ defmodule Ehos.Repo.Migrations.CreateStateChanges do
     execute("SET CONSTRAINTS public.report_change_outside IMMEDIATE")
     execute("DROP TABLE public.state_changes")
     execute("DROP FUNCTION public.report_change_outside()")
-    execute("DROP FUNCTION public.trace_change_of_rights()")
+
+    # With any trigger still on it: the next migration makes them one table at a time, and one that
+    # stopped part way is not recorded, so a rollback does not run its `down`.
+    execute("SET LOCAL lock_timeout = '5s'")
+    execute("DROP FUNCTION public.trace_change_of_rights() CASCADE")
     execute("DROP FUNCTION public.state_changes_are_append_only()")
   end
 end

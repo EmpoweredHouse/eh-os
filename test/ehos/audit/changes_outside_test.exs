@@ -113,6 +113,21 @@ defmodule Ehos.Audit.ChangesOutsideTest do
       end)
     end
 
+    # The query of docs/audit-api.md, "A right changed outside EHOS".
+    test "leads from a report to its change, and from a forged one to none", c do
+      transaction(fn -> bind_by_hand(c.person) end)
+      [report] = reports()
+      change = report.details["change"]
+
+      assert [[^change, "role_bindings"]] = changes_of(report)
+
+      transaction(fn -> decided("rights.change_outside", report.details) end)
+      [forged] = Enum.reject(reports(), &(&1.id == report.id))
+
+      assert forged.details == report.details
+      assert changes_of(forged) == []
+    end
+
     test "reports a change whose constraints were asked for early", c do
       transaction(fn ->
         Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
@@ -305,6 +320,19 @@ defmodule Ehos.Audit.ChangesOutsideTest do
       capture_log(fn -> assert ChangesOutside.handle_info(:pass, state) == {:noreply, state} end)
 
     assert log =~ "The changes made outside EHOS could not be read"
+  end
+
+  defp changes_of(report) do
+    guide = File.read!("docs/audit-api.md")
+    [_all, query] = Regex.run(~r/```sql\n(.*?)```/s, guide)
+
+    query =
+      query
+      |> String.replace("change.*", "change.id, change.table_name")
+      |> String.replace("<the id of the report>", report.id)
+      |> String.replace(";", "")
+
+    run(fn -> Repo.query!(query).rows end)
   end
 
   # The process reads outside the sandbox, as in production.
