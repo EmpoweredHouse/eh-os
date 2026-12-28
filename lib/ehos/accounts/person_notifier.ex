@@ -261,7 +261,7 @@ defmodule Ehos.Accounts.PersonNotifier do
           most_refused(most) ++
           [
             {:paragraph,
-             "If you know the address, look for a script or a program there that does not stop. If you do not know it, block it at the firewall of your provider."},
+             "If you know the address, look for a script or a program there that does not stop. If you do not know it, block it at the firewall of your provider. Do not block your own proxy, or an address inside your cluster."},
             action("Open the security logs", console <> @security_logs_path),
             administrator_notice(installation)
           ]
@@ -277,7 +277,7 @@ defmodule Ehos.Accounts.PersonNotifier do
     ]
 
   defp most_refused({address, count}),
-    do: [{:paragraph, "The address #{address} has the most of them: #{count}."}]
+    do: [{:paragraph, "The address #{address} has the most of them, at least #{count}."}]
 
   defp administrator_notice(installation),
     do:

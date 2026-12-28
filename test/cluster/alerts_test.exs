@@ -24,12 +24,15 @@ defmodule Ehos.Cluster.AlertsTest do
     kubectl!(["rollout", "restart" | @governance])
     kubectl!(["rollout", "status", "--timeout=5m" | @governance])
 
-    await("#{old} was not replaced", 120, fn -> match?([pod] when pod != old, pods()) end)
-    [pod] = pods()
+    pod =
+      awaited(since, fn ->
+        case pods() do
+          [pod] when pod != old -> pod
+          _pods -> nil
+        end
+      end)
 
-    await("the new server did not write its row", 60, fn ->
-      Enum.any?(servers(since), &(&1["pod"] == pod))
-    end)
+    awaited(since, fn -> Enum.any?(servers(since), &(&1["pod"] == pod)) end)
 
     # The old server wrote that it was asked to stop, so nobody looks for it.
     assert %{"stopped" => true, "ended" => false} =
@@ -39,17 +42,39 @@ defmodule Ehos.Cluster.AlertsTest do
     # the container again in the same pod.
     kubectl(["-n", "ehos-system", "exec", pod, "--", "bash", "-c", "kill -USR1 1"])
 
-    await("no server told of the end of #{pod}", 240, fn ->
-      ["-n", "ehos-system", "logs", pod, "--since-time=#{since}"]
-      |> kubectl_stdout()
-      |> elem(0)
-      |> String.contains?("stopped outside an upgrade at about")
+    awaited(since, fn ->
+      String.contains?(log(pod, since), "stopped outside an upgrade at about")
     end)
 
     assert [%{"ended" => true}, %{"ended" => false}] =
              Enum.filter(servers(since), &(&1["pod"] == pod))
 
     assert %{"ended" => false} = Enum.find(servers(since), &(&1["pod"] == old))
+  end
+
+  # Polls for 4 minutes of the clock, since a read of the rows starts a VM in the pod. A failure says
+  # the servers' rows, the pods and the end of their logs.
+  defp awaited(since, fun, deadline \\ nil) do
+    deadline = deadline || System.monotonic_time(:second) + 240
+
+    cond do
+      found = fun.() ->
+        found
+
+      System.monotonic_time(:second) < deadline ->
+        Process.sleep(1_000)
+        awaited(since, fun, deadline)
+
+      true ->
+        logs = Enum.map_join(pods(), "\n", &(&1 <> ":\n" <> log(&1, since, 40)))
+        flunk("not within 4 minutes; the servers: #{inspect(servers(since))}\n#{logs}")
+    end
+  end
+
+  defp log(pod, since, tail \\ -1) do
+    ["-n", "ehos-system", "logs", pod, "--since-time=#{since}", "--tail=#{tail}"]
+    |> kubectl_stdout()
+    |> elem(0)
   end
 
   defp servers(since), do: governance_eval!(@script, "ALERTS", since: since)["servers"]

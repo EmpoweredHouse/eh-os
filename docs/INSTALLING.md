@@ -1693,7 +1693,8 @@ EHOS mails each administrator of the whole platform who has signed in when one o
 
 EHOS sends at most one mail of each kind in an hour. If the installation sends no mail, EHOS writes
 only a line at `warning` in its own log. EHOS counts the refusals of the ingress controller only
-where the installation keeps its security logs. If you restart the server yourself, EHOS sends the
+where the installation keeps its security logs. If you run more than one server of EHOS, each one
+counts only its own refusals. If you restart the server yourself, EHOS sends the
 mail too.
 
 EHOS cannot tell you that it is down. Let a service outside the server check the console:

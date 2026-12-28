@@ -77,18 +77,27 @@ defmodule Ehos.Cluster.IngressBoundsTest do
 
     # D-263: the governance plane counts them from the log store, by the words Traefik writes, and
     # names the bound of all addresses.
-    await("the governance plane did not count #{refused} refusals", 120, fn ->
-      counted = governance_eval!("test/support/cluster/alerts.exs", "ALERTS", since: since)
-
-      is_integer(counted["refused"]) and counted["refused"] >= refused and
-        match?(%{"address" => "all"}, counted["most"])
-    end)
+    counted = counted(since, refused, System.monotonic_time(:second) + 120)
+    assert is_integer(counted["refused"]), inspect(counted) <> "\n" <> state(since)
+    assert counted["refused"] >= refused, inspect(counted) <> "\n" <> state(since)
+    assert %{"address" => "all"} = counted["most"], state(since)
 
     assert peak() < @go_limit, "Traefik's memory peaked at #{div(peak(), 1024 * 1024)} MiB"
     assert restarts() == restarts, state(since)
 
     # Once they closed, a new address is served.
     assert %{held: 1, refused: 0} = hold(ns, service, 443, 1, dir)
+  end
+
+  # What the governance plane reads from the log store, once it holds `refused` refusals or
+  # `deadline` has passed: the lines reach the store some seconds late.
+  defp counted(since, refused, deadline) do
+    counted = governance_eval!("test/support/cluster/alerts.exs", "ALERTS", since: since)
+
+    if (is_integer(counted["refused"]) and counted["refused"] >= refused) or
+         System.monotonic_time(:second) > deadline,
+       do: counted,
+       else: counted(since, refused, deadline)
   end
 
   # A pod opens `count` connections to Traefik's Service on `port`, from second `start` on where

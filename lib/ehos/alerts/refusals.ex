@@ -4,15 +4,17 @@ defmodule Ehos.Alerts.Refusals do
   (D-263), and says when refusals are so many that a person must know.
 
   The counts are in a table of this process, which any process adds to, so a flood never fills a
-  mailbox. They are the node's own, for an hour, and lost when it stops. An address is refused only
-  past its limits, so the table holds few of them.
+  mailbox. They are the node's own, for a little over an hour, and lost when it stops. A caller with many
+  addresses adds no more than 10,000 of them to the table; past that, only the minute counts.
   """
 
   use GenServer
 
   @threshold 1_000
   @within 5
-  @kept 60
+  @kept 70
+  # About 1.3 MB.
+  @most_rows 10_000
 
   @typedoc "A minute, in whole minutes since the Unix epoch."
   @type minute :: integer()
@@ -35,21 +37,49 @@ defmodule Ehos.Alerts.Refusals do
   @doc "Counts one refusal to the caller at `address`, as `Ehos.Alerts.refused/1` says."
   @spec count(String.t(), atom()) :: :ok
   def count(address, table \\ __MODULE__) do
-    key = {this_minute(), address}
-    _count = :ets.update_counter(table, key, 1, {key, 0})
-    :ok
+    minute = this_minute()
+    add(table, {minute, :all})
+    if :ets.info(table, :size) < @most_rows, do: add(table, {minute, address}), else: :ok
   rescue
     # The count is starting again after a crash: a refusal is answered whether it is counted or not.
     ArgumentError -> :ok
   end
 
-  @doc "What this node refused from the minute `from` to before `to`, by minute and address."
-  @spec counts(minute(), minute(), atom()) :: [{{minute(), String.t()}, pos_integer()}]
-  def counts(from, to, table \\ __MODULE__) do
-    :ets.select(table, [
-      {{{:"$1", :_}, :_}, [{:>=, :"$1", from}, {:<, :"$1", to}], [:"$_"]}
-    ])
+  defp add(table, key) do
+    _count = :ets.update_counter(table, key, 1, {key, 0})
+    :ok
   end
+
+  @doc "How many this node refused in each minute from `from` to before `to`, a minute without one left out."
+  @spec by_minute(minute(), minute(), atom()) :: %{minute() => pos_integer()}
+  def by_minute(from, to, table \\ __MODULE__) do
+    for minute <- from..(to - 1)//1,
+        [{_key, count}] <- [:ets.lookup(table, {minute, :all})],
+        into: %{},
+        do: {minute, count}
+  end
+
+  @doc """
+  The address this node refused most often from the minute `from` to before `to`, and how many
+  times; an IPv6 one, which stands for its /64, with its prefix. `nil` when it refused none.
+  """
+  @spec most(minute(), minute(), atom()) :: {String.t(), pos_integer()} | nil
+  def most(from, to, table \\ __MODULE__) do
+    table
+    |> :ets.select([
+      {{{:"$1", :"$2"}, :"$3"}, [{:>=, :"$1", from}, {:<, :"$1", to}, {:"/=", :"$2", :all}],
+       [{{:"$2", :"$3"}}]}
+    ])
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Enum.map(fn {address, counts} -> {address, Enum.sum(counts)} end)
+    |> Enum.max_by(&elem(&1, 1), fn -> nil end)
+    |> with_prefix()
+  end
+
+  defp with_prefix({address, count}),
+    do: {if(address =~ ":", do: address <> "/64", else: address), count}
+
+  defp with_prefix(nil), do: nil
 
   @doc """
   Whether some 5 minutes from the minute `from` on hold as many refusals as are told, by the counts

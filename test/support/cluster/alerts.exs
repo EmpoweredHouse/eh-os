@@ -24,7 +24,7 @@ now = DateTime.utc_now()
 
     Repo.all(
       from s in Server,
-        where: s.alive_at >= ^since,
+        where: s.alive_at >= ^since or s.stopped_at >= ^since,
         order_by: s.started_at,
         select: %{
           pod: s.pod,

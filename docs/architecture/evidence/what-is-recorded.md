@@ -26,7 +26,10 @@ written after the change is rolled back. What EHOS does on its own, an expiry, a
 rotation, is recorded under no principal, and so is what the installation administrator does from
 the server; a pipeline's acts name the pipeline and the person it acted for.
 
-Reads are recorded when they are refused, and reading logs is recorded either way. Text a caller
+Reads are recorded when they are refused, and reading logs is recorded either way. The one
+exception is a number that EHOS itself asks of the security logs each minute, for an alert
+([D-263](../../adr/0263-the-governance-plane-mails-the-platform-s-administrators-when-it-restarted-outside-an-upgrade-and-when-it-refuses-callers-in-number.md)).
+Text a caller
 sent is cut to a short length, and a row keeps no address from an email change or a sign-in, and no code a people manager gives
 in place of a mailbox, though
 an invitation's row keeps the address invited; a row is shown with the current address of each

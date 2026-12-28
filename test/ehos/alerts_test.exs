@@ -16,7 +16,7 @@ defmodule Ehos.AlertsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Alerts
   alias Ehos.Alerts.{Alive, Notice, Refusals, Server, Servers, Watch}
-  alias Ehos.Mailer.{DeliveryMock, SettingsMock}
+  alias Ehos.Mailer.{DeliveryImpl, DeliveryMock, SettingsMock}
   alias Ehos.Telemetry.StoreMock
 
   doctest Refusals
@@ -160,7 +160,7 @@ defmodule Ehos.AlertsTest do
       expect(DeliveryMock, :deliver, fn _email -> @relay_down end)
       capture_log(fn -> pass("gov-a", c.table) end)
 
-      stub_with(DeliveryMock, Ehos.Mailer.DeliveryImpl)
+      stub_with(DeliveryMock, DeliveryImpl)
       at(after_start(60))
       pass("gov-a", c.table)
       assert length(mails()) == 1
@@ -233,12 +233,12 @@ defmodule Ehos.AlertsTest do
       refuse(c.table, "198.51.100.1", 1, at: -180)
 
       assert capture_log(fn -> pass("gov-a", c.table) end) =~
-               "EHOS refused 1000 connections and requests since 2027-01-10 11:00 UTC"
+               "EHOS refused 1000 connections and requests since 2027-01-10 10:55 UTC"
 
       assert [%{subject: "EHOS refused 1000 connections and requests in " <> _, text_body: text}] =
                mails()
 
-      assert text =~ "The address 203.0.113.7 has the most of them: 700."
+      assert text =~ "The address 203.0.113.7 has the most of them, at least 700."
       assert text =~ "/installation/logs/security"
       assert routed?("/installation/logs/security", EhosWeb.SecurityLogsLive)
 
@@ -256,6 +256,30 @@ defmodule Ehos.AlertsTest do
       assert capture_log(fn -> pass("gov-a", c.table) end) =~ "EHOS refused 1000 connections"
       assert [%{text_body: text}] = mails()
       assert text =~ "All addresses together reached the limit of open connections, 500 times."
+    end
+
+    test "are counted for the last 5 minutes when the store cannot count an hour of them", c do
+      server("gov-a", -60)
+
+      stub(StoreMock, :query, fn _tenant, _stream, logsql ->
+        if logsql =~ "[2027-01-10T11:55:00Z",
+          do: {:ok, [%{"_time" => "2027-01-10T11:58:00Z", "refused" => "9000"}], :whole},
+          else: {:error, :unavailable}
+      end)
+
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "EHOS refused 9000"
+    end
+
+    test "right after a mail are in the next one, though it comes some minutes late", c do
+      server("gov-a", -60)
+      refuse(c.table, "203.0.113.7", 1_000, at: -120)
+      capture_log(fn -> pass("gov-a", c.table) end)
+      assert length(mails()) == 1
+
+      refuse(c.table, "203.0.113.7", 5_000, at: 30)
+      at(after_start(3_780))
+      capture_log(fn -> pass("gov-a", c.table) end)
+      assert [%{subject: "EHOS refused 5000 " <> _more}] = mails()
     end
 
     test "that go on are told in one mail an hour, with everything since the last", c do
@@ -285,9 +309,62 @@ defmodule Ehos.AlertsTest do
       conn = %{Plug.Test.conn(:get, "/") | remote_ip: {10, a, b, c}}
       assert EhosWeb.AnonymousCalls.count(conn, :keys, :api).status == 429
 
-      now = Refusals.minute(DateTime.utc_now())
-      assert [1] = for({{_at, ^address}, n} <- Refusals.counts(now - 1, now + 1), do: n)
+      assert [[1]] = :ets.match(Refusals, {{:_, address}, :"$1"})
     end
+  end
+
+  test "a caller with many addresses fills no memory: past 10,000 rows only the minute counts",
+       c do
+    for n <- 1..10_050, do: Refusals.count("2001:db8:#{Integer.to_string(n, 16)}::", c.table)
+
+    now = Refusals.minute(DateTime.utc_now())
+    assert :ets.info(c.table, :size) <= 10_002
+    by_minute = Refusals.by_minute(now - 2, now + 1, c.table)
+    assert by_minute |> Map.values() |> Enum.sum() == 10_050
+    assert {"2001:db8:" <> rest, 1} = Refusals.most(now - 2, now + 1, c.table)
+    assert String.ends_with?(rest, "::/64")
+  end
+
+  test "a server taken for gone that writes again is alive, and its end is told when it comes",
+       c do
+    ran("gov-a", from: -6_000, to: -600)
+    server("gov-b", -900)
+    assert told?(fn -> pass("gov-b", c.table) end)
+
+    alive("gov-a", -6_000)
+    refute told?(fn -> pass("gov-b", c.table) end)
+
+    for seconds <- [60, 120, 180, 240], do: alive("gov-b", -900, at: seconds)
+    at(after_start(240))
+    assert told?(fn -> pass("gov-b", c.table) end)
+  end
+
+  test "a server that ended a week and more ago is told before it is forgotten", c do
+    ran("gov-a", from: -9 * 86_400, to: -8 * 86_400)
+    server("gov-b", -30)
+    refute told?(fn -> pass("gov-b", c.table) end)
+
+    for seconds <- [60, 120, 180], do: alive("gov-b", -30, at: seconds)
+    at(after_start(180))
+    assert told?(fn -> pass("gov-b", c.table) end)
+    assert length(mails()) == 1
+    assert [%Server{pod: "gov-b"}] = Ehos.Repo.all(Server)
+  end
+
+  test "a message that raises leaves the others to be sent", c do
+    other = person_fixture()
+    bind_role(other, "ehos.administrator")
+    ran("gov-a", from: -600, to: -240)
+    server("gov-a", -60)
+
+    stub(DeliveryMock, :deliver, fn email ->
+      if email.to == [{"", c.admin.email}],
+        do: raise("the relay said something odd"),
+        else: DeliveryImpl.deliver(email)
+    end)
+
+    assert capture_log(fn -> pass("gov-a", c.table) end) =~ "EHOS did not mail an alert"
+    assert mails() |> recipients() == [other.email]
   end
 
   test "while an upgrade rolls out past this release, the newer one tells", c do
@@ -359,8 +436,10 @@ defmodule Ehos.AlertsTest do
   end
 
   defp refuse(table, address, times, at: seconds) do
-    key = {Refusals.minute(after_start(seconds)), address}
-    :ets.update_counter(table, key, times, {key, 0})
+    minute = Refusals.minute(after_start(seconds))
+
+    for key <- [{minute, :all}, {minute, address}],
+        do: :ets.update_counter(table, key, times, {key, 0})
   end
 
   defp no_refusals_stored,

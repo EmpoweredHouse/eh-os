@@ -17,6 +17,10 @@ defmodule Ehos.Telemetry do
   Every reading is recorded as `telemetry.read`: a refusal, and an accepted reading with its scope
   and filters, never a line. A name that is none is told only to someone who could read whatever
   it would have named, as a deployment's history is.
+
+  EHOS itself, for no person, counts the connections the ingress controller refused, and asks which
+  address it refused most (`connections_refused/2`, `most_refused/2`, D-263): never a line, and with
+  no record.
   """
 
   use Boundary,
@@ -376,8 +380,13 @@ defmodule Ehos.Telemetry do
   defp address([%{"address" => "127.0.0.1", "refused" => count}]),
     do: {:all, String.to_integer(count)}
 
-  defp address([%{"address" => address, "refused" => count}]),
-    do: {address, String.to_integer(count)}
+  # It goes into a mail, so nothing but an address is taken from the line.
+  defp address([%{"address" => address, "refused" => count}]) do
+    case :inet.parse_strict_address(String.to_charlist(address)) do
+      {:ok, _address} -> {address, String.to_integer(count)}
+      {:error, :einval} -> nil
+    end
+  end
 
   defp refused(from, to, count) do
     logsql =

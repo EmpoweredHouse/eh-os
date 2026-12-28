@@ -72,6 +72,7 @@ defmodule Ehos.TelemetryTest do
       for {rows, most} <- [
             {[%{"address" => "203.0.113.7", "refused" => "8"}], {"203.0.113.7", 8}},
             {[%{"address" => "127.0.0.1", "refused" => "9"}], {:all, 9}},
+            {[%{"address" => "<a>not an address</a>", "refused" => "9"}], nil},
             {[], nil}
           ] do
         expect(Telemetry.StoreMock, :query, fn :security, _stream, ^asked ->

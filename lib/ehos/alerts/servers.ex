@@ -27,12 +27,15 @@ defmodule Ehos.Alerts.Servers do
 
     row = Map.merge(server, %{alive_at: now, alive_since: now})
 
-    # In one statement, so a gap is measured against the row as it is.
+    # In one statement, so a gap is measured against the row as it is. A server that was taken for
+    # gone while its database was away is not, and its end is told when it comes.
     on_conflict =
       from s in Server,
         update: [
           set: [
             alive_at: ^now,
+            back_at: nil,
+            told_at: nil,
             alive_since:
               fragment(
                 "CASE WHEN ? < ? THEN ? ELSE ? END",
@@ -132,11 +135,21 @@ defmodule Ehos.Alerts.Servers do
   def ended_at(%Server{stopped_at: nil, alive_at: alive_at}), do: alive_at
   def ended_at(%Server{stopped_at: stopped_at}), do: stopped_at
 
-  @doc "Forgets the servers that were last alive a week before `now`."
+  @doc """
+  Forgets the servers that were last alive a week before `now`, but for one whose end is still to be
+  found or told, as after an installation was off for longer.
+  """
   @spec forget(DateTime.t()) :: :ok
   def forget(now) do
     week_ago = DateTime.add(now, -@kept)
-    _deleted = Repo.delete_all(from s in Server, where: s.alive_at < ^week_ago)
+
+    _deleted =
+      Repo.delete_all(
+        from s in Server,
+          where: s.alive_at < ^week_ago,
+          where: not is_nil(s.told_at) or (not is_nil(s.stopped_at) and is_nil(s.back_at))
+      )
+
     :ok
   end
 end

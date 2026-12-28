@@ -307,10 +307,7 @@ defmodule EhosWeb.TLSCertificateTest do
       assert {:error, _closed} = connect(port, {198, 51, 100, 9})
 
       # D-263: the refusal counts toward an alert.
-      now = Refusals.minute(DateTime.utc_now())
-      counted = for({{_at, "198.51.100.9"}, n} <- Refusals.counts(now - 1, now + 1), do: n)
-      assert Enum.sum(counted) >= 1
-
+      assert [_minute | _more] = :ets.match(Refusals, {{:_, "198.51.100.9"}, :"$1"})
       assert {:ok, other} = connect(port, {198, 51, 100, 10})
 
       # One closed, its share is free again once the process that served it has gone.
