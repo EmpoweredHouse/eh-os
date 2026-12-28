@@ -27,7 +27,7 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212: the processes a governance
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212, D-263: the processes a governance
   # node starts beside the ones it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
@@ -44,7 +44,8 @@ defmodule Ehos.Application do
     trusted: true,
     licensing: true,
     refusals_flush: true,
-    unrecorded_flush: true
+    unrecorded_flush: true,
+    alerts: true
   ]
 
   @typedoc "Which of the optional processes a governance node starts."
@@ -60,14 +61,15 @@ defmodule Ehos.Application do
           trusted: boolean(),
           licensing: boolean(),
           refusals_flush: boolean(),
-          unrecorded_flush: boolean()
+          unrecorded_flush: boolean(),
+          alerts: boolean()
         }
 
   @typedoc """
   What `children/1` builds a node's processes from: its role; whether its endpoint serves, and so
   whether the probes' listener, the console's certificate and the four eyes' record start; the
-  probes' port, and the console certificate's directory and port, where they do; and which
-  optional processes start.
+  probes' port, and the console certificate's directory and port, where they do; this server as its
+  row says it (D-263); and which optional processes start.
   """
   @type settings :: %{
           role: Ehos.Role.t(),
@@ -75,6 +77,7 @@ defmodule Ehos.Application do
           health_port: pos_integer() | nil,
           tls: %{directory: Path.t(), port: pos_integer()} | nil,
           internal: EhosWeb.Internal.settings() | nil,
+          this_server: Ehos.Alerts.server(),
           starts: starts()
         }
 
@@ -87,7 +90,23 @@ defmodule Ehos.Application do
     # #1640: before any page runs, so no page's form reaches the logs while an upgrade rolls out.
     :ok = NewerDatabaseLog.add()
     settings = settings()
-    started(settings, preflight(settings.role))
+
+    with {:ok, pid} <- started(settings, preflight(settings.role)),
+         do: {:ok, pid, watched(settings)}
+  end
+
+  # The application's state, for `prep_stop/1`: this server, where its row is written.
+  defp watched(%{role: :governance, starts: %{alerts: true}, this_server: server}), do: server
+  defp watched(_settings), do: nil
+
+  @impl true
+  # D-263: first of all, before the connections drain, that this server was asked to stop. A node
+  # that ends by itself does not come here.
+  def prep_stop(nil), do: nil
+
+  def prep_stop(server) do
+    :ok = Ehos.Alerts.stopping(server)
+    server
   end
 
   @doc false
@@ -123,9 +142,19 @@ defmodule Ehos.Application do
           do: %{directory: Keyword.fetch!(tls, :directory), port: Keyword.fetch!(tls, :port)}
         ),
       internal: if(server?, do: Application.get_env(:ehos, :internal_listener)),
+      this_server: Ehos.Alerts.server(pod()),
       starts:
         :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:starts, []) |> starts!()
     }
+  end
+
+  # Outside a cluster, the name of the host.
+  defp pod,
+    do: :ehos |> Application.fetch_env!(Ehos.Alerts) |> Keyword.fetch!(:pod) || hostname()
+
+  defp hostname do
+    {:ok, name} = :inet.gethostname()
+    to_string(name)
   end
 
   @doc """
@@ -212,6 +241,7 @@ defmodule Ehos.Application do
     # D-149: the data gateway's calls, on a listener, a pool and a certificate of their own.
     # D-212: the licenses this node holds in memory, checked.
     # D-212: the calls to the license server, as one node at a time makes each.
+    # D-263: before the endpoint, whose refusals it counts.
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
@@ -257,6 +287,7 @@ defmodule Ehos.Application do
       # D-145, #1000: the refusals past the audit record's bound, counted into EHOS's own logs.
       {Ehos.Audit.Unrecorded, flush: settings.starts.unrecorded_flush}
     ] ++
+      Ehos.Alerts.children(settings.this_server, settings.starts.alerts) ++
       started_if(settings.starts.trusted, Ehos.DeploymentIdentities.Trusted) ++
       Ehos.Licensing.node_children(settings.starts.licensing) ++
       tls(settings) ++

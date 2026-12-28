@@ -836,6 +836,8 @@ defmodule EhosWeb.SignIn.AssistantTest do
         |> get("/.well-known/openid-configuration")
 
       assert get_resp_header(conn, "access-control-allow-origin") == ["http://[::1]:6274"]
+      # D-262: a page reads how long a 429 asks it to wait.
+      assert get_resp_header(conn, "access-control-expose-headers") == ["Retry-After"]
     end
 
     test "an OPTIONS that is no preflight request is answered with nothing, by no endpoint" do

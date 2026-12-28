@@ -388,6 +388,16 @@ defmodule EhosWeb.PersonAuth do
     end
   end
 
+  @doc """
+  Whether the browser brings the token of a session, in the session or in the cookie that
+  remembers a person. EHOS signed both; whether the session still lives is not looked up.
+  """
+  @spec brings_session?(Plug.Conn.t()) :: boolean()
+  def brings_session?(conn) do
+    get_session(conn, :person_token) != nil or
+      is_binary(fetch_cookies(conn, signed: [remember_me_cookie()]).cookies[remember_me_cookie()])
+  end
+
   defp ensure_person_token(conn) do
     if token = get_session(conn, :person_token) do
       {token, conn}

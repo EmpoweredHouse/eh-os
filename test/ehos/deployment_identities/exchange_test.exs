@@ -439,7 +439,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
     for _ <- 1..60, do: assert({:ok, _} = exchange(token(claims_for(c))))
 
     for _ <- 1..5,
-        do: assert({:error, 429, "slow_down", _} = exchange(token(claims_for(c))))
+        do: assert({:slow_down, _, _} = exchange(token(claims_for(c))))
 
     assert [_one] = Enum.filter(rows(c), &(&1.reason == "rate_limited"))
   end

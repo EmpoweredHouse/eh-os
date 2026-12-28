@@ -871,6 +871,45 @@ The limits hold between reloads of the ingress controller's configuration. The i
 reloads when a route or its pods change, for example when an application deploys. After a reload
 it counts again from zero, while the connections that were open stay open (#2533).
 
+### How many requests an address can send without a sign-in
+
+EHOS counts the requests of each client address that come without a sign-in. Past a limit, it
+answers 429, "too many requests", with the time to wait:
+
+| What the address sends | Requests in a minute |
+| --- | --- |
+| Pages of the console, from a browser that is not signed in | 600 |
+| Forms that ask EHOS to mail a link | 30 |
+| Requests for the keys that applications verify credentials with | 600 |
+| Requests for the schemas | 600 |
+| Credentials that EHOS refuses | 600 |
+
+EHOS does not count a person who signed in, or a credential that it accepts. A person who signs in
+opens about 10 pages first. So about 60 people behind one address can sign in with a password
+during the same minute, and about 30 can ask for a mailed link.
+
+If more people sign in at the same time from one address, list that address in the values of the
+chart. Also list each address that you gave to `--ingress-uncapped`:
+
+```yaml
+governance:
+  ingress:
+    uncountedAddresses:
+      - 203.0.113.7
+      - 198.51.100.0/24
+```
+
+`ehosctl upgrade` does not keep this value yet
+([#2968](https://github.com/EmpoweredHouse/eh-os/issues/2968)). Upgrade such an installation with
+`helm upgrade` and your own values, and keep the value in them.
+
+If a load balancer in front of the server hides the addresses of its clients, all of them share one
+count. Without its address on the list, anyone who sends 10 requests in a second keeps new people
+from signing in. The limits for wrong passwords stay for an address on the list.
+
+If TLS ends at a proxy in front of EHOS (`governance.ingress.tls.secretName` is empty), EHOS does
+not know the clients' addresses and counts none. Set limits at that proxy.
+
 ### How long an upload to the server can take
 
 `ehosctl deploy` can send up to 32 MiB of graph documents. It waits as long as the upload takes at
@@ -1669,6 +1708,32 @@ that is open stays open until it ends. To end it, run `pg_terminate_backend` as 
 right to end connections.
 
 ## Looking after it
+
+### Learn that EHOS stopped, or refuses callers
+
+EHOS mails each administrator of the whole platform who has signed in and is not disabled when one
+of these occurs:
+
+- EHOS stopped outside an upgrade, and runs again. The mail says when it stopped, and gives the
+  command that shows why.
+- EHOS and the ingress controller refused 1,000 connections and requests in 5 minutes. The mail says
+  how many at least, and names the address with the most if EHOS knows it.
+
+EHOS sends at most one mail of each kind in an hour. If the installation sends no mail, EHOS writes
+only a line at `warning` in its own log. EHOS counts the refusals of the ingress controller only
+where the installation keeps its security logs. If you run more than one server of EHOS, each one
+counts only its own refusals. If you restart the server yourself, EHOS sends the mail too.
+
+EHOS cannot tell you that it is down. Let a service outside the server check the console:
+
+1. Choose a service that requests an address each minute and tells you when the request fails.
+2. Give it the address `https://<your console>/.well-known/openid-configuration`.
+3. Tell it to expect the status 200.
+
+If the certificates of the installation are from its own CA, give the service that CA. If only
+listed addresses reach the server, add the address of the service to the list.
+
+### Keep it running
 
 - **A restart** (`sudo reboot` on the server, or Oracle restarting it) needs nothing: k3s, the
   databases, EHOS and the applications come back in under two minutes, with their data. Reopen

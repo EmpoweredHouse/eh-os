@@ -181,6 +181,8 @@ Ehos.ProcessEnvironment.read!(fn ->
 
   # D-149: the governance plane's internal listener for the data gateway, where the chart runs one.
   config :ehos, :internal_listener, EhosWeb.Internal.from_env!(env)
+  # D-263: the pod this server runs in, by which the next one finds a restart.
+  config :ehos, Ehos.Alerts, pod: env["POD_NAME"]
   # D-91: the commit the image was built from, which its build gives it.
   config :ehos, Ehos.Version, Ehos.Version.from_env!(env)
 end)
@@ -247,6 +249,19 @@ if config_env() == :prod and role == :governance do
       end
 
     config :ehos, EhosWeb.TLSTransport, connections_per_client: connections_per_client
+
+    # D-262: the addresses whose requests without a sign-in are not counted.
+    uncounted =
+      case EhosWeb.AddressRanges.parse(System.get_env("EHOS_UNCOUNTED_ADDRESSES") || "") do
+        {:ok, ranges} ->
+          ranges
+
+        {:error, part} ->
+          raise "EHOS_UNCOUNTED_ADDRESSES must list addresses or ranges, such as 203.0.113.7 or " <>
+                  "198.51.100.0/24, not #{inspect(part)}"
+      end
+
+    config :ehos, EhosWeb.AnonymousCalls, uncounted: uncounted
   end
 
   config :ehos, EhosWeb.Plugs.ForceSSL, enabled: tls_directory != nil and url_scheme == "https"

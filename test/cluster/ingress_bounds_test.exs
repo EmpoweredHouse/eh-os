@@ -16,7 +16,7 @@ defmodule Ehos.Cluster.IngressBoundsTest do
 
   @moduletag evidence: "FM-30"
   @moduletag :tmp_dir
-  @moduletag timeout: :timer.minutes(8)
+  @moduletag timeout: :timer.minutes(12)
 
   @traefik "app.kubernetes.io/name=traefik"
   # Go's memory limit in Traefik's container, 90% of its 512Mi.
@@ -75,11 +75,30 @@ defmodule Ehos.Cluster.IngressBoundsTest do
 
     assert refused_in_log?("127.0.0.1", since), state(since)
 
+    # D-263: the governance plane counts them from the log store, by the words Traefik writes, and
+    # names the bound of all addresses.
+    counted = counted(since, refused, System.monotonic_time(:second) + 120)
+    shown = fn -> "#{inspect(counted)}\n#{state(since)}\n#{store_failures(since)}" end
+    assert is_integer(counted["refused"]), shown.()
+    assert counted["refused"] >= refused, shown.()
+    assert %{"address" => "all"} = counted["most"], shown.()
+
     assert peak() < @go_limit, "Traefik's memory peaked at #{div(peak(), 1024 * 1024)} MiB"
     assert restarts() == restarts, state(since)
 
     # Once they closed, a new address is served.
     assert %{held: 1, refused: 0} = hold(ns, service, 443, 1, dir)
+  end
+
+  # What the governance plane reads from the log store, once it holds `refused` refusals or
+  # `deadline` has passed: the lines reach the store some seconds late.
+  defp counted(since, refused, deadline) do
+    counted = governance_eval!("test/support/cluster/alerts.exs", "ALERTS", since: since)
+
+    if (is_integer(counted["refused"]) and counted["refused"] >= refused) or
+         System.monotonic_time(:second) > deadline,
+       do: counted,
+       else: counted(since, refused, deadline)
   end
 
   # A pod opens `count` connections to Traefik's Service on `port`, from second `start` on where
@@ -142,6 +161,20 @@ defmodule Ehos.Cluster.IngressBoundsTest do
 
     last = since |> refusals() |> Enum.take(-20) |> Enum.join("\n")
     "Traefik's Service: #{String.trim(ports)}\nIts last refusals:\n#{last}"
+  end
+
+  # Why the governance plane could not read the log store: it asks the same each minute, and says
+  # the store's status or error in its log.
+  defp store_failures(since) do
+    lines =
+      ["-n", "ehos-system", "logs", "deployment/ehos-governance", "--since-time=#{since}"]
+      |> kubectl_stdout()
+      |> elem(0)
+      |> String.split("\n")
+      |> Enum.filter(&(&1 =~ "the log store"))
+      |> Enum.take(-20)
+
+    redacted("What the governance plane said of the log store:\n" <> Enum.join(lines, "\n"))
   end
 
   defp traefik_pod do

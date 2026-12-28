@@ -1,0 +1,13 @@
+<%!-- D-262: a visitor's address sent too many requests; drawn before EHOS knows who asks. --%>
+<Layouts.app flash={@flash} log_in={false}>
+  <section id="too-many-calls" class="flex max-w-[64ch] flex-col gap-3">
+    <.header>
+      Too many requests from your network
+      <:subtitle>EHOS did not do what you asked.</:subtitle>
+    </.header>
+    <p class="text-[15px] leading-relaxed text-fg-secondary">
+      EHOS limits the requests of people who are not signed in, for each network address. Other
+      people at your address count too. Try again in {@wait}.
+    </p>
+  </section>
+</Layouts.app>

@@ -759,6 +759,31 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert body["sub"] == grace.id
     end
 
+    # D-262: the address is past its limit of refused credentials, and a good one is no refusal.
+    test "a good token is answered while its address is past the limit of refused ones",
+         %{grace: grace} do
+      %{"access_token" => credential, "refresh_token" => first} = signed_in(grace)
+      stub(EhosWeb.SettingsMock, :client_addresses?, fn -> true end)
+
+      stub(Ehos.RateLimitMock, :hit, fn
+        "anonymous:refused_credentials:" <> _address, _window, _limit, _increment ->
+          {:deny, 9_000}
+
+        key, window, limit, increment ->
+          Ehos.RateLimitImpl.hit(key, window, limit, increment)
+      end)
+
+      assert "not-a-token" |> refresh() |> json_response(429)
+      assert %{"refresh_token" => second} = first |> refresh() |> json_response(200)
+
+      assert build_conn()
+             |> put_req_header("authorization", "Bearer " <> credential)
+             |> get("/oauth/userinfo")
+             |> json_response(200)
+
+      assert %{"client_id" => "ehosctl", "token" => second} |> revoke() |> json_response(200)
+    end
+
     test "a refresh token used twice ends the sign-in", %{grace: grace} do
       %{"refresh_token" => first} = signed_in(grace)
       %{"refresh_token" => second} = refresh(first) |> json_response(200)
