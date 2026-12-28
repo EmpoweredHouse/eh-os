@@ -52,6 +52,19 @@ defmodule Ehos.People.Agreements do
   # the partial indexes on them.
   @in_force ["pending", "activating", "active"]
 
+  # The two keys of a deployment's spec that say what it asks of the people, not the whole spec,
+  # which holds its events with their fields and is read at each call of an application (#2895).
+  # Each key stays absent when it is: a null `peopleAccess` asks nothing, and with none
+  # `people: read` asks for everyone.
+  defmacrop asking_keys(spec) do
+    quote do
+      fragment(
+        "(SELECT coalesce(jsonb_object_agg(key, value), '{}') FROM jsonb_each(?) WHERE key IN ('people', 'peopleAccess'))",
+        unquote(spec)
+      )
+    end
+  end
+
   @typedoc """
   An application asking to read the people in an environment, or agreed to: whether a deployment
   of it in force there asks (`asks`), what the deployments in force there ask, each part the
@@ -116,7 +129,7 @@ defmodule Ehos.People.Agreements do
       where:
         d.state in @in_force and is_nil(e.removed_at) and
           fragment("?->>'people' = 'read'", d.spec),
-      select: {a, e, d.spec}
+      select: {a, e, asking_keys(d.spec)}
   end
 
   defp agreements_query do
@@ -480,7 +493,7 @@ defmodule Ehos.People.Agreements do
           d.application_id == type(^application_id, :binary_id) and
             d.environment_id == type(^environment_id, :binary_id) and
             d.state in @in_force and fragment("?->>'people' = 'read'", d.spec),
-        select: d.spec
+        select: asking_keys(d.spec)
     )
   end
 
@@ -545,11 +558,11 @@ defmodule Ehos.People.Agreements do
             d.environment_id == type(^environment_id, :binary_id) and d.state == "active",
         order_by: [desc: d.inserted_at, desc: d.id],
         limit: 1,
-        select: d.spec
+        select: asking_keys(d.spec)
     )
   end
 
-  # The spec of the active deployment there, with the agreement that stands for it.
+  # What the active deployment there asks, by its spec's keys, with the agreement that stands for it.
   defp active_now(application_id, environment_id) do
     Repo.one(
       from g in Agreement,
@@ -565,7 +578,7 @@ defmodule Ehos.People.Agreements do
         # One is active; the newest decides should two ever be.
         order_by: [desc: d.inserted_at, desc: d.id],
         limit: 1,
-        select: {d.spec, g}
+        select: {asking_keys(d.spec), g}
     )
   end
 

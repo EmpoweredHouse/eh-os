@@ -22,7 +22,7 @@ removed. A principal's kind never changes, and no principal another row refers t
 | --- | --- | --- | --- |
 | **Person** | A human known by an email address | Invited by someone who manages people, by the installation administrator from the server, or through an application by a person whose grant rule lets them give a role there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | What their role bindings grant, while they are not disabled |
 | **Agent** | A principal a person owns | Made by its owner, any person signed in | What its own role bindings grant, never beyond what its owner holds at that moment |
-| **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment in that environment that asks to read the people directory or to send mail ([D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)), or at the application's first request to exchange a signed-in person's credential there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | Read the people directory, while a people agreement stands; send mail, as far as a mail agreement allows; present a signed-in person's credential, exchanged, for that person to grant or revoke a role their grant rule names, which is their act and never its own; it can be bound no role |
+| **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment in that environment that asks to read the people directory or to send mail ([D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)), or at the application's first request to exchange a signed-in person's credential there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | Read the people directory and ask what people may do in the application, each as far as a people agreement allows; send mail, as far as a mail agreement allows; present a signed-in person's credential, exchanged, for that person to grant or revoke a role their grant rule names, which is their act and never its own; it can be bound no role |
 | **Deployment identity** | An application's pipeline in one GitHub repository; an application may trust several | Made with a trust in that repository | Register that application's builds, and deploy it to its ephemeral environments, for the person who started the run; it can be bound no role |
 
 A person signs in, to the console, to `ehosctl` and to applications, through EHOS
@@ -94,13 +94,20 @@ bound roles but does not act.
 ## An application acting as itself
 
 A **workload principal** is one application in one environment acting for nobody but itself
-([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)). It is the one principal whose authority does not come from role bindings: no role
-can be bound to it. What it may do is read the people directory, only while a person who manages
-people agrees, as the [people directory](people-directory.md) describes, and send mail, only as far
-as a mail agreement allows ([mail an application sends](application-mail.md)). It cannot be
-disabled; its agreements are withdrawn instead. It also carries, for a minute, the credential
-of a person signed in to it, exchanged so that the person may grant or revoke a role their grant rule names
-([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS checks the person's own role bindings and the rule, and what is granted is theirs. A role binding made from an environment template is no rule to grant by, though it still gives its role's capabilities ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), [#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359)).
+([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)).
+It is the one principal whose authority does not come from role bindings: no role can be bound to
+it. What it may do is read the people directory and ask which people hold capabilities of its own
+there, each only while a person who manages people agrees, as the [people
+directory](people-directory.md) describes, and send mail, only as far as a mail agreement allows
+([mail an application sends](application-mail.md)). It cannot be disabled; its agreements are
+withdrawn instead. It also carries, for a minute, the credential of a person signed in to it,
+exchanged so that the person may grant or revoke a role their grant rule names
+([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)):
+EHOS checks the person's own role bindings and the rule, and what is granted is theirs. A role
+binding made from an environment template is no rule to grant by, though it still gives its role's
+capabilities
+([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md),
+[#1359](https://github.com/EmpoweredHouse/eh-os/issues/1359)).
 
 ## A pipeline that deploys
 

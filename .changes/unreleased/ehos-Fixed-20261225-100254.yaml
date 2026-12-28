@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: When a new release of EHOS revokes a signing key or a license, the Enterprise features that license turned on show as ended on the day this version of EHOS first finds the revocation, not as never licensed.
+time: 2026-12-25T10:02:54.683274+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2925

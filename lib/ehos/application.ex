@@ -240,6 +240,8 @@ defmodule Ehos.Application do
       {Task.Supervisor, name: EhosWeb.LinkRequests, max_children: 32},
       # D-151: the mail a requested promotion sends to the people it waits for, after it commits.
       {Task.Supervisor, name: Ehos.Promotions.WaitingMail, max_children: 8},
+      # D-257: the mail a requirement of a second factor sends to the people without one.
+      Ehos.RequiredSecondFactor,
       # #1033: the deployments and registrations each caller reads the parts of at once.
       EhosWeb.PartsReaders,
       # #1620, D-41: the hosts and the events each manifest version names, read once on a node.

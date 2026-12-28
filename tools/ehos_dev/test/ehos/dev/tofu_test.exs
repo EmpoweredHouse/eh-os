@@ -12,6 +12,15 @@ defmodule Ehos.Dev.TofuTest do
   @moduletag :tmp_dir
 
   @tofu Ehos.Dev.path("deploy/tofu")
+
+  # D-264: the API server's audit log: its policy, its file and the most it keeps.
+  @audit_flags [
+    "audit-policy-file=/etc/rancher/k3s/ehos-audit-policy.yaml",
+    "audit-log-path=/var/log/ehos-apiserver/audit.log",
+    "audit-log-maxsize=10",
+    "audit-log-maxbackup=24",
+    "audit-log-maxage=8"
+  ]
   @oci Ehos.Dev.path("deploy/tofu/oci")
 
   test "finds each root module under deploy/tofu, the shared cloud-init document aside" do
@@ -218,10 +227,12 @@ defmodule Ehos.Dev.TofuTest do
                "eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%"
              ],
              "kube-apiserver-arg" => [
-               "enable-admission-plugins=NodeRestriction,PodTolerationRestriction"
+               "enable-admission-plugins=NodeRestriction,PodTolerationRestriction" | audit
              ],
              "kube-controller-manager-arg" => ["terminated-pod-gc-threshold=200"]
            } = YamlElixir.read_from_string!(k3s_config)
+
+    assert audit == @audit_flags
 
     scripts = Enum.flat_map(commands, &shell_script/1)
     shell = posix_shell()
@@ -238,7 +249,8 @@ defmodule Ehos.Dev.TofuTest do
     assert install =~ "INSTALL_K3S_VERSION='#{version}' "
 
     # D-245: the server's own lines have their directory, and rsyslog its rule, before k3s starts a
-    # pod whose mount would make the directory root's, where rsyslog writes nothing.
+    # pod whose mount would make the directory root's, where rsyslog writes nothing. D-264: the API
+    # server's file is there too, or the API server makes one that its root alone reads.
     assert String.starts_with?(
              install,
              "set -eu; systemd-tmpfiles --create /etc/tmpfiles.d/ehos.conf; " <>
@@ -274,6 +286,7 @@ defmodule Ehos.Dev.TofuTest do
 
     assert paths.(oracle) == [
              "/etc/rancher/k3s/config.yaml",
+             "/etc/rancher/k3s/ehos-audit-policy.yaml",
              "/etc/tmpfiles.d/ehos.conf",
              "/etc/rsyslog.d/40-ehos.conf",
              "/etc/logrotate.d/ehos",
@@ -284,6 +297,7 @@ defmodule Ehos.Dev.TofuTest do
 
     assert paths.(other) == [
              "/etc/rancher/k3s/config.yaml",
+             "/etc/rancher/k3s/ehos-audit-policy.yaml",
              "/etc/tmpfiles.d/ehos.conf",
              "/etc/rsyslog.d/40-ehos.conf",
              "/etc/logrotate.d/ehos"
@@ -320,9 +334,68 @@ defmodule Ehos.Dev.TofuTest do
 
     files = CloudInit.files(tmp_dir)
 
-    for path <- CloudInit.server_logs_paths() do
+    for path <- ["/etc/rancher/k3s/ehos-audit-policy.yaml" | CloudInit.server_logs_paths()] do
       assert in_guide[path] == files[path], "docs/INSTALLING.md writes another #{path}"
     end
+
+    # D-264: a drop-in, so k3s's own configuration, and D-241's flags in it, stay as they are.
+    assert YamlElixir.read_from_string!(
+             in_guide["/etc/rancher/k3s/config.yaml.d/ehos-audit.yaml"]
+           ) ==
+             %{"kube-apiserver-arg+" => @audit_flags}
+  end
+
+  # D-264: what the local and CI cluster records is what a server records, or the Cluster tests show
+  # nothing about a server.
+  @tag evidence: "D-264"
+  test "the local cluster's API server has a server's audit policy and flags", %{tmp_dir: tmp_dir} do
+    k3d = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
+    files = Map.new(k3d["files"], &{&1["destination"], &1["source"]})
+
+    assert files["/etc/rancher/k3s/ehos-audit-policy.yaml"] ==
+             CloudInit.files(tmp_dir)["/etc/rancher/k3s/ehos-audit-policy.yaml"]
+
+    # A file the API server makes itself is readable by its root alone.
+    assert files["/var/log/ehos-apiserver/audit.log"] == "\n"
+
+    assert for(
+             %{"arg" => "--kube-apiserver-arg=" <> flag} <- k3d["options"]["k3s"]["extraArgs"],
+             do: flag
+           ) == @audit_flags
+  end
+
+  # D-264: a body would hold a Secret's value.
+  @tag evidence: "D-264"
+  test "the audit policy records no request's or answer's body", %{tmp_dir: tmp_dir} do
+    policy =
+      YamlElixir.read_from_string!(
+        CloudInit.files(tmp_dir)["/etc/rancher/k3s/ehos-audit-policy.yaml"]
+      )
+
+    assert policy["rules"] |> Enum.map(& &1["level"]) |> Enum.uniq() |> Enum.sort() ==
+             ["Metadata", "None"]
+
+    # Not the answer to a change of a Secret either, which can quote the value it refuses.
+    assert %{
+             "omitStages" => ["ResponseComplete", "Panic"],
+             "verbs" => ["create", "update", "patch"],
+             "resources" => [%{"group" => "", "resources" => ["secrets", "secrets/*"]}]
+           } = hd(policy["rules"])
+  end
+
+  # AWS refuses a server whose first-boot document is over 16 KB, before base64.
+  test "the first-boot document stays under AWS's limit", %{tmp_dir: tmp_dir} do
+    document =
+      CloudInit.render(
+        %{
+          k3s_version: "v1.2.3+k3s4",
+          k3s_install_sha256: String.duplicate("0", 64),
+          provisioning_key_from_metadata: false
+        },
+        tmp_dir
+      )
+
+    assert byte_size(document) < 16_384
   end
 
   # A step's block is indented in the guide's list, which Markdown takes off when it is shown.

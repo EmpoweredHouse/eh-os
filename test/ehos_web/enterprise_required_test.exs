@@ -24,6 +24,7 @@ defmodule EhosWeb.EnterpriseRequiredTest do
   alias Ehos.Repo
   alias EhosWeb.EnterpriseRequired
   alias EhosWeb.EnterpriseRoute
+  alias EhosWeb.EnterpriseWarning
 
   @moduletag evidence: "D-247"
 
@@ -181,6 +182,76 @@ defmodule EhosWeb.EnterpriseRequiredTest do
     assert_received {:hit, ^key, _window_ms, _limit, 1}
     assert refusals() == []
   end
+
+  # D-247 (#2924): the warning before the Enterprise license ends, as a header of each answer.
+  test "an answer to a person's credential says when Enterprise ends, exactly in its windows",
+       c do
+    install(c, claims(c.sub, @start - @day))
+    ends = @start + 40 * @day
+    install(c, ee_claims(c.sub, @start, exp: ends))
+
+    for {at, header} <- [
+          {ends - 30 * @day - 1, nil},
+          {ends - 30 * @day, {"ehos-enterprise-ends", "2030-02-24"}},
+          {ends - 1, {"ehos-enterprise-ends", "2030-02-24"}},
+          {ends, {"ehos-enterprise-ended", "2030-02-24"}},
+          {ends + 30 * @day - 1, {"ehos-enterprise-ended", "2030-02-24"}},
+          {ends + 30 * @day, nil}
+        ] do
+      Agent.update(c.clock, &%{&1 | unix: at})
+      conn = call(c.conn, c.reader)
+
+      assert enterprise_headers(conn) == List.wrap(header), "at #{at - ends} seconds from the end"
+    end
+  end
+
+  test "an answer to a pipeline's, a workload's or an agent's credential carries no warning", c do
+    install(c, ee_claims(c.sub, @start, exp: @start + 10 * @day))
+    person = Scope.for_person(c.reader)
+    workload = %Ehos.Workloads.Workload{id: Ecto.UUID.generate()}
+    agent = %Ehos.Agents.Agent{id: Ecto.UUID.generate()}
+
+    identity = %Ehos.DeploymentIdentities.DeploymentIdentity{
+      application_id: Ecto.UUID.generate(),
+      reaches: []
+    }
+
+    warned = build_conn() |> EnterpriseWarning.headers(person, @node) |> sent()
+    assert enterprise_headers(warned) == [{"ehos-enterprise-ends", "2030-01-25"}]
+
+    for scope <- [
+          Scope.workload(workload),
+          Scope.presented(c.reader, workload),
+          Scope.deployment_identity(identity, c.reader),
+          %Scope{person: agent, via: :api}
+        ] do
+      assert build_conn()
+             |> EnterpriseWarning.headers(scope, @node)
+             |> sent()
+             |> enterprise_headers() ==
+               []
+    end
+  end
+
+  test "an answer says the end as it is when it is sent, so one that installs a renewal says none",
+       c do
+    install(c, claims(c.sub, @start - @day))
+    install(c, ee_claims(c.sub, @start, exp: @start + 10 * @day))
+    person = Scope.for_person(c.reader)
+
+    answer = EnterpriseWarning.headers(build_conn(), person, @node)
+    install(c, ee_claims(c.sub, @start, exp: @start + 400 * @day))
+
+    assert answer |> sent() |> enterprise_headers() == []
+  end
+
+  defp sent(conn), do: Plug.Conn.send_resp(conn, 200, "")
+
+  defp enterprise_headers(conn),
+    do:
+      Enum.filter(conn.resp_headers, fn {name, _value} ->
+        String.starts_with?(name, "ehos-enterprise")
+      end)
 
   # A cell of the table as a caller reads it, for the example feature on 18 January 2030.
   defp said("—"), do: nil

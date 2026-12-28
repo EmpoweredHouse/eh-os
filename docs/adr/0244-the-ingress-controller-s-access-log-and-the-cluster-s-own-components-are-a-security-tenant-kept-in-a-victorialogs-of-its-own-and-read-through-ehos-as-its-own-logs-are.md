@@ -10,6 +10,9 @@ consulted: [D-93, D-94, D-225, D-232, D-233]
 Amends [D-233](0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md):
 vmauth's routes, which now know a third tenant and a third store.
 
+*Amended by [D-264](0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md) (accepted, 25 December 2026):* the security tenant also holds the API
+server's audit log.
+
 ## In short
 
 After a break-in, the company must know which address sent which request. Today the ingress

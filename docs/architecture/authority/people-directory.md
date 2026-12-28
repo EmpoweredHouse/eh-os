@@ -74,9 +74,11 @@ person's deployment replaces a pipeline's, the pipeline's pods can still read un
 period ends ([#1478](https://github.com/EmpoweredHouse/eh-os/issues/1478)).
 
 A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches
-only the directory's reads and the description the API gives of itself.
+only the directory's reads, the question what people may do, sending mail under a mail agreement
+([mail an application sends](application-mail.md)), and the description the API gives of itself.
 
-Since nothing is copied, a page that lists people needs EHOS to be up.
+Since nothing is copied, a page that lists people, or that asks what they may do, needs EHOS to be
+up. While EHOS does not answer, an application cannot check whom it assigns.
 
 ## Whose people, and what they may do
 
@@ -84,24 +86,25 @@ An application asks for one of two lists: the whole company, for a record about 
 only the people with a role in that application in that environment, for a choice among those who
 work in it. It says in each request which list it wants, and EHOS refuses one that is not agreed
 rather than give the other. Apart from the list, it can ask whether people hold capabilities of its
-own in that environment. EHOS answers yes or no by the rule it issues credentials by, and says
-nothing about roles or other applications. The people agreement has a part for each: the list, and
-the question ([D-259](../../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
+own in that environment: for people it names, or as a filter on the list of its own people. EHOS
+answers yes or no by the rule it issues credentials by, from the version in force, and says nothing
+about roles or other applications. What it cannot answer, a person or a capability it does not know,
+it refuses, and never answers no. The people agreement has a part for each: the list, and the
+question
+([D-259](../../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
 
-Two things stay the application's: whether the person who asks may see the answer, and whether a
-person may see a particular record. An application agreed only to its own people can still read
-anyone whose id it already has, so that an old record can show a name. One that may ask can learn
-which of its capabilities each person holds, and no row records an answer.
+A yes is not a permission. A role can grant a capability only within a scope, such as one branch,
+and EHOS answers yes without saying so. Two things therefore stay the application's: whether the
+person who asks may see the answer, and whether a person may see or change a particular record,
+which it decides on that person's own credential when they act. An application agreed only to its
+own people can still read anyone whose id it already has, so that an old record can show a name. One
+that may ask can learn which of its capabilities each person holds, and no row records an answer.
 
 The list of an application's own people holds whoever has a role there that the version in
 force there declares, read at each request, so a role taken away is seen at the next one. It does not
 say whether a person has a second factor. An application that asks in the older form need not name a list, and its request is
 then for the whole company. EHOS refuses it once the people agreement is lowered to the
 application's own people.
-
-Today EHOS gives both lists and does not answer the question yet: an application can ask for it, and
-a person who manages people can agree to it, but every such request is refused
-([#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689)).
 
 ## Who sees the platform
 

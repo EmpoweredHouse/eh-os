@@ -111,6 +111,45 @@ receivers:
           parse_from: body.time
           layout_type: gotime
           layout: '2006-01-02T15:04:05.999999999Z07:00'
+  # D-264: the API server's audit log, a JSON object a line (deploy/tofu/cloud-init/k3s.yaml.tftpl):
+  # its current file and those it rotated, which it never compresses. A line that is not JSON stays
+  # text, which transform/apiserver empties. A line holds the request's URL, up to 1 MiB, and writes
+  # an `&` in it as six bytes: read in pieces, it would lose who asked. So the longest line read is the
+  # longest the API server writes, a file's size. Whoever reaches the API server can fill all 25 files
+  # with such lines, with no credential, so two are read at once, and transform/apiserver cuts first.
+  file_log/apiserver:
+    include: [/var/log/ehos-apiserver/audit.log, /var/log/ehos-apiserver/audit-*.log]
+    storage: file_storage
+    start_at: beginning
+    include_file_name: false
+    max_log_size: 10MiB
+    max_concurrent_files: 2
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
+    operators:
+      # The client can name any number of addresses in a header, and hundreds of thousands take minutes
+      # to parse and flatten. The first 15 stay, and the last, which the client does not choose. A
+      # quote in a value is escaped, so no value can pass for the list.
+      - type: regex_replace
+        field: body
+        regex: '"sourceIPs":\[((?:"[^"]*",){15})(?:"[^"]*",)*("[^"]*")\]'
+        replace_with: '"sourceIPs":[$${1}$${2}]'
+      - type: json_parser
+        parse_to: body
+        on_error: send_quiet
+        timestamp:
+          parse_from: body.stageTimestamp
+          layout_type: gotime
+          layout: '2006-01-02T15:04:05.999999999Z07:00'
+      # Whoever may impersonate can name tens of thousands of groups. No record keeps them, so they go
+      # while one line is in hand, and not once a batch of such lines has the collector's memory.
+      - type: remove
+        field: body.impersonatedUser.groups
+        if: 'type(body) == "map" && type(body.impersonatedUser) == "map" && body.impersonatedUser.groups != nil'
+      - type: remove
+        field: body.impersonatedUser.extra
+        if: 'type(body) == "map" && type(body.impersonatedUser) == "map" && body.impersonatedUser.extra != nil'
   {{- end }}
   {{- if eq .role "applications" }}
   # Open to the environments' workloads only, by the collector's network rule (#454).
@@ -414,6 +453,108 @@ processors:
       - context: log
         statements:
           - set(attributes["ehos.unparsed"], true) where attributes["program"] == nil
+  # D-264: the database operator tries to create a role binding that exists at each of its rounds, and
+  # gets a conflict, thousands of times a day.
+  filter/apiserver:
+    error_mode: ignore
+    logs:
+      log_record:
+        - 'IsMap(body) and IsMap(body["responseStatus"]) and body["responseStatus"]["code"] == 409 and body["verb"] == "create" and IsMap(body["objectRef"]) and body["objectRef"]["resource"] == "rolebindings" and IsMap(body["user"]) and IsString(body["user"]["username"]) and HasPrefix(body["user"]["username"], "system:serviceaccount:{{ .databaseOperatorNamespace }}:")'
+  # D-264: before anything copies the line: each record is made again from the fields named here, so a
+  # field of a later Kubernetes, or the answer's message, which can quote what was sent, never leaves
+  # the server. What a person sends to a pod goes too: a URL's query, what follows `/proxy`, and a
+  # command's arguments; `exec` keeps the program, up to the first character no plain path
+  # has. It fails closed: a line that is no audit event loses its text. A request no user could be
+  # told for, as one with an expired certificate, has none. `$$` is one `$` in the collector's
+  # configuration.
+  transform/apiserver:
+    # An error never passes a line on whole, as in transform/node.
+    error_mode: propagate
+    log_statements:
+      - context: log
+        statements:
+          - set(body, "") where not IsMap(body)
+          - set(body, "") where IsMap(body) and not (IsString(body["auditID"]) and IsString(body["verb"]) and IsString(body["requestURI"]))
+      - context: log
+        conditions: [IsMap(body)]
+        statements:
+          # What the client can make long is cut before it is copied, for the collector's memory: a name
+          # is also in the URL and in the answer's message.
+          - keep_keys(body["responseStatus"], ["code", "reason"]) where IsMap(body["responseStatus"])
+          - truncate_all(body["objectRef"], 1024) where IsMap(body["objectRef"])
+          - set(cache["cut"], true) where Len(body["requestURI"]) > 8192
+          - truncate_all(body, 8192)
+          # A parameter that the cut left unfinished goes whole: what made the server skip it may be past
+          # the cut.
+          - replace_pattern(body["requestURI"], "(?s)^([^?]*\\?(?:.*&)?)[^&]*$$", "$$1") where cache["cut"] == true
+          - set(cache["e"], body)
+          - set(body, ParseJSON("{}"))
+          - set(cache["ref"], ParseJSON("{}"))
+          - set(cache["ref"], cache["e"]["objectRef"]) where IsMap(cache["e"]["objectRef"])
+          - set(cache["user"], ParseJSON("{}"))
+          - set(cache["user"], cache["e"]["user"]) where IsMap(cache["e"]["user"])
+          - set(cache["answer"], ParseJSON("{}"))
+          - set(cache["answer"], cache["e"]["responseStatus"]) where IsMap(cache["e"]["responseStatus"])
+          - set(cache["why"], ParseJSON("{}"))
+          - set(cache["why"], cache["e"]["annotations"]) where IsMap(cache["e"]["annotations"])
+          - set(body["audit_id"], cache["e"]["auditID"])
+          - set(body["stage"], cache["e"]["stage"]) where IsString(cache["e"]["stage"])
+          - set(body["verb"], cache["e"]["verb"])
+          - set(body["user.name"], cache["user"]["username"]) where IsString(cache["user"]["username"]) and cache["user"]["username"] != ""
+          # The certificate's or the token's ID. Not named a credential, which transform/redact deletes.
+          - set(body["user.key_id"], cache["user"]["extra"]["authentication.kubernetes.io/credential-id"]) where IsMap(cache["user"]["extra"]) and IsList(cache["user"]["extra"]["authentication.kubernetes.io/credential-id"])
+          - set(body["impersonated.name"], cache["e"]["impersonatedUser"]["username"]) where IsMap(cache["e"]["impersonatedUser"]) and IsString(cache["e"]["impersonatedUser"]["username"])
+          - set(body["object.group"], cache["ref"]["apiGroup"]) where IsString(cache["ref"]["apiGroup"])
+          - set(body["object.resource"], cache["ref"]["resource"]) where IsString(cache["ref"]["resource"])
+          - set(body["object.subresource"], cache["ref"]["subresource"]) where IsString(cache["ref"]["subresource"])
+          - set(body["object.namespace"], cache["ref"]["namespace"]) where IsString(cache["ref"]["namespace"])
+          - set(body["object.name"], cache["ref"]["name"]) where IsString(cache["ref"]["name"])
+          - set(body["client"], cache["e"]["userAgent"]) where IsString(cache["e"]["userAgent"])
+          - set(body["code"], cache["answer"]["code"]) where cache["answer"]["code"] != nil
+          - set(body["reason"], cache["answer"]["reason"]) where IsString(cache["answer"]["reason"])
+          # Not named authorization, which transform/redact deletes too.
+          - set(body["access.decision"], cache["why"]["authorization.k8s.io/decision"]) where IsString(cache["why"]["authorization.k8s.io/decision"])
+          - set(body["access.reason"], cache["why"]["authorization.k8s.io/reason"]) where IsString(cache["why"]["authorization.k8s.io/reason"])
+          - set(cache["path"], cache["e"]["requestURI"])
+          - replace_pattern(cache["path"], "(?s)\\?.*$", "")
+          # At the subresource's own place, since a pod or a namespace can have proxy in its name.
+          - set(cache["path"], "") where cache["ref"]["subresource"] == "proxy" and not IsMatch(cache["path"], "^(/api/v1/(?:namespaces/[^/]+/)?(?:pods|services|nodes)/[^/]+/proxy)(?:/|$$)")
+          - replace_pattern(cache["path"], "(?s)^(/api/v1/(?:namespaces/[^/]+/)?(?:pods|services|nodes)/[^/]+/proxy).*$", "$$1") where cache["ref"]["subresource"] == "proxy"
+          - set(body["path"], cache["path"]) where cache["path"] != ""
+          # The first `command` alone: each later one is an argument. No program where it, or a
+          # parameter before it, is written so that the server could skip it and run a later one.
+          - set(cache["program"], ExtractPatterns(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=(?:[^&;%]|%[0-9A-Fa-f]{2})*&)*?command=(?P<name>(?:[A-Za-z0-9._/-]|%2[Ff])*)(?:[^&;%]|%[0-9A-Fa-f]{2})*(?:&|$$)")) where cache["ref"]["subresource"] == "exec" and IsMatch(cache["e"]["requestURI"], "^[^?]*\\?(?:[A-Za-z]+=(?:[^&;%]|%[0-9A-Fa-f]{2})*&)*?command=(?:[^&;%]|%[0-9A-Fa-f]{2})*(?:&|$$)")
+          - replace_pattern(cache["program"]["name"], "%2[Ff]", "/") where IsMap(cache["program"])
+          - set(body["program"], cache["program"]["name"]) where IsMap(cache["program"]) and cache["program"]["name"] != ""
+          # The line's text: its user, verb, object, program and code, for the console to show and a
+          # search to find.
+          - set(cache["object"], body["path"])
+          - set(cache["object"], body["object.resource"]) where body["object.resource"] != nil
+          - set(cache["object"], Concat([cache["object"], body["object.subresource"]], "/")) where body["object.subresource"] != nil
+          - set(cache["name"], body["object.name"])
+          - set(cache["name"], body["object.namespace"]) where body["object.name"] == nil
+          - set(cache["name"], Concat([body["object.namespace"], body["object.name"]], "/")) where body["object.namespace"] != nil and body["object.name"] != nil
+          - set(cache["text"], Concat([body["user.name"], body["verb"]], " ")) where body["user.name"] != nil
+          - set(cache["text"], Concat(["(no user)", body["verb"]], " ")) where body["user.name"] == nil
+          - set(cache["text"], Concat([cache["text"], cache["object"]], " ")) where cache["object"] != nil
+          - set(cache["text"], Concat([cache["text"], cache["name"]], " ")) where cache["name"] != nil
+          - set(cache["text"], Concat([cache["text"], body["program"]], " ")) where body["program"] != nil
+          - set(cache["text"], Concat([cache["text"], body["code"]], " ")) where body["code"] != nil
+          - set(body["message"], cache["text"])
+          # Last, since a record keeps 500 fields, and a certificate can name any number of groups.
+          - set(body["user.groups"], cache["user"]["groups"]) where IsList(cache["user"]["groups"])
+          - set(body["source_addresses"], cache["e"]["sourceIPs"]) where IsList(cache["e"]["sourceIPs"])
+  # D-264: last in its pipeline, as transform/node_source is in the server's lines'.
+  transform/apiserver_source:
+    error_mode: ignore
+    log_statements:
+      - context: resource
+        statements:
+          - set(attributes["ehos.source"], "security")
+          - set(attributes["k8s.node.name"], "${env:K8S_NODE_NAME}")
+      - context: log
+        statements:
+          - set(attributes["ehos.unparsed"], true) where attributes["audit_id"] == nil
   {{- end }}
   # D-238: hands each request on to the exporters at once and answers the pipeline first, so a full
   # queue drops that exporter's request, which it counts, and stops neither file_log nor another
@@ -582,6 +723,11 @@ service:
     logs/node:
       receivers: [file_log/node]
       processors: [memory_limiter, transform/node, transform/parse, transform/body, transform/redact, transform/node_source, batch/handoff]
+      exporters: [{{ if .store }}otlp_http/security{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination_security{{ end }}]
+    # D-264: the API server's audit log, no pod's either.
+    logs/apiserver:
+      receivers: [file_log/apiserver]
+      processors: [memory_limiter, filter/apiserver, transform/apiserver, transform/parse, transform/body, transform/redact, transform/apiserver_source, batch/handoff]
       exporters: [{{ if .store }}otlp_http/security{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination_security{{ end }}]
     {{- end }}
     {{- if eq .role "applications" }}

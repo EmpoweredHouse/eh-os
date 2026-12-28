@@ -1962,6 +1962,8 @@ do not restart k3s, EHOS or an application.
    ```bash
    sudo tee /etc/tmpfiles.d/ehos.conf >/dev/null <<'EOF'
    d /var/log/ehos 2750 syslog root -
+   d /var/log/ehos-apiserver 0750 root root -
+   f /var/log/ehos-apiserver/audit.log 0640 root root -
    EOF
    sudo tee /etc/rsyslog.d/40-ehos.conf >/dev/null <<'EOF'
    template(name="ehos_node" type="list" option.jsonf="on") {
@@ -2028,6 +2030,181 @@ sudo sh -c 'rm -f /var/log/ehos/node.log*'
 ```
 
 EHOS keeps the lines that it already took until the retention of the security logs ends.
+
+### Record who changed the cluster on a server that runs
+
+The security logs also hold the audit log of the Kubernetes API: who changed something in the
+cluster, what they changed and when. It also has each read of a Secret and each command that
+a person runs in a pod. A server made with the modules of this EHOS release or later writes it.
+A server made with an earlier release does not. You add two files by hand and restart k3s once.
+
+You need this EHOS release or later on the installation, and your SSH key for the server. The
+Kubernetes API does not answer for some seconds during the restart, and nothing can deploy then. The
+pods keep running.
+
+1. Do steps 1 to 4 of
+   [Collect the server's own logs on a server that runs](#collect-the-servers-own-logs-on-a-server-that-runs)
+   with the files of this release, also if you did them before. The first file now makes the
+   directory of the audit log too.
+
+2. Check that the audit log is there. The command prints `640 root:root`:
+
+   ```bash
+   sudo stat -c '%a %U:%G' /var/log/ehos-apiserver/audit.log
+   ```
+
+   If it prints an error, do step 1 again. Without this file, EHOS cannot read what the
+   API server writes.
+
+3. Write the policy, which says what the API server records. It never records the body of
+   a request, so no value of a Secret is in the log:
+
+   ```bash
+   sudo tee /etc/rancher/k3s/ehos-audit-policy.yaml >/dev/null <<'EOF'
+   # What the API server writes to its audit log (EHOS, D-264). The first rule that matches decides.
+   apiVersion: audit.k8s.io/v1
+   kind: Policy
+   rules:
+     # A refused change of a Secret can quote its value in the answer, which is not written.
+     - level: Metadata
+       omitStages: [ResponseComplete, Panic]
+       verbs: [create, update, patch]
+       resources:
+         - {group: "", resources: [secrets, "secrets/*"]}
+     # Each request for a Secret or a service account's token, a read too, whoever sends it.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       resources:
+         - {group: "", resources: [secrets, serviceaccounts/token]}
+     # Each way into a pod, and its output.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       resources:
+         - {group: "", resources: [pods/exec, pods/attach, pods/portforward, pods/proxy, pods/log, pods/ephemeralcontainers, services/proxy, nodes/proxy]}
+     # A write to these states can change labels, which the cluster's rules trust.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       verbs: [update, patch]
+       resources:
+         - {group: "", resources: [namespaces/status]}
+     - level: Metadata
+       omitStages: [RequestReceived]
+       userGroups: ["system:serviceaccounts"]
+       verbs: [update, patch]
+       resources:
+         - {group: "", resources: [pods/status]}
+     # The cluster's own components report states all the time.
+     - level: None
+       users: &cluster ["system:apiserver", "system:kube-controller-manager", "system:kube-scheduler", "system:kube-proxy", "system:k3s-supervisor", "system:k3s-controller", "k3s-cloud-controller-manager"]
+       resources: &status
+         - {group: coordination.k8s.io, resources: [leases]}
+         - {group: "", resources: [events]}
+         - {group: events.k8s.io}
+         - {group: authentication.k8s.io, resources: [tokenreviews]}
+         - {group: authorization.k8s.io}
+         - {group: "", resources: ["*/status"]}
+         - {group: apps, resources: ["*/status"]}
+         - {group: batch, resources: ["*/status"]}
+         - {group: policy, resources: ["*/status"]}
+         - {group: networking.k8s.io, resources: ["*/status"]}
+         - {group: apiextensions.k8s.io, resources: ["*/status"]}
+         - {group: apiregistration.k8s.io, resources: ["*/status"]}
+         - {group: flowcontrol.apiserver.k8s.io, resources: ["*/status"]}
+         - {group: postgresql.cnpg.io, resources: ["*/status"]}
+         - {group: cert-manager.io, resources: ["*/status"]}
+     - level: None
+       userGroups: ["system:serviceaccounts", "system:nodes"]
+       resources: *status
+     # Every other write, whoever sends it.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       verbs: [create, update, patch, delete, deletecollection]
+     # The other reads of the cluster's own components and of workloads.
+     - level: None
+       users: *cluster
+     - level: None
+       userGroups: ["system:serviceaccounts", "system:nodes"]
+     - level: None
+       nonResourceURLs: ["/healthz*", "/livez*", "/readyz*", "/version", "/api", "/api/*", "/apis", "/apis/*", "/openapi/*"]
+     # What is left is a person's.
+     - level: Metadata
+       omitStages: [RequestReceived]
+   EOF
+   ```
+
+4. Tell k3s to use it. This file adds to the configuration of k3s and replaces nothing in it:
+
+   ```bash
+   sudo mkdir -p /etc/rancher/k3s/config.yaml.d
+   sudo tee /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml >/dev/null <<'EOF'
+   kube-apiserver-arg+:
+     - audit-policy-file=/etc/rancher/k3s/ehos-audit-policy.yaml
+     - audit-log-path=/var/log/ehos-apiserver/audit.log
+     - audit-log-maxsize=10
+     - audit-log-maxbackup=24
+     - audit-log-maxage=8
+   EOF
+   ```
+
+5. Restart k3s, then wait until the command prints the node as `Ready`:
+
+   ```bash
+   sudo systemctl restart k3s
+   sudo k3s kubectl get nodes
+   ```
+
+   If k3s does not start, remove the file of step 4 and restart k3s again. The server then runs as
+   before:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml
+   sudo systemctl restart k3s
+   ```
+
+6. In the console, open **Installation**, **Logs**, **Security**. Search for `system:admin`. A line
+   shows who made the request, what the request did and to which object.
+
+The server keeps 250 MB of the audit log at most. The file on the server also has the arguments of
+the commands that people run in pods, which can hold a password. Only root and the log collector of
+EHOS read it. EHOS removes the arguments before it keeps the line.
+
+The name in a line is the name in the person's certificate, which `ehosctl server tunnel` gives to
+each installation administrator. A person who uses the admin file of k3s is `system:admin` in the
+line, so do not share that file.
+
+To stop the audit log:
+
+1. Remove the settings. If you added the log to the server by the steps above, remove the file of
+   step 4:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml
+   ```
+
+   If the server has the log from its first boot, the settings are in `/etc/rancher/k3s/config.yaml`.
+   Remove the 5 items there that start with `audit-`.
+
+2. Do not remove the policy while a setting names it: k3s then does not start. This command must
+   print nothing:
+
+   ```bash
+   sudo grep -rs 'audit-policy-file' /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d
+   ```
+
+3. Restart k3s, and make sure that the cluster answers:
+
+   ```bash
+   sudo systemctl restart k3s
+   sudo k3s kubectl get nodes
+   ```
+
+4. Remove the policy and the log that the server still keeps. Leave the directory, which the log
+   collector has open:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/ehos-audit-policy.yaml
+   sudo sh -c 'rm -f /var/log/ehos-apiserver/audit*.log'
+   ```
 
 ### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
 

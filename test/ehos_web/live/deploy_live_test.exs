@@ -503,10 +503,8 @@ defmodule EhosWeb.DeployLiveTest do
                  "that holds there also covers this deployment, in the parts it gives."
 
       assert said =~ "the application must name the list in each request"
-      refute said =~ "EHOS refuses"
     end
 
-    # The check is asked, and EHOS does not answer it yet.
     checking =
       with_need(v2(), "ehos.manifest/v11", "ehos.yaml/v9", "people", %{
         "list" => "application",
@@ -518,7 +516,6 @@ defmodule EhosWeb.DeployLiveTest do
     # An agreement wider than what was asked before stands, and nobody has to agree again.
     assert said =~ "the application must name the list in each request"
     assert said =~ "already covers this, it applies as soon as this deployment is active."
-    assert said =~ "For now, EHOS refuses the check, also when a person agreed to it."
   end
 
   # #2881: the one that starts may be the only one that asks, so the application may have sent

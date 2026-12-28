@@ -91,8 +91,8 @@ In the list of requests:
 For each part, the lower of what is agreed and what the active deployment asks holds. If a person
 lowers an agreement to `application`, EHOS refuses the next request for everyone in the company.
 The application gets the shorter list only when its request
-[names that list](people-api.md#whose-people-an-application-lists). **For now, EHOS refuses the
-check**, whatever is agreed.
+[names that list](people-api.md#whose-people-an-application-lists). With `check` agreed, it can ask
+[what people may do in it](people-api.md#what-people-may-do-in-the-application).
 
 ### A request that names no part
 

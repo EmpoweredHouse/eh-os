@@ -283,6 +283,26 @@ defmodule Ehos.Accounts.PasskeyTest do
                {:error, :unknown_passkey}
     end
 
+    # `wax_` raises on CBOR in the extensions that is not what an authenticator writes. The
+    # answers are signed, so only the check of the extensions refuses them.
+    test "refuses signed extensions an authenticator does not write, and accepts plain ones" do
+      plain = CBOR.encode(%{"credProtect" => 2})
+      {soft, factor} = soft_factor(Ehos.SoftAuthenticator.new(extensions: plain))
+
+      assert {:ok, _factor} = Passkey.used(@rp, soft_assertion(soft), finder(factor))
+
+      for extensions <- [
+            CBOR.encode(%{"x" => %CBOR.Tag{tag: 1, value: 1}}),
+            plain <> <<0>>,
+            ""
+          ] do
+        signed = soft_assertion(%{soft | extensions: extensions})
+
+        assert Passkey.used(@rp, signed, finder(factor)) ==
+                 {:error, {:invalid_passkey, factor.person_id}}
+      end
+    end
+
     test "refuses what is not an answer", c do
       answer = %{"client_data_json" => String.duplicate("A", 20_000), challenge: bytes(:allowed)}
 

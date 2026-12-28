@@ -3,7 +3,8 @@ defmodule EhosWeb.EnterpriseRoute do
   A route of EHOS's API that only tests have, an action that requires the example feature `sso`
   (D-247): through the API's own pipeline, it decides as a feature's action does, with the
   capability first, `Ehos.Licensing.require/2` after it, and `bounded: true`, and answers a
-  refusal with `EhosWeb.APIRefusal`. The node it asks is the request's `licensing_node` assign.
+  refusal with `EhosWeb.APIRefusal`. The node it asks is the request's `licensing_node` assign,
+  and the node whose warning its answers carry is `:licensing_api`.
   """
 
   use Boundary, top_level?: true, check: [out: false]
@@ -13,7 +14,7 @@ defmodule EhosWeb.EnterpriseRoute do
 
   pipeline :api do
     plug :accepts, ["json"]
-    plug EhosWeb.Plugs.APIAuth
+    plug EhosWeb.Plugs.APIAuth, licensing_node: :licensing_api
   end
 
   scope "/" do
