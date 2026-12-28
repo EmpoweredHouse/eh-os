@@ -233,8 +233,10 @@ defmodule Ehos.Audit.ChangesOutsideTest do
       :ok = Ehos.Unboxed.forget_changes()
     end
 
-    test "reads nothing of what a forged report holds, whose size would hold a pass up" do
+    test "reads nothing of what a forged report holds, whose size would hold a pass up", c do
       transaction(fn ->
+        bind_by_hand(c.person)
+
         Repo.query!("""
         INSERT INTO audit_events (id, via, action, outcome, details)
         VALUES (gen_random_uuid(), 'governance', 'rights.change_outside', 'allowed',
@@ -250,7 +252,7 @@ defmodule Ehos.Audit.ChangesOutsideTest do
 
       {microseconds, {_mark, log}} = :timer.tc(fn -> pass(nil) end)
 
-      assert log =~ "The audit record has 41 new rows"
+      assert log =~ "insert in role_bindings"
       # To read them takes some 50 ms each.
       assert microseconds < 1_000_000
     end
