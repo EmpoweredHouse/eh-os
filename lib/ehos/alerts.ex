@@ -44,10 +44,10 @@ defmodule Ehos.Alerts do
   def refused(address), do: Refusals.count(address)
 
   @doc """
-  Writes that the server of the id `server` was asked to stop, so its end is no restart; nothing
-  when its row is not written yet, and never in the row of an earlier server of its pod. A database
-  that does not answer within 2 seconds is not waited for, and the end is then told.
+  Writes that `server` was asked to stop, so its end is no restart: in its own row, made now when
+  it is not written yet, and never in that of an earlier server of its pod. A database that does
+  not answer within 2 seconds is not waited for, and the end is then told.
   """
-  @spec stopping(Ecto.UUID.t()) :: :ok
+  @spec stopping(server()) :: :ok
   defdelegate stopping(server), to: Servers
 end

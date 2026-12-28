@@ -164,19 +164,23 @@ defmodule Ehos.Alerts.Watch do
 
   # The address with the most refusals, here or at the ingress controller: the two are not added,
   # so the number is the least it can be. `there` is what the ingress controller refused by minute;
-  # when the store counted that and cannot say whom, nobody is named, since an administrator may
-  # block the one who is.
+  # when the store counted that and cannot say whom, or this node did not count each address, no
+  # address is named, since an administrator may block the one who is.
   defp most(table, there, from, to) do
-    here = Refusals.most(from, to, table)
+    case {Refusals.most(from, to, table), most_there(from, to)} do
+      {:uncounted, {:ok, {:all, _count} = most}} ->
+        most
 
-    case most_there(from, to) do
-      {:ok, most} ->
+      {:uncounted, _there} ->
+        nil
+
+      {here, {:ok, most}} ->
         Enum.max_by(Enum.reject([here, most], &is_nil/1), &elem(&1, 1), fn -> nil end)
 
-      {:error, :unavailable} when there == %{} ->
+      {here, {:error, :unavailable}} when there == %{} ->
         here
 
-      {:error, :unavailable} ->
+      {_here, {:error, :unavailable}} ->
         nil
     end
   end

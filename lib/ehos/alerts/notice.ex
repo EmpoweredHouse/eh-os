@@ -64,21 +64,28 @@ defmodule Ehos.Alerts.Notice do
 
   @doc """
   Writes that a mail of `kind`, claimed at `now` and with what was known then, was accepted by the
-  relay. Nothing when another server took the claim over meanwhile: it answers for it then.
+  relay. The mail counts also when another server took the claim over meanwhile; that server gives
+  its own claim back.
   """
   @spec mailed(kind(), DateTime.t()) :: :ok
-  def mailed(kind, now), do: release(kind, now, mailed_at: now, claimed_at: nil)
+  def mailed(kind, now) do
+    earlier =
+      from n in __MODULE__,
+        where: n.kind == ^kind,
+        where: is_nil(n.mailed_at) or n.mailed_at < ^now
+
+    _updated = Repo.update_all(earlier, set: [mailed_at: now])
+    not_mailed(kind, now)
+  end
 
   @doc """
   Gives the claim of `kind` made at `now` back: no message was accepted, and the next minute tries
   again. Nothing when another server took it over meanwhile.
   """
   @spec not_mailed(kind(), DateTime.t()) :: :ok
-  def not_mailed(kind, now), do: release(kind, now, claimed_at: nil)
-
-  defp release(kind, claimed_at, changes) do
-    own = from n in __MODULE__, where: n.kind == ^kind and n.claimed_at == ^claimed_at
-    _updated = Repo.update_all(own, set: changes)
+  def not_mailed(kind, now) do
+    own = from n in __MODULE__, where: n.kind == ^kind and n.claimed_at == ^now
+    _updated = Repo.update_all(own, set: [claimed_at: nil])
     :ok
   end
 

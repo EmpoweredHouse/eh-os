@@ -69,12 +69,13 @@ defmodule Ehos.Alerts.Refusals do
   @doc """
   The address this node refused most often from the minute `from` to before `to`, and how many
   times; an IPv6 one, which stands for its /64, with its prefix. `nil` when it refused
-  none, or when it did not count each address in one of these minutes.
+  none, and `:uncounted` when it did not count each address in one of these minutes.
   """
-  @spec most(minute(), minute(), atom()) :: {String.t(), pos_integer()} | nil
+  @spec most(minute(), minute(), atom()) :: {String.t(), pos_integer()} | :uncounted | nil
   def most(from, to, table \\ __MODULE__) do
-    if not Enum.any?(from..(to - 1)//1, &:ets.member(table, {&1, :uncounted})),
-      do: counted_most(from, to, table)
+    if Enum.any?(from..(to - 1)//1, &:ets.member(table, {&1, :uncounted})),
+      do: :uncounted,
+      else: counted_most(from, to, table)
   end
 
   defp counted_most(from, to, table) do

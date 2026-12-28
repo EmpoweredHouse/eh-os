@@ -95,8 +95,8 @@ defmodule Ehos.Application do
          do: {:ok, pid, watched(settings)}
   end
 
-  # The application's state, for `prep_stop/1`: the id of this server where its row is written.
-  defp watched(%{role: :governance, starts: %{alerts: true}, this_server: %{id: id}}), do: id
+  # The application's state, for `prep_stop/1`: this server, where its row is written.
+  defp watched(%{role: :governance, starts: %{alerts: true}, this_server: server}), do: server
   defp watched(_settings), do: nil
 
   @impl true

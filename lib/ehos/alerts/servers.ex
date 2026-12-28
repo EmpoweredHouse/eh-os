@@ -20,8 +20,7 @@ defmodule Ehos.Alerts.Servers do
   @kept 7 * 24 * 3600
 
   @doc "Writes that `server`, which started at `started_at`, is alive at `now`."
-  @spec alive(%{id: Ecto.UUID.t(), pod: String.t(), started_at: DateTime.t()}, DateTime.t()) ::
-          :ok
+  @spec alive(Ehos.Alerts.server(), DateTime.t()) :: :ok
   def alive(server, now) do
     unbroken = DateTime.add(now, -@gap)
 
@@ -54,11 +53,14 @@ defmodule Ehos.Alerts.Servers do
   end
 
   @doc "As `Ehos.Alerts.stopping/1` says."
-  @spec stopping(Ecto.UUID.t()) :: :ok
-  def stopping(id) do
-    Repo.update_all(
-      from(s in Server, where: s.id == ^id),
-      [set: [stopped_at: Ehos.Clock.current().utc_now()]],
+  @spec stopping(Ehos.Alerts.server()) :: :ok
+  def stopping(server) do
+    now = Ehos.Clock.current().utc_now()
+    row = Map.merge(server, %{alive_at: now, alive_since: now, stopped_at: now})
+
+    Repo.insert_all(Server, [row],
+      on_conflict: [set: [stopped_at: now]],
+      conflict_target: :id,
       timeout: 2_000
     )
 
@@ -126,9 +128,11 @@ defmodule Ehos.Alerts.Servers do
   """
   @spec told([Server.t()], DateTime.t()) :: :ok
   def told(servers, now) do
-    for %Server{id: id, back_at: back_at} <- servers do
+    for %Server{id: id, back_at: back_at, alive_at: alive_at} <- servers do
       Repo.update_all(
-        from(s in Server, where: s.id == ^id and s.back_at == ^back_at),
+        from(s in Server,
+          where: s.id == ^id and s.back_at == ^back_at and s.alive_at == ^alive_at
+        ),
         set: [told_at: now]
       )
     end

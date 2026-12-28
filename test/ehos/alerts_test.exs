@@ -208,15 +208,22 @@ defmodule Ehos.AlertsTest do
   test "a server asked to stop writes it in its own row, not in an earlier one of its pod" do
     ran("gov-a", from: -600, to: -240)
 
-    # Its row is not written yet.
-    assert Alerts.stopping(Ecto.UUID.generate()) == :ok
-    assert [%Server{stopped_at: nil}] = Ehos.Repo.all(Server)
-
-    own = server("gov-a", -60)
-    assert Alerts.stopping(own.id) == :ok
+    own = "gov-a" |> server(-60) |> Map.take([:id, :pod, :started_at])
+    assert Alerts.stopping(own) == :ok
 
     assert [%Server{stopped_at: nil}, %Server{stopped_at: @start}] =
              Enum.sort_by(Ehos.Repo.all(Server), & &1.started_at, DateTime)
+  end
+
+  test "a server asked to stop before its first write is not told, though it writes after", c do
+    own = %{Alerts.server("gov-a") | started_at: after_start(-30)}
+    assert Alerts.stopping(own) == :ok
+    :ok = Servers.alive(own, @start)
+
+    server("gov-b", -20)
+    for seconds <- [60, 120, 180, 240], do: alive("gov-b", -20, at: seconds)
+    at(after_start(240))
+    refute told?(fn -> pass("gov-b", c.table) end)
   end
 
   test "an end found while the mail of the one before it was sent stays to be told" do
@@ -227,8 +234,11 @@ defmodule Ehos.AlertsTest do
     alive("gov-a", -600, at: 60)
     later = server("gov-a", 120)
 
-    [anew] =
-      Servers.ended(later, after_start(180), told?: false) |> Enum.filter(&(&1.id == told.id))
+    anew =
+      later |> Servers.ended(after_start(180), told?: false) |> Enum.find(&(&1.id == told.id))
+
+    # The same server can find both ends.
+    :ok = Servers.told([%{told | back_at: anew.back_at}], after_start(200))
 
     :ok = Servers.told([told], after_start(200))
     assert told.id in Enum.map(Servers.untold(), & &1.id)
@@ -302,6 +312,24 @@ defmodule Ehos.AlertsTest do
       refute text =~ "203.0.113.7"
     end
 
+    test "name no address when this node did not count each, but the bound of all may be", c do
+      server("gov-a", -60)
+      minute = Refusals.minute(after_start(-120))
+      :ets.insert(c.table, [{{minute, :all}, 20_000}, {{minute, :uncounted}, 9_000}])
+      stored(%{-120 => 3}, {"203.0.113.7", 3})
+      capture_log(fn -> pass("gov-a", c.table) end)
+      assert [%{text_body: text}] = mails()
+      assert text =~ "at least 20003"
+      refute text =~ "203.0.113.7"
+
+      :ets.insert(c.table, [{{minute + 60, :all}, 20_000}, {{minute + 60, :uncounted}, 9_000}])
+      at(after_start(3_600))
+      stored(%{3_480 => 3}, {"127.0.0.1", 3})
+      capture_log(fn -> pass("gov-a", c.table) end)
+      assert [%{text_body: text}] = mails()
+      assert text =~ "All addresses together reached the limit"
+    end
+
     test "right after a mail are in the next one, though it comes some minutes late", c do
       server("gov-a", -60)
       refuse(c.table, "203.0.113.7", 1_000, at: -120)
@@ -354,13 +382,13 @@ defmodule Ehos.AlertsTest do
     by_minute = Refusals.by_minute(now - 2, now + 1, c.table)
     assert by_minute |> Map.values() |> Enum.sum() == 10_050
     # The one with the most may be one that is not in the table.
-    assert Refusals.most(now - 2, now + 1, c.table) == nil
+    assert Refusals.most(now - 2, now + 1, c.table) == :uncounted
 
     # Not once the table has room again either: the addresses of that minute were not all counted.
     :ets.match_delete(c.table, {{:_, :"$1"}, 1})
     Refusals.count("203.0.113.7", c.table)
     assert :ets.info(c.table, :size) < 10
-    assert Refusals.most(now - 2, now + 1, c.table) == nil
+    assert Refusals.most(now - 2, now + 1, c.table) == :uncounted
   end
 
   test "the address with the most is an IPv6 one's /64", c do
@@ -451,12 +479,18 @@ defmodule Ehos.AlertsTest do
     refute Notice.claim?(:refusals, after_start(599))
     assert Notice.claim?(:refusals, after_start(600))
 
-    # The slow one answers late, and changes nothing of the claim that is another's now.
+    # The slow one answers late: the claim that is another's now stays, and its mail counts.
     :ok = Notice.not_mailed(:refusals, @start)
     refute Notice.claim?(:refusals, after_start(601))
     :ok = Notice.mailed(:refusals, @start)
-    assert %Notice{mailed_at: nil} = Notice.get(:refusals)
+    assert %Notice{mailed_at: @start} = notice = Notice.get(:refusals)
+    assert notice.claimed_at == after_start(600)
+    :ok = Notice.not_mailed(:refusals, after_start(600))
+    refute Notice.claim?(:refusals, after_start(3_599))
+
+    # Nor does a late one move the time of a later mail back.
     :ok = Notice.mailed(:refusals, after_start(600))
+    :ok = Notice.mailed(:refusals, @start)
     assert Notice.get(:refusals).mailed_at == after_start(600)
   end
 
