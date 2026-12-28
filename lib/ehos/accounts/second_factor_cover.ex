@@ -159,7 +159,7 @@ defmodule Ehos.Accounts.SecondFactorCover do
   end
 
   defp renewed(%DateTime{} = was, until, now) do
-    if lapsed_at(%{covered_until: was}, now) && !lapsed_at(%{covered_until: until}, now) do
+    if ended?(was, now) and not ended?(until, now) do
       _renewal = Repo.insert!(%SecondFactorRenewal{lapsed_at: was, renewed_at: now})
       :renewed
     else
@@ -168,6 +168,9 @@ defmodule Ehos.Accounts.SecondFactorCover do
   end
 
   defp renewed(nil = _was, _until, _now), do: :ok
+
+  defp ended?(nil = _until, _now), do: false
+  defp ended?(%DateTime{} = until, now), do: DateTime.compare(now, until) != :lt
 
   @doc "Whether the end of the cover is stored at all."
   @spec stored?() :: boolean()
