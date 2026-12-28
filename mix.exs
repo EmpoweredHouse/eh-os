@@ -254,16 +254,16 @@ defmodule Ehos.MixProject do
       {:gen_smtp, "~> 1.3"},
       {:req, "~> 0.5"},
       # D-155 (#1371): a mapped domain under a public suffix is refused, from the Public Suffix List
-      # with its private section, which each release of the library carries.
+      # with its private section, which each release of the library carries and Dependabot updates.
       # The same library ehos_platform's installer refuses one with.
-      # 0.10 is the first that takes any invalid UTF-8 without an exception (#2966); Hex retired
-      # 0.8 and 0.9 for it. ehos_platform still asks for 0.8, and works with 0.10;
-      # `override: true` goes once it allows 0.10.
+      # 0.10.20261223 is the first release that Hex has not retired since 0.7: the 0.8 and 0.9
+      # releases raise an error on some invalid UTF-8 (#2966). ehos_platform still asks for
+      # `~> 0.8.20261106`; `override: true` goes once it allows 0.10 (#2973).
       {:public_sufx, "~> 0.10.20261223", override: true},
       # D-155: a domain is kept as its IDNA A-label; already a dependency of public_sufx.
       # EEF-CVE-2026-117678: idna before 8.0.0 Punycode-decodes a label before it checks the
-      # 63-octet limit, so one long label costs seconds of CPU (#1735). JSV and
-      # swoosh still ask for idna 7, and work with 8; `override: true` goes once both allow 8.
+      # 63-octet limit, so one long label costs seconds of CPU (#1735). JSV and swoosh
+      # still ask for idna 7, and work with 8; `override: true` goes once both allow 8.
       {:idna, "~> 8.0", override: true},
       # D-80: the people API is rate-limited per principal, in memory on each node.
       {:hammer, "~> 7.5"},
