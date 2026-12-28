@@ -341,7 +341,7 @@ concepts:
     area: operation
     title: Logs and telemetry
     badge: built
-    records: [D-93, D-94, D-96, D-97, D-102, D-225, D-232, D-233, D-238, D-244, D-245, D-246, D-252, D-264]
+    records: [D-93, D-94, D-96, D-97, D-102, D-225, D-232, D-233, D-238, D-244, D-245, D-246, D-252, D-263, D-264]
     stages: [15]
   data-sessions:
     area: operation
@@ -444,4 +444,4 @@ concepts:
     area: cross-cutting
     title: The threat model
     badge: decided
-    records: [D-164, D-170, D-250, D-261]
+    records: [D-164, D-170, D-250, D-261, D-262]

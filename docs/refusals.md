@@ -95,6 +95,16 @@ API's answers for the same reasons take them over. What follows has only a code 
 | text EHOS cannot store | Invalid | The request holds a NUL character, or bytes that are not UTF-8, which EHOS cannot store. |
 | `upgrade_in_progress` | Unavailable | An upgrade of EHOS is in progress, and the server that answered still runs the earlier version, so it makes no change. Try again when the upgrade has finished. |
 
+EHOS says `too_many_calls` in two cases. A caller whom EHOS knows made too many calls. Or one
+network address sent more than 600 refused credentials in a minute, or more than 600 requests for
+the keys or for the schemas. EHOS then answers 429 in place of its own refusal. The header
+`Retry-After` gives the wait in seconds. A credential that EHOS accepts is not counted against the
+address.
+
+The sign-in endpoints (`/oauth/token`, `/oauth/revoke` and `/oauth/userinfo`) answer in the form of
+OAuth: 429 with `slow_down`, and the same header. A browser that brings no session gets a page. The
+page says "Too many requests from your network", and how long to wait.
+
 ### Linking a GitHub account
 
 A person links their own GitHub account by signing in with GitHub. The console, its return from

@@ -116,8 +116,8 @@ defmodule EhosWeb.BuildController do
 
   @doc """
   `GET /api/v1/applications/:name/builds/:id/openapi`: the OpenAPI file a utility service's build
-  carries, as it came, as a download no browser renders (D-175): `EhosWeb.Endpoint.Nosniff` says
-  nosniff on it, as on every answer.
+  carries, as it came, as a download no browser renders (D-175):
+  `EhosWeb.Endpoint.DefaultHeaders` says nosniff on it, as on every answer.
   """
   @spec openapi(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def openapi(conn, %{"name" => name, "id" => id}) do
