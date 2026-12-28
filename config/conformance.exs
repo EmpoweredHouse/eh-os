@@ -62,7 +62,8 @@ config :ehos, Ehos.Application,
     role_binding_expirer: false,
     domain_checker: false,
     mapping_checker: false,
-    data_sessions: false
+    data_sessions: false,
+    alerts: false
   ]
 
 config :logger, :default_formatter, format: "[$level] $message\n"

@@ -1182,6 +1182,20 @@ tests:
       - failedTemplate:
           errorPattern: 'uncountedAddresses must list addresses or ranges, such as 203.0.113.7 or 198.51.100.0/24, not "office.example.com"'
 
+  # D-263: a server finds an earlier one that ended in the same pod by the pod's name.
+  - it: gives the server the name of its pod
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+
   # What the server would refuse at its start is refused here.
   - it: refuses the uncounted address 999.1.1.1
     set:
@@ -1636,7 +1650,7 @@ tests:
           count: 18
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 37
+          count: 38
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none

@@ -2,7 +2,7 @@ defmodule EhosWeb.AnonymousCalls do
   @moduledoc """
   Counts the requests of callers who have not proved who they are, by address and by group, in
   windows of a minute (D-262). Past a group's limit a request is answered 429, with `Retry-After`,
-  and its connection is closed.
+  and its connection is closed, and the refusal counts toward an alert (`Ehos.Alerts`).
 
   A page, a key or a schema is counted before EHOS does any work for it, by
   `EhosWeb.Plugs.AnonymousCalls`. A credential is counted once it is refused, by what refuses it,
@@ -93,8 +93,10 @@ defmodule EhosWeb.AnonymousCalls do
        do: TLSTransport.client_address(conn.remote_ip)
   end
 
-  defp refuse(conn, shape, seconds),
-    do: conn |> OAuthRefusals.close() |> answer(shape, seconds) |> halt()
+  defp refuse(conn, shape, seconds) do
+    :ok = Ehos.Alerts.refused(TLSTransport.client_address(conn.remote_ip))
+    conn |> OAuthRefusals.close() |> answer(shape, seconds) |> halt()
+  end
 
   defp answer(conn, :api, seconds), do: APIRefusal.too_many_calls(conn, seconds)
 
