@@ -180,7 +180,7 @@ defmodule EhosWeb.SignIn.EiRecipientTokenTest do
       assert c |> request(%{}, ei_assertion(unknown)) |> json_response(401) == @invalid_client
       assert_received {:hit, "credential.issue_refused:recipient:", 60_000, 60, 1}
 
-      assert [%Event{actor_id: nil, via: :ei}] = refused("invalid_client")
+      assert [%Event{actor_id: nil, via: :api}] = refused("invalid_client")
     end
 
     test "past 60 a minute of one recipient, refusals are counted but not recorded", c do
