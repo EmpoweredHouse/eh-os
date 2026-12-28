@@ -147,9 +147,9 @@ defmodule EhosDev.MixProject do
   defp deps do
     [
       ehos_platform(),
-      # EEF-CVE-2026-117678 (#1735): eh-os's mix.lock, which this project shares, holds idna 8,
-      # and ehos_platform's public_sufx still asks for 7; as eh-os's own mix.exs, until it allows 8.
-      {:idna, "~> 8.0", override: true},
+      # #2966: eh-os's mix.lock, which this project shares, holds public_sufx 0.10, and
+      # ehos_platform still asks for 0.8; as eh-os's own mix.exs, until it allows 0.10.
+      {:public_sufx, "~> 0.10.20261223", override: true},
       # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
       # ehos-tools (T-21), which reads the host's ehos_design and the vocabulary Ehos.Dev.Diagrams
       # gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.3.0`.
