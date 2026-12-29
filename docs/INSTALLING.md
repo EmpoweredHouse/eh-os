@@ -2981,8 +2981,8 @@ ehosctl server backup --installation trial
 
 The command prints the paths of 2 files in `~/.ehos/trial/backups/`. Move both to another place than
 this computer, apart from the state passphrase and the recovery kit. The state passphrase opens the
-copy, unless you give the key of a person with `--to`. A person who has the copy and the passphrase
-can read the whole database. Keep the passphrase of that day as long as you keep the copy: a later
+copy, unless you give the public key of a person with `--to`. A person who has the copy and the
+passphrase can read the whole database. Keep the passphrase of that day as long as you keep the copy: a later
 passphrase does not open it.
 
 The copy does not hold the key of second factors or the key of OpenBao. Keep them as the sections

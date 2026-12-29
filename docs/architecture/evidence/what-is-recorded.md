@@ -85,7 +85,9 @@ A forged session is outside it: what is done with one is recorded under the wron
 
 **How long it is kept.** For as long as the governance database is: nothing deletes a row, a person
 named in one cannot be erased ([#570](https://github.com/EmpoweredHouse/eh-os/issues/570)), and
-nothing backs the database up yet ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)).
+nothing backs the database up by itself yet
+([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)). A copy that an installation
+administrator makes with `ehosctl server backup` holds the record as it was then.
 
 ## An application's own record
 
