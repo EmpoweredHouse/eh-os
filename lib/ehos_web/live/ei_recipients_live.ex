@@ -12,9 +12,9 @@ defmodule EhosWeb.EiRecipientsLive do
   recipient. A key that ends no later, the removals and what applications let out stay, and a later
   end is refused with the same sentence.
 
-  A key file is shown once, after it is made. Only its struct is kept, whose `inspect/1` leaves the
-  private half out, so a crash report does not carry it; the next action, Done, or leaving the
-  page forgets it.
+  A key file is shown once, after it is made, and takes the focus. Only its struct is kept, whose
+  `inspect/1` leaves the private half out, so a crash report does not carry it; the next action,
+  Done, or leaving the page forgets it.
   """
 
   use EhosWeb, :live_view
@@ -290,93 +290,137 @@ defmodule EhosWeb.EiRecipientsLive do
       )
 
     ~H"""
-    <.notice id="ei-key-file" class="space-y-3">
-      <p>
-        Copy or download the key file of {@file.recipient_name} now. EHOS keeps no copy, and does not
-        show it again. Give it to the recipient alone. Whoever holds it reads what the applications
-        let out, until {day(@file.not_after)}.
-      </p>
-      <pre
-        id="ei-key-file-json"
-        class="max-h-64 overflow-auto rounded-md border border-line-faint bg-surface-1 p-3 font-mono text-xs"
-      >{@json}</pre>
-      <div class="flex flex-wrap gap-3">
-        <.copy_button id={"copy-ei-key-file-#{@kid}"} value={@json} label="the key file">
-          Copy key file
-        </.copy_button>
-        <.download_button
-          id={"download-ei-key-file-#{@kid}"}
-          value={@json}
-          file={"ei-key-#{@kid}.json"}
-          type="application/json"
-        >
-          Download key file
-        </.download_button>
-        <.button id="ei-key-file-done" phx-click="done">Done</.button>
-      </div>
-    </.notice>
+    <div id="ei-key-file">
+      <%!-- The form that had the focus is gone, so the file takes it. The element is new for each key,
+           and its name is the sentence alone: no screen reader reads the private half aloud. --%>
+      <.notice
+        id={"ei-key-file-#{@kid}"}
+        role="group"
+        tabindex="-1"
+        aria-labelledby={"ei-key-file-#{@kid}-said"}
+        phx-mounted={JS.focus()}
+        class="focus-ring space-y-3"
+      >
+        <p id={"ei-key-file-#{@kid}-said"} role="status">
+          Copy or download the key file of {@file.recipient_name} now. EHOS keeps no copy, and does not
+          show it again. Give it to the recipient alone. Whoever holds it reads what the applications
+          let out, until {day(@file.not_after)}.
+        </p>
+        <pre
+          id="ei-key-file-json"
+          class="max-h-64 overflow-auto rounded-md border border-line-faint bg-surface-1 p-3 font-mono text-xs"
+        >{@json}</pre>
+        <div class="flex flex-wrap gap-3">
+          <.copy_button id={"copy-ei-key-file-#{@kid}"} value={@json} label="the key file">
+            Copy key file
+          </.copy_button>
+          <.download_button
+            id={"download-ei-key-file-#{@kid}"}
+            value={@json}
+            file={"ei-key-#{@kid}.json"}
+            type="application/json"
+          >
+            Download key file
+          </.download_button>
+          <.button
+            id="ei-key-file-done"
+            phx-click={JS.push("done") |> JS.focus(to: "#start-recipient")}
+          >
+            Done
+          </.button>
+        </div>
+      </.notice>
+    </div>
     """
   end
 
   attr :adding, :any, required: true, doc: "`:recipient`, or the recipient a key is added to"
   attr :form, :any, required: true
 
+  # Its first field takes the focus, so the browser brings the form into view from a low row. The
+  # wrapper is new for each recipient, so the focus follows the choice.
   defp key_form(%{adding: :recipient} = assigns) do
     ~H"""
-    <.form
-      for={@form}
-      id="ei-recipient-form"
-      phx-submit="add_recipient"
-      class="flex max-w-2xl flex-wrap items-start gap-3"
-    >
-      <.input
-        field={@form[:name]}
-        type="text"
-        label="Name"
-        placeholder="Empowered Intelligence"
-        autocomplete="off"
-        required
-      />
-      <.input
-        field={@form[:days]}
-        type="number"
-        min="1"
-        max="365"
-        label="Days until its key ends"
-        required
-      />
-      <div class="flex w-full gap-3">
-        <.button id="add-ei-recipient" variant="primary" phx-disable-with="Adding...">
-          Add recipient
-        </.button>
-        <.button id="cancel-ei-recipient" type="button" phx-click="done">Cancel</.button>
-      </div>
-    </.form>
+    <div id="ei-recipient-form-new" phx-mounted={JS.focus_first()}>
+      <.form
+        for={@form}
+        id="ei-recipient-form"
+        phx-submit="add_recipient"
+        class="flex max-w-2xl flex-wrap items-start gap-3"
+      >
+        <.input
+          field={@form[:name]}
+          type="text"
+          label="Name"
+          placeholder="Empowered Intelligence"
+          autocomplete="off"
+          required
+        />
+        <.input
+          field={@form[:days]}
+          type="number"
+          min="1"
+          max="365"
+          label="Days until its key ends"
+          required
+        />
+        <div class="flex w-full gap-3">
+          <.button
+            id="add-ei-recipient"
+            variant="primary"
+            phx-disable-with="Adding..."
+          >
+            Add recipient
+          </.button>
+          <.button
+            id="cancel-ei-recipient"
+            type="button"
+            phx-click={JS.push("done") |> JS.focus(to: "#start-recipient")}
+          >
+            Cancel
+          </.button>
+        </div>
+      </.form>
+    </div>
     """
   end
 
   defp key_form(assigns) do
     ~H"""
-    <.form for={@form} id="ei-key-form" phx-submit="add_key" class="max-w-2xl space-y-3">
-      <p id="ei-key-form-explained" class="text-sm">
-        A new key for {@adding.name}, which can have 2 keys at one time. Give it the new key file, then
-        remove the old key. A key that ends later than every key it had before needs an Enterprise
-        license.
-      </p>
-      <input type="hidden" name="key[id]" value={@adding.id} />
-      <.input
-        field={@form[:days]}
-        type="number"
-        min="1"
-        max="365"
-        label="Days until the key ends"
-        required
-      />
-      <div class="flex gap-3">
-        <.button id="add-ei-key" variant="primary" phx-disable-with="Adding...">Add key</.button>
-        <.button id="cancel-ei-key" type="button" phx-click="done">Cancel</.button>
-      </div>
-    </.form>
+    <div id={"ei-key-form-#{@adding.id}"} phx-mounted={JS.focus_first()}>
+      <.form for={@form} id="ei-key-form" phx-submit="add_key" class="max-w-2xl space-y-3">
+        <p id="ei-key-form-explained" class="text-sm">
+          A new key for {@adding.name}, which can have 2 keys at one time. Give it the new key file, then
+          remove the old key. A key that ends later than every key it had before needs an Enterprise
+          license.
+        </p>
+        <input type="hidden" name="key[id]" value={@adding.id} />
+        <.input
+          field={@form[:days]}
+          type="number"
+          min="1"
+          max="365"
+          label="Days until the key ends"
+          required
+        />
+        <div class="flex gap-3">
+          <.button
+            id="add-ei-key"
+            variant="primary"
+            phx-disable-with="Adding..."
+          >
+            Add key
+          </.button>
+          <.button
+            id="cancel-ei-key"
+            type="button"
+            phx-click={JS.push("done") |> JS.focus(to: "#start-ei-key-#{@adding.id}")}
+          >
+            Cancel
+          </.button>
+        </div>
+      </.form>
+    </div>
     """
   end
 

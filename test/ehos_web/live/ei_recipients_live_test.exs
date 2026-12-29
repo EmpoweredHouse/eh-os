@@ -91,6 +91,41 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       refute render(page(c)) =~ private["d"]
     end
 
+    # The form that had the focus is gone when the file shows, and the first is above a long list.
+    test "give the focus to the form a person opens, then to each key file, then back", c do
+      license(c.licensing, c.admin)
+      [first, second] = for _ <- 1..2, do: ei_recipient_fixture(c.admin).recipient_id
+      view = page(c)
+
+      view |> element("#start-recipient") |> render_click()
+      assert has_element?(view, "#ei-recipient-form-new[phx-mounted*=focus_first] form")
+      cancel = "#cancel-ei-recipient[phx-click*=focus][phx-click*='#start-recipient']"
+      view |> element(cancel) |> render_click()
+      refute has_element?(view, "#ei-recipient-form")
+
+      # An element of its own for each recipient and for each key, so each one takes the focus.
+      for id <- [first, second] do
+        view |> element("#start-ei-key-#{id}") |> render_click()
+        assert has_element?(view, "#ei-key-form-#{id}[phx-mounted*=focus_first] #ei-key-form")
+        assert has_element?(view, "#cancel-ei-key[phx-click*='#start-ei-key-#{id}']")
+        view |> form("#ei-key-form", key: %{days: "5"}) |> render_submit()
+
+        kid = shown_key(view)
+        file = "#ei-key-file-#{String.slice(kid, 0, 8)}"
+        assert has_element?(view, ~s(#{file}[tabindex="-1"][phx-mounted*=focus]))
+
+        # Its name, which a screen reader says, is the sentence and not the private half.
+        assert has_element?(
+                 view,
+                 "#{file}[aria-labelledby='#{String.slice(file, 1..-1//1)}-said']"
+               )
+
+        assert has_element?(view, "#{file}-said[role=status]", "Copy or download the key file")
+      end
+
+      assert has_element?(view, "#ei-key-file-done[phx-click*=focus]")
+    end
+
     @tag :capture_log
     test "keep the private half out of the process's report and out of the log", c do
       # What the log of a server at any level would hold, not only what the tests' level keeps.
@@ -655,6 +690,12 @@ defmodule EhosWeb.EiRecipientsLiveTest do
   defp page(c) do
     {:ok, view, _html} = live(c.conn, @path)
     view
+  end
+
+  # The id of the key whose file the page shows.
+  defp shown_key(view) do
+    file = view |> element("#ei-key-file-json") |> render() |> LazyHTML.from_fragment()
+    (file |> LazyHTML.text() |> Jason.decode!())["privateJwk"]["kid"]
   end
 
   defp private_half(html),
