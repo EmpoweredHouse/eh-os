@@ -96,13 +96,14 @@ gave.
   - `none`: it brought no export document.
 - A deployment's `domain_feed` says what the [domain feed](architecture/glossary.md) has of it, for a
   recipient outside the installation. It is null when the deployment was never active in a
-  production environment. Else `outcome` is one of these:
+  production environment, or stopped being current before EHOS had the domain feed. Else `outcome`
+  is one of these:
   - `item`: EHOS wrote an item, and `item` is its name;
   - `no_change`: the deployment changed nothing in the business description;
   - `no_documents`: the deployment has no graph document of a domain;
   - `pending`: EHOS did not write it yet. If an attempt failed, `reason` says why;
-  - `failed`: EHOS stopped, after 3 attempts at most. `reason` says why: `timeout`, `memory`,
-    `too_large` or `error`.
+  - `failed`: EHOS does not try again. `reason` says why: `timeout`, `memory`, `too_large` or
+    `error`.
 - A deployment's `promotion` is the promotion that brought it to production
   ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)), or null; in production, `in_force` made by a rotation of its secrets
   names the promotion of its image and manifest. A deployment in `before` names in `next` the deployment
