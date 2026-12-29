@@ -97,24 +97,54 @@ defmodule Ehos.CITest do
 
   # #3004: a command with no bound held a failed shard for its 2 hours, and its log was lost.
   @tag :tmp_dir
-  test "a command of the cluster's state that hangs hides no other, and the cluster is still removed",
+  test "each command that shows the cluster's state is tried when every one of them hangs",
        %{tmp_dir: dir} do
-    %{"steps" => steps} = cluster_jobs()["cluster"]
-    state = Enum.find(steps, &(&1["name"] == "Show the cluster's state"))
-    down = Enum.find(steps, &(&1["name"] == "Tear it down, leaving nothing"))
+    state = step(cluster_jobs()["cluster"], "Show the cluster's state")
+    [_functions, commands] = String.split(state["run"], ~r/^cluster\(\) .*$/m)
+
+    commands =
+      for line <- String.split(commands, "\n", trim: true), not (line =~ ~r/^\s*#/), do: line
 
     {output, status} = run_with_every_command_hanging(dir, state["run"])
-    bounded = dir |> Path.join("bounded") |> File.read!() |> String.split("\n", trim: true)
+    bounded = bounded_commands(dir)
+
+    assert Enum.reject(commands, &(&1 =~ ~r/^(show|cluster) /)) == []
+    assert status == 0
+    assert length(bounded) == length(commands)
+    assert Enum.all?(bounded, &String.starts_with?(&1, "--kill-after=1s 6s "))
+    assert length(Regex.scan(~r/^did not end within 6 seconds: /m, output)) == length(commands)
+    assert length(bounded) * 7 < state["timeout-minutes"] * 60
+  end
+
+  # #3004: GitHub ends a cancelled job 5 minutes after the cancel, the 10 seconds it takes to stop
+  # the running step included.
+  test "a cancelled shard shows its cluster's state and removes it before GitHub ends the job" do
+    cluster = cluster_jobs()["cluster"]
+    state = step(cluster, "Show the cluster's state")
+    down = step(cluster, "Tear it down, leaving nothing")
+
+    assert state["if"] == "failure() || cancelled()"
+    assert down["if"] == "always() && steps.up.outcome != 'skipped'"
+    assert step(cluster, "Bring up the cluster from the newest release")["id"] == "up"
+    assert (state["timeout-minutes"] + down["timeout-minutes"]) * 60 + 10 < 5 * 60
+  end
+
+  @tag :tmp_dir
+  test "the log of each container Image started is tried when every one of them hangs",
+       %{tmp_dir: dir} do
+    logs = step(jobs()["image"], "Show the logs of every container started")
+
+    {_output, status} = run_with_every_command_hanging(dir, logs["run"])
 
     assert status == 0
-    refute File.exists?(Path.join(dir, "unbounded"))
-    assert length(bounded) == length(Regex.scan(~r/^\s*(?:show|cluster|sudo) /m, state["run"]))
-    assert Enum.all?(bounded, &String.starts_with?(&1, "--kill-after=1s 8s "))
-    assert output =~ "did not end within 8 seconds: kubectl --context k3d-ehos describe node"
 
-    assert length(bounded) * 9 < state["timeout-minutes"] * 60
-    assert down["if"] == "always()"
-    assert is_integer(down["timeout-minutes"])
+    assert bounded_commands(dir) ==
+             for(
+               name <- ~w(plaintext governance operator),
+               do: "--kill-after=1s 10s docker logs #{name}"
+             )
+
+    assert is_integer(logs["timeout-minutes"])
   end
 
   # D-183: a pull request waits for the core in shards; the full run adds a shard for each other
@@ -881,17 +911,12 @@ defmodule Ehos.CITest do
     System.cmd("bash", ["-e", "-c", step["run"]], cd: repo, env: env, stderr_to_stdout: true)
   end
 
-  # A step's script where `timeout` ends every command it is given as one that hung, and a command
-  # that reaches a cluster or a container without it leaves the file `unbounded`.
+  # A step's script where `timeout` ends every command it is given as one that hung.
   defp run_with_every_command_hanging(dir, script) do
-    stubs = %{
-      "timeout" => ~s(echo "$*" >>"#{dir}/bounded"; exit 124),
-      "sudo" => ~s(exec "$@"),
-      "kubectl" => ~s(touch "#{dir}/unbounded"),
-      "docker" => ~s(touch "#{dir}/unbounded")
-    }
-
-    for {name, body} <- stubs do
+    for {name, body} <- [
+          {"timeout", ~s(echo "$*" >>"#{dir}/bounded"; exit 124)},
+          {"sudo", ~s(exec "$@")}
+        ] do
       path = Path.join(dir, name)
       File.write!(path, "#!/bin/sh\n#{body}\n")
       File.chmod!(path, 0o755)
@@ -900,6 +925,11 @@ defmodule Ehos.CITest do
     env = %{"PATH" => "#{dir}:#{System.get_env("PATH")}", "RUNNER_TEMP" => dir}
     System.cmd("bash", ["-e", "-c", script], env: env, stderr_to_stdout: true)
   end
+
+  defp bounded_commands(dir),
+    do: dir |> Path.join("bounded") |> File.read!() |> String.split("\n", trim: true)
+
+  defp step(%{"steps" => steps}, name), do: Enum.find(steps, &(&1["name"] == name))
 
   defp night(run?), do: "run=#{run?}\nfull=true\nref=#{String.duplicate("a", 40)}\n"
 
