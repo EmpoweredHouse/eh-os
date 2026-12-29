@@ -27,6 +27,7 @@ defmodule Ehos.EiReadsTest do
   alias Ehos.EiExportFixtures
   alias Ehos.EiReads
   alias Ehos.EiRecipients
+  alias Ehos.Environments.Environment
 
   @moduletag evidence: "D-EI"
 
@@ -324,6 +325,40 @@ defmodule Ehos.EiReadsTest do
       assert length(rows(:refused)) == 4
       assert {:ok, %{answer: catalog}} = EiReads.catalog(params(c))
       refute Enum.any?(catalog.applications, &(&1.name == service.name))
+    end
+  end
+
+  # The second query of docs/audit-api.md, "Before you add new keys for the recipients".
+  describe "the guide's list of what leaves" do
+    test "has the deployments that the role reads from, in each state in force", c do
+      environment = production()
+      [ledger, office, service] = for _ <- 1..3, do: submitted(c)
+      old = c |> deployed(ledger, environment, exporting(ledger)) |> hours_ago(2)
+      new = deployed(c, ledger, environment, exporting(ledger))
+      no_export = deployed(c, office, environment)
+      _ephemeral = deployed(c, office, environment_fixture(), exporting(office))
+      _service = deployed(c, service, environment, exporting(service))
+      as_service(service)
+
+      for state <- Deployment.in_force() do
+        Repo.update_all(where(Deployment, id: ^new.id), set: [state: state])
+
+        assert by_the_guide() == by_ehos()
+
+        assert by_the_guide() ==
+                 Enum.sort([{new.id, new.ei_export_document_id}, {no_export.id, nil}])
+      end
+
+      # Whoever has the database's password can so put an older deployment in force.
+      Repo.update_all(where(Deployment, id: ^new.id), set: [state: :failed])
+      assert {old.id, old.ei_export_document_id} in by_the_guide()
+      assert by_the_guide() == by_ehos()
+
+      Repo.update_all(where(Environment, id: ^environment.id),
+        set: [removed_at: DateTime.utc_now()]
+      )
+
+      assert {by_the_guide(), by_ehos()} == {[], []}
     end
   end
 
@@ -860,6 +895,32 @@ defmodule Ehos.EiReadsTest do
     |> Jason.decode!()
     |> Ehos.JsonSchema.ecma()
     |> JSV.build!(formats: true)
+  end
+
+  defp by_the_guide do
+    guide = File.read!("docs/audit-api.md")
+    [_report, [_all, query]] = Regex.scan(~r/```sql\n(.*?)```/s, guide)
+    %{columns: columns, rows: rows} = Repo.query!(query)
+
+    rows
+    |> Enum.map(fn row ->
+      row = columns |> Enum.zip(row) |> Map.new()
+      if row["export"], do: assert(%{"views" => [_ | _]} = row["document"])
+      {Ecto.UUID.load!(row["deployment"]), row["export"] && Ecto.UUID.load!(row["export"])}
+    end)
+    |> Enum.sort()
+  end
+
+  defp by_ehos,
+    do:
+      Deployments.in_force_in_production()
+      |> Enum.map(&{&1.deployment, &1.ei_export_document_id})
+      |> Enum.sort()
+
+  defp hours_ago(deployment, hours) do
+    at = DateTime.add(deployment.inserted_at, -hours, :hour)
+    Repo.update_all(where(Deployment, id: ^deployment.id), set: [inserted_at: at])
+    %{deployment | inserted_at: at}
   end
 
   defp kept(application, document) do
