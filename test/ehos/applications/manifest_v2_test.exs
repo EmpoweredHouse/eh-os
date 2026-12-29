@@ -911,7 +911,8 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert length(three) == 3
     end
 
-    # A ring of as many roles as a list may have is refused with about the work it takes to read, each refusal naming a few of the others and how many more there are.
+    # A ring of as many roles as a list may have is refused with about the work it takes to read,
+    # each refusal naming a few of the others and how many more there are.
     test "names at most three others on a cycle, and how many more" do
       count = 1000
       name = &"ledger.r#{&1}"
