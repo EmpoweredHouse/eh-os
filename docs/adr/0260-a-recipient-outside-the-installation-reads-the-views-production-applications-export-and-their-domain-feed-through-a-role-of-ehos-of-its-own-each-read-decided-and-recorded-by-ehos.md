@@ -187,9 +187,12 @@ stores, and the part that faces the internet holds nothing that opens the databa
   the role's catalog. Its team has nothing to decide, and nothing to change.
 - **The business description leaves with the first view, and stops with the last.** EHOS refuses an
   export document of which no view leaves. So one check, whether the deployment in force has an
-  accepted export document, decides the views, the catalog and the description.
-- **While EHOS refuses a deployment's export document, nothing leaves**, the description included.
-  The catalog names the application as `paused`, so a recipient can tell it from one that left.
+  accepted export document, decides the views and the description.
+- **While EHOS refuses a deployment's export document, no view leaves, and no description.** The
+  catalog still names the application, with its version, as `paused`, so a recipient can tell it
+  from one that stopped its export. It does not give the reasons, because they quote the document.
+- **The deployment in force decides, from its approval on**, also while it rolls out. If the rollout
+  fails, the deployment before it is in force again, and what that one exports leaves again.
 - **The feed gives every item that it holds**, also those of deployments from before the first
   export and from a pause. EHOS writes the feed inside, whether it leaves or not. The current
   description tells the same business, and a reader that starts with it, as EI does, never asks for
@@ -311,8 +314,9 @@ stores, and the part that faces the internet holds nothing that opens the databa
   lets out as it is and that now leaves as a pseudonym does not widen, also when it is now marked
   personal, since less of it leaves. EHOS knows the same value by its type and its entity, so it
   takes one text that becomes another under the same name, and leaves as a pseudonym, for the same.
-- The export document lists only what leaves. So a field that starts to leave because its
-  contract no longer marks it personal shows in the review as one that starts, not as personal.
+- The export document names no field that its contract keeps inside. So a field that starts to
+  leave because its contract no longer marks it personal shows in the review as one that starts,
+  not as personal.
 - A field whose exit EHOS does not know leaves nothing, but the kept document still holds it, and
   no review showed it leave. So whoever teaches EHOS a new exit lets such a field out only from a
   document kept after that change, which a promotion brings to production. Its review compares

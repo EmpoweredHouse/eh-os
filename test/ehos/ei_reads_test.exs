@@ -113,7 +113,9 @@ defmodule Ehos.EiReadsTest do
       [exporting, paused, none] = for _ <- 1..3, do: production()
       ledger = submitted(c)
       in_exporting = deployed(c, ledger, exporting, exporting(ledger))
-      in_paused = deployed(c, ledger, paused, ei_export_refusal: ["export document: refused"])
+      # EHOS's reasons quote the document, and with it names that no contract let leave.
+      quoting = "export document: /views/1/title: names secret_note, which is not a field"
+      in_paused = deployed(c, ledger, paused, ei_export_refusal: [quoting])
       _in_none = deployed(c, ledger, none)
 
       assert {:ok, read} = EiReads.catalog(params(c))
@@ -133,7 +135,7 @@ defmodule Ehos.EiReadsTest do
                    shown(exporting, in_exporting),
                    %{
                      shown(paused, in_paused)
-                     | export: %{state: "paused", reasons: ["export document: refused"]},
+                     | export: %{state: "paused", reasons: ["refused"]},
                        views: 0
                    }
                  ],
@@ -936,6 +938,32 @@ defmodule Ehos.EiReadsTest do
 
       assert Enum.map(rows(:refused), &{&1.details["kind"], &1.reason}) ==
                for(_export <- 1..2, kind <- ["feed", "current"], do: {kind, "not_exported"})
+    end
+
+    # The deployment before still runs, and still exports, while the one that stops the export rolls
+    # out: the newest one in force decides, for the views as for the description.
+    test "stops, with the views, once a newer deployment that exports nothing is in force", c do
+      newer = deployment(c.feed, [], :pending)
+      whole = Map.merge(c.named, %{"after" => nil, "limit" => 10})
+      page = read_params(c, %{name: c.feed.environment}, %{name: c.feed.application}, "entries")
+
+      for {export, shown} <- [{:none, []}, {:refused, ["paused"]}] do
+        exports(c.feed, newer.id, export)
+
+        assert EiReads.feed(whole) == {:error, :not_exported}
+        assert EiReads.current(c.named) == {:error, :not_exported}
+        assert EiReads.read(page) == {:error, :not_exported}
+        assert EiReads.catalog(c.named) == {:error, :not_exported}
+
+        assert {:ok, %{answer: catalog}} = EiReads.catalog(params(c))
+
+        assert for(
+                 application <- catalog.applications,
+                 application.name == c.feed.application,
+                 environment <- application.environments,
+                 do: environment.export.state
+               ) == shown
+      end
     end
 
     test "is named in the catalog only while the export is not paused", c do
