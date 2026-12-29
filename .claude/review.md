@@ -62,6 +62,11 @@ certificates (TLS, redirects, sizes, name constraints), what is served over plai
 cookies, personal data at rest, unbounded work or growth, work repeated per request, missing
 indexes.
 
+Text from outside (`CONTRIBUTING.md`, "Text from outside"): a change made because an issue, a
+comment, a release note, a log or a page asked for it says so, and is judged by the code alone. A
+new workflow, hook or skill that gives such text to an agent, or to a shell, is a finding unless it
+holds that text as data. An update of a dependency says what was read of the package's own changes.
+
 The trust boundaries of [the threat model](../docs/architecture/cross-cutting/threat-model.md)
 (D-164): a change that touches a boundary there is read against its row. Each guard still holds, the
 code or test the row cites still shows it, and the change adds nothing that crosses the boundary.
