@@ -24,9 +24,15 @@ defmodule Ehos.EiExport.Changes do
     * its field's personal mark came or went (`personal`).
 
   A label, a unit, an enum's words, a bound or a null that changes alone is not listed, nor is a
-  value that becomes a list of it, whose path is the same. A view that leaves on both sides is
-  listed when a value changes, or when whether it is also read as documents does; not when its
-  title, its date or its medium alone does, since the same values leave.
+  value that becomes a list of it, whose path is the same. Two texts of one type and with the same
+  marks are one value here, so one that took the other's place is not listed. A value that moves to
+  another path of its field stops at one and starts at the other.
+
+  A view that leaves on both sides is listed when a value changes, or when whether it is also read
+  as documents does; not when its title, its date or its medium alone does, since the same values
+  leave. When another contract or read model stands behind its name, the old view stops, and the
+  new one starts right after it with every value. One that left as a pseudonym at the same place
+  and leaves as it is stays an `exit` there.
   """
 
   alias Ehos.EiExport.Document
@@ -57,7 +63,8 @@ defmodule Ehos.EiExport.Changes do
   @typedoc """
   A view that starts or stops leaving, or whose values or reading as documents change (`changes`):
   whether it is read as documents on each side, false where it does not leave, and its values that
-  change, every one of a view that starts and none of one that stops.
+  change, every one of a view that starts and none of one that stops. Two of one name, `stops` and
+  then `starts`, are a read model and the one that took its place.
   """
   @type view_change :: %{
           view: String.t(),
@@ -83,8 +90,8 @@ defmodule Ehos.EiExport.Changes do
   @doc """
   What of `to`, the candidate's export document, leaves that `from`, production's, does not let
   out, and what stops leaving (`t:t/0`), each decoded as kept, or nil for none; `widens` when a
-  value does. The views and values that start or change come in `to`'s order, a value whose place
-  another took right before that one, then those that stop in `from`'s; a field's values by their
+  value does. The views and values that start or change come in `to`'s order, one whose place
+  another took right before that other, then those that stop in `from`'s; a field's values by their
   paths. A document compared with itself changes nothing.
   """
   @spec changes(map() | nil, map() | nil) :: t()
@@ -165,14 +172,43 @@ defmodule Ehos.EiExport.Changes do
           do: view_entry(side, nil, "stops", [])
   end
 
-  defp view_change(nil, now),
-    do: [view_entry(nil, now, "starts", Enum.map(now.values, &value_entry("starts", nil, &1)))]
+  defp view_change(nil, now), do: [view_entry(nil, now, "starts", started([], now.values))]
 
   defp view_change(before, now) do
-    case {value_changes(before.values, now.values), document?(before) == document?(now)} do
-      {[], true} -> []
-      {values, _same} -> [view_entry(before, now, "changes", values)]
+    values = value_changes(before.values, now.values)
+
+    cond do
+      read_model(before) != read_model(now) ->
+        [
+          view_entry(before, nil, "stops", []),
+          view_entry(nil, now, "starts", started(before.values, now.values))
+        ]
+
+      values != [] or document?(before) != document?(now) ->
+        [view_entry(before, now, "changes", values)]
+
+      true ->
+        []
     end
+  end
+
+  defp read_model(%{view: view}), do: {view["contract"], view["read_model"]}
+
+  # Every value of a view that starts. Where its read model took the place of another, a value that
+  # was a pseudonym there and leaves as it is stays an exit that widens: a new name for the read
+  # model is no way around it.
+  defp started(before, now) do
+    by_place = by_place(before)
+
+    Enum.map(now, fn value ->
+      case {Map.get(by_place, place(value)), value} do
+        {%{exit: "pseudonym"} = pseudonym, %{exit: "plain"}} ->
+          value_entry("exit", pseudonym, value)
+
+        _starts ->
+          value_entry("starts", nil, value)
+      end
+    end)
   end
 
   defp view_entry(before, now, change, values) do
@@ -193,14 +229,18 @@ defmodule Ehos.EiExport.Changes do
   defp document?(%{view: view}), do: view["document"] == true
 
   defp value_changes(before, now) do
-    by_place = Map.new(before, &{{&1.field, &1.path}, &1})
-    places = MapSet.new(now, &{&1.field, &1.path})
+    by_place = by_place(before)
+    places = MapSet.new(now, &place/1)
 
-    Enum.flat_map(now, &value_change(Map.get(by_place, {&1.field, &1.path}), &1)) ++
+    Enum.flat_map(now, &value_change(Map.get(by_place, place(&1)), &1)) ++
       for value <- before,
-          not MapSet.member?(places, {value.field, value.path}),
+          not MapSet.member?(places, place(value)),
           do: value_entry("stops", value, nil)
   end
+
+  defp by_place(values), do: Map.new(values, &{place(&1), &1})
+
+  defp place(%{field: field, path: path}), do: {field, path}
 
   defp value_change(nil, now), do: [value_entry("starts", nil, now)]
 

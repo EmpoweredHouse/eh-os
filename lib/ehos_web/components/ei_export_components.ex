@@ -52,7 +52,7 @@ defmodule EhosWeb.EiExportComponents do
         none
       <% else %>
         <span
-          :for={view <- @export.views}
+          :for={{before, view} <- Enum.zip([nil | @export.views], @export.views)}
           class="ei-export-view mt-2 block first:mt-0"
           data-view={view.view}
           data-change={view.change}
@@ -62,6 +62,9 @@ defmodule EhosWeb.EiExportComponents do
             <span class="font-mono text-[11px] [overflow-wrap:anywhere] text-fg-tertiary">
               {view.view}
             </span>
+          </span>
+          <span :if={took_its_place?(before, view)} class="block">
+            It is another read model than before, under the same name.
           </span>
           <span class="block">{view_said(view)}</span>
           <span :if={document_said(view.document)} class="block" data-mark="document">
@@ -119,7 +122,10 @@ defmodule EhosWeb.EiExportComponents do
   defp view_said(%{change: "changes", fields: []}), do: "Leaves on both sides."
   defp view_said(%{change: "changes"}), do: "Leaves on both sides. These values change:"
 
-  # `Ehos.EiExport.changes/2` gives a value that stops right before the one that took its place.
+  # `Ehos.EiExport.changes/2` gives a view or a value that stops right before the one that took its
+  # place.
+  defp took_its_place?(%{change: "stops", view: name}, %{change: "starts", view: name}), do: true
+
   defp took_its_place?(%{change: "stops", field: field, path: path}, %{
          change: "starts",
          field: field,
