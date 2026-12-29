@@ -1,10 +1,11 @@
 defmodule EhosWeb.EiExportComponents do
   @moduledoc """
-    Shows what leaves to recipients, the systems outside the installation that read through the role
+  Shows what leaves to recipients, the systems outside the installation that read through the role
   `ei` (D-EI), as `Ehos.EiExport.changes/3` gives it: what a promotion changes, on its page, and
   what an application lets out, in the tab Empowered Intelligence. A view is a row that counts its
   values and what a person must check in them, and opens their table. Each value has its label, its
   field in the code and how it leaves.
+
   To check are a personal value, one that was a pseudonym for recipients and leaves as it is, one
   that the contract no longer marks personal, one that took another's place, one that a person
   writes, and an identifier with no referent that leaves as it is. The first two stand out where
