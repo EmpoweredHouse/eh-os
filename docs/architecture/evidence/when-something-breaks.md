@@ -43,8 +43,10 @@ dropped stays trusted by an application until it can fetch the keys again
 
 ## What is not covered
 
-- **Backups.** Nothing backs up a database that EHOS runs, its own or an application's
-  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a server lost is its data lost. A
+- **Backups.** Nothing backs up an application's database that EHOS runs
+  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a server lost is its data lost. Of
+  EHOS's own database, an installation administrator can write an encrypted copy with
+  `ehosctl server backup`; nothing does it on a schedule, and no command restores it yet. A
   [database outside the installation](../operation/resources-and-schemas.md#a-database-outside-the-installation)
   is not on the server, and its provider takes its backups, as the company sets them.
   OpenBao's snapshots are taken by hand ([INSTALLING.md](../../INSTALLING.md)).

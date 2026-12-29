@@ -1751,7 +1751,15 @@ listed addresses reach the server, add the address of the service to the list.
 - **The sign-in of EHOS to its own database** is bound to its TLS connection. So a server that
   has a certificate that EHOS trusts, but not the key of the database, cannot take the password.
   It also cannot pass the sign-in on. On the database that `ehosctl install` makes, this always
-  holds. Your chart's values can name a database of your own
+  holds.
+
+  > **Do not run `ehosctl upgrade` or `ehosctl install` on an installation whose EHOS uses a
+  > database of your own.** They do not keep the values under `governance.database` yet
+  > ([ehos-tools#1812](https://github.com/EmpoweredHouse/ehos-tools/issues/1812)), and do not say
+  > so. EHOS can then start on a new, empty database in the cluster. Upgrade such an installation
+  > with `helm upgrade` and your own values, and keep these values in them.
+
+  Your chart's values can name a database of your own
   (`governance.database.cloudnativepg.enabled: false`). That database must then offer
   SCRAM-SHA-256-PLUS. PostgreSQL offers it for a role whose password it keeps as SCRAM-SHA-256.
   Otherwise EHOS cannot sign in after the upgrade to this version, and its pods do not start. For
@@ -1782,8 +1790,9 @@ listed addresses reach the server, add the address of the service to the list.
   `ehosctl` 0.41.0 or later for EHOS 0.29.0 and later ([Install EHOS](#3--install-ehos)). It prints
   the notes of every release on the way first, refuses to go back to an older version without
   `--allow-downgrade`, since migrations do not run backwards, and asks before a release that changes
-  the governance database, since there are no backups yet (#249). While a new version rolls out,
-  a server of the earlier version still answers. Once the new version has changed the database,
+  the governance database, since you cannot go back after such a change. To write a copy first,
+  answer no, and [copy EHOS's own database](#copy-the-database-of-ehos). While a new version rolls
+  out, a server of the earlier version still answers. Once the new version has changed the database,
   that server refuses each change and each credential, except a sign-in to the console: try again
   when the upgrade has finished. For the same reason, an older version installed with
   `--allow-downgrade` over a database that a newer one changed refuses them until you upgrade
@@ -1870,8 +1879,9 @@ listed addresses reach the server, add the address of the service to the list.
   every database on it. It releases the server's address, which the provider
   may give to someone else: take it out of whatever admits it first, such as a mail relay's rule or a
   service an application calls ([Deploy an application](#6--deploy-an-application)).
-  There are no backups yet (#249): this cannot be undone. `down` says all this, with the
-  installation's provider, region and console, and removes nothing until you type the
+  This cannot be undone. Nothing copies the databases of the applications (#249), and no command
+  puts back [a copy of EHOS's own database](#copy-the-database-of-ehos). `down` says all this, with
+  the installation's provider, region and console, and removes nothing until you type the
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
   `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. If you do not
@@ -2943,6 +2953,33 @@ longer knows the token and answers 403, which is expected:
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
 
+### Copy the database of EHOS
+
+The governance database holds the people, the role bindings, the audit record and the deployments of
+the installation. `ehosctl server backup`, in `ehosctl` 0.77.0 and later, writes an encrypted copy of
+it to your computer.
+
+> **A copy covers EHOS's own database only, and no command restores it yet.** It does not hold the
+> databases of the applications, which still have no backup
+> ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)). To read a copy, a person opens it with
+> `age` and `pg_restore`.
+
+Make a copy before you upgrade EHOS. With the tunnel open:
+
+```bash
+ehosctl server backup --installation trial
+```
+
+The command prints the paths of 2 files in `~/.ehos/trial/backups/`. Move both to another place than
+this computer. The state passphrase opens the copy, unless you give the key of a person with `--to`.
+A person who has the copy and the passphrase can read the whole database.
+
+The copy does not hold the key of second factors or the key of OpenBao. Keep them as the sections
+about them say. The command refuses an EHOS that uses a database of your own: copy that one with
+the means of its provider.
+[Backing up the database of EHOS](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-backup.md)
+in ehos-tools has the rest.
+
 ### Back up the key of second factors
 
 A person can protect their account with a code from an app on their phone. EHOS keeps the secret
@@ -3164,8 +3201,10 @@ Each is an issue, and none of it is needed for a trial:
 - **A move from public certificates to another host**, or back to sslip.io: `install` moves an
   installation only from its own CA ([Move an installation to public
   certificates](#move-an-installation-to-public-certificates)).
-- **Backups** of the databases that EHOS runs on its server (#249), and of OpenBao's snapshots, which are
-  taken by hand above. A [database outside the
+- **Backups** of the applications' databases that EHOS runs on its server (#249), and of OpenBao's
+  snapshots, which are taken by hand above. For EHOS's own database, a person makes
+  [an encrypted copy](#copy-the-database-of-ehos) with `ehosctl server backup`. Nothing makes that
+  copy on a schedule, and no command restores it yet. A [database outside the
   installation](#use-a-database-outside-the-installation) gets its backups from its provider, as
   you set them.
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
