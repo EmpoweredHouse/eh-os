@@ -19,6 +19,7 @@ defmodule Ehos.EiReadsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.Builds.Build
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
@@ -347,12 +348,15 @@ defmodule Ehos.EiReadsTest do
   # The statements of docs/audit-api.md, "Before you add new keys for the recipients".
   describe "the guide to what leaves" do
     test "deletes the export documents that nothing names, and no other", c do
-      [ledger, office] = for _ <- 1..2, do: submitted(c)
-      named = deployed(c, ledger, environment_fixture(), exporting(ledger))
+      [ledger, office, visits] = for _ <- 1..3, do: submitted(c)
+      deployment = deployed(c, ledger, environment_fixture(), exporting(ledger))
+      build = built(c, visits, exporting(visits))
       [ei_export_document_id: _planted] = exporting(office)
 
       assert %{num_rows: 1} = Repo.query!(guided(:delete))
-      assert Repo.all(from d in ExportDocument, select: d.id) == [named.ei_export_document_id]
+
+      assert Enum.sort(Repo.all(from d in ExportDocument, select: d.id)) ==
+               Enum.sort([deployment.ei_export_document_id, build.ei_export_document_id])
     end
 
     test "lists the deployments that the role reads from, in each state in force", c do
@@ -1081,6 +1085,19 @@ defmodule Ehos.EiReadsTest do
       object: "#{application.name}-#{environment.name}",
       state: :active,
       deployed_by_id: c.administrator.id
+    })
+  end
+
+  defp built(c, application, export) do
+    Repo.insert!(%Build{
+      application_id: application.version.application_id,
+      image: "registry.example/#{application.name}@" <> @digest,
+      image_digest: @digest,
+      manifest: "{}",
+      manifest_digest: application.version.digest,
+      bundle_digest: String.duplicate("e", 64),
+      ei_export_document_id: export[:ei_export_document_id],
+      registered_by_id: c.administrator.id
     })
   end
 
