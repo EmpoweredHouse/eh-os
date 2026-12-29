@@ -1,7 +1,8 @@
 defmodule Ehos.Alerts.Watch do
   @moduledoc """
   Looks each minute for a server of the governance plane that ended outside an upgrade, and for
-  callers refused in number, and tells of them (D-263).
+  callers refused in number, and tells of them (D-263), and of many roles changed through an
+  application (D-267).
 
   Each is a line at `warning` in EHOS's log, with or without mail, and a mail to each administrator
   of the whole platform who has signed in and is not disabled. At most one mail of a
@@ -26,6 +27,7 @@ defmodule Ehos.Alerts.Watch do
   alias Ehos.Alerts.{Notice, Refusals, Servers}
   alias Ehos.Audit
   alias Ehos.Clock
+  alias Ehos.Grants
   alias Ehos.Mailer
   alias Ehos.Telemetry
 
@@ -58,6 +60,7 @@ defmodule Ehos.Alerts.Watch do
       now = Clock.current().utc_now()
       :ok = restarts(Servers.get(server), now, opts[:message])
       :ok = refusals(opts[:refusals], now, opts[:message])
+      :ok = role_changes(now, opts[:message])
     end
 
     :ok
@@ -139,6 +142,41 @@ defmodule Ehos.Alerts.Watch do
     else
       :ok
     end
+  end
+
+  ## Role changes
+
+  # Read from the audit record, so what any server decided counts.
+  defp role_changes(now, timeout) do
+    notice = Notice.get(:role_changes)
+
+    logged = Grants.many_changes(after_told(notice.logged_at, now), now)
+
+    if logged != [] and Notice.log?(notice, now) do
+      for changed <- logged do
+        Logger.warning(
+          "People changed #{changed.changes} roles through the application #{changed.application} " <>
+            "in the environment #{changed.environment}" <>
+            if(changed.stopped?, do: ", and one reached the limit of 24 hours", else: "")
+        )
+      end
+    end
+
+    since = after_told(notice.mailed_at, now)
+
+    with true <- Mailer.enabled?(),
+         [_one | _more] = changed <- Grants.many_changes(since, now) do
+      mail(:role_changes, now, fn people ->
+        delivered(people, timeout, &PersonNotifier.deliver_role_changes(&1, since, changed))
+      end)
+    else
+      _nothing_to_mail -> :ok
+    end
+  end
+
+  defp after_told(told_at, now) do
+    back = DateTime.add(now, -@back, :minute)
+    if told_at, do: Enum.max([told_at, back], DateTime), else: back
   end
 
   # By minute, what the ingress controller refused. Without the security logs, or while their store

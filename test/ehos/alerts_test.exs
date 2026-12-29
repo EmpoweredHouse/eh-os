@@ -2,7 +2,7 @@ defmodule Ehos.AlertsTest do
   # D-263 (#2840): the platform's administrators are told of a restart of the governance plane
   # outside an upgrade, and of callers refused in number; at most one mail of each kind in an hour,
   # and a line in the log each time. The watch is asked for its passes, at a time the test sets.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ecto.Query, only: [from: 2]
   import Ehos.AccountsFixtures
@@ -16,6 +16,7 @@ defmodule Ehos.AlertsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Alerts
   alias Ehos.Alerts.{Alive, Notice, Refusals, Server, Servers, Watch}
+  alias Ehos.Audit.Event
   alias Ehos.Mailer.{DeliveryImpl, DeliveryMock, SettingsMock}
   alias Ehos.Telemetry.StoreMock
 
@@ -373,6 +374,70 @@ defmodule Ehos.AlertsTest do
     end
   end
 
+  describe "role changes through an application (D-267)" do
+    @describetag evidence: "D-267"
+
+    setup c do
+      grace = person_fixture()
+      version = submit_manifest!(c.admin, manifest_fixture())
+      environment = environment_fixture(%{name: "live"})
+      place = %{application_id: version.application_id, environment_id: environment.id}
+      server("gov-a", -60)
+      %{grace: grace, place: place}
+    end
+
+    test "are told from 30 on, with the application and never the people, once an hour", c do
+      change(c, 29, at: -120)
+      # A role bound before is no change, and a change of two hours ago is not of this hour.
+      change(c, 5, at: -120, action: "role_binding.grant", details: %{"bound" => "before"})
+      change(c, 30, at: -7_200)
+      refute role_changes_told?(c)
+      assert mails() == []
+
+      other = person_fixture()
+
+      change(%{c | grace: other}, 1,
+        at: -60,
+        action: "role_binding.grant",
+        details: %{"bound" => "now"}
+      )
+
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~
+               "People changed 30 roles through the application office in the environment live"
+
+      assert [%{subject: "Many roles changed through an application in " <> _, text_body: text}] =
+               mails()
+
+      assert text =~
+               "Application office, environment live: 30 role changes, in the name of 2 people."
+
+      assert text =~ "/installation/audit"
+      assert routed?("/installation/audit", EhosWeb.AuditLive)
+      refute text =~ c.grace.email
+
+      at(after_start(60))
+      refute role_changes_told?(c)
+      assert mails() == []
+
+      # What came after the mail is in the next one, an hour later.
+      change(c, 31, at: 90)
+      at(after_start(3_600))
+      assert role_changes_told?(c)
+      assert [%{text_body: text}] = mails()
+      assert text =~ "31 role changes, in the name of 1 person."
+    end
+
+    test "are told when a person reached the limit of a day, however few came lately", c do
+      change(c, 1, at: -60, outcome: :refused, reason: "beyond_rule")
+      refute role_changes_told?(c)
+
+      change(c, 1, at: -60, outcome: :refused, reason: "too_many_role_changes")
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "one reached the limit of 24 hours"
+      assert [%{text_body: text}] = mails()
+      assert text =~ "A person reached the limit of 24 hours, and EHOS refuses their next changes"
+    end
+  end
+
   test "a caller with many addresses fills no memory: past 10,000 rows only the minute counts",
        c do
     for n <- 1..10_050, do: Refusals.count("2001:db8:#{Integer.to_string(n, 16)}::", c.table)
@@ -495,6 +560,30 @@ defmodule Ehos.AlertsTest do
   end
 
   ## Helpers
+
+  defp role_changes_told?(c),
+    do: capture_log(fn -> pass("gov-a", c.table) end) =~ "roles through the application"
+
+  # `count` decisions of Grace's, through the application, as `opts` say.
+  defp change(c, count, opts) do
+    {seconds, opts} = Keyword.pop!(opts, :at)
+
+    event =
+      struct!(
+        %Event{
+          occurred_at: after_start(seconds),
+          actor_id: c.grace.id,
+          via: :api,
+          action: "role_binding.revoke",
+          outcome: :allowed,
+          application_id: c.place.application_id,
+          environment_id: c.place.environment_id
+        },
+        opts
+      )
+
+    for _decision <- 1..count, do: Ehos.Repo.insert!(event)
+  end
 
   # Whether an alert is in the log, which other tests write to meanwhile.
   defp told?(pass), do: capture_log(pass) =~ ~r/stopped outside an upgrade|EHOS refused/

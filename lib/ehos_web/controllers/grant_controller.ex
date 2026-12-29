@@ -120,6 +120,12 @@ defmodule EhosWeb.GrantController do
       {:too_many_requests,
        "Too many invitations from this application, or to this person. Try again later."}
 
+  defp refusal(:too_many_role_changes),
+    do:
+      {:too_many_requests,
+       "You changed #{Grants.changes_a_day()} roles through this application in 24 hours, the most EHOS allows. " <>
+         "Try again later, or ask someone who manages role bindings to make the change in the console."}
+
   defp refusal(:not_mailed),
     do:
       {:bad_gateway,

@@ -32,7 +32,9 @@ defmodule Ehos.Accounts.PersonNotifier do
   @logs_path "/installation/logs"
   @security_logs_path "/installation/logs/security"
   # A mail names at most this many restarts; the log has each.
+  @audit_path "/installation/audit"
   @restarts_named 10
+  @places_named 10
 
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
@@ -206,6 +208,68 @@ defmodule Ehos.Accounts.PersonNotifier do
   def deliver_refusals(%Person{} = person, refused) do
     deliver(person.email, refusals(refused))
   end
+
+  @doc """
+  Mails `person`, who administers the platform, that many roles changed through applications since
+  `since` (D-267): for each application and environment, how many, for how many people, and whether
+  a person reached the limit of a day.
+  """
+  @spec deliver_role_changes(Person.t(), DateTime.t(), [
+          %{
+            application: String.t(),
+            environment: String.t(),
+            changes: non_neg_integer(),
+            people: pos_integer(),
+            stopped?: boolean()
+          },
+          ...
+        ]) :: {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_role_changes(%Person{} = person, since, changed) do
+    deliver(person.email, role_changes(since, changed))
+  end
+
+  defp role_changes(since, changed) do
+    {%{context: installation} = base, console} = base()
+    {named, more} = Enum.split(changed, @places_named)
+
+    Map.merge(base, %{
+      subject: "Many roles changed through an application in #{installation}",
+      preview: "Make sure that the people who use it made these changes.",
+      label: "Installation",
+      heading: "Many roles changed through an application",
+      body:
+        [
+          {:paragraph,
+           "An application can grant and take away its own roles for a person who is signed in to it. Since #{utc(since)}, this occurred many times."}
+        ] ++
+          Enum.map(named, &{:paragraph, roles_changed(&1)}) ++
+          if(more == [],
+            do: [],
+            else: [
+              {:paragraph,
+               "The same occurred in #{length(more)} more places. The audit record shows each change."}
+            ]
+          ) ++
+          [
+            {:paragraph,
+             "Ask the people whom the audit record names if they made these changes. If they did not, another person or a program can control the application. Take the roles away in the console, and tell the team that runs the application."},
+            action("Open the audit record", console <> @audit_path),
+            administrator_notice(installation)
+          ]
+    })
+  end
+
+  defp roles_changed(%{changes: changes, people: people} = changed) do
+    "Application #{changed.application}, environment #{changed.environment}: " <>
+      "#{counted(changes, "role change", "role changes")}, in the name of #{counted(people, "person", "people")}." <>
+      if(changed.stopped?,
+        do: " A person reached the limit of 24 hours, and EHOS refuses their next changes there.",
+        else: ""
+      )
+  end
+
+  defp counted(1, one, _many), do: "1 #{one}"
+  defp counted(count, _one, many), do: "#{count} #{many}"
 
   defp restarted(ends) do
     {%{context: installation} = base, console} = base()

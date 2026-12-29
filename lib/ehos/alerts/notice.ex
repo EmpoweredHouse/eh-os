@@ -11,7 +11,7 @@ defmodule Ehos.Alerts.Notice do
   alias Ehos.Repo
 
   @typedoc "What an alert is about."
-  @type kind :: :restart | :refusals
+  @type kind :: :restart | :refusals | :role_changes
 
   @type t :: %__MODULE__{}
 
@@ -19,7 +19,7 @@ defmodule Ehos.Alerts.Notice do
   # A server that stopped while it mailed gives the claim up after this.
   @claim 10 * 60
 
-  @primary_key {:kind, Ecto.Enum, values: [:restart, :refusals]}
+  @primary_key {:kind, Ecto.Enum, values: [:restart, :refusals, :role_changes]}
   schema "alert_notices" do
     field :logged_at, :utc_datetime_usec
     field :mailed_at, :utc_datetime_usec
