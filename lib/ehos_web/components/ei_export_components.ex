@@ -9,9 +9,10 @@ defmodule EhosWeb.EiExportComponents do
   To check are a personal value, one that left as a pseudonym and leaves as it is, one that the
   contract no longer marks personal, one that took another's place, one that a person writes, and
   an identifier with no referent that leaves as it is. The first two stand out where they widen
-  authority. These are the contracts' marks, so a value that starts to leave with none has "no value
-  is marked", never "nothing". A view or a value that took another's place says so, and so does the
-  one whose place it took. A label is isolated in `<bdi>`, as a capability's is (D-75).
+  authority. These are the contracts' marks, so a row also counts the values that start to leave
+  with none, and says "nothing" only where no value starts. A view or a value that took another's
+  place says so, and so does the one whose place it took. A label is isolated in `<bdi>`, as a
+  capability's is (D-75).
   """
 
   use EhosWeb, :html
@@ -134,6 +135,21 @@ defmodule EhosWeb.EiExportComponents do
           </.detail_toggle>
         </span>
       </:col>
+      <%!-- Beside the view, and its lines wrap: a phone shows the first two columns alone. --%>
+      <:col :let={row} label="To check">
+        <span
+          :for={check <- checks(row.of)}
+          class="mb-1 block min-w-36 last:mb-0"
+          data-check={check.mark}
+          data-widens={to_string(@approval and check.widens?)}
+        >
+          <.badge :if={@approval and check.widens?} kind={:accent}>{check.said}</.badge>
+          <.to_check :if={!(@approval and check.widens?)}>{check.said}</.to_check>
+        </span>
+        <span :if={unmarked_said(row.of)} class="block min-w-36 text-fg-tertiary">
+          {unmarked_said(row.of)}
+        </span>
+      </:col>
       <:col :let={row} label="In the code">
         <span class="block min-w-24 max-w-52">
           <.code_name>{row.of.view}</.code_name>
@@ -153,20 +169,6 @@ defmodule EhosWeb.EiExportComponents do
         <span class="block whitespace-nowrap text-fg">{values_said(row.of)}</span>
         <span :if={pseudonyms_said(row.of)} class="whitespace-nowrap">
           {pseudonyms_said(row.of)}
-        </span>
-      </:col>
-      <:col :let={row} label="To check">
-        <span :if={checks(row.of) == []} class="whitespace-nowrap text-fg-tertiary">
-          {unmarked_said(row.of)}
-        </span>
-        <span
-          :for={check <- checks(row.of)}
-          class="mb-1 block whitespace-nowrap last:mb-0"
-          data-check={check.mark}
-          data-widens={to_string(@approval and check.widens?)}
-        >
-          <.badge :if={@approval and check.widens?} kind={:accent}>{check.said}</.badge>
-          <.to_check :if={!(@approval and check.widens?)}>{check.said}</.to_check>
         </span>
       </:col>
       <:detail :let={row}>
@@ -426,11 +428,17 @@ defmodule EhosWeb.EiExportComponents do
     end
   end
 
-  # The marks are the contracts' alone, so a value that starts to leave with none is not one that
-  # needs no look.
-  defp unmarked_said(%{fields: fields}) do
-    if Enum.any?(fields, &(&1.change == "starts")), do: "no value is marked", else: "nothing"
+  # The marks are the contracts' alone, so a value that starts to leave with none needs a look too,
+  # beside a marked one as well.
+  defp unmarked_said(%{fields: fields} = view) do
+    fields
+    |> placed()
+    |> Enum.count(&(&1.of.change == "starts" and not check?(&1)))
+    |> counted("1 value with no mark", "values with no mark") ||
+      if(checks(view) == [], do: "nothing")
   end
+
+  defp check?(row), do: Enum.any?(marks(row), fn {_mark, check?} -> check? end)
 
   defp notes(row),
     do: for({mark, check?} <- marks(row), do: {mark, check?, said(mark, row.of)})
