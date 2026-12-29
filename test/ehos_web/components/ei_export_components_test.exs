@@ -99,7 +99,10 @@ defmodule EhosWeb.EiExportComponentsTest do
     said = review([view])
 
     assert [row] = texts(said, "#review-views-0 > tr:first-child")
-    assert row =~ "Entries nothing ledger_entries Changes 1 changes"
+    assert row =~ "Entries ledger_entries nothing Changes 1 changes"
+
+    assert texts(said, "#review-views > thead th") ==
+             ["View, name in the code", "To check", "If you approve", "Values"]
 
     assert [detail] = texts(said, "#review-views-0-detail [data-view=ledger_entries] > p")
 
@@ -151,13 +154,12 @@ defmodule EhosWeb.EiExportComponentsTest do
       |> LazyHTML.from_fragment()
 
     assert [row] = texts(said, "#leaves-0 > tr:first-child")
-    assert row == "Entries 1 personal value entries As rows Also as documents 1 value"
+    assert row == "Entries entries 1 personal value As rows Also as documents 1 value"
     assert texts(said, "[data-widens=true]") == []
 
     assert texts(said, "#leaves-head th") == [
-             "View",
+             "View, name in the code",
              "To check",
-             "In the code",
              "Leaves",
              "Values"
            ]
@@ -225,10 +227,10 @@ defmodule EhosWeb.EiExportComponentsTest do
     starts = %{stops | change: "starts", from: nil, to: "plain"}
     said = shown([stops, starts, %{stops | field: "city"}])
 
-    assert texts(said, "#review-views-0 > tr:first-child > td:nth-child(5)") == ["2 change"]
+    assert texts(said, "#review-views-0 > tr:first-child > td:nth-child(4)") == ["2 change"]
     assert texts(said, "[data-check]") == ["1 other value under the same name"]
 
-    assert texts(shown([stops, starts]), "#review-views-0 > tr:first-child > td:nth-child(5)") ==
+    assert texts(shown([stops, starts]), "#review-views-0 > tr:first-child > td:nth-child(4)") ==
              ["1 changes"]
   end
 
@@ -299,17 +301,17 @@ defmodule EhosWeb.EiExportComponentsTest do
     row = fn at -> texts(said, "#review-views-#{at} > tr:first-child") end
 
     assert row.(0) == [
-             "Orders nothing orders Stops leaving Another read model takes its place, under the " <>
+             "Orders orders nothing Stops leaving Another read model takes its place, under the " <>
                "same name. all stop"
            ]
 
     assert row.(1) == [
-             "Orders nothing orders Starts to leave It is another read model than before, under " <>
+             "Orders orders nothing Starts to leave It is another read model than before, under " <>
                "the same name."
            ]
 
-    assert row.(2) == ["Orders nothing returns Starts to leave"]
-    assert row.(3) == ["Orders nothing visits Stops leaving all stop"]
+    assert row.(2) == ["Orders returns nothing Starts to leave"]
+    assert row.(3) == ["Orders visits nothing Stops leaving all stop"]
   end
 
   # One of a read model that took another's place: the old one's column does not show there.
