@@ -58,7 +58,9 @@ defmodule Ehos.Repo.RightsTraceTest do
     "second_factor_renewals" => {@every, ~w(mailed_at), []},
     # Who reads, from outside the installation, what every production application exports (D-260).
     "ei_recipients" => {@every, [], []},
-    "ei_recipient_keys" => {@every, [], []}
+    "ei_recipient_keys" => {@every, [], []},
+    # What of it they read: a deployment takes the document its digest names.
+    "ei_export_documents" => {@every, [], []}
   }
 
   @sessions "a forged one is a forged sign-in, whose decisions are recorded under the wrong name"
@@ -93,6 +95,10 @@ defmodule Ehos.Repo.RightsTraceTest do
     "secret_deletions" => @no_right,
     "domain_mappings" => @no_right,
     "ei_pseudonym_fingerprints" => @no_right,
+    "domain_activations" => @no_right,
+    "domain_feed_outcomes" => @no_right,
+    "domain_feed_items" => @no_right,
+    "domain_feed_parts" => @no_right,
     "parked_requests" => @no_right,
     "application_builds" => @kept,
     "assistant_documents" => @kept,
@@ -101,12 +107,6 @@ defmodule Ehos.Repo.RightsTraceTest do
     "deployment_graph_parts" => @kept,
     "graph_documents" => @kept,
     "graph_document_names" => @kept,
-    "ei_export_documents" =>
-      "what an application lets out only once a deployment names it, which is traced there",
-    "domain_activations" => @kept,
-    "domain_feed_outcomes" => @kept,
-    "domain_feed_items" => @kept,
-    "domain_feed_parts" => @kept,
     "mail_idempotency_keys" => @kept,
     "second_factor_wrong_codes" => @bounds,
     "domain_feed_attempts" => @bounds,

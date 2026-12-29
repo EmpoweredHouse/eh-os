@@ -3,8 +3,8 @@
 # the platform's administrator, as EHOS's API does. It adds one by writing its rows itself:
 # `Ehos.EiRecipients.add/2` asks for an Enterprise license (D-260), the image trusts only the
 # release's keys, so a test cannot sign one, and no licensing node runs under `bin/ehos eval`. No
-# function of EHOS adds a recipient without the license, and this addition is not in the audit
-# record. Its bindings:
+# function of EHOS adds a recipient without the license. No decision explains this addition, so the
+# database reports it as a right changed outside EHOS (D-266). Its bindings:
 #
 # - `action: "add"` and `name`: adds a recipient with a key of 365 days and prints its key file,
 #   `ehos.ei_key/v1`. The key file holds the private key: the test keeps it in memory and prints no

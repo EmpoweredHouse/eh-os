@@ -65,7 +65,7 @@ principal may do, what an application may reach, or how a person proves who they
 | What a right names | `principals`, `workloads`, `applications`, `environment_templates` | every change of one: whoever holds a right of one row must not become another by an `UPDATE`. A deleted workload too. A new row holds no right until another table names it, and a new workload with the id of another kind of principal is refused |
 | Who acts for whom | `agents`, `deployment_identities`, `github_accounts` | every change |
 | What an application may reach | `people_agreements`, `service_agreements`, `mail_agreements`, `sign_in_agreements`, `assistant_clients` | every change |
-| What a system outside the installation reads of the production applications | `ei_recipients`, `ei_recipient_keys` | every change |
+| What a system outside the installation reads of the production applications | `ei_recipients`, `ei_recipient_keys`, `ei_export_documents` | every change |
 | What an ephemeral environment gets | `environment_template_role_entries`, `environment_template_people_agreements`, `environment_template_service_entries` | every change |
 | Who a person is, and how they sign in | `people` | a new one, a delete, and every change, of the id too, but of the name and of what a sign-in sets |
 | How a person signs in | `second_factors`, `second_factor_recovery_codes` | a factor or a code added, a factor removed, a used code made unused, and every other change but a factor's name and what each use of it sets |
@@ -278,8 +278,8 @@ Decided under [#2442](https://github.com/EmpoweredHouse/eh-os/issues/2442), step
 [logs and audit as evidence](../plans/logs-and-audit-as-evidence.md), and accepted by the user on
 28 December 2026. `second_factor_requirement` came to `main` after the record was written, and was
 added to the tables as it was built; so were `second_factor_cover` and `second_factor_renewals`, on
-29 December 2026 ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)). `ei_recipients` and
-`ei_recipient_keys` were added on the same day, with
+29 December 2026 ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)). `ei_recipients`,
+`ei_recipient_keys` and `ei_export_documents` were added on the same day, with
 [D-260](0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md),
 which is proposed ([#2870](https://github.com/EmpoweredHouse/eh-os/issues/2870)).
 
