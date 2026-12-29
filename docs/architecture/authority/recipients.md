@@ -64,6 +64,10 @@ a deployment, no view and no item of the feed leaves while that deployment is in
 catalog then still names the application, with its version, as paused. It does not give EHOS's
 reasons.
 
+The business description covers the whole application, not only its views. It lists each query, with
+its description, who may ask it, its rules and the titles of its examples. A query of a read model
+that no contract marks is in it too. No row of that read model leaves.
+
 A deployment is in force from its approval on, also while it rolls out. If the rollout fails, the
 deployment before it is in force again. What that one exports then leaves again, with no new
 approval.
