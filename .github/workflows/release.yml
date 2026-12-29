@@ -59,9 +59,9 @@ env:
   # D-268: the k3s of the oldest Kubernetes a local cluster may run for the release, as
   # rancher/k3s tags it. release.json names its `major.minor`, which Ehos.Version holds
   # (test/release_workflow_test.exs). While it is older than the k3s the cluster tests run on
-  # (deploy/k3d/ehos.yaml), the job Oldest Kubernetes proves the release on it; when they are the
-  # same Kubernetes, the cluster tests that passed on the commit prove it. Lowered only with a k3s
-  # EHOS was proved on: the release stops if this one fails.
+  # (EhosPlatform.K3d.Definition), the job Oldest Kubernetes proves the release on it; when they
+  # are the same Kubernetes, the cluster tests that passed on the commit prove it. Lowered only with
+  # a k3s EHOS was proved on: the release stops if this one fails.
   OLDEST_K3S: v1.37.1-k3s1
 
 jobs:
@@ -132,18 +132,40 @@ jobs:
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      # D-268: the k3s the cluster tests run on is the one ehos_platform pins, by the commit mix.lock
+      # holds, and its dependencies at the versions mix.lock holds. Its code says it: the last line
+      # printed, after what Mix prints as it compiles.
+      - id: cluster-k3s
+        name: Read the k3s the cluster tests run on
+        run: |
+          set -euo pipefail
+          k3s=$(elixir -e '
+            {lock, []} = Code.eval_file("mix.lock")
+            {:git, url, ref, opts} = lock.ehos_platform
+            Mix.install([{:ehos_platform, git: url, ref: ref, sparse: opts[:sparse]}], lockfile: "mix.lock")
+            IO.puts(EhosPlatform.K3d.Definition.k3s())
+          ' | tail -n 1)
+          echo "k3s=$k3s" >> "$GITHUB_OUTPUT"
+
       # D-268: the oldest Kubernetes release.json names, and whether the cluster tests prove it. They
-      # run on the k3s of deploy/k3d/ehos.yaml: an older Kubernetes is proved by the job Oldest
+      # run on the k3s ehos_platform pins: an older Kubernetes is proved by the job Oldest
       # Kubernetes, on OLDEST_K3S, and a newer one was never run, so the release stops. Compared by
       # `major.minor`, what release.json names.
       - id: kubernetes
         name: Choose how the oldest Kubernetes is proved
+        env:
+          CLUSTER_K3S: ${{ steps.cluster-k3s.outputs.k3s }}
         run: |
           set -euo pipefail
           k3s='^v([0-9]+)\.([0-9]+)\.[0-9]+-k3s[0-9]+$'
-          cluster=$(sed -n 's|^image: rancher/k3s:\(.*\)$|\1|p' deploy/k3d/ehos.yaml)
+          cluster=${CLUSTER_K3S:-}
           if ! [[ "$cluster" =~ $k3s ]]; then
-            echo "::error::deploy/k3d/ehos.yaml names no k3s the cluster tests run on: '$cluster'"
+            echo "::error::ehos_platform names no k3s the cluster tests run on: '$cluster'"
             exit 1
           fi
           cluster_major=${BASH_REMATCH[1]} cluster_minor=${BASH_REMATCH[2]}

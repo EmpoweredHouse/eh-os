@@ -183,10 +183,10 @@ What runs today departs from this in places:
 
 - Only the developers of EHOS have a command for the local cluster, which needs a checkout of eh-os.
   The one for everyone else is not built yet
-  ([#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893)). The Kubernetes API of the developers'
-  cluster is not kept to the computer yet
-  ([#2886](https://github.com/EmpoweredHouse/eh-os/issues/2886)). On Linux with a Docker Engine
-  older than 28, its other ports are not either.
+  ([#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893)). The developers' cluster is made
+  by the same code that will make it, so its ports, the Kubernetes API's too, are kept to the
+  computer ([#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002)). On Linux with a Docker
+  Engine older than 28, they are not.
 - Oracle Cloud and Google Cloud have made and removed real servers.
   The AWS and OVHcloud modules are checked, but no account has run them
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).

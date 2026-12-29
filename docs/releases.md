@@ -433,7 +433,7 @@ upgrade an older cluster, and changes nothing there.
 - **The release job proves the value.** The variable `OLDEST_K3S` of `.github/workflows/release.yml`
   names a k3s of that Kubernetes, and `Ehos.Version` names its `major.minor`. A test holds the two
   equal.
-  - If it is the same Kubernetes as the k3s of `deploy/k3d/ehos.yaml`, the cluster tests that
+  - If it is the same Kubernetes as the k3s that `ehos_platform` pins, the cluster tests that
     passed on the commit prove it.
   - If it is older, the job "Oldest Kubernetes" makes a cluster on `OLDEST_K3S`. It installs the
     newest release and the commit over it, deploys an application, and makes the isolation policy

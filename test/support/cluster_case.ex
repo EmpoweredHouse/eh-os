@@ -65,9 +65,9 @@ defmodule Ehos.ClusterCase do
   @spec tiers() :: [atom()]
   def tiers, do: @tiers
 
-  @doc "The cluster the tests run against, as `deploy/k3d/ehos.yaml` describes it."
+  @doc "The cluster the tests run against, as `Ehos.Dev.Cluster.cluster/1` describes it."
   @spec cluster() :: Cluster.t()
-  def cluster, do: Cluster.read_config()
+  def cluster, do: Cluster.cluster()
 
   @doc "The namespace EHOS is installed in."
   @spec namespace() :: String.t()

@@ -162,7 +162,7 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert {_, 1} = check_release_json(workflow, dir, release, %{"RELEASE_SHA256" => ""})
   end
 
-  # D-268: the value is proved. The cluster tests run on the k3s of deploy/k3d/ehos.yaml; an older
+  # D-268: the value is proved. The cluster tests run on the k3s ehos_platform pins; an older
   # oldest Kubernetes gets a cluster of its own, and a newer one was never run.
   @tag evidence: "D-268"
   test "the oldest Kubernetes is proved on a cluster of its own only when older than the Cluster job's",
@@ -183,7 +183,8 @@ defmodule Ehos.ReleaseWorkflowTest do
           {"v1.38.0-k3s1", "v1.37.1-k3s1", "is newer than the k3s the cluster tests run on"},
           {"1.37", "v1.37.1-k3s1", "OLDEST_K3S is not a k3s as rancher/k3s tags it"},
           {"v1.37.1+k3s1", "v1.37.1-k3s1", "OLDEST_K3S is not a k3s as rancher/k3s tags it"},
-          {"v1.37.1-k3s1", "latest", "deploy/k3d/ehos.yaml names no k3s the cluster tests run on"}
+          {"v1.37.1-k3s1", "latest", "ehos_platform names no k3s the cluster tests run on"},
+          {"v1.37.1-k3s1", "", "ehos_platform names no k3s the cluster tests run on"}
         ] do
       assert {"", 1, printed} = oldest_kubernetes(workflow, dir, oldest, cluster, :printed)
       assert printed =~ "::error::"
@@ -196,11 +197,7 @@ defmodule Ehos.ReleaseWorkflowTest do
     workflow: workflow,
     tmp_dir: dir
   } do
-    [cluster] =
-      Regex.run(~r/^image: rancher\/k3s:(\S+)$/m, File.read!("deploy/k3d/ehos.yaml"),
-        capture: :all_but_first
-      )
-
+    cluster = EhosPlatform.K3d.Definition.k3s()
     oldest = workflow["env"]["OLDEST_K3S"]
 
     assert {output, 0} = oldest_kubernetes(workflow, dir, oldest, cluster)
@@ -255,24 +252,35 @@ defmodule Ehos.ReleaseWorkflowTest do
     end
   end
 
+  # D-268: Package reads the k3s from ehos_platform's code at the commit mix.lock holds, before
+  # the step that compares it, and the Cluster job asks `mix ehos.cluster up` for the k3s it is
+  # given: no file of eh-os names one.
   @tag evidence: "D-268"
-  test "the cluster runs the k3s asked for, from deploy/k3d/ehos.yaml's one image line" do
-    steps = YamlElixir.read_from_file!(@cluster)["jobs"]["cluster"]["steps"]
-    run = Enum.find(steps, &(&1["name"] == "Run the k3s asked for"))["run"]
+  test "the k3s comes from ehos_platform, and the shard asks for its own with --k3s", %{
+    workflow: workflow
+  } do
+    steps = workflow["jobs"]["package"]["steps"]
+    ids = Enum.map(steps, & &1["id"])
+    read = Enum.find(steps, &(&1["id"] == "cluster-k3s"))["run"]
 
-    assert run =~
-             ~S{sed -i "s|^image: rancher/k3s:.*$|image: rancher/k3s:$K3S|" deploy/k3d/ehos.yaml}
+    assert read =~ ~S{Code.eval_file("mix.lock")}
+    assert read =~ ~S{lockfile: "mix.lock"}
+    assert read =~ "IO.puts(EhosPlatform.K3d.Definition.k3s())"
 
-    assert run =~ "git update-index --assume-unchanged deploy/k3d/ehos.yaml"
+    assert Enum.find_index(ids, &(&1 == "cluster-k3s")) <
+             Enum.find_index(ids, &(&1 == "kubernetes"))
 
-    assert "deploy/k3d/ehos.yaml"
-           |> File.read!()
-           |> String.split("\n")
-           |> Enum.count(&(&1 =~ ~r/^image: rancher\/k3s:.*$/)) == 1
+    assert Enum.find(steps, &(&1["id"] == "kubernetes"))["env"] == %{
+             "CLUSTER_K3S" => "${{ steps.cluster-k3s.outputs.k3s }}"
+           }
 
-    names = Enum.map(steps, & &1["name"])
-    up = Enum.find_index(names, &(&1 == "Bring up the cluster from the newest release"))
-    assert Enum.find_index(names, &(&1 == "Run the k3s asked for")) == up - 1
+    up =
+      YamlElixir.read_from_file!(@cluster)["jobs"]["cluster"]["steps"]
+      |> Enum.find(&(&1["name"] == "Bring up the cluster from the newest release"))
+
+    assert up["env"]["K3S"] == "${{ inputs.k3s }}"
+    assert up["run"] =~ ~S(mix ehos.cluster up --from-release newest ${K3S:+--k3s "$K3S"})
+    refute File.exists?("deploy/k3d/ehos.yaml")
   end
 
   # The tier a test module's `use Ehos.ClusterCase` gives, read as the compiler reads the call: one
@@ -391,8 +399,8 @@ defmodule Ehos.ReleaseWorkflowTest do
     System.cmd("bash", ["-e", "-c", run], env: env, stderr_to_stdout: true)
   end
 
-  # Package's step that chooses how the oldest Kubernetes is proved, run where deploy/k3d/ehos.yaml
-  # pins `cluster`: what it writes to its outputs and its status, and with `:printed` what it
+  # Package's step that chooses how the oldest Kubernetes is proved, run where ehos_platform pins
+  # `cluster`: what it writes to its outputs and its status, and with `:printed` what it
   # printed too.
   defp oldest_kubernetes(workflow, dir, oldest, cluster) do
     {outputs, status, _printed} = oldest_kubernetes(workflow, dir, oldest, cluster, :printed)
@@ -400,13 +408,6 @@ defmodule Ehos.ReleaseWorkflowTest do
   end
 
   defp oldest_kubernetes(workflow, dir, oldest, cluster, :printed) do
-    File.mkdir_p!(Path.join(dir, "deploy/k3d"))
-
-    File.write!(
-      Path.join(dir, "deploy/k3d/ehos.yaml"),
-      "servers: 1\nimage: rancher/k3s:#{cluster}\n"
-    )
-
     output = Path.join(dir, "output")
     File.write!(output, "")
 
@@ -414,7 +415,7 @@ defmodule Ehos.ReleaseWorkflowTest do
       Enum.find(workflow["jobs"]["package"]["steps"], &(&1["id"] == "kubernetes")) ||
         flunk("package has no step kubernetes")
 
-    env = %{"OLDEST_K3S" => oldest, "GITHUB_OUTPUT" => output}
+    env = %{"OLDEST_K3S" => oldest, "CLUSTER_K3S" => cluster, "GITHUB_OUTPUT" => output}
 
     {printed, status} =
       System.cmd("bash", ["-e", "-c", run], cd: dir, env: env, stderr_to_stdout: true)
