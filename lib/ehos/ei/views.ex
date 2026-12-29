@@ -9,8 +9,9 @@ defmodule Ehos.Ei.Views do
     * `read/4` checks that a cursor continues the read the governance plane allowed, and calls the
       application's export query with the credential (`Ehos.Ei.Applications`). Then, in a process
       of its own within the role's limits (`Ehos.Ei.Bounded`), it reads the application's answer,
-      takes its refusals as the role's, checks and pseudonymises the page (`Ehos.Ei.ViewPage`),
-      seals its `next`, and writes the answer, at most the role's answer bound.
+      takes its refusals as the role's, builds the view's entry from the export document's, checks
+      and pseudonymises the page (`Ehos.Ei.ViewPage`), seals its `next`, and writes the answer, at
+      most the role's answer bound.
 
   `since` goes to the application byte for byte, on the first page only. A page the role withholds
   is logged with the read's record and the credential's `jti`, never with a value of the page.
@@ -106,9 +107,8 @@ defmodule Ehos.Ei.Views do
     read = read_of(request, grant, keys.pseudonym)
 
     with :ok <- continued(request, grant),
-         {:ok, entry} <- entry(request, grant),
          {:ok, status, body} <- exported(request, grant) do
-      fn -> answer(entry, read, {status, body}, request, grant, keys.cursor) end
+      fn -> answer(read, {status, body}, request, grant, keys.cursor) end
       |> Bounded.run(limits)
       |> ended(request, grant)
     end
@@ -180,21 +180,6 @@ defmodule Ehos.Ei.Views do
     end
   end
 
-  defp entry(request, grant) do
-    case ViewPage.entry(grant.entry, grant.dropped, grant.format) do
-      {:ok, entry} ->
-        {:ok, entry}
-
-      {:error, why} ->
-        Logger.error(
-          "the ei role cannot read the view #{where(request)} with the entry the governance " <>
-            "plane gave: #{why} (read #{grant.read}, credential #{grant.jti})"
-        )
-
-        {:error, :unavailable}
-    end
-  end
-
   defp exported(request, grant) do
     case Applications.current().export(grant.address, pairs(request), grant.credential) do
       {:ok, status, body} -> {:ok, status, body}
@@ -204,13 +189,20 @@ defmodule Ehos.Ei.Views do
   end
 
   # The page the recipient gets, from the application's answer; or why it gets none, with the
-  # reason `ended/3` logs.
-  defp answer(entry, read, {status, body}, request, grant, cursor_key) do
+  # reason `ended/3` logs. The view's entry, which the size of the export document decides, is built
+  # here too: a process is given a copy of what it works on, made before its limit of memory acts.
+  defp answer(read, {status, body}, request, grant, cursor_key) do
     with {:ok, answer} <- decoded(status, body),
+         {:ok, entry} <- entry(grant),
          {:ok, page} <- ViewPage.page(entry, read, answer),
          {:ok, next} <- next(page, read, request, grant, cursor_key) do
       written(page, next, grant)
     end
+  end
+
+  defp entry(grant) do
+    with {:error, why} <- ViewPage.entry(grant.entry, grant.dropped, grant.format),
+         do: {:error, {:invalid_entry, why}}
   end
 
   defp decoded(status, body) do
@@ -278,6 +270,15 @@ defmodule Ehos.Ei.Views do
   defp ended({:error, {:invalid_value, why}}, request, grant) do
     Logger.error("the ei role withheld a page of the view #{where(request)}: #{why} #{of(grant)}")
     {:error, :invalid_value}
+  end
+
+  defp ended({:error, {:invalid_entry, why}}, request, grant) do
+    Logger.error(
+      "the ei role cannot read the view #{where(request)} with the entry the governance plane " <>
+        "gave: #{why} #{of(grant)}"
+    )
+
+    {:error, :unavailable}
   end
 
   defp ended({:error, :too_long}, request, grant) do
