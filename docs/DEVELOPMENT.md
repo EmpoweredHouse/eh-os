@@ -365,13 +365,19 @@ a classic personal one, not an installation token of a GitHub App.
 To run it on your own machine, start from no cluster (`mix ehos.cluster down`). The release is read
 with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
 pull credential every environment is given, and `up` writes it, so the Secret in "A private
-registry" is not created by hand. The first command waits for the token: paste it, then press
-Enter. The terminal does not show it, and the shell does not keep it in its history. The upgrade
-test runs with `EHOS_CLUSTER_FROM_RELEASE=1`, and is skipped without it:
+registry" is not created by hand. Replace `<your GitHub user>` in this command, then run it. It
+waits for the token and shows no prompt. Paste the token, then press Enter. The terminal does not
+show it, and the shell does not keep it in its history:
 
 ```bash
 (unset v; set +ax; IFS= read -rs v &&
   GHCR_USERNAME='<your GitHub user>' GHCR_TOKEN="$v" mix ehos.cluster up --from-release newest)
+```
+
+When the cluster is up, run the tests. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`,
+and is skipped without it:
+
+```bash
 EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
 ```
 
