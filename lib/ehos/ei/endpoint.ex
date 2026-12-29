@@ -26,7 +26,7 @@ defmodule Ehos.Ei.Endpoint do
   `not_ready`; every answer is `Cache-Control: no-store`.
 
   Takes `settings:`, `rate:`, the limits of `Ehos.Ei.Rate`, `in_flight:`, the registry of
-  `Ehos.Ei.InFlight`, and `checks:`, the limits of the check of a page (`Ehos.Ei.ViewPage`).
+  `Ehos.Ei.InFlight`, and `limits:`, what the work on one answer of an application may take (`Ehos.Ei.Bounded`).
   """
 
   @behaviour Plug
@@ -38,6 +38,7 @@ defmodule Ehos.Ei.Endpoint do
   alias Attesto.Plug.Authenticate
 
   alias Ehos.Ei.{
+    Bounded,
     Governance,
     InFlight,
     Keys,
@@ -46,7 +47,6 @@ defmodule Ehos.Ei.Endpoint do
     Rate,
     Router,
     Settings,
-    ViewPage,
     Views
   }
 
@@ -134,7 +134,7 @@ defmodule Ehos.Ei.Endpoint do
       settings: %Settings{} = Keyword.fetch!(opts, :settings),
       rate: Keyword.fetch!(opts, :rate),
       in_flight: Keyword.fetch!(opts, :in_flight),
-      checks: Keyword.get(opts, :checks, ViewPage.limits())
+      limits: Keyword.get(opts, :limits, Bounded.limits())
     }
   end
 
@@ -288,7 +288,7 @@ defmodule Ehos.Ei.Endpoint do
 
   defp granted({:ok, grant}, conn, state, request, keys) do
     counted(conn, state, grant.recipient, fn ->
-      request |> Views.read(grant, keys, state.checks) |> viewed(conn)
+      request |> Views.read(grant, keys, state.limits) |> viewed(conn)
     end)
   end
 

@@ -11,6 +11,8 @@ defmodule Ehos.Ei.Applications do
   it waits more than 15 seconds for the next part of an answer, or is still reading the answer
   after 30 seconds, and `{:error, :too_large}` when the application answers a success of more than
   2 MiB: the application cuts a page at about 1 MiB of rows, so twice that is room for the rest.
+  An answer comes as its text, which `Ehos.Ei.Views` reads within the role's bound of memory
+  (`Ehos.Ei.Bounded`): a text of tiny objects takes many times its size once it is read.
   """
 
   @typedoc "The query's arguments, as the application reads them from the query string."
@@ -18,10 +20,11 @@ defmodule Ehos.Ei.Applications do
 
   @doc """
   Runs the export query of the application at `address`, `https://<host>` with no trailing slash,
-  with `pairs` and `credential`, and answers the application's status and body.
+  with `pairs` and `credential`, and answers the application's status and its body, not read. A
+  refusal of more than 2 MiB is answered by its status alone, with an empty JSON object.
   """
   @callback export(address :: String.t(), pairs(), credential :: String.t()) ::
-              {:ok, pos_integer(), term()} | {:error, :unavailable | :too_large}
+              {:ok, pos_integer(), binary()} | {:error, :unavailable | :too_large}
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
@@ -61,7 +64,7 @@ defmodule Ehos.Ei.ApplicationsImpl do
     ]
 
     case Req.request(options) do
-      {:ok, %Req.Response{status: status, body: body}} -> decoded(status, body)
+      {:ok, %Req.Response{status: status, body: body}} -> read(status, body)
       {:error, _reason} -> {:error, :unavailable}
     end
   rescue
@@ -79,13 +82,7 @@ defmodule Ehos.Ei.ApplicationsImpl do
   end
 
   # Too large to read: a success is said as one, a refusal by its status alone.
-  defp decoded(status, :unread) when status in 200..299, do: {:error, :too_large}
-  defp decoded(status, :unread), do: {:ok, status, %{}}
-
-  defp decoded(status, body) do
-    case Jason.decode(body) do
-      {:ok, answer} -> {:ok, status, answer}
-      {:error, _not_json} -> {:error, :unavailable}
-    end
-  end
+  defp read(status, :unread) when status in 200..299, do: {:error, :too_large}
+  defp read(status, :unread), do: {:ok, status, "{}"}
+  defp read(status, body), do: {:ok, status, body}
 end

@@ -140,7 +140,7 @@ tests:
           path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
           value: false
 
-  - it: gives the role the MCP server's request and a memory limit until it is measured
+  - it: gives the role the MCP server's request, and a memory limit that holds 8 answers at once
     documentSelector:
       path: kind
       value: Deployment
@@ -153,7 +153,7 @@ tests:
               memory: 80Mi
               ephemeral-storage: 32Mi
             limits:
-              memory: 512Mi
+              memory: 1Gi
               ephemeral-storage: 64Mi
 
   - it: keeps the same resources when ei.resources is not given
@@ -165,7 +165,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 512Mi
+          value: 1Gi
 
   # So that `ei.enabled: true` alone runs the role.
   - it: generates a pseudonym key of 32 random bytes in Base64 when no Secret is named, keeps it on uninstall, and restarts the pods when it changes

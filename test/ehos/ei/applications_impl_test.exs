@@ -103,40 +103,41 @@ defmodule Ehos.Ei.ApplicationsImplTest do
          c do
       pairs = [{"view", "plan_lines"}, {"kind", "rows"}, {"limit", "500"}, {"since", "a+b"}]
 
-      assert ApplicationsImpl.export(c.address, pairs, "echo") ==
-               {:ok, 200,
-                %{
-                  "query" => %{
-                    "view" => "plan_lines",
-                    "kind" => "rows",
-                    "limit" => "500",
-                    "since" => "a+b"
-                  },
-                  "connection" => ["close"]
-                }}
+      assert {:ok, 200, text} = ApplicationsImpl.export(c.address, pairs, "echo")
+
+      assert Jason.decode!(text) == %{
+               "query" => %{
+                 "view" => "plan_lines",
+                 "kind" => "rows",
+                 "limit" => "500",
+                 "since" => "a+b"
+               },
+               "connection" => ["close"]
+             }
     end
 
     test "reads a page that waits for a writer before it answers", c do
-      assert ApplicationsImpl.export(c.address, [], "slow") == {:ok, 200, %{"rows" => []}}
+      assert ApplicationsImpl.export(c.address, [], "slow") == {:ok, 200, ~s({"rows":[]})}
     end
 
     test "answers the application's refusals with their status", c do
       assert ApplicationsImpl.export(c.address, [], "busy") ==
-               {:ok, 503, %{"error" => "not_ready", "state" => "busy"}}
+               {:ok, 503, ~s({"error":"not_ready","state":"busy"})}
 
       assert ApplicationsImpl.export(c.address, [], "full pool") ==
-               {:ok, 500, %{"errors" => %{"detail" => "Internal Server Error"}}}
+               {:ok, 500, ~s({"errors":{"detail":"Internal Server Error"}})}
     end
 
     test "reads an answer of 2 MiB, and no more", c do
-      assert {:ok, 200, %{"a" => _within}} = ApplicationsImpl.export(c.address, [], "within")
+      assert {:ok, 200, within} = ApplicationsImpl.export(c.address, [], "within")
+      assert byte_size(within) == 2 * 1_048_576
       assert ApplicationsImpl.export(c.address, [], "large") == {:error, :too_large}
-      assert ApplicationsImpl.export(c.address, [], "large refusal") == {:ok, 403, %{}}
+      assert ApplicationsImpl.export(c.address, [], "large refusal") == {:ok, 403, "{}"}
     end
 
-    test "answers :unavailable for an answer that is not JSON, and an application that is not there",
+    test "answers a text that is not JSON as it came, and :unavailable for an application that is not there",
          c do
-      assert ApplicationsImpl.export(c.address, [], "text") == {:error, :unavailable}
+      assert ApplicationsImpl.export(c.address, [], "text") == {:ok, 200, "not json"}
       assert ApplicationsImpl.export("https://localhost:1", [], "echo") == {:error, :unavailable}
     end
   end

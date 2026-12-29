@@ -13,8 +13,7 @@ defmodule Ehos.Ei.ViewPage do
       each row; the row then has exactly the view's fields. Its key is its key fields' values, and
       each removed key has one part for each key field.
     * **The values.** Each value, and each part of a removed key, is valid against its field's
-      schema in the entry, with its `format` (`Ehos.Ei.Formats`). The check runs in a process of
-      its own, killed past its limits (`limits/0`), so one page cannot hold the replica.
+      schema in the entry, with its `format` (`Ehos.Ei.Formats`).
     * **The pseudonyms.** A leaf the entry marks `x-ehos-pseudonym`, at any depth, in a list or
       an object, is replaced by its pseudonym (`Ehos.Ei.Pseudonyms`) in the domain of its marker:
       `ehos/person` for `ehos.person`, `<environment>/<application>/<marker>` for any other. A
@@ -26,9 +25,6 @@ defmodule Ehos.Ei.ViewPage do
 
   @marker "x-ehos-pseudonym"
   @max_instant 64
-  @check_reductions 200_000_000
-  @check_milliseconds 5_000
-  @check_tick 10
 
   @typedoc "A view's entry, built once for a read (`entry/3`)."
   @type entry :: %{
@@ -64,22 +60,10 @@ defmodule Ehos.Ei.ViewPage do
 
   @typedoc """
   Why a page is withheld: the application cannot say what changed since the date
-  (`:unknown_since`), its format is not the one in force (`:format_changed`), its check took
-  longer than its limits (`:too_long`), or the page breaks a check, with which one.
+  (`:unknown_since`), its format is not the one in force (`:format_changed`), or the page breaks a
+  check, with which one.
   """
-  @type refusal :: :unknown_since | :format_changed | :too_long | {:invalid_value, String.t()}
-
-  @typedoc "How long the check of one page may take: `milliseconds:` and `reductions:`."
-  @type limits :: [milliseconds: pos_integer(), reductions: pos_integer()]
-
-  @doc """
-  The limits of the check of one page: #{@check_milliseconds} ms and #{@check_reductions}
-  reductions, about 5 times what the costliest page an application sends takes, 1 MiB of short
-  identifiers that each become a pseudonym (measured: 800 KB of them take 10 to 30 million
-  reductions and 0.6 seconds). A page of 1,000 rows of 7 fields takes about 40 ms.
-  """
-  @spec limits() :: limits()
-  def limits, do: [milliseconds: @check_milliseconds, reductions: @check_reductions]
+  @type refusal :: :unknown_since | :format_changed | {:invalid_value, String.t()}
 
   @doc """
   The entry of a view as the governance plane gave it, `view` an object of the export document,
@@ -99,20 +83,21 @@ defmodule Ehos.Ei.ViewPage do
 
   @doc """
   The page `answer`, the application's answer of status 200, for `read` of the view of `entry`,
-  checked within `limits` and pseudonymised; or why it is withheld.
+  checked and pseudonymised; or why it is withheld. The role runs it within the bound of
+  `Ehos.Ei.Bounded`.
   """
-  @spec page(entry(), read(), term(), limits()) :: {:ok, t()} | {:error, refusal()}
-  def page(entry, read, %{"format" => format, "rows" => rows, "next" => next} = answer, limits)
+  @spec page(entry(), read(), term()) :: {:ok, t()} | {:error, refusal()}
+  def page(entry, read, %{"format" => format, "rows" => rows, "next" => next} = answer)
       when is_binary(format) and is_list(rows) and (is_binary(next) or is_nil(next)) do
     with :ok <- in_force(format, entry.format),
          {:ok, read_at} <- read_at(read, Map.get(answer, "read_at")),
          {:ok, removed} <- removed(read, Map.fetch(answer, "removed")),
-         {:ok, rows, removed} <- bounded(fn -> checked(entry, read, rows, removed) end, limits) do
+         {:ok, rows, removed} <- checked(entry, read, rows, removed) do
       {:ok, %{rows: rows, removed: removed, read_at: read_at, next: next}}
     end
   end
 
-  def page(_entry, _read, _answer, _limits),
+  def page(_entry, _read, _answer),
     do: invalid("the answer is not a page of rows with a format and a next")
 
   defp fields(fields) do
@@ -204,8 +189,7 @@ defmodule Ehos.Ei.ViewPage do
   defp removed(%{changes: false}, :error), do: {:ok, []}
   defp removed(%{changes: false}, _keys), do: invalid("a page of a whole read has removed keys")
 
-  # Runs in the task `bounded/2` starts, so it answers every raise: an identifier the pseudonyms
-  # cannot take raises in `hidden/3`.
+  # Answers every raise: an identifier the pseudonyms cannot take raises in `hidden/3`.
   defp checked(entry, read, rows, removed) do
     pseudonym = pseudonym(read)
 
@@ -327,42 +311,6 @@ defmodule Ehos.Ei.ViewPage do
 
   defp domain(_read, "ehos.person"), do: "ehos/person"
   defp domain(read, marker), do: "#{read.environment}/#{read.application}/#{marker}"
-
-  # The check of a page, in a process of its own that is killed past either limit, as
-  # `Ehos.Mcp.Catalogue` checks a capability's arguments.
-  defp bounded(check, limits) do
-    task = Task.async(check)
-
-    bounds = %{
-      reductions: Keyword.fetch!(limits, :reductions),
-      deadline: System.monotonic_time(:millisecond) + Keyword.fetch!(limits, :milliseconds)
-    }
-
-    awaited(task, bounds, nil)
-  end
-
-  defp awaited(_task, _bounds, {:ok, result}), do: result
-  # Only a caller that traps exits sees this, for a task killed from outside: `checked/4`
-  # answers every raise.
-  defp awaited(_task, _bounds, {:exit, _reason}), do: {:error, :too_long}
-
-  defp awaited(task, bounds, nil) do
-    if past?(task, bounds),
-      do: stopped(Task.shutdown(task, :brutal_kill)),
-      else: awaited(task, bounds, Task.yield(task, @check_tick))
-  end
-
-  defp past?(task, %{reductions: reductions, deadline: deadline}) do
-    System.monotonic_time(:millisecond) > deadline or
-      used(Process.info(task.pid, :reductions)) > reductions
-  end
-
-  # A task that has ended has used nothing more: its result waits in the mailbox.
-  defp used({:reductions, used}), do: used
-  defp used(nil), do: 0
-
-  defp stopped({:ok, result}), do: result
-  defp stopped(_killed), do: {:error, :too_long}
 
   defp invalid(why), do: {:error, {:invalid_value, why}}
 end

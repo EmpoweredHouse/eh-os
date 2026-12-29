@@ -10,6 +10,7 @@ defmodule Ehos.Ei.ViewsTest do
 
   alias Ehos.Ei.{
     ApplicationsMock,
+    Bounded,
     Cursor,
     Endpoint,
     GovernanceMock,
@@ -284,13 +285,13 @@ defmodule Ehos.Ei.ViewsTest do
     capture_log(fn -> assert answer(get(c, @path)) == refusal(413, :page_too_large) end)
   end
 
-  test "a page whose check passes its limits is page_too_large", c do
+  test "a page that takes longer than the role's limits is page_too_large", c do
     opts =
       Endpoint.init(
         settings: @settings,
         rate: [requests: 600],
         in_flight: c.in_flight,
-        checks: [milliseconds: 5_000, reductions: 1]
+        limits: Keyword.merge(Bounded.limits(), reductions: 1)
       )
 
     mock_read(%{first: true, since: nil})
@@ -299,6 +300,33 @@ defmodule Ehos.Ei.ViewsTest do
     capture_log(fn ->
       assert answer(get(%{c | opts: opts}, @path)) == refusal(413, :page_too_large)
     end)
+  end
+
+  test "an answer that takes more memory to read than the role's limit is page_too_large", c do
+    mock_read(%{first: true, since: nil})
+    # 2 MiB of nothing but nested lists, which take 60 times as much once they are read.
+    nested = String.duplicate("[", 1_048_576) <> String.duplicate("]", 1_048_576)
+
+    expect(ApplicationsMock, :export, fn @address, _pairs, "the-credential" ->
+      {:ok, 200, nested}
+    end)
+
+    log =
+      capture_log(fn -> assert answer(get(c, @path)) == refusal(413, :page_too_large) end)
+
+    assert log =~
+             "needed more memory than its limit for a page of the view " <>
+               "production/paper-mill/plan_lines (read read-1, credential jti-1)"
+  end
+
+  test "an answer that is not JSON is application_unavailable", c do
+    mock_read(%{first: true, since: nil})
+
+    expect(ApplicationsMock, :export, fn @address, _pairs, "the-credential" ->
+      {:ok, 200, "not json"}
+    end)
+
+    assert answer(get(c, @path)) == refusal(503, :application_unavailable)
   end
 
   test "an entry the role cannot read with is unavailable, and the application is not called",
@@ -335,7 +363,7 @@ defmodule Ehos.Ei.ViewsTest do
 
     expect(ApplicationsMock, :export, fn @address, _pairs, "the-credential" ->
       assert [_open] = Registry.lookup(c.in_flight, @recipient.id)
-      {:ok, 200, page([1])}
+      ViewsFixtures.sent({:ok, 200, page([1])})
     end)
 
     assert get(c, @path).status == 200
@@ -455,6 +483,9 @@ defmodule Ehos.Ei.ViewsTest do
 
   defp mock_export(pairs, answered) do
     pairs = [{"view", "plan_lines"}, {"kind", "rows"} | pairs]
-    expect(ApplicationsMock, :export, fn @address, ^pairs, "the-credential" -> answered end)
+
+    expect(ApplicationsMock, :export, fn @address, ^pairs, "the-credential" ->
+      ViewsFixtures.sent(answered)
+    end)
   end
 end

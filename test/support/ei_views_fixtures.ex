@@ -144,5 +144,11 @@ defmodule Ehos.Ei.ViewsFixtures do
     )
   end
 
+  @doc "What the call to the application answers (`Ehos.Ei.Applications`): its body as text."
+  @spec sent({:ok, pos_integer(), term()} | {:error, atom()}) ::
+          {:ok, pos_integer(), binary()} | {:error, atom()}
+  def sent({:ok, status, body}), do: {:ok, status, Jason.encode!(body)}
+  def sent({:error, reason}), do: {:error, reason}
+
   defp field(name, schema), do: %{"name" => name, "label" => name, "schema" => schema}
 end

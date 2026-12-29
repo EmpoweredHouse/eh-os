@@ -197,7 +197,9 @@ defmodule Ehos.Ei.OpenApiTest do
             {"", :grant, {:error, :unavailable}}
           ] do
         mock_view_read(governance)
-        if application, do: expect(ApplicationsMock, :export, fn _, _, _ -> application end)
+
+        if application,
+          do: expect(ApplicationsMock, :export, fn _, _, _ -> ViewsFixtures.sent(application) end)
 
         path = "/v1/views/production/paper-mill/plan_lines?" <> query
 

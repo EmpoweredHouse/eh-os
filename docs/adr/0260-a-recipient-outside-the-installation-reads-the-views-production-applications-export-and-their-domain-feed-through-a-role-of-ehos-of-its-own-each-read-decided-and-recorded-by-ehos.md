@@ -224,6 +224,9 @@ stores, and the part that faces the internet holds nothing that opens the databa
   withholds a page that fails. It puts a pseudonym in place of each value the document marks as an
   identifier of a person or of an entity. A field's schema follows a restricted meta-schema that
   EHOS owns, so no place where a person's identifier can sit stays unmarked.
+- The role reads and checks each answer of an application in a process of its own, bounded in work,
+  in time (5 seconds) and in memory (96 MiB). Past a bound it refuses that read alone, so what one
+  application answers never stops a replica, and the reads of the others with it.
 - What the role decides after the governance plane recorded the read, a page withheld or an
   application's refusal, is in the role's log, with the read's record and the credential's `jti`.
   The audit record says what EHOS allowed, which is never less than what left.
