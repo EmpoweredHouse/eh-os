@@ -160,9 +160,11 @@ defmodule Ehos.EiExport.Changes do
           entity,
           do: {entity, subject}
 
+    subjects = MapSet.new(pseudonyms, fn {_view, value} -> value.pseudonym end)
+
     of_subject =
-      for {_view, %{pseudonym: subject}} <- pseudonyms,
-          %{"name" => name, "subject" => ^subject} <- document["entities"],
+      for %{"name" => name, "subject" => subject} <- document["entities"],
+          MapSet.member?(subjects, subject),
           do: {name, subject}
 
     %{

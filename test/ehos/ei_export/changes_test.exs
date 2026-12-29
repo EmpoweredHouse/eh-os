@@ -706,6 +706,39 @@ defmodule Ehos.EiExport.ChangesTest do
       assert EiExport.personal_started(nil, renamed, let_out) == []
     end
 
+    # A document of 1 MiB can hold thousands of pseudonyms and of entities of one subject.
+    test "is told in a time and memory that follow the size of the documents" do
+      numbers = 1..4_000
+      member = %{"label" => "Member", "person" => true, "subject" => "member"}
+      entities = for n <- numbers, do: Map.put(member, "name", "member_#{n}")
+
+      widest =
+        export_document()
+        |> update_in(["entities"], &(&1 ++ entities))
+        |> with_view("entries", fn view ->
+          fields = for n <- numbers, do: field("member_#{n}", member_id(), "pseudonym")
+          %{view | "fields" => view["fields"] ++ fields}
+        end)
+
+      author =
+        field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member_4000"}))
+
+      candidate = add_field(export_document(), "entries", author)
+
+      # 100 MiB: one entry for each pair of the two would take 10 times as much.
+      heap = %{size: div(100 * 1_048_576, 8), kill: true, error_logger: false}
+      test = self()
+
+      {pid, monitor} =
+        :erlang.spawn_opt(
+          fn -> send(test, {:widens, EiExport.personal_started(widest, candidate)}) end,
+          [:monitor, max_heap_size: heap]
+        )
+
+      assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}, 10_000
+      assert_received {:widens, ["entries.author"]}
+    end
+
     test "does not widen where production let it out as it is last, at the same place" do
       author =
         field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"}))
