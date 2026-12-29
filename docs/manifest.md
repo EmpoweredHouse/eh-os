@@ -58,6 +58,7 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 403 | `error: "forbidden"` and `message` | The caller does not hold `ehos.application.register` where it is needed, or holds it neither at the whole platform nor at an application, whatever the document is ([D-50](adr/0050-a-submission-is-refused-before-its-document-is-read.md)) |
 | 413 | `error: "too_large"` and `message` | The body is larger than 1 MiB |
 | 422 | `error: "invalid"` and `message`, and `reasons`, each naming a field and at most 256 Unicode code points long: the first 50 in sorted order, then, if there are more, a line counting them | The document is refused, or is of the other kind than the name is registered as |
+| 429 | `error: "too_many_calls"` and `message`, with `Retry-After` in seconds | The person sent more than 60 documents in a minute. The checks and the submissions through the API and the checks in the console count together |
 
 Every submission that reaches a decision is in the audit record, refused or not.
 
@@ -221,6 +222,10 @@ decided; try again once it returns.
 
 A JSON object of at most 1 MiB. Every field below is the whole list: any other field, at any level,
 is refused, and the refusal names it.
+
+Each list, such as `capabilities`, `roles` or a role's `capabilities`, has at most 1000 entries, a
+capability's `principals` at most 32, and each object at most 32 fields. EHOS refuses a longer one by its length and reads nothing else of the
+document. This holds in every version, except where a version gives a smaller number.
 
 | Field | Required | What it holds |
 | --- | --- | --- |

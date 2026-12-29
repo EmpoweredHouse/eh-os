@@ -15,6 +15,64 @@ defmodule Ehos.Applications.Manifest.Strict do
   @spec max_name(String.t()) :: pos_integer()
   def max_name(application), do: String.length(application) + 1 + @max_name
 
+  # A wrong entry costs a changeset and its reasons, some 20 KB, before the reasons are cut to a
+  # few: a 1 MiB document of `{}` took gigabytes (#61). So a list or an object longer than any an
+  # application declares is refused by its length, and nothing in the document is cast. No field of
+  # the schema nests deeper than @max_depth; what does is refused as invalid where it is cast.
+  @max_entries 1000
+  @max_principals 32
+  @max_keys 32
+  @max_depth 8
+
+  @spec max_entries() :: pos_integer()
+  def max_entries, do: @max_entries
+
+  @spec beyond_bounds(map(), [String.t()]) :: [String.t()]
+  def beyond_bounds(params, _fields) when map_size(params) > @max_keys,
+    do: ["the manifest has #{map_size(params)} fields; at most #{@max_keys} are accepted"]
+
+  def beyond_bounds(params, fields) do
+    Enum.flat_map(fields, &beyond(params[&1], &1, 1))
+  end
+
+  defp beyond(_value, _path, depth) when depth > @max_depth, do: []
+
+  defp beyond(list, path, depth) when is_list(list) do
+    case too_many(list, path, @max_entries) do
+      [] ->
+        list
+        |> Enum.with_index()
+        |> Enum.flat_map(fn {item, index} -> beyond(item, "#{path}[#{index}]", depth + 1) end)
+
+      reason ->
+        reason
+    end
+  end
+
+  defp beyond(map, path, _depth) when is_map(map) and map_size(map) > @max_keys,
+    do: ["#{path}: has #{map_size(map)} fields; at most #{@max_keys} are accepted"]
+
+  defp beyond(map, path, depth) when is_map(map),
+    do:
+      Enum.flat_map(map, fn
+        # A kind of principal, of which there are few, on each of up to a thousand capabilities.
+        {"principals", list} when is_list(list) ->
+          too_many(list, "#{path}.principals", @max_principals)
+
+        {key, value} ->
+          beyond(value, "#{path}.#{key}", depth + 1)
+      end)
+
+  defp beyond(_scalar, _path, _depth), do: []
+
+  defp too_many(list, path, max) do
+    count = length(list)
+
+    if count > max,
+      do: ["#{path}: lists #{count} entries; at most #{max} are accepted"],
+      else: []
+  end
+
   # D-38, D-48: an application's name is a DNS label that starts with a letter, and not the
   # platform's own namespace. Every version of the manifest has it.
   @spec validate_application(Ecto.Changeset.t()) :: Ecto.Changeset.t()

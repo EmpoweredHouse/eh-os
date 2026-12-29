@@ -4,6 +4,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.RateLimits, only: [stub_hits: 1]
 
   alias Ehos.Applications.Manifest
   alias Ehos.Audit.Event
@@ -388,6 +389,28 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert has_element?(view, "#check-valid")
     refute has_element?(view, "#check_document-errors")
     assert has_element?(view, "#check_document", "name: half typed")
+  end
+
+  # #1388: counted with the person's checks through the API.
+  test "a person over the limit is told when to try again, and nothing is checked", %{conn: conn} do
+    person = person_fixture()
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/ehos-yaml")
+    stub_hits(%{"document_checks:#{person.id}" => {:deny, 29_000}})
+
+    said = "EHOS did not check the file. You made too many checks. Try again in 30 seconds."
+
+    paste(view, @example)
+    assert text(view, "#check-empty") =~ said
+    refute has_element?(view, "#check-valid")
+
+    view
+    |> file_input("#check-upload", :document, [
+      %{name: "ehos.yaml", content: @example, type: "application/yaml"}
+    ])
+    |> render_upload("ehos.yaml")
+
+    view |> form("#check-upload") |> render_submit()
+    assert text(view, "#check-empty") =~ said
   end
 
   test "checking the upload with no file chosen says so", %{conn: conn} do

@@ -5,8 +5,9 @@ defmodule EhosWeb.APIRateLimitsTest do
   import Ehos.AccountsFixtures
   import Hammox
 
-  @rate_limited ~w(platform_api me_api people_api deployment_identity_api api_sending_mail
-                   grants_api discovery_api api_unknown_path)a
+  # Each has the plug: `every pipeline that is said to have a limit` below holds it to that.
+  @rate_limited ~w(platform_api documents_api me_api people_api deployment_identity_api
+                   api_sending_mail grants_api discovery_api api_unknown_path)a
 
   setup :verify_on_exit!
 
@@ -23,13 +24,31 @@ defmodule EhosWeb.APIRateLimitsTest do
     assert unlimited == []
   end
 
+  test "every pipeline that is said to have a limit refuses a call the limiter denies" do
+    stub(Ehos.RateLimitMock, :hit, fn _key, _window_ms, _limit, _increment -> {:deny, 1_000} end)
+
+    # Some of these pipelines authenticate the caller before they count, others come after one that did.
+    {:ok, %{token: token}} = ehos_credential(person_fixture())
+
+    for pipeline <- @rate_limited do
+      conn =
+        build_conn(:get, "/api/v1")
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> Plug.Conn.assign(:current_scope, %{person: %{id: "a-person"}})
+        |> then(&apply(EhosWeb.Router, pipeline, [&1, []]))
+
+      assert {pipeline, conn.status, conn.halted} == {pipeline, 429, true}
+    end
+  end
+
   for path <- ["/api/v1/ehos-yaml/check", "/api/v1/applications/manifests"] do
-    test "a person over the limit is answered 429 at #{path}, and no document is read", %{
-      conn: conn
-    } do
+    test "a person over the limit is answered 429 at #{path}, and the document is not validated",
+         %{
+           conn: conn
+         } do
       person = person_fixture()
       {:ok, %{token: token}} = ehos_credential(person)
-      mock_hit_once("platform_api:#{person.id}", {:deny, 30_000})
+      mock_hit_once("document_checks:#{person.id}", {:deny, 30_000})
 
       refused =
         conn
@@ -55,5 +74,5 @@ defmodule EhosWeb.APIRateLimitsTest do
   end
 
   defp mock_hit_once(key, answer),
-    do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, 600, 1 -> answer end)
+    do: expect(Ehos.RateLimitMock, :hit, fn ^key, 60_000, 60, 1 -> answer end)
 end

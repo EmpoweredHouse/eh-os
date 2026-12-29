@@ -17,7 +17,7 @@ defmodule EhosWeb.EhosYamlLive do
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.EhosYaml.{Compute, Mail, People, Service}
-  alias EhosWeb.Forms
+  alias EhosWeb.{DocumentChecks, Duration, Forms}
 
   @impl true
   def render(assigns) do
@@ -259,7 +259,7 @@ defmodule EhosWeb.EhosYamlLive do
         {:noreply,
          socket
          |> assign(:form, check_form(pasted))
-         |> show_result(Applications.check_document(pasted))}
+         |> show_result(check(socket, pasted))}
   end
 
   # What is typed is kept, so that nothing a re-render of the form sends back is older; what was
@@ -295,7 +295,19 @@ defmodule EhosWeb.EhosYamlLive do
             {:ok, File.read!(path)}
           end)
 
-        {:noreply, show_result(socket, Applications.check_document(document))}
+        {:noreply, show_result(socket, check(socket, document))}
+    end
+  end
+
+  # Counted with the person's checks through the API; past the limit, the document is not validated.
+  defp check(socket, document) do
+    case DocumentChecks.hit(socket.assigns.current_scope.person.id) do
+      :ok ->
+        Applications.check_document(document)
+
+      {:error, retry_after_ms} ->
+        wait = Duration.seconds(div(retry_after_ms, 1000) + 1)
+        {:empty, "EHOS did not check the file. You made too many checks. Try again in #{wait}."}
     end
   end
 

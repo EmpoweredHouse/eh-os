@@ -911,10 +911,9 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert length(three) == 3
     end
 
-    # A ring of thousands of roles is refused with about the work it takes to read, 8 million
-    # reductions, each refusal naming a few of the others and how many more there are.
+    # A ring of as many roles as a list may have is refused with about the work it takes to read, each refusal naming a few of the others and how many more there are.
     test "names at most three others on a cycle, and how many more" do
-      count = 5000
+      count = 1000
       name = &"ledger.r#{&1}"
 
       roles =
@@ -931,9 +930,9 @@ defmodule Ehos.Applications.ManifestV2Test do
       {reductions, reasons} = Reductions.counted(fn -> refused(document) end)
 
       assert ("offers.roles[0].may_grant: is on a cycle of grant rules with ledger.r10, " <>
-                "ledger.r100, ledger.r1000 and 4996 more") in reasons
+                "ledger.r100, ledger.r1000 and 996 more") in reasons
 
-      assert reductions < 40_000_000, "took #{reductions} reductions"
+      assert reductions < 8_000_000, "took #{reductions} reductions"
     end
 
     test "a manifest without a rule keeps its digests, and an empty rule is none" do
