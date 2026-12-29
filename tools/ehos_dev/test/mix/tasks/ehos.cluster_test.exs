@@ -15,6 +15,8 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
           ["down", "--from-release", "newest"],
           ["deploy", "--k3s", "v1.36.4-k3s1"],
           ["start", "--k3s", "v1.36.4-k3s1"],
+          ["up", "--k3s", "latest"],
+          ["up", "--k3s", "v1.36.4+k3s1"],
           ["up", "--yes"],
           ["status", "--yes"]
         ] do

@@ -84,6 +84,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   @spec command([String.t()], keyword()) :: {{module(), atom()}, keyword()}
   def command(["up"], options) do
     if Keyword.has_key?(options, :yes), do: usage()
+    if not k3s?(Keyword.get(options, :k3s, "v0.0.0-k3s0")), do: usage()
     {Map.fetch!(@commands, "up"), options}
   end
 
@@ -95,6 +96,9 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   def command([name], []) when is_map_key(@commands, name), do: {Map.fetch!(@commands, name), []}
   def command(_args, _options), do: usage()
+
+  # A k3s as rancher/k3s tags it, as EhosPlatform.K3d.Cluster takes it.
+  defp k3s?(k3s), do: k3s =~ ~r/\Av\d+\.\d+\.\d+-k3s\d+\z/
 
   @spec usage() :: no_return()
   defp usage do
