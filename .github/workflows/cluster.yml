@@ -76,7 +76,7 @@ jobs:
           oldest='[
             {"name": "oldest Kubernetes", "only": "cluster", "also": "cluster_full", "partition": "", "partitions": "", "timeout": "600000",
              "files": "test/cluster/first_deployment_test.exs test/cluster/environment_isolated_again_test.exs"}]'
-          if [[ -n "$K3S" ]]; then
+          if [[ -n "${K3S:-}" ]]; then
             shards=$(jq -c -n --argjson oldest "$oldest" '$oldest')
           elif [[ "$FULL" == true ]]; then
             shards=$(jq -c -n --argjson core "$core" --argjson tiers "$tiers" '$core + $tiers')
@@ -311,15 +311,8 @@ jobs:
           echo "::add-mask::$with_username"
           echo "::add-mask::$without"
 
-      # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
-      # the build under test over it, so every pull request runs its migrations over the last
-      # release's data (test/cluster/upgrade_test.exs). The job's own token reads eh-os's release
-      # (EHOS_RELEASE_TOKEN) and its packages (`packages: read` above), and is the cluster's pull
-      # credential, written before the release is installed, so the build's deploy gives it to the
-      # operator; the step below checks it reads ehos-ledger's package too. The pull request's code
-      # that `mix` runs here holds it, as the step below explains it may anyway. It holds no
-      # `actions: write`, as no job of the cluster tests does (#1879).
-      # D-268: the cluster on the k3s asked for, which `up` then also holds the node to (D-148).
+      # D-268: the cluster on the k3s asked for, which `up` then also holds the node to (D-148). The
+      # image is built from the commit all the same.
       - name: Run the k3s asked for
         if: inputs.k3s != ''
         env:
@@ -332,7 +325,17 @@ jobs:
           fi
           sed -i "s|^image: rancher/k3s:.*$|image: rancher/k3s:$K3S|" deploy/k3d/ehos.yaml
           test "$(grep -c "^image: rancher/k3s:$K3S$" deploy/k3d/ehos.yaml)" = 1
+          # The build names the commit only from a clean checkout (Ehos.Dev.Cluster).
+          git update-index --assume-unchanged deploy/k3d/ehos.yaml
 
+      # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
+      # the build under test over it, so every pull request runs its migrations over the last
+      # release's data (test/cluster/upgrade_test.exs). The job's own token reads eh-os's release
+      # (EHOS_RELEASE_TOKEN) and its packages (`packages: read` above), and is the cluster's pull
+      # credential, written before the release is installed, so the build's deploy gives it to the
+      # operator; the step below checks it reads ehos-ledger's package too. The pull request's code
+      # that `mix` runs here holds it, as the step below explains it may anyway. It holds no
+      # `actions: write`, as no job of the cluster tests does (#1879).
       - name: Bring up the cluster from the newest release
         env:
           GHCR_USERNAME: ${{ github.actor }}

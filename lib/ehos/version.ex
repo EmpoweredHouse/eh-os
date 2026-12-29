@@ -133,7 +133,8 @@ defmodule Ehos.Version do
 
   @doc """
   The oldest Kubernetes, `major.minor`, that a local cluster may run for this release (D-268).
-  `ehosctl local` refuses to upgrade an older cluster, since k3d cannot move it to another k3s.
+  `ehosctl local`, not released yet, is to refuse to upgrade an older cluster, since k3d cannot
+  move it to another k3s.
   """
   @spec oldest_kubernetes() :: String.t()
   def oldest_kubernetes, do: @oldest_kubernetes

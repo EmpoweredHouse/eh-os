@@ -7,6 +7,7 @@ defmodule Ehos.ReleaseWorkflowTest do
   @moduletag :tmp_dir
 
   @workflow ".github/workflows/release.yml"
+  @cluster ".github/workflows/cluster.yml"
 
   setup_all do
     %{workflow: YamlElixir.read_from_file!(@workflow)}
@@ -176,13 +177,15 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert oldest_kubernetes(workflow, dir, "v1.9.0-k3s1", "v1.37.1-k3s1") ==
              {"oldest-kubernetes=1.9\nolder-kubernetes=true\noldest-k3s=v1.9.0-k3s1\n", 0}
 
-    for {oldest, cluster} <- [
-          {"v1.38.0-k3s1", "v1.37.1-k3s1"},
-          {"1.37", "v1.37.1-k3s1"},
-          {"v1.37.1+k3s1", "v1.37.1-k3s1"},
-          {"v1.37.1-k3s1", "latest"}
+    for {oldest, cluster, error} <- [
+          {"v1.38.0-k3s1", "v1.37.1-k3s1", "is newer than the k3s the cluster tests run on"},
+          {"1.37", "v1.37.1-k3s1", "OLDEST_K3S is not a k3s as rancher/k3s tags it"},
+          {"v1.37.1+k3s1", "v1.37.1-k3s1", "OLDEST_K3S is not a k3s as rancher/k3s tags it"},
+          {"v1.37.1-k3s1", "latest", "deploy/k3d/ehos.yaml names no k3s the cluster tests run on"}
         ] do
-      assert {"", 1} = oldest_kubernetes(workflow, dir, oldest, cluster)
+      assert {"", 1, printed} = oldest_kubernetes(workflow, dir, oldest, cluster, :printed)
+      assert printed =~ "::error::"
+      assert printed =~ error
     end
   end
 
@@ -229,6 +232,76 @@ defmodule Ehos.ReleaseWorkflowTest do
              "needs.oldest-kubernetes.result == 'skipped' && needs.package.outputs.older-kubernetes == 'false'"
 
     assert workflow["jobs"]["publish"]["if"] =~ "needs.publish-chart.result == 'success'"
+  end
+
+  # The shard runs only when the oldest Kubernetes is older than the Cluster job's, maybe long after
+  # this commit: what it names must still be there, and run under the tags it gives.
+  @tag evidence: "D-268"
+  test "the shard of the oldest Kubernetes runs test files that exist, under the tags it gives",
+       %{
+         tmp_dir: dir
+       } do
+    [shard] = cluster_shards(dir, %{"K3S" => "v1.36.4-k3s1"})
+    assert cluster_shards(dir, %{}) |> Enum.map(& &1["name"]) == ["core 1 of 2", "core 2 of 2"]
+
+    files = String.split(shard["files"])
+    assert files != []
+
+    for file <- files do
+      source = File.read!(file)
+      [use] = Regex.run(~r/^\s*use Ehos\.ClusterCase.*$/m, source)
+
+      tier =
+        case Regex.run(~r/tier: :(\w+)/, use, capture: :all_but_first) do
+          [tier] -> tier
+          nil -> "cluster"
+        end
+
+      assert tier in [shard["only"], shard["also"]], "#{file} has the tier #{tier}"
+    end
+  end
+
+  @tag evidence: "D-268"
+  test "the cluster runs the k3s asked for, from deploy/k3d/ehos.yaml's one image line" do
+    steps = YamlElixir.read_from_file!(@cluster)["jobs"]["cluster"]["steps"]
+    run = Enum.find(steps, &(&1["name"] == "Run the k3s asked for"))["run"]
+
+    assert run =~
+             ~S{sed -i "s|^image: rancher/k3s:.*$|image: rancher/k3s:$K3S|" deploy/k3d/ehos.yaml}
+
+    assert run =~ "git update-index --assume-unchanged deploy/k3d/ehos.yaml"
+
+    assert "deploy/k3d/ehos.yaml"
+           |> File.read!()
+           |> String.split("\n")
+           |> Enum.count(&(&1 =~ ~r/^image: rancher\/k3s:.*$/)) == 1
+
+    names = Enum.map(steps, & &1["name"])
+    up = Enum.find_index(names, &(&1 == "Bring up the cluster from the newest release"))
+    assert Enum.find_index(names, &(&1 == "Run the k3s asked for")) == up - 1
+  end
+
+  # cluster.yml's choice of shards, with `env` over a full run's: the shards it chooses.
+  defp cluster_shards(dir, env) do
+    steps = YamlElixir.read_from_file!(@cluster)["jobs"]["shards"]["steps"]
+    %{"run" => run} = Enum.find(steps, &(&1["id"] == "shards"))
+    output = Path.join(dir, "shards")
+    File.write!(output, "")
+
+    env =
+      Map.merge(
+        %{
+          "FULL" => "false",
+          "K3S" => "",
+          "REF" => String.duplicate("a", 40),
+          "GITHUB_OUTPUT" => output
+        },
+        env
+      )
+
+    {_, 0} = System.cmd("bash", ["-e", "-c", run], env: env, stderr_to_stdout: true)
+    ["shards=" <> json] = output |> File.read!() |> String.split("\n", trim: true)
+    JSON.decode!(json)
   end
 
   defp full_release do
@@ -281,9 +354,10 @@ defmodule Ehos.ReleaseWorkflowTest do
       "OLDEST_KUBERNETES" => Ehos.Version.oldest_kubernetes(),
       "RELEASE_SHA256" => :sha256 |> :crypto.hash(release_json) |> Base.encode16(case: :lower)
     }
+
     env = Map.merge(env, overrides)
 
-    # The runner's GNU sha256sum, as shasum gives it where only BSD's is installed.
+    # GNU sha256sum's --check --strict, as shasum gives it on macOS and on the runner alike.
     bin = Path.join(dir, "bin")
     File.mkdir_p!(bin)
     File.write!(Path.join(bin, "sha256sum"), ~s(#!/bin/sh\nexec shasum -a 256 "$@"\n))
@@ -295,8 +369,14 @@ defmodule Ehos.ReleaseWorkflowTest do
   end
 
   # Package's step that chooses how the oldest Kubernetes is proved, run where deploy/k3d/ehos.yaml
-  # pins `cluster`: what it writes to its outputs, or its output when it fails, and its status.
+  # pins `cluster`: what it writes to its outputs and its status, and with `:printed` what it
+  # printed too.
   defp oldest_kubernetes(workflow, dir, oldest, cluster) do
+    {outputs, status, _printed} = oldest_kubernetes(workflow, dir, oldest, cluster, :printed)
+    {outputs, status}
+  end
+
+  defp oldest_kubernetes(workflow, dir, oldest, cluster, :printed) do
     File.mkdir_p!(Path.join(dir, "deploy/k3d"))
 
     File.write!(
@@ -313,10 +393,10 @@ defmodule Ehos.ReleaseWorkflowTest do
 
     env = %{"OLDEST_K3S" => oldest, "GITHUB_OUTPUT" => output}
 
-    case System.cmd("bash", ["-e", "-c", run], cd: dir, env: env, stderr_to_stdout: true) do
-      {_, 0} -> {File.read!(output), 0}
-      {_, status} -> {File.read!(output), status}
-    end
+    {printed, status} =
+      System.cmd("bash", ["-e", "-c", run], cd: dir, env: env, stderr_to_stdout: true)
+
+    {File.read!(output), status, printed}
   end
 
   defp step(workflow, job, name) do
