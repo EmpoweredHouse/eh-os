@@ -253,7 +253,10 @@ and nothing of it leaves. Its bundle stays `v3`. `v4` is `v3` with one more fiel
   the build and deploys it. The build keeps the reasons, and the export of each deployment of the
   build is paused. While such a deployment is in force, no view and no business description of the
   application leaves. Recipients see that the export is paused, but not the reasons. Each
-  reason starts with `export document:` and gives the place of the value in the document.
+  reason starts with `export document:` and gives the place of the value in the document. The
+  reasons are in `ei_export` of the build and of the deployment
+  ([deployments-api.md](deployments-api.md)). The page of the application's environment shows them
+  while the deployment is current.
 - EHOS refuses an export document of which no view leaves.
 - EHOS keeps a document that it accepted with the build, and a deployment of the build keeps the
   same document. If a deployment has no export document, nothing of the application leaves from that

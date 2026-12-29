@@ -36,6 +36,7 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
   alias Ehos.DataAccess
   alias Ehos.Deployments
   alias Ehos.DomainFeed
+  alias Ehos.EiExport
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.People.Agreements, as: PeopleAgreements
@@ -77,6 +78,7 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
         graph?={@graph?}
         waiting={@waiting}
         undescribed={@undescribed}
+        ei_export={@ei_export}
       />
 
       <.sign_in_requests
@@ -245,6 +247,8 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
       )
       # D-EI: why the domain feed holds no description of the deployment in force.
       |> assign(:undescribed, undescribed(history.in_force))
+      # D-EI: why EHOS refused the export document of the deployment in force.
+      |> assign(:ei_export, EiExport.shown(history.in_force && history.in_force.deployment))
       # D-134: whether the deployment in force carried graph documents to draw.
       |> assign(
         :graph?,

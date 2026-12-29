@@ -160,6 +160,10 @@ defmodule EhosWeb.ApplicationLive.Environment do
     default: nil,
     doc: "why EHOS wrote no description of its business for the domain feed (D-EI), or nil"
 
+  attr :ei_export, :map,
+    required: true,
+    doc: "what the deployment in force lets out (`Ehos.EiExport.shown/1`)"
+
   @doc """
   The deployment in force in the environment, with its image, manifest, state and address, and
   "Deploy" for whoever may deploy there; then the deployments and refusals before it, from the
@@ -247,6 +251,24 @@ defmodule EhosWeb.ApplicationLive.Environment do
             <span class="block text-xs text-fg-secondary">
               A recipient of the role <code>ei</code> reads no description of this deployment. EHOS
               tries again with the next deployment.
+            </span>
+          </:item>
+          <%!-- D-EI: its team reads here that nothing of it leaves, and why. --%>
+          <:item :if={@ei_export.state == "paused"} title="Export document">
+            <span id="in-force-export-paused" class="block">
+              EHOS refused the export document of this deployment. {export_paused(
+                @environment,
+                @application
+              )}
+            </span>
+            <span class="block text-xs text-fg-secondary">
+              To export again, deploy a version with a correct export document. The reasons:
+            </span>
+            <span
+              :for={reason <- @ei_export.reasons}
+              class="in-force-export-reason block font-mono text-xs break-words"
+            >
+              {reason}
             </span>
           </:item>
           <%!-- D-105, #802: the promotion that brought it to production. --%>
@@ -638,6 +660,17 @@ defmodule EhosWeb.ApplicationLive.Environment do
   # #1079: the versions of the format the deployment the landscape draws from sent, none read.
   defp unread_versions({:unread, [version]}), do: "version #{version}"
   defp unread_versions({:unread, versions}), do: "versions #{Enum.join(versions, ", ")}"
+
+  # D-EI: only a production environment exports, so elsewhere it says what a promotion would do.
+  defp export_paused(%{type: :production, name: environment}, application),
+    do:
+      "So no recipient outside the installation reads a view or the business description of " <>
+        "#{application.name} from #{environment}."
+
+  defp export_paused(_environment, application),
+    do:
+      "If you promote it to a production environment, no recipient outside the installation " <>
+        "reads a view or the business description of #{application.name} from there."
 
   # D-EI: why EHOS wrote no description of a deployment's business, by the domain feed's reason.
   defp undescribed("timeout"), do: "The description took too long to write."
