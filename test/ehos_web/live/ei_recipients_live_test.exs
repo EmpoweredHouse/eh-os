@@ -297,7 +297,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(
                view,
                "#{row.(pauses)}-detail",
-               "Recipients see that the export is paused, but not why"
+               "Recipients see that the export is paused, but not the reasons"
              )
 
       assert has_element?(view, "#{row.(lets_out_none)}-state[data-state=none]", "No export")

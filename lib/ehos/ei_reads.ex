@@ -19,7 +19,8 @@ defmodule Ehos.EiReads do
        export, its views and their fields.
 
   `exports/1` is the same export as a person who manages the recipients reads it, in the console and
-  through EHOS's API.
+  through EHOS's API: also of an application that exports nothing, and with EHOS's reasons for a
+  document it refused.
 
   `read/2` checks the same, and for a page of one view's rows that the export document in force
   exports, issues the system credential the role reads it with, 60 seconds long. `feed/2` and

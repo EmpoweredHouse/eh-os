@@ -717,7 +717,7 @@ defmodule EhosWeb.EiRecipientsLive do
     do:
       "EHOS refused the export document of the current deployment, so no view and no business " <>
         "description of the application leaves. Recipients see that the export is paused, but not " <>
-        "why."
+        "the reasons."
 
   defp state_means("No export"),
     do:
