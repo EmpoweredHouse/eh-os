@@ -293,7 +293,8 @@ or writes to OpenBao, nor what its workloads write to the logs.
   ([who can act](../authority/principals.md)).
 - **Whoever holds a backup** of the cluster's store with k3s's key, or of OpenBao with its seal key,
   holds what is in it: every secret given to a workload and the key that signs credentials are in
-  the first ([secrets](../operation/secrets.md)).
+  the first ([secrets](../operation/secrets.md)). Whoever holds a copy of EHOS's database that
+  `ehosctl server backup` wrote, with what opens it, reads that whole database.
 
 ## Containing it
 
