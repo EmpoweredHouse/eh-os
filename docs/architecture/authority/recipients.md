@@ -104,7 +104,8 @@ on, so that a recipient can read speech as speech and not as a written text.
 EHOS records each activation of a deployment in production in the transaction that makes the
 deployment active. After the commit, ehos_contract_graph writes the business description from
 the graph documents that EHOS already keeps. It writes it whole the first time, and then what
-changed since the last activation that the feed described. An activation that changes nothing for the business makes
+changed since the last activation that the feed described. If it cannot write what changed, it
+writes the description whole again. An activation that changes nothing for the business makes
 no item. EHOS keeps each item and never changes it, so a reader that read an item reads the same
 parts again.
 

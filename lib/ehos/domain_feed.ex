@@ -10,18 +10,21 @@ defmodule Ehos.DomainFeed do
   oldest first, and writes its outcome once:
 
     * `item`: the first activation with documents is a `full` item; a later one, the `change`
-      from the last activation the feed described, or a `full` item when the documents of the two
-      were pruned with different schemas, so that a move of the pin is never read as a change;
+      from the last activation the feed described. A later one is a `full` item too when the
+      documents of the two were pruned with different schemas, so that a move of the pin is never
+      read as a change, and when the change failed twice, so that documents of the earlier
+      activation that the renderer now refuses do not stop the feed;
     * `no_change`: it carries the same documents as the last one described, or nothing changed for
       the business;
     * `no_documents`: it carries no domain's graph document;
-    * `failed`: the renderer failed three times in a row, on any node, or the item would be larger
-      than the role may answer (`too_large`).
+    * `failed`: the renderer failed three times in a row, on any node, the last time at the whole
+      description, or the item would be larger than the role may answer (`too_large`).
 
-  An item after an activation that was not described names in `since` the version it is counted
-  from. `page/3` serves the items up to the first activation that has no outcome yet, so a later
-  item is never read before an earlier one. `current/2` renders, on read, the whole description
-  of the deployment the newest item served names, and keeps it by item and renderer.
+  A change after an activation that was not described names in `since` the version it is counted
+  from, and a later `full` item the version described before it. `page/3` serves the items up to
+  the first activation that has no outcome yet, so a later item is never read before an earlier
+  one. `current/2` renders, on read, the whole description of the deployment the newest item
+  served names, and keeps it by item and renderer.
   """
 
   use Boundary,
@@ -43,7 +46,8 @@ defmodule Ehos.DomainFeed do
   # all, so the comparison holds, not the single grades. In the live run 4 of 85 statements were
   # still wrong, none missing or joined (D-EI).
   @budget [rules: 30, bytes: 12_000]
-  # As many failures in a row as an activation is rendered before it is `failed`.
+  # As many failures in a row as an activation is rendered before it is `failed`. The last attempt
+  # is at the whole description.
   @attempts_allowed 3
   # The `ei` role's bound on an answer (Ehos.Ei.max_answer_bytes/0), and room for a page's own keys.
   @max_answer_bytes 4 * 1_048_576
@@ -55,7 +59,13 @@ defmodule Ehos.DomainFeed do
   @chunk 200
 
   @timeout 30_000
-  # 64 MiB of heap, in words, for one render.
+  # 64 MiB, in words, for one render: its heap, what a garbage collection needs beside it, and each
+  # binary it refers to, at the binary's whole size. Five renders run at once on a node at most, the
+  # renderer's and four readers', so 320 MiB of the governance plane's 512. The bound is checked at
+  # a garbage collection, so binaries made since the last one come on top: of a document made to
+  # take memory, 121 MiB were seen in all, and 861 before binaries counted. Measured, one render
+  # holds the whole description of some 3 MiB of documents, or the change between two sets of some
+  # 1.4 MiB each (D-EI).
   @max_heap_words 8_388_608
   # How long a reader of `current/2` waits for its render before it is answered `:rendering`.
   @current_wait 5_000
@@ -143,8 +153,8 @@ defmodule Ehos.DomainFeed do
   may be tried again. A second renderer that writes the same activation's outcome writes nothing.
 
   `opts`: `render:`, the `Ehos.DomainFeed.Render` (`Ehos.DomainFeed.RenderImpl`); `timeout:`, in
-  milliseconds, and `max_heap_words:`, the bounds of one render (30 seconds, 64 MiB); `tasks:`,
-  the `Task.Supervisor` it renders under.
+  milliseconds, and `max_heap_words:`, the bounds of one render (30 seconds, and 64 MiB of heap
+  and binaries); `tasks:`, the `Task.Supervisor` it renders under.
   """
   @spec render_next(keyword()) :: :none | {:rendered, outcome()} | {:retry, String.t()}
   def render_next(opts \\ []) do
@@ -193,7 +203,7 @@ defmodule Ehos.DomainFeed do
   defp planned(_activation, ids, _base, ids), do: {:written, %{outcome: "no_change"}}
 
   defp planned(activation, ids, base, base_ids) do
-    if pruned_alike?(ids, base_ids) do
+    if pruned_alike?(ids, base_ids) and not last_attempt?(activation) do
       {:render,
        %{
          kind: "change",
@@ -206,6 +216,14 @@ defmodule Ehos.DomainFeed do
       {:render,
        %{kind: "full", from: nil, since: version(base.image), documents: documents(activation)}}
     end
+  end
+
+  # Whether `activation` failed as often as it may before its last attempt.
+  defp last_attempt?(%Activation{id: id}) do
+    Repo.exists?(
+      from t in @attempts,
+        where: t.activation_id == ^id and t.failures >= ^(@attempts_allowed - 1)
+    )
   end
 
   # The last activation of the feed before `activation` the feed described: one with an item, or
@@ -247,7 +265,15 @@ defmodule Ehos.DomainFeed do
   end
 
   defp documents(%Activation{deployment_id: id}),
-    do: id |> Landscape.documents() |> Enum.map(& &1.document)
+    do: id |> Landscape.documents() |> Enum.map(&copied(&1.document))
+
+  # A document with each string a binary of its own. As the database's answer is decoded, a string
+  # is a part of the document's whole JSON text, and in the render's task each part of more than 64
+  # bytes counts as that whole text: one document of 0.7 MiB counted as 1.2 GiB.
+  defp copied(%{} = map), do: Map.new(map, fn {key, value} -> {copied(key), copied(value)} end)
+  defp copied(list) when is_list(list), do: Enum.map(list, &copied/1)
+  defp copied(string) when is_binary(string), do: :binary.copy(string)
+  defp copied(value), do: value
 
   defp parts(%{kind: "full", documents: documents}, render),
     do: render.document(documents, @budget)
@@ -255,15 +281,21 @@ defmodule Ehos.DomainFeed do
   defp parts(%{kind: "change", before: before, documents: documents}, render),
     do: render.diff(before, documents, @budget)
 
-  # The render runs in a task of its own, killed past its time or its heap, so that what it raises
-  # or how long it runs reaches no caller's process.
+  # The render runs in a task of its own, killed past its time or its memory, so that what it raises
+  # or how long it runs reaches no caller's process. Its binaries count too: a long string joined
+  # into each of many rules takes the node's memory and next to no heap.
   defp bounded(fun, opts) do
     max_heap = Keyword.get(opts, :max_heap_words, @max_heap_words)
 
     task =
       Task.Supervisor.async_nolink(Keyword.get(opts, :tasks, Ehos.DomainFeed.Tasks), fn ->
         _previous =
-          Process.flag(:max_heap_size, %{size: max_heap, kill: true, error_logger: false})
+          Process.flag(:max_heap_size, %{
+            size: max_heap,
+            include_shared_binaries: true,
+            kill: true,
+            error_logger: false
+          })
 
         fun.()
       end)
@@ -295,10 +327,12 @@ defmodule Ehos.DomainFeed do
       else: written(activation, %{outcome: "item", item: item})
   end
 
-  defp settled({:error, reason}, activation, _plan, _render), do: failed(activation, reason)
+  defp settled({:error, reason}, activation, plan, _render), do: failed(activation, plan, reason)
 
-  # Counted in the database, so that every node's attempts count.
-  defp failed(activation, reason) do
+  # Counted in the database, so that every node's attempts count. A change that fails is tried
+  # again whatever the count, since two nodes may have failed at it at once: the attempt after it
+  # is at the whole description.
+  defp failed(activation, plan, reason) do
     {1, [%{failures: failures}]} =
       Repo.insert_all(
         @attempts,
@@ -308,7 +342,7 @@ defmodule Ehos.DomainFeed do
         returning: [:failures]
       )
 
-    if failures >= @attempts_allowed,
+    if plan.kind == "full" and failures >= @attempts_allowed,
       do: written(activation, %{outcome: "failed", reason: reason}),
       else: {:retry, reason}
   end
