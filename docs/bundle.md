@@ -237,9 +237,11 @@ the environment. Keep each assistant document well below 256 KiB.
 ## `ehos.bundle/v4`: an application's export document
 
 An application can let some of its read models leave for EHOS's reader, the role that serves them
-to a recipient outside the installation. The application says which views leave, and how each
-field leaves, in its export document, `ehos.ei_export/v1`, which `mix ehos_contract.ei_export`
-writes from its contracts. `v4` is `v3` with one more field:
+to a recipient outside the installation. A read model leaves only when its contract marks it. Then
+`mix ehos_contract.ei_export` writes the marked read models, and how each field leaves, into the
+export document of the application, `ehos.ei_export/v1`. While a read model leaves, the business
+description of the application leaves too. An application that marks none has no export document,
+and nothing of it leaves. Its bundle stays `v3`. `v4` is `v3` with one more field:
 
 | Field | Required | What it holds |
 | --- | --- | --- |
@@ -249,10 +251,11 @@ writes from its contracts. `v4` is `v3` with one more field:
   utility service whose bundle names one, because a utility service has no read models to export.
 - EHOS reads the document before it keeps the build. If EHOS refuses the document, it still keeps
   the build and deploys it. The build keeps the reasons, and the export of each deployment of the
-  build is paused. No view of the application then leaves from that deployment. Each
+  build is paused. While such a deployment is in force, nothing of the application leaves. Each
   reason starts with `export document:` and gives the place of the value in the document.
+- EHOS refuses an export document of which no view leaves.
 - EHOS keeps a document that it accepted with the build, and a deployment of the build keeps the
-  same document. If a deployment has no export document, no view of the application leaves in that
+  same document. If a deployment has no export document, nothing of the application leaves from that
   environment.
 - A client that sends a bundle to an EHOS that does not serve `/schemas/ehos.bundle/v4.json` sends
   it as `v3`, without the export document. No release of `ehosctl` sends the export document yet.

@@ -382,17 +382,19 @@ defmodule EhosWeb.PromotionsLiveTest do
              )
 
       refute has_element?(view, ~s(.ei-export-view[data-view="audit_log"]))
+      assert has_element?(view, "#promotion-ei-export-description", "starts to leave")
       assert has_element?(view, "#ei-export-widens")
       assert has_element?(view, ~s(#register-needed [data-reason="ei-export"]))
       refute has_element?(view, ~s(#register-needed [data-reason="authority"]))
     end
 
-    test "says that no view leaves with a candidate without an export document", c do
+    test "says that nothing leaves with a candidate without an export document", c do
       promotion = exporting_candidate(c, [])
       view = reviewed(c, promotion)
 
-      assert has_element?(view, "#promotion-ei-export-none", "no view of the")
+      assert has_element?(view, "#promotion-ei-export-none", "nothing of the")
       assert has_element?(view, "#promotion-ei-export", "none")
+      refute has_element?(view, "#promotion-ei-export-description")
       refute has_element?(view, "#ei-export-widens")
     end
 

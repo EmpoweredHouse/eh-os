@@ -130,7 +130,8 @@ parts again.
   writes. The person who approves the promotion decides from what the review shows.
 - **A business description that says more than the views.** The first view that leaves opens the
   description of the whole application. It also opens the older items of the domain feed, which can
-  name something that the team removed since.
+  name something that the team removed since. The review of a promotion says when the description
+  starts to leave, but it does not show the description.
 - **A compromised role `ei`.** It reads the identifiers in the clear before it puts in
   pseudonyms. It holds the pseudonym key, with which it can tell who is behind a pseudonym that a
   recipient holds. With the credentials of the recipients that call it, it reads what they

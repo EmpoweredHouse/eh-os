@@ -1,9 +1,9 @@
 defmodule EhosWeb.EiExportComponents do
   @moduledoc """
   Shows what a promotion lets out to recipients, the systems outside the installation that read
-  through the role `ei` (D-EI): the export on each side, and each view and value of the candidate's
-  export document that starts or stops leaving against production's, or changes, as
-  `Ehos.EiExport.changes/2` gives them. A value that took another's place says so. A personal
+  through the role `ei` (D-EI): the export on each side, whether the business description starts or
+  stops leaving, and each view and value of the candidate's export document that starts or stops
+  leaving against production's, or changes, as `Ehos.EiExport.changes/2` gives them. A value that took another's place says so. A personal
   value, a value a person writes and an identifier with no referent are marked, for the approver to
   read before the rest. A label is isolated in `<bdi>`, as a capability's is (D-75).
   """
@@ -11,7 +11,7 @@ defmodule EhosWeb.EiExportComponents do
   use Phoenix.Component
 
   @doc """
-  The review's `ei_export` of a promotion to `environment`: why no view would leave, if so, and
+  The review's `ei_export` of a promotion to `environment`: why nothing would leave, if so, and
   what starts and stops leaving or changes; "none" when nothing does.
   """
   attr :export, :map, required: true, doc: "the review's `ei_export`"
@@ -28,18 +28,25 @@ defmodule EhosWeb.EiExportComponents do
         class="mb-2 block"
       >
         EHOS refused the export document of the deployment that was current in {@environment} at
-        the request. No view of the application left {@environment} then.
+        the request. Nothing of the application left {@environment} then.
       </span>
       <span :if={@export.to.state == "paused"} id={"#{@id}-paused"} class="mb-2 block">
-        EHOS refused the export document of the candidate. If you approve the promotion, no view of
-        the application leaves {@environment}. The reasons:
+        EHOS refused the export document of the candidate. If you approve the promotion,
+        nothing of the application leaves {@environment}. The reasons:
         <span :for={reason <- @export.to.reasons} class="block font-mono text-xs">
           {reason}
         </span>
       </span>
       <span :if={@export.to.state == "none"} id={"#{@id}-none"} class="mb-2 block">
-        The candidate has no export document. If you approve the promotion, no view of the
+        The candidate has no export document. If you approve the promotion, nothing of the
         application leaves {@environment}.
+      </span>
+      <span
+        :if={description_said(@export.description)}
+        id={"#{@id}-description"}
+        class="mb-2 block"
+      >
+        {description_said(@export.description)}
       </span>
       <%= if @export.views == [] do %>
         none
@@ -94,6 +101,18 @@ defmodule EhosWeb.EiExportComponents do
     </span>
     """
   end
+
+  # The approver consents to it with the first view: it tells the business of the whole application,
+  # not of that view alone.
+  defp description_said(%{from: false, to: true}),
+    do:
+      "The business description of the whole application also starts to leave, with each earlier " <>
+        "change of it that EHOS recorded."
+
+  defp description_said(%{from: true, to: false}),
+    do: "The business description of the application also stops leaving."
+
+  defp description_said(_same), do: nil
 
   defp view_said(%{change: "starts"}), do: "Starts to leave, with these values:"
   defp view_said(%{change: "stops"}), do: "Stops leaving."

@@ -54,8 +54,8 @@ utility service's OpenAPI file as it came, and refuses one in an application's b
 application's assistant document as a deployment's is, against the manifest, and keeps it with the
 build; it refuses one in a utility service's build. It reads an application's export document as a
 deployment's is, and keeps it with the build. If EHOS refuses the export document, it still keeps
-the build, with the reasons, and no view of a deployment of the build leaves. It refuses an export
-document in a utility service's build.
+the build, with the reasons. Nothing of the application leaves while a deployment of that build is
+in force. It refuses an export document in a utility service's build.
 
 ### What GitHub's token names
 
@@ -139,7 +139,8 @@ A build is:
 `openapi` is the name of the OpenAPI file that a utility service's build holds, or null.
 `ei_export` is what a deployment of the build lets out to EHOS's reader. `state` is `exported` when
 the build keeps an export document, `paused` when EHOS refused the one it brought, and `none` when
-it brought none. `reasons` gives the reasons of a refusal, else `[]`.
+it brought none. With `paused` and `none`, nothing leaves. `reasons` gives the reasons of a
+refusal, else `[]`.
 `ref` and `source` are GitHub's token's alone, and null for a person's build: a ref they stated is
 under `stated`, and `?ref=` never finds it. `registered_by` is the person a pipeline acts for, or
 who registered it, and null for an agent.
