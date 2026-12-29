@@ -6,14 +6,14 @@ defmodule EhosWeb.EiExportComponents do
   that changes. A row counts the values that change and what the approver must check in them, and
   opens the table of the values. Each value has its label, its field in the code and how it leaves.
 
-  To check are a personal value, one that was a pseudonym for recipients and leaves as it is, one that the
-  contract no longer marks personal, one that took another's place, one that a person writes, and
-  an identifier with no referent that leaves as it is. The first two stand out where they widen
-  authority. A value that leaves as the pseudonym of a person of EHOS says so, and the card says that
-  this pseudonym is the same in every application. These are the contracts' marks, so a row also counts the values that start to leave as
-  they are with none, and says "nothing" only where no such value starts. A view or a value that
-  took another's place says so, and so does the one whose place it took. A label is isolated in
-  `<bdi>`, as a capability's is (D-75).
+  To check are a personal value, one that was a pseudonym for recipients and leaves as it is, one
+  that the contract no longer marks personal, one that took another's place, one that a person
+  writes, and an identifier with no referent that leaves as it is. The first two stand out where
+  they widen authority. A value that leaves as the pseudonym of a person of EHOS says so, and the
+  card says that this pseudonym is the same in every application. These are the contracts' marks,
+  so a row also counts the values that start to leave as they are with none, and says "nothing"
+  only where no such value starts. A view or a value that took another's place says so, and so does
+  the one whose place it took. A label is isolated in `<bdi>`, as a capability's is (D-75).
   """
 
   use EhosWeb, :html
