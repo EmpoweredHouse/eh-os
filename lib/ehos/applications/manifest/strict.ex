@@ -4,6 +4,8 @@ defmodule Ehos.Applications.Manifest.Strict do
 
   import Ecto.Changeset
 
+  alias Ehos.Applications.EhosYaml
+
   # D-48: the longest a name in a manifest may be, or a part of one after its namespace: a DNS
   # label's length, as the application's name is one.
   @max_name 63
@@ -14,6 +16,56 @@ defmodule Ehos.Applications.Manifest.Strict do
   # The longest a capability's or role's name under `application`'s namespace may be.
   @spec max_name(String.t()) :: pos_integer()
   def max_name(application), do: String.length(application) + 1 + @max_name
+
+  # A wrong entry costs a changeset and its reasons, some 20 KB, before the reasons are cut to a
+  # few: a 1 MiB document of `{}` took gigabytes (#61). So a list or an object longer than any an
+  # application declares is refused by its length, and nothing in the document is cast. No field of
+  # the schema nests deeper than @max_depth; what does is refused as invalid where it is cast.
+  @max_entries 1000
+  @max_principals 32
+  @max_keys 32
+  @max_depth 8
+
+  @spec max_entries() :: pos_integer()
+  def max_entries, do: @max_entries
+
+  # The first such list or object, or nil. A key of the document can be as long as the document, so
+  # the path to a value is kept as its parts, and is written, each key cut, for the one refused.
+  @spec beyond_bounds(map(), [String.t()]) :: String.t() | nil
+  def beyond_bounds(params, _fields) when map_size(params) > @max_keys,
+    do: "the manifest has #{map_size(params)} fields; at most #{@max_keys} are accepted"
+
+  def beyond_bounds(params, fields), do: Enum.find_value(fields, &beyond(params[&1], [&1]))
+
+  defp beyond(_value, path) when length(path) > @max_depth, do: nil
+
+  # A kind of principal, of which there are few, on each of up to a thousand capabilities.
+  defp beyond(list, ["principals" | _] = path) when is_list(list),
+    do: too_many(list, path, @max_principals)
+
+  defp beyond(list, path) when is_list(list) do
+    too_many(list, path, @max_entries) ||
+      list
+      |> Enum.with_index()
+      |> Enum.find_value(fn {item, index} -> beyond(item, [index | path]) end)
+  end
+
+  defp beyond(map, path) when is_map(map) and map_size(map) > @max_keys,
+    do: "#{written(path)}: has #{map_size(map)} fields; at most #{@max_keys} are accepted"
+
+  defp beyond(map, path) when is_map(map),
+    do: Enum.find_value(map, fn {key, value} -> beyond(value, [key | path]) end)
+
+  defp beyond(_scalar, _path), do: nil
+
+  defp too_many(list, path, max) do
+    count = length(list)
+
+    if count > max,
+      do: "#{written(path)}: lists #{count} entries; at most #{max} are accepted"
+  end
+
+  defp written(path), do: path |> Enum.reverse() |> EhosYaml.Path.to_string()
 
   # D-38, D-48: an application's name is a DNS label that starts with a letter, and not the
   # platform's own namespace. Every version of the manifest has it.

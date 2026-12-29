@@ -11,6 +11,7 @@ defmodule EhosWeb.EhosYamlController do
   | 401 | No valid credential for EHOS's API |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | The document is refused; each of `errors` has the `path` of the value it is about, its `line` when known, and a `message` |
+  | 429 | `too_many_calls`: the person sent more than 60 documents in a minute (`EhosWeb.DocumentChecks`) |
   """
 
   use EhosWeb, :controller
