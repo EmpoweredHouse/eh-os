@@ -15,10 +15,15 @@ defmodule Ehos.EiRecipientsTraceTest do
     only: [committed_person: 2, forget_changes: 0, remove_on_exit: 1, remove_recipient: 1, run: 1]
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Audit
   alias Ehos.Audit.Event
+  alias Ehos.EiReads.{PseudonymFingerprint, PseudonymKey}
   alias Ehos.EiRecipients
 
   @moduletag evidence: "D-EI"
+
+  @pinned String.duplicate("a1", 32)
+  @offered String.duplicate("b2", 32)
 
   setup {Ehos.Unboxed, :global_bindings_lock}
 
@@ -29,7 +34,12 @@ defmodule Ehos.EiRecipientsTraceTest do
     :ok = license(start_licensing(), Scope.for_person(licensor))
     stub_ei_address()
     name = unique_recipient_name()
-    people = remove_on_exit(fn _people -> remove_recipient(name) end)
+
+    people =
+      remove_on_exit(fn _people ->
+        remove_fingerprints()
+        remove_recipient(name)
+      end)
 
     administrator =
       run(fn ->
@@ -62,6 +72,27 @@ defmodule Ehos.EiRecipientsTraceTest do
              ["ei_recipients", "update"]
            ]
 
+    assert reports() == []
+  end
+
+  test "a renewed pseudonym key, which gives each recipient a generation, is not reported", c do
+    run(fn ->
+      {:ok, file} = EiRecipients.add(c.admin, %{"name" => c.name})
+      # What a read with another key leaves: the key pinned before it, and the refusal's row.
+      Repo.insert!(%PseudonymFingerprint{fingerprint: @pinned})
+
+      Audit.refused(
+        Scope.recipient(%{id: file.recipient_id}),
+        "ei.read",
+        :pseudonym_key_changed,
+        details: %{"kind" => "catalog", "offered" => @offered}
+      )
+    end)
+
+    :ok = forget_changes()
+    run(fn -> assert {:ok, %{pinned: @offered}} = PseudonymKey.renew(c.admin, @offered) end)
+
+    assert traced() == [["ei_recipients", "update"]]
     assert reports() == []
   end
 
@@ -98,6 +129,22 @@ defmodule Ehos.EiRecipientsTraceTest do
 
     assert "public_jwk" in key["columns"]
     refute inspect(reports()) =~ file.private_jwk["x"]
+  end
+
+  # The table is append-only. The tests connect as a superuser, who can lift its trigger.
+  defp remove_fingerprints do
+    run(fn ->
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          Repo.query!("SET LOCAL session_replication_role = replica")
+
+          Repo.query!("DELETE FROM ei_pseudonym_fingerprints WHERE fingerprint = ANY($1)", [
+            [@pinned, @offered]
+          ])
+
+          {:ok, :removed}
+        end)
+    end)
   end
 
   defp reports do
