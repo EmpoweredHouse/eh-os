@@ -290,25 +290,40 @@ stores, and the part that faces the internet holds nothing that opens the databa
   v3, without the part.
 - A promotion's review shows, value by value, what the candidate would let out that production does
   not, what stops leaving, and what leaves another way: a value is a leaf of a field's value, so
-  one field can leave partly as pseudonyms and partly as it is. A value can become another one
-  under the same name: its contract type changes, or the entity it refers to, or, where it leaves
-  the same way as before, whose pseudonym it leaves as, whether a person writes it, or whether its
-  contract says what it names. The review then shows the old value as one that stops and the new
-  one as one that starts. A value that left as a pseudonym and now leaves as it is always shows as
-  that one change. The review marks the personal values whose block the team overrode, the values a
-  person writes, which the contract marks, and the identifiers whose contract does not say what
-  they name, and it says when a view starts or stops being read as documents. It also says when the
-  business description starts to leave, with the first view, and when it stops, with the last:
-  whoever approves the promotion decides that too. Whoever may approve the promotion decides it
-  (D-105), and the approval is bound to production's export document as it was when the review was
-  asked for, as it is to the assistant document. A promotion that starts to export a personal
-  value, or that lets any value out as it is where production lets it out, under the same name, as
-  a pseudonym, widens authority
+  one field can leave partly as pseudonyms and partly as it is. The same name here is the same
+  field and the same path inside it. A value can become another one under the same name: its
+  contract type changes, or the entity it refers to, or, where it leaves the same way as before,
+  whose pseudonym it leaves as, whether a person writes it, or whether its contract says what it
+  names. The review then shows the old value as one that stops and the new one as one that starts.
+  A value that left as a pseudonym and now leaves as it is always shows as that one change. A value
+  that moves to another path, such as an identifier that was the field `f` and is now `f.id`, stops
+  at the one and starts at the other. A view follows the same rule: when another contract or
+  another read model stands behind its name, the old view stops, and the new one starts right after
+  it with every value. A contract that gets another id, or a read model that gets another name,
+  over the same table is such a view, though the team changed nothing else, and its personal values
+  then widen authority as below; a new name of the contract's module alone changes nothing here.
+  The review marks the personal values whose block the team overrode, the values a person writes,
+  which the contract marks, and the identifiers whose contract does not say what they name, and it
+  says when a view starts or stops being read as documents. It also says when the business
+  description starts to leave, with the first view, and when it stops, with the last: whoever
+  approves the promotion decides that too. Whoever may approve the promotion decides it (D-105),
+  and the approval is bound to production's export document as it was when the review was asked
+  for, as it is to the assistant document.
+- A promotion that starts to export a personal value, or that lets any value out as it is where
+  production lets it out, under the same name, as a pseudonym, widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
-  whoever approves it also holds `ehos.application.register` there. The same value that production
-  lets out as it is and that now leaves as a pseudonym does not widen, also when it is now marked
-  personal, since less of it leaves. EHOS knows the same value by its type and its entity, so it
-  takes one text that becomes another under the same name, and leaves as a pseudonym, for the same.
+  whoever approves it also holds `ehos.application.register` there. A value that was a pseudonym
+  widens so also when another read model took the view's place: a new name for the read model is no
+  way around it. The same value that production lets out as it is and that now leaves as a
+  pseudonym does not widen, also when it is now marked personal, since less of it leaves. A value
+  that already leaves as it is and that the contract now marks personal shows in the review and
+  does not widen: the same data leaves, and the mark only tells the truth about it. A value that
+  moves inside its field widens as any value that starts does, so an identifier that was the
+  pseudonym `f` and leaves as it is as `f.id` widens only when its field is personal; the review
+  shows both entries. EHOS knows the same value by its type and its entity. So two texts of one
+  type and with the same marks are one value to it under the same name, also when they leave as
+  they are, and the review cannot show that one took the other's place. Where the new one is
+  personal and the old one was not, the review shows only the new mark, and that does not widen.
 - The export document describes only the fields that leave. So a field that starts to
   leave because its contract no longer marks it personal shows in the review as one that starts,
   not as personal.
