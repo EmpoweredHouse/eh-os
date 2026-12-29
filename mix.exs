@@ -246,11 +246,12 @@ defmodule Ehos.MixProject do
       # the schema of the format it draws, which Ehos.Landscape.Document reads from it (#701).
       # D-EI: pinned to the head of the pull request that adds the business description the domain
       # feed writes (`EhosContract.GraphRenderer.Business`, ehos_contract#809), not merged or
-      # released yet, as 0.14.0. Moved to its merge commit on main once it is merged.
-      {:ehos_contract_graph, "~> 0.14.0",
+      # released yet: its version is 0.15.0, the last release, which has no such description. Moved
+      # to its merge commit on main once it is merged.
+      {:ehos_contract_graph, "~> 0.15.0",
        github: "EmpoweredHouse/ehos_contract",
        sparse: "packages/ehos_contract_graph",
-       ref: "696f959da3d80ca67ebe133325758f5c19daafab"},
+       ref: "496d56a110e2d1aa99f46421f9d953cc7e44b0a2"},
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
