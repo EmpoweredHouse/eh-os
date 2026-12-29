@@ -42,6 +42,7 @@ gave.
                          "run_id": 18512345678, "run_attempt": 1},
               "build": "…", "failure": null, "promotion": "…", "next": null,
               "ei_export": {"state": "exported", "reasons": []},
+              "domain_feed": {"outcome": "item", "item": "production/ledger/…", "reason": null},
               "by": "ada@example.com", "at": "2026-10-12T09:14:03.120000Z"},
  "addresses": ["https://ledger.production.ehos.example.com"],
  "services_hosts": [{"service": "invoice-pdf", "hosts": ["api.office.example.org:443"]}],
@@ -93,6 +94,15 @@ gave.
   - `paused`: EHOS refused its export document, and `reasons` says why. No view and no business
     description leaves while it is in force;
   - `none`: it brought no export document.
+- A deployment's `domain_feed` says what the [domain feed](architecture/glossary.md) has of it, for a
+  recipient outside the installation. It is null when the deployment was never active in a
+  production environment. Else `outcome` is one of these:
+  - `item`: EHOS wrote an item, and `item` is its name;
+  - `no_change`: the deployment changed nothing in the business description;
+  - `no_documents`: the deployment has no graph document of a domain;
+  - `pending`: EHOS did not write it yet. If an attempt failed, `reason` says why;
+  - `failed`: EHOS stopped, after 3 attempts at most. `reason` says why: `timeout`, `memory`,
+    `too_large` or `error`.
 - A deployment's `promotion` is the promotion that brought it to production
   ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)), or null; in production, `in_force` made by a rotation of its secrets
   names the promotion of its image and manifest. A deployment in `before` names in `next` the deployment
