@@ -144,8 +144,8 @@ What it does, in order:
    If k3d cannot remove what it made, `up` stops. An existing cluster is kept; one that runs
    k3s's Traefik is refused (below).
    `mix ehos.cluster up --k3s v1.36.4-k3s1` makes the cluster on another k3s, as the cluster
-   tests of the oldest Kubernetes do. `deploy` refuses a cluster on an older k3s than
-   `ehos_platform` pins, so run `up` again to deploy to it.
+   tests of the oldest Kubernetes do. `deploy` and a plain `up` refuse a cluster on an older
+   k3s than `ehos_platform` pins. To deploy to it, run `up --k3s` again with the same k3s.
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)), pulled by the digest of its chart.
    A prerequisite already installed at its pinned version, with the same values, is left as it is.
@@ -482,7 +482,7 @@ Found while building Stages 3 and 4, each once at least.
   repository asdf has no kubectl version: run the chart README's rotation with
   `ASDF_KUBECTL_VERSION=1.37.1`.
 - **Privileged ports in CI.** An unprivileged user cannot listen on a port below 1024 on Linux (CI's
-  runner), while Docker's daemon binds it. `Ehos.Dev.Cluster.port_free?/2` asks by connecting. A
+  runner), while Docker's daemon binds it. `EhosPlatform.K3d.Ports.free?/2` asks by connecting. A
   cluster test that passes on macOS can still fail there.
 - **Docker's credential helper.** With `credsStore: desktop` (the macOS Keychain) not answering,
   `docker build` waits forever with no output. When the base image is already local, run
