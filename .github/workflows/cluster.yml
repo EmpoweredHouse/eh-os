@@ -451,40 +451,61 @@ jobs:
             ${PARTITIONS:+--partitions "$PARTITIONS"} \
             --formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes "${files[@]}"
 
-      # Also when the job's bound cancels it, the hang the bound is for.
+      # Also when the job's bound cancels it, the hang the bound is for: GitHub then leaves the steps
+      # 5 minutes, and a job it has to stop after them had no log (#3004). So each command has a
+      # bound of 8 seconds, however many requests it makes, and the step's bound has room for every
+      # one of them to hang. What the runner answers itself comes first, since it needs no cluster.
       - name: Show the cluster's state
         if: failure() || cancelled()
+        timeout-minutes: 4
         run: |
-          kubectl --context k3d-ehos get all,cluster.postgresql.cnpg.io -A || true
-          kubectl --context k3d-ehos get certificates,certificaterequests -A || true
-          kubectl --context k3d-ehos get orders.acme.cert-manager.io,challenges.acme.cert-manager.io -A -o wide || true
-          kubectl --context k3d-ehos -n ehos-acme-test logs deployment/pebble --tail=200 || true
-          kubectl --context k3d-ehos -n cert-manager logs deployment/cert-manager --tail=300 || true
-          kubectl --context k3d-ehos -n ehos-system describe pods || true
-          kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-governance --all-containers || true
-          kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-operator || true
-          kubectl --context k3d-ehos -n ehos-data logs deploy/ehos-keeper --tail=500 || true
-          kubectl --context k3d-ehos -n ehos-env-production describe pods || true
-          kubectl --context k3d-ehos get events -A --sort-by=.metadata.creationTimestamp || true
+          show() {
+            echo "+ $*"
+            local status=0
+            timeout --kill-after=1s 8s "$@" || status=$?
+            case $status in
+              0) ;;
+              124 | 137) echo "did not end within 8 seconds: $*" ;;
+              *) echo "exit $status: $*" ;;
+            esac
+          }
+          cluster() { show kubectl --context k3d-ehos "$@"; }
+
           # #862: a node short of disk fails pods in ways that do not name it.
-          df -h /
+          show df -h /
           # #2164: a node short of memory stalls every probe at once and kills a command with 137,
           # and no pod shows OOMKilled: the node's memory, its pressure while the tests ran, and
-          # what the kernel killed.
-          kubectl --context k3d-ehos top node || true
-          kubectl --context k3d-ehos top pod -A --sort-by=memory || true
-          kubectl --context k3d-ehos describe node || true
-          free -m
-          cat /proc/meminfo
-          grep . /proc/pressure/* || true
-          sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' | tail -n 50 || true
-          tail -n 400 "$RUNNER_TEMP/node-pressure.log" || true
-          kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
+          # what the kernel killed. `sudo` is outside `timeout`, which cannot stop root's process.
+          show free -m
+          show cat /proc/meminfo
+          show grep . /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io
+          sudo timeout --kill-after=1s 8s dmesg -T |
+            grep -iE 'out of memory|oom-kill|killed process' | tail -n 50 || true
+          show tail -n 400 "$RUNNER_TEMP/node-pressure.log"
           # #2420: what held port 443 when k3d's load balancer could not bind it.
-          sudo ss -ltnp 'sport = :443' || true
-          docker ps -a || true
+          sudo timeout --kill-after=1s 8s ss -ltnp 'sport = :443' || true
+          show docker ps -a
 
+          cluster get all,cluster.postgresql.cnpg.io -A
+          cluster get certificates,certificaterequests -A
+          cluster get orders.acme.cert-manager.io,challenges.acme.cert-manager.io -A -o wide
+          cluster -n ehos-acme-test logs deployment/pebble --tail=200
+          cluster -n cert-manager logs deployment/cert-manager --tail=300
+          cluster -n ehos-system describe pods
+          cluster -n ehos-system logs deploy/ehos-governance --all-containers
+          cluster -n ehos-system logs deploy/ehos-operator
+          cluster -n ehos-data logs deploy/ehos-keeper --tail=500
+          cluster -n ehos-env-production describe pods
+          cluster get events -A --sort-by=.metadata.creationTimestamp
+          cluster top node
+          cluster top pod -A --sort-by=memory
+          cluster describe node
+          cluster -n ehos-env-production logs deploy/ledger --all-containers
+
+      # Also after a step above failed or ran past its bound.
       - name: Tear it down, leaving nothing
+        if: always()
+        timeout-minutes: 5
         run: |
           mix ehos.cluster down --yes
           test -z "$(docker ps --all --quiet --filter name=k3d-ehos)"

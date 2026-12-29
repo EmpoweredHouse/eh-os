@@ -95,6 +95,28 @@ defmodule Ehos.CITest do
     refute run =~ ~r/--slowest|--trace/
   end
 
+  # #3004: a command with no bound held a failed shard for its 2 hours, and its log was lost.
+  @tag :tmp_dir
+  test "a command of the cluster's state that hangs hides no other, and the cluster is still removed",
+       %{tmp_dir: dir} do
+    %{"steps" => steps} = cluster_jobs()["cluster"]
+    state = Enum.find(steps, &(&1["name"] == "Show the cluster's state"))
+    down = Enum.find(steps, &(&1["name"] == "Tear it down, leaving nothing"))
+
+    {output, status} = run_with_every_command_hanging(dir, state["run"])
+    bounded = dir |> Path.join("bounded") |> File.read!() |> String.split("\n", trim: true)
+
+    assert status == 0
+    refute File.exists?(Path.join(dir, "unbounded"))
+    assert length(bounded) == length(Regex.scan(~r/^\s*(?:show|cluster|sudo) /m, state["run"]))
+    assert Enum.all?(bounded, &String.starts_with?(&1, "--kill-after=1s 8s "))
+    assert output =~ "did not end within 8 seconds: kubectl --context k3d-ehos describe node"
+
+    assert length(bounded) * 9 < state["timeout-minutes"] * 60
+    assert down["if"] == "always()"
+    assert is_integer(down["timeout-minutes"])
+  end
+
   # D-183: a pull request waits for the core in shards; the full run adds a shard for each other
   # tier, and the tiers are the tags a cluster test module may carry (test/ehos/cluster_tiers_test.exs).
   # D-205: the shards are cluster.yml's, which CI and the release call.
@@ -857,6 +879,26 @@ defmodule Ehos.CITest do
       |> Map.merge(env)
 
     System.cmd("bash", ["-e", "-c", step["run"]], cd: repo, env: env, stderr_to_stdout: true)
+  end
+
+  # A step's script where `timeout` ends every command it is given as one that hung, and a command
+  # that reaches a cluster or a container without it leaves the file `unbounded`.
+  defp run_with_every_command_hanging(dir, script) do
+    stubs = %{
+      "timeout" => ~s(echo "$*" >>"#{dir}/bounded"; exit 124),
+      "sudo" => ~s(exec "$@"),
+      "kubectl" => ~s(touch "#{dir}/unbounded"),
+      "docker" => ~s(touch "#{dir}/unbounded")
+    }
+
+    for {name, body} <- stubs do
+      path = Path.join(dir, name)
+      File.write!(path, "#!/bin/sh\n#{body}\n")
+      File.chmod!(path, 0o755)
+    end
+
+    env = %{"PATH" => "#{dir}:#{System.get_env("PATH")}", "RUNNER_TEMP" => dir}
+    System.cmd("bash", ["-e", "-c", script], env: env, stderr_to_stdout: true)
   end
 
   defp night(run?), do: "run=#{run?}\nfull=true\nref=#{String.duplicate("a", 40)}\n"
