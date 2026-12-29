@@ -3,24 +3,22 @@ defmodule Ehos.Repo.Migrations.CreateEiRecipients do
 
   # D-EI: a recipient of the `ei` role is a principal of its own, whose id its row shares (D-37),
   # with at most two keys live at once. Removing a recipient or a key marks it, and the principal
-  # stays for the record. The audit record names how a recipient's reads came, `via` `ei`. The
-  # installation's pseudonym key is known to the governance plane by its fingerprint only, pinned
-  # at its first use and never changed in place.
+  # stays for the record. The installation's pseudonym key is known to the governance plane by its
+  # fingerprint only, pinned at its first use and never changed in place.
   #
   # D-266: a recipient and its key let a system outside the installation read what every production
   # application exports, so a change of either leaves a row in state_changes, which names the public
   # key and never keeps it. The trace knows a row by its `id`, so a key has one beside its `kid`.
+  #
+  # `principals` is the one table in use that this locks. `audit_events` is changed by
+  # 20261229192925, alone: a decision writes its audit row and then reads the principal the row
+  # names, so holding the two tables' locks at once could deadlock with one.
   def up do
+    execute("SET LOCAL lock_timeout = '5s'")
     drop constraint(:principals, :kind_is_known)
 
     create constraint(:principals, :kind_is_known,
              check: "kind IN ('person', 'agent', 'workload', 'deployment_identity', 'recipient')"
-           )
-
-    drop constraint(:audit_events, :via_is_known)
-
-    create constraint(:audit_events, :via_is_known,
-             check: "via IN ('console', 'release', 'api', 'governance', 'ei')"
            )
 
     create table(:ei_recipients, primary_key: false) do
@@ -120,6 +118,8 @@ defmodule Ehos.Repo.Migrations.CreateEiRecipients do
   # The audit record is never cut: once it names a recipient or a read through `ei`, the rollback
   # stops and says so, as D-110's does for a deployment identity.
   def down do
+    execute("SET LOCAL lock_timeout = '5s'")
+
     execute """
     DO $$
     BEGIN
@@ -139,12 +139,6 @@ defmodule Ehos.Repo.Migrations.CreateEiRecipients do
     drop table(:ei_recipient_keys)
     drop table(:ei_recipients)
     execute "DELETE FROM principals WHERE kind = 'recipient'"
-
-    drop constraint(:audit_events, :via_is_known)
-
-    create constraint(:audit_events, :via_is_known,
-             check: "via IN ('console', 'release', 'api', 'governance')"
-           )
 
     drop constraint(:principals, :kind_is_known)
 
