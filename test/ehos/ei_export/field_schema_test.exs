@@ -142,9 +142,13 @@ defmodule Ehos.EiExport.FieldSchemaTest do
              {["schema"], "is an object without additionalProperties: false; it must be closed"}
            ]
 
-    assert reasons(%{"type" => "object", "additionalProperties" => false}) == [
-             {["schema"], "is an object that names no properties; each place of a value is named"}
-           ]
+    # A list of empty objects still tells how many there are, and names no place that says so.
+    unnamed = "is an object that names no properties; each place of a value is named"
+    empty = object(%{})
+
+    assert reasons(Map.delete(empty, "properties")) == [{["schema"], unnamed}]
+    assert reasons(empty) == [{["schema"], unnamed}]
+    assert reasons(%{"type" => "array", "items" => empty}) == [{["schema", "items"], unnamed}]
 
     assert reasons(%{"type" => "array"}) == [
              {["schema"], "is an array without items; each place of a value is named"}

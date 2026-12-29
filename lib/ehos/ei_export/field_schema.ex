@@ -95,7 +95,7 @@ defmodule Ehos.EiExport.FieldSchema do
 
   defp object_reasons(node, path) do
     Enum.concat([
-      if(is_map_key(node, "properties"),
+      if(names_properties?(node),
         do: [],
         else: [{path, "is an object that names no properties; each place of a value is named"}]
       ),
@@ -107,6 +107,8 @@ defmodule Ehos.EiExport.FieldSchema do
       on_container(node, path)
     ])
   end
+
+  defp names_properties?(node), do: Map.get(node, "properties", %{}) != %{}
 
   defp array_reasons(node, path) do
     Enum.concat([
