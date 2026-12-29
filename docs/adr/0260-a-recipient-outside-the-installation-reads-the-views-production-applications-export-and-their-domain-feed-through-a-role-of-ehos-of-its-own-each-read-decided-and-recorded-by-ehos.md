@@ -364,8 +364,8 @@ stores, and the part that faces the internet holds nothing that opens the databa
   whole, so a moved pin is never read as a change of the business.
 - An activation the renderer fails three times in a row, on any node, or whose whole description
   would be larger than the role may answer, is marked failed. The next item names in `since` the
-  version it counts from. When what changed could not be written twice, or was larger than the
-  role may answer, the third attempt writes the whole description. Every later change is counted
+  version it counts from. When two attempts at what changed failed, or gave more than the role may
+  answer, the third attempt writes the whole description. Every later change is counted
   from the last activation described, whose documents a newer renderer can refuse, so without it
   one refusal would stop the feed.
 - One render has 30 seconds and 64 MiB of memory, its binaries counted. At most five run at once on
@@ -496,10 +496,11 @@ Reading environments other than production.
   end, its removal, and the reads recorded under it.
 - Bad, because the 64 MiB of a render hold less than a deployment may bring, 32 MiB of graph
   documents. Measured on 29 December 2026 with copies of two example contracts of ehos_contract, a
-  render held the whole description of 208 documents, 4.7 MiB in all, and not of 240, 5.4 MiB. It
+  render held the whole description of 192 documents, 4.3 MiB in all, and not of 240, 5.4 MiB. It
   held the change between two sets of 104 documents, 2.3 MiB each, and not of 120, 2.7 MiB. Past
   the first bound, the feed of an application gets no new item, and the console says why. Past the
-  second alone, each change is an item with the whole description.
+  second alone, each deployment that carries other documents gives an item with the whole
+  description, also when nothing changed for the business.
 - Bad, because the feed is a second copy of what the graph documents say, frozen by the renderer
   of its day.
 - Bad, because the renderer is pinned to a commit of ehos_contract that is not released yet; its
