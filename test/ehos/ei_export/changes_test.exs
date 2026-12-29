@@ -152,6 +152,7 @@ defmodule Ehos.EiExport.ChangesTest do
                change: "exit",
                from: "pseudonym",
                to: "plain",
+               pseudonym: %{from: "untyped:id", to: nil},
                personal: personal,
                free_text: false,
                untyped_id: false,
@@ -163,7 +164,13 @@ defmodule Ehos.EiExport.ChangesTest do
       assert %{views: [%{fields: [back]}], widens: false} =
                EiExport.changes(candidate, production)
 
-      assert back == %{value | from: "plain", to: "pseudonym", widens: false}
+      assert back == %{
+               value
+               | from: "plain",
+                 to: "pseudonym",
+                 pseudonym: %{from: nil, to: "untyped:id"},
+                 widens: false
+             }
     end
   end
 
@@ -215,6 +222,7 @@ defmodule Ehos.EiExport.ChangesTest do
         change: "stops",
         from: "plain",
         to: nil,
+        pseudonym: %{from: nil, to: nil},
         personal: false,
         free_text: false,
         untyped_id: false,
@@ -479,7 +487,11 @@ defmodule Ehos.EiExport.ChangesTest do
       assert new.fields == every
 
       assert old.fields ==
-               Enum.map(every, &%{&1 | change: "stops", from: &1.to, to: nil, widens: false})
+               Enum.map(every, fn value ->
+                 pseudonym = %{from: value.pseudonym.to, to: nil}
+                 stops = %{value | change: "stops", from: value.to, to: nil, widens: false}
+                 %{stops | pseudonym: pseudonym}
+               end)
 
       refute changes.widens
     end
@@ -519,6 +531,46 @@ defmodule Ehos.EiExport.ChangesTest do
 
     assert Enum.map(values, & &1.field) == ~w(entry_id member_id account_id lines lines)
     assert EiExport.personal_started(production, candidate) == ["entries.member_id"]
+  end
+
+  test "names whose pseudonym a value is on each side, also where it changes" do
+    of = fn change -> {change.change, change.from, change.to, change.pseudonym} end
+    marked = &put_in(&1, ["schema", "x-ehos-pseudonym"], "ehos.person")
+    candidate = with_field(export_document(), "entries", "member_id", marked)
+
+    assert [%{fields: fields}] = EiExport.changes(export_document(), candidate).views
+
+    assert Enum.map(fields, of) == [
+             {"stops", "pseudonym", nil, %{from: "member", to: nil}},
+             {"starts", nil, "pseudonym", %{from: nil, to: "ehos.person"}}
+           ]
+
+    plain = fn member ->
+      schema = Map.delete(member["schema"], "x-ehos-pseudonym")
+      %{member | "exit" => "plain", "schema" => schema}
+    end
+
+    named = with_field(export_document(), "entries", "member_id", plain)
+    exit = {"exit", "pseudonym", "plain", %{from: "member", to: nil}}
+
+    # The last also where production had no document in force, by the entity in another view.
+    renamed = with_view(named, "entries", &%{&1 | "name" => "entries_2"})
+
+    for {from, to, let_out} <- [
+          {export_document(), named, []},
+          {nil, named, [export_document()]},
+          {nil, renamed, [export_document()]}
+        ] do
+      assert [^exit] =
+               for(
+                 view <- EiExport.changes(from, to, let_out).views,
+                 %{field: "member_id"} = value <- view.fields,
+                 do: of.(value)
+               )
+    end
+
+    assert [%{fields: [back]}] = EiExport.changes(named, export_document()).views
+    assert of.(back) == {"exit", "plain", "pseudonym", %{from: nil, to: "member"}}
   end
 
   describe "an identifier that was a pseudonym for recipients" do

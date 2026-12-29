@@ -160,10 +160,12 @@ the promotion is decided, and for a utility service.
       "document": {"from": false, "to": true},
       "fields": [
         {"field": "contact_email", "path": [], "label": "Contact email", "change": "starts",
-         "from": null, "to": "plain", "personal": true, "free_text": false,
+         "from": null, "to": "plain", "pseudonym": {"from": null, "to": null},
+         "personal": true, "free_text": false,
          "untyped_id": false, "widens": true},
         {"field": "delivery", "path": ["driver_ref"], "label": "Delivery", "change": "starts",
-         "from": null, "to": "plain", "personal": false, "free_text": false,
+         "from": null, "to": "plain", "pseudonym": {"from": null, "to": null},
+         "personal": false, "free_text": false,
          "untyped_id": true, "widens": false}
       ]
     }
@@ -232,10 +234,16 @@ the promotion is decided, and for a utility service.
   - that document did not let out an identifier of the entity, for example because the view did not
     leave then, or because the entity has another name now.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
-  does not leave. The review does not list a value when only these change: its label, its unit, the
-  words that it can be, its limits, whether it can be null, or whether it is one value or a list of
-  them. It does not list a change of a view's title, date or medium alone either, because the same
-  values leave.
+  does not leave.
+- `pseudonym` says whose pseudonym the value is on each side, and null where it is none. It is one of
+  these:
+  - a subject of the application, such as `member`;
+  - `ehos.person`, a person who signs in through EHOS. The pseudonym of such a person is the same in
+    every application, so a recipient can join what the applications let out about that person;
+  - `untyped:id`, for an identifier when the contract does not say what it names.
+- The review does not list a value when only these change: its label, its unit, the words that it can
+  be, its limits, whether it can be null, or whether it is one value or a list of them. It does not
+  list a change of a view's title, date or medium alone either, because the same values leave.
 - These marks are as the value is on the side shown, the candidate's where it leaves:
   - `personal` is true for a value of a field that the contract marks personal and that the team
     of the application lets out;

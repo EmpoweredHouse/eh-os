@@ -422,6 +422,7 @@ defmodule EhosWeb.PromotionControllerTest do
                      "change" => "starts",
                      "from" => nil,
                      "to" => "plain",
+                     "pseudonym" => %{"from" => nil, "to" => nil},
                      "personal" => true,
                      "free_text" => true,
                      "untyped_id" => true,

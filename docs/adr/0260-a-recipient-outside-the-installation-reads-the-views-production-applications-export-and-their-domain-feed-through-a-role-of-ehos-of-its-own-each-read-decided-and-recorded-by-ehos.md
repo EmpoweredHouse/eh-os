@@ -306,7 +306,9 @@ stores, and the part that faces the internet holds nothing that opens the databa
   values, so whoever approves can compare the two, also where the view's table got another name. A
   contract that gets another id, or a read model that gets another name, over the same table is such
   a view, though the team changed nothing else, and its personal values then widen authority as
-  below; a new name of the contract's module alone changes nothing here. The review marks the personal
+  below; a new name of the contract's module alone changes nothing here. The review says on each
+  side whose pseudonym a value is, and that the one of a person of EHOS is the same in every
+  application. It marks the personal
   values whose block the team overrode, the values a person writes, which the contract marks, and
   the identifiers whose contract does not say what they name, and it says when a view starts or
   stops being read as documents. It also says when the business description starts to leave, with

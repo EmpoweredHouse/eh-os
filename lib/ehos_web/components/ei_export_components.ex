@@ -9,7 +9,8 @@ defmodule EhosWeb.EiExportComponents do
   To check are a personal value, one that was a pseudonym for recipients and leaves as it is, one that the
   contract no longer marks personal, one that took another's place, one that a person writes, and
   an identifier with no referent that leaves as it is. The first two stand out where they widen
-  authority. These are the contracts' marks, so a row also counts the values that start to leave as
+  authority. A value that leaves as the pseudonym of a person of EHOS says so, and the card says that
+  this pseudonym is the same in every application. These are the contracts' marks, so a row also counts the values that start to leave as
   they are with none, and says "nothing" only where no such value starts. A view or a value that
   took another's place says so, and so does the one whose place it took. A label is isolated in
   `<bdi>`, as a capability's is (D-75).
@@ -70,6 +71,10 @@ defmodule EhosWeb.EiExportComponents do
         <span class="text-fg-tertiary">
           A pseudonym is a code that EHOS puts in place of the value, the same one each time. A
           recipient can tell that rows are about the same person or thing, but not which one.
+          <span :if={ehos_person?(@export.views)} data-mark="ehos-person">
+            The pseudonym of a person who signs in through EHOS is the same in every application. So a
+            recipient can join what the applications let out about that person.
+          </span>
         </span>
       </:foot>
     </.table_card>
@@ -404,6 +409,12 @@ defmodule EhosWeb.EiExportComponents do
     Enum.any?(views, fn view -> Enum.any?(view.fields, &("pseudonym" in [&1.from, &1.to])) end)
   end
 
+  # Whether a listed value leaves as the pseudonym of a person of EHOS, not of a subject that one
+  # application has.
+  defp ehos_person?(views),
+    do:
+      Enum.any?(views, fn view -> Enum.any?(view.fields, &(&1.pseudonym.to == "ehos.person")) end)
+
   # What the approver must check in a view, the weightiest first. An identifier with no referent
   # that leaves as a pseudonym names nobody, so only its own row speaks of it.
   defp checks(%{fields: fields}) do
@@ -454,7 +465,8 @@ defmodule EhosWeb.EiExportComponents do
           {"no-longer-personal", value.change == "personal" and not value.personal, true},
           {"no-pseudonym", value.change == "exit" and to == "plain", true},
           {"free-text", value.free_text, true},
-          {"untyped-id", value.untyped_id, to == "plain"}
+          {"untyped-id", value.untyped_id, to == "plain"},
+          {"ehos-person", value.pseudonym.to == "ehos.person", false}
         ],
         do: {mark, check?}
   end
@@ -476,6 +488,9 @@ defmodule EhosWeb.EiExportComponents do
 
   defp said("free-text", _value),
     do: "A person writes this value, so it can hold any text, also personal data."
+
+  defp said("ehos-person", _value),
+    do: "It is the pseudonym of a person who signs in through EHOS."
 
   defp said("untyped-id", %{to: "pseudonym"}),
     do: "The contract does not say what this identifier names."

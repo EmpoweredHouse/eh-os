@@ -356,6 +356,28 @@ defmodule EhosWeb.EiExportComponentsTest do
            ]
   end
 
+  test "says which value leaves as the pseudonym of a person of EHOS, and what a recipient can join by it" do
+    stops = %{value() | pseudonym: %{from: "account", to: nil}}
+    starts = %{stops | change: "starts", from: nil, to: "pseudonym"}
+    moved = shown([stops, %{starts | pseudonym: %{from: nil, to: "ehos.person"}}])
+
+    assert texts(moved, ".ei-export-field [data-mark=ehos-person]") == [
+             "It is the pseudonym of a person who signs in through EHOS."
+           ]
+
+    assert texts(moved, "[data-mark=ehos-person]") |> List.last() ==
+             "The pseudonym of a person who signs in through EHOS is the same in every " <>
+               "application. So a recipient can join what the applications let out about that " <>
+               "person."
+
+    own = shown([stops, %{starts | pseudonym: %{from: nil, to: "account"}}])
+    assert texts(own, "[data-mark=ehos-person]") == []
+
+    # One that stops is no reason to say it.
+    gone = shown([%{stops | pseudonym: %{from: "ehos.person", to: nil}}])
+    assert texts(gone, "[data-mark=ehos-person]") == []
+  end
+
   test "marks nothing of a value once it stops leaving" do
     said = shown([%{value() | personal: true, free_text: true, untyped_id: true}])
 
@@ -374,6 +396,7 @@ defmodule EhosWeb.EiExportComponentsTest do
       change: "stops",
       from: "pseudonym",
       to: nil,
+      pseudonym: %{from: "account", to: nil},
       personal: false,
       free_text: false,
       untyped_id: false,
