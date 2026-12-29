@@ -101,6 +101,9 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
    the same `id` in `workloads`. The database does not trace a new row there, which can name another application.
 4. Remove the right in the console, for example the role binding. The page **Installation › Empowered
    Intelligence** has the recipients of the role `ei` and their keys.
+   If the `table` is `ei_export_documents`, the row says what an application lets out to those recipients.
+   Neither the console nor the API changes it. Remove the recipients first, so that nothing more leaves. Then
+   the owner of the database deletes the row, or corrects its `document` if a deployment or a build names it.
 5. If you removed a role binding, read the newest row of `state_changes` for the same `row_id`. Its `operation` is
    `delete`, and its `kept` says what EHOS removed. If that is not the right you compared, someone changed it meanwhile. Start again from step 3.
 6. Change the password of the database role that `database_role` in the row names.

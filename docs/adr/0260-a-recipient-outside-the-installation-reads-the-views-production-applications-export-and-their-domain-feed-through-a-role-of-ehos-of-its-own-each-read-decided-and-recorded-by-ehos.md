@@ -333,11 +333,13 @@ to a recipient and each refused, within D-145's bound, which this extends with t
 **each request the governance plane decided**, allowed or refused, as `ei.read`, with what it
 allowed to be read. D-39 gains a recipient as an actor.
 
-A recipient or a key also gives a right that lasts, so the database traces each change of either,
-as [D-266](0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)
-says. A change that no decision of EHOS explains is reported in the audit record. The trace names
-a key by its `kid`, its recipient and its end, and never holds the public key. An export document
-counts only once a deployment names it, and D-266 already traces that name on the deployment.
+A recipient or a key also gives a right that lasts, and an export document says what of an
+application they read. So the database traces each change of the three, as [D-266](0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)
+says. A change that no decision of EHOS explains is reported in the audit record. Someone who adds a
+false decision in the same transaction gets no report, and the trace keeps the change. The trace
+names a key by its `kid`, its recipient and its end, and never holds the public key. It names an
+export document by its application and digest. When a deployment is made to name another export
+document by hand, D-266 traces and reports the change, but not which document it named before.
 
 ### What a compromised `ei` role reaches
 
@@ -428,7 +430,7 @@ Reading environments other than production.
   it, out of EHOS's reach. This risk is accepted.
 - Bad, because someone who holds the password of EHOS's database can add a recipient with a key of
   their own, and read from outside the installation what every production application exports.
-  D-266 reports it, and does not stop it.
+  D-266 reports it, unless they add a false decision beside it, and does not stop it.
 - Bad, because each read waits for the governance plane.
 - Bad, because the recipient's private key lives in EI's settings. A leak is bounded by the key's
   end, its removal, and the reads recorded under it.
