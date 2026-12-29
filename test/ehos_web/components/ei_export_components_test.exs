@@ -99,7 +99,7 @@ defmodule EhosWeb.EiExportComponentsTest do
     said = review([view])
 
     assert [row] = texts(said, "#review-views-0 > tr:first-child")
-    assert row =~ "Entries ledger_entries Changes 1 changes nothing"
+    assert row =~ "Entries nothing ledger_entries Changes 1 changes"
 
     assert [detail] = texts(said, "#review-views-0-detail [data-view=ledger_entries] > p")
 
@@ -163,27 +163,35 @@ defmodule EhosWeb.EiExportComponentsTest do
     assert texts(said, "#review-views-0-values") == []
   end
 
-  # The marks are the contract's: "nothing" would say that EHOS knows what the values hold.
-  test "says that no value is marked where one starts to leave, and nothing to check where none does" do
-    said = fn change, fields ->
+  # The marks are the contract's: "nothing" would say that EHOS knows what the values hold, and so
+  # would one marked value that stands for the rest.
+  test "counts the values that start to leave with no mark, and says nothing only where none starts" do
+    checks = fn change, fields ->
       [%{view(fields) | change: change}]
       |> review()
-      |> texts("#review-views-0 > tr:first-child > td:nth-child(5)")
+      |> texts("#review-views-0 > tr:first-child > td:nth-child(2)")
     end
 
-    starts = %{value() | field: "salary", change: "starts", from: nil, to: "plain"}
+    salary = %{value() | field: "salary", change: "starts", from: nil, to: "plain"}
+    note = %{salary | field: "note", free_text: true}
 
-    assert said.("starts", [starts]) == ["no value is marked"]
-    assert said.("changes", [value(), starts]) == ["no value is marked"]
-    assert said.("changes", [value()]) == ["nothing"]
+    assert checks.("starts", [salary]) == ["1 value with no mark"]
 
-    assert said.("changes", [%{value() | change: "exit", from: "plain", to: "pseudonym"}]) == [
+    assert checks.("starts", [salary, %{salary | field: "birth_date"}, note]) == [
+             "1 text that a person writes 2 values with no mark"
+           ]
+
+    assert checks.("starts", [note]) == ["1 text that a person writes"]
+    assert checks.("changes", [value(), salary]) == ["1 value with no mark"]
+    assert checks.("changes", [value()]) == ["nothing"]
+
+    assert checks.("changes", [%{value() | change: "exit", from: "plain", to: "pseudonym"}]) == [
              "nothing"
            ]
 
-    assert said.("stops", []) == ["nothing"]
+    assert checks.("stops", []) == ["nothing"]
 
-    assert [explained] = [view([starts])] |> review() |> texts("#review-explained")
+    assert [explained] = [view([salary])] |> review() |> texts("#review-explained")
     assert explained =~ "EHOS marks only what the contracts say of a value."
   end
 
@@ -192,10 +200,10 @@ defmodule EhosWeb.EiExportComponentsTest do
     starts = %{stops | change: "starts", from: nil, to: "plain"}
     said = shown([stops, starts, %{stops | field: "city"}])
 
-    assert texts(said, "#review-views-0 > tr:first-child > td:nth-child(4)") == ["2 change"]
+    assert texts(said, "#review-views-0 > tr:first-child > td:nth-child(5)") == ["2 change"]
     assert texts(said, "[data-check]") == ["1 other value under the same name"]
 
-    assert texts(shown([stops, starts]), "#review-views-0 > tr:first-child > td:nth-child(4)") ==
+    assert texts(shown([stops, starts]), "#review-views-0 > tr:first-child > td:nth-child(5)") ==
              ["1 changes"]
   end
 
@@ -266,17 +274,17 @@ defmodule EhosWeb.EiExportComponentsTest do
     row = fn at -> texts(said, "#review-views-#{at} > tr:first-child") end
 
     assert row.(0) == [
-             "Orders orders Stops leaving Another read model takes its place, under the same " <>
-               "name. all stop nothing"
+             "Orders nothing orders Stops leaving Another read model takes its place, under the " <>
+               "same name. all stop"
            ]
 
     assert row.(1) == [
-             "Orders orders Starts to leave It is another read model than before, under the " <>
-               "same name. nothing"
+             "Orders nothing orders Starts to leave It is another read model than before, under " <>
+               "the same name."
            ]
 
-    assert row.(2) == ["Orders returns Starts to leave nothing"]
-    assert row.(3) == ["Orders visits Stops leaving all stop nothing"]
+    assert row.(2) == ["Orders nothing returns Starts to leave"]
+    assert row.(3) == ["Orders nothing visits Stops leaving all stop"]
   end
 
   # One of a read model that took another's place: the old one's column does not show there.
