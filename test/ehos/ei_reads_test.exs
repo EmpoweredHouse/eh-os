@@ -350,6 +350,45 @@ defmodule Ehos.EiReadsTest do
   end
 
   # The statements of docs/audit-api.md, "Before you add new keys for the recipients".
+  describe "what one application lets out" do
+    test "is what the list has of it, with each value that leaves", c do
+      office = submitted(c)
+      in_office = deployed(c, office, production(), exporting(office))
+      _in_ledger = deployed(c, submitted(c), production(), [])
+
+      assert {:ok, export, views} = EiReads.export(c.admin, in_office.id)
+      assert {:ok, exports} = EiReads.exports(c.admin)
+      assert export == Enum.find(exports, &(&1.deployment == in_office.id))
+      assert Enum.map(views, & &1.view) == Enum.map(export.views, & &1.name)
+
+      assert Enum.map(views, fn view -> view.fields |> Enum.map(& &1.field) |> Enum.uniq() end) ==
+               Enum.map(export.views, & &1.fields)
+    end
+
+    test "is not given of a deployment that is not in force in production", c do
+      office = submitted(c)
+      elsewhere = deployed(c, office, environment_fixture(), exporting(office))
+
+      for id <- [elsewhere.id, Ecto.UUID.generate(), "no id"] do
+        assert EiReads.export(c.admin, id) == {:error, :not_found}, id
+      end
+    end
+
+    test "is refused, and recorded, to a person who does not manage recipients", c do
+      office = submitted(c)
+      in_office = deployed(c, office, production(), exporting(office))
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      for scope <- [Scope.for_person(operator), nil] do
+        assert EiReads.export(scope, in_office.id) == {:error, :forbidden}
+      end
+
+      assert %Event{outcome: :refused, reason: "missing_capability"} =
+               Repo.get_by!(Event, action: "ei_export.read", actor_id: operator.id)
+    end
+  end
+
   describe "the guide to what leaves" do
     test "deletes the export documents that nothing names, and no other", c do
       [ledger, office, visits] = for _ <- 1..3, do: submitted(c)
