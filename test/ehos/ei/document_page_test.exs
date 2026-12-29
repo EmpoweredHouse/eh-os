@@ -134,8 +134,16 @@ defmodule Ehos.Ei.DocumentPageTest do
 
   test "takes the title from the view's title field, or the key where it has none", c do
     document = DocumentsFixtures.document("p-1")
+    unnamed = put_value(%{document | "title" => nil}, "name", nil)
 
-    assert {:ok, %{documents: [%{title: "p-1"}]}} = page(c.entry, %{document | "title" => nil})
+    fields =
+      Enum.map(DocumentsFixtures.entry()["fields"], fn
+        %{"name" => "name"} = name -> put_in(name, ["schema", "type"], ["string", "null"])
+        field -> field
+      end)
+
+    may_be_unnamed = entry!(DocumentsFixtures.titles(), %{"fields" => fields})
+    assert {:ok, %{documents: [%{title: "p-1"}]}} = page(may_be_unnamed, unnamed)
 
     assert page(c.entry, %{document | "title" => 7}) ==
              invalid("a document's title is not valid against the schema of the field name")
@@ -158,8 +166,10 @@ defmodule Ehos.Ei.DocumentPageTest do
     assert page(c.entry, %{document | "key" => ["p-2"]}) ==
              invalid("a document's key is not the values of its key fields")
 
-    assert page(c.entry, %{document | "title" => "Another name"}) ==
-             invalid("a document's title is not the value of its field name")
+    for title <- ["Another name", nil] do
+      assert page(c.entry, %{document | "title" => title}) ==
+               invalid("a document's title is not the value of its field name")
+    end
 
     # An enum's member stands in the key by its name, and in its attribute and a title by its label.
     # An identifier that leaves as a pseudonym stands in both as the application holds it.

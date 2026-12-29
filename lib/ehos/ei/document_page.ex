@@ -355,7 +355,7 @@ defmodule Ehos.Ei.DocumentPage do
   defp read(part, %{"x-ehos-contract-enum-labels" => labels}), do: Map.get(labels, part, part)
   defp read(part, _schema), do: part
 
-  defp same_title(%{title: %{field: field}} = entry, title, given) when title != nil do
+  defp same_title(%{title: %{field: field}} = entry, title, given) do
     if is_map_key(entry.rows.fields[field].schema, "x-ehos-contract-refers-to") or
          given[field]["value"] == title,
        do: :ok,
