@@ -3,6 +3,8 @@ defmodule Ehos.ReleaseWorkflowTest do
   # compiling EHOS a token that can write, or one publishing job both tokens, fails here first.
   use ExUnit.Case, async: true
 
+  alias EhosPlatform.K3d.Definition
+
   @moduletag evidence: "D-92"
   @moduletag :tmp_dir
 
@@ -22,6 +24,22 @@ defmodule Ehos.ReleaseWorkflowTest do
            }
 
     assert permissions(workflow, "prepare") == %{"contents" => "read"}
+  end
+
+  # Package makes what is published, so no code of EHOS or its dependencies runs in it: the k3s it
+  # needs is read in a job of its own, which holds read access alone and gives Package one value.
+  test "Package compiles nothing, and the job that reads the k3s holds read access alone", %{
+    workflow: workflow
+  } do
+    steps = workflow["jobs"]["package"]["steps"]
+
+    refute "erlef/setup-beam" in Enum.map(steps, &action/1)
+
+    for %{"run" => run} <- steps do
+      refute run =~ ~r/\b(mix|elixir|erl|iex)\b/, run
+    end
+
+    assert permissions(workflow, "cluster-k3s") == %{"contents" => "read"}
   end
 
   # The job that fetches the dependencies, whose `mix.exs` files it evaluates, compiles nothing and
@@ -197,7 +215,7 @@ defmodule Ehos.ReleaseWorkflowTest do
     workflow: workflow,
     tmp_dir: dir
   } do
-    cluster = EhosPlatform.K3d.Definition.k3s()
+    cluster = Definition.k3s()
     oldest = workflow["env"]["OLDEST_K3S"]
 
     assert {output, 0} = oldest_kubernetes(workflow, dir, oldest, cluster)
@@ -252,27 +270,25 @@ defmodule Ehos.ReleaseWorkflowTest do
     end
   end
 
-  # D-268: Package reads the k3s from ehos_platform's code at the commit mix.lock holds, before
-  # the step that compares it, and the Cluster job asks `mix ehos.cluster up` for the k3s it is
+  # D-268: a job of its own reads the k3s from ehos_platform's code at the commit mix.lock holds,
+  # for Package's step that compares it, and the Cluster job asks `mix ehos.cluster up` for the k3s it is
   # given: no file of eh-os names one.
   @tag evidence: "D-268"
   test "the k3s comes from ehos_platform, and the shard asks for its own with --k3s", %{
     workflow: workflow
   } do
-    steps = workflow["jobs"]["package"]["steps"]
-    ids = Enum.map(steps, & &1["id"])
-    read = Enum.find(steps, &(&1["id"] == "cluster-k3s"))["run"]
+    job = workflow["jobs"]["cluster-k3s"]
+    read = Enum.find(job["steps"], &(&1["id"] == "k3s"))["run"]
 
     assert read =~ ~S{Code.eval_file("mix.lock")}
     assert read =~ ~S{lockfile: "mix.lock"}
     assert read =~ "IO.puts(EhosPlatform.K3d.Definition.k3s())"
+    assert job["outputs"] == %{"k3s" => "${{ steps.k3s.outputs.k3s }}"}
 
-    assert Enum.find_index(ids, &(&1 == "cluster-k3s")) <
-             Enum.find_index(ids, &(&1 == "kubernetes"))
+    assert workflow["jobs"]["package"]["needs"] == "cluster-k3s"
 
-    assert Enum.find(steps, &(&1["id"] == "kubernetes"))["env"] == %{
-             "CLUSTER_K3S" => "${{ steps.cluster-k3s.outputs.k3s }}"
-           }
+    assert Enum.find(workflow["jobs"]["package"]["steps"], &(&1["id"] == "kubernetes"))["env"] ==
+             %{"CLUSTER_K3S" => "${{ needs.cluster-k3s.outputs.k3s }}"}
 
     up =
       YamlElixir.read_from_file!(@cluster)["jobs"]["cluster"]["steps"]

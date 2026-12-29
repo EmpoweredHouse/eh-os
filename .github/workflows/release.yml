@@ -15,6 +15,8 @@ name: Release
 # the chart, the modules, the notes, or the fields that name them:
 #   - Package, with read access only, compiles nothing: it finds the image, packages the chart,
 #     archives the modules and takes the notes, and says what each one is.
+#   - Cluster k3s, with read access only, compiles ehos_platform to read the k3s the cluster
+#     tests run on (D-268), before Package, which checks the value it gives.
 #   - Dependencies, with read access only, fetches the dependencies and compiles nothing;
 #     fetching evaluates the `mix.exs` of EHOS and of each dependency.
 #   - Prepare, with read access only, compiles EHOS, with those dependencies, to write
@@ -65,8 +67,44 @@ env:
   OLDEST_K3S: v1.37.1-k3s1
 
 jobs:
+  # D-268: the k3s the cluster tests run on is the one ehos_platform pins, by the commit mix.lock
+  # holds, and its dependencies at the versions mix.lock holds. Its code says it, compiled here
+  # and not in Package, which compiles nothing; Package checks what it gives. The last line
+  # printed, after what Mix prints as it compiles.
+  cluster-k3s:
+    name: Cluster k3s
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      k3s: ${{ steps.k3s.outputs.k3s }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - id: k3s
+        name: Read the k3s the cluster tests run on
+        run: |
+          set -euo pipefail
+          k3s=$(elixir -e '
+            {lock, []} = Code.eval_file("mix.lock")
+            {:git, url, ref, opts} = lock.ehos_platform
+            Mix.install([{:ehos_platform, git: url, ref: ref, sparse: opts[:sparse]}], lockfile: "mix.lock")
+            IO.puts(EhosPlatform.K3d.Definition.k3s())
+          ' | tail -n 1)
+          echo "k3s=$k3s" >> "$GITHUB_OUTPUT"
+
   package:
     name: Package
+    needs: cluster-k3s
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -132,26 +170,6 @@ jobs:
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
-      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
-        with:
-          version-file: .tool-versions
-          version-type: strict
-
-      # D-268: the k3s the cluster tests run on is the one ehos_platform pins, by the commit mix.lock
-      # holds, and its dependencies at the versions mix.lock holds. Its code says it: the last line
-      # printed, after what Mix prints as it compiles.
-      - id: cluster-k3s
-        name: Read the k3s the cluster tests run on
-        run: |
-          set -euo pipefail
-          k3s=$(elixir -e '
-            {lock, []} = Code.eval_file("mix.lock")
-            {:git, url, ref, opts} = lock.ehos_platform
-            Mix.install([{:ehos_platform, git: url, ref: ref, sparse: opts[:sparse]}], lockfile: "mix.lock")
-            IO.puts(EhosPlatform.K3d.Definition.k3s())
-          ' | tail -n 1)
-          echo "k3s=$k3s" >> "$GITHUB_OUTPUT"
-
       # D-268: the oldest Kubernetes release.json names, and whether the cluster tests prove it. They
       # run on the k3s ehos_platform pins: an older Kubernetes is proved by the job Oldest
       # Kubernetes, on OLDEST_K3S, and a newer one was never run, so the release stops. Compared by
@@ -159,7 +177,7 @@ jobs:
       - id: kubernetes
         name: Choose how the oldest Kubernetes is proved
         env:
-          CLUSTER_K3S: ${{ steps.cluster-k3s.outputs.k3s }}
+          CLUSTER_K3S: ${{ needs.cluster-k3s.outputs.k3s }}
         run: |
           set -euo pipefail
           k3s='^v([0-9]+)\.([0-9]+)\.[0-9]+-k3s[0-9]+$'
