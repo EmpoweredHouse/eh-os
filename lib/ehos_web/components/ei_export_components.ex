@@ -120,17 +120,21 @@ defmodule EhosWeb.EiExportComponents do
   defp views(assigns) do
     ~H"""
     <.table id={@id} rows={rows(@views, @id)} row_id={& &1.id}>
-      <:col :let={row} label="View">
+      <:col :let={row} label="View, name in the code">
         <span class="ei-export-view" data-view={row.of.view} data-change={row.of.change}>
           <.detail_toggle for={row.id}>
             <%!-- The team writes the label, up to 256 characters: it wraps, so that "To check" stays in sight. --%>
-            <bdi class="inline-block min-w-24 max-w-64 text-left font-medium whitespace-normal [overflow-wrap:anywhere]">
+            <bdi class="inline-block min-w-32 max-w-64 text-left font-medium whitespace-normal [overflow-wrap:anywhere]">
               {row.of.label || row.of.view}
             </bdi>
           </.detail_toggle>
         </span>
+        <span class="mt-1 ml-5 block min-w-32 max-w-64">
+          <.code_name>{row.of.view}</.code_name>
+        </span>
       </:col>
-      <%!-- Beside the view, and its lines wrap: a phone shows the first two columns alone. --%>
+      <%!-- Beside the view, and its lines wrap: a phone shows the first two columns alone, so the
+      view's name in the code stands under its label. --%>
       <:col :let={row} label="To check">
         <span
           :for={check <- checks(row.of)}
@@ -143,11 +147,6 @@ defmodule EhosWeb.EiExportComponents do
         </span>
         <span :if={unmarked_said(row.of)} class="block min-w-36 text-fg-tertiary">
           {unmarked_said(row.of)}
-        </span>
-      </:col>
-      <:col :let={row} label="In the code">
-        <span class="block min-w-24 max-w-52">
-          <.code_name>{row.of.view}</.code_name>
         </span>
       </:col>
       <:col :let={row} label="If you approve">
