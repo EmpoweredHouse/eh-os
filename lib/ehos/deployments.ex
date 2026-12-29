@@ -1386,7 +1386,8 @@ defmodule Ehos.Deployments do
   The deployment in force of each application in each production environment not removed, with
   the application's and the environment's names and ids, the deployment's image, and the export
   document it carries or the reasons EHOS refused the one it brought, sorted by those names: what
-  the `ei` role's catalog lists (D-EI). A utility service is left out: it exports nothing (D-175).
+  the `ei` role's catalog is made from (D-EI); it does not name one that brought neither. A utility
+  service is left out: it exports nothing (D-175).
   """
   @spec in_force_in_production() :: [in_force_in_production()]
   defdelegate in_force_in_production(), to: Reads

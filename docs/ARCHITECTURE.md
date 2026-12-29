@@ -102,7 +102,7 @@ The other seven carry, limit or end connections. None of them decides who may do
 - The **MCP server** lets a person use applications from an AI assistant, with at most the rights they
   have by hand ([reaching applications from an AI assistant](architecture/authority/assistants.md)).
 - The **role `ei`** lets a **recipient** outside the installation read the views that production
-  applications export, and their domain feed. It is planned in
+  applications export, and the domain feed of each application that exports one. It is planned in
   [D-260](adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md),
   which is proposed. The governance plane decides and records each read, and the application's
   engine decides each query ([what leaves to a recipient](architecture/authority/recipients.md)).

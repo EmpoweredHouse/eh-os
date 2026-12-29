@@ -6,7 +6,7 @@ defmodule Ehos.EiExportFixtures do
   The document has a person, `member`, and an entity that is not one, `account`; a view `entries`
   whose rows hold a member's id as a pseudonym, an account's id as it is and a list of closed
   objects; a document view `accounts`, keyed by `account` and titled by its `name`; and a view
-  `audit_log` that is blocked.
+  `audit_log` that the compiler of the contracts refuses.
   """
 
   @doc "A leaf of a field's schema: `type`, its contract type, and any other keywords."
@@ -124,13 +124,13 @@ defmodule Ehos.EiExportFixtures do
     )
   end
 
-  @doc "The view `audit_log`, blocked: it lists no fields, and its title stands for nothing."
+  @doc "The view `audit_log`, refused: it lists no fields, and its title stands for nothing."
   @spec audit_log() :: map()
   def audit_log,
     do:
       view("audit_log", [], ["entry_id"], %{
         "exportable" => false,
-        "because" => "blocked",
+        "because" => "refused",
         "document" => true,
         "title" => "entry_id",
         "format" => nil

@@ -8,11 +8,14 @@ defmodule Ehos.DomainFeedFixtures do
   # Test support may reach into anything it sets up for a test.
   use Boundary, top_level?: true, check: [out: false]
 
+  import Ecto.Query, only: [from: 2]
   import ExUnit.Assertions, only: [flunk: 1]
 
   alias Ehos.Deployments.Deployment
   alias Ehos.DomainFeed
   alias Ehos.DomainFeed.Activation
+  alias Ehos.EiExport
+  alias Ehos.EiExportFixtures
   alias Ehos.Landscape
   alias Ehos.Repo
 
@@ -117,6 +120,29 @@ defmodule Ehos.DomainFeedFixtures do
     :ok = Landscape.keep(deployment, set)
     deployment
   end
+
+  @doc """
+  Makes the deployment `id` of `feed`'s application one that brought an export document, so that
+  the role `ei` gives out the feed; with `:refused`, one whose document EHOS refused, and with
+  `:none`, one that brought none.
+  """
+  def exports(feed, id, export \\ :exported) do
+    {1, _} =
+      Repo.update_all(from(d in Deployment, where: d.id == ^id), set: brought(feed, export))
+
+    :ok
+  end
+
+  defp brought(feed, :exported) do
+    document = EiExportFixtures.export_document(%{"application" => feed.application})
+    {:ok, kept} = EiExport.read(EiExportFixtures.export_bytes(document), feed.application)
+    [ei_export_document_id: EiExport.keep(feed.application_id, kept), ei_export_refusal: nil]
+  end
+
+  defp brought(_feed, :refused),
+    do: [ei_export_document_id: nil, ei_export_refusal: ["export document: refused"]]
+
+  defp brought(_feed, :none), do: [ei_export_document_id: nil, ei_export_refusal: nil]
 
   @doc "The version the feed shows of `activation`'s deployment."
   def version(%Activation{image: image}) do

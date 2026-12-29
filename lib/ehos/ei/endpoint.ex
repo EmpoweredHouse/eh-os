@@ -69,8 +69,6 @@ defmodule Ehos.Ei.Endpoint do
     busy:
       "This recipient has #{InFlight.limit()} requests open on this server. Wait for one to end.",
     unavailable: "EHOS cannot decide the read now. Try again later.",
-    no_such_application:
-      "No production environment or application of that name. Read the catalog again.",
     unknown_item:
       "The feed has no item of that name. Read /current as on a first load, then read the feed " <>
         "after its item.",
@@ -211,7 +209,6 @@ defmodule Ehos.Ei.Endpoint do
 
     route
     |> called(state.settings, token, fingerprint)
-    |> domain_refusal(route)
     |> decided(conn, state)
   end
 
@@ -224,12 +221,6 @@ defmodule Ehos.Ei.Endpoint do
   defp called({:current, scope}, settings, token, fingerprint),
     do: Governance.current().current(settings, token, fingerprint, scope)
 
-  # The domain description does not depend on the export: its `not_exported` says only that no
-  # such application is in force in such an environment.
-  defp domain_refusal({:error, :not_exported}, {:catalog, _scope}), do: {:error, :not_exported}
-  defp domain_refusal({:error, :not_exported}, _domain), do: {:error, :no_such_application}
-  defp domain_refusal(decided, _route), do: decided
-
   defp decided({:ok, recipient, answer}, conn, state),
     do: counted(conn, state, recipient, fn -> sent(conn, answer) end)
 
@@ -237,9 +228,6 @@ defmodule Ehos.Ei.Endpoint do
 
   defp decided({:error, :not_exported}, conn, _state),
     do: refuse(conn, 404, "not_exported", message(:not_exported))
-
-  defp decided({:error, :no_such_application}, conn, _state),
-    do: refuse(conn, 404, "not_exported", message(:no_such_application))
 
   defp decided({:error, :unknown_item}, conn, _state),
     do: refuse(conn, 409, "unknown_item", message(:unknown_item))
