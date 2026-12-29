@@ -307,6 +307,87 @@ defmodule Ehos.DomainFeedTest do
       third = activated(feed, [graph(feed, "Ledger")])
       assert DomainFeed.render_next() == {:rendered, :item}
 
+    test "an item of more parts than one statement can insert is written", %{feed: feed} do
+      described = activated(feed, [graph(feed, "Bookkeeping")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      # An insert takes 13 parameters for each part, and PostgreSQL at most 65,535 of them.
+      stub(RenderMock, :document, fn documents, budget ->
+        [part | _rest] = RenderImpl.document(documents, budget)
+        List.duplicate(part, 5_100)
+      end)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+
+      parts = from p in Part, where: p.activation_id == ^described.id
+      assert Repo.aggregate(parts, :count) == 5_100
+      assert Repo.aggregate(parts, :max, :position) == 5_100
+    end
+
+    test "an item the database refuses ends failed, and another application's is described", %{
+      feed: feed
+    } do
+      refused = activated(feed, [graph(feed, "Bookkeeping")])
+      other = feed(feed.administrator)
+      described = activated(other, [graph(other, "Accounts")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+      stub(RenderMock, :document, &refused_by_the_database(RenderImpl.document(&1, &2)))
+
+      log =
+        capture_log(fn ->
+          assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+          assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+          assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
+        end)
+
+      assert log =~ "activation #{refused.id}"
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert DomainFeed.states([refused.deployment_id, described.deployment_id]) == %{
+               refused.deployment_id => %{outcome: "failed", reason: "error"},
+               described.deployment_id => %{outcome: "item", reason: nil}
+             }
+    end
+
+    test "a change the database refuses is a full item at the third attempt", %{feed: feed} do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      second = activated(feed, [graph(feed, "Accounts")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+      stub(RenderMock, :document, &RenderImpl.document/2)
+      stub(RenderMock, :diff, &refused_by_the_database(RenderImpl.diff(&1, &2, &3)))
+
+      capture_log(fn ->
+        assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+        assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+        assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+      end)
+
+      assert {:ok, page} = DomainFeed.page(feed, item(feed, first), 10)
+      assert summary(page) == [{item(feed, second), "full", nil, version(second), version(first)}]
+    end
+
+    # The column is renamed in the test's transaction, which ends with it.
+    test "an activation whose documents cannot be read ends failed", %{feed: feed} do
+      unread = activated(feed, [graph(feed, "Bookkeeping")])
+      after_it = activated(feed(feed.administrator), [])
+      Repo.query!("ALTER TABLE graph_documents RENAME COLUMN document TO renamed")
+
+      capture_log(fn ->
+        assert DomainFeed.render_next() == {:retry, "error"}
+        assert DomainFeed.render_next() == {:retry, "error"}
+        assert DomainFeed.render_next() == {:rendered, :failed}
+      end)
+
+      assert DomainFeed.render_next() == {:rendered, :no_documents}
+
+      assert %{outcome: "failed"} =
+               DomainFeed.states([unread.deployment_id])[unread.deployment_id]
+
+      assert %{outcome: "no_documents"} =
+               DomainFeed.states([after_it.deployment_id])[after_it.deployment_id]
+    end
+
       assert {:ok, page} = DomainFeed.page(feed, nil, 10)
 
       assert summary(page) == [
@@ -797,6 +878,9 @@ defmodule Ehos.DomainFeedTest do
     case DomainFeed.render_next() do
       :none -> Enum.reverse(outcomes)
       {:rendered, outcome} -> rendered_all([outcome | outcomes])
+  # `parts`, the first with a zero byte in its text, which PostgreSQL holds in no text.
+  defp refused_by_the_database([part | rest]), do: [%{part | markdown: <<0>>} | rest]
+
     end
   end
 
