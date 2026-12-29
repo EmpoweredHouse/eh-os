@@ -7,9 +7,9 @@ defmodule Ehos.DomainFeed.Renderer do
   is left or one fails; a render runs in a task of its own, so what it raises or how long it runs
   never stops this process (`Ehos.DomainFeed.render_next/1`).
 
-  At its start, and then on its timer until it succeeds once, it runs `backfill:`, a function
-  that records the activations of the deployments active before the feed was, when it is given
-  one. Takes also `name:`, `interval:`, in milliseconds (30 seconds), and the `opts` of
+  At its start, and then on its timer, it first runs `backfill:`, when it is given one: a function
+  that records the activations of the active deployments that have none, such as those active before
+  the feed was. Takes also `name:`, `interval:`, in milliseconds (30 seconds), and the `opts` of
   `Ehos.DomainFeed.render_next/1`.
   """
 
@@ -46,23 +46,23 @@ defmodule Ehos.DomainFeed.Renderer do
 
   defp swept(state) do
     _timer = Process.send_after(self(), :sweep, state.interval)
-    passed(%{state | backfill: left(state.backfill)})
+    :ok = backfilled(state.backfill)
+    passed(state)
   end
 
-  # The backfill still to run: none once it succeeded.
-  defp left(nil), do: nil
+  # With each sweep, and not once: while an upgrade rolls, a node of an older release activates
+  # deployments and records nothing.
+  defp backfilled(nil), do: :ok
 
-  defp left(backfill) do
+  defp backfilled(backfill) do
     _recorded = backfill.()
-    nil
+    :ok
   rescue
     error ->
       Logger.error(
-        "the domain feed could not record the deployments active before it: " <>
+        "the domain feed could not record the active deployments that it does not have: " <>
           Exception.message(error)
       )
-
-      backfill
   end
 
   defp passed(state) do
