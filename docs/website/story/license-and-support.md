@@ -1,7 +1,7 @@
 ---
 title: What may a company do with EHOS, and who helps?
 description: The license of EHOS in plain words, what a partner may do for pay, and where a company gets help.
-visibility: hold
+visibility: public
 ---
 
 # What may a company do with EHOS, and who helps?
@@ -15,8 +15,9 @@ a license differ, the license is correct.
 Yes. A company may install EHOS on its own server or cloud account and use it in production. It may run
 any number of applications on it, and it may change the code of EHOS.
 
-EHOS is under the [Elastic License 2.0](https://www.elastic.co/licensing/elastic-license). The code is
-available to read and to change. This is not an open source license. Its most important limits are:
+EHOS is under the [Elastic License 2.0](https://github.com/EmpoweredHouse/eh-os/blob/main/LICENSE). The
+[code of EHOS](https://github.com/EmpoweredHouse/eh-os) is available to read and to change. This is
+not an open source license. Its most important limits are:
 
 - No one may offer a substantial set of the functions of EHOS to others as a hosted or managed service.
   This needs an agreement with EmpoweredHouse, the company that makes EHOS.
@@ -49,14 +50,17 @@ This is how EmpoweredHouse reads the license.
 
 ## Who helps with a question or a problem?
 
-A person reports an error as an issue on GitHub, and asks a question in the discussions there. The
-people who build EHOS read both, and answer when they have time. They try to correct an error as soon
+A person reports an error
+[as an issue on GitHub](https://github.com/EmpoweredHouse/eh-os/issues/new?template=bug_report.yml), and
+asks a question [in the discussions](https://github.com/EmpoweredHouse/eh-os/discussions) there. The people
+who build EHOS read both, and answer when they have time. They try to correct an error as soon
 as possible. They do not promise a time to answer or to correct. A company can also pay a partner for
 help, as the section above says.
 
-A person who finds a security problem reports it privately to <security@empowered.house>. EmpoweredHouse
-confirms within 3 working days that it received the report. It gives an assessment within 10 working
-days.
+A person who finds a security problem reports it
+[in the private form on GitHub](https://github.com/EmpoweredHouse/eh-os/security/advisories/new). If the form
+does not open, write to <security@empowered.house>. EmpoweredHouse confirms within 3 working days
+that it received the report. It gives an assessment within 10 working days.
 
 ## Who can build an application for us?
 
