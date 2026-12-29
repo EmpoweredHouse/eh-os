@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-29
 decision-makers: [Emil]
 consulted: []
@@ -213,7 +213,7 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
 - **The guide changes last.** The start guide and `local-ehos.md` name the command once a released
   `ehosctl` has it and a run on a computer with no token and no checkout has passed.
 
-On acceptance, this record amends [D-27](0027-local-toolchain-and-cluster.md) (the code of the local
+This record amends [D-27](0027-local-toolchain-and-cluster.md) (the code of the local
 cluster is no longer eh-os's alone, and Mix is the entry point for the developer's cluster only),
 [D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
 (the platform plane also has commands that need only Docker, and a group can hold commands of two
