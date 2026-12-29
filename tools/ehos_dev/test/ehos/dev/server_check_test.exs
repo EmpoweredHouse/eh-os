@@ -1337,12 +1337,15 @@ defmodule Ehos.Dev.ServerCheckTest do
     end)
   end
 
-  # kubectl and helm, as they answer on a server with EHOS installed.
+  # kubectl and helm, as they answer on a server with EHOS installed. From ehos_platform 0.30.0
+  # on, `Install.installed/1` reads the release through `run_bounded/3` (ehos-tools#1850).
   defp mock_cluster do
     stub(CommandRunnerMock, :run, fn
       "kubectl", args -> kubectl(args)
       "helm", args -> helm(args)
     end)
+
+    stub(CommandRunnerMock, :run_bounded, fn "helm", args, _timeout -> helm(args) end)
   end
 
   # The server's firewall, from outside: SSH, HTTP and HTTPS answer unless a test says which do.

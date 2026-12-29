@@ -1021,7 +1021,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     permissions:
       contents: read
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@a03ff49c22b595b02c38245ec96382e1418a99c6 # ehos_release-v0.6.0
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@ea1a19ab363cc8f2a24954aecf1f50bf055ad9db # ehos_release-v0.6.1
 
   # D-176: `main` requires the commit status `Cluster gate`, which these two jobs post on a pull
   # request's head. A status, not a job: GitHub counts a skipped required job as passed, and a job
