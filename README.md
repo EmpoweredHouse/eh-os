@@ -28,6 +28,51 @@ the commands call it EHOS for short.
 > not yet proven. [What it does not do yet](docs/INSTALLING.md#what-it-does-not-do-yet) has the full
 > list.
 
+## Start with an AI agent
+
+Open [Claude Code](https://code.claude.com/docs), or another coding agent that can work on your
+computer. Copy one of these prompts into it. Each prompt names a guide that the agent reads and
+follows.
+
+To install Empowered House OS on a server in your own cloud account:
+
+```text
+Read https://empowered.house/ehos/agent.md and install EHOS for us.
+```
+
+The agent tells you what the server costs, and waits for your yes before it makes one.
+
+To build an application, change the last word to the application that you need:
+
+```text
+Read https://empowered.house/ehos/build.md and help me build an app for quotes.
+```
+
+The agent asks about your work, then builds a prototype on your computer. It waits for your yes
+after each step. You do not need a server for the prototype.
+
+To do the same work yourself, read [Try Empowered House OS](#try-empowered-house-os).
+
+## Where does each thing go?
+
+Empowered House OS has three repositories:
+
+| Repository | What it is for |
+| --- | --- |
+| [eh-os](https://github.com/EmpoweredHouse/eh-os), this one | The platform. You install a release of it. You need a copy of the code only to run it from source or to change it. |
+| [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) | The tools to build on the platform: `ehosctl`, the application template and the design system. |
+| [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract) | The contract language and its engine, which each application uses. |
+
+**Your applications do not go in any of these repositories.** They stay with your company, for
+example in its own GitHub organization. `ehosctl init` makes the project of a new application in a
+new folder. Do not run it in a copy of eh-os.
+
+**Work on your computer** to make an application, run it and test it. For this you need no server
+and no installation of Empowered House OS.
+
+**Use a server** when other people must use the application. Install Empowered House OS on the
+server one time, then deploy each application to it.
+
 ## Which problem does Empowered House OS solve?
 
 AI agents make it fast to write a business application. They do not make it cheaper to run one.
