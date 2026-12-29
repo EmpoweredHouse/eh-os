@@ -134,8 +134,8 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       assert results["https://140.82.113.21/"] =~ "selfsigned_peer"
 
       log = proxy_log()
-      assert log =~ ~r{TCP_DENIED/200 \d+ CONNECT example\.com:443 }
-      assert log =~ ~r{TCP_DENIED/200 \d+ CONNECT 140\.82\.113\.21:443 }
+      assert log =~ ~r{TCP_DENIED/200 CONNECT example\.com:443 }
+      assert log =~ ~r{TCP_DENIED/200 CONNECT 140\.82\.113\.21:443 }
     end
 
     # #692: a tunnel opened to the token host carries TLS for that host alone, not for GitHub's API

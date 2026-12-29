@@ -76,6 +76,21 @@ defmodule Ehos.Operator.EgressProxyTest do
                "ssl_bump terminate all\n"
   end
 
+  # #1390: the line is kept in the application's logs, and a refused plain HTTP request can hold a
+  # credential in its path or its query.
+  test "a line names the host and port asked for, never a path, and a probe has none" do
+    lines = [{"register.example.gov", 443}] |> EgressProxy.config() |> String.split("\n")
+
+    assert ("logformat egress %Ss/%03>Hs %rm %#>rd:%>rP sni=%#ssl::>sni from=%>a to=%<a:%<p " <>
+              "sent=%>st received=%<st ms=%tr") in lines
+
+    assert "acl asked has request" in lines
+
+    assert Enum.filter(lines, &(&1 =~ ~r/^access_log/)) == [
+             "access_log stdio:/dev/stdout logformat=egress asked"
+           ]
+  end
+
   # The chart's admission refuses a proxy's rule that leaves out fewer ranges than its own.
   test "a workload's proxy leaves out of public addresses the ranges the chart's proxy does" do
     [governance_proxy] =

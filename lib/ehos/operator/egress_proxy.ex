@@ -18,11 +18,14 @@ defmodule Ehos.Operator.EgressProxy do
   file descriptors Squid may hold, so a lookup is always answered: one left unanswered would be
   spliced. Squid peeks only on a port with a certificate, which the pod makes at start and never
   shows to a client whose tunnel it splices; a refused `CONNECT` is answered inside TLS under it,
-  which no client trusts. Everything else is refused, plain HTTP among it. It caches nothing, logs
-  to standard output and keeps its pid in /tmp, on a read-only root; its file descriptors are capped
+  which no client trusts. Everything else is refused, plain HTTP among it. It caches nothing, writes
+  a line to standard output for what is asked of it and keeps its pid in /tmp, on a read-only root; its file descriptors are capped
   at 1024, which its memory limit holds, since Squid would otherwise size its tables from the
   container's limit; and the helper's answers are kept for at most 1024 names, so a client cannot
   fill the proxy's memory with names of its own.
+
+  The applications' log collector keeps an application's proxy's lines in that application's logs
+  (#1390), by the labels of the proxy's pod.
   """
 
   alias Ehos.Operator.{Environment, Workload}
@@ -320,7 +323,12 @@ defmodule Ehos.Operator.EgressProxy do
           "ssl_bump terminate all",
           "cache deny all",
           "cache_mem 0",
-          "access_log stdio:/dev/stdout",
+          # #1390: the host and port asked for, never a path or a query, the hello's name, the address
+          # reached and the bytes each way. A connection that asks nothing, a probe's, has no line.
+          "logformat egress %Ss/%03>Hs %rm %#>rd:%>rP sni=%#ssl::>sni from=%>a to=%<a:%<p " <>
+            "sent=%>st received=%<st ms=%tr",
+          "acl asked has request",
+          "access_log stdio:/dev/stdout logformat=egress asked",
           "cache_log stdio:/dev/stderr",
           "pid_filename /tmp/squid.pid",
           "coredump_dir /tmp",

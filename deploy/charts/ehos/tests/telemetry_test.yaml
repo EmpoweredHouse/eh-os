@@ -458,7 +458,7 @@ tests:
           pattern: "&credentials delete_matching_keys[^\\n]*\\n(\\s*#[^\\n]*\\n)*\\s*- &query delete_matching_keys\\(attributes, \"\\(\\?i\\)\\(\\^\\|\\\\\\\\\\.\\)\\(url\\\\\\\\\\.query\\|url\\\\\\\\\\.full\\|http\\\\\\\\\\.target\\|http\\\\\\\\\\.url\\)\\(\\\\\\\\\\.\\[0-9\\]\\+\\)\\*\\$\"\\)"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "file_log:\\s+(#[^\\n]*\\s+)*include: \\[/var/log/pods/ehos-env-\\*_\\*/\\*/\\*\\.log, /var/log/pods/ehos-env-\\*_\\*/\\*/\\*\\.log\\.\\*\\]\\s+(#[^\\n]*\\s+)*exclude: \\[/var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
+          pattern: "file_log:\\s+(#[^\\n]*\\s+)*include: \\[/var/log/pods/ehos-env-\\*_\\*/\\*/\\*\\.log, /var/log/pods/ehos-env-\\*_\\*/\\*/\\*\\.log\\.\\*, /var/log/pods/ehos-egress_\\*/\\*/\\*\\.log, /var/log/pods/ehos-egress_\\*/\\*/\\*\\.log\\.\\*\\]\\s+(#[^\\n]*\\s+)*exclude: \\[/var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "set\\(body, attributes\\[\"message\"\\]\\)"
@@ -559,6 +559,31 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "max_request_body_size: 4194304\\s+(#[^\\n]*\\s+)*compression_algorithms: \\[\"\", gzip\\]\\n"
+
+  # #1390: a line of an application's egress proxy is the application's, by the labels of the proxy's
+  # pod, which only the operator sets there; any other pod of that namespace is dropped, and the
+  # labels are read in no other.
+  - it: attributes an egress proxy's line to its application and environment, from the proxy's pod
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "\\{tag_name: ehos\\.pod_component, key: app\\.kubernetes\\.io/component, from: pod\\}\\s+- \\{tag_name: ehos\\.pod_environment, key: ehos\\.empowered\\.house/environment, from: pod\\}"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "and not \\(resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-egress\" and resource\\.attributes\\[\"ehos\\.pod_component\"\\] == \"egress-proxy\" and resource\\.attributes\\[\"ehos\\.pod_environment\"\\] != nil and resource\\.attributes\\[\"ehos\\.application\"\\] != nil\\)'"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- 'resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-egress\" and attributes\\[\"log\\.iostream\"\\] != \"stdout\"'"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "set\\(attributes\\[\"ehos\\.environment\"\\], attributes\\[\"ehos\\.pod_environment\"\\]\\) where attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-egress\""
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "delete_key\\(attributes, \"ehos\\.pod_component\"\\)\\s+- delete_key\\(attributes, \"ehos\\.pod_environment\"\\)"
 
   # D-246: EHOS's own lines have a collector of their own, with its own memory, CPU and queues.
   - it: reads EHOS's own files in a collector of their own and sends them to EHOS's tenant alone
