@@ -21,7 +21,9 @@ page does not cover.
 
 Two **log collectors** run on every node ([D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md)). The applications'
 collector reads each environment's workloads' standard output and error from the node's own files,
-takes log lines a workload sends to it, and takes traces when a destination for them is bound.
+takes log lines a workload sends to it, and takes traces when a destination for them is bound. It
+also reads the lines of each application's [egress proxy](hosts-outside.md), which are the
+application's lines, in the environment that the proxy serves.
 EHOS's collector reads the files of EHOS's namespace and, into a pipeline of their own, those of
 the ingress controller and the cluster's own components, and takes nothing a workload sends. It
 also reads one file that the server itself writes, through a pipeline of its own: the lines of SSH,

@@ -48,9 +48,9 @@ receivers:
     include: [/var/log/pods/{{ .namespace }}_*/*/*.log, /var/log/pods/{{ .namespace }}_*/*/*.log.*]
     exclude: [/var/log/pods/{{ .namespace }}_{{ .applicationsCollector }}-*/*/*, /var/log/pods/{{ .namespace }}_{{ .platformCollector }}-*/*/*, /var/log/pods/*/*/*.gz, /var/log/pods/*/*/*.tmp]
     {{- else }}
-    # The environments' files only, whose pods filter/ehos may keep, so a noisy pod elsewhere costs
-    # the collector nothing.
-    include: [/var/log/pods/ehos-env-*_*/*/*.log, /var/log/pods/ehos-env-*_*/*/*.log.*]
+    # The environments' files and the applications' egress proxies' (#1390) only, whose pods
+    # filter/ehos may keep, so a noisy pod elsewhere costs the collector nothing.
+    include: [/var/log/pods/ehos-env-*_*/*/*.log, /var/log/pods/ehos-env-*_*/*/*.log.*, /var/log/pods/{{ .egressNamespace }}_*/*/*.log, /var/log/pods/{{ .egressNamespace }}_*/*/*.log.*]
     exclude: [/var/log/pods/*/*/*.gz, /var/log/pods/*/*/*.tmp]
     {{- end }}
     # A file the kubelet rotated while the collector was down is read too, until it is compressed;
@@ -228,12 +228,21 @@ processors:
         # which no workload has. A pod's labels count only in such a namespace (#428).
         - {tag_name: ehos.environment, key: ehos.empowered.house/environment, from: namespace}
         - {tag_name: ehos.namespace_managed_by, key: app.kubernetes.io/managed-by, from: namespace}
-  # Only EHOS's own pods and the operator's pods in an environment's namespace.
+        # #1390: which application's proxy in which environment a pod of the proxies' namespace is.
+        # Only that namespace's pods are attributed by them.
+        - {tag_name: ehos.pod_component, key: app.kubernetes.io/component, from: pod}
+        - {tag_name: ehos.pod_environment, key: ehos.empowered.house/environment, from: pod}
+  # Only EHOS's own pods, the operator's pods in an environment's namespace, and the applications'
+  # egress proxies (#1390).
   filter/ehos:
     error_mode: ignore
     logs:
       log_record:
-        - &foreign 'resource.attributes["k8s.namespace.name"] != "{{ .namespace }}" and not (resource.attributes["ehos.pod_managed_by"] == "ehos-operator" and resource.attributes["ehos.namespace_managed_by"] == "ehos-operator" and resource.attributes["ehos.environment"] != nil and resource.attributes["ehos.application"] != nil)'
+        - &foreign 'resource.attributes["k8s.namespace.name"] != "{{ .namespace }}" and not (resource.attributes["ehos.pod_managed_by"] == "ehos-operator" and resource.attributes["ehos.namespace_managed_by"] == "ehos-operator" and resource.attributes["ehos.environment"] != nil and resource.attributes["ehos.application"] != nil) and not (resource.attributes["k8s.namespace.name"] == "{{ .egressNamespace }}" and resource.attributes["ehos.pod_component"] == "egress-proxy" and resource.attributes["ehos.pod_environment"] != nil and resource.attributes["ehos.application"] != nil)'
+        # #1390: only a line in the format of EgressProxy's configuration. What Squid says of itself,
+        # some 40 lines at each start, is not the application's; and an upgrade finds the files of
+        # the proxies it replaces, whose lines hold paths and probes.
+        - 'resource.attributes["k8s.namespace.name"] == "{{ .egressNamespace }}" and not (attributes["log.iostream"] == "stdout" and IsMatch(body, "^[A-Z_]+/[0-9]{3} \\S+ \\S+ sni=\\S+ tls=\\S+ from="))'
     traces:
       span:
         - *foreign
@@ -244,12 +253,17 @@ processors:
         statements: &attribute
           - set(attributes["ehos.application"], "ehos") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
           - set(attributes["ehos.environment"], "{{ .namespace }}") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
+          # #1390: a proxy's line is its application's, in the environment the proxy serves. Its
+          # `k8s.namespace.name`, which no workload can set, tells it from the application's own.
+          - set(attributes["ehos.environment"], attributes["ehos.pod_environment"]) where attributes["k8s.namespace.name"] == "{{ .egressNamespace }}"
           # A line of the security tenant names no application or environment of EHOS's (D-244).
           - set(attributes["service.name"], attributes["ehos.application"]) where attributes["ehos.application"] != nil
           - set(attributes["deployment.environment.name"], attributes["ehos.environment"]) where attributes["ehos.environment"] != nil
           - set(attributes["service.version"], attributes["ehos.image"]) where attributes["ehos.image"] != nil
           - delete_key(attributes, "ehos.pod_managed_by")
           - delete_key(attributes, "ehos.namespace_managed_by")
+          - delete_key(attributes, "ehos.pod_component")
+          - delete_key(attributes, "ehos.pod_environment")
     trace_statements:
       - context: resource
         statements: *attribute
