@@ -73,7 +73,7 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
 
 | Command | What it does | Plane (D-87) |
 | --- | --- | --- |
-| `local up` | Makes the cluster and installs the newest release, or the one `--version` names. It invites the first administrator, named with `--email`. On a cluster that exists, it starts it and keeps its release. It can run again after it stopped halfway | platform |
+| `local up` | Makes the cluster and installs the newest release, or the one `--version` names. It invites the first administrator, named with `--email`. On a cluster that exists, it does what `start` does, and keeps its release. It can run again after it stopped halfway | platform |
 | `local invite` | Prints a one-time link that signs the administrator in, for 15 minutes | platform |
 | `local setup` | Prepares the database of ephemeral environments, below | governed |
 | `local push` | Sends an image from this computer's Docker to the cluster's registry | platform |
@@ -93,9 +93,14 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
   and finds and runs each as
   [T-13](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0013-ehosctl-runs-the-platform-plane-s-tools-pinned-through-mise-and-keeps-an-installation-s-server-under-the-name-its-governed-commands-use.md)
   says. It installs neither Docker nor mise: it says how, and stops.
-- **`up` can run again.** A first run can lose the network or the memory halfway. Where no release
-  of EHOS is deployed, the next `up` installs the one asked for. Where one is, it keeps it. Where
-  there is no administrator, it invites the one that `--email` names.
+- **`up` can run again.** A first run can lose the network or the memory halfway. The next `up`
+  waits until the Lease of the stopped run has expired. Where no release of EHOS was ever deployed,
+  it ends the install that Helm left pending, which `ehosctl install` leaves to the person, and
+  installs the one asked for. Where one is deployed, it keeps it. Where there is no administrator,
+  it invites the one that `--email` names.
+- **No older EHOS on a newer database.** A run that stopped may have migrated the database. So where
+  the last revision of Helm is not the deployed one, `up` and `start` install no release older than
+  that revision's: they finish it, or name `local upgrade`.
 - **The link is a password.** Whoever opens it first is the administrator. `up` prints it, with that
   warning, only at a terminal. Elsewhere, and with `--yes`, it tells the person to run
   `local invite` in a terminal of their own. `invite` follows the same rule: where its output is not
@@ -155,11 +160,16 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
 - **The path of a server.** `up`, `upgrade` and the repair in `start` call `Install.server/1`, as
   `ehosctl install` does, and not `Install.chart/2`, which `mix ehos.cluster` calls. So a local EHOS
   gets each step of a server, such as the restart of the databases after an upgrade. `server/1`
-  refuses three things that `local` needs, and takes each as an option that only `local` gives: the
-  host `ehos.localhost`, the registry as a prefix without a path, and the empty address of the
-  license server. Each of these commands holds the installation's Lease, as
+  refuses two things that `local` needs, the host `ehos.localhost` and the registry as a prefix
+  without a path, and cannot set a third, the empty address of the license server. It takes each as
+  an option, and refuses the three for any installation but `local`. It expects the context
+  `ehos-local`, so `ehosctl` gives that name to the one that k3d writes. Each of these commands
+  holds the installation's Lease, as
   [T-58](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0058-every-ehosctl-command-that-installs-ehos-s-chart-holds-one-lease-of-the-installation-renewed-while-it-runs.md)
   asks of every `ehosctl` command that installs the chart.
+- **No token goes into the cluster.** `server/1` takes `GHCR_TOKEN` from the environment and keeps
+  it in the cluster for the pull of images. The images of EHOS are public and the person's own come
+  from the local registry, so the `local` commands do not read that variable.
 - **One copy of the code.** What makes, starts, stops and deletes a k3d cluster moves from
   `Ehos.Dev.Cluster` into `ehos_platform`, with the check of the ports, the registry, the push of an
   image, the repair after a restart, the pin of k3s, and its flags and audit policy
@@ -185,16 +195,18 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
     update `ehosctl`, before they make anything or advise `down`.
   - A cluster that is only older than the pin is upgraded.
   - The value is proved. While it is older than the k3s that the Cluster job uses, the release
-    workflow installs the release on it, and stops if EHOS does not become ready.
+    workflow installs the release on it, and stops if EHOS does not become ready, a deployment
+    fails, or the test of an isolation policy made again fails. The fault of D-148 shows only in
+    that last one.
   - A release without the field came before `local`. `up` and `upgrade` refuse it, before they
     change anything, and name the oldest release that has it. Published releases do not get the
     field: `local` was not tested on them, and a published `release.json` does not change. An
     `ehosctl` with `local` is released only after the first release of EHOS that has the field.
 - **A cluster keeps the settings it was made with.** The flags of k3s and the files in the node,
   such as the audit policy, are set when k3d makes the cluster. `up` writes the number of that
-  definition on the cluster. Where it is older than the one of this `ehosctl`, `upgrade` and `start`
-  warn: they say what the cluster lacks, and that `down` and `up` add it and lose the data. They do
-  not refuse. A release that cannot run without a new setting brings its own refusal.
+  definition on the cluster. Where it is older than the one of this `ehosctl`, `upgrade`, `start`
+  and `up` warn: they say what the cluster lacks, and that `down` and `up` add it and lose the data.
+  They do not refuse. A release that cannot run without a new setting brings its own refusal.
 - **The guide changes last.** The start guide and `local-ehos.md` name the command once a released
   `ehosctl` has it and a run on a computer with no token and no checkout has passed.
 
@@ -277,14 +289,16 @@ To be written with the code:
   one that `up` refuses a remote Docker, an old Docker Engine on Linux and a name `local` that is
   taken.
 - The same test makes the node come back at another address, and `start` repairs it with the release
-  that ran. It also restarts Docker, and finds the cluster stopped until `start`.
-- A test stops `up` after the cluster is made, during Helm, and before the invitation. Each time, a
-  second `up` finishes the work.
+  that ran, as `up` does. It also restarts Docker, and finds the cluster stopped until `start`.
+- A test kills `up` after the cluster is made, during Helm, and before the invitation. Each time, a
+  second `up` finishes the work. Another kills `upgrade` during Helm and moves the address of the
+  node: `start` then installs no older release.
+- The end-to-end test runs with a `GHCR_TOKEN` set, and finds no pull credential in the cluster.
 - A test shows that `up` changes nothing before the yes, and that its list names all it adds.
 - A test holds the values that `up` gives the chart: the two prefixes of images and no other, and
-  the empty address of the license server. Another holds that `ehosctl install` still refuses all
-  three options of `local`, and one that `up`, `upgrade` and `start` install nothing without the
-  Lease.
+  the empty address of the license server. Another holds that `server/1` refuses the three options
+  of `local` for each other name, and that `ehosctl install` has no way to give them, and one that
+  `up`, `upgrade` and `start` install nothing without the Lease.
 - A test shows `upgrade` refused for an earlier release, and a warning from `upgrade` and `start` on
   a cluster with an older definition.
 - eh-os's Cluster job passes on the moved code.
