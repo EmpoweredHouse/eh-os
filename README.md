@@ -15,10 +15,11 @@ Empowered House OS is a platform for the software that a company builds and owns
 secures, records and connects the applications of the company, so that the company does not build
 these functions again for each application.
 
-Empowered House OS is a Phoenix application in Elixir that runs on Kubernetes. It is the console,
-the API and the operator of the cluster. Each application gets PostgreSQL, sign-in through Empowered
-House OS, and access from AI assistants through MCP. The documentation and the commands use its short
-name, EHOS.
+It runs on your own infrastructure. Each application that you deploy gets a PostgreSQL database,
+sign-in and access control, and you can open it to AI assistants, such as Claude, through MCP.
+
+Empowered House OS is written in Elixir with Phoenix, and runs on Kubernetes. The documentation and
+the commands call it EHOS for short.
 
 > [!IMPORTANT]
 > **Empowered House OS is before version 1.0.** Applications in production use run on it. A database
