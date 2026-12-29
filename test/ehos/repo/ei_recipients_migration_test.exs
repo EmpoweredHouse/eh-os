@@ -45,7 +45,15 @@ defmodule Ehos.Repo.EiRecipientsMigrationTest do
     assert [%Event{via: :ei} = refusal] = refused_credentials()
     assert refusal.actor_id == file.recipient_id
 
+    # Each step is a savepoint here, as it commits apart in a rollback: what a step before the one
+    # that refuses took away would stay away.
+    versions = Ecto.Migrator.migrated_versions(Repo)
+    before = columns()
+
     assert_raise Postgrex.Error, ~r/the audit record names a recipient of ei/, &roll_back/0
+
+    assert Ecto.Migrator.migrated_versions(Repo) == versions
+    assert columns() == before
   end
 
   defp request(file) do
@@ -58,6 +66,14 @@ defmodule Ehos.Repo.EiRecipientsMigrationTest do
 
   defp refused_credentials do
     Repo.all(from e in Event, where: e.action == "credential.issue" and e.outcome == :refused)
+  end
+
+  # Each column of each table, by name.
+  defp columns do
+    Repo.query!("""
+    SELECT table_name, column_name FROM information_schema.columns
+    WHERE table_schema = 'public' ORDER BY 1, 2
+    """).rows
   end
 
   defp roll_back,

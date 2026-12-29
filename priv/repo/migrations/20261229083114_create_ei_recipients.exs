@@ -116,7 +116,8 @@ defmodule Ehos.Repo.Migrations.CreateEiRecipients do
   end
 
   # The audit record is never cut: once it names a recipient or a read through `ei`, the rollback
-  # stops and says so, as D-110's does for a deployment identity.
+  # stops and says so, as D-110's does for a deployment identity. 20261229192939, the first that a
+  # rollback reaches, stops it before anything is lost.
   def down do
     execute("SET LOCAL lock_timeout = '5s'")
 
