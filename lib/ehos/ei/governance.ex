@@ -85,6 +85,7 @@ defmodule Ehos.Ei.Governance do
   @doc """
   A page of the domain feed of an application in a production environment, after the item
   `after_item` (nil: from the first), of at most `limit` items, with the recipient. Refused
+  `:not_exported` while the application exports nothing there or its export is paused, and
   `:unknown_item` when the feed does not hold `after_item`.
   """
   @callback feed(
@@ -98,7 +99,8 @@ defmodule Ehos.Ei.Governance do
 
   @doc """
   The whole domain description the newest item of the feed names, with the recipient. Refused
-  `:no_document` before the feed has an item, and `:rendering` while it is rendered.
+  `:not_exported` as `feed/6`, `:no_document` before the feed has an item, and `:rendering` while it
+  is rendered.
   """
   @callback current(
               Settings.t(),

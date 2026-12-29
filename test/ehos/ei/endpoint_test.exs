@@ -206,7 +206,7 @@ defmodule Ehos.Ei.EndpointTest do
 
     test "answers each refusal of the feed with its status and the role's own message", c do
       for {refusal, status, code, message} <- [
-            {:not_exported, 404, "not_exported", :no_such_application},
+            {:not_exported, 404, "not_exported", :not_exported},
             {:unknown_item, 409, "unknown_item", :unknown_item}
           ] do
         mock_pseudonym_key()
@@ -228,7 +228,7 @@ defmodule Ehos.Ei.EndpointTest do
       assert {conn.status, body(conn)} == {200, current}
 
       for {refusal, status, code, message} <- [
-            {:not_exported, 404, "not_exported", :no_such_application},
+            {:not_exported, 404, "not_exported", :not_exported},
             {:no_document, 404, "no_document", :no_document},
             {:rendering, 503, "rendering", :rendering}
           ] do

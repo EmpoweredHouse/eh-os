@@ -137,7 +137,8 @@ production's deployment, the approval can be tried again once production can tak
 ### What a review shows of the export
 
 A recipient is a system outside the installation that reads the views an application in
-production exports. The application says what leaves in its export document. The review's
+production exports. The application says what leaves in its export document. The business
+description of the application leaves while at least one of its views does. The review's
 `ei_export` says what the candidate lets out that production does not, and what stops leaving.
 It is given while an application's promotion waits, to a caller who acts there. It is null once
 the promotion is decided, and for a utility service.
@@ -146,6 +147,7 @@ the promotion is decided, and for a utility service.
 {
   "from": {"state": "exported", "reasons": []},
   "to": {"state": "exported", "reasons": []},
+  "description": {"from": true, "to": true},
   "changed": false,
   "widens": true,
   "views": [
@@ -172,8 +174,11 @@ the promotion is decided, and for a utility service.
 - `from` is the export of the deployment in force in production when the promotion was asked for,
   or null when none was in force. `to` is the export of the candidate. `state` is `exported`,
   `paused` when EHOS refused the document, with its `reasons`, or `none` when there is no document.
-  With a paused or missing export, no view of the application leaves. The description of the
-  business still goes to every recipient.
+  With a paused or missing export, nothing of the application leaves.
+- `description` says whether the business description of the application leaves, on each side. It
+  starts to leave with the first view that leaves, and stops with the last one. When it starts,
+  recipients can also read each earlier change of it that EHOS recorded. To approve the promotion is
+  to approve that too.
 - `views` lists each view that starts to leave, stops leaving or changes (`change` is `starts`,
   `stops` or `changes`). A view that starts lists all its values, and a view that stops lists
   none. `document` says whether recipients also read the view as documents, on each side. A view

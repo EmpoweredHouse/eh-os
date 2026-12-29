@@ -53,13 +53,10 @@ defmodule Ehos.Cluster.RecipientReadsTest do
     assert %Req.Response{status: 200, body: catalog} = ClusterEi.get(token, "/v1/catalog")
     assert catalog["recipient"]["id"] == key_file["recipient"]["id"]
     assert catalog["recipient"]["pseudonymGeneration"] == 1
-    assert is_list(catalog["applications"])
 
-    # No application that the cluster tests deploy carries an export document, so every export is
-    # `none`.
-    for application <- catalog["applications"], environment <- application["environments"] do
-      assert environment["export"] == %{"state" => "none", "reasons" => []}
-    end
+    # No application that the cluster tests deploy carries an export document, so the catalog names
+    # none of them.
+    assert catalog["applications"] == []
   end
 
   test "the role refuses a request with no credential, and names no error in its challenge" do

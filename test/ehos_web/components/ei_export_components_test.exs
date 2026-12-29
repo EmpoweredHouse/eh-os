@@ -11,23 +11,40 @@ defmodule EhosWeb.EiExportComponentsTest do
     export = %{
       from: %{state: "paused", reasons: ["a reason"]},
       to: %{state: "exported", reasons: []},
+      description: %{from: false, to: true},
       views: []
     }
 
-    changes = &EiExportComponents.ei_export_changes/1
-
-    paused =
-      changes
-      |> render_component(export: export, environment: "production", id: "review")
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query("#review-from-paused")
-      |> LazyHTML.text()
-      |> String.split()
-      |> Enum.join(" ")
-
-    assert paused ==
+    assert texts(rendered(export), "#review-from-paused") == [
              "EHOS refused the export document of the deployment that was current in " <>
-               "production at the request. No view of the application left production then."
+               "production at the request. Nothing of the application left production then."
+           ]
+  end
+
+  # The approver consents to it with the first view: it tells the business of the whole application.
+  test "says that the business description starts or stops leaving, and nothing when it leaves as before" do
+    description = fn from, to ->
+      %{
+        from: %{state: "exported", reasons: []},
+        to: %{state: "exported", reasons: []},
+        description: %{from: from, to: to},
+        views: []
+      }
+      |> rendered()
+      |> texts("#review-description")
+    end
+
+    assert description.(false, true) == [
+             "The business description of the whole application also starts to leave, with each " <>
+               "earlier change of it that EHOS recorded."
+           ]
+
+    assert description.(true, false) == [
+             "The business description of the application also stops leaving."
+           ]
+
+    assert description.(true, true) == []
+    assert description.(false, false) == []
   end
 
   test "says of a value that took another's place that it is not the one before, and of no other" do
@@ -90,9 +107,14 @@ defmodule EhosWeb.EiExportComponentsTest do
     export = %{
       from: %{state: "exported", reasons: []},
       to: %{state: "exported", reasons: []},
+      description: %{from: true, to: true},
       views: [view]
     }
 
+    rendered(export)
+  end
+
+  defp rendered(export) do
     (&EiExportComponents.ei_export_changes/1)
     |> render_component(export: export, environment: "production", id: "review")
     |> LazyHTML.from_fragment()

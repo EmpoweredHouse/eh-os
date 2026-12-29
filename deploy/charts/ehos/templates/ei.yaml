@@ -1,6 +1,6 @@
 {{- /*
 D-EI: the role `ei`, at `https://ei.<host>/`, through which a recipient reads the views that the
-production applications export, and the description of their domain. It asks the governance plane's
+production applications export, and the description of the business of each that exports one. It asks the governance plane's
 internal listener to decide and record each read, as the data gateway and the MCP server reach it
 (D-149, D-214), and calls an application at its public address. It has no connection to EHOS's
 database, no access to OpenBao or to the cluster's API, and holds no key that signs. It holds the

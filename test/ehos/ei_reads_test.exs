@@ -7,7 +7,10 @@ defmodule Ehos.EiReadsTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.DomainFeedFixtures, only: [activated: 2, deployment: 3, feed: 1, graph: 2, item: 2]
+
+  import Ehos.DomainFeedFixtures,
+    only: [activated: 2, deployment: 3, exports: 2, exports: 3, feed: 1, graph: 2, item: 2]
+
   import Ehos.EiRecipientsFixtures
   import Ehos.RateLimits
   import ExUnit.CaptureLog
@@ -52,16 +55,17 @@ defmodule Ehos.EiReadsTest do
   end
 
   describe "the catalog" do
-    test "lists each application in force in a production environment, and records the read", c do
+    test "lists each application that exports in a production environment, and records the read",
+         c do
       first = production()
       second = production()
       ephemeral = environment_fixture()
       ledger = submitted(c)
       office = submitted(c)
-      in_ledger_first = deployed(c, ledger, first)
-      in_ledger_second = deployed(c, ledger, second)
-      in_office = deployed(c, office, first)
-      _not_production = deployed(c, office, ephemeral)
+      in_ledger_first = deployed(c, ledger, first, exporting(ledger))
+      in_ledger_second = deployed(c, ledger, second, exporting(ledger))
+      in_office = deployed(c, office, first, exporting(office))
+      _not_production = deployed(c, office, ephemeral, exporting(office))
 
       assert {:ok, read} = EiReads.catalog(params(c))
 
@@ -104,16 +108,21 @@ defmodule Ehos.EiReadsTest do
     end
 
     @tag evidence: "D-EI"
-    test "shows each environment's export from the document its deployment in force carries", c do
+    test "shows an environment's export, or that it is paused, and no environment without one",
+         c do
       [exporting, paused, none] = for _ <- 1..3, do: production()
       ledger = submitted(c)
-      {:ok, kept} = Ehos.EiExport.read(Ehos.EiExportFixtures.export_bytes(), "ledger")
-      document_id = Ehos.EiExport.keep(ledger.version.application_id, kept)
-      in_exporting = deployed(c, ledger, exporting, ei_export_document_id: document_id)
+      in_exporting = deployed(c, ledger, exporting, exporting(ledger))
       in_paused = deployed(c, ledger, paused, ei_export_refusal: ["export document: refused"])
-      in_none = deployed(c, ledger, none)
+      _in_none = deployed(c, ledger, none)
 
       assert {:ok, read} = EiReads.catalog(params(c))
+
+      assert {:ok, _valid} =
+               read.answer
+               |> Jason.encode!()
+               |> Jason.decode!()
+               |> JSV.validate(described("Catalog"))
 
       assert %{environments: environments} =
                Enum.find(read.answer.applications, &(&1.name == ledger.name))
@@ -121,43 +130,39 @@ defmodule Ehos.EiReadsTest do
       assert environments ==
                Enum.sort_by(
                  [
-                   %{
-                     shown(exporting, in_exporting)
-                     | export: %{state: "exported", reasons: []},
-                       views: 2
-                   },
+                   shown(exporting, in_exporting),
                    %{
                      shown(paused, in_paused)
-                     | export: %{state: "paused", reasons: ["export document: refused"]}
-                   },
-                   shown(none, in_none)
+                     | export: %{state: "paused", reasons: ["export document: refused"]},
+                       views: 0
+                   }
                  ],
                  & &1.name
                )
+    end
+
+    # A contract that marks no read model for EI brings no export document.
+    @tag evidence: "D-EI"
+    test "does not name an application that exports nothing", c do
+      silent = submitted(c)
+      deployed(c, silent, production())
+
+      assert {:ok, read} = EiReads.catalog(params(c))
+      refute Enum.any?(read.answer.applications, &(&1.name == silent.name))
     end
 
     @tag evidence: "D-EI"
     test "shows the export of an application whose name holds a hyphen", c do
       exporting = production()
       application = submitted(c, "reads-")
-      document = Ehos.EiExportFixtures.export_document(%{"application" => application.name})
-
-      {:ok, kept} =
-        Ehos.EiExport.read(Ehos.EiExportFixtures.export_bytes(document), application.name)
-
-      document_id = Ehos.EiExport.keep(application.version.application_id, kept)
-      in_force = deployed(c, application, exporting, ei_export_document_id: document_id)
+      in_force = deployed(c, application, exporting, exporting(application))
 
       assert {:ok, read} = EiReads.catalog(params(c))
 
       assert %{environments: [environment]} =
                Enum.find(read.answer.applications, &(&1.name == application.name))
 
-      assert environment == %{
-               shown(exporting, in_force)
-               | export: %{state: "exported", reasons: []},
-                 views: 2
-             }
+      assert environment == shown(exporting, in_force)
     end
 
     test "names the recipient's own generation and nothing of other recipients", c do
@@ -217,7 +222,7 @@ defmodule Ehos.EiReadsTest do
                deployment: in_force.id,
                version: "sha256:abababababab",
                notExported: [
-                 %{name: "audit_log", reason: "blocked"},
+                 %{name: "audit_log", reason: "refused"},
                  %{name: "entries.note", reason: "dropped"}
                ]
              }
@@ -846,6 +851,7 @@ defmodule Ehos.EiReadsTest do
       feed = feed(c.administrator)
       first = activated(feed, [graph(feed, "Bookkeeping")])
       assert Ehos.DomainFeed.render_next() == {:rendered, :item}
+      exports(feed, first.deployment_id)
 
       named =
         Map.merge(params(c), %{
@@ -853,7 +859,7 @@ defmodule Ehos.EiReadsTest do
           "application" => feed.application
         })
 
-      %{feed: feed, item: item(feed, first), named: named}
+      %{feed: feed, first: first, item: item(feed, first), named: named}
     end
 
     test "is read page by page, and each read recorded with what it asked", c do
@@ -895,12 +901,61 @@ defmodule Ehos.EiReadsTest do
     end
 
     test "names its newest item in the catalog while a new deployment rolls out", c do
-      _rolling_out = deployment(c.feed, [graph(c.feed, "Accounts")], :pending)
+      rolling_out = deployment(c.feed, [graph(c.feed, "Accounts")], :pending)
+      exports(c.feed, rolling_out.id)
 
       assert {:ok, %{answer: catalog}} = EiReads.catalog(params(c))
       [application] = Enum.filter(catalog.applications, &(&1.name == c.feed.application))
       assert [%{domain: %{currentItem: item}}] = application.environments
       assert item == c.item
+    end
+
+    # The description of the business leaves with the first view that leaves, and stops with the
+    # last one, so a request for one that does not leave renders nothing either.
+    test "leaves only while the deployment in force exports a view", c do
+      stub(RenderMock, :digest, fn -> "sha256:" <> String.duplicate("f", 64) end)
+      test = self()
+
+      stub(RenderMock, :document, fn documents, budget ->
+        send(test, :rendered)
+        RenderImpl.document(documents, budget)
+      end)
+
+      asked = Map.merge(c.named, %{"after" => nil, "limit" => 10})
+
+      for export <- [:none, :refused] do
+        exports(c.feed, c.first.deployment_id, export)
+
+        assert EiReads.feed(asked) == {:error, :not_exported}
+
+        assert EiReads.current(c.named, domain_feed: [render: RenderMock]) ==
+                 {:error, :not_exported}
+      end
+
+      refute_received :rendered
+
+      assert Enum.map(rows(:refused), &{&1.details["kind"], &1.reason}) ==
+               for(_export <- 1..2, kind <- ["feed", "current"], do: {kind, "not_exported"})
+    end
+
+    test "is named in the catalog only while the export is not paused", c do
+      exports(c.feed, c.first.deployment_id, :refused)
+
+      assert {:ok, %{answer: catalog}} = EiReads.catalog(params(c))
+      [application] = Enum.filter(catalog.applications, &(&1.name == c.feed.application))
+      assert [%{export: %{state: "paused"}, domain: nil}] = application.environments
+    end
+
+    # The first export opens the whole feed: what the application's business was before it too.
+    test "gives the items of deployments from before the first export too", c do
+      exports(c.feed, c.first.deployment_id, :none)
+      second = activated(c.feed, [graph(c.feed, "Accounts")])
+      assert Ehos.DomainFeed.render_next() == {:rendered, :item}
+      exports(c.feed, second.deployment_id)
+
+      asked = Map.merge(c.named, %{"after" => nil, "limit" => 10})
+      assert {:ok, %{answer: %{items: items}}} = EiReads.feed(asked)
+      assert Enum.map(items, & &1.item) == [c.item, item(c.feed, second)]
     end
 
     # The role's pool has 3 connections, each dropped past 4 seconds; a render takes up to 30.
@@ -1028,6 +1083,12 @@ defmodule Ehos.EiReadsTest do
     EiExport.keep(application.version.application_id, kept)
   end
 
+  # What a deployment of `application` keeps when it brought an export document of 2 views.
+  defp exporting(application) do
+    document = EiExportFixtures.export_document(%{"application" => application.name})
+    [ei_export_document_id: kept(application, document)]
+  end
+
   defp as_service(application),
     do:
       Repo.update_all(
@@ -1086,13 +1147,14 @@ defmodule Ehos.EiReadsTest do
     })
   end
 
+  # An environment of the catalog whose deployment in force is `deployment`, which exports.
   defp shown(environment, deployment),
     do: %{
       name: environment.name,
       deployment: deployment.id,
       version: "sha256:abababababab",
-      export: %{state: "none", reasons: []},
-      views: 0,
+      export: %{state: "exported", reasons: []},
+      views: 2,
       domain: nil
     }
 

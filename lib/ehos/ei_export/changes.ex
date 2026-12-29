@@ -2,8 +2,9 @@ defmodule Ehos.EiExport.Changes do
   @moduledoc """
   What a promotion's review shows of the export (D-EI): of production's export document and the
   candidate's, each value that starts or stops leaving for the `ei` role, or that leaves on both
-  sides another way (`changes/2`), and the fields of the values that widen authority
-  (`personal_started/2`, D-119): its approver also holds `ehos.application.register` there.
+  sides another way, and whether the description of the business leaves (`changes/2`); and the
+  fields of the values that widen authority (`personal_started/2`, D-119): its approver also holds
+  `ehos.application.register` there.
 
   A view leaves when it is exportable, named by its table, and a field of it when its exit is one
   EHOS knows, as the role is given them (`Ehos.EiExport.Document.entries/1`). No document, or one
@@ -68,7 +69,16 @@ defmodule Ehos.EiExport.Changes do
           fields: [value_change()]
         }
 
-  @type t :: %{views: [view_change()], widens: boolean()}
+  @typedoc """
+  What changes for the `ei` role: whether the description of the application's business leaves on
+  each side, which it does while a view leaves; the views that change; and whether a value widens
+  authority.
+  """
+  @type t :: %{
+          description: %{from: boolean(), to: boolean()},
+          views: [view_change()],
+          widens: boolean()
+        }
 
   @doc """
   What of `to`, the candidate's export document, leaves that `from`, production's, does not let
@@ -79,8 +89,14 @@ defmodule Ehos.EiExport.Changes do
   """
   @spec changes(map() | nil, map() | nil) :: t()
   def changes(from, to) do
-    views = view_changes(leaving(from), leaving(to))
-    %{views: views, widens: Enum.any?(views, fn view -> Enum.any?(view.fields, & &1.widens) end)}
+    {before, now} = {leaving(from), leaving(to)}
+    views = view_changes(before, now)
+
+    %{
+      description: %{from: before != [], to: now != []},
+      views: views,
+      widens: Enum.any?(views, fn view -> Enum.any?(view.fields, & &1.widens) end)
+    }
   end
 
   @doc """

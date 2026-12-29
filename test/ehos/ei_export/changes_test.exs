@@ -39,7 +39,7 @@ defmodule Ehos.EiExport.ChangesTest do
 
   defp values(view), do: Enum.map(view.fields, &{&1.field, &1.path, &1.change, &1.from, &1.to})
 
-  test "against no document, each view that leaves starts with every value, and a blocked one is not shown" do
+  test "against no document, each view that leaves starts with every value, and one that does not leave is not shown" do
     changes = EiExport.changes(nil, export_document())
 
     assert views(changes) == [{"entries", "starts"}, {"accounts", "starts"}]
@@ -62,6 +62,21 @@ defmodule Ehos.EiExport.ChangesTest do
     refute changes.widens
   end
 
+  # The description of the application's business leaves while one of its views does (D-EI), so the
+  # person who approves a promotion reads that it starts, or that it stops.
+  test "the business description starts to leave with the first view, and stops with the last" do
+    one = update_in(export_document(), ["views"], &Enum.take(&1, 1))
+
+    for {production, candidate, description} <- [
+          {nil, one, %{from: false, to: true}},
+          {one, export_document(), %{from: true, to: true}},
+          {export_document(), nil, %{from: true, to: false}},
+          {nil, nil, %{from: false, to: false}}
+        ] do
+      assert EiExport.changes(production, candidate).description == description
+    end
+  end
+
   test "a view that stops leaving lists no value, and a document that lets no view out stops each" do
     assert views(EiExport.changes(export_document(), nil)) == [
              {"entries", "stops"},
@@ -70,10 +85,10 @@ defmodule Ehos.EiExport.ChangesTest do
 
     assert Enum.all?(EiExport.changes(export_document(), nil).views, &(&1.fields == []))
 
-    blocked = with_view(export_document(), "accounts", &%{&1 | "exportable" => false})
+    refused = with_view(export_document(), "accounts", &%{&1 | "exportable" => false})
 
     assert [%{view: "accounts", change: "stops", document: %{from: true, to: false}}] =
-             EiExport.changes(export_document(), blocked).views
+             EiExport.changes(export_document(), refused).views
   end
 
   test "a personal value that starts to leave is marked and widens, on its entry and on the whole" do
@@ -356,7 +371,12 @@ defmodule Ehos.EiExport.ChangesTest do
       production = add_field(export_document(), "entries", field("value", before))
       candidate = add_field(export_document(), "entries", field("value", now))
 
-      assert EiExport.changes(production, candidate) == %{views: [], widens: false}, what
+      assert EiExport.changes(production, candidate) == %{
+               description: %{from: true, to: true},
+               views: [],
+               widens: false
+             },
+             what
     end
   end
 
@@ -426,7 +446,7 @@ defmodule Ehos.EiExport.ChangesTest do
     for {key, value} <- [{"title", nil}, {"date", "name"}, {"medium", "transcript"}] do
       candidate = with_view(export_document(), "accounts", &Map.put(&1, key, value))
 
-      assert EiExport.changes(export_document(), candidate) == %{views: [], widens: false}, key
+      assert %{views: [], widens: false} = EiExport.changes(export_document(), candidate), key
     end
   end
 
@@ -482,7 +502,9 @@ defmodule Ehos.EiExport.ChangesTest do
   describe "for any document" do
     property "one compared with itself changes nothing and widens nothing" do
       check all document <- document() do
-        assert EiExport.changes(document, document) == %{views: [], widens: false}
+        assert %{description: %{from: same, to: same}, views: [], widens: false} =
+                 EiExport.changes(document, document)
+
         assert EiExport.personal_started(document, document) == []
       end
     end

@@ -485,10 +485,10 @@ mcp:
       ephemeral-storage: 64Mi
 
 ei:
-  # -- Run the role `ei`, at `ei.<host>`. A recipient reads the views that the production
-  # applications export through it, and the description of the domain of every production
-  # application, whatever its export. It is off unless set to
-  # `true`. Turn it on only where the data processing agreement covers the recipient. It needs the
+  # -- Run the role `ei`, at `ei.<host>`. A recipient reads through it the views that the production
+  # applications export, and the description of the business of each application that exports one.
+  # Nothing leaves of an application whose contract marks no read model for export. The role is off
+  # unless set to `true`. Turn it on only where the data processing agreement covers the recipient. It needs the
   # data gateway, applications that serve HTTPS alone (`environments.ingress.tls` and `httpsOnly`),
   # and EHOS's issuer with no port (`governance.url.port` 443). Without them, the chart fails.
   enabled: false

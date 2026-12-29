@@ -403,6 +403,7 @@ defmodule EhosWeb.PromotionControllerTest do
     assert ei_export == %{
              "from" => nil,
              "to" => %{"state" => "exported", "reasons" => []},
+             "description" => %{"from" => false, "to" => true},
              "changed" => false,
              "widens" => true,
              "views" => [

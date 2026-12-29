@@ -1083,8 +1083,9 @@ defmodule Ehos.Promotions do
     such an earlier deployment hides (#2246), `[]` once it is decided;
   - `ei_export`, while an application's promotion waits, what its candidate lets out to the `ei`
     role against production's export as it was asked for (D-EI): `from` and `to`, the export on
-    each side as `Ehos.EiExport.shown/1` gives it, `from` nil with nothing in force there; `views`,
-    each value that starts or stops leaving or changes, and `widens`, whether one widens
+    each side as `Ehos.EiExport.shown/1` gives it, `from` nil with nothing in force there;
+    `description`, whether the description of the application's business leaves on each side;
+    `views`, each value that starts or stops leaving or changes, and `widens`, whether one widens
     authority, so that approving also needs `ehos.application.register` (D-119), as
     `Ehos.EiExport.changes/2` gives them; and `changed`, whether production's export documents
     moved since, which refuses the approval.

@@ -2123,14 +2123,14 @@ defmodule Ehos.PromotionsTest do
     test "the review shows what the candidate starts and stops letting out, while it waits", c do
       exported_in_production(c, Ehos.EiExportFixtures.export_document())
 
-      blocked =
+      refused =
         update_in(
           with_email(false),
           ["views", Access.at(1)],
-          &%{&1 | "exportable" => false, "because" => "blocked", "fields" => []}
+          &%{&1 | "exportable" => false, "because" => "refused", "fields" => []}
         )
 
-      promotion = promoting(c, blocked)
+      promotion = promoting(c, refused)
 
       assert {:ok, %{ei_export: ei_export, register: %{needed: false}} = review} =
                Promotions.review(c.approver, promotion.id)
@@ -2140,6 +2140,7 @@ defmodule Ehos.PromotionsTest do
       assert %{
                from: %{state: "exported", reasons: []},
                to: %{state: "exported", reasons: []},
+               description: %{from: true, to: true},
                changed: false,
                widens: false
              } = ei_export
@@ -2163,7 +2164,8 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %{ei_export: nil}} = Promotions.review(c.approver, promotion.id)
     end
 
-    test "the review shows a paused candidate, whose views each stop", c do
+    test "the review shows a paused candidate, whose views each stop, and the description with them",
+         c do
       exported_in_production(c, Ehos.EiExportFixtures.export_document())
 
       promotion =
@@ -2171,6 +2173,7 @@ defmodule Ehos.PromotionsTest do
 
       assert {:ok, %{ei_export: ei_export}} = Promotions.review(c.approver, promotion.id)
       assert %{from: %{state: "exported"}, to: %{state: "paused", reasons: [_ | _]}} = ei_export
+      assert ei_export.description == %{from: true, to: false}
 
       assert Enum.map(ei_export.views, &{&1.view, &1.change}) == [
                {"entries", "stops"},

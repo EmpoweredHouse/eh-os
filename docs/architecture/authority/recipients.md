@@ -33,7 +33,8 @@ The record is proposed, so this page describes a plan. "What runs today" says wh
    none ([`ei.yaml`](../../../deploy/charts/ehos/templates/ei.yaml)).
 4. **The governance plane** decides each request of the role at its internal listener. It checks
    that the recipient and its key are live. It allows a view only when an accepted export document
-   of a deployment in force in production lists it. For a read, it issues a credential of 60
+   of a deployment in force in production lists it. It allows the domain feed of an application only
+   while such a document is in force there. For a read of a view, it issues a credential of 60
    seconds, which names no person. It reaches that one view, and for a page of documents also the
    document views whose titles the page can show.
 5. **The audit record** holds each decision, allowed or refused, with the recipient.
@@ -42,16 +43,29 @@ The record is proposed, so this page describes a plan. "What runs today" says wh
    controller.
 
 The export documents in force in production fix which views and fields a recipient can read. No
-role binding names a recipient, so its reach changes only with a deployment. The domain feed is
-open to every recipient for each application in force in production, whatever its export. EHOS
-renders it from the deployment's graph documents, which the application's team writes, and does
-not check what they say.
+role binding names a recipient, so its reach changes only with a deployment.
 
 An administrator gives a recipient access: they add the recipient, and its keys. This needs an
 Enterprise license ([editions and licenses](../platform/editions-and-licenses.md)). So does a key
 that ends later than every key the recipient ever had. A replacement that ends no later, a removal
 and a read need no license. After the license lapses, a recipient reads until its last key ends, at
 most 365 days, also from an application that is new in production.
+
+## What leaves of an application
+
+A read model leaves only when its contract marks it for export. ehos_contract writes the marked
+read models into the export document, which the deployment carries. An application that marks none
+has no export document. Then no view of it leaves, its business description does not leave, and the
+role's catalog does not name it.
+
+The domain feed leaves only while the deployment in force in production exports a view. It starts to
+leave with the first view, and stops with the last one. When EHOS refuses the export document of a
+deployment, no view and no item of the feed leaves while that deployment is in force.
+
+EHOS writes the feed for each application in production, also while the feed does not leave. So
+when an application starts to export, a recipient can also read the items from before that day.
+EHOS writes the items from the graph documents, which the application's team writes, and does not
+check what they say.
 
 ## How one page of a view is read
 
@@ -90,8 +104,10 @@ parts again.
   one view, and for a page of documents also for the views of its titles. The application's
   engine decides that query as any other.
 - **What leaves is what a deployment brought.** A view leaves only when an accepted export
-  document of a deployment in force in production lists it. No setting outside a deployment
-  widens it.
+  document of a deployment in force in production lists it. The domain feed leaves only with a
+  view. No setting outside a deployment widens it.
+- **Nothing leaves of an application that marks nothing.** A read model that a team forgets to mark
+  stays inside.
 - **A removed key stops at the next request.** The governance plane checks the recipient and its
   key at each request.
 - **A changed pseudonym key is refused.** The governance plane pins the fingerprint of the key at
@@ -109,11 +125,15 @@ parts again.
 
 ## What it does not protect against
 
-- **What an application's team does not mark.** EHOS cannot tell health data, or any other kind
-  of data, from the rest. What leaves is what the export document says. The review of a promotion
-  shows what starts to leave, value by value, and what becomes another value under the same name. It
-  marks the values that the contract marks personal and the values that a person writes. The person
-  who approves the promotion decides from what the review shows.
+- **What an application's team marks for export by mistake.** EHOS cannot tell health data, or any
+  other kind of data, from the rest. What leaves is what the export document says. The review of a
+  promotion shows what starts to leave, value by value, and what becomes another value under the
+  same name. It marks the values that the contract marks personal and the values that a person
+  writes. The person who approves the promotion decides from what the review shows.
+- **A business description that says more than the views.** The first view that leaves opens the
+  description of the whole application. It also opens the older items of the domain feed, which can
+  name something that the team removed since. The review of a promotion says when the description
+  starts to leave, but it does not show the description.
 - **A compromised role `ei`.** It reads the identifiers in the clear before it puts in
   pseudonyms. It holds the pseudonym key, with which it can tell who is behind a pseudonym that a
   recipient holds. With the credentials of the recipients that call it, it reads what they

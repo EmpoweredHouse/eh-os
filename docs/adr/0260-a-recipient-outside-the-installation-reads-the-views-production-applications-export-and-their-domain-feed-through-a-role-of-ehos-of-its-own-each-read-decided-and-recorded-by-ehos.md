@@ -22,12 +22,12 @@ narrows [G-19](../ADR.md#g-19). None of them is rewritten.
 
 The company's intelligence product, Empowered Intelligence (EI), needs the data of the company's
 applications and a description of their business. Today, no system outside the installation can
-read an application, and EHOS gives no key to a system. With this decision, EHOS runs a new part
-of its own, the role `ei`. A system that EHOS gives a key, a recipient, reads
-through it the views that production applications let out, and a description of their business.
-EHOS decides and records each read. A person's identifier leaves only as a pseudonym. What leaves
-is what the application's own code says, and the person who approves a promotion sees it. To give
-a system a key needs an Enterprise license.
+read an application, and EHOS gives no key to a system. With this decision, EHOS runs a new part of
+its own, the role `ei`. A system that EHOS gives a key, a recipient, reads through it. It reads the
+views that an application's own code marks, and a description of that application's business.
+Nothing leaves of an application that marks no view. EHOS decides and records each read. A person's
+identifier leaves only as a pseudonym. Whoever approves a promotion sees what leaves. To give a key
+needs an Enterprise license.
 
 ## Context and problem statement
 
@@ -35,9 +35,13 @@ EI needs two things from the applications EHOS runs: the data in their views, to
 questions, and a description of the business of their domains, to understand the rules. The
 design of the integration (8 December 2026) decided on EI's side that EI reads, every night, from
 every production application of an installation, with one address and one key. It decided that a
-view leaves unless its application's team blocks it, that a personal field is blocked unless the
-team says otherwise, and that a person's identifier leaves as a pseudonym made with a key EHOS
-keeps. It left one decision to EHOS: how such a reader reaches the applications at all.
+personal field is blocked unless the application's team says otherwise, and that a person's
+identifier leaves as a pseudonym made with a key EHOS keeps. It left one decision to EHOS: how such
+a reader reaches the applications at all.
+
+It also decided that a view leaves unless the team blocks it. That was reversed on 29 December 2026,
+before any release: a view leaves only when its contract marks it. "What leaves of an application"
+says what follows from that here.
 
 Four things in EHOS stand in the way:
 
@@ -94,6 +98,12 @@ What the reader is:
 - (ii) An agent.
 - (iii) A workload of no application.
 
+What leaves of an application that marks no view:
+
+- a. Nothing.
+- b. Each view that its team did not block, and the business description always.
+- c. The business description alone.
+
 Which edition it is in ([D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)):
 
 - I. All of it in the Community edition (CE).
@@ -103,9 +113,10 @@ Which edition it is in ([D-212](0212-an-installation-runs-without-a-license-and-
 ## Decision outcome
 
 Chosen: **a role of its own (2), `private_key_jwt` with a key EHOS makes (A), a new kind of
-principal (i), and access given in EE (II)**, because they keep every driver above and D-212's
-rule of a lapse. The governance plane still calls no application. The engine decides each read. The reader holds no long-lived secret that EHOS stores,
-and the part that faces the internet holds nothing that opens the database.
+principal (i), nothing of an application that marks no view (a), and access given in EE (II)**,
+because they keep every driver above and D-212's rule of a lapse. The governance plane still calls
+no application. The engine decides each read. The reader holds no long-lived secret that EHOS
+stores, and the part that faces the internet holds nothing that opens the database.
 
 ### The `ei` role
 
@@ -142,10 +153,10 @@ and the part that faces the internet holds nothing that opens the database.
 - **A sixth kind of principal, a recipient**: a system outside the installation that reads. No
   role binding names it. Which views and fields it may read is fixed by the export documents in
   force in production environments, so its reach changes only with a deployment (D-154). The
-  domain feed and the current description of each application in force in production are open to
-  every recipient, whatever its export. EHOS renders them from the deployment's graph documents,
-  which the application's team writes, and does not check what they say. This amends D-07 and
-  D-31.
+  domain feed and the current description of an application are open to every recipient while its
+  deployment in force there exports a view, and to none otherwise. EHOS renders them from the
+  deployment's graph documents, which the application's team writes, and does not check what they
+  say. This amends D-07 and D-31.
 - A person with the platform capability `ehos.ei_recipient.manage` adds, lists and removes
   recipients and their keys. Only the installation administrator's role holds it; no role a company
   can give holds it. A recipient keeps its id across its keys. EHOS's API and the console do
@@ -167,6 +178,23 @@ and the part that faces the internet holds nothing that opens the database.
 - The role sends each request to the governance plane, which checks that credential, checks that
   the recipient and the key are live and the key not past its end, decides and records. A removed
   key or recipient stops its reads at the next request.
+
+### What leaves of an application
+
+- **A view leaves only when its contract marks it**, with `ei:` on the read model. The export
+  document lists the marked read models and no other. An application that marks none has no export
+  document, and nothing of it leaves: no view, no description of its business, and not its name in
+  the role's catalog. Its team has nothing to decide, and nothing to change.
+- **The business description leaves with the first view, and stops with the last.** EHOS refuses an
+  export document of which no view leaves. So one check, whether the deployment in force has an
+  accepted export document, decides the views, the catalog and the description.
+- **While EHOS refuses a deployment's export document, nothing leaves**, the description included.
+  The catalog names the application as `paused`, so a recipient can tell it from one that left.
+- **The feed gives every item that it holds**, also those of deployments from before the first
+  export and from a pause. EHOS writes the feed inside, whether it leaves or not. The current
+  description tells the same business, and a reader that starts with it, as EI does, never asks for
+  the older items. A feed cut at the first export would need a rule for each pause too, and one for
+  a first export that changes nothing for the business, since that deployment makes no item.
 
 ### Reading an application
 
@@ -258,25 +286,26 @@ and the part that faces the internet holds nothing that opens the database.
   application, by digest, with the build or the deployment that brought it, and a deployment of a
   build carries the build's, as it does the assistant document (D-214).
 - EHOS reads it strictly. **A refused document refuses neither the build nor the deployment**: EHOS
-  keeps the reasons, lets no view of that deployment leave, and says why. A field whose way out EHOS
-  does not know leaves nothing, and the export never falls back to an older deployment's document.
-  No view of a deployment without one leaves. The domain feed is not an export: it still goes to
-  every recipient. A client that sends a bundle to an EHOS that does not
-  know v4 sends v3, without the part.
-- A promotion's review shows, value by value, what the candidate would let out that production
-  does not, what stops leaving, and what leaves another way: a value is a leaf of a field's value,
-  so one field can leave partly as pseudonyms and partly as it is. A value can become another one
+  keeps the reasons, lets nothing of the application leave while that deployment is in force, and
+  says why. A field whose way out EHOS does not know leaves nothing, and the export never falls
+  back to an older deployment's document. A deployment without one exports nothing. A client that
+  sends a bundle to an EHOS that does not know v4 sends v3, without the part.
+- A promotion's review shows, value by value, what the candidate would let out that production does
+  not, what stops leaving, and what leaves another way: a value is a leaf of a field's value, so
+  one field can leave partly as pseudonyms and partly as it is. A value can become another one
   under the same name: its contract type changes, or the entity it refers to, or, where it leaves
   the same way as before, whose pseudonym it leaves as, whether a person writes it, or whether its
   contract says what it names. The review then shows the old value as one that stops and the new
   one as one that starts. A value that left as a pseudonym and now leaves as it is always shows as
-  that one change. The review marks the personal values whose block
-  the team overrode, the values a person writes, which the contract marks, and the identifiers whose
-  contract does not say what they name, and it says when a view starts or stops being read as
-  documents. Whoever may approve the promotion decides it (D-105), and the approval is
-  bound to production's export document as it was when the review was asked for, as it is to the
-  assistant document. A promotion that starts to export a personal value, or that lets any value
-  out as it is where production lets it out, under the same name, as a pseudonym, widens authority
+  that one change. The review marks the personal values whose block the team overrode, the values a
+  person writes, which the contract marks, and the identifiers whose contract does not say what
+  they name, and it says when a view starts or stops being read as documents. It also says when the
+  business description starts to leave, with the first view, and when it stops, with the last:
+  whoever approves the promotion decides that too. Whoever may approve the promotion decides it
+  (D-105), and the approval is bound to production's export document as it was when the review was
+  asked for, as it is to the assistant document. A promotion that starts to export a personal
+  value, or that lets any value out as it is where production lets it out, under the same name, as
+  a pseudonym, widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
   whoever approves it also holds `ehos.application.register` there. The same value that production
   lets out as it is and that now leaves as a pseudonym does not widen, also when it is now marked
@@ -385,8 +414,8 @@ system credential for its 60 seconds; ehos_contract's documentation says to chec
   recipients. A key lives for at least a day, so the last day of the last key is the exception: a
   key leaked then can be removed, not replaced. A new recipient and a later end wait for a license.
 - **An accepted cost: the access given covers the installation, not a list of applications.** An
-  application first deployed to production after the lapse is read too, until the recipient's last
-  key ends. Its export document came with its own promotion, which a person approved.
+  application that first exports after the lapse is read too, until the recipient's last key ends.
+  Its export document came with its own promotion, which a person approved.
 
 ### What this does not decide
 
@@ -400,20 +429,27 @@ Reading environments other than production.
 - Good, because a removed key stops at the next request, and each decided request is in the audit
   record.
 - Good, because EHOS stores nothing secret of a recipient.
+- Good, because a team that exports nothing pays nothing, and a view that nobody thought about stays
+  inside.
+- Bad, because a view that a team forgets to mark does not reach EI, and nothing tells EI that it
+  exists.
+- Bad, because the first view that leaves opens the description of the whole application, and the
+  older items of its feed. An older item can name something that the team removed before it exported
+  anything.
 - Bad, because EHOS makes the recipient's private key, and holds it for the one answer that gives
   it. A governance plane compromised at that moment could keep it. A′, where the reader makes its
   key, avoids this, and was not chosen (16 December 2026): two steps for the administrator.
 - Bad, because EHOS cannot tell health data from other data: what leaves is what an application's
   export document says. The company's processing agreement covers a recipient but not health data,
   and pseudonymised health data are still special-category personal data (GDPR, articles 4(5) and
-  9). What must not leave is marked in the application's contract: the export drops a marked field
-  or puts in a pseudonym. The promotion's review shows what would leave, and a promotion that
-  starts to export a personal value, or lets any value out as it is where it left as a pseudonym, asks
-  for an approver who also holds `ehos.application.register` (D-119). A view about people's health whose
-  fields are not marked personal leaves with the process owner's approval alone. This risk is
-  accepted; its safeguard is human, the application's team and the approver, since a check in EHOS
-  would need to know what health data is. The processing agreement must cover the recipient
-  before the role is turned on.
+  9). A view leaves only when its contract marks it. In such a view, the export drops a field
+  marked personal, or puts in a pseudonym. The promotion's review shows what would leave, and a
+  promotion that starts to export a personal value, or lets any value out as it is where it left as
+  a pseudonym, asks for an approver who also holds `ehos.application.register` (D-119). A view
+  about people's health whose fields are not marked personal leaves with the process owner's
+  approval alone. This risk is accepted; its safeguard is human, the application's team and the
+  approver, since a check in EHOS would need to know what health data is. The processing agreement
+  must cover the recipient before the role is turned on.
 - Bad, because whoever holds the pseudonym key and a list of identifiers can tell who a pseudonym
   is: the role, the installer, and a backup of the Secret.
 - Bad, because the pinned fingerprint is in EHOS's database. If the Secret is lost and the database
@@ -453,8 +489,9 @@ These tests would fail if the decision stopped holding:
 - the license that a new recipient and a later end need, and that a removal, a replacement and a
   read do not, with the license on, missing, not started and lapsed: "the Enterprise license" in
   `test/ehos/ei_recipients_test.exs` and `test/ehos_web/controllers/ei_recipient_controller_test.exs`;
-- each request decided and recorded, the credential of 60 seconds, the recipient's bound and the
-  pinned fingerprint: `test/ehos/ei_reads_test.exs`;
+- each request decided and recorded, nothing given out of an application that exports nothing or
+  whose export is paused, the credential of 60 seconds, the recipient's bound and the pinned
+  fingerprint: `test/ehos/ei_reads_test.exs`;
 - the role's routes, its refusals and its limits: `test/ehos/ei/endpoint_test.exs`,
   `test/ehos/ei/open_api_test.exs`;
 - the cursor: `test/ehos/ei/cursor_test.exs`; the pseudonyms: `test/ehos/ei/pseudonyms_test.exs`;
@@ -528,6 +565,19 @@ These tests would fail if the decision stopped holding:
   application has no owner who holds all of them; no agent holds a credential.
 - **(iii) A workload of no application.** Bad, because a workload is an application's, and its
   credential would be taken by applications as one of their own.
+
+### What leaves of an application that marks no view
+
+- **a. Nothing.** Good, because a team says in its contract what leaves, and forgetting it lets out
+  nothing. Good, because an application that nobody connects needs no decision and no migration.
+  Bad, because EI learns nothing of such an application, not that it exists.
+- **b. Each view not blocked, and the description always.** Good, because EI gets everything with
+  no work of the team. Bad, because a view that someone forgets to block leaves by mistake, and
+  what a recipient read cannot be taken back. Bad, because each application pays, also one that
+  nobody connects: a decision for each free text, and a migration for each table. This was the
+  first design.
+- **c. The description alone.** Good, because EI can say which applications it could read. Bad,
+  because a team that chose to let nothing out lets out the rules of its business.
 
 ### Which edition it is in
 
