@@ -192,7 +192,7 @@ defmodule EhosWeb.EiExportComponentsTest do
 
   # The marks are the contract's: "nothing" would say that EHOS knows what the values hold, and so
   # would one marked value that stands for the rest.
-  test "counts the values that start to leave with no mark, and says nothing only where none starts" do
+  test "counts the values that start to leave as they are with no mark, and says nothing only where none does" do
     checks = fn change, fields ->
       [%{view(fields) | change: change}]
       |> review()
@@ -209,6 +209,11 @@ defmodule EhosWeb.EiExportComponentsTest do
            ]
 
     assert checks.("starts", [note]) == ["1 text that a person writes"]
+
+    # A pseudonym is in the count of "Values": "9 with no mark" and "2 as pseudonyms" add up.
+    pseudonym = %{salary | field: "account_id", to: "pseudonym"}
+    assert checks.("starts", [salary, pseudonym]) == ["1 value with no mark"]
+    assert checks.("starts", [pseudonym]) == ["nothing"]
     assert checks.("changes", [value(), salary]) == ["1 value with no mark"]
     assert checks.("changes", [value()]) == ["nothing"]
 
