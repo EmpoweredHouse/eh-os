@@ -74,7 +74,7 @@ later, and cannot take back rights that each recipient already holds.
   of the community. Mitigation: the contributor keeps the copyright and gives EmpoweredHouse the same
   rights either way, and EmpoweredHouse can move to the wider license later.
 - Bad, because the choice of Delaware's law can surprise a contributor in Poland, who may still
-  invoke Polish law. The lawyer rates that risk as low.
+  invoke Polish law.
 
 ### Confirmation
 
