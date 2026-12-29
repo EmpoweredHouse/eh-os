@@ -348,10 +348,10 @@ stores, and the part that faces the internet holds nothing that opens the databa
   after the review and failed, the approval can need the right although the review did not say so.
 - That leaves two ways open, and the review shows each as a value that starts. An identifier whose
   contract does not say what it names is known by its place alone: one that was a pseudonym at `f` and
-  leaves as it is as `f.id`, or from a view whose table and read model both have other names, widens
-  only when its field is personal. A new name for the table alone is no way around the rule. And an
-  identifier is not known again when none of these documents let it out at all, such as when its view
-  did not leave then, or when its entity got another name since.
+  leaves as it is as `f.id`, or from a view whose table got another name and whose contract or read
+  model did too, widens only when its field is personal. A new name for the table alone is no way
+  around the rule. And an identifier is not known again when none of these documents let it out at
+  all, such as when its view did not leave then, or when its entity got another name since.
 - While a view keeps its read model, two changes of a value show in the review and do not widen.
   The value that production lets out as it is now leaves as a pseudonym, also when it is now marked
   personal: less of it leaves. Or it already leaves as it is, and the contract now marks it
