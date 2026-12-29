@@ -37,6 +37,8 @@ defmodule Ehos.EiExport.ChangesTest do
 
   defp views(changes), do: Enum.map(changes.views, &{&1.view, &1.change})
 
+  defp views_of(changes, name), do: Enum.filter(changes.views, &(&1.view == name))
+
   defp values(view), do: Enum.map(view.fields, &{&1.field, &1.path, &1.change, &1.from, &1.to})
 
   test "against no document, each view that leaves starts with every value, and one that does not leave is not shown" do
@@ -450,6 +452,77 @@ defmodule Ehos.EiExport.ChangesTest do
     end
   end
 
+  test "a view behind whose name another contract or read model stands stops, and right after it the new one starts" do
+    for other <- [%{"contract" => "ledger.other"}, %{"read_model" => "other"}] do
+      candidate = with_view(export_document(), "entries", &Map.merge(&1, other))
+      changes = EiExport.changes(export_document(), candidate)
+
+      assert views(changes) == [{"entries", "stops"}, {"entries", "starts"}]
+      assert [%{fields: []} = old, new] = changes.views
+
+      assert {old.contract, old.read_model} == {"ledger.entries", "entries"}
+
+      assert %{"contract" => new.contract, "read_model" => new.read_model} ==
+               Map.merge(%{"contract" => "ledger.entries", "read_model" => "entries"}, other)
+
+      assert [%{fields: every}] = views_of(EiExport.changes(nil, candidate), "entries")
+      assert new.fields == every
+      refute changes.widens
+    end
+  end
+
+  test "a personal value of a read model that took another's place widens, also where the other let one out" do
+    production = add_field(export_document(), "entries", email())
+    candidate = with_view(production, "entries", &%{&1 | "read_model" => "other"})
+
+    assert EiExport.personal_started(production, candidate) == ["entries.email"]
+    assert EiExport.changes(production, candidate).widens
+  end
+
+  test "a value that production lets out as a pseudonym widens when it leaves as it is from the read model that took the place" do
+    production = export_document()
+
+    candidate =
+      production
+      |> with_field("entries", "member_id", fn member ->
+        %{member | "exit" => "plain", "schema" => leaf("string", "id")}
+      end)
+      |> with_view("entries", &%{&1 | "read_model" => "other"})
+
+    assert [%{change: "stops"}, %{change: "starts", fields: values}] =
+             EiExport.changes(production, candidate).views
+
+    assert [%{change: "exit", from: "pseudonym", to: "plain", personal: false}] =
+             Enum.filter(values, & &1.widens)
+
+    assert Enum.map(values, & &1.field) == ~w(entry_id member_id account_id lines lines)
+    assert EiExport.personal_started(production, candidate) == ["entries.member_id"]
+  end
+
+  test "an identifier that moves inside its field stops there and starts here, and widens only when personal" do
+    pseudonym =
+      field("contact", leaf("string", "id", %{"x-ehos-pseudonym" => "untyped:id"}), "pseudonym")
+
+    inside = %{
+      "type" => "object",
+      "properties" => %{"id" => leaf("string", "id")},
+      "additionalProperties" => false
+    }
+
+    for personal <- [true, false] do
+      production = add_field(export_document(), "entries", pseudonym)
+      moved = field("contact", inside, "plain", %{"personal_allowed" => personal})
+      candidate = add_field(export_document(), "entries", moved)
+
+      assert %{views: [view], widens: ^personal} = EiExport.changes(production, candidate)
+
+      assert values(view) == [
+               {"contact", ["id"], "starts", nil, "plain"},
+               {"contact", [], "stops", "pseudonym", nil}
+             ]
+    end
+  end
+
   test "a field stops leaving where it was, and a field of an exit EHOS does not know does not leave" do
     candidate = with_field(export_document(), "entries", "lines", &%{&1 | "exit" => "hashed"})
 
@@ -522,15 +595,16 @@ defmodule Ehos.EiExport.ChangesTest do
 
     property "a value that production lets out as a pseudonym never goes plain without widening" do
       check all from <- document(), to <- document() do
-        for view <- EiExport.changes(from, to).views,
-            %{change: "starts", to: "plain"} = value <- view.fields,
-            view.change == "changes" do
-          refute Enum.any?(
-                   view.fields,
-                   &(&1.change == "stops" and &1.from == "pseudonym" and
-                       {&1.field, &1.path} == {value.field, value.path})
-                 )
-        end
+        plain = MapSet.new(leaving(to, "plain"))
+        went_plain = Enum.filter(leaving(from, "pseudonym"), &(&1 in plain))
+
+        widening =
+          for view <- EiExport.changes(from, to).views,
+              value <- view.fields,
+              value.widens,
+              do: {view.view, value.field, value.path}
+
+        assert went_plain -- widening == []
       end
     end
 
@@ -550,6 +624,14 @@ defmodule Ehos.EiExport.ChangesTest do
     end
   end
 
+  # The place of each value that leaves of `document` with `exit`.
+  defp leaving(document, exit) do
+    for view <- EiExport.changes(nil, document).views,
+        value <- view.fields,
+        value.to == exit,
+        do: {view.view, value.field, value.path}
+  end
+
   # The views that start or stop, and the values that start or stop in a view on both sides.
   defp places(changes, change) do
     views = for view <- changes.views, view.change == change, do: {view.view}
@@ -564,9 +646,9 @@ defmodule Ehos.EiExport.ChangesTest do
     Enum.sort(views ++ values)
   end
 
-  # The fixture's document, each view exportable or not and read as documents or not, each field
-  # kept or not, with either exit, either personal mark and either of two contract types, and an
-  # identifier with no referent on any field, plain or not.
+  # The fixture's document, each view exportable or not, read as documents or not and of either of
+  # two read models, each field kept or not, with either exit, either personal mark and either of
+  # two contract types, and an identifier with no referent on any field, plain or not.
   defp document do
     gen all views <- fixed_list(Enum.map(export_document()["views"], &view/1)),
             ids <- list_of(untyped_id(views), max_length: 3) do
@@ -577,10 +659,12 @@ defmodule Ehos.EiExport.ChangesTest do
   defp view(view) do
     gen all exportable <- boolean(),
             document <- boolean(),
+            read_model <- member_of([view["read_model"], "other"]),
             fields <- fixed_list(Enum.map(view["fields"] ++ [email()], &maybe_field/1)) do
       Map.merge(view, %{
         "exportable" => exportable,
         "document" => document,
+        "read_model" => read_model,
         "fields" => Enum.reject(fields, &is_nil/1)
       })
     end

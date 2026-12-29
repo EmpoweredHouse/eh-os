@@ -84,6 +84,25 @@ defmodule EhosWeb.EiExportComponentsTest do
            ]
   end
 
+  test "says of a view that took another's place that it is another read model, and of no other" do
+    orders = %{view([]) | view: "orders", label: "Orders"}
+    stops = %{orders | change: "stops"}
+    starts = %{orders | change: "starts"}
+    returns = %{starts | view: "returns", label: "Returns"}
+
+    said = review([stops, starts, returns])
+
+    assert texts(said, ".ei-export-view[data-view=orders]") == [
+             "Orders orders Stops leaving.",
+             "Orders orders It is another read model than before, under the same name. Starts to " <>
+               "leave, with these values:"
+           ]
+
+    assert texts(said, ".ei-export-view[data-view=returns]") == [
+             "Returns returns Starts to leave, with these values:"
+           ]
+  end
+
   test "marks no identifier with no referent once it stops leaving" do
     marked = %{value() | personal: true, free_text: true, untyped_id: true}
     shown = shown([marked])
@@ -110,8 +129,10 @@ defmodule EhosWeb.EiExportComponentsTest do
   end
 
   # The review of a view on both sides whose values `fields` change.
-  defp shown(fields) do
-    view = %{
+  defp shown(fields), do: review([view(fields)])
+
+  defp view(fields) do
+    %{
       view: "entries",
       label: "Entries",
       contract: "ledger.entries",
@@ -120,15 +141,15 @@ defmodule EhosWeb.EiExportComponentsTest do
       document: %{from: false, to: false},
       fields: fields
     }
+  end
 
-    export = %{
+  defp review(views) do
+    rendered(%{
       from: %{state: "exported", reasons: []},
       to: %{state: "exported", reasons: []},
       description: %{from: true, to: true},
-      views: [view]
-    }
-
-    rendered(export)
+      views: views
+    })
   end
 
   defp rendered(export) do

@@ -116,8 +116,9 @@ parts again.
 - **What leaves is what a deployment brought.** A view leaves only when an accepted export
   document of a deployment in force in production lists it. The domain feed leaves only with a
   view. No setting outside a deployment widens it.
-- **Nothing leaves of an application that marks nothing.** A read model that a team forgets to mark
-  stays inside.
+- **Nothing leaves of an application that marks nothing.** The data of a read model that a team
+  forgets to mark stays inside. Its queries can be in the business description once another view
+  leaves.
 - **A removed key stops at the next request.** The governance plane checks the recipient and its
   key at each request.
 - **A changed pseudonym key is refused.** The governance plane pins the fingerprint of the key at
@@ -138,8 +139,9 @@ parts again.
 - **What an application's team marks for export by mistake.** EHOS cannot tell health data, or any
   other kind of data, from the rest. What leaves is what the export document says. The review of a
   promotion shows what starts to leave, value by value, and what becomes another value under the
-  same name. It marks the values that the contract marks personal and the values that a person
-  writes. The person who approves the promotion decides from what the review shows.
+  same name. It cannot show that one text took the place of another when the contract describes
+  both in the same way. It marks the values that the contract marks personal and the values that a
+  person writes. The person who approves the promotion decides from what the review shows.
 - **A business description that says more than the views.** The first view that leaves opens the
   description of the whole application. It also opens the older items of the domain feed, which can
   name something that the team removed since. The review of a promotion says when the description
