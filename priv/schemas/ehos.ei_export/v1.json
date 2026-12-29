@@ -30,7 +30,7 @@
       }
     },
     "views": {
-      "description": "Each read model that the domain's contracts mark with ei:, by contract and read model. One without the mark is not named.",
+      "description": "The read models that the domain's contracts mark with ei:, by contract and read model. One without a mark is not in the document, its name included.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/view"
