@@ -34,7 +34,7 @@ defmodule EhosWeb.EiExportComponentsTest do
     assert texts(rendered(export), "#review-paused") == [
              "EHOS refused the export document of the candidate. If you approve the promotion, no " <>
                "view and no business description of the application leaves production. " <>
-               "Recipients see that the export is paused, but not why. The reasons: a reason"
+               "Recipients see that the export is paused, but not the reasons. The reasons: a reason"
            ]
   end
 

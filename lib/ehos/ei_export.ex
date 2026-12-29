@@ -34,8 +34,8 @@ defmodule Ehos.EiExport do
   An application's export in an environment: `exported` with the document its deployment in force
   carries, `paused` with the reasons EHOS refused the document that deployment brought, or `none`
   for a deployment that brought none, as when its contracts mark no read model for EI. Only while it
-  is `exported` does anything of the application leave, the description of its business included; the
-  role's catalog does not name one that is `none`.
+  is `exported` does a view of the application or the description of its business leave. The role's
+  catalog names one that is `paused`, without the reasons, and does not name one that is `none`.
   """
   @type state :: {:exported, Ecto.UUID.t()} | {:paused, [String.t(), ...]} | :none
 

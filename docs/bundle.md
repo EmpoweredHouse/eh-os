@@ -252,7 +252,7 @@ and nothing of it leaves. Its bundle stays `v3`. `v4` is `v3` with one more fiel
 - EHOS reads the document before it keeps the build. If EHOS refuses the document, it still keeps
   the build and deploys it. The build keeps the reasons, and the export of each deployment of the
   build is paused. While such a deployment is in force, no view and no business description of the
-  application leaves. Recipients see that the export is paused, but not why. Each
+  application leaves. Recipients see that the export is paused, but not the reasons. Each
   reason starts with `export document:` and gives the place of the value in the document.
 - EHOS refuses an export document of which no view leaves.
 - EHOS keeps a document that it accepted with the build, and a deployment of the build keeps the

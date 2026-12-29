@@ -964,6 +964,12 @@ defmodule Ehos.EiReadsTest do
                  do: environment.export.state
                ) == shown
       end
+
+      # A rollout that fails leaves the deployment before it in force, and its export with it.
+      Repo.update!(Ecto.Changeset.change(newer, state: :failed))
+      assert {:ok, %{answer: %{items: [%{item: item}]}}} = EiReads.feed(whole)
+      assert item == c.item
+      assert {:ok, _granted} = EiReads.read(page)
     end
 
     test "is named in the catalog only while the export is not paused", c do

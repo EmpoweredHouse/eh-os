@@ -589,8 +589,8 @@ defmodule Ehos.EiReads do
     end
   end
 
-  # D-EI: all that leaves of an application, its views, their catalog and the description of its
-  # business, leaves while its deployment in force exports, and stops with it. EHOS keeps an export
+  # D-EI: the views of an application, their catalog and the description of its business leave
+  # while its deployment in force exports, and stop with it. EHOS keeps an export
   # document only when a view of it leaves (`Ehos.EiExport.Document.read/2`).
   defp exported(environment, application) do
     with %{} = in_force <- Deployments.in_force_in_production(application, environment),
