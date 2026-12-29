@@ -198,21 +198,22 @@ the promotion is decided, and for a utility service.
   - `exit`: it leaves on both sides, as it is on one side and as a pseudonym on the other;
   - `personal`: it leaves the same way on both sides, and the contract's personal mark on its
     field came or went.
-- **Another value can take the place of a value**, under the same `field` and `path`. The review then
-  has two entries next to each other: the old value `stops`, and the new value `starts`. The new
-  value's marks and `widens` are those of any value that starts. It is another value when one of these
-  is different:
+- **Another value can take the place of a value**, under the same `field` and `path` of a view that
+  keeps its read model. The review then has two entries next to each other: the old value `stops`,
+  and the new value `starts`. The new value's marks and `widens` are those of any value that
+  starts. It is another value when one of these is different:
   - its type in the contract, such as a list of words that becomes text;
   - the entity that it refers to;
   - if it leaves the same way on both sides: whose pseudonym it is, `free_text` or `untyped_id`.
 
-  If the view keeps its read model, a value that left as a pseudonym and now leaves as it is has
-  one entry, `exit`.
+  A value there that left as a pseudonym and now leaves as it is always has one entry, `exit`.
 
-  Two values of one type and with the same marks, such as two texts, are one value to EHOS under
-  the same `field` and `path`. The review does not show that one took the place of the other. A
-  value that moves to another `path` of its field has two entries: it `stops` at the old path and
-  `starts` at the new one.
+  Two values there of one type that refer to the same entity, or to none, and have the same marks
+  are one value to EHOS, such as two texts. The review does not show that one took the place of the
+  other.
+
+  In any view, a value that moves to another `path` of its field has two entries: it `stops` at the
+  old path and `starts` at the new one.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
   does not leave. The review does not list a value when only these change: its label, its unit, the
   words that it can be, its limits, whether it can be null, or whether it is one value or a list of
@@ -228,11 +229,11 @@ the promotion is decided, and for a utility service.
 - A value's `widens` is true when it is personal and starts to leave. It is also true when the
   value leaves as it is where production lets it out as a pseudonym, marked personal or not.
   Production's pseudonym shows that the value names a person or a marked entity. The contract can
-  start to mark a value personal that already leaves as it is. That does not make `widens` true,
-  because the same data leaves. The whole `widens` is true when one value's is. Approving the
-  promotion then also needs `ehos.application.register` there, and `register.needed` is true. A
-  refused approval records the fields of those values as `exports_personal`, and so does the
-  approval.
+  start to mark a value personal that already leaves as it is. If the view keeps its read model,
+  that does not make `widens` true, because the same data leaves. The whole `widens` is true when
+  one value's is. Approving the promotion then also needs `ehos.application.register` there, and
+  `register.needed` is true. A refused approval records the fields of those values as
+  `exports_personal`, and so does the approval.
 - `changed` is true when the export document in force in production is no longer the one at the
   request. An approval is then refused as `changed`.
 - The export document describes only the fields that leave. So a field that starts to

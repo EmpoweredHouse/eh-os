@@ -24,9 +24,10 @@ defmodule Ehos.EiExport.Changes do
     * its field's personal mark came or went (`personal`).
 
   A label, a unit, an enum's words, a bound or a null that changes alone is not listed, nor is a
-  value that becomes a list of it, whose path is the same. Two values of one type and with the
-  same marks, such as two texts, are one value here, so one that took the other's place is not
-  listed. A value that moves to another path of its field stops at one and starts at the other.
+  value that becomes a list of it, whose path is the same. Two values of one type that refer to the
+  same entity, or to none, and have the same marks, such as two texts, are one value here, so one
+  that took the other's place is not listed. A value that moves to another path of its field stops
+  at one and starts at the other.
 
   A view that leaves on both sides is listed when a value changes, or when whether it is also read
   as documents does; not when its title, its date or its medium alone does, since the same values
