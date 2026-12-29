@@ -12,6 +12,7 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
   use Ehos.ClusterCase, async: true
 
   alias Ehos.Operator.Workload
+  alias Ehos.Telemetry.Store
 
   @moduletag evidence: "D-135"
   @moduletag timeout: :timer.minutes(8)
@@ -231,7 +232,7 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
           params: [
             query: words,
             limit: 10,
-            extra_stream_filters: Ehos.Telemetry.Store.stream_filter(stream)
+            extra_stream_filters: Store.stream_filter(stream)
           ],
           headers: [{"accountid", "1"}, {"projectid", "0"}],
           auth: {:basic, "governance:" <> password},
