@@ -199,34 +199,47 @@ defmodule EhosWeb.EiExportComponentsTest do
            ]
   end
 
-  test "says of a value that took another's place that it is not the one before, and of no other" do
+  test "says of a value and of the one that took its place that they are two, and of no other" do
     stops = %{value() | field: "reason", label: "Reason", from: "plain"}
     starts = %{stops | change: "starts", from: nil, to: "plain"}
     note = %{starts | field: "note", label: "Note"}
     inside = %{starts | path: ["code"]}
+    gone = %{stops | path: ["text"]}
 
-    said = shown([stops, starts, inside, note])
+    said = shown([stops, starts, inside, gone, note])
 
     assert texts(said, ".ei-export-field") == [
-             "Reason reason As it is Does not leave",
+             "Reason reason As it is Does not leave Another value takes its place, under the " <>
+               "same name.",
              "Reason reason Does not leave As it is It is another value than before, under the " <>
                "same name.",
              "Reason reason.code Does not leave As it is",
+             "Reason reason.text As it is Does not leave",
              "Note note Does not leave As it is"
            ]
   end
 
-  test "says of a view that took another's place that it is another read model, and of no other" do
-    orders = %{view([]) | view: "orders", label: "Orders"}
-    starts = %{orders | change: "starts"}
+  test "says of a view and of the one that took its place that they are two, and of no other" do
+    stops = %{view([]) | view: "orders", label: "Orders", change: "stops"}
+    starts = %{stops | change: "starts"}
 
-    said = review([%{orders | change: "stops"}, starts, %{starts | view: "returns"}])
+    said =
+      review([stops, starts, %{starts | view: "returns"}, %{stops | view: "visits"}])
 
-    assert texts(said, "[data-mark=replaced]") == [
-             "It is another read model than before, under the same name."
+    row = fn at -> texts(said, "#review-views-#{at} > tr:first-child") end
+
+    assert row.(0) == [
+             "Orders orders Stops leaving Another read model takes its place, under the same " <>
+               "name. all stop nothing"
            ]
 
-    assert [_second] = texts(said, "#review-views-1 [data-mark=replaced]")
+    assert row.(1) == [
+             "Orders orders Starts to leave It is another read model than before, under the " <>
+               "same name. nothing"
+           ]
+
+    assert row.(2) == ["Orders returns Starts to leave nothing"]
+    assert row.(3) == ["Orders visits Stops leaving all stop nothing"]
   end
 
   # One of a read model that took another's place: the old one's column does not show there.

@@ -8,8 +8,8 @@ defmodule EhosWeb.EiExportComponents do
 
   To check are a personal value, one that left as a pseudonym and leaves as it is, one that a
   person writes, and an identifier with no referent that leaves as it is. The first two stand out
-  where they widen authority. A view or a value that took another's place says so. A label is
-  isolated in `<bdi>`, as a capability's is (D-75).
+  where they widen authority. A view or a value that took another's place says so, and so does the
+  one whose place it took. A label is isolated in `<bdi>`, as a capability's is (D-75).
   """
 
   use EhosWeb, :html
@@ -129,6 +129,9 @@ defmodule EhosWeb.EiExportComponents do
       <:col :let={row} label="If you approve">
         <span class="block text-fg">{view_said(row.of)}</span>
         <span :if={document_said(row.of)} data-mark="document">{document_said(row.of)}</span>
+        <span :if={row.place_taken?} class="block" data-mark="place-taken">
+          Another read model takes its place, under the same name.
+        </span>
         <span :if={row.took_place?} class="block" data-mark="replaced">
           It is another read model than before, under the same name.
         </span>
@@ -214,6 +217,9 @@ defmodule EhosWeb.EiExportComponents do
               <td :if={@before?} class={value_cell_class()}><.leaves how={row.of.from} /></td>
               <td class={value_cell_class()}><.leaves how={row.of.to} /></td>
               <td class={value_cell_class()}>
+                <span :if={row.place_taken?} class="mb-1 block last:mb-0" data-mark="place-taken">
+                  Another value takes its place, under the same name.
+                </span>
                 <span :if={row.took_place?} class="mb-1 block last:mb-0" data-mark="replaced">
                   It is another value than before, under the same name.
                 </span>
@@ -283,10 +289,17 @@ defmodule EhosWeb.EiExportComponents do
   end
 
   # Each view, or each value of a view, with an id of its own. `Ehos.EiExport.changes/2` gives one
-  # that stops right before the one that took its place, so two can have one name.
+  # that stops right before the one that took its place, so two can have one name, and each says so.
   defp placed(changes, id) do
-    for {{before, change}, at} <- Enum.with_index(Enum.zip([nil | changes], changes)) do
-      %{id: "#{id}-#{at}", of: change, took_place?: took_place?(before, change)}
+    beside = Enum.zip([[nil | changes], changes, Enum.drop(changes, 1) ++ [nil]])
+
+    for {{before, change, next}, at} <- Enum.with_index(beside) do
+      %{
+        id: "#{id}-#{at}",
+        of: change,
+        took_place?: took_place?(before, change),
+        place_taken?: took_place?(change, next)
+      }
     end
   end
 
