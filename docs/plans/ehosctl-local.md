@@ -35,11 +35,12 @@ accepted on 29 December 2026, for [#2893](https://github.com/EmpoweredHouse/eh-o
 | 7 · The release, the guide and the judge | ☐ | |
 
 **Current:** the code of step 1 is on `main`, and a run by hand of the release workflow shows the field.
-The step stays open until a release of EHOS has the field, which waits for the user's go. Step 2 runs
-in a session of its own, in ehos-tools.
+The step stays open until a release of EHOS has the field. The user decided on 29 December 2026 to
+make that release later, but before step 5 starts. Step 2 runs in a session of its own, in ehos-tools.
 
-**Next:** the release of EHOS with the field, and the end of step 2. Then steps 3 and 4, on the user's
-go, once `ehos_platform` with the code of step 2 is released. Beside the steps,
+**Next:** the end of step 2. Then steps 3 and 4, on the user's go, once `ehos_platform` with the code
+of step 2 is released. Before step 5: the release of EHOS with the field, on the user's go, which
+closes step 1. Beside the steps,
 [#3000](https://github.com/EmpoweredHouse/eh-os/issues/3000) adds a way to start the check of an
 older Kubernetes by hand, before a release needs it.
 
@@ -202,6 +203,9 @@ credential in what it applies. Stop after: yes.
 ## Step 5: `up`, `invite`, `status`, `stop`, `start`, `down`
 
 In ehos-tools, `packages/ehosctl`. A person starts a released EHOS, opens it, stops it and removes it.
+
+Before it starts: a release of EHOS has `oldest_kubernetes` (step 1). `up` refuses a release without
+it, so the end-to-end test has nothing to install before that release.
 
 Done when: the first form of the end-to-end test passes in CI from `up` to `down`, with a restart of
 Docker and a node at another address between them. Stop after: yes.
