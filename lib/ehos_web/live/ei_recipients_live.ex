@@ -397,7 +397,7 @@ defmodule EhosWeb.EiRecipientsLive do
         <h3 class="font-medium text-fg">These views leave</h3>
         <.ei_export_views :if={@export.values} id={"#{@id}-values"} views={@export.values} />
         <p :if={!@export.values} id={"#{@id}-unread"}>
-          EHOS reads the values. If they do not show, close the row and open it again.
+          The values are not here yet. If they do not show, close the row and open it again.
         </p>
       </div>
       <div :if={@export.not_exported != []}>

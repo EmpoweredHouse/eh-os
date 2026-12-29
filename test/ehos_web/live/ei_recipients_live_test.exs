@@ -376,7 +376,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(
                view,
                "#ei-export-#{opened.id}-unread",
-               "close the row and open it again"
+               "The values are not here yet. If they do not show, close the row and open it again."
              )
 
       refute has_element?(view, "#ei-export-#{lets_out_none.id}-toggle[phx-click*=push]")
