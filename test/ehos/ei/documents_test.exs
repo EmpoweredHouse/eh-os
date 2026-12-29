@@ -186,9 +186,9 @@ defmodule Ehos.Ei.DocumentsTest do
     refute log =~ "took longer"
   end
 
-  test "an entry that is not a document view is unavailable, and the application is not called",
-       c do
+  test "an entry that is not a document view is unavailable", c do
     mock_read(%{first: true}, %{entry: %{DocumentsFixtures.entry() | "document" => false}})
+    mock_export([{"limit", "500"}], {:ok, 200, DocumentsFixtures.page([])})
 
     log = capture_log(fn -> assert answer(get(c, @path)) == refusal(503, :unavailable) end)
     assert log =~ "the view is not a document view (read read-1, credential jti-1)"

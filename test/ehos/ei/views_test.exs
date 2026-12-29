@@ -319,6 +319,23 @@ defmodule Ehos.Ei.ViewsTest do
                "production/paper-mill/plan_lines (read read-1, credential jti-1)"
   end
 
+  # The export document decides what the view's entry takes, so it is built within the limit too.
+  test "a view whose entry takes more memory than the role's limit is page_too_large", c do
+    limits = Keyword.merge(Bounded.limits(), heap_words: div(16 * 1_048_576, 8))
+    settings = [settings: @settings, rate: [requests: 600], in_flight: c.in_flight]
+    c = %{c | opts: Endpoint.init(settings ++ [limits: limits])}
+    words = %{"type" => "string", "enum" => Enum.map(1..100, &"word #{&1}")}
+    [key | _others] = ViewsFixtures.entry()["fields"]
+    fields = for n <- 1..2_000, do: %{key | "name" => "field_#{n}", "schema" => words}
+    entry = %{ViewsFixtures.entry() | "fields" => [key | fields]}
+
+    mock_read(%{first: true, since: nil}, %{entry: entry})
+    mock_export([{"limit", "500"}], {:ok, 200, page([])})
+
+    log = capture_log(fn -> assert answer(get(c, @path)) == refusal(413, :page_too_large) end)
+    assert log =~ "needed more memory than its limit for a page of the view"
+  end
+
   test "an answer that is not JSON is application_unavailable", c do
     mock_read(%{first: true, since: nil})
 
@@ -329,9 +346,9 @@ defmodule Ehos.Ei.ViewsTest do
     assert answer(get(c, @path)) == refusal(503, :application_unavailable)
   end
 
-  test "an entry the role cannot read with is unavailable, and the application is not called",
-       c do
+  test "an entry the role cannot read with is unavailable", c do
     mock_read(%{first: true, since: nil}, %{entry: Map.delete(ViewsFixtures.entry(), "key")})
+    mock_export([{"limit", "500"}], {:ok, 200, page([])})
 
     log = capture_log(fn -> assert answer(get(c, @path)) == refusal(503, :unavailable) end)
     assert log =~ "the view has no key or no fields (read read-1, credential jti-1)"
