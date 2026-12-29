@@ -180,13 +180,15 @@ defmodule Ehos.Alerts.Watch do
     Enum.flat_map(many, fn changed ->
       seen = notices |> Map.get(place(changed), %RoleChangesNotice{}) |> Map.fetch!(told)
 
-      if seen && DateTime.after?(seen, from) do
-        for later <- Grants.many_changes(seen, now, place(changed)),
-            do: {Map.put(later, :since, seen), seen}
-      else
-        [{Map.put(changed, :since, from), seen}]
-      end
+      if seen && DateTime.after?(seen, from),
+        do: later(place(changed), seen, now),
+        else: [{Map.put(changed, :since, from), seen}]
     end)
+  end
+
+  defp later(place, seen, now) do
+    for changed <- Grants.many_changes(seen, now, place),
+        do: {Map.put(changed, :since, seen), seen}
   end
 
   defp place(changed), do: {changed.application_id, changed.environment_id}

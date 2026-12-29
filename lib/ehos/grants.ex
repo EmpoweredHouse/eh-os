@@ -434,9 +434,12 @@ defmodule Ehos.Grants do
         {:ok, binding, :before}
 
       nil ->
-        with :ok <- change_left(granter, workload),
-             do: new_binding(person, role, {application, environment}, {granter, rule, workload})
+        bound_now(person, role, {application, environment}, {granter, rule, workload})
     end
+  end
+
+  defp bound_now(person, role, place, {granter, _rule, workload} = under) do
+    with :ok <- change_left(granter, workload), do: new_binding(person, role, place, under)
   end
 
   defp new_binding(person, role, {application, environment}, {granter, rule, workload}) do
