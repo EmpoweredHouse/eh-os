@@ -157,13 +157,21 @@ defmodule EhosWeb.EiExportComponentsTest do
   end
 
   test "says of a view that stops with its values that a recipient keeps what it read" do
-    said = review([%{view([]) | change: "stops"}])
+    said =
+      review([%{view([value(), %{value() | field: "note", from: "plain"}]) | change: "stops"}])
 
-    assert texts(said, "#review-views-0-detail p:last-child") == [
+    assert texts(said, "#review-views-0-detail p:last-of-type") == [
              "If you approve, no value of it leaves. A recipient keeps what it read before."
            ]
 
-    assert texts(said, "#review-views-0-values") == []
+    assert texts(said, "#review-views-0 > tr:first-child > td:last-child") == [
+             "all stop 1 left as a pseudonym"
+           ]
+
+    assert texts(said, "#review-views-0-values .ei-export-field") == [
+             "Account account_id pseudonym Does not leave",
+             "Account note As it is Does not leave"
+           ]
   end
 
   # The marks are the contract's: "nothing" would say that EHOS knows what the values hold, and so

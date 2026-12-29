@@ -194,7 +194,7 @@ defmodule EhosWeb.EiExportComponents do
         <.code_name>{@view.read_model}</.code_name>
         of the contract <.code_name>{@view.contract}</.code_name>.
       </p>
-      <p :if={@view.change == "stops" and @view.fields == []}>
+      <p :if={@view.change == "stops"}>
         If you approve, no value of it leaves. A recipient keeps what it read before.
       </p>
       <%!-- Not `table/1`: its columns stay at one place from view to view, so they can be compared. --%>
@@ -386,6 +386,12 @@ defmodule EhosWeb.EiExportComponents do
     |> placed()
     |> Enum.count(&(not &1.place_taken?))
     |> counted("1 changes", "change") || "unchanged"
+  end
+
+  defp pseudonyms_said(%{change: "stops", fields: fields}) do
+    fields
+    |> Enum.count(&(&1.from == "pseudonym"))
+    |> counted("1 left as a pseudonym", "left as pseudonyms")
   end
 
   defp pseudonyms_said(%{fields: fields}) do

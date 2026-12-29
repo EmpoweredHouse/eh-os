@@ -182,13 +182,13 @@ the promotion is decided, and for a utility service.
   recipients can also read each earlier change of it that EHOS recorded. To approve the promotion is
   to approve that too.
 - `views` lists each view that starts to leave, stops leaving or changes (`change` is `starts`,
-  `stops` or `changes`). A view that starts lists all its values. A view that stops lists none,
-  unless another read model takes its place. `document` says whether recipients also read the view
-  as documents, on each side. A view is listed when only `document` changes.
+  `stops` or `changes`). A view that starts lists all its values. So does a view that stops: `from`
+  of each value says how it left. `document` says whether recipients also read the view as
+  documents, on each side. A view is listed when only `document` changes.
 - **Another read model can take the place of a view**, under the same `view`. It does when
   `contract` or `read_model` is different, also when the team only gave one of them another name.
   The review then has two entries next to each other: the old view `stops`, and the new view
-  `starts`. Each lists all its values.
+  `starts`.
 - `fields` has one entry for each value that changes, not for each field. `path` leads to the
   value inside a field that holds an object, as in the export document's `untyped_ids`. It is `[]`
   for a field of one value, and a list adds nothing to it.

@@ -79,13 +79,23 @@ defmodule Ehos.EiExport.ChangesTest do
     end
   end
 
-  test "a view that stops leaving lists no value, and a document that lets no view out stops each" do
+  test "a view that stops leaving lists each value as it left, and a document that lets no view out stops each" do
     assert views(EiExport.changes(export_document(), nil)) == [
              {"entries", "stops"},
              {"accounts", "stops"}
            ]
 
-    assert Enum.all?(EiExport.changes(export_document(), nil).views, &(&1.fields == []))
+    assert [entries, _accounts] = EiExport.changes(export_document(), nil).views
+
+    assert values(entries) == [
+             {"entry_id", [], "stops", "plain", nil},
+             {"member_id", [], "stops", "pseudonym", nil},
+             {"account_id", [], "stops", "plain", nil},
+             {"lines", ["amount"], "stops", "plain", nil},
+             {"lines", ["kind"], "stops", "plain", nil}
+           ]
+
+    refute EiExport.changes(export_document(), nil).widens
 
     refused = with_view(export_document(), "accounts", &%{&1 | "exportable" => false})
 

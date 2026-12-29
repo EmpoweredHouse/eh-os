@@ -302,10 +302,11 @@ stores, and the part that faces the internet holds nothing that opens the databa
   always shows as that one change. A value that moves to another path, such as an identifier that
   was the field `f` and is now `f.id`, stops at the one and starts at the other. A view follows the
   same rule: when another contract or another read model stands behind its name, the old view
-  stops, and the new one starts right after it, each with every value it lets out. A contract that
-  gets another id, or a read model that gets another name, over the same table is such a view,
-  though the team changed nothing else, and its personal values then widen authority as below; a
-  new name of the contract's module alone changes nothing here. The review marks the personal
+  stops, and the new one starts right after it. A view that starts or stops shows each of its
+  values, so whoever approves can compare the two, also where the view's table got another name. A
+  contract that gets another id, or a read model that gets another name, over the same table is such
+  a view, though the team changed nothing else, and its personal values then widen authority as
+  below; a new name of the contract's module alone changes nothing here. The review marks the personal
   values whose block the team overrode, the values a person writes, which the contract marks, and
   the identifiers whose contract does not say what they name, and it says when a view starts or
   stops being read as documents. It also says when the business description starts to leave, with

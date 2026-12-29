@@ -2159,7 +2159,10 @@ defmodule Ehos.PromotionsTest do
                %{
                  view: "accounts",
                  change: "stops",
-                 fields: [],
+                 fields: [
+                   %{field: "account_id", change: "stops", from: "plain", to: nil},
+                   %{field: "name", change: "stops", from: "plain", to: nil}
+                 ],
                  document: %{from: true, to: false}
                }
              ] = ei_export.views

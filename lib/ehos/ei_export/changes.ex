@@ -39,7 +39,8 @@ defmodule Ehos.EiExport.Changes do
   A view that leaves on both sides is listed when a value changes, or when whether it is also read
   as documents does; not when its title, its date or its medium alone does, since the same values
   leave. When another contract or read model stands behind its name, the old view stops, and the
-  new one starts right after it, each with every value, so that the two can be compared.
+  new one starts right after it. A view that starts or stops lists every value, so that the two can
+  be compared, also where only the name of the view's table is new.
   """
 
   alias Ehos.EiExport.Document
@@ -71,8 +72,8 @@ defmodule Ehos.EiExport.Changes do
   @typedoc """
   A view that starts or stops leaving, or whose values or reading as documents change (`changes`):
   whether it is read as documents on each side, false where it does not leave, and its values that
-  change, every one of a view that starts and none of one that stops. Two of one name, `stops` and
-  then `starts`, are a read model and the one that took its place, and have every value of each.
+  change, every one of a view that starts or stops. Two of one name, `stops` and then `starts`, are
+  a read model and the one that took its place.
   """
   @type view_change :: %{
           view: String.t(),
@@ -204,7 +205,7 @@ defmodule Ehos.EiExport.Changes do
     end) ++
       for {name, side} <- before,
           not MapSet.member?(names, name),
-          do: view_entry(side, nil, "stops", [])
+          do: view_entry(side, nil, "stops", stopped(side.values))
   end
 
   # Whether a value of the view `name` was a pseudonym for recipients, by its place or by the entity
