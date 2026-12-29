@@ -4,7 +4,12 @@
 [![CI](https://github.com/EmpoweredHouse/eh-os/actions/workflows/ci.yml/badge.svg)](https://github.com/EmpoweredHouse/eh-os/actions/workflows/ci.yml)
 [![License: Elastic License 2.0](https://img.shields.io/badge/license-ELv2-blue)](LICENSE)
 
-<video src="https://github.com/user-attachments/assets/07b39964-31d8-45e5-b41e-c222223c1686" controls></video>
+<!-- GitHub shows a player only for a bare address on a line of its own. -->
+<!-- markdownlint-disable MD034 -->
+
+https://github.com/user-attachments/assets/07b39964-31d8-45e5-b41e-c222223c1686
+
+<!-- markdownlint-enable MD034 -->
 
 Empowered House OS is a platform for the software that a company builds and owns. It deploys,
 secures, records and connects the applications of the company, so that the company does not build
