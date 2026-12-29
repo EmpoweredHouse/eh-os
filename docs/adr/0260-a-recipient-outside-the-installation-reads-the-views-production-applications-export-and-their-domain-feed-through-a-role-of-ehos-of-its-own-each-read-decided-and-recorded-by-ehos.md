@@ -188,7 +188,7 @@ stores, and the part that faces the internet holds nothing that opens the databa
   the role's catalog. Its team has nothing to decide, and nothing to change.
 - **The business description leaves with the first view, and stops with the last.** EHOS refuses an
   export document of which no view leaves. So one check, whether the deployment in force has an
-  accepted export document, decides the views, the catalog and the description.
+  accepted export document, decides the views and the description.
 - **While EHOS refuses a deployment's export document, no view leaves, and no description.** The
   catalog still names the application, with its version, as `paused`, so a recipient can tell it
   from one that stopped its export. It does not give the reasons, because they quote the document.
