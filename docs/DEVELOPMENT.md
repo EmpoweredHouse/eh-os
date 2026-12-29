@@ -18,8 +18,8 @@ mix setup
 ```
 
 `mix setup` checks the machine (`mix ehos.doctor`), installs the Helm plugin the chart tests need
-(`mix ehos.chart.setup`), starts PostgreSQL from `docker-compose.yml` on port 5434, and prepares
-the database and assets.
+(`mix ehos.chart.setup`), starts PostgreSQL from `docker-compose.yml` on port 5434 of
+this computer alone, and prepares the database and assets.
 
 The console's design system, `ehos_design`, comes from
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools)
