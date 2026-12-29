@@ -34,12 +34,8 @@ defmodule Ehos.EiRecipientsTraceTest do
     :ok = license(start_licensing(), Scope.for_person(licensor))
     stub_ei_address()
     name = unique_recipient_name()
-
-    people =
-      remove_on_exit(fn _people ->
-        remove_fingerprints()
-        remove_recipient(name)
-      end)
+    on_exit(&remove_fingerprints/0)
+    people = remove_on_exit(fn _people -> remove_recipient(name) end)
 
     administrator =
       run(fn ->
