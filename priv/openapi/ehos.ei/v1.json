@@ -1361,7 +1361,8 @@
             "enum": [
               "full",
               "change"
-            ]
+            ],
+            "description": "`full`: the whole description, which takes the place of every item before it. The first item is `full`, and so is a later one when EHOS cannot write what changed, such as after an update of EHOS. `change`: what changed since `fromVersion`."
           },
           "application": {
             "$ref": "#/components/schemas/ApplicationName"
@@ -1384,7 +1385,7 @@
               "string",
               "null"
             ],
-            "description": "The version a change is counted from when an activation in between had no description or could not be rendered; else `null`."
+            "description": "With `change`: the version it is counted from when an activation in between had no description or could not be rendered; else `null`. With `full`: the version of the last description before it; `null` when there is none."
           },
           "activeAt": {
             "oneOf": [
