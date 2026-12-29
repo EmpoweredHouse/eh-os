@@ -35,7 +35,7 @@ defmodule Ehos.Audit do
 
   use Boundary,
     deps: [Ehos.Authority, Ehos.RateLimit, Ehos.Repo, Ehos.Text],
-    exports: [Actor, Event, NewerDatabase, NewerDatabaseLog, Unrecorded]
+    exports: [Actor, ChangesOutside, Event, NewerDatabase, NewerDatabaseLog, Unrecorded]
 
   import Ecto.Query, warn: false
 
@@ -91,6 +91,9 @@ defmodule Ehos.Audit do
       "Check the company's DNS records at its name servers now (recorded only when refused, D-162)",
     "installation.second_factor_requirement" =>
       "Require a second factor of everyone from a date, move the date, or turn it off (D-257)",
+    "installation.second_factor_renewal" =>
+      "Cover everyone again with the requirement of a second factor, as a new Enterprise license " <>
+        "ends a lapse, giving each person it newly covers days to add one (D-257)",
     "installation.four_eyes" =>
       "Start a server with four eyes on promotions as the chart set it (recorded when it changes, D-128)",
     "audit.read" => "Read the audit record (recorded only when refused)",
@@ -266,6 +269,9 @@ defmodule Ehos.Audit do
     "data.session.tunnel" =>
       "Open a tunnel to a database session through the data gateway (recorded only when " <>
         "refused, D-195)",
+    "rights.change_outside" =>
+      "Change a right straight in the database, past EHOS: a report the database adds itself " <>
+        "when no decision explains a change (D-266)",
     "telemetry.read" =>
       "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }

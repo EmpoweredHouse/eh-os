@@ -41,6 +41,7 @@ defmodule Ehos.Licensing.Node do
 
   require Logger
 
+  alias Ehos.Accounts
   alias Ehos.Clock
   alias Ehos.Licensing.{Feature, Keys, License, Queue, Release, Store}
 
@@ -315,9 +316,35 @@ defmodule Ehos.Licensing.Node do
   such process, as in a node that has not started it, it does nothing. If the reload takes longer
   than 2 seconds or fails, the writer goes on, and the reload or the next read of the version
   finds the write.
+
+  It also mails, from the writer's process, the people whom a renewal of `required_second_factor`
+  in the write covers again (D-257); a renewal that no writer mailed, as after a crash, goes with
+  the next write or the next load.
   """
   @spec changed(atom()) :: :ok
   def changed(name \\ __MODULE__) do
+    :ok = renewals_mailed()
+    reload(name)
+  end
+
+  # After the write committed: a mail that cannot start leaves the writer to go on.
+  defp renewals_mailed do
+    Accounts.mail_second_factor_renewals()
+  rescue
+    exception ->
+      Logger.warning(
+        "The renewal of the required second factor could not be mailed: #{inspect(exception.__struct__)}"
+      )
+
+      :ok
+  catch
+    # As when the process that sends the mail is not running; its reason can carry arguments.
+    :exit, _reason ->
+      Logger.warning("The renewal of the required second factor could not be mailed: exit")
+      :ok
+  end
+
+  defp reload(name) do
     GenServer.call(name, :load, @call_ms)
   catch
     :exit, _reason -> :ok
@@ -374,6 +401,9 @@ defmodule Ehos.Licensing.Node do
 
   @impl true
   def handle_info(:check, state), do: {:noreply, loaded(state, @check_ms)}
+
+  # A message nobody asked for, as a reply that came after its caller gave up, changes nothing.
+  def handle_info(_message, state), do: {:noreply, state}
 
   # Many callers can ask for one read; the first one due makes it.
   defp read(state) do
@@ -450,6 +480,7 @@ defmodule Ehos.Licensing.Node do
       try do
         started = Clock.current().monotonic_ms()
         :ok = release_revocations(state.keys)
+        :ok = second_factor_cover()
         version = Store.version(timeout: @load_ms)
         kid = Store.identity(timeout: @load_ms).kid
         now = Clock.unix_now()
@@ -478,6 +509,21 @@ defmodule Ehos.Licensing.Node do
     exception ->
       Logger.warning(
         "The release's revocations could not be recorded: #{inspect(exception.__struct__)}"
+      )
+
+      :ok
+  end
+
+  # D-257: the end of the cover of `required_second_factor`, written where no write of licenses
+  # wrote it, or wrote it out of date; then the mail of a renewal that no writer mailed. Neither
+  # stops the load: the next one tries again.
+  defp second_factor_cover do
+    :ok = Store.sync_second_factor_cover(timeout: @load_ms)
+    renewals_mailed()
+  rescue
+    exception ->
+      Logger.warning(
+        "The cover of the required second factor could not be written: #{inspect(exception.__struct__)}"
       )
 
       :ok

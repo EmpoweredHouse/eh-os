@@ -7,8 +7,8 @@ name: Cluster
 # and the tag waits for it. What a shard runs and the tokens it holds are the same for both callers.
 #
 # GitHub checks the permissions of every job here against the calling job's, a skipped job's too,
-# so a caller grants `contents: read`, `packages: read` (the Cluster job's) and `actions: write`
-# (the ehos-ledger job's, below). A job of a called workflow is named after the calling job:
+# so a caller grants `contents: read` and `packages: read` (the Cluster job's), and nothing more. A
+# job of a called workflow is named after the calling job:
 # `<caller> / Cluster (core 1 of 2)`, which release.yml and ci.yml's Cluster plan read.
 on:
   workflow_call:
@@ -29,14 +29,6 @@ on:
         default: false
 
 permissions: {}
-
-env:
-  # The commit of ehos-ledger Stage 7's closing test runs `ehosctl verify` on (below), whose
-  # locked packages pass the `mix hex.audit` that verify runs from ehosctl 0.29.0 on
-  # (EmpoweredHouse/ehos-ledger#13, #14, #15, #16, #17, #18, #19, #21, #24, #25, #26, #27,
-  # #28, #29, #30). From #20 on it is built on ehos_contract 0.16.0, whose tasks `verify` runs
-  # from ehosctl 0.49.0 on.
-  EHOS_LEDGER_COMMIT: 6728944bb821d292961cb4e22143b2d041b6a8ce
 
 jobs:
   # D-183: the core is `mix test --only cluster` split by file into partitions; the full run adds a
@@ -144,74 +136,13 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # #1879: ehos-ledger, which is private, for the `:cluster_full` shard, where Stage 7's closing
-  # test runs `ehosctl verify` on it. This job alone holds `actions: write`, which starts the CI
-  # token workflow on main and deletes its artifact (D-197, .github/actions/ci-token), and the
-  # token, which reads ehos-ledger alone for an hour. It runs no `mix` and reads no code of the
-  # commit under test but the token action, at the run's own commit: the checkout of eh-os may be
-  # of another commit, which may lack it or ask in another way. What leaves it is ehos-ledger's
-  # checkout at its pinned commit, as an artifact for a day, which whoever may read this
-  # repository's runs may download; today they may all read ehos-ledger. Pull requests from forks
-  # and from Dependabot cannot start ci-token.yml, and this job fails for them. At a commit, as
-  # every other input of the Cluster job is pinned: a change to ehos-ledger reaches eh-os's CI when
-  # EHOS_LEDGER_COMMIT moves, not on a pull request about something else.
-  ehos-ledger:
-    name: ehos-ledger
-    needs: shards
-    if: contains(needs.shards.outputs.shards, 'cluster_full')
-    runs-on: ubuntu-24.04
-    # Up to 5 minutes wait for the token.
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: write
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          path: .ci-token
-          sparse-checkout: .github/actions/ci-token
-          persist-credentials: false
-
-      - id: token
-        uses: ./.ci-token/.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          github-token: ${{ github.token }}
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: EmpoweredHouse/ehos-ledger
-          ref: ${{ env.EHOS_LEDGER_COMMIT }}
-          token: ${{ steps.token.outputs.token }}
-          path: ehos-ledger
-          persist-credentials: false
-
-      # As a tarball, which keeps the checkout's `.git` and each file's mode; an artifact of the
-      # directory would leave out its hidden files.
-      - name: Pack ehos-ledger
-        run: tar -czf "$RUNNER_TEMP/ehos-ledger.tar.gz" -C ehos-ledger .
-
-      # A re-run of this job replaces the artifact its first attempt left. The full shard downloads
-      # it by the id this job outputs, which no other job of the run can change: any job may replace
-      # an artifact of a given name, and the replacement has a new id.
-      - id: upload
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: ehos-ledger
-          path: ${{ runner.temp }}/ehos-ledger.tar.gz
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
-
   # ROADMAP Stage 3's "done when": one command brings up a local cluster with EHOS installed from
   # its distribution and reachable in a browser. Each shard runs exactly that command. It runs
   # when the Events applications are made or not needed: a shard whose tier needs them, and they
   # were not made, stops at once (below).
   cluster:
     name: Cluster (${{ matrix.name }})
-    needs: [shards, events-apps, ehos-ledger]
+    needs: [shards, events-apps]
     if: ${{ !cancelled() && needs.shards.result == 'success' }}
     strategy:
       fail-fast: false
@@ -252,15 +183,6 @@ jobs:
           RESULT: ${{ needs.events-apps.result }}
         run: |
           echo "::error::The job Events applications ended $RESULT: the tests of events and of the MCP server have no applications to deploy"
-          exit 1
-
-      # #1879: ehos-ledger's checkout, which the job ehos-ledger made, for the full shard.
-      - name: ehos-ledger was checked out
-        if: matrix.only == 'cluster_full' && needs.ehos-ledger.result != 'success'
-        env:
-          RESULT: ${{ needs.ehos-ledger.result }}
-        run: |
-          echo "::error::The job ehos-ledger ended $RESULT: Stage 7's closing test has no ehos-ledger to verify"
           exit 1
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -355,124 +277,6 @@ jobs:
           path: _build/ehosctl
           key: ${{ steps.ehosctl-cache.outputs.cache-primary-key }}
 
-      # D-183: ehos-ledger's steps, to `ehosctl verify` it, run in the shard of `:cluster_full` alone,
-      # where test/cluster/ehosctl_test.exs is. Stage 7's closing test runs `ehosctl verify` on
-      # ehos-ledger, a real application, built on ehos_contract and ehos-tools. Its checkout comes
-      # from the job ehos-ledger, which holds the token that reads it; this job holds none.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: matrix.only == 'cluster_full'
-        with:
-          artifact-ids: ${{ needs.ehos-ledger.outputs.artifact-id }}
-          path: ${{ runner.temp }}/ehos-ledger-artifact
-
-      # Out of eh-os's checkout: mise reads every .tool-versions above the directory it runs in,
-      # and eh-os's names the cluster tools, which `mise exec` would then install.
-      - name: Unpack ehos-ledger out of eh-os's checkout
-        if: matrix.only == 'cluster_full'
-        # One id lands in the path itself, several in a directory each, named after its artifact:
-        # `find` takes the one tarball wherever it is.
-        run: |
-          set -euo pipefail
-          mapfile -t tarballs < <(find "$RUNNER_TEMP/ehos-ledger-artifact" -type f -name ehos-ledger.tar.gz)
-          if [ "${#tarballs[@]}" -ne 1 ]; then
-            echo "::error::The artifact of the job ehos-ledger holds ${#tarballs[@]} tarballs, not one"
-            exit 1
-          fi
-          mkdir "$RUNNER_TEMP/ehos-ledger"
-          tar -xzf "${tarballs[0]}" -C "$RUNNER_TEMP/ehos-ledger"
-          rm -rf "$RUNNER_TEMP/ehos-ledger-artifact"
-
-      # `verify` runs each gate through `mise exec`, under the application's own .tool-versions
-      # (Ehosctl.Mise). The action installs mise alone, its binary checked against the SHA-256 of
-      # 2026.9.12's linux-x64 build, and leaves later steps' environment as it was but for mise's
-      # directory on the PATH: no tools, no cache, no shims on the PATH, so every other step runs
-      # the toolchain setup-beam installed; no token for mise (`github_token: ""`), which would
-      # otherwise reach every later step as MISE_GITHUB_TOKEN; no `mise env` exported, and its
-      # `mise ls` run where no configuration is. It exports MISE_YES and MISE_TRUSTED_CONFIG_PATHS
-      # only when they are unset, so they are set for this step alone and none of its values reaches
-      # a later one (mise trusts every configuration in CI regardless). The binary's pinned sha256
-      # replaces the action's check of mise's signed checksums, and fails closed.
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
-        if: matrix.only == 'cluster_full'
-        env:
-          MISE_YES: "0"
-          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/mise-trusts-nothing
-        with:
-          version: 2026.9.12
-          sha256: e79ae57945034903aee8aa2ea66b4c7ca9cd4f4edd5a8a78a589cbae6d0f428a
-          install: false
-          cache: false
-          add_shims_to_path: false
-          github_token: ""
-          env: false
-          export_path: false
-          log_level: ""
-          working_directory: ${{ runner.temp }}
-
-      # ehos-ledger pins the Erlang and Elixir eh-os pins, so the ones setup-beam installed are
-      # linked into mise under those names, in seconds, where installing them would take minutes.
-      # When the two pins part, this fails rather than run ehos-ledger under another toolchain.
-      - name: Give mise the Erlang and Elixir ehos-ledger pins
-        if: matrix.only == 'cluster_full'
-        run: |
-          set -euo pipefail
-          ledger="$RUNNER_TEMP/ehos-ledger/.tool-versions"
-          for tool in erlang elixir; do
-            ours=$(awk -v tool="$tool" '$1 == tool { print $2 }' .tool-versions)
-            theirs=$(awk -v tool="$tool" '$1 == tool { print $2 }' "$ledger")
-            if [ -z "$ours" ] || [ "$ours" != "$theirs" ]; then
-              echo "::error::ehos-ledger's .tool-versions names $tool ${theirs:-nothing}, eh-os's ${ours:-nothing}: move the commit this job checks out to one that pins eh-os's"
-              exit 1
-            fi
-          done
-          mise link "erlang@$(awk '$1 == "erlang" { print $2 }' .tool-versions)" \
-            "$(dirname "$(dirname "$(command -v erl)")")"
-          mise link "elixir@$(awk '$1 == "elixir" { print $2 }' .tool-versions)" \
-            "$(dirname "$(dirname "$(command -v elixir)")")"
-          mise -C "$RUNNER_TEMP/ehos-ledger" exec -- elixir --version
-
-      # ehos-ledger's dependencies and build, for its commit and this toolchain, so `verify`'s
-      # gates compile only what changed rather than all of it on every run.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ matrix.only == 'cluster_full' && !inputs.release }}
-        with:
-          path: |
-            ${{ runner.temp }}/ehos-ledger/deps
-            ${{ runner.temp }}/ehos-ledger/_build
-          key: ehos-ledger-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ env.EHOS_LEDGER_COMMIT }}
-
-      # The commit of ehos-ledger this step runs locks ehos_contract at its address after the
-      # rename (#963). `verify`'s own `deps.get --check-locked` then finds everything at its locked
-      # commit and fetches nothing.
-      # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
-      - name: Fetch ehos-ledger's dependencies
-        if: matrix.only == 'cluster_full'
-        working-directory: ${{ runner.temp }}/ehos-ledger
-        run: mise exec -- mix deps.get --only test --check-locked
-
-      # ehos-ledger's tests use PostgreSQL as its config/test.exs names it, postgres:postgres on
-      # localhost:5432; eh-os's own (below) is on 5434, as ehos:ehos. postgres:18-alpine, the tag
-      # eh-os's docker-compose.yml names, pinned here by its digest of 11 October 2026 (the file
-      # follows the tag, so the two can drift), on the loopback address only, checked ready over
-      # TCP as that file checks it. Nothing else of the runner changes, and it goes with the runner.
-      - name: Start PostgreSQL for ehos-ledger's tests
-        if: matrix.only == 'cluster_full'
-        run: |
-          set -euo pipefail
-          docker run --detach --name ehos-ledger-postgres --publish 127.0.0.1:5432:5432 \
-            --env POSTGRES_PASSWORD=postgres \
-            --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s \
-            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-          for _ in $(seq 60); do
-            if [ "$(docker inspect --format '{{.State.Health.Status}}' ehos-ledger-postgres)" = healthy ]; then
-              exit 0
-            fi
-            sleep 2
-          done
-          docker logs ehos-ledger-postgres
-          echo "::error::PostgreSQL for ehos-ledger's tests was not ready within two minutes"
-          exit 1
-
       # #2548: the job's token reaches the cluster as the pull credential. The runner masks the
       # token and its plain encodings, but not the forms nested in the Secret: `user:token` in
       # base64, inside the whole `.dockerconfigjson` document in base64, which the operator copies
@@ -501,7 +305,7 @@ jobs:
       # credential, written before the release is installed, so the build's deploy gives it to the
       # operator; the step below checks it reads ehos-ledger's package too. The pull request's code
       # that `mix` runs here holds it, as the step below explains it may anyway. It holds no
-      # `actions: write`: the job ehos-ledger alone does (#1879).
+      # `actions: write`, as no job of the cluster tests does (#1879).
       - name: Bring up the cluster from the newest release
         env:
           GHCR_USERNAME: ${{ github.actor }}
@@ -597,7 +401,6 @@ jobs:
       # back when it ends.
       - name: Cluster tests (${{ matrix.name }})
         env:
-          EHOS_LEDGER_CHECKOUT: ${{ runner.temp }}/ehos-ledger
           EHOS_EVENTS_APPS: ${{ runner.temp }}/events-apps
           EHOS_CLUSTER_FROM_RELEASE: "1"
           ONLY: ${{ matrix.only }}

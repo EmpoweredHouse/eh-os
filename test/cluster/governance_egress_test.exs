@@ -134,8 +134,8 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       assert results["https://140.82.113.21/"] =~ "selfsigned_peer"
 
       log = proxy_log()
-      assert log =~ ~r{TCP_DENIED/200 \d+ CONNECT example\.com:443 }
-      assert log =~ ~r{TCP_DENIED/200 \d+ CONNECT 140\.82\.113\.21:443 }
+      assert log =~ ~r{TCP_DENIED/200 CONNECT example\.com:443 }
+      assert log =~ ~r{TCP_DENIED/200 CONNECT 140\.82\.113\.21:443 }
     end
 
     # #692: a tunnel opened to the token host carries TLS for that host alone, not for GitHub's API
@@ -155,7 +155,7 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       # Squid's termination, after the CONNECT it admitted, not a failure on the way: two more
       # tunnels to the token host end with nothing opened upstream.
       terminated = fn ->
-        ~r{NONE_NONE/200 0 CONNECT token\.actions\.githubusercontent\.com:443 - HIER_NONE}
+        ~r{NONE_NONE/200 CONNECT token\.actions\.githubusercontent\.com:443 sni=\S+ tls=terminate }
         |> Regex.scan(proxy_log())
         |> length()
       end

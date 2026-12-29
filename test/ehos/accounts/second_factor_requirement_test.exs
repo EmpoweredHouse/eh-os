@@ -3,8 +3,8 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
   # date. Turning it on, or bringing its date forward, needs an Enterprise license that names
   # `required_second_factor`; turning it off, or putting its date back, does not. From the date, a
   # session without a second factor is no session for anything but the page that adds a factor. A
-  # lapsed license leaves the requirement in force, also for a person who joins later and for a
-  # date not reached yet. Each change is a row of the audit record.
+  # date not reached when the license lapses does not start (#2961); whom a lapse leaves covered is
+  # in `second_factor_cover_test.exs`. Each change is a row of the audit record.
   #
   # Not async: the licensing node's process runs under its own name, as a release starts it, and
   # reads the clock and the database the test owns, as global mocks and a shared sandbox give them.
@@ -67,7 +67,7 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
       assert {:ok, %{starts_on: ~D[2030-02-01], in_force: false}} =
                RequiredSecondFactor.require_from(c.admin, ~D[2030-02-01])
 
-      assert Accounts.second_factor_required_from() == ~D[2030-02-01]
+      assert Accounts.second_factor_requirement_day() == ~D[2030-02-01]
 
       assert events() == [
                {:allowed, nil, %{"starts_on" => "2030-02-01", "was" => nil}}
@@ -98,7 +98,7 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
                RequiredSecondFactor.require_from(c.admin, ~D[2030-02-01])
 
       assert refused.state == :not_licensed
-      assert Accounts.second_factor_required_from() == nil
+      assert Accounts.second_factor_requirement_day() == nil
 
       assert events() == [
                {:refused, "enterprise_required",
@@ -114,7 +114,7 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
       assert RequiredSecondFactor.require_from(Scope.for_person(other), ~D[2030-02-01]) ==
                {:error, :no_second_factor}
 
-      assert Accounts.second_factor_required_from() == nil
+      assert Accounts.second_factor_requirement_day() == nil
     end
 
     test "for a person who is no administrator of the platform, is refused", c do
@@ -217,16 +217,18 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
       :ok
     end
 
-    test "a date not reached yet still starts it, also for a person who joined after the lapse",
-         c do
-      joined = person_fixture()
-      token = person_session_token(joined)
-      assert {_person, _at} = Accounts.get_person_by_session_token(token)
+    test "a date not reached by then does not start, for anyone", c do
+      person = person_fixture()
+      token = person_session_token(person)
 
       advance(c.clock, 5 * @day)
 
-      assert Accounts.get_person_by_session_token(token) == nil
-      assert Accounts.second_factor_required_from() == ~D[2030-01-30]
+      assert {_person, _at} = Accounts.get_person_by_session_token(token)
+      assert Accounts.second_factor_requirement_day() == ~D[2030-01-30]
+      assert Accounts.second_factor_required_from(Accounts.get_person!(person.id)) == nil
+
+      assert %{starts_on: ~D[2030-01-30], in_force: false, started: false} =
+               RequiredSecondFactor.show(c.admin)
     end
 
     test "it can be turned off, and the date put back", c do
@@ -234,7 +236,7 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
                RequiredSecondFactor.require_from(c.admin, ~D[2030-03-01])
 
       assert {:ok, %{starts_on: nil, in_force: false}} = RequiredSecondFactor.turn_off(c.admin)
-      assert Accounts.second_factor_required_from() == nil
+      assert Accounts.second_factor_requirement_day() == nil
 
       assert [
                {:allowed, nil, %{"starts_on" => "2030-01-30", "was" => nil}},
@@ -265,7 +267,7 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
       assert RequiredSecondFactor.turn_off(Scope.for_person(reader)) ==
                {:error, :missing_capability}
 
-      assert Accounts.second_factor_required_from() == ~D[2030-02-01]
+      assert Accounts.second_factor_requirement_day() == ~D[2030-02-01]
     end
   end
 

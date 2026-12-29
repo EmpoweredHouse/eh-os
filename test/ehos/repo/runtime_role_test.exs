@@ -74,6 +74,8 @@ defmodule Ehos.Repo.RuntimeRoleTest do
       "domain_feed_parts" -> @append_only
       "schema_migrations" -> @read_only
       "installed_versions" -> @read_only
+      # D-266: the database writes what changed who may do what; the server only reads it.
+      "state_changes" -> @read_only
       _table -> @writable
     end
 

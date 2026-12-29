@@ -5,9 +5,9 @@ exclude = [
   "^https?://[a-z0-9.-]+\\.localhost",
   # Illustrative hosts in the specification.
   "^https?://registry\\.example\\.com",
-  # This repository is private until it is opened; anonymous requests to it return 404.
+  # This repository's own pages are thousands of issue and pull request links, which GitHub limits.
   "^https://github\\.com/EmpoweredHouse/eh-os(\\.git)?([/#?]|$)",
-  # So is the first client application, which the plans cite by pull request.
+  # Private: the first client application, which the plans cite by pull request.
   "^https://github\\.com/EmpoweredHouse/ehos-ledger",
   # ehos_contract's address before its rename, which older records cite: GitHub does not forward
   # its issue and file addresses to a reader who is not signed in.

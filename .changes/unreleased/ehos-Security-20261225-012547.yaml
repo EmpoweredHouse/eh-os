@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: EHOS starts no session for a sign-in whose phone, passkey or recovery code the person removes at the same moment. The person signs in again.
-time: 2026-12-25T01:25:47.20268+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2905

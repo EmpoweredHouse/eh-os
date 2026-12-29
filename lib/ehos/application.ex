@@ -30,7 +30,7 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212, D-263: the processes a governance
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212, D-263, D-266: the processes a governance
   # node starts beside the ones it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
@@ -41,6 +41,7 @@ defmodule Ehos.Application do
     environment_expirer: true,
     build_expirer: true,
     role_binding_expirer: true,
+    changes_outside: true,
     domain_checker: true,
     mapping_checker: true,
     data_sessions: true,
@@ -59,6 +60,7 @@ defmodule Ehos.Application do
           environment_expirer: boolean(),
           build_expirer: boolean(),
           role_binding_expirer: boolean(),
+          changes_outside: boolean(),
           domain_checker: boolean(),
           mapping_checker: boolean(),
           data_sessions: boolean(),
@@ -288,7 +290,7 @@ defmodule Ehos.Application do
       # D-151: the mail a requested promotion sends to the people it waits for, after it commits.
       {Task.Supervisor, name: Ehos.Promotions.WaitingMail, max_children: 8},
       # D-257: the mail a requirement of a second factor sends to the people without one.
-      Ehos.RequiredSecondFactor,
+      Ehos.Accounts.second_factor_mail_child(),
       # #1033: the deployments and registrations each caller reads the parts of at once.
       EhosWeb.PartsReaders,
       # #1620, D-41: the hosts and the events each manifest version names, read once on a node.
@@ -321,6 +323,7 @@ defmodule Ehos.Application do
       started_if(settings.starts.environment_expirer, Expirer) ++
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
       started_if(settings.starts.role_binding_expirer, Ehos.RoleBindings.Expirer) ++
+      started_if(settings.starts.changes_outside, Ehos.Audit.ChangesOutside) ++
       started_if(settings.starts.pruner, Pruner) ++
       started_if(settings.starts.domain_checker, DomainChecker) ++
       started_if(settings.starts.mapping_checker, Ehos.Domains.Checker) ++

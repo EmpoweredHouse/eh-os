@@ -658,14 +658,14 @@ defmodule Ehos.SignIn.Token do
     session_ended(grant.claims["sid"]) || person.disabled_at ||
       terminal_signed_out(client, grant, person) ||
       (without_console?(client, person) && :without_console) ||
-      (second_factor_required?(grant.claims) && :second_factor_required)
+      (second_factor_required?(grant.claims, person) && :second_factor_required)
   end
 
-  # D-257 (#2952): while a second factor is required of everyone, a sign-in that gave none gets no
-  # credential: neither at the exchange of its code, made before the day, nor at a renewal.
-  defp second_factor_required?(claims) do
+  # D-257 (#2952): while a second factor is required of the person, a sign-in that gave none gets
+  # no credential: neither at the exchange of its code, made before the day, nor at a renewal.
+  defp second_factor_required?(claims, person) do
     claims |> Map.get("factors") |> Factors.from_claims() |> Factors.count() == 1 and
-      Accounts.second_factor_required_now?()
+      Accounts.second_factor_required_now?(person)
   end
 
   defp issue_tokens(client, code, grant, person, audience) do
@@ -851,7 +851,7 @@ defmodule Ehos.SignIn.Token do
         SignIn.session_ended?(record.data.claims["sid"]) ->
           {:ok, {:error, "the session signed out"}}
 
-        second_factor_required?(record.data.claims) ->
+        second_factor_required?(record.data.claims, person) ->
           {:ok, {:error, @second_factor_required}}
 
         person.disabled_at ->

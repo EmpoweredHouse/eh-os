@@ -4,6 +4,8 @@ about: A real finding of low weight, or outside the change a review looked at (C
 labels: [follow-up]
 ---
 
+<!-- If the finding may be a security one, do not open an issue: follow SECURITY.md. -->
+
 Found by the review of #<pull request> (Stage <n>, step <m>). Milestone: that stage's.
 
 ## What is wrong

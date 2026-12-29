@@ -137,7 +137,7 @@ jobs:
               - '!lychee.toml'
               - '!.markdownlint-cli2.jsonc'
             read_by_tests:
-              - 'docs/{ehos-yaml.md,INSTALLING.md,manifest.md,ehosctl.md,console-map.md,mcp-inspector.md,licensing.md,refusals.md,architecture/cross-cutting/threat-model.md}'
+              - 'docs/{ehos-yaml.md,audit-api.md,INSTALLING.md,manifest.md,ehosctl.md,console-map.md,mcp-inspector.md,licensing.md,refusals.md,architecture/cross-cutting/threat-model.md}'
             architecture:
               - 'docs/**'
             # D-176: what Cluster installs or runs, which a pull request waits for Cluster to
@@ -1006,7 +1006,6 @@ jobs:
     permissions:
       contents: read
       packages: read
-      actions: write
     uses: ./.github/workflows/cluster.yml # zizmor: ignore[self-repository]
     with:
       ref: ${{ needs.cluster-plan.outputs.ref }}

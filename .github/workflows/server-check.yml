@@ -93,7 +93,7 @@ jobs:
       # ehosctl runs OpenTofu, Helm and kubectl at its pins through mise (ehos-tools' T-13), as on
       # an installation administrator's machine; .tool-versions names the same versions
       # (tools/ehos_dev/test/ehos/dev/pins_test.exs). The action installs mise alone, its binary checked against the
-      # SHA-256 of 2026.9.12's linux-x64 build, as in CI's Cluster job, with no token for it; the
+      # SHA-256 of 2026.9.12's linux-x64 build, with no token for it; the
       # step after installs the three pins, which `ehosctl doctor` then checks.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         env:

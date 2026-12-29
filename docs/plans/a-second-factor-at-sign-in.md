@@ -66,7 +66,9 @@ key of second factors (`docs/INSTALLING.md`), since people can now add phones.
 - A person who lost the phone gets back in with a recovery code, or with the help of a person who
   manages people. The only administrator gets back in with a command on the server.
 - With an Enterprise license, an administrator can require a second factor of everyone from a date.
-  The requirement stays in force when the license lapses.
+  When the license lapses, the requirement stays in force for the people it covered then, and
+  covers nobody who joins later until a renewal (the user's decision of 27 December 2026,
+  [#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)).
 
 ## Judge
 
