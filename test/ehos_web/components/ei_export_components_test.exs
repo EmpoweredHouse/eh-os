@@ -326,7 +326,25 @@ defmodule EhosWeb.EiExportComponentsTest do
     said = review([%{view([now]) | change: "starts"}])
 
     assert texts(said, "[data-field=account_id] [data-mark]") == [
-             "It leaves as a pseudonym now. If you approve, a recipient can see whom or what it names."
+             "Until now, it left as a pseudonym. If you approve, a recipient can see whom or what it " <>
+               "names."
+           ]
+  end
+
+  test "says of a value that was a pseudonym elsewhere that it took another's place" do
+    stops = %{value() | from: "plain"}
+    exits = %{value() | change: "exit", to: "plain", widens: true}
+    said = shown([stops, exits])
+
+    assert texts(said, "[data-check]") == [
+             "1 no longer a pseudonym",
+             "1 other value under the same name"
+           ]
+
+    assert [_place_taken, _replaced, _no_pseudonym] = texts(said, "[data-mark]")
+
+    assert texts(said, "[data-mark=replaced]") == [
+             "It is another value than before, under the same name."
            ]
   end
 

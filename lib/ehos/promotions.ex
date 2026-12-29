@@ -26,8 +26,8 @@ defmodule Ehos.Promotions do
   - `approve/2`, by a person who holds `ehos.release.approve` there, and `ehos.application.register`
     as well when the manifest's authority is not the one in force (P-6), when the candidate
     opens to an assistant a capability that the deployment in force there hides (D-214), or when
-    its export document starts to let out a personal value, or lets one out as it is that
-    production's, as the review showed it, lets out as a pseudonym (D-EI, D-119). With four
+    its export document starts to let out a personal value, or lets one out as it is that was a
+    pseudonym for recipients, as the review showed it (D-EI, D-119). With four
     eyes on, neither the candidate's deployer nor the requester may approve (`:self_approval`).
     The approval decides production's deployment, the decision `Ehos.Deployments.deploy/5` makes,
     for the requester, who is its deployer and must still hold `ehos.application.deploy` there,

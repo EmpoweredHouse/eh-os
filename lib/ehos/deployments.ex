@@ -926,6 +926,20 @@ defmodule Ehos.Deployments do
 
   @doc """
   For each application and environment of `pairs`, `{application_id, environment_id}`, the ids of
+  the export documents whose pseudonyms recipients hold while the deployment in force there has no
+  document (D-EI): that of the last deployment that was active there and brought one, and those of
+  the deployments that may still be in force. A pair with none is left out.
+
+  A deployment decided later moves what `ei_export_as_shown?/4` compares. So between a promotion's
+  review and its approval this list only loses documents: the approval never finds a pseudonym that
+  the review did not count.
+  """
+  @spec ei_exports_let_out([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => [Ecto.UUID.t()]}
+  defdelegate ei_exports_let_out(pairs), to: Reads
+
+  @doc """
+  For each application and environment of `pairs`, `{application_id, environment_id}`, the ids of
   the assistant documents of its deployments there that may be in force, nil for one that carried
   none, as `assistant_opened/3` takes them (D-214). One query for them all.
   """
@@ -1140,7 +1154,8 @@ defmodule Ehos.Deployments do
              {parsed, assistant},
              at
            ),
-         {:ok, personal} <- ei_export_allowed(Keyword.get(opts, :approver, scope), opts, at),
+         {:ok, personal} <-
+           ei_export_allowed(Keyword.get(opts, :approver, scope), known, environment, opts, at),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(Checks.naming(environment, name, runtime)),
          :ok <- first_refusal(Checks.kept(environment, known, runtime)),
@@ -1820,11 +1835,11 @@ defmodule Ehos.Deployments do
   end
 
   # D-EI: a promotion whose candidate starts to let out a personal value, or lets a value out as it
-  # is that production's export document, as its review showed it, lets out as a pseudonym, widens
-  # authority (D-119): its approver also holds ehos.application.register there. The fields go with
-  # the decision's record, or with the refusal's.
-  defp ei_export_allowed(approver, opts, at) do
-    case personal_started(opts) do
+  # is that was a pseudonym for recipients, as its review showed it, widens authority (D-119): its
+  # approver also holds ehos.application.register there. The fields go with the decision's record,
+  # or with the refusal's.
+  defp ei_export_allowed(approver, application, environment, opts, at) do
+    case personal_started(application, environment, opts) do
       [] -> {:ok, []}
       personal -> personal_registered(approver, personal, at)
     end
@@ -1843,15 +1858,33 @@ defmodule Ehos.Deployments do
 
   # Only a promotion is bound to production's export document; its candidate's is the one it
   # carries.
-  defp personal_started(opts) do
+  defp personal_started(application, environment, opts) do
     with {:ok, shown} <- Keyword.fetch(opts, :ei_export_in_force),
          %Deployment{ei_export_document_id: id} when is_binary(id) <-
            Keyword.get(opts, :carried_from) do
-      EiExport.personal_started(EiExport.document(shown), EiExport.document(id))
+      EiExport.personal_started(
+        EiExport.document(shown),
+        EiExport.document(id),
+        let_out(application, environment, shown)
+      )
     else
       _none -> []
     end
   end
+
+  # The rows of deployments and activations are read with no lock of their own: the environment's
+  # and the object's, which the decision holds, order each decision there, and an activation or a
+  # failure meanwhile only takes documents off the list (`ei_exports_let_out/1`).
+  defp let_out(%Application{id: id}, environment, nil) do
+    [{id, environment.id}]
+    |> ei_exports_let_out()
+    |> Map.values()
+    |> List.flatten()
+    |> EiExport.documents()
+    |> Map.values()
+  end
+
+  defp let_out(_application, _environment, _shown), do: []
 
   defp exports_personal([]), do: %{}
   defp exports_personal(personal), do: %{"exports_personal" => personal}

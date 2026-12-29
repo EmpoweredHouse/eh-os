@@ -6,7 +6,7 @@ defmodule EhosWeb.EiExportComponents do
   that changes. A row counts the values that change and what the approver must check in them, and
   opens the table of the values. Each value has its label, its field in the code and how it leaves.
 
-  To check are a personal value, one that left as a pseudonym and leaves as it is, one that the
+  To check are a personal value, one that was a pseudonym for recipients and leaves as it is, one that the
   contract no longer marks personal, one that took another's place, one that a person writes, and
   an identifier with no referent that leaves as it is. The first two stand out where they widen
   authority. These are the contracts' marks, so a row also counts the values that start to leave as
@@ -314,8 +314,10 @@ defmodule EhosWeb.EiExportComponents do
     end
   end
 
-  defp took_place?(%{change: "stops"} = before, %{change: "starts"} = change),
-    do: name(before) == name(change)
+  # A value that takes a place and was a pseudonym for recipients is an `exit`.
+  defp took_place?(%{change: "stops"} = before, %{change: change} = now)
+       when change in ["starts", "exit"],
+       do: name(before) == name(now)
 
   defp took_place?(_before, _change), do: false
 
@@ -463,7 +465,8 @@ defmodule EhosWeb.EiExportComponents do
     do: "The contract no longer marks this field personal."
 
   defp said("no-pseudonym", _value),
-    do: "It leaves as a pseudonym now. If you approve, a recipient can see whom or what it names."
+    do:
+      "Until now, it left as a pseudonym. If you approve, a recipient can see whom or what it names."
 
   defp said("free-text", _value),
     do: "A person writes this value, so it can hold any text, also personal data."

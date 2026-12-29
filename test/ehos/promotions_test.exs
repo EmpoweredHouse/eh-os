@@ -2006,8 +2006,9 @@ defmodule Ehos.PromotionsTest do
       %{approver: Scope.for_person(approver)}
     end
 
-    defp exporting(c, bytes) do
-      environment = ephemeral(c, "export-#{System.unique_integer([:positive])}")
+    defp exporting(c, bytes, environment \\ nil) do
+      environment =
+        environment || ephemeral(c, "export-#{System.unique_integer([:positive])}")
 
       {:ok, deployment} =
         Deployments.deploy(c.developer, environment, @later, File.read!(@v2), ei_export: bytes)
@@ -2084,9 +2085,13 @@ defmodule Ehos.PromotionsTest do
     end
 
     # Promoted by the process owner, who registers there, and seen running.
-    defp exported_in_production(c, document) do
-      {:ok, promoted} =
-        request(c, nil, exporting(c, Ehos.EiExportFixtures.export_bytes(document)))
+    defp exported_in_production(c, document, environment \\ nil) do
+      bytes = Ehos.EiExportFixtures.export_bytes(document)
+      promoted_to_production(c, exporting(c, bytes, environment))
+    end
+
+    defp promoted_to_production(c, candidate) do
+      {:ok, promoted} = request(c, nil, candidate)
 
       assert {:ok, %Promotion{state: :approved} = approved} =
                Promotions.approve(c.owner, promoted.id)
@@ -2232,6 +2237,145 @@ defmodule Ehos.PromotionsTest do
 
       assert [%Event{details: %{"exports_personal" => ["entries.email"]}}] =
                events("promotion.approve", :refused)
+    end
+
+    # The contracts no longer say that a member is a person: nothing marks the identifier, which
+    # leaves as it is from the view `name`.
+    defp member_named(name \\ "entries") do
+      Ehos.EiExportFixtures.export_document()
+      |> update_in(["entities", Access.at(0)], &%{&1 | "person" => false, "subject" => nil})
+      |> update_in(["views", Access.at(0)], &%{&1 | "name" => name, "read_model" => name})
+      |> update_in(["views", Access.at(0), "fields", Access.at(1)], fn member ->
+        schema = Map.delete(member["schema"], "x-ehos-pseudonym")
+        %{member | "exit" => "plain", "schema" => schema}
+      end)
+    end
+
+    # Refused to a process owner without the right, for whom it does not wait, and approved by the
+    # one who holds it, with the field in each record.
+    defp assert_widens(c, promotion, field) do
+      assert {:ok, %{register: %{needed: true}, ei_export: %{widens: true} = ei_export}} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert [{^field, "exit", "pseudonym", "plain"}] =
+               for(
+                 view <- ei_export.views,
+                 value <- view.fields,
+                 value.widens,
+                 do: {view.view <> "." <> value.field, value.change, value.from, value.to}
+               )
+
+      assert Promotions.waiting(c.approver) == []
+      assert Promotions.approve(c.approver, promotion.id) == {:error, :forbidden}
+      assert state(promotion) == :requested
+
+      assert [%Event{details: %{"exports_personal" => [^field]}}] =
+               events("promotion.approve", :refused)
+
+      assert [%Promotion{}] = Promotions.waiting(c.owner)
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promotion.id)
+      assert_received {:written, _spec}
+
+      assert [[^field]] =
+               for(
+                 %Event{details: %{"exports_personal" => fields}} <-
+                   events("promotion.approve", :allowed),
+                 do: fields
+               )
+    end
+
+    test "an identifier that was a pseudonym widens after a deployment whose export was refused",
+         c do
+      exported_in_production(c, Ehos.EiExportFixtures.export_document())
+
+      refused = Ehos.EiExportFixtures.export_document(%{"application" => "orders"})
+      exported_in_production(c, refused, c.ephemeral)
+      promotion = promoting(c, member_named())
+
+      assert {:ok, %{ei_export: %{from: %{state: "paused"}}}} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert_widens(c, promotion, "entries.member_id")
+    end
+
+    test "an identifier that was a pseudonym widens after a deployment with no export document",
+         c do
+      exported_in_production(c, Ehos.EiExportFixtures.export_document())
+      promoted_to_production(c, c.candidate)
+
+      assert_widens(c, promoting(c, member_named()), "entries.member_id")
+    end
+
+    # What recipients hold where the deployment in force has no document: the approval reads it
+    # again, so a deployment that activates or fails meanwhile must not put a document on the list.
+    test "what production let out last is told by its activations and by what may be in force",
+         c do
+      let_out = fn ->
+        pair = {c.application.id, c.production.id}
+        # The candidate's environment has a document too, and is asked for of another application.
+        elsewhere = {Ecto.UUID.generate(), c.ephemeral.id}
+
+        case Deployments.ei_exports_let_out([pair, elsewhere]) do
+          %{^pair => ids} = pairs when map_size(pairs) == 1 -> Enum.sort(ids)
+          none -> none
+        end
+      end
+
+      # The setup's deployment had no document, and so has the environment no pair.
+      assert let_out.() == %{}
+      document = Ehos.EiExportFixtures.export_document()
+      first = exported_in_production(c, document, c.ephemeral)
+      assert let_out.() == [first.ei_export_document_id]
+
+      waiting = promoting(c, member_named("entries_2"))
+
+      assert {:ok, %Promotion{deployment: second}} =
+               Promotions.approve(c.owner, waiting.id)
+
+      assert_received {:written, _spec}
+      bare = candidate(c, ephemeral(c, "bare"))
+      {:ok, none} = request(c, nil, bare)
+
+      assert {:ok, %Promotion{deployment: third}} = Promotions.approve(c.owner, none.id)
+      assert_received {:written, _spec}
+
+      # The second is not active yet, and may be: both count.
+      both = Enum.sort([first.ei_export_document_id, second.ei_export_document_id])
+      assert let_out.() == both
+
+      state = fn deployment, state ->
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: state])
+      end
+
+      state.(second, :failed)
+      assert let_out.() == [first.ei_export_document_id]
+
+      # Active, and then replaced by the third, it is the last.
+      state.(second, :activating)
+      activated(second)
+      assert let_out.() == [second.ei_export_document_id]
+      activated(third)
+      assert let_out.() == [second.ei_export_document_id]
+    end
+
+    test "an identifier that is a pseudonym widens from a view of another name", c do
+      exported_in_production(c, Ehos.EiExportFixtures.export_document())
+      assert_widens(c, promoting(c, member_named("entries_2")), "entries_2.member_id")
+    end
+
+    test "an identifier that is a pseudonym widens from a new view beside the one that has it",
+         c do
+      exported_in_production(c, Ehos.EiExportFixtures.export_document())
+      %{"views" => [entries | others]} = document = member_named()
+      beside = %{entries | "name" => "entries_2", "read_model" => "entries_2"}
+
+      without =
+        update_in(entries, ["fields"], fn fields ->
+          Enum.reject(fields, &(&1["name"] == "member_id"))
+        end)
+
+      candidate = %{document | "views" => [without, beside | others]}
+      assert_widens(c, promoting(c, candidate), "entries_2.member_id")
     end
 
     test "one whose list of words becomes personal text under the same name widens", c do

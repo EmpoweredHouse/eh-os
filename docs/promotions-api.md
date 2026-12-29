@@ -35,7 +35,7 @@ serves the specifications its manifest names (D-105, "What stays interim").
 | --- | --- |
 | Listing candidates and promotions | `ehos.application.deploy`, `ehos.application.register` or `ehos.release.approve` anywhere in the application |
 | Requesting a promotion | `ehos.application.deploy` for the application in that production environment |
-| Approving or refusing it | `ehos.release.approve` there; approving also needs `ehos.application.register` there when the manifest's authority differs from the version in force ([P-6](TESTING.md#a1-the-nine-properties)), when the candidate opens to an assistant a capability that production hides, or when the candidate starts to let out a personal value, or lets a value out as it is where production lets it out as a pseudonym ([below](#what-a-review-shows-of-the-export)) |
+| Approving or refusing it | `ehos.release.approve` there; approving also needs `ehos.application.register` there when the manifest's authority differs from the version in force ([P-6](TESTING.md#a1-the-nine-properties)), when the candidate opens to an assistant a capability that production hides, or when the candidate starts to let out a personal value, or lets a value out as it is that was a pseudonym for recipients ([below](#what-a-review-shows-of-the-export)) |
 | Withdrawing it | Its requester, or `ehos.application.deploy` there |
 
 - **The process owner.** `ehos.process_owner` holds `ehos.release.approve` alone, bound on an
@@ -188,20 +188,21 @@ the promotion is decided, and for a utility service.
 - **Another read model can take the place of a view**, under the same `view`. It does when
   `contract` or `read_model` is different, also when the team only gave one of them another name.
   The review then has two entries next to each other: the old view `stops`, and the new view
-  `starts`. Each lists all its values. A value of the new view has the change `exit` when it left
-  as a pseudonym in the old view and now leaves as it is.
+  `starts`. Each lists all its values.
 - `fields` has one entry for each value that changes, not for each field. `path` leads to the
   value inside a field that holds an object, as in the export document's `untyped_ids`. It is `[]`
   for a field of one value, and a list adds nothing to it.
 - A value's `change` is one of these:
   - `starts` or `stops`: the value starts or stops leaving;
-  - `exit`: it leaves on both sides, as it is on one side and as a pseudonym on the other;
+  - `exit`: it leaves on both sides, as it is on one side and as a pseudonym on the other, or it
+    was a pseudonym for recipients elsewhere, as below;
   - `personal`: it leaves the same way on both sides, and the contract's personal mark on its
     field came or went.
 - **Another value can take the place of a value**, under the same `field` and `path` of a view that
   keeps its read model. The review then has two entries next to each other: the old value `stops`,
-  and the new value `starts`. The new value's marks and `widens` are those of any value that
-  starts. It is another value when one of these is different:
+  and the new value `starts`, or has the change `exit` when it was a pseudonym for recipients. The
+  new value's marks and `widens` are those of any value that starts. It is another value when one of
+  these is different:
   - its type in the contract, such as a list of words that becomes text;
   - the entity that it refers to;
   - if it leaves the same way on both sides: whose pseudonym it is, `free_text` or `untyped_id`.
@@ -214,8 +215,22 @@ the promotion is decided, and for a utility service.
 
   In any view, a value that moves to another `path` of its field has two entries: it `stops` at the
   old path and `starts` at the new one. So does a value whose field gets another name. A view whose
-  table gets another name is a view that `stops` and a view that `starts`. If such a value was a
-  pseudonym and now leaves as it is, `widens` is true only when it is personal.
+  table gets another name is a view that `stops` and a view that `starts`.
+- **An identifier that was a pseudonym for recipients, and leaves as it is, has the change `exit`.**
+  Its `from` is `pseudonym` and its `widens` is true, also when production does not let it out at
+  that place. EHOS looks for the pseudonym in the export document in force in production at the
+  request. If there was none, or EHOS refused it, EHOS looks in the last document that production
+  let out. The identifier was a pseudonym when that document let out one of these as a pseudonym:
+  - an identifier of the same entity, in any view, field or `path`. Two entities that identify the
+    same person count as one;
+  - the value at the same `view`, `field` and `path`.
+
+  In two cases EHOS does not know the identifier again. Its change is then `starts`, and `widens` is
+  true only when it is personal:
+  - the contract does not say what the identifier names, and its view, field or `path` has another
+    name;
+  - that document did not let out an identifier of the entity, for example because the view did not
+    leave then, or because the entity has another name now.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
   does not leave. The review does not list a value when only these change: its label, its unit, the
   words that it can be, its limits, whether it can be null, or whether it is one value or a list of
@@ -229,8 +244,8 @@ the promotion is decided, and for a utility service.
   - `untyped_id` is true for an identifier when the contract does not say what it names. `to` says
     whether it leaves as a pseudonym or as it is.
 - A value's `widens` is true when it is personal and starts to leave. It is also true when the
-  value leaves as it is where production lets it out as a pseudonym, marked personal or not.
-  Production's pseudonym shows that the value names a person or a marked entity. The contract can
+  value leaves as it is and was a pseudonym for recipients, marked personal or not. The pseudonym
+  shows that the value names a person or a marked entity. The contract can
   start to mark a value personal that already leaves as it is. If the view keeps its read model,
   that does not make `widens` true, because the same data leaves. The whole `widens` is true when
   one value's is. Approving the promotion then also needs `ehos.application.register` there, and

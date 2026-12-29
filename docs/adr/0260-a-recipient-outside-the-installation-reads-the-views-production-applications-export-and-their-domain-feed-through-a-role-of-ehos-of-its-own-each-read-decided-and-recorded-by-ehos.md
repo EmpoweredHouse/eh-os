@@ -313,17 +313,27 @@ stores, and the part that faces the internet holds nothing that opens the databa
   too. Whoever may approve the promotion decides it (D-105), and the approval is bound to
   production's export document as it was when the review was asked for, as it is to the assistant
   document.
-- A promotion that starts to export a personal value, or that lets any value out as it is where
-  production lets it out, under the same name, as a pseudonym, widens authority
+- A promotion that starts to export a personal value, or that lets any value out as it is that was
+  a pseudonym for recipients, widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
   whoever approves it also holds `ehos.application.register` there. When another read model took a
-  view's place, each personal value of the new one starts, so it widens. So does a value that was a
-  pseudonym at the same place in the old one and now leaves as it is: a new name for the read model
-  alone is no way around the rule. EHOS finds the old place of a value by the view's name, which is
-  its table's, the field and the path. A value that gets another of these widens as any value that
-  starts does. So an identifier that was a pseudonym in the view `staff` or at `f`, and leaves as it
-  is from `staff_2` or as `f.id`, widens only when its field is personal; the review shows both
-  entries.
+  view's place, each personal value of the new one starts, so it widens.
+- **What was a pseudonym for recipients** is read from one export document: production's, as the
+  review was asked for against it, or, where the deployment in force had none or a refused one, the
+  last that a deployment active there brought. So a deployment without an export between the two is
+  no way around the rule. An identifier was a pseudonym when that document let out as one any
+  identifier of its entity, or of an entity with the same subject, in whatever view, field or path;
+  or when it let out as one the value at its own place, which is the view's name, the field and the
+  path. So a new name for the view, its read model or the field, or a second view beside the first,
+  is no way around it either. The review shows such a value as one that was a pseudonym, not as one
+  that starts. The activations of deployments say which were active. While the last ones decided are
+  not active yet, their documents count too, so the approval, which reads them again, never finds a
+  pseudonym that the review did not count.
+- That leaves two ways open, and the review shows each as a value that starts. An identifier whose
+  contract does not say what it names is known by its place alone: one that was a pseudonym in the
+  view `staff` or at `f`, and leaves as it is from `staff_2` or as `f.id`, widens only when its field
+  is personal. And an identifier is not known again when that one document did not let it out at
+  all, such as when its view did not leave then, or when its entity got another name since.
 - While a view keeps its read model, two changes of a value show in the review and do not widen.
   The value that production lets out as it is now leaves as a pseudonym, also when it is now marked
   personal: less of it leaves. Or it already leaves as it is, and the contract now marks it
@@ -474,9 +484,9 @@ Reading environments other than production.
   and pseudonymised health data are still special-category personal data (GDPR, articles 4(5) and
   9). A view leaves only when its contract marks it. In such a view, the export drops a field
   marked personal, or puts in a pseudonym. The promotion's review shows what would leave, and a
-  promotion that starts to export a personal value, or lets any value out as it is where it left as
-  a pseudonym, asks for an approver who also holds `ehos.application.register` (D-119). A view
-  about people's health whose fields are not marked personal leaves with the process owner's
+  promotion that starts to export a personal value, or lets any value out as it is that was a
+  pseudonym for recipients, asks for an approver who also holds `ehos.application.register` (D-119).
+  A view about people's health whose fields are not marked personal leaves with the process owner's
   approval alone. This risk is accepted; its safeguard is human, the application's team and the
   approver, since a check in EHOS would need to know what health data is. The processing agreement
   must cover the recipient before the role is turned on.

@@ -178,8 +178,9 @@ defmodule Ehos.Promotions.Review do
   # was asked for, which its approval is bound to, while it waits: the export on each side, `from`
   # nil with nothing in force; each value that starts or stops leaving, or changes; whether
   # production's export documents moved since; and whether a personal value starts to leave, or a
-  # value leaves as it is where it was a pseudonym, which widens authority (D-119). Nil once decided, and
-  # for a utility service, which exports nothing.
+  # value leaves as it is where it was a pseudonym, also in what production let out before its export
+  # stopped, which widens authority (D-119). Nil once decided, and for a utility service, which
+  # exports nothing.
   defp ei_export_side(
          %Promotion{application: %{kind: :application}} = promotion,
          true = _requested?
@@ -188,14 +189,18 @@ defmodule Ehos.Promotions.Review do
     candidate = promotion.candidate
     shown = production && production.ei_export_document_id
 
+    let_out = if shown, do: [], else: let_out(promotion)
+
     documents =
-      [shown, candidate.ei_export_document_id] |> Enum.reject(&is_nil/1) |> EiExport.documents()
+      [shown, candidate.ei_export_document_id | let_out]
+      |> Enum.reject(&is_nil/1)
+      |> EiExport.documents()
 
     from = documents[shown]
     to = documents[candidate.ei_export_document_id]
 
     from
-    |> EiExport.changes(to)
+    |> EiExport.changes(to, Enum.map(let_out, &documents[&1]))
     |> Map.merge(%{
       from: production && EiExport.shown(production),
       to: EiExport.shown(candidate),
@@ -204,6 +209,11 @@ defmodule Ehos.Promotions.Review do
   end
 
   defp ei_export_side(_promotion, _requested?), do: nil
+
+  defp let_out(promotion) do
+    pair = {promotion.application_id, promotion.environment_id}
+    Map.get(Deployments.ei_exports_let_out([pair]), pair, [])
+  end
 
   defp production_side(scope, promotion, at) do
     person = person_of(scope)

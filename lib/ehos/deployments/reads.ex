@@ -12,6 +12,7 @@ defmodule Ehos.Deployments.Reads do
   alias Ehos.Authority
   alias Ehos.Builds
   alias Ehos.Deployments.{Addresses, Deployment, Refusal}
+  alias Ehos.DomainFeed.Activation
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Principals
@@ -725,6 +726,48 @@ defmodule Ehos.Deployments.Reads do
     )
     |> decided_after(deployment_id)
     |> Repo.all()
+  end
+
+  # D-EI: `Ehos.Deployments.ei_exports_let_out/1`. The deployments that may be in force are read
+  # first: one that is no longer among them for the second query was active, and has its activation,
+  # or let nothing out. A deployment's state does not say whether it was ever active, so its
+  # activation does; one statement reads both tables, back from the newest activation of each pair,
+  # and not every deployment there was.
+  @spec ei_exports_let_out([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => [Ecto.UUID.t()]}
+  def ei_exports_let_out([]), do: %{}
+
+  def ei_exports_let_out(pairs) do
+    {application_ids, environment_ids} = pairs |> Enum.uniq() |> Enum.unzip()
+
+    wanted = MapSet.new(pairs)
+
+    may_be_in_force =
+      Repo.all(
+        from d in Deployment,
+          where:
+            d.application_id in ^application_ids and d.environment_id in ^environment_ids and
+              d.state in @in_force and not is_nil(d.ei_export_document_id),
+          select: {{d.application_id, d.environment_id}, d.ei_export_document_id}
+      )
+
+    last =
+      Repo.all(
+        from a in Activation,
+          join: d in Deployment,
+          on: d.id == a.deployment_id,
+          where:
+            a.application_id in ^application_ids and a.environment_id in ^environment_ids and
+              not is_nil(d.ei_export_document_id),
+          distinct: [a.application_id, a.environment_id],
+          order_by: [a.application_id, a.environment_id, desc: a.id],
+          select: {{a.application_id, a.environment_id}, d.ei_export_document_id}
+      )
+
+    (may_be_in_force ++ last)
+    |> Enum.uniq()
+    |> Enum.filter(&MapSet.member?(wanted, elem(&1, 0)))
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 
   # D-214 (#2466): the assistant documents, by id, of the deployments there that may be in force
