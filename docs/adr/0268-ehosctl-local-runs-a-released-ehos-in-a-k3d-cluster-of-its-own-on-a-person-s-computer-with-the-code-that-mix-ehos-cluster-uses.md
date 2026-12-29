@@ -164,7 +164,8 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
   - A cluster that is only older than the pin is upgraded.
   - A release without the field came before `local`. `up` and `upgrade` refuse it, before they
     change anything, and name the oldest release that has it. Published releases do not get the
-    field: `local` was not tested on them, and a published `release.json` does not change.
+    field: `local` was not tested on them, and a published `release.json` does not change. An
+    `ehosctl` with `local` is released only after the first release of EHOS that has the field.
 - **The guide changes last.** The start guide and `local-ehos.md` name the command once a released
   `ehosctl` has it and a run on a computer with no token and no checkout has passed.
 
@@ -238,7 +239,8 @@ To be written with the code:
   while it holds the ports.
 - A test shows `upgrade` refused, with nothing changed, on a Kubernetes older than the release
   names, and `up` and `upgrade` refused when the pin of `ehosctl` is older than it. Both are
-  also refused for a release that does not name one.
+  also refused for a release that does not name one. The release job of eh-os stops when its
+  `release.json` has no such field.
 - `Ehosctl.CommandTest` holds each `local` command to its plane. `docker` and `k3d` join the
   programs it looks for, and a governed command may not reach the module of the cluster, so
   `setup` and `deploy` call neither.
