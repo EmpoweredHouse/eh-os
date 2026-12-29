@@ -11,6 +11,8 @@ https://github.com/user-attachments/assets/07b39964-31d8-45e5-b41e-c222223c1686
 
 <!-- markdownlint-enable MD034 -->
 
+The AI Gateway shown in the film is planned next.
+
 Empowered House OS is a platform for the software that a company builds and owns. It deploys,
 secures, records and connects the applications of the company, so that the company does not build
 these functions again for each application.
