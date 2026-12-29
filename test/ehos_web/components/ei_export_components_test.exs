@@ -358,8 +358,8 @@ defmodule EhosWeb.EiExportComponentsTest do
     said = review([%{view([now]) | change: "starts"}])
 
     assert texts(said, "[data-field=account_id] [data-mark]") == [
-             "Until now, it left as a pseudonym. If you approve, a recipient can see whom or what it " <>
-               "names."
+             "Until now, recipients knew it as a pseudonym. If you approve, a recipient can see whom " <>
+               "or what it names."
            ]
   end
 
@@ -377,6 +377,12 @@ defmodule EhosWeb.EiExportComponentsTest do
 
     assert texts(said, "[data-mark=replaced]") == [
              "It is another value than before, under the same name."
+           ]
+
+    # The value before it left as it is, so this row does not say how a value left from here.
+    assert texts(said, "[data-mark=no-pseudonym]") == [
+             "Until now, recipients knew it as a pseudonym. If you approve, a recipient can see whom " <>
+               "or what it names."
            ]
   end
 
