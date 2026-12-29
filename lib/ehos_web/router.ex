@@ -147,8 +147,8 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.RateLimit, name: :platform_api, limit: 600, window_ms: 60_000
   end
 
-  # #1388: the two routes that validate a document, an ehos.yaml or an application manifest, at most
-  # 60 calls a minute per person, counted together with the console's checking page.
+  # #1388: the two routes that check or register a document, an ehos.yaml or an application manifest,
+  # at most 60 calls a minute per person, counted together with the console's two pages that do.
   pipeline :documents_api do
     plug EhosWeb.Plugs.RateLimit, EhosWeb.DocumentChecks.plug_opts()
   end

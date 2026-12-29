@@ -353,6 +353,18 @@ defmodule Ehos.Applications.ManifestTest do
       encoded
     end
 
+    defp crafted_offer(capability) do
+      document =
+        Jason.encode!(%{
+          "schema" => "ehos.manifest/v11",
+          "application" => "t",
+          "offers" => %{"capabilities" => [capability]}
+        })
+
+      assert byte_size(document) <= Manifest.max_bytes()
+      document
+    end
+
     test "is validated with work that grows with its size, not with its size squared" do
       # As many capabilities as a list may have, and a role naming as many that are not among them.
       most = Strict.max_entries()
@@ -393,6 +405,32 @@ defmodule Ehos.Applications.ManifestTest do
         assert result == {:error, [reason <> " are accepted"]}
         assert reductions < 10_000_000, "#{reason}: #{reductions} reductions"
       end
+    end
+
+    # A path that held the document's own key for each value under it took 1.2 GB and 5 s.
+    test "with a key as long as half the document is refused for the first value past a bound" do
+      key = String.duplicate("k", 400_000)
+      wide = List.duplicate(Map.new(1..33, &{"#{&1}", 0}), 500)
+      zeros = List.duplicate(0, 1000)
+      cut = String.duplicate("k", 63) <> "…"
+
+      wide_lists = crafted_offer(%{key => List.duplicate(wide, 4)})
+      zero_lists = crafted_offer(%{key => List.duplicate(zeros, 250)})
+
+      {wide_us, wide_result} = :timer.tc(fn -> Manifest.parse(wide_lists) end)
+      {zeros_us, zeros_result} = :timer.tc(fn -> Manifest.parse(zero_lists) end)
+
+      assert wide_result ==
+               {:error,
+                [
+                  ~s(offers.capabilities[0]["#{cut}"][0][0]: has 33 fields; at most 32 are accepted)
+                ]}
+
+      assert {:error, reasons} = zeros_result
+      assert Enum.all?(reasons, &(String.length(&1) <= Manifest.max_message_length()))
+
+      # Milliseconds without the copies, and more than the bound with them.
+      assert wide_us + zeros_us < 2_500_000, "took #{wide_us} and #{zeros_us} µs"
     end
 
     test "lists the first reasons it is refused, sorted, and counts the rest" do

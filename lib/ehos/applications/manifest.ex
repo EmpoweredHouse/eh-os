@@ -137,8 +137,8 @@ defmodule Ehos.Applications.Manifest do
   # `ehos.yaml`'s keys and `needs.subscribes` are held to bounds of their own as they are read.
   defp bounded(params) do
     case Strict.beyond_bounds(params, ~w(engine contracts capabilities roles offers)) do
-      [] -> :ok
-      reasons -> {:error, finish(reasons)}
+      nil -> :ok
+      reason -> {:error, [shorten(reason)]}
     end
   end
 

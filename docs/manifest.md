@@ -223,9 +223,11 @@ decided; try again once it returns.
 A JSON object of at most 1 MiB. Every field below is the whole list: any other field, at any level,
 is refused, and the refusal names it.
 
-Each list, such as `capabilities`, `roles` or a role's `capabilities`, has at most 1000 entries, a
-capability's `principals` at most 32, and each object at most 32 fields. EHOS refuses a longer one by its length and reads nothing else of the
-document. This holds in every version, except where a version gives a smaller number.
+The document has at most 32 fields. The same bounds hold inside `engine`, `contracts`,
+`capabilities`, `roles` and, in later versions, `offers`: a list has at most 1000 entries, a
+capability's `principals` at most 32, and an object at most 32 fields. EHOS refuses a longer one by
+its length, and gives no other reason with it. Where a version gives a smaller number, that number
+holds.
 
 | Field | Required | What it holds |
 | --- | --- | --- |

@@ -4,6 +4,8 @@ defmodule Ehos.Applications.Manifest.Strict do
 
   import Ecto.Changeset
 
+  alias Ehos.Applications.EhosYaml
+
   # D-48: the longest a name in a manifest may be, or a part of one after its namespace: a DNS
   # label's length, as the application's name is one.
   @max_name 63
@@ -27,51 +29,43 @@ defmodule Ehos.Applications.Manifest.Strict do
   @spec max_entries() :: pos_integer()
   def max_entries, do: @max_entries
 
-  @spec beyond_bounds(map(), [String.t()]) :: [String.t()]
+  # The first such list or object, or nil. A key of the document can be as long as the document, so
+  # the path to a value is kept as its parts, and is written, each key cut, for the one refused.
+  @spec beyond_bounds(map(), [String.t()]) :: String.t() | nil
   def beyond_bounds(params, _fields) when map_size(params) > @max_keys,
-    do: ["the manifest has #{map_size(params)} fields; at most #{@max_keys} are accepted"]
+    do: "the manifest has #{map_size(params)} fields; at most #{@max_keys} are accepted"
 
-  def beyond_bounds(params, fields) do
-    Enum.flat_map(fields, &beyond(params[&1], &1, 1))
+  def beyond_bounds(params, fields), do: Enum.find_value(fields, &beyond(params[&1], [&1]))
+
+  defp beyond(_value, path) when length(path) > @max_depth, do: nil
+
+  # A kind of principal, of which there are few, on each of up to a thousand capabilities.
+  defp beyond(list, ["principals" | _] = path) when is_list(list),
+    do: too_many(list, path, @max_principals)
+
+  defp beyond(list, path) when is_list(list) do
+    too_many(list, path, @max_entries) ||
+      list
+      |> Enum.with_index()
+      |> Enum.find_value(fn {item, index} -> beyond(item, [index | path]) end)
   end
 
-  defp beyond(_value, _path, depth) when depth > @max_depth, do: []
+  defp beyond(map, path) when is_map(map) and map_size(map) > @max_keys,
+    do: "#{written(path)}: has #{map_size(map)} fields; at most #{@max_keys} are accepted"
 
-  defp beyond(list, path, depth) when is_list(list) do
-    case too_many(list, path, @max_entries) do
-      [] ->
-        list
-        |> Enum.with_index()
-        |> Enum.flat_map(fn {item, index} -> beyond(item, "#{path}[#{index}]", depth + 1) end)
+  defp beyond(map, path) when is_map(map),
+    do: Enum.find_value(map, fn {key, value} -> beyond(value, [key | path]) end)
 
-      reason ->
-        reason
-    end
-  end
-
-  defp beyond(map, path, _depth) when is_map(map) and map_size(map) > @max_keys,
-    do: ["#{path}: has #{map_size(map)} fields; at most #{@max_keys} are accepted"]
-
-  defp beyond(map, path, depth) when is_map(map),
-    do:
-      Enum.flat_map(map, fn
-        # A kind of principal, of which there are few, on each of up to a thousand capabilities.
-        {"principals", list} when is_list(list) ->
-          too_many(list, "#{path}.principals", @max_principals)
-
-        {key, value} ->
-          beyond(value, "#{path}.#{key}", depth + 1)
-      end)
-
-  defp beyond(_scalar, _path, _depth), do: []
+  defp beyond(_scalar, _path), do: nil
 
   defp too_many(list, path, max) do
     count = length(list)
 
     if count > max,
-      do: ["#{path}: lists #{count} entries; at most #{max} are accepted"],
-      else: []
+      do: "#{written(path)}: lists #{count} entries; at most #{max} are accepted"
   end
+
+  defp written(path), do: path |> Enum.reverse() |> EhosYaml.Path.to_string()
 
   # D-38, D-48: an application's name is a DNS label that starts with a letter, and not the
   # platform's own namespace. Every version of the manifest has it.
