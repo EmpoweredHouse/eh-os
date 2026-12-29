@@ -282,9 +282,11 @@ stores, and the part that faces the internet holds nothing that opens the databa
   the application sent there.
 - The role checks each attribute against its field's schema as a person reads it, and refuses an
   attribute of a field that does not leave. It refuses a title where the view's title field gives
-  none. Where a view has no title field, or its value is null, the title is the document's key,
-  its parts joined by `/`. Where an id is itself free text, the role cannot tell a title from an
-  id: there only the application holds the rule of titles.
+  none, and a key or a title that is not what the document's own attributes show. Where a view has
+  no title field, or its value is null, the title is the document's key, its parts joined by `/`.
+  Where an id is itself free text, the role cannot tell a title from an id: there only the
+  application holds the rule of titles. For the same reason, a title that is a reference is not
+  compared with its attribute, which can show another title.
 - **No recipient gets identifiers in the clear.** If one ever needs them, a field leaves plain
   only because its application's export document says so and a promotion's review showed it
   (driver 2), never because of a setting of the recipient.
