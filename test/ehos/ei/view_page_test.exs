@@ -175,8 +175,9 @@ defmodule Ehos.Ei.ViewPageTest do
           {put_in(row, ["values", "machines"], [7]),
            "a value of the field machines is not valid against its schema"},
           {put_in(row, ["values", "shift"], "night"),
-           "a row has the fields shift, which the view does not export"},
-          {update_in(row, ["values"], &Map.delete(&1, "rolls")), "a row has no field rolls"},
+           "a row has 1 field that the view does not export: shift"},
+          {update_in(row, ["values"], &Map.drop(&1, ["rolls", "due_on"])),
+           "a row does not have 2 fields of the view: due_on, rolls"},
           {%{"key" => [1]}, "a row is not a key and its values"}
         ] do
       page = ViewsFixtures.page([ViewsFixtures.row(2), bad])
@@ -221,6 +222,31 @@ defmodule Ehos.Ei.ViewPageTest do
 
     assert ViewPage.page(entry, @whole, ViewsFixtures.page([row])) ==
              {:error, {:invalid_value, "the page could not be checked (ArgumentError)"}}
+  end
+
+  # The reason of a withheld page is logged, and the application names its fields as it likes.
+  test "names at most 5 unknown fields of a row, and none that is not a field's name", c do
+    with_fields = fn names ->
+      row =
+        update_in(
+          ViewsFixtures.row(1),
+          ["values"],
+          &Map.merge(&1, Map.new(names, fn n -> {n, 1} end))
+        )
+
+      ViewPage.page(c.entry, @whole, ViewsFixtures.page([row]))
+    end
+
+    many = for n <- 1..10_000, do: "field_#{String.pad_leading("#{n}", 5, "0")}"
+
+    assert with_fields.(["person@example.com" | many]) ==
+             {:error,
+              {:invalid_value,
+               "a row has 10001 fields that the view does not export, among them " <>
+                 "field_00001, field_00002, field_00003, field_00004, field_00005"}}
+
+    assert with_fields.(["person@example.com"]) ==
+             {:error, {:invalid_value, "a row has 1 field that the view does not export"}}
   end
 
   test "checks a page of 1,000 rows well within the role's limits", c do

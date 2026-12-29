@@ -25,6 +25,9 @@ defmodule Ehos.Ei.ViewPage do
 
   @marker "x-ehos-pseudonym"
   @max_instant 64
+  # A name of a field, as the export document's schema has it, and at most so many in a reason.
+  @field_name ~r/\A[a-z][a-z0-9_]{0,254}\z/
+  @max_names 5
 
   @typedoc "A view's entry, built once for a read (`entry/3`)."
   @type entry :: %{
@@ -257,12 +260,25 @@ defmodule Ehos.Ei.ViewPage do
         :ok
 
       {[], missing} ->
-        invalid("a row has no field #{Enum.join(Enum.sort(missing), ", ")}")
+        invalid("a row does not have #{counted(missing)} of the view#{named(missing)}")
 
       {extra, _missing} ->
-        invalid(
-          "a row has the fields #{Enum.join(Enum.sort(extra), ", ")}, which the view does not export"
-        )
+        invalid("a row has #{counted(extra)} that the view does not export#{named(extra)}")
+    end
+  end
+
+  defp counted([_field]), do: "1 field"
+  defp counted(fields), do: "#{length(fields)} fields"
+
+  # The names of an answer are the application's, and a reason is logged: a name can be any text, a
+  # person's address too, so only one that a field can have is given, and a few of them.
+  defp named(fields) do
+    names = fields |> Enum.filter(&(&1 =~ @field_name)) |> Enum.sort() |> Enum.take(@max_names)
+
+    cond do
+      names == [] -> ""
+      length(names) == length(fields) -> ": #{Enum.join(names, ", ")}"
+      true -> ", among them #{Enum.join(names, ", ")}"
     end
   end
 
