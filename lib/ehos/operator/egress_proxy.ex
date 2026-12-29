@@ -323,9 +323,10 @@ defmodule Ehos.Operator.EgressProxy do
           "ssl_bump terminate all",
           "cache deny all",
           "cache_mem 0",
-          # #1390: the host and port asked for, never a path or a query, the hello's name, what the
-          # check of that name decided (`splice`, or `terminate`, which has no other sign), the
-          # address reached and the bytes each way. The name is cut: a workload can send 60 KB. A connection that asks nothing, a probe's, has no line.
+          # #1390: the host and port asked for, never a path or a query, the hello's name, what
+          # the check of that name decided (`splice`, or `terminate`, which has no other sign),
+          # the address reached and the bytes each way. The name is cut: a workload can send 60
+          # KB. A connection that asks nothing, a probe's, has no line.
           "logformat egress %Ss/%03>Hs %rm %#>rd:%>rP sni=%#.255ssl::>sni " <>
             "tls=%ssl::bump_mode from=%>a to=%<a:%<p sent=%>st received=%<st ms=%tr",
           "acl asked has request",

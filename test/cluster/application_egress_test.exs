@@ -192,7 +192,7 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
         [] -> nil
         lines -> lines
       end
-    end) || flunk(unlogged(context, application, words))
+    end) || flunk(redacted(unlogged(context, application, words)))
   end
 
   # Whether the proxy wrote no line, or the collector did not send it.
@@ -203,7 +203,7 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
     {collector, _} =
       kubectl(["-n", namespace(), "logs", "daemonset/ehos-telemetry-collector", "--tail=20"])
 
-    "no line with #{words} reached #{application}'s logs within 90 s; its proxy's last lines:\n" <>
+    "no line with #{words} reached #{application}'s logs after 90 tries; its proxy's last lines:\n" <>
       proxy <> "\nthe applications' collector's last lines:\n" <> collector
   end
 
