@@ -2,7 +2,8 @@ defmodule Ehos.EiExport.ExportDocument do
   @moduledoc """
   An application's export document as a deployment brought it (D-EI): kept once per application
   by the digest of its canonical form, never changed, and named by each deployment that carried
-  it.
+  it. `exported_views` is how many of its views leave, so that the catalog, which names every
+  application, reads no document.
   """
 
   use Ecto.Schema
@@ -17,6 +18,7 @@ defmodule Ehos.EiExport.ExportDocument do
     belongs_to :application, Application
     field :digest, :string
     field :document, :map
+    field :exported_views, :integer
     field :inserted_at, :utc_datetime_usec, read_after_writes: true
   end
 end

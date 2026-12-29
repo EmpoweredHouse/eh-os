@@ -1,6 +1,6 @@
 project: ehos
 kind: Added
-body: A build keeps the export document that its `ehos.bundle/v4` names, sent as the part `ei_export`, and a deployment of the build carries it. If EHOS refuses the document, it keeps the build and its reasons, and the export of its deployments is paused. `GET /api/v1/applications/:name/builds` gives each build's `ei_export`.
+body: A build keeps the export document that its `ehos.bundle/v4` names, sent as the part `ei_export`, and a deployment of the build carries it. If EHOS refuses the document, it keeps the build and its reasons, and the export of its deployments is paused. `GET /api/v1/applications/:name/builds` gives each build's `ei_export`. `GET /api/v1/applications/:name/environments/:environment/deployments` gives the `ei_export` of each deployment. The page of an application's environment shows the reasons while the export of its current deployment is paused.
 time: 2026-12-23T15:34:50.170972+01:00
 custom:
     Breaking: "No"

@@ -278,6 +278,8 @@ defmodule EhosWeb.DeploymentController do
       source: deployment.source,
       build: deployment.build_id,
       failure: deployment.failure,
+      # D-EI: what it lets out, or why EHOS refused its export document, as its build says.
+      ei_export: Ehos.EiExport.shown(deployment),
       # #802: the promotion that brought it to production, and the deployment decided next.
       promotion: deployment.promotion && deployment.promotion.id,
       next: next(past[:next]),

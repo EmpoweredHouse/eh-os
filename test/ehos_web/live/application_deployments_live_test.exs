@@ -385,6 +385,48 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#in-force-undescribed[data-reason='too_large']")
   end
 
+  @tag evidence: "D-EI"
+  test "says why EHOS refused the export document of the deployment in force, while it is paused",
+       c do
+    path = ~p"/applications/ledger/environments/#{c.target.name}"
+    exporting = Ehos.EiExportFixtures.export_bytes()
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2(), ei_export: exporting)
+
+    {:ok, view, _html} = live(operator(c.conn), path)
+    assert has_element?(view, "#in-force-image")
+    refute has_element?(view, "#in-force-export-paused")
+
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2(), ei_export: "[]")
+
+    {:ok, view, _html} = live(operator(c.conn), path)
+    # An ephemeral environment exports nothing: the candidate would pause it in production.
+    assert has_element?(view, "#in-force-export-paused", "If you promote it")
+
+    assert has_element?(
+             view,
+             ".in-force-export-reason",
+             "export document: the export document must be a JSON object"
+           )
+
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2(), ei_export: exporting)
+    {:ok, view, _html} = live(operator(c.conn), path)
+    refute has_element?(view, "#in-force-export-paused")
+  end
+
+  @tag evidence: "D-EI"
+  test "says that nothing leaves the production environment whose export is paused", c do
+    feed = DomainFeedFixtures.feed(c.admin.person)
+    paused = DomainFeedFixtures.deployment(feed, [])
+    :ok = DomainFeedFixtures.exports(feed, paused.id, :refused)
+
+    {:ok, view, _html} =
+      c.conn
+      |> log_in_person(c.admin.person)
+      |> live(~p"/applications/#{feed.application}/environments/#{feed.environment}")
+
+    assert has_element?(view, "#in-force-export-paused", "from #{feed.environment}.")
+  end
+
   # What changed and the whole description, each larger than the role `ei` may answer.
   defp mock_description_too_large do
     markdown = String.duplicate("a", DomainFeed.max_answer_bytes())
