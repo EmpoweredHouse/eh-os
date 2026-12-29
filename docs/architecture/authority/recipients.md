@@ -105,9 +105,12 @@ EHOS records each activation of a deployment in production in the transaction th
 deployment active. After the commit, ehos_contract_graph writes the business description from
 the graph documents that EHOS already keeps. It writes it whole the first time, and then what
 changed since the last activation that the feed described. If it cannot write what changed, it
-writes the description whole again. An activation makes no item when EHOS compared the two and
-nothing changed for the business. EHOS keeps each item and never changes it, so a reader that
-read an item reads the same parts again.
+writes the description whole again.
+
+An activation makes no item for one of three reasons: nothing changed for the business, the
+deployment brought no graph documents, or EHOS could not write its description. The next item says
+from which version it counts. EHOS keeps each item and never changes it, so a reader that read an
+item reads the same parts again.
 
 ## What holds
 

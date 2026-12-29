@@ -4,7 +4,7 @@ defmodule Ehos.Ei.DocumentPageTest do
   # a synthetic document view (`Ehos.Ei.DocumentsFixtures`).
   use ExUnit.Case, async: true
 
-  alias Ehos.Ei.{DocumentPage, DocumentsFixtures, ViewPage, ViewsFixtures}
+  alias Ehos.Ei.{DocumentPage, DocumentsFixtures, ViewsFixtures}
 
   @moduletag evidence: "D-EI"
 
@@ -32,7 +32,7 @@ defmodule Ehos.Ei.DocumentPageTest do
         %{"next" => "app-cursor"}
       )
 
-    assert DocumentPage.page(c.entry, @read, page, ViewPage.limits()) ==
+    assert DocumentPage.page(c.entry, @read, page) ==
              {:ok,
               %{
                 documents: [DocumentsFixtures.answered("p-1"), DocumentsFixtures.answered("p-2")],
@@ -56,8 +56,7 @@ defmodule Ehos.Ei.DocumentPageTest do
              DocumentPage.page(
                entry,
                @read,
-               DocumentsFixtures.page([document]),
-               ViewPage.limits()
+               DocumentsFixtures.page([document])
              )
 
     owner = Enum.find(shown.attributes, &(&1.field == "owner_id"))
@@ -102,9 +101,9 @@ defmodule Ehos.Ei.DocumentPageTest do
 
     for {changed, why} <- [
           {Map.update!(document, "attributes", &[cost | &1]),
-           "a document has an attribute of the fields cost, which the view does not export"},
+           "a document has an attribute of 1 field that the view does not export: cost"},
           {Map.update!(document, "attributes", &tl/1),
-           "a document has no attribute of the field product_id"},
+           "a document has no attribute of 1 field of the view: product_id"},
           {Map.update!(document, "attributes", &[hd(&1) | &1]),
            "a document has two attributes of one field"},
           {Map.update!(document, "attributes", &[Map.delete(hd(&1), "label") | tl(&1)]),
@@ -222,9 +221,9 @@ defmodule Ehos.Ei.DocumentPageTest do
 
     entry = entry!(DocumentsFixtures.titles(), %{"fields" => fields})
     document = put_value(DocumentsFixtures.document("p-1"), "costs", nil)
-    page = &DocumentPage.page(entry, @read, DocumentsFixtures.page(&1), ViewPage.limits())
+    page = &DocumentPage.page(entry, @read, DocumentsFixtures.page(&1))
 
-    assert page.(List.duplicate(document, 200)) == {:error, :too_large}
+    assert page.(List.duplicate(document, 200)) == {:error, :answer_too_large}
     assert {:ok, %{documents: [_first, _second]}} = page.(List.duplicate(document, 2))
   end
 
@@ -254,7 +253,7 @@ defmodule Ehos.Ei.DocumentPageTest do
            "a value of the field product_id is not valid against its schema"}
         ] do
       page = DocumentsFixtures.page([DocumentsFixtures.document("p-2"), changed])
-      assert DocumentPage.page(c.entry, @read, page, ViewPage.limits()) == invalid(why), why
+      assert DocumentPage.page(c.entry, @read, page) == invalid(why), why
     end
   end
 
@@ -265,21 +264,14 @@ defmodule Ehos.Ei.DocumentPageTest do
           Map.delete(DocumentsFixtures.page([]), "next"),
           "page"
         ] do
-      assert DocumentPage.page(c.entry, @read, answer, ViewPage.limits()) ==
+      assert DocumentPage.page(c.entry, @read, answer) ==
                invalid("the answer is not a page of documents with a format and a next")
     end
 
     other = DocumentsFixtures.page([], %{"format" => "sha256:older"})
 
-    assert DocumentPage.page(c.entry, @read, other, ViewPage.limits()) ==
+    assert DocumentPage.page(c.entry, @read, other) ==
              {:error, :format_changed}
-  end
-
-  test "stops the check of a page past its limits", c do
-    page = DocumentsFixtures.page(Enum.map(1..2_000, &DocumentsFixtures.document("p-#{&1}")))
-
-    assert DocumentPage.page(c.entry, @read, page, reductions: 1, milliseconds: 5_000) ==
-             {:error, :too_long}
   end
 
   test "refuses an entry it cannot read with, and says why" do
@@ -334,7 +326,7 @@ defmodule Ehos.Ei.DocumentPageTest do
   end
 
   defp page(entry, document),
-    do: DocumentPage.page(entry, @read, DocumentsFixtures.page([document]), ViewPage.limits())
+    do: DocumentPage.page(entry, @read, DocumentsFixtures.page([document]))
 
   defp put_value(document, field, value),
     do: DocumentsFixtures.attribute_changed(document, field, &%{&1 | "value" => value})

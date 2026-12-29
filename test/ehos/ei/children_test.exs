@@ -1,7 +1,7 @@
 defmodule Ehos.Ei.ChildrenTest do
   use ExUnit.Case, async: true
 
-  alias Ehos.Ei.{KeysImpl, Settings, ViewPage}
+  alias Ehos.Ei.{Bounded, KeysImpl, Settings}
 
   @settings %Settings{
     governance: "https://ehos-governance.ehos-system.svc:4444",
@@ -29,7 +29,7 @@ defmodule Ehos.Ei.ChildrenTest do
               settings: @settings,
               rate: [requests: 600],
               in_flight: Ehos.Ei.InFlight,
-              checks: ViewPage.limits()}
+              limits: Bounded.limits()}
   end
 
   test "the pool to EHOS holds 8 connections and uses none again after 1 second unused" do
@@ -62,13 +62,13 @@ defmodule Ehos.Ei.ChildrenTest do
              ]
   end
 
-  test "the listener takes the rate limit, the registry of open requests and the limits of a page's check as start options" do
+  test "the listener takes the rate limit, the registry of open requests and the limits of the work on one answer as start options" do
     [_pool, _applications, in_flight, _counter, _probes, {Bandit, listener}] =
       Ehos.Ei.children(
         settings: @settings,
         rate: [requests: 5],
         in_flight: :ei_open_requests,
-        checks: [milliseconds: 100, reductions: 1_000]
+        limits: [milliseconds: 100, reductions: 1_000, heap_words: 100_000]
       )
 
     assert in_flight.id == :ei_open_requests
@@ -78,7 +78,7 @@ defmodule Ehos.Ei.ChildrenTest do
               settings: @settings,
               rate: [requests: 5],
               in_flight: :ei_open_requests,
-              checks: [milliseconds: 100, reductions: 1_000]}
+              limits: [milliseconds: 100, reductions: 1_000, heap_words: 100_000]}
   end
 
   test "the listener holds at most 8 connections at once, each over HTTP/1.1, closes one after 2 seconds without a request, and keeps the next in line for 5 seconds" do

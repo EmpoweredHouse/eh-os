@@ -48,6 +48,11 @@ defmodule Ehos.Ei.OpenApiTest do
     assert MapSet.new(checked) == MapSet.new(Map.keys(@document["components"]["examples"]))
   end
 
+  test "the catalog's example gives an application its name as its label, as the catalog does" do
+    assert [_ | _] = applications = example("Catalog")["applications"]
+    for application <- applications, do: assert(application["label"] == application["name"])
+  end
+
   test "the key file, the token endpoint's answer and its refusal are what their schemas allow" do
     for {name, file} <- [
           {"KeyFile", "key-file.json"},
@@ -198,7 +203,9 @@ defmodule Ehos.Ei.OpenApiTest do
             {"", :grant, {:error, :unavailable}}
           ] do
         mock_view_read(governance)
-        if application, do: expect(ApplicationsMock, :export, fn _, _, _ -> application end)
+
+        if application,
+          do: expect(ApplicationsMock, :export, fn _, _, _ -> ViewsFixtures.sent(application) end)
 
         path = "/v1/views/production/paper-mill/plan_lines?" <> query
 
@@ -233,7 +240,9 @@ defmodule Ehos.Ei.OpenApiTest do
             {"", :documents, {:error, :unavailable}}
           ] do
         mock_view_read(governance)
-        if application, do: expect(ApplicationsMock, :export, fn _, _, _ -> application end)
+
+        if application,
+          do: expect(ApplicationsMock, :export, fn _, _, _ -> ViewsFixtures.sent(application) end)
 
         path = "/v1/documents/production/paper-mill/products?" <> query
 

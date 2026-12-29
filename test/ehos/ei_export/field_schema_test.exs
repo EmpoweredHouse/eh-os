@@ -11,7 +11,12 @@ defmodule Ehos.EiExport.FieldSchemaTest do
 
   @moduletag evidence: "D-EI"
 
-  @persons MapSet.new(["member"])
+  @referents %{
+    entities: MapSet.new(["member", "account"]),
+    persons: MapSet.new(["member"]),
+    units: MapSet.new([{["batch"], "batch"}]),
+    untyped: MapSet.new([["seen", "scan"]])
+  }
 
   # Every keyword of the JSON Schema 2020-12 vocabularies that the meta-schema does not list,
   # each with a value it could hold.
@@ -76,7 +81,7 @@ defmodule Ehos.EiExport.FieldSchemaTest do
   ]
 
   defp reasons(schema, exit \\ "plain"),
-    do: FieldSchema.reasons(field("value", schema, exit), @persons, [], 50)
+    do: FieldSchema.reasons(field("value", schema, exit), @referents, [], 50)
 
   defp string_leaf, do: leaf("string", "string")
 
@@ -246,6 +251,55 @@ defmodule Ehos.EiExport.FieldSchemaTest do
              {["schema", "items", "properties", "who"],
               "refers to member, a person, and carries no x-ehos-pseudonym"}
            ]
+  end
+
+  test "refuses an unmarked leaf that refers to no entity, or to a unit not listed at its place" do
+    refers_to = fn name -> leaf("string", "id", %{"x-ehos-contract-refers-to" => name}) end
+
+    assert reasons(refers_to.("account")) == []
+    assert reasons(object(%{"batch" => refers_to.("batch")})) == []
+
+    assert reasons(object(%{"batch" => %{"type" => "array", "items" => refers_to.("batch")}})) ==
+             []
+
+    for {schema, name, place} <- [
+          {refers_to.("patient"), "patient", []},
+          {refers_to.("batch"), "batch", []},
+          {object(%{"parent" => refers_to.("batch")}), "batch", ["properties", "parent"]},
+          {object(%{"batch" => refers_to.("patient")}), "patient", ["properties", "batch"]}
+        ] do
+      assert reasons(schema) == [
+               {["schema" | place],
+                "refers to #{name}, which is no entity of the document and no unit its unit_ids " <>
+                  "lists there, and carries no x-ehos-pseudonym"}
+             ]
+    end
+
+    # As a pseudonym it says nothing of what it refers to.
+    marked = Map.put(refers_to.("patient"), "x-ehos-pseudonym", "patient")
+    assert reasons(marked, "pseudonym") == []
+  end
+
+  test "refuses an unmarked identifier that refers to nothing, unless it is listed as plain at its place" do
+    id = leaf("string", "id")
+    seen = fn name -> %{"type" => "array", "items" => object(%{name => id})} end
+
+    assert reasons(object(%{"seen" => seen.("scan")})) == []
+    assert reasons(Map.put(id, "x-ehos-pseudonym", "untyped:id"), "pseudonym") == []
+    # What is no identifier needs no entry.
+    assert reasons(string_leaf()) == []
+
+    for {schema, place} <- [
+          {id, []},
+          {object(%{"seen" => seen.("card")}),
+           ["properties", "seen", "items", "properties", "card"]}
+        ] do
+      assert reasons(schema) == [
+               {["schema" | place],
+                "is an identifier that refers to nothing and carries no x-ehos-pseudonym, and " <>
+                  "untyped_ids does not list it as leaving plain"}
+             ]
+    end
   end
 
   test "refuses an exit that does not agree with the leaves' markers" do

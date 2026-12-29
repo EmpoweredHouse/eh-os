@@ -3,7 +3,7 @@ defmodule Ehos.Ei.ViewPageTest do
   # view's fields and of each value, and the pseudonyms, on a synthetic view (`Ehos.Ei.ViewsFixtures`).
   use ExUnit.Case, async: true
 
-  alias Ehos.Ei.ViewPage
+  alias Ehos.Ei.{Bounded, ViewPage}
   alias Ehos.Ei.ViewsFixtures
 
   @whole %{
@@ -31,7 +31,7 @@ defmodule Ehos.Ei.ViewPageTest do
     page =
       ViewsFixtures.page([ViewsFixtures.row(1), ViewsFixtures.row(2)], %{"next" => "app-cursor"})
 
-    assert ViewPage.page(c.entry, @whole, page, ViewPage.limits()) ==
+    assert ViewPage.page(c.entry, @whole, page) ==
              {:ok,
               %{
                 rows: [ViewsFixtures.answered(1), ViewsFixtures.answered(2)],
@@ -46,7 +46,7 @@ defmodule Ehos.Ei.ViewPageTest do
     page = ViewsFixtures.page([ViewsFixtures.row(1)], %{"removed" => [[2]]})
 
     assert {:ok, %{rows: [row], removed: [removed], read_at: @read_at}} =
-             ViewPage.page(c.entry, @changes, page, ViewPage.limits())
+             ViewPage.page(c.entry, @changes, page)
 
     assert row == ViewsFixtures.answered(1)
     assert removed == ViewsFixtures.answered(2).key
@@ -56,21 +56,20 @@ defmodule Ehos.Ei.ViewPageTest do
        c do
     page = ViewsFixtures.page([ViewsFixtures.row(1)])
 
-    {:ok, %{rows: [first]}} = ViewPage.page(c.entry, @whole, page, ViewPage.limits())
+    {:ok, %{rows: [first]}} = ViewPage.page(c.entry, @whole, page)
 
     {:ok, %{rows: [renewed]}} =
-      ViewPage.page(c.entry, %{@whole | generation: 2}, page, ViewPage.limits())
+      ViewPage.page(c.entry, %{@whole | generation: 2}, page)
 
     {:ok, %{rows: [other]}} =
       ViewPage.page(
         c.entry,
         %{@whole | recipient: "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f"},
-        page,
-        ViewPage.limits()
+        page
       )
 
     {:ok, %{rows: [elsewhere]}} =
-      ViewPage.page(c.entry, %{@whole | application: "billing"}, page, ViewPage.limits())
+      ViewPage.page(c.entry, %{@whole | application: "billing"}, page)
 
     assert renewed == ViewsFixtures.answered(1, 2)
     assert first.key != other.key
@@ -84,8 +83,7 @@ defmodule Ehos.Ei.ViewPageTest do
       ViewPage.page(
         c.entry,
         @whole,
-        ViewsFixtures.page([ViewsFixtures.row(42)]),
-        ViewPage.limits()
+        ViewsFixtures.page([ViewsFixtures.row(42)])
       )
 
     assert [line] = row.key
@@ -97,7 +95,7 @@ defmodule Ehos.Ei.ViewPageTest do
     row = put_in(ViewsFixtures.row(1), ["values", "planner_id"], nil)
 
     {:ok, %{rows: [answered]}} =
-      ViewPage.page(c.entry, @whole, ViewsFixtures.page([row]), ViewPage.limits())
+      ViewPage.page(c.entry, @whole, ViewsFixtures.page([row]))
 
     assert answered.values["planner_id"] == nil
   end
@@ -116,7 +114,7 @@ defmodule Ehos.Ei.ViewPageTest do
         ] do
       page = Map.merge(ViewsFixtures.page([ViewsFixtures.row(1)]), members)
 
-      assert (case ViewPage.page(c.entry, read, page, ViewPage.limits()) do
+      assert (case ViewPage.page(c.entry, read, page) do
                 {:ok, answered} -> {:ok, answered.read_at}
                 refused -> refused
               end) == answer,
@@ -125,7 +123,7 @@ defmodule Ehos.Ei.ViewPageTest do
 
     no_removed = Map.delete(ViewsFixtures.page([ViewsFixtures.row(1)]), "removed")
 
-    assert {:ok, %{removed: []}} = ViewPage.page(c.entry, @whole, no_removed, ViewPage.limits())
+    assert {:ok, %{removed: []}} = ViewPage.page(c.entry, @whole, no_removed)
   end
 
   test "withholds a page that breaks a rule of its read", c do
@@ -144,20 +142,20 @@ defmodule Ehos.Ei.ViewPageTest do
         ] do
       page = Map.merge(ViewsFixtures.page([ViewsFixtures.row(1)]), members)
 
-      assert ViewPage.page(c.entry, read, page, ViewPage.limits()) ==
+      assert ViewPage.page(c.entry, read, page) ==
                {:error, {:invalid_value, why}},
              why
     end
 
     no_removed = Map.delete(ViewsFixtures.page([ViewsFixtures.row(1)]), "removed")
 
-    assert ViewPage.page(c.entry, @changes, no_removed, ViewPage.limits()) ==
+    assert ViewPage.page(c.entry, @changes, no_removed) ==
              {:error, {:invalid_value, "a page of a read by changes has no removed"}}
   end
 
   test "a page of another format is a format changed", c do
     page = ViewsFixtures.page([ViewsFixtures.row(1)], %{"format" => "sha256:another"})
-    assert ViewPage.page(c.entry, @whole, page, ViewPage.limits()) == {:error, :format_changed}
+    assert ViewPage.page(c.entry, @whole, page) == {:error, :format_changed}
   end
 
   test "withholds the whole page for one row the view does not allow", c do
@@ -177,13 +175,14 @@ defmodule Ehos.Ei.ViewPageTest do
           {put_in(row, ["values", "machines"], [7]),
            "a value of the field machines is not valid against its schema"},
           {put_in(row, ["values", "shift"], "night"),
-           "a row has the fields shift, which the view does not export"},
-          {update_in(row, ["values"], &Map.delete(&1, "rolls")), "a row has no field rolls"},
+           "a row has 1 field that the view does not export: shift"},
+          {update_in(row, ["values"], &Map.drop(&1, ["rolls", "due_on"])),
+           "a row does not have 2 fields of the view: due_on, rolls"},
           {%{"key" => [1]}, "a row is not a key and its values"}
         ] do
       page = ViewsFixtures.page([ViewsFixtures.row(2), bad])
 
-      assert ViewPage.page(c.entry, @whole, page, ViewPage.limits()) ==
+      assert ViewPage.page(c.entry, @whole, page) ==
                {:error, {:invalid_value, why}},
              why
     end
@@ -197,7 +196,7 @@ defmodule Ehos.Ei.ViewPageTest do
         ] do
       page = ViewsFixtures.page([], %{"removed" => [[3] | removed]})
 
-      assert ViewPage.page(c.entry, @changes, page, ViewPage.limits()) ==
+      assert ViewPage.page(c.entry, @changes, page) ==
                {:error, {:invalid_value, why}},
              why
     end
@@ -205,7 +204,7 @@ defmodule Ehos.Ei.ViewPageTest do
 
   test "withholds an answer that is not a page of rows", c do
     for answer <- [[], %{"rows" => []}, Map.delete(ViewsFixtures.page([]), "next"), "page"] do
-      assert ViewPage.page(c.entry, @whole, answer, ViewPage.limits()) ==
+      assert ViewPage.page(c.entry, @whole, answer) ==
                {:error,
                 {:invalid_value, "the answer is not a page of rows with a format and a next"}}
     end
@@ -221,22 +220,40 @@ defmodule Ehos.Ei.ViewPageTest do
     {:ok, entry} = ViewPage.entry(view, ViewsFixtures.dropped(), ViewsFixtures.format())
     row = %{ViewsFixtures.row(1) | "key" => [1.5]} |> put_in(["values", "line_id"], 1.5)
 
-    assert ViewPage.page(entry, @whole, ViewsFixtures.page([row]), ViewPage.limits()) ==
+    assert ViewPage.page(entry, @whole, ViewsFixtures.page([row])) ==
              {:error, {:invalid_value, "the page could not be checked (ArgumentError)"}}
   end
 
-  test "stops the check of a page past its limits", c do
-    page = ViewsFixtures.page(Enum.map(1..10_000, &ViewsFixtures.row/1))
+  # The reason of a withheld page is logged, and the application names its fields as it likes.
+  test "names at most 5 unknown fields of a row, and none that is not a field's name", c do
+    with_fields = fn names ->
+      row =
+        update_in(
+          ViewsFixtures.row(1),
+          ["values"],
+          &Map.merge(&1, Map.new(names, fn n -> {n, 1} end))
+        )
 
-    assert ViewPage.page(c.entry, @whole, page, reductions: 1, milliseconds: 5_000) ==
-             {:error, :too_long}
+      ViewPage.page(c.entry, @whole, ViewsFixtures.page([row]))
+    end
+
+    many = for n <- 1..10_000, do: "field_#{String.pad_leading("#{n}", 5, "0")}"
+
+    assert with_fields.(["person@example.com" | many]) ==
+             {:error,
+              {:invalid_value,
+               "a row has 10001 fields that the view does not export, among them " <>
+                 "field_00001, field_00002, field_00003, field_00004, field_00005"}}
+
+    assert with_fields.(["person@example.com"]) ==
+             {:error, {:invalid_value, "a row has 1 field that the view does not export"}}
   end
 
-  test "checks a page of 1,000 rows well within its limits", c do
+  test "checks a page of 1,000 rows well within the role's limits", c do
     page = ViewsFixtures.page(Enum.map(1..1_000, &ViewsFixtures.row/1))
 
     {time, {:ok, %{rows: rows}}} =
-      :timer.tc(ViewPage, :page, [c.entry, @whole, page, ViewPage.limits()])
+      :timer.tc(Bounded, :run, [fn -> ViewPage.page(c.entry, @whole, page) end, Bounded.limits()])
 
     assert length(rows) == 1_000
     assert time < 2_500_000

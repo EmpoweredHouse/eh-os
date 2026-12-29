@@ -8,14 +8,15 @@ defmodule Ehos.Ei.PageCheck do
     * it puts a pseudonym (`Ehos.Ei.Pseudonyms`) in place of each leaf the schema marks
       `x-ehos-pseudonym`, at any depth, in a list or an object, in the domain of its marker:
       `ehos/person` for `ehos.person`, `<environment>/<application>/<marker>` for any other;
-    * it runs the check of one page in a process of its own, killed past its limits, as
-      `Ehos.Mcp.Catalogue` checks a capability's arguments, so one page cannot hold the replica.
+    * it says which fields of a page are not the view's, for the reason the page is withheld.
   """
 
   alias Ehos.Ei.{Formats, Pseudonyms, ViewPage}
 
   @marker "x-ehos-pseudonym"
-  @check_tick 10
+  # A name of a field, as the export document's schema has it, and at most so many in a reason.
+  @field_name ~r/\A[a-z][a-z0-9_]{0,254}\z/
+  @max_names 5
 
   @doc "The schema `schema` of the field `name`, built to check values, or why it cannot be."
   @spec root(String.t(), map()) :: {:ok, JSV.Root.t()} | {:error, String.t()}
@@ -79,21 +80,24 @@ defmodule Ehos.Ei.PageCheck do
   def hidden(value, _schema, _pseudonym), do: value
 
   @doc """
-  What `check` answers, run in a process of its own that is killed past either of `limits`
-  (`Ehos.Ei.ViewPage.limits/0`); `{:error, :too_long}` when it was.
+  How many `fields` there are, what `which` says of them, and their names, for a reason: "2 fields of
+  the view: day, shift". The names of an answer are the application's, and a reason is logged: a name
+  can be any text, a person's address too, so only one that a field can have is given, and at most
+  5 of them.
   """
-  @spec bounded((-> result), ViewPage.limits()) :: result | {:error, :too_long}
-        when result: term()
-  def bounded(check, limits) do
-    task = Task.async(check)
+  @spec fields([String.t(), ...], String.t()) :: String.t()
+  def fields(fields, which) do
+    names = fields |> Enum.filter(&(&1 =~ @field_name)) |> Enum.sort() |> Enum.take(@max_names)
 
-    bounds = %{
-      reductions: Keyword.fetch!(limits, :reductions),
-      deadline: System.monotonic_time(:millisecond) + Keyword.fetch!(limits, :milliseconds)
-    }
-
-    awaited(task, bounds, nil)
+    cond do
+      names == [] -> "#{counted(fields)} #{which}"
+      length(names) == length(fields) -> "#{counted(fields)} #{which}: #{Enum.join(names, ", ")}"
+      true -> "#{counted(fields)} #{which}, among them #{Enum.join(names, ", ")}"
+    end
   end
+
+  defp counted([_field]), do: "1 field"
+  defp counted(fields), do: "#{length(fields)} fields"
 
   defp continued({:ok, item}, done), do: {:cont, {:ok, [item | done]}}
   defp continued(error, _done), do: {:halt, error}
@@ -103,27 +107,4 @@ defmodule Ehos.Ei.PageCheck do
 
   defp domain(_read, "ehos.person"), do: "ehos/person"
   defp domain(read, marker), do: "#{read.environment}/#{read.application}/#{marker}"
-
-  defp awaited(_task, _bounds, {:ok, result}), do: result
-  # Only a caller that traps exits sees this, for a task killed from outside: a page's check
-  # answers every raise.
-  defp awaited(_task, _bounds, {:exit, _reason}), do: {:error, :too_long}
-
-  defp awaited(task, bounds, nil) do
-    if past?(task, bounds),
-      do: stopped(Task.shutdown(task, :brutal_kill)),
-      else: awaited(task, bounds, Task.yield(task, @check_tick))
-  end
-
-  defp past?(task, %{reductions: reductions, deadline: deadline}) do
-    System.monotonic_time(:millisecond) > deadline or
-      used(Process.info(task.pid, :reductions)) > reductions
-  end
-
-  # A task that has ended has used nothing more: its result waits in the mailbox.
-  defp used({:reductions, used}), do: used
-  defp used(nil), do: 0
-
-  defp stopped({:ok, result}), do: result
-  defp stopped(_killed), do: {:error, :too_long}
 end

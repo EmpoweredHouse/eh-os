@@ -108,28 +108,22 @@ defmodule Ehos.Ei.DocumentPage do
 
   @doc """
   The page `answer`, the application's answer of status 200, for `read` of the document view of
-  `entry`, checked within `limits` (`Ehos.Ei.ViewPage.limits/0`) and pseudonymised; or why it is
-  withheld, as `Ehos.Ei.ViewPage.page/4` says, or `:too_large` when its units alone are more than
-  the role answers.
+  `entry`, checked and pseudonymised; or why it is withheld, as `Ehos.Ei.ViewPage.page/3` says, or
+  `:answer_too_large` when its units alone are more than the role answers.
   """
-  @spec page(entry(), ViewPage.read(), term(), ViewPage.limits()) ::
+  @spec page(entry(), ViewPage.read(), term()) ::
           {:ok, t()}
-          | {:error, :format_changed | :too_long | :too_large | {:invalid_value, String.t()}}
-  def page(
-        entry,
-        read,
-        %{"format" => format, "documents" => documents, "next" => next},
-        limits
-      )
+          | {:error, :format_changed | :answer_too_large | {:invalid_value, String.t()}}
+  def page(entry, read, %{"format" => format, "documents" => documents, "next" => next})
       when is_binary(format) and is_list(documents) and (is_binary(next) or is_nil(next)) do
     with :ok <- in_force(format, entry.rows.format),
          :ok <- units_fit(entry, documents),
-         {:ok, documents} <- PageCheck.bounded(fn -> checked(entry, read, documents) end, limits) do
+         {:ok, documents} <- checked(entry, read, documents) do
       {:ok, %{documents: documents, next: next}}
     end
   end
 
-  def page(_entry, _read, _answer, _limits),
+  def page(_entry, _read, _answer),
     do: invalid("the answer is not a page of documents with a format and a next")
 
   defp title_field(%{"title" => nil}), do: {:ok, nil}
@@ -223,11 +217,11 @@ defmodule Ehos.Ei.DocumentPage do
   defp units_fit(entry, documents) do
     if length(documents) * entry.units_bytes <= Ehos.Ei.max_answer_bytes(),
       do: :ok,
-      else: {:error, :too_large}
+      else: {:error, :answer_too_large}
   end
 
-  # Runs in the task `Ehos.Ei.PageCheck.bounded/2` starts, so it answers every raise: an
-  # identifier the pseudonyms cannot take raises in `Ehos.Ei.PageCheck.hidden/3`.
+  # Answers every raise: an identifier the pseudonyms cannot take raises in
+  # `Ehos.Ei.PageCheck.hidden/3`.
   defp checked(entry, read, documents) do
     pseudonym = PageCheck.pseudonym(read)
     PageCheck.each(documents, &document(entry, pseudonym, &1))
@@ -310,13 +304,11 @@ defmodule Ehos.Ei.DocumentPage do
         :ok
 
       {[], missing} ->
-        invalid("a document has no attribute of the field #{Enum.join(Enum.sort(missing), ", ")}")
+        invalid("a document has no attribute of #{PageCheck.fields(missing, "of the view")}")
 
       {extra, _missing} ->
-        invalid(
-          "a document has an attribute of the fields #{Enum.join(Enum.sort(extra), ", ")}, " <>
-            "which the view does not export"
-        )
+        unexported = PageCheck.fields(extra, "that the view does not export")
+        invalid("a document has an attribute of #{unexported}")
     end
   end
 

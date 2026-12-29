@@ -127,6 +127,10 @@ defmodule Ehos.DomainFeedTest do
       assert DomainFeed.render_next() == {:rendered, :item}
       # One that committed after the later one was rendered, numbered before it.
       _late = activated_as(feed, [graph(feed, "Books")], last.id + 500)
+      key = {feed.application_id, feed.environment_id}
+      assert {:ok, %{item: current}} = DomainFeed.current(feed)
+      assert current == item(feed, last)
+      assert DomainFeed.current_items([key]) == %{key => last.deployment_id}
 
       assert {:ok, %{items: items}} = DomainFeed.page(feed, nil, 10)
       assert Enum.map(items, & &1.item) == [item(feed, first), item(feed, last)]
@@ -151,6 +155,22 @@ defmodule Ehos.DomainFeedTest do
                {item(feed, first), "full", nil, version(first), nil},
                {item(feed, second), "full", nil, version(second), version(first)}
              ]
+    end
+
+    test "a document that both deployments carry is no reason for a full item", %{feed: feed} do
+      contract = ledger_contract_graph("ledger.bookkeeping", & &1)
+      _first = activated(feed, [graph(feed, "Bookkeeping"), contract])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      # The contract never changes, so its row never has the digest.
+      {2, _} = Repo.update_all(GraphDocument, set: [schema_digest: nil])
+
+      _changed = activated(feed, [graph(feed, "Accounts"), contract])
+      _next = activated(feed, [graph(feed, "Ledger"), contract])
+      assert rendered_all() == [:item, :item]
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+      # The first change of a document kept under another schema is whole, and it alone.
+      assert Enum.map(page.items, & &1.kind) == ["full", "full", "change"]
     end
   end
 
@@ -287,6 +307,87 @@ defmodule Ehos.DomainFeedTest do
       assert summary(page) == [{item(feed, second), "full", nil, version(second), version(first)}]
     end
 
+    test "an item of more parts than one statement can insert is written", %{feed: feed} do
+      described = activated(feed, [graph(feed, "Bookkeeping")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      # An insert takes 13 parameters for each part, and PostgreSQL at most 65,535 of them.
+      stub(RenderMock, :document, fn documents, budget ->
+        [part | _rest] = RenderImpl.document(documents, budget)
+        List.duplicate(part, 5_100)
+      end)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+
+      parts = from p in Part, where: p.activation_id == ^described.id
+      assert Repo.aggregate(parts, :count) == 5_100
+      assert Repo.aggregate(parts, :max, :position) == 5_100
+    end
+
+    test "an item the database refuses ends failed, and another application's is described", %{
+      feed: feed
+    } do
+      refused = activated(feed, [graph(feed, "Bookkeeping")])
+      other = feed(feed.administrator)
+      described = activated(other, [graph(other, "Accounts")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+      stub(RenderMock, :document, &refused_by_the_database(RenderImpl.document(&1, &2)))
+
+      log =
+        capture_log(fn ->
+          assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+          assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+          assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
+        end)
+
+      assert log =~ "activation #{refused.id}"
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert DomainFeed.states([refused.deployment_id, described.deployment_id]) == %{
+               refused.deployment_id => %{outcome: "failed", reason: "error"},
+               described.deployment_id => %{outcome: "item", reason: nil}
+             }
+    end
+
+    test "a change the database refuses is a full item at the third attempt", %{feed: feed} do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      second = activated(feed, [graph(feed, "Accounts")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+      stub(RenderMock, :document, &RenderImpl.document/2)
+      stub(RenderMock, :diff, &refused_by_the_database(RenderImpl.diff(&1, &2, &3)))
+
+      capture_log(fn ->
+        assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+        assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
+        assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+      end)
+
+      assert {:ok, page} = DomainFeed.page(feed, item(feed, first), 10)
+      assert summary(page) == [{item(feed, second), "full", nil, version(second), version(first)}]
+    end
+
+    # The column is renamed in the test's transaction, which ends with it.
+    test "an activation whose documents cannot be read ends failed", %{feed: feed} do
+      unread = activated(feed, [graph(feed, "Bookkeeping")])
+      after_it = activated(feed(feed.administrator), [])
+      Repo.query!("ALTER TABLE graph_documents RENAME COLUMN document TO renamed")
+
+      capture_log(fn ->
+        assert DomainFeed.render_next() == {:retry, "error"}
+        assert DomainFeed.render_next() == {:retry, "error"}
+        assert DomainFeed.render_next() == {:rendered, :failed}
+      end)
+
+      assert DomainFeed.render_next() == {:rendered, :no_documents}
+
+      assert %{outcome: "failed"} =
+               DomainFeed.states([unread.deployment_id])[unread.deployment_id]
+
+      assert %{outcome: "no_documents"} =
+               DomainFeed.states([after_it.deployment_id])[after_it.deployment_id]
+    end
+
     test "a document with two relations of one id, which EHOS keeps, ends failed", %{feed: feed} do
       first = activated(feed, [graph(feed, "Bookkeeping")])
       assert DomainFeed.render_next() == {:rendered, :item}
@@ -349,6 +450,64 @@ defmodule Ehos.DomainFeedTest do
         assert Process.alive?(renderer)
         :persistent_term.erase({__MODULE__, :slow})
       end)
+    end
+
+    # The table is renamed in the test's transaction, so each query of the renderer fails.
+    test "the renderer goes on after the database failed it", %{feed: feed} do
+      described = activated(feed, [graph(feed, "Bookkeeping")])
+      Repo.query!("ALTER TABLE domain_feed_outcomes RENAME TO renamed")
+      started = self()
+
+      log =
+        capture_log(fn ->
+          renderer =
+            start_supervised!({Renderer, name: :renderer_under_test, interval: 60_000})
+
+          # Answered once its first pass has ended.
+          _state = :sys.get_state(renderer)
+          send(started, {:renderer, renderer})
+        end)
+
+      assert log =~ "the domain feed could not render"
+      assert_received {:renderer, renderer}
+
+      Repo.query!("ALTER TABLE renamed RENAME TO domain_feed_outcomes")
+      :ok = DomainFeed.notify()
+
+      assert %{outcome: "item"} =
+               eventually(
+                 fn -> DomainFeed.states([described.deployment_id])[described.deployment_id] end,
+                 &(&1.outcome == "item")
+               )
+
+      assert Process.whereis(:renderer_under_test) == renderer
+    end
+
+    test "the renderer runs its backfill at the start, and with each sweep until it succeeds" do
+      test = self()
+
+      attempts = :counters.new(1, [])
+
+      backfill = fn ->
+        send(test, :backfill)
+        :ok = :counters.add(attempts, 1, 1)
+        if :counters.get(attempts, 1) < 3, do: raise("the database did not answer")
+        send(test, :backfilled)
+      end
+
+      log =
+        capture_log(fn ->
+          start_supervised!(
+            {Renderer, name: :renderer_under_test, interval: 20, backfill: backfill}
+          )
+
+          assert_receive :backfilled, 5_000
+        end)
+
+      assert log =~ "could not record the deployments active before it"
+      for _attempt <- 1..3, do: assert_received(:backfill)
+      # Five sweeps more, and none runs it again.
+      refute_receive :backfill, 100
     end
 
     test "a render that builds large binaries on a small heap ends failed for its memory", %{
@@ -718,6 +877,9 @@ defmodule Ehos.DomainFeedTest do
     markdown = String.duplicate("a", DomainFeed.max_answer_bytes())
     %{part | markdown: markdown, bytes: byte_size(markdown)}
   end
+
+  # `parts`, the first with a zero byte in its text, which PostgreSQL holds in no text.
+  defp refused_by_the_database([part | rest]), do: [%{part | markdown: <<0>>} | rest]
 
   # `graph` with two relations of one id, which EHOS keeps and the renderer refuses.
   defp twice(graph) do

@@ -7,11 +7,12 @@ defmodule Ehos.Ei.Views do
     * `request/4` reads the parameters, and unseals the cursor (`Ehos.Ei.Cursor`);
     * `asked/1` is what the role asks the governance plane (`Ehos.Ei.Governance`), which decides
       the read, records it and issues a system credential for it;
-    * `read/4` checks that a cursor continues the read the governance plane allowed, calls the
-      application's export query with the credential (`Ehos.Ei.Applications`), takes the
-      application's refusals as the role's, checks and pseudonymises the page
-      (`Ehos.Ei.ViewPage`, `Ehos.Ei.DocumentPage`), seals its `next`, and answers it, at most the
-      role's answer bound.
+    * `read/4` checks that a cursor continues the read the governance plane allowed, and calls the
+      application's export query with the credential (`Ehos.Ei.Applications`). Then, in a process
+      of its own within the role's limits (`Ehos.Ei.Bounded`), it reads the application's answer,
+      takes its refusals as the role's, checks and pseudonymises the page (`Ehos.Ei.ViewPage`,
+      `Ehos.Ei.DocumentPage`), seals its `next`, and writes the answer, at most the role's answer
+      bound.
 
   `since` goes to the application byte for byte, on the first page of rows only: a document view
   is read whole. A page the role withholds is logged with the read's record and the credential's
@@ -20,7 +21,7 @@ defmodule Ehos.Ei.Views do
 
   require Logger
 
-  alias Ehos.Ei.{Applications, Cursor, DocumentPage, Governance, ViewPage}
+  alias Ehos.Ei.{Applications, Bounded, Cursor, DocumentPage, Governance, ViewPage}
 
   @default_limit 500
   @max_limit 1_000
@@ -109,21 +110,21 @@ defmodule Ehos.Ei.Views do
 
   @doc """
   The page `request` reads, as the role answers it, once the governance plane allowed the read
-  as `grant`: a JSON object of at most the role's answer bound, checked within `limits`
-  (`Ehos.Ei.ViewPage.limits/0`), of rows or of documents as `request` reads; or why the role
+  as `grant`: a JSON object of at most the role's answer bound, made within `limits`
+  (`Ehos.Ei.Bounded.limits/0`), of rows or of documents as `request` reads; or why the role
   answers no page.
   """
-  @spec read(request(), Governance.grant(), keys(), ViewPage.limits()) ::
+  @spec read(request(), Governance.grant(), keys(), Bounded.limits()) ::
           {:ok, binary()} | {:error, refusal()}
   def read(request, grant, keys, limits) do
     read = read_of(request, grant, keys.pseudonym)
 
     with :ok <- continued(request, grant),
          {:ok, entry} <- entry(request, grant),
-         {:ok, answer} <- exported(request, grant),
-         {:ok, page} <- checked(entry, read, answer, limits, request, grant),
-         {:ok, next} <- next(page, read, request, grant, keys.cursor) do
-      answered(page, next, grant, request)
+         {:ok, status, body} <- exported(request, grant) do
+      fn -> answer(entry, read, {status, body}, request, grant, keys.cursor) end
+      |> Bounded.run(limits)
+      |> ended(request, grant)
     end
   end
 
@@ -215,9 +216,28 @@ defmodule Ehos.Ei.Views do
     do: DocumentPage.entry(grant.entry, grant.dropped, grant.format, grant.titles)
 
   defp exported(request, grant) do
-    grant.address
-    |> Applications.current().export(pairs(request), grant.credential)
-    |> refused()
+    case Applications.current().export(grant.address, pairs(request), grant.credential) do
+      {:ok, status, body} -> {:ok, status, body}
+      {:error, :too_large} -> {:error, :page_too_large}
+      {:error, :unavailable} -> {:error, :application_unavailable}
+    end
+  end
+
+  # The page the recipient gets, from the application's answer; or why it gets none, with the
+  # reason `ended/3` logs.
+  defp answer(entry, read, {status, body}, request, grant, cursor_key) do
+    with {:ok, answer} <- decoded(status, body),
+         {:ok, page} <- page(request.kind, entry, read, answer),
+         {:ok, next} <- next(page, read, request, grant, cursor_key) do
+      written(request.kind, page, next, grant)
+    end
+  end
+
+  defp decoded(status, body) do
+    case Jason.decode(body) do
+      {:ok, answer} -> refused(status, answer)
+      {:error, _not_json} -> {:error, :application_unavailable}
+    end
   end
 
   defp pairs(request) do
@@ -230,48 +250,20 @@ defmodule Ehos.Ei.Views do
       if request.cursor, do: [{"cursor", request.cursor.cursor}], else: []
   end
 
-  defp refused({:ok, 200, page}), do: {:ok, page}
+  defp refused(200, page), do: {:ok, page}
 
-  defp refused({:ok, 503, %{"error" => "not_ready", "state" => state}}) when state in @states,
+  defp refused(503, %{"error" => "not_ready", "state" => state}) when state in @states,
     do: {:error, {:not_ready, state}}
 
-  defp refused({:ok, 409, %{"error" => "unknown_since"}}), do: {:error, :unknown_since}
-  defp refused({:ok, 409, %{"error" => "format_changed"}}), do: {:error, :format_changed}
-  defp refused({:ok, 400, %{"error" => "invalid_since"}}), do: {:error, :invalid_since}
-  defp refused({:ok, 400, %{"error" => "invalid_cursor"}}), do: {:error, :invalid_cursor}
-  defp refused({:ok, status, _body}) when status in 400..499, do: {:error, :application_refused}
-  defp refused({:ok, _status, _body}), do: {:error, :application_unavailable}
-  defp refused({:error, :too_large}), do: {:error, :page_too_large}
-  defp refused({:error, :unavailable}), do: {:error, :application_unavailable}
+  defp refused(409, %{"error" => "unknown_since"}), do: {:error, :unknown_since}
+  defp refused(409, %{"error" => "format_changed"}), do: {:error, :format_changed}
+  defp refused(400, %{"error" => "invalid_since"}), do: {:error, :invalid_since}
+  defp refused(400, %{"error" => "invalid_cursor"}), do: {:error, :invalid_cursor}
+  defp refused(status, _answer) when status in 400..499, do: {:error, :application_refused}
+  defp refused(_status, _answer), do: {:error, :application_unavailable}
 
-  defp checked(entry, read, answer, limits, request, grant) do
-    case page(request.kind, entry, read, answer, limits) do
-      {:ok, page} ->
-        {:ok, page}
-
-      {:error, {:invalid_value, why}} ->
-        withheld(request, grant, why)
-
-      {:error, :too_long} ->
-        Logger.error(
-          "the ei role took longer than its limits to check a page of the view " <>
-            "#{where(request)} (read #{grant.read}, credential #{grant.jti})"
-        )
-
-        {:error, :page_too_large}
-
-      {:error, :too_large} ->
-        too_large(request, grant)
-
-      {:error, refusal} ->
-        {:error, refusal}
-    end
-  end
-
-  defp page(:rows, entry, read, answer, limits), do: ViewPage.page(entry, read, answer, limits)
-
-  defp page(:documents, entry, read, answer, limits),
-    do: DocumentPage.page(entry, read, answer, limits)
+  defp page(:rows, entry, read, answer), do: ViewPage.page(entry, read, answer)
+  defp page(:documents, entry, read, answer), do: DocumentPage.page(entry, read, answer)
 
   defp next(%{next: nil}, _read, _request, _grant, _key), do: {:ok, nil}
 
@@ -291,25 +283,16 @@ defmodule Ehos.Ei.Views do
 
     case Cursor.seal(key, cursor) do
       {:ok, sealed} -> {:ok, sealed}
-      :too_long -> withheld(request, grant, "the application's cursor is too long to carry")
+      :too_long -> {:error, {:invalid_value, "the application's cursor is too long to carry"}}
     end
   end
 
-  defp answered(page, next, grant, request) do
-    body = request.kind |> body(page, next, grant) |> Jason.encode!()
+  defp written(kind, page, next, grant) do
+    body = kind |> body(page, next, grant) |> Jason.encode!()
 
     if byte_size(body) <= Ehos.Ei.max_answer_bytes(),
       do: {:ok, body},
-      else: too_large(request, grant)
-  end
-
-  defp too_large(request, grant) do
-    Logger.warning(
-      "a page of the view #{where(request)} is larger than the ei role sends, with the " <>
-        "pseudonyms and units it adds (read #{grant.read})"
-    )
-
-    {:error, :page_too_large}
+      else: {:error, :answer_too_large}
   end
 
   defp body(:rows, page, next, grant),
@@ -324,14 +307,41 @@ defmodule Ehos.Ei.Views do
   defp body(:documents, page, next, grant),
     do: %{format: grant.format, documents: page.documents, next: next}
 
-  defp withheld(request, grant, why) do
-    Logger.error(
-      "the ei role withheld a page of the view #{where(request)}: #{why} " <>
-        "(read #{grant.read}, credential #{grant.jti})"
-    )
-
+  defp ended({:error, {:invalid_value, why}}, request, grant) do
+    Logger.error("the ei role withheld a page of the view #{where(request)}: #{why} #{of(grant)}")
     {:error, :invalid_value}
   end
+
+  defp ended({:error, :too_long}, request, grant) do
+    Logger.error(
+      "the ei role took longer than its limits on a page of the view #{where(request)} " <>
+        of(grant)
+    )
+
+    {:error, :page_too_large}
+  end
+
+  defp ended({:error, :too_much_memory}, request, grant) do
+    Logger.error(
+      "the ei role needed more memory than its limit for a page of the view #{where(request)} " <>
+        of(grant)
+    )
+
+    {:error, :page_too_large}
+  end
+
+  defp ended({:error, :answer_too_large}, request, grant) do
+    Logger.warning(
+      "a page of the view #{where(request)} is larger than the ei role sends, with the " <>
+        "pseudonyms and units it adds #{of(grant)}"
+    )
+
+    {:error, :page_too_large}
+  end
+
+  defp ended(answered, _request, _grant), do: answered
+
+  defp of(grant), do: "(read #{grant.read}, credential #{grant.jti})"
 
   defp where(request), do: "#{request.environment}/#{request.application}/#{request.view}"
 end

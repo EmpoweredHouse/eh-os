@@ -13,8 +13,7 @@ defmodule Ehos.Ei.ViewPage do
       each row; the row then has exactly the view's fields. Its key is its key fields' values, and
       each removed key has one part for each key field.
     * **The values.** Each value, and each part of a removed key, is valid against its field's
-      schema in the entry. The check runs in a process of its own, killed past its limits
-      (`limits/0`), so one page cannot hold the replica (`Ehos.Ei.PageCheck`).
+      schema in the entry, with its `format` (`Ehos.Ei.PageCheck`).
     * **The pseudonyms.** A leaf the entry marks `x-ehos-pseudonym` is replaced by its pseudonym
       (`Ehos.Ei.PageCheck`). A row's key is then made from its pseudonymised values, so a removed
       key is, byte for byte, the key its row had.
@@ -24,8 +23,6 @@ defmodule Ehos.Ei.ViewPage do
 
   @marker "x-ehos-pseudonym"
   @max_instant 64
-  @check_reductions 200_000_000
-  @check_milliseconds 5_000
 
   @typedoc "A view's entry, built once for a read (`entry/3`)."
   @type entry :: %{
@@ -61,22 +58,10 @@ defmodule Ehos.Ei.ViewPage do
 
   @typedoc """
   Why a page is withheld: the application cannot say what changed since the date
-  (`:unknown_since`), its format is not the one in force (`:format_changed`), its check took
-  longer than its limits (`:too_long`), or the page breaks a check, with which one.
+  (`:unknown_since`), its format is not the one in force (`:format_changed`), or the page breaks a
+  check, with which one.
   """
-  @type refusal :: :unknown_since | :format_changed | :too_long | {:invalid_value, String.t()}
-
-  @typedoc "How long the check of one page may take: `milliseconds:` and `reductions:`."
-  @type limits :: [milliseconds: pos_integer(), reductions: pos_integer()]
-
-  @doc """
-  The limits of the check of one page: #{@check_milliseconds} ms and #{@check_reductions}
-  reductions, about 5 times what the costliest page an application sends takes, 1 MiB of short
-  identifiers that each become a pseudonym (measured: 800 KB of them take 10 to 30 million
-  reductions and 0.6 seconds). A page of 1,000 rows of 7 fields takes about 40 ms.
-  """
-  @spec limits() :: limits()
-  def limits, do: [milliseconds: @check_milliseconds, reductions: @check_reductions]
+  @type refusal :: :unknown_since | :format_changed | {:invalid_value, String.t()}
 
   @doc """
   The entry of a view as the governance plane gave it, `view` an object of the export document,
@@ -96,21 +81,21 @@ defmodule Ehos.Ei.ViewPage do
 
   @doc """
   The page `answer`, the application's answer of status 200, for `read` of the view of `entry`,
-  checked within `limits` and pseudonymised; or why it is withheld.
+  checked and pseudonymised; or why it is withheld. The role runs it within the bound of
+  `Ehos.Ei.Bounded`.
   """
-  @spec page(entry(), read(), term(), limits()) :: {:ok, t()} | {:error, refusal()}
-  def page(entry, read, %{"format" => format, "rows" => rows, "next" => next} = answer, limits)
+  @spec page(entry(), read(), term()) :: {:ok, t()} | {:error, refusal()}
+  def page(entry, read, %{"format" => format, "rows" => rows, "next" => next} = answer)
       when is_binary(format) and is_list(rows) and (is_binary(next) or is_nil(next)) do
     with :ok <- in_force(format, entry.format),
          {:ok, read_at} <- read_at(read, Map.get(answer, "read_at")),
          {:ok, removed} <- removed(read, Map.fetch(answer, "removed")),
-         {:ok, rows, removed} <-
-           PageCheck.bounded(fn -> checked(entry, read, rows, removed) end, limits) do
+         {:ok, rows, removed} <- checked(entry, read, rows, removed) do
       {:ok, %{rows: rows, removed: removed, read_at: read_at, next: next}}
     end
   end
 
-  def page(_entry, _read, _answer, _limits),
+  def page(_entry, _read, _answer),
     do: invalid("the answer is not a page of rows with a format and a next")
 
   defp fields(fields) do
@@ -195,8 +180,7 @@ defmodule Ehos.Ei.ViewPage do
   defp removed(%{changes: false}, :error), do: {:ok, []}
   defp removed(%{changes: false}, _keys), do: invalid("a page of a whole read has removed keys")
 
-  # Runs in the task `Ehos.Ei.PageCheck.bounded/2` starts, so it answers every raise: an
-  # identifier the pseudonyms cannot take raises in `Ehos.Ei.PageCheck.hidden/3`.
+  # Answers every raise: an identifier the pseudonyms cannot take raises in `hidden/3`.
   defp checked(entry, read, rows, removed) do
     pseudonym = PageCheck.pseudonym(read)
 
@@ -267,12 +251,10 @@ defmodule Ehos.Ei.ViewPage do
         :ok
 
       {[], missing} ->
-        invalid("a row has no field #{Enum.join(Enum.sort(missing), ", ")}")
+        invalid("a row does not have #{PageCheck.fields(missing, "of the view")}")
 
       {extra, _missing} ->
-        invalid(
-          "a row has the fields #{Enum.join(Enum.sort(extra), ", ")}, which the view does not export"
-        )
+        invalid("a row has #{PageCheck.fields(extra, "that the view does not export")}")
     end
   end
 

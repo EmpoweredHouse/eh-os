@@ -224,6 +224,9 @@ stores, and the part that faces the internet holds nothing that opens the databa
   withholds a page that fails. It puts a pseudonym in place of each value the document marks as an
   identifier of a person or of an entity. A field's schema follows a restricted meta-schema that
   EHOS owns, so no place where a person's identifier can sit stays unmarked.
+- The role reads and checks each answer of an application in a process of its own, bounded in work,
+  in time (5 seconds) and in memory (96 MiB). Past a bound it refuses that read alone, so what one
+  application answers never stops a replica, and the reads of the others with it.
 - What the role decides after the governance plane recorded the read, a page withheld or an
   application's refusal, is in the role's log, with the read's record and the credential's `jti`.
   The audit record says what EHOS allowed, which is never less than what left.
@@ -360,14 +363,17 @@ stores, and the part that faces the internet holds nothing that opens the databa
   each alone, found 4 of 85 statements still wrong, and none missing or joined. Three of the four
   came from clipped sentences and undefined trade words in the application's contract; the fourth
   was a plain mistake of the model. Each item names the digest of the renderer that wrote it. When
-  the graph documents of the two activations were kept under different schemas, the item is
-  whole, so a moved pin is never read as a change of the business.
-- An activation the renderer fails three times in a row, on any node, or whose whole description
-  would be larger than the role may answer, is marked failed. The next item names in `since` the
-  version it counts from. When two attempts at what changed failed, or gave more than the role may
-  answer, the third attempt writes the whole description. Every later change is counted
-  from the last activation described, whose documents a newer renderer can refuse, so without it
-  one refusal would stop the feed.
+  the graph documents that differ between the two activations were kept under different schemas, the
+  item is whole, so a moved pin is never read as a change of the business. After such a move, the
+  first change of each document kept under the old schema is therefore written whole, and its later
+  changes are not. A document kept before EHOS recorded the schema counts as kept under another.
+- An activation that three attempts fail, on any node, or whose whole description would be larger
+  than the role may answer, is marked failed. An attempt fails whatever stopped it, the render or
+  the write of its item, so no application's documents hold back the feed of the others. The next
+  item names in `since` the version it counts from. When two attempts at what changed failed, or
+  gave more than the role may answer, the third attempt writes the whole description. Every later
+  change is counted from the last activation described, whose documents a newer renderer can
+  refuse, so without it one refusal would stop the feed.
 - One render has 30 seconds and 64 MiB of memory, its binaries counted. At most five run at once on
   one node.
 - EHOS keeps each item and never changes it. It serves the items as a feed per application and

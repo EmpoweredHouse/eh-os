@@ -24,10 +24,10 @@ reaches the role over plain HTTP inside the cluster.
 {{- if or (lt $average 1) (lt $burst 1) -}}
 {{- fail "ei.rateLimit.average and ei.rateLimit.burst must each be at least 1" -}}
 {{- end -}}
-{{- /* Not measured yet: the role's bounds are to be set from a measure of the role (D-241). Until then, the MCP server's request, and a limit that holds the role's bounded answers (4 MiB each, 4 in flight per recipient). */ -}}
+{{- /* values.yaml's: the MCP server's request, because the role's own is not measured on a cluster yet (D-241), and a limit that holds the costliest work of the role's 8 connections at once (`Ehos.Ei.Bounded`). */ -}}
 {{- $resources := $given.resources | default (dict
   "requests" (dict "cpu" "50m" "memory" "80Mi" "ephemeral-storage" "32Mi")
-  "limits" (dict "memory" "512Mi" "ephemeral-storage" "64Mi")) -}}
+  "limits" (dict "memory" "1Gi" "ephemeral-storage" "64Mi")) -}}
 {{- $issuer := include "ehos.issuer" . -}}
 {{- if not (regexMatch `^https://[^:/]+$` $issuer) -}}
 {{- fail (printf "the role ei needs EHOS's issuer as https://<host> with no port, not %s: a recipient's token names https://ei.<host>/ as its audience. Set governance.url.port to 443, or set ei.enabled to false" $issuer) -}}
