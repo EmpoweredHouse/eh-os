@@ -7,12 +7,32 @@ both. The rules apply equally to people and to agents.
 ## The license and the contributor agreement
 
 eh-os is under the [Elastic License 2.0](LICENSE). Before EmpoweredHouse merges your first pull
-request, you sign the [contributor license agreement](CLA.md). The CLA check on your pull request,
-run by [CLA Assistant](https://cla-assistant.io/), gives a link to the agreement. Open the link and
-sign in with GitHub. Then accept the agreement. Until you sign, the check fails and the pull request
-is not merged. CLA Assistant, a service that SAP runs, keeps the record of your signature, as [the CLA](CLA.md)
-says. [Licensing EHOS](docs/licensing.md)
+request, you sign the [contributor license agreement](CLA.md) (CLA). [Licensing EHOS](docs/licensing.md)
 says what the agreement grants.
+
+1. Open your pull request. [CLA Assistant](https://cla-assistant.io/) writes a comment with a link to
+   the agreement.
+2. Open the link.
+3. Read the agreement.
+4. Sign in with GitHub and accept the agreement. The status `license/cla` on your pull request changes from
+   `pending` to `success`.
+
+Each person who wrote a commit of the pull request signs. While one signature is missing, the status
+stays `pending` and the pull request is not merged. You sign one time. A new version of the agreement
+asks you to sign again.
+
+If the status stays `pending` after you signed:
+
+- Open the "recheck" link in the comment of CLA Assistant.
+- If the comment says that an author seems not to be a GitHub user, the email address of a commit
+  belongs to no GitHub account.
+  [Add the address to your account](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/adding-an-email-address-to-your-github-account),
+  then open the "recheck" link.
+
+CLA Assistant, a service that SAP runs, keeps the record of your signature, as [the CLA](CLA.md)
+says. [The privacy notice of EmpoweredHouse](https://get-license.empowered.house/terms) says how
+EmpoweredHouse uses this record. A maintainer reads
+[how to run the check](docs/contributor-agreement.md).
 
 ## Language
 
@@ -109,7 +129,7 @@ sections; `retro` also reads [What leaves eh-os](#what-leaves-eh-os). This repos
 - **Its record of lessons** is [docs/lessons.md](docs/lessons.md). A lesson about `ehos-core`,
   `ehos-dev`, `ehos-app` or another part of ehos-tools is an issue in ehos-tools; one about
   ehos_contract is an issue there. A defect of eh-os itself is a follow-up under the stage's
-  milestone. The person who closes the milestone moves its open follow-ups to the Hardening
+  milestone, unless it may be a security one ([What leaves eh-os](#what-leaves-eh-os)). The person who closes the milestone moves its open follow-ups to the Hardening
   milestone. If the user wants to fix them next, that person moves them to a follow-ups milestone
   instead. One follow-ups milestone can take the follow-ups of several closed stages. Its name
   lists those stages and ends in `· follow-ups`. Its description links the plans of those stages.
@@ -122,8 +142,12 @@ sections; `retro` also reads [What leaves eh-os](#what-leaves-eh-os). This repos
 
 ## What leaves eh-os
 
-This repository is private, and ehos-tools and ehos_contract are public. These rules apply to
-every session, in a retro or not.
+This repository, ehos-tools and ehos_contract are public. ehos-tools and ehos_contract stand alone:
+their readers do not have to know eh-os. These rules apply to every session, in a retro or not.
+
+- **What is not written in eh-os either.** An issue, a pull request, a page or a test of eh-os names
+  no secret, no personal data, and no client, its application or its host. Use an invented
+  example. Text written before eh-os was opened can still name them. Read a log or a command's output for these before you paste it.
 
 - **What may cross.** [The console, the API and `ehosctl`](#the-console-the-api-and-ehosctl)
   asks an `ehosctl` pull request or issue in ehos-tools to link its counterpart in eh-os. It names
@@ -138,13 +162,13 @@ every session, in a retro or not.
   eh-os issue, record, stage or step. A case is rebuilt in the public repository's own words, or
   on the demo application that `ehos_app` generates.
 - **The user reads it first.** An assistant shows the user each issue, comment or report about a
-  defect or a lesson before it goes to a public repository. A run with no user sends none, and
+  defect or a lesson before it goes to ehos-tools or ehos_contract. A run with no user sends none, and
   reports its drafts.
-- **A defect that may be a security one** is never an issue in a public repository. If you are not
+- **A defect that may be a security one** is never an issue. If you are not
   sure that a defect is not a security one, ask the user. One in ehos-tools or ehos_contract goes
   through that repository's private vulnerability report. That report follows the same rules,
   because a maintainer can publish its text as an advisory once the fix is released. One in eh-os
-  is an issue here.
+  goes through [the private vulnerability report of eh-os](SECURITY.md), never an issue.
 
 ## Following a line back to its reason
 
@@ -381,6 +405,12 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
   name says what it does, which another's will not. Two pull requests that each pass alone can
   still merge migrations of one version: `main` then migrates no fresh database, and a reused one
   never runs one of the two, which `Ehos.Repo.MigrationVersionsTest` names (#808).
+- A migration that changes rows of a table that holds rights writes its audit row in the same
+  transaction, `via 'governance'`, as `20261211134446` does; otherwise each installation reports a
+  change made outside EHOS
+  ([D-266](docs/adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
+  A test cannot find it, since a test's database is empty when it migrates. A new table is named in
+  `Ehos.Repo.RightsTraceTest` as one that holds rights, with its trigger, or one that does not.
 
 ## Tests
 
@@ -480,7 +510,9 @@ checks the workflows (`actionlint`, `zizmor`).
   low weight (it needs a crafted request, gains nobody anything, and at worst ends in an error or a
   missing row), gets no branch of its own: it is filed as a GitHub issue from the "Follow-up"
   template, labelled `follow-up`, under the milestone of the work whose review found it, naming that
-  pull request, and follow-ups are taken up together, by priority.
+  pull request, and follow-ups are taken up together, by priority. A finding that may be a security
+  one is never filed as an issue, nor named in the pull request: it goes through
+  [the private vulnerability report](SECURITY.md), and the author tells the maintainer.
 - Before starting work a review asked for, look for an open pull request or issue about the same
   fault or the same code. Work that touches what an open pull request touches starts from that
   branch, or waits for it to be merged, never from `main` beside it.
@@ -488,7 +520,10 @@ checks the workflows (`actionlint`, `zizmor`).
   A commit that changes no code goes to `main` directly: a plan's row and its "Current" and "Next"
   (the user, 12 October 2026, while EHOS has one developer and no one using it). A release is the
   exception: it goes through the pull request that the release workflow opens
-  ([Versions and releases](#versions-and-releases)). `mix ehos.docs.check` passes first.
+  ([Versions and releases](#versions-and-releases)). So are the two files behind the website's button
+  "Copy prompt", `docs/website/start-guide.md` and `docs/website/start-prompt.txt`: an agent on a
+  visitor's computer follows them, so they change through a reviewed pull request.
+  `mix ehos.docs.check` passes first.
 - The author merges their own pull request once its checks pass, with no one else's approval:
   Check, Conformance, Docs, Workflows, Image, Changelog, Pins, Architecture issues and the issue
   link. It waits for Cluster only when the change touches what Cluster installs or runs: `deploy/`, `tools/ehos_dev/`,

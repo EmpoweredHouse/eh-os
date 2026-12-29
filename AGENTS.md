@@ -2,7 +2,7 @@
 
 EHOS is a governed platform for company-owned applications: a Phoenix application that is both the
 governance plane (console and API) and, started in another role, the Kubernetes operator. It is
-built to be read, reviewed and eventually opened by people who were not in the room.
+built to be read and reviewed by people who were not in the room.
 
 ## Start here
 
@@ -23,7 +23,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
 ## Rules that are easy to break
 
 - Everything is in English: code, comments, docs, commit messages.
-- eh-os is private; ehos-tools and ehos_contract are public. Before you write anything there, read
+- eh-os, ehos-tools and ehos_contract are public. Before you write anything in another one, read
   `CONTRIBUTING.md`, "What leaves eh-os".
 - A change that gives the console or EHOS's API something a person does gives it to `ehosctl` too:
   in the same session, its pull request or issue in ehos-tools, and its route's row in

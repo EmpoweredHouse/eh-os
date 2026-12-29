@@ -39,7 +39,7 @@ defmodule Ehos.ApplicationTest do
 
     # D-65, D-98, D-146, D-158, #129, D-110, D-145: in a release each of them starts, and each
     # counter writes on its own timer.
-    test "a release's governance node starts the poller, the expirers, the DNS checks, the pruner, the trusted repositories and the counters" do
+    test "a release's governance node starts the poller, the expirers, the reports of changes outside EHOS, the DNS checks, the pruner, the trusted repositories and the counters" do
       children = Application.children(release(:governance))
       modules = modules(children)
 
@@ -49,6 +49,8 @@ defmodule Ehos.ApplicationTest do
             Ehos.Builds.Expirer,
             # D-203: the removal of role bindings past their end.
             Ehos.RoleBindings.Expirer,
+            # D-266: the reports of rights changed outside EHOS, in its own logs.
+            Ehos.Audit.ChangesOutside,
             Ehos.Installation.Domain.Checker,
             Ehos.Domains.Checker,
             Ehos.SignIn.Pruner,

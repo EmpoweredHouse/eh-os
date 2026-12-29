@@ -58,6 +58,56 @@ one's own activity is never refused.
 - `details` holds what the decision recorded beside, each string bounded as
   [D-46](adr/0046-audit-records-own-account-links-and-api-refusals.md) bounds it.
 
+## A right changed outside EHOS
+
+A row with the action `rights.change_outside` is a report. Someone changed who may do what straight
+in EHOS's database, and no decision of EHOS explains the change
+([D-266](adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
+The database adds the row itself. EHOS also writes a warning to its own logs, within a minute.
+
+The row has no `actor`, since the database does not know the person. Its `details` hold what the
+database knows:
+
+- `table`, `row` and `operation` say what changed: `insert`, `update` or `delete`.
+- `columns` names the columns that changed. A password, a secret or an email address is only named.
+- `values` holds the ids, roles, scopes and ends of the row, and `was` what an update replaced, the row's id included.
+- `database_role` and `address` say which role signed in to the database, and from where.
+- `change` is the number of the change in the table `state_changes`.
+
+Someone who has the password of EHOS's database role can also add a row with this action by hand. If the
+database transaction that added the row changed no right, EHOS writes a different warning to its logs, with
+the number of such rows.
+
+EHOS does not undo the change. If nobody on your team made it, do these steps:
+
+1. In EHOS's database, find the change that the report is about. Put the `id` of the report in this query:
+
+   ```sql
+   SELECT change.*
+   FROM audit_events AS report
+   JOIN state_changes AS change
+     ON change.transaction = report.transaction
+    AND change.id::text = report.details ->> 'change'
+   WHERE report.id = '<the id of the report>';
+   ```
+
+   The running server cannot write the table `state_changes`, and cannot choose the `transaction` of a report.
+2. Compare the row with the report. If the query gives no row, or the two differ, someone added the report by
+   hand. Then do not act on what the report says. Read the newest rows of `state_changes` instead.
+3. In the console, find the right that the row names. Compare its person, role and scope with `kept` in the row.
+   The right can have changed since the report. If the row is a `delete` in `workloads`, look for a new row with
+   the same `id` in `workloads`. The database does not trace a new row there, which can name another application.
+4. Remove the right in the console, for example the role binding.
+5. If you removed a role binding, read the newest row of `state_changes` for the same `row_id`. Its `operation` is
+   `delete`, and its `kept` says what EHOS removed. If that is not the right you compared, someone changed it meanwhile. Start again from step 3.
+6. Change the password of the database role that `database_role` in the row names.
+7. Find out who had that password, or who could run code in EHOS.
+
+If someone rolled back the migrations of EHOS's database after the report, the old rows of `state_changes` are
+gone. The query then gives no row for a true report too. Restore a backup from before the rollback to compare them.
+
+An upgrade of EHOS that changes rights records a decision of its own, so it gives no report.
+
 ## Pages
 
 `limit` is a whole number from 1 to 500, 100 when left out. When a page is full, the answer names

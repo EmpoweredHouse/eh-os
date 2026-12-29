@@ -2,7 +2,7 @@ defmodule EhosWeb.Router do
   @moduledoc """
   Routes every request of the console, of sign-in's OpenID Connect endpoints and of EHOS's API to
   its controller or LiveView. The console's routes and the authorization endpoint pass `:browser`,
-  and each API scope a pipeline that authenticates the caller, most of them with a rate limit. The
+  and each API scope a pipeline that authenticates the caller, each with a rate limit. The
   well-known documents, the schemas and the OAuth endpoints a client calls (`/oauth/token`,
   `/revoke`, `/userinfo`) are public, and each authenticates for itself. What needs no sign-in is
   counted by the caller's address (`EhosWeb.AnonymousCalls`, D-262).
@@ -147,6 +147,12 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.RateLimit, name: :platform_api, limit: 600, window_ms: 60_000
   end
 
+  # #1388: the two routes that check or register a document, an ehos.yaml or an application manifest,
+  # at most 60 calls a minute per person, counted together with the console's two pages that do.
+  pipeline :documents_api do
+    plug EhosWeb.Plugs.RateLimit, EhosWeb.DocumentChecks.plug_opts()
+  end
+
   # Stage 7, step 5 (#328): what a person's terminal reads of itself, at most 600 calls a minute per
   # principal, as the people are read.
   pipeline :me_api do
@@ -215,7 +221,7 @@ defmodule EhosWeb.Router do
   # 0.6 removes them (CHANGELOG.md, "Deprecated"). Only /api/v1 is listed by `GET /api/v1`.
   for prefix <- ["/api/v1", "/api"] do
     scope prefix, EhosWeb do
-      pipe_through :api
+      pipe_through [:api, :documents_api]
 
       post "/applications/manifests", ManifestController, :create
       post "/ehos-yaml/check", EhosYamlController, :check

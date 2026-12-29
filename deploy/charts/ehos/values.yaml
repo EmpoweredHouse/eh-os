@@ -9,8 +9,8 @@ image:
   # -- Pull policy. A digest never changes, so the image is pulled once per node.
   pullPolicy: IfNotPresent
 
-# -- Secrets for pulling the image, as `[{name: …}]`. The GHCR package is private until the
-# project is opened.
+# -- Secrets for pulling the image, as `[{name: …}]`. Empty when the
+# package that holds the image is public.
 imagePullSecrets: []
 
 # What the installation is, shown on the console's Installation page and by `ehosctl status`
