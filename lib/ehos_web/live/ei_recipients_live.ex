@@ -66,8 +66,9 @@ defmodule EhosWeb.EiRecipientsLive do
       </.notice>
 
       <.key_changed :if={@pseudonym_key.offered} key={@pseudonym_key} />
-      <%!-- This element and the form of the card are always on the page. If one came or went, the
-           list after it would leave the page and return, and a button in it would lose the focus. --%>
+      <%!-- This element and the place of the card's form are always on the page. If one came or
+           went, the list after it would leave the page and return, and a button in it would lose the
+           focus. --%>
       <div id="ei-key-file" class={is_nil(@key_file) && "hidden"}>
         <.key_file :if={@key_file} file={@key_file} />
       </div>
