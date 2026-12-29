@@ -36,14 +36,16 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | 5 · A lost phone, and the page that adds a factor opens | ☑ | [#2851](https://github.com/EmpoweredHouse/eh-os/issues/2851): [#2859](https://github.com/EmpoweredHouse/eh-os/pull/2859), which closed [#2843](https://github.com/EmpoweredHouse/eh-os/issues/2843), [#2862](https://github.com/EmpoweredHouse/eh-os/pull/2862), which closed [#2831](https://github.com/EmpoweredHouse/eh-os/issues/2831), [#2863](https://github.com/EmpoweredHouse/eh-os/pull/2863), [ehos-tools#1781](https://github.com/EmpoweredHouse/ehos-tools/pull/1781), [#2867](https://github.com/EmpoweredHouse/eh-os/pull/2867) |
 | 6 · The release, and the run on ehos.empowered.house | ☑ | [#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873): [#2878](https://github.com/EmpoweredHouse/eh-os/pull/2878), which closed [#2869](https://github.com/EmpoweredHouse/eh-os/issues/2869), [#2879](https://github.com/EmpoweredHouse/eh-os/pull/2879) (EHOS 0.48.0) |
 | 7 · Passkeys | ☑ | [#2898](https://github.com/EmpoweredHouse/eh-os/issues/2898): [#2901](https://github.com/EmpoweredHouse/eh-os/pull/2901), [#2900](https://github.com/EmpoweredHouse/eh-os/pull/2900), which closed [#2896](https://github.com/EmpoweredHouse/eh-os/issues/2896) and [#2897](https://github.com/EmpoweredHouse/eh-os/issues/2897), [#2906](https://github.com/EmpoweredHouse/eh-os/pull/2906) (EHOS 0.49.0) |
-| 8 · The requirement, with an Enterprise license | ☑ | [#2952](https://github.com/EmpoweredHouse/eh-os/issues/2952): [#2955](https://github.com/EmpoweredHouse/eh-os/pull/2955), which closed [#2942](https://github.com/EmpoweredHouse/eh-os/issues/2942) too, [ehos-tools#1823](https://github.com/EmpoweredHouse/ehos-tools/pull/1823) |
+| 8 · The requirement, with an Enterprise license | ☑ | [#2952](https://github.com/EmpoweredHouse/eh-os/issues/2952): [#2955](https://github.com/EmpoweredHouse/eh-os/pull/2955), which closed [#2942](https://github.com/EmpoweredHouse/eh-os/issues/2942) too, [ehos-tools#1823](https://github.com/EmpoweredHouse/ehos-tools/pull/1823); after a lapse, [#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961): [#2982](https://github.com/EmpoweredHouse/eh-os/pull/2982), [ehos-tools#1897](https://github.com/EmpoweredHouse/ehos-tools/pull/1897) |
 | 9 · The judge, and the architecture | ☐ | |
 
-**Current:** step 8 is done, on `main` and in no release yet. With an Enterprise license that names
+**Current:** step 8 is done, and in EHOS 0.50.0. With an Enterprise license that names
 `required_second_factor`, an administrator sets a day on the installation's tab Second factor, through
 EHOS's API or with `ehosctl second-factor`. From that day, a person without a second factor opens
-only the page that adds one, and their terminal and applications do not sign in. A lapsed license
-keeps the requirement in force. Follow-ups
+only the page that adds one, and their terminal and applications do not sign in. After the license
+ends, the requirement covers only the people whose accounts existed then, and a renewal covers
+everyone again ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961), on `main` and in no
+release yet). Follow-ups
 [#2953](https://github.com/EmpoweredHouse/eh-os/issues/2953) and
 [#2954](https://github.com/EmpoweredHouse/eh-os/issues/2954) are open.
 
