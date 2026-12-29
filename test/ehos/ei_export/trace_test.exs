@@ -81,8 +81,15 @@ defmodule Ehos.EiExport.TraceTest do
         {:ok, id} =
           Repo.transact(fn ->
             Repo.query!("SET LOCAL ROLE ehos_app")
-            row = %ExportDocument{application_id: c.application.id, digest: digest}
-            {:ok, Repo.insert!(%{row | document: %{document | "views" => []}}).id}
+
+            row = %ExportDocument{
+              application_id: c.application.id,
+              digest: digest,
+              document: %{document | "views" => []},
+              exported_views: 0
+            }
+
+            {:ok, Repo.insert!(row).id}
           end)
 
         id

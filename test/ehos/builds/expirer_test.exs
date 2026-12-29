@@ -96,7 +96,8 @@ defmodule Ehos.Builds.ExpirerTest do
       Repo.insert!(%ExportDocument{
         application_id: c.application_id,
         digest: digest,
-        document: %{}
+        document: %{},
+        exported_views: 0
       })
 
   defp link!(build, document),
