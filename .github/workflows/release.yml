@@ -499,7 +499,9 @@ jobs:
   # meet. Nothing is published unless it passes or is not needed.
   oldest-kubernetes:
     name: Oldest Kubernetes
-    needs: package
+    # After Prepare, so the code it runs meets neither the dependencies Prepare compiles nor a
+    # release.json Prepare has not hashed yet.
+    needs: [package, prepare]
     if: needs.package.outputs.older-kubernetes == 'true'
     permissions:
       contents: read
@@ -549,8 +551,9 @@ jobs:
           path: ${{ runner.temp }}/release
 
       # Prepare compiled code that could write release.json, or replace an artifact through the
-      # actions it runs after: release.json must name what Package made, and every file Package
-      # made must be the one it hashed.
+      # actions it runs after, and Oldest Kubernetes runs test code after Prepare: release.json
+      # must name what Package made, and be the file Prepare hashed, and every file Package made
+      # must be the one it hashed.
       - name: release.json names what Package made
         run: |
           release="$RUNNER_TEMP/release/release.json"
@@ -672,8 +675,9 @@ jobs:
           path: ${{ runner.temp }}/release
 
       # Prepare compiled code that could write release.json, or replace an artifact through the
-      # actions it runs after: release.json must name what Package made, and every file Package
-      # made must be the one it hashed.
+      # actions it runs after, and Oldest Kubernetes runs test code after Prepare: release.json
+      # must name what Package made, and be the file Prepare hashed, and every file Package made
+      # must be the one it hashed.
       - name: release.json names what Package made
         run: |
           release="$RUNNER_TEMP/release/release.json"

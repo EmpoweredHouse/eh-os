@@ -134,8 +134,8 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert output =~ ~s(release.json names the oldest Kubernetes "1.36", the release proved 1.37)
   end
 
-  # The cluster check runs test code and its dependencies in the same run, after Prepare uploaded
-  # release.json, and code in a run can replace an artifact: the publishing jobs take the file only
+  # The cluster check runs test code and its dependencies in the same run, after Prepare, and code
+  # in a run can replace an artifact: the publishing jobs take the file only
   # with the SHA-256 Prepare gave as its output, which no artifact reaches.
   @tag evidence: "D-268"
   test "a release stops when release.json is not the file Prepare wrote", %{
@@ -158,6 +158,8 @@ defmodule Ehos.ReleaseWorkflowTest do
              })
 
     assert output =~ "release.json: FAILED"
+
+    assert {_, 1} = check_release_json(workflow, dir, release, %{"RELEASE_SHA256" => ""})
   end
 
   # D-268: the value is proved. The cluster tests run on the k3s of deploy/k3d/ehos.yaml; an older
@@ -213,7 +215,7 @@ defmodule Ehos.ReleaseWorkflowTest do
     job = workflow["jobs"]["oldest-kubernetes"]
 
     assert job["uses"] == "./.github/workflows/cluster.yml"
-    assert job["needs"] == "package"
+    assert job["needs"] == ["package", "prepare"]
     assert job["if"] == "needs.package.outputs.older-kubernetes == 'true'"
     assert job["permissions"] == %{"contents" => "read", "packages" => "read"}
 
@@ -248,16 +250,8 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert files != []
 
     for file <- files do
-      source = File.read!(file)
-      [use] = Regex.run(~r/^\s*use Ehos\.ClusterCase.*$/m, source)
-
-      tier =
-        case Regex.run(~r/tier: :(\w+)/, use, capture: :all_but_first) do
-          [tier] -> tier
-          nil -> "cluster"
-        end
-
-      assert tier in [shard["only"], shard["also"]], "#{file} has the tier #{tier}"
+      tier = cluster_tier(file)
+      assert to_string(tier) in [shard["only"], shard["also"]], "#{file} has the tier #{tier}"
     end
   end
 
@@ -279,6 +273,35 @@ defmodule Ehos.ReleaseWorkflowTest do
     names = Enum.map(steps, & &1["name"])
     up = Enum.find_index(names, &(&1 == "Bring up the cluster from the newest release"))
     assert Enum.find_index(names, &(&1 == "Run the k3s asked for")) == up - 1
+  end
+
+  # The tier a test module's `use Ehos.ClusterCase` gives, read as the compiler reads the call: one
+  # such `use`, with a literal keyword list, or the test fails rather than guess.
+  defp cluster_tier(file) do
+    {_ast, uses} =
+      file
+      |> File.read!()
+      |> Code.string_to_quoted!()
+      |> Macro.prewalk([], fn
+        {:use, _, [{:__aliases__, _, [:Ehos, :ClusterCase]} | args]} = node, uses ->
+          {node, [args | uses]}
+
+        node, uses ->
+          {node, uses}
+      end)
+
+    case uses do
+      [[]] ->
+        :cluster
+
+      [[opts]] when is_list(opts) ->
+        Keyword.get(opts, :tier, :cluster)
+
+      other ->
+        flunk(
+          "#{file} uses Ehos.ClusterCase in a form this test does not read: #{inspect(other)}"
+        )
+    end
   end
 
   # cluster.yml's choice of shards, with `env` over a full run's: the shards it chooses.
