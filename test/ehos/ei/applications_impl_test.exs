@@ -19,8 +19,33 @@ defmodule Ehos.Ei.ApplicationsImplTest do
       "Bearer " <> credential = conn |> get_req_header("authorization") |> hd()
       # A page waits up to 2 seconds for a writer before it answers.
       if credential == "slow", do: Process.sleep(2_100)
+      conn = put_resp_content_type(conn, "application/json")
+      respond(credential, conn)
+    end
+
+    # Where the answer "elsewhere" sends the role, with rows of its own.
+    get "/elsewhere" do
+      send_resp(conn, 200, ~s({"rows":["elsewhere"]}))
+    end
+
+    defp respond("elsewhere", conn),
+      do: conn |> put_resp_header("location", "/elsewhere") |> send_resp(302, "{}")
+
+    # A part each 100 ms, sooner than the wait for one ends, and for 10 seconds in all.
+    defp respond("in parts", conn) do
+      Enum.reduce_while(1..100, send_chunked(conn, 200), fn _part, conn ->
+        Process.sleep(100)
+
+        case chunk(conn, " ") do
+          {:ok, conn} -> {:cont, conn}
+          {:error, _closed} -> {:halt, conn}
+        end
+      end)
+    end
+
+    defp respond(credential, conn) do
       {status, body} = answer(credential, conn)
-      conn |> put_resp_content_type("application/json") |> send_resp(status, body)
+      send_resp(conn, status, body)
     end
 
     @bound 2 * 1_048_576
@@ -133,6 +158,18 @@ defmodule Ehos.Ei.ApplicationsImplTest do
       assert byte_size(within) == 2 * 1_048_576
       assert ApplicationsImpl.export(c.address, [], "large") == {:error, :too_large}
       assert ApplicationsImpl.export(c.address, [], "large refusal") == {:ok, 403, "{}"}
+    end
+
+    test "follows no redirect, which could take the credential to another address", c do
+      assert ApplicationsImpl.export(c.address, [], "elsewhere") == {:ok, 302, "{}"}
+    end
+
+    test "stops reading an answer that comes in parts once the whole of it is late", c do
+      {microseconds, answer} =
+        :timer.tc(fn -> ApplicationsImpl.export(c.address, [], "in parts", deadline_ms: 500) end)
+
+      assert answer == {:error, :unavailable}
+      assert_in_delta microseconds, 500_000, 2_000_000
     end
 
     test "answers a text that is not JSON as it came, and :unavailable for an application that is not there",

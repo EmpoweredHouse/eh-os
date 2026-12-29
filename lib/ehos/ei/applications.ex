@@ -46,7 +46,14 @@ defmodule Ehos.Ei.ApplicationsImpl do
   # D-229: every pod reaches the ingress controller as one address, which it holds to 64
   # connections, so a call keeps no connection open: a pod holds at most its 8 calls' connections.
   @impl true
-  def export(address, pairs, credential) do
+  def export(address, pairs, credential), do: export(address, pairs, credential, [])
+
+  @doc """
+  `export/3`, with `deadline_ms:` in place of the 30 seconds that an answer is read for.
+  """
+  @spec export(String.t(), Ehos.Ei.Applications.pairs(), String.t(), deadline_ms: pos_integer()) ::
+          {:ok, pos_integer(), binary()} | {:error, :unavailable | :too_large}
+  def export(address, pairs, credential, opts) do
     options = [
       method: :get,
       url: address <> "/api/queries/ehos_export",
@@ -55,7 +62,7 @@ defmodule Ehos.Ei.ApplicationsImpl do
       auth: {:bearer, credential},
       receive_timeout: @timeout,
       # The whole call, its status line and headers included.
-      request_timeout: @deadline,
+      request_timeout: Keyword.get(opts, :deadline_ms, @deadline),
       finch: [name: Ehos.Ei.ApplicationsPool],
       redirect: false,
       retry: false,
