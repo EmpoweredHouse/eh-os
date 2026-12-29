@@ -11,7 +11,8 @@ request, you sign the [contributor license agreement](CLA.md). The CLA check on 
 run by [CLA Assistant](https://cla-assistant.io/), gives a link to the agreement. Open the link and
 sign in with GitHub. Then accept the agreement. Until you sign, the check fails and the pull request
 is not merged. CLA Assistant, a service that SAP runs, keeps the record of your signature, as [the CLA](CLA.md)
-says. [Licensing EHOS](docs/licensing.md)
+says. [The privacy notice of EmpoweredHouse](https://get-license.empowered.house/terms) says how
+EmpoweredHouse uses this record. [Licensing EHOS](docs/licensing.md)
 says what the agreement grants.
 
 ## Language
@@ -109,7 +110,7 @@ sections; `retro` also reads [What leaves eh-os](#what-leaves-eh-os). This repos
 - **Its record of lessons** is [docs/lessons.md](docs/lessons.md). A lesson about `ehos-core`,
   `ehos-dev`, `ehos-app` or another part of ehos-tools is an issue in ehos-tools; one about
   ehos_contract is an issue there. A defect of eh-os itself is a follow-up under the stage's
-  milestone. The person who closes the milestone moves its open follow-ups to the Hardening
+  milestone, unless it may be a security one ([What leaves eh-os](#what-leaves-eh-os)). The person who closes the milestone moves its open follow-ups to the Hardening
   milestone. If the user wants to fix them next, that person moves them to a follow-ups milestone
   instead. One follow-ups milestone can take the follow-ups of several closed stages. Its name
   lists those stages and ends in `· follow-ups`. Its description links the plans of those stages.
@@ -122,8 +123,12 @@ sections; `retro` also reads [What leaves eh-os](#what-leaves-eh-os). This repos
 
 ## What leaves eh-os
 
-This repository is private, and ehos-tools and ehos_contract are public. These rules apply to
-every session, in a retro or not.
+This repository, ehos-tools and ehos_contract are public. ehos-tools and ehos_contract stand alone:
+their readers do not have to know eh-os. These rules apply to every session, in a retro or not.
+
+- **What is not written in eh-os either.** An issue, a pull request, a page or a test of eh-os names
+  no secret, no personal data, and no client, its application or its host. Use an invented
+  example. Text written before eh-os was opened can still name them. Read a log or a command's output for these before you paste it.
 
 - **What may cross.** [The console, the API and `ehosctl`](#the-console-the-api-and-ehosctl)
   asks an `ehosctl` pull request or issue in ehos-tools to link its counterpart in eh-os. It names
@@ -138,13 +143,13 @@ every session, in a retro or not.
   eh-os issue, record, stage or step. A case is rebuilt in the public repository's own words, or
   on the demo application that `ehos_app` generates.
 - **The user reads it first.** An assistant shows the user each issue, comment or report about a
-  defect or a lesson before it goes to a public repository. A run with no user sends none, and
+  defect or a lesson before it goes to ehos-tools or ehos_contract. A run with no user sends none, and
   reports its drafts.
-- **A defect that may be a security one** is never an issue in a public repository. If you are not
+- **A defect that may be a security one** is never an issue. If you are not
   sure that a defect is not a security one, ask the user. One in ehos-tools or ehos_contract goes
   through that repository's private vulnerability report. That report follows the same rules,
   because a maintainer can publish its text as an advisory once the fix is released. One in eh-os
-  is an issue here.
+  goes through [the private vulnerability report of eh-os](SECURITY.md), never an issue.
 
 ## Following a line back to its reason
 
@@ -480,7 +485,9 @@ checks the workflows (`actionlint`, `zizmor`).
   low weight (it needs a crafted request, gains nobody anything, and at worst ends in an error or a
   missing row), gets no branch of its own: it is filed as a GitHub issue from the "Follow-up"
   template, labelled `follow-up`, under the milestone of the work whose review found it, naming that
-  pull request, and follow-ups are taken up together, by priority.
+  pull request, and follow-ups are taken up together, by priority. A finding that may be a security
+  one is never filed as an issue, nor named in the pull request: it goes through
+  [the private vulnerability report](SECURITY.md), and the author tells the maintainer.
 - Before starting work a review asked for, look for an open pull request or issue about the same
   fault or the same code. Work that touches what an open pull request touches starts from that
   branch, or waits for it to be merged, never from `main` beside it.

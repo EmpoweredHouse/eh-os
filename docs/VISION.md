@@ -109,7 +109,7 @@ Proposed direction: open contracts, SDK, reference runtime, conformance tests, b
 
 The editions are told apart by the features a signed license names, never by a count of applications, and a feature released in Community never becomes a paid one ([D-212](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
 
-Do not create a second incompatible architecture. Enterprise modules use the same versioned contracts. EHOS is fair-code: eh-os will be published under the Elastic License 2.0, which lets anyone run, change and distribute it but not provide it to others as a hosted or managed service or remove its license check ([D-211](adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)). [Licensing EHOS](licensing.md) explains what this allows, and the [trademark policy](../TRADEMARKS.md) protects the names; pricing remains a founder decision.
+Do not create a second incompatible architecture. Enterprise modules use the same versioned contracts. EHOS is fair-code: eh-os is published under the Elastic License 2.0, which lets anyone run, change and distribute it but not provide it to others as a hosted or managed service or remove its license check ([D-211](adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)). [Licensing EHOS](licensing.md) explains what this allows, and the [trademark policy](../TRADEMARKS.md) protects the names; pricing remains a founder decision.
 
 ## The target of EHOS
 
