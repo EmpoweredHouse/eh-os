@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: The check of an `ehos.yaml` and the registration of an application through the API now have a limit. They count with the other calls of the platform's API, at most 600 in a minute for each person. Past that, EHOS answers 429, with the time to wait in `Retry-After`.
+time: 2026-12-29T03:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#1388

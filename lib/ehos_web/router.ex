@@ -214,8 +214,9 @@ defmodule EhosWeb.Router do
   # through 0.5, for the clients built against them, workloads reading the people (D-81) among them;
   # 0.6 removes them (CHANGELOG.md, "Deprecated"). Only /api/v1 is listed by `GET /api/v1`.
   for prefix <- ["/api/v1", "/api"] do
+    # #1388: a document costs its validation, so these count with the platform's other calls.
     scope prefix, EhosWeb do
-      pipe_through :api
+      pipe_through [:api, :platform_api]
 
       post "/applications/manifests", ManifestController, :create
       post "/ehos-yaml/check", EhosYamlController, :check
