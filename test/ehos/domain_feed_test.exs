@@ -452,6 +452,64 @@ defmodule Ehos.DomainFeedTest do
       feed: feed
     } do
       large = activated(feed, [graph(feed, "Bookkeeping")])
+    # The table is renamed in the test's transaction, so each query of the renderer fails.
+    test "the renderer goes on after the database failed it", %{feed: feed} do
+      described = activated(feed, [graph(feed, "Bookkeeping")])
+      Repo.query!("ALTER TABLE domain_feed_outcomes RENAME TO renamed")
+      started = self()
+
+      log =
+        capture_log(fn ->
+          renderer =
+            start_supervised!({Renderer, name: :renderer_under_test, interval: 60_000})
+
+          # Answered once its first pass has ended.
+          _state = :sys.get_state(renderer)
+          send(started, {:renderer, renderer})
+        end)
+
+      assert log =~ "the domain feed could not render"
+      assert_received {:renderer, renderer}
+
+      Repo.query!("ALTER TABLE renamed RENAME TO domain_feed_outcomes")
+      :ok = DomainFeed.notify()
+
+      assert %{outcome: "item"} =
+               eventually(
+                 fn -> DomainFeed.states([described.deployment_id])[described.deployment_id] end,
+                 &(&1.outcome == "item")
+               )
+
+      assert Process.whereis(:renderer_under_test) == renderer
+    end
+
+    test "the renderer runs its backfill at the start, and with each sweep until it succeeds" do
+      test = self()
+
+      attempts = :counters.new(1, [])
+
+      backfill = fn ->
+        send(test, :backfill)
+        :ok = :counters.add(attempts, 1, 1)
+        if :counters.get(attempts, 1) < 3, do: raise("the database did not answer")
+        send(test, :backfilled)
+      end
+
+      log =
+        capture_log(fn ->
+          start_supervised!(
+            {Renderer, name: :renderer_under_test, interval: 20, backfill: backfill}
+          )
+
+          assert_receive :backfilled, 5_000
+        end)
+
+      assert log =~ "could not record the deployments active before it"
+      for _attempt <- 1..3, do: assert_received(:backfill)
+      # Five sweeps more, and none runs it again.
+      refute_receive :backfill, 100
+    end
+
       stub(RenderMock, :digest, &RenderImpl.digest/0)
 
       # 128 binaries of 1 MiB, twice the bound, which the heap holds as 128 references.

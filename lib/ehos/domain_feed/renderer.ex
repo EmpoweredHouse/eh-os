@@ -7,9 +7,10 @@ defmodule Ehos.DomainFeed.Renderer do
   is left or one fails; a render runs in a task of its own, so what it raises or how long it runs
   never stops this process (`Ehos.DomainFeed.render_next/1`).
 
-  At its start it runs `backfill:`, a function that records the activations of the deployments
-  active before the feed was, when it is given one. Takes also `name:`, `interval:`, in
-  milliseconds (30 seconds), and the `opts` of `Ehos.DomainFeed.render_next/1`.
+  At its start, and then on its timer until it succeeds once, it runs `backfill:`, a function
+  that records the activations of the deployments active before the feed was, when it is given
+  one. Takes also `name:`, `interval:`, in milliseconds (30 seconds), and the `opts` of
+  `Ehos.DomainFeed.render_next/1`.
   """
 
   use GenServer
@@ -30,29 +31,30 @@ defmodule Ehos.DomainFeed.Renderer do
   @impl true
   def init(opts) do
     :ok = DomainFeed.subscribe()
-    {:ok, %{opts: opts, interval: Keyword.get(opts, :interval, @interval)}, {:continue, :start}}
+    {backfill, opts} = Keyword.pop(opts, :backfill)
+    interval = Keyword.get(opts, :interval, @interval)
+    {:ok, %{opts: opts, interval: interval, backfill: backfill}, {:continue, :sweep}}
   end
 
   @impl true
-  def handle_continue(:start, state) do
-    :ok = backfilled(state.opts[:backfill])
-    _timer = Process.send_after(self(), :sweep, state.interval)
-    {:noreply, passed(state)}
-  end
+  def handle_continue(:sweep, state), do: {:noreply, swept(state)}
 
   @impl true
   def handle_info({DomainFeed, :activated}, state), do: {:noreply, passed(state)}
 
-  def handle_info(:sweep, state) do
+  def handle_info(:sweep, state), do: {:noreply, swept(state)}
+
+  defp swept(state) do
     _timer = Process.send_after(self(), :sweep, state.interval)
-    {:noreply, passed(state)}
+    passed(%{state | backfill: left(state.backfill)})
   end
 
-  defp backfilled(nil), do: :ok
+  # The backfill still to run: none once it succeeded.
+  defp left(nil), do: nil
 
-  defp backfilled(backfill) do
+  defp left(backfill) do
     _recorded = backfill.()
-    :ok
+    nil
   rescue
     error ->
       Logger.error(
@@ -60,7 +62,7 @@ defmodule Ehos.DomainFeed.Renderer do
           Exception.message(error)
       )
 
-      :ok
+      backfill
   end
 
   defp passed(state) do
