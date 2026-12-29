@@ -649,10 +649,13 @@ jobs:
 
       - name: Show the logs of every container started
         if: always()
+        timeout-minutes: 2
         run: |
-          docker logs plaintext || true
-          docker logs governance || true
-          docker logs operator || true
+          # Each with a bound of its own, so one that hangs does not hide the others (#3004).
+          for container in plaintext governance operator; do
+            echo "+ docker logs $container"
+            timeout --kill-after=1s 10s docker logs "$container" || echo "exit $?: docker logs $container"
+          done
 
       - name: Scan for vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
