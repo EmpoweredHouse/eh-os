@@ -7,6 +7,9 @@ defmodule EhosWeb.EiExportComponentsTest do
 
   alias EhosWeb.EiExportComponents
 
+  # The card links to the documentation of the version that runs.
+  setup {Ehos.SettingsStubs, :real}
+
   test "says that production's refused document is the one of the deployment current at the request" do
     export = %{
       from: %{state: "paused", reasons: ["a reason"]},
@@ -15,7 +18,7 @@ defmodule EhosWeb.EiExportComponentsTest do
       views: []
     }
 
-    assert texts(rendered(export), "#review-from-paused") == [
+    assert texts(unchanged(export), "#review-from-paused") == [
              "EHOS refused the export document of the deployment that was current in " <>
                "production at the request. No view and no business description of the application " <>
                "left production then."
@@ -31,7 +34,7 @@ defmodule EhosWeb.EiExportComponentsTest do
       views: []
     }
 
-    assert texts(rendered(export), "#review-paused") == [
+    assert texts(unchanged(export), "#review-paused") == [
              "EHOS refused the export document of the candidate. If you approve the promotion, no " <>
                "view and no business description of the application leaves production. " <>
                "Recipients see that the export is paused, but not the reasons. The reasons: a reason"
@@ -47,7 +50,7 @@ defmodule EhosWeb.EiExportComponentsTest do
         description: %{from: from, to: to},
         views: []
       }
-      |> rendered()
+      |> unchanged()
       |> texts("#review-description")
     end
 
@@ -64,6 +67,138 @@ defmodule EhosWeb.EiExportComponentsTest do
     assert description.(false, false) == []
   end
 
+  test "says in the card, too, what holds for the whole export" do
+    said = rendered(%{export([view([value()])]) | description: %{from: false, to: true}})
+
+    assert [_starts] = texts(said, "#review-description")
+    assert rendered(export([])) |> LazyHTML.to_tree() == []
+  end
+
+  test "counts the views that start and stop leaving and that change" do
+    said = fn changes ->
+      [said] =
+        for(change <- changes, do: %{view([]) | change: change})
+        |> review()
+        |> texts("#review > div > div > p")
+
+      said
+    end
+
+    assert said.(["starts"]) =~ "If you approve, 1 view starts to leave. Open"
+    assert said.(["stops", "stops"]) =~ "If you approve, 2 views stop leaving. Open"
+
+    assert said.(["changes", "starts", "starts"]) =~
+             "If you approve, 2 views start to leave and 1 view changes. Open"
+
+    assert said.(["changes", "starts", "stops", "changes"]) =~
+             "If you approve, 1 view starts to leave, 1 view stops leaving and 2 views change. Open"
+  end
+
+  test "gives each view its name in the code, and opens its read model, its contract and its values" do
+    view = %{view([value()]) | view: "ledger_entries"}
+    said = review([view])
+
+    assert [row] = texts(said, "#review-views-0 > tr:first-child")
+    assert row =~ "Entries ledger_entries Changes 1 changes nothing"
+
+    assert [detail] = texts(said, "#review-views-0-detail [data-view=ledger_entries] > p")
+
+    assert detail ==
+             "In the code, this view is the read model entries of the contract ledger.entries."
+  end
+
+  test "gives each value its label, its field in the code and how it leaves before and after" do
+    said =
+      shown([
+        %{value() | label: nil},
+        %{value() | field: "lines", path: ["amount"], label: "Lines", from: nil, to: "plain"}
+      ])
+
+    assert texts(said, "#review-views-0-values th") == [
+             "Value",
+             "In the code",
+             "Now",
+             "If you approve",
+             "Note"
+           ]
+
+    assert texts(said, ".ei-export-field") == [
+             "no label account_id pseudonym Does not leave",
+             "Lines lines.amount Does not leave As it is"
+           ]
+  end
+
+  test "says how a value leaves, and not how it left, of a view that starts to leave" do
+    starts = %{value() | change: "starts", from: nil, to: "pseudonym"}
+    said = review([%{view([starts, %{starts | field: "city"}]) | change: "starts"}])
+
+    assert texts(said, "#review-views-0-values th") == ["Value", "In the code", "Leaves", "Note"]
+    assert texts(said, "[data-field=city]") == ["Account city pseudonym"]
+    assert [row] = texts(said, "#review-views-0 > tr:first-child")
+    assert row =~ "Starts to leave 2 values 2 as pseudonyms"
+  end
+
+  test "says of a view that is also read as documents, and only then, that it is" do
+    document = fn change, from, to ->
+      [%{view([]) | change: change, document: %{from: from, to: to}}]
+      |> review()
+      |> texts("[data-mark=document]")
+    end
+
+    assert document.("starts", false, true) == ["Also as documents"]
+    assert document.("changes", false, true) == ["Starts to be read as documents"]
+    assert document.("changes", true, false) == ["Stops being read as documents"]
+    assert document.("changes", true, true) == []
+    assert document.("stops", true, false) == []
+  end
+
+  test "says of a view that stops with its values that a recipient keeps what it read" do
+    said = review([%{view([]) | change: "stops"}])
+
+    assert texts(said, "#review-views-0-detail p:last-child") == [
+             "No value of it leaves any more. A recipient keeps what it read before."
+           ]
+
+    assert texts(said, "#review-views-0-values") == []
+  end
+
+  test "counts what the approver must check, and sets apart what widens authority" do
+    leaves = %{value() | change: "starts", from: nil, to: "plain"}
+
+    said =
+      shown([
+        %{leaves | personal: true, free_text: true, widens: true},
+        %{leaves | field: "note", free_text: true},
+        %{value() | field: "member", change: "exit", to: "plain", widens: true},
+        %{leaves | field: "device", untyped_id: true},
+        %{leaves | field: "machine", to: "pseudonym", untyped_id: true}
+      ])
+
+    assert texts(said, "[data-check]") == [
+             "1 personal value",
+             "1 no longer a pseudonym",
+             "2 texts that a person writes",
+             "1 identifier that can name a person"
+           ]
+
+    assert texts(said, "[data-check][data-widens=true]") == [
+             "1 personal value",
+             "1 no longer a pseudonym"
+           ]
+  end
+
+  test "asks to check a personal field that leaves as before without setting it apart" do
+    marked = %{value() | change: "personal", from: "plain", to: "plain", personal: true}
+    said = shown([marked])
+
+    assert texts(said, "[data-check=personal][data-widens=false]") == ["1 personal value"]
+    assert texts(said, "[data-mark]") == ["The contract now marks this field personal."]
+
+    assert texts(shown([%{marked | personal: false}]), "[data-mark]") == [
+             "The contract no longer marks this field personal."
+           ]
+  end
+
   test "says of a value that took another's place that it is not the one before, and of no other" do
     stops = %{value() | field: "reason", label: "Reason", from: "plain"}
     starts = %{stops | change: "starts", from: nil, to: "plain"}
@@ -72,45 +207,46 @@ defmodule EhosWeb.EiExportComponentsTest do
 
     said = shown([stops, starts, inside, note])
 
-    assert texts(said, ".ei-export-field[data-field=reason]") == [
-             "Reason reason stops leaving.",
-             "Reason reason starts to leave as it is. It is another value than before, under the " <>
+    assert texts(said, ".ei-export-field") == [
+             "Reason reason As it is Does not leave",
+             "Reason reason Does not leave As it is It is another value than before, under the " <>
                "same name.",
-             "Reason reason.code starts to leave as it is."
-           ]
-
-    assert texts(said, ".ei-export-field[data-field=note]") == [
-             "Note note starts to leave as it is."
+             "Reason reason.code Does not leave As it is",
+             "Note note Does not leave As it is"
            ]
   end
 
   test "says of a view that took another's place that it is another read model, and of no other" do
     orders = %{view([]) | view: "orders", label: "Orders"}
-    stops = %{orders | change: "stops"}
     starts = %{orders | change: "starts"}
-    returns = %{starts | view: "returns", label: "Returns"}
 
-    said = review([stops, starts, returns])
+    said = review([%{orders | change: "stops"}, starts, %{starts | view: "returns"}])
 
-    assert texts(said, ".ei-export-view[data-view=orders]") == [
-             "Orders orders Stops leaving.",
-             "Orders orders It is another read model than before, under the same name. Starts to " <>
-               "leave, with these values:"
+    assert texts(said, "[data-mark=replaced]") == [
+             "It is another read model than before, under the same name."
            ]
 
-    assert texts(said, ".ei-export-view[data-view=returns]") == [
-             "Returns returns Starts to leave, with these values:"
+    assert [_second] = texts(said, "#review-views-1 [data-mark=replaced]")
+  end
+
+  # One of a read model that took another's place: the old one's column does not show there.
+  test "says of a value that was a pseudonym that a recipient can now see what it names" do
+    now = %{value() | change: "exit", to: "plain", widens: true}
+    said = review([%{view([now]) | change: "starts"}])
+
+    assert texts(said, "[data-field=account_id] [data-mark]") == [
+             "It left as a pseudonym before. Now a recipient can see whom or what it names."
            ]
   end
 
-  test "marks no identifier with no referent once it stops leaving" do
-    marked = %{value() | personal: true, free_text: true, untyped_id: true}
-    shown = shown([marked])
+  test "marks nothing of a value once it stops leaving" do
+    said = shown([%{value() | personal: true, free_text: true, untyped_id: true}])
 
-    assert shown |> LazyHTML.query("[data-field=account_id]") |> LazyHTML.text() =~
-             "stops leaving."
+    assert texts(said, "[data-field=account_id]") == [
+             "Account account_id pseudonym Does not leave"
+           ]
 
-    assert shown |> LazyHTML.query("[data-mark]") |> LazyHTML.to_tree() == []
+    assert texts(said, "[data-mark], [data-check]") == []
   end
 
   defp value do
@@ -143,17 +279,22 @@ defmodule EhosWeb.EiExportComponentsTest do
     }
   end
 
-  defp review(views) do
-    rendered(%{
+  defp review(views), do: rendered(export(views))
+
+  defp export(views) do
+    %{
       from: %{state: "exported", reasons: []},
       to: %{state: "exported", reasons: []},
       description: %{from: true, to: true},
       views: views
-    })
+    }
   end
 
-  defp rendered(export) do
-    (&EiExportComponents.ei_export_changes/1)
+  defp rendered(export), do: drawn(&EiExportComponents.ei_export_changes/1, export)
+  defp unchanged(export), do: drawn(&EiExportComponents.ei_export_unchanged/1, export)
+
+  defp drawn(component, export) do
+    component
     |> render_component(export: export, environment: "production", id: "review")
     |> LazyHTML.from_fragment()
   end

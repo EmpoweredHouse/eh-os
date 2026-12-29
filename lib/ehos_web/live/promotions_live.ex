@@ -720,14 +720,24 @@ defmodule EhosWeb.PromotionsLive do
           />
         </:item>
         <%!-- D-EI: what the candidate lets out to recipients there, while it waits. --%>
-        <:item :if={@review.ei_export} title="Changes for recipients">
-          <.ei_export_changes
+        <:item
+          :if={@review.ei_export && @review.ei_export.views == []}
+          title="Changes for recipients"
+        >
+          <.ei_export_unchanged
             id="promotion-ei-export"
             export={@review.ei_export}
             environment={@review.promotion.environment.name}
           />
         </:item>
       </.list>
+
+      <.ei_export_changes
+        :if={@review.there? && @review.ei_export}
+        id="promotion-ei-export"
+        export={@review.ei_export}
+        environment={@review.promotion.environment.name}
+      />
 
       <%!-- D-141: a host it adds that is the installation's mail relay, which the approver should know. --%>
       <.notice :if={@review.mail_relay != []} id="promotion-mail-relay">
