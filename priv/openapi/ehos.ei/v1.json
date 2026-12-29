@@ -932,14 +932,14 @@
                   "exported",
                   "paused"
                 ],
-                "description": "`exported`: its views and its domain description can be read. `paused`: EHOS refused the deployment's export document, or stopped its export, and gives out neither; `reasons` says why."
+                "description": "`exported`: its views and its domain description can be read. `paused`: EHOS refused the deployment's export document, and gives out neither."
               },
               "reasons": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "With `paused`, such as `refused`; else `[]`."
+                "description": "`[\"refused\"]` with `paused`, else `[]`. EHOS shows its own reasons only inside, because they quote the document."
               }
             },
             "additionalProperties": false

@@ -58,10 +58,11 @@ read models into the export document, which the deployment carries. An applicati
 has no export document. Then no view of it leaves, its business description does not leave, and the
 role's catalog does not name it.
 
-The domain feed leaves only while the deployment in force in production exports a view. It starts to
-leave with the first view, and stops with the last one. When EHOS refuses the export document of a
-deployment, no view and no item of the feed leaves while that deployment is in force. The role's
-catalog then still names the application, with its version, as paused. It does not say why.
+The domain feed leaves only while the deployment in force in production exports a view. It starts
+to leave with the first view, and stops with the last one. When EHOS refuses the export document of
+a deployment, no view and no item of the feed leaves while that deployment is in force. The role's
+catalog then still names the application, with its version, as paused. It does not give EHOS's
+reasons.
 
 A deployment is in force from its approval on, also while it rolls out. If the rollout fails, the
 deployment before it is in force again. What that one exports then leaves again, with no new
