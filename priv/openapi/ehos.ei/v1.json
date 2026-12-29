@@ -4,8 +4,8 @@
   "info": {
     "title": "EHOS role ei",
     "version": "1",
-    "summary": "Reads the exported views and the domain description of an installation's production applications.",
-    "description": "The role `ei` of an EHOS installation, at `https://ei.<host>/`. A recipient reads with an access token from EHOS's token endpoint (`client_credentials` with `private_key_jwt`, the key in the recipient's key file: the schemas `KeyFile`, `TokenResponse` and `TokenRefusal` below, which the governance plane serves, not this role).\n\nEvery request is a `GET` that changes nothing. Every answer is JSON of at most 4 MiB. A refusal is `{\"error\", \"message\"}`; a program matches on `error`, never on `message`.\n\n**Reading by changes.** A reader keeps the `readAt` of its last finished read of a view and sends it as `since` on the first page of the next read. The read then gives the rows changed since that date, and in `removed` the keys of the rows that left the view. `409 unknown_since` means: read the view whole, with no `since`.\n\n**Pseudonyms.** A value that the export document marks as an identifier leaves as `p<generation>_` and 22 characters of base64url. It is the same for one recipient and one generation on every page, in `key`, in `values` and in `removed`."
+    "summary": "Reads the views that an installation's production applications export, and the domain descriptions of those applications.",
+    "description": "The role `ei` of an EHOS installation, at `https://ei.<host>/`. An application exports a read model only when its contract marks it. An application that marks none is not in the catalog, and the role gives out nothing of it. A recipient reads with an access token from EHOS's token endpoint (`client_credentials` with `private_key_jwt`, the key in the recipient's key file: the schemas `KeyFile`, `TokenResponse` and `TokenRefusal` below, which the governance plane serves, not this role).\n\nEvery request is a `GET` that changes nothing. Every answer is JSON of at most 4 MiB. A refusal is `{\"error\", \"message\"}`; a program matches on `error`, never on `message`.\n\n**Reading by changes.** A reader keeps the `readAt` of its last finished read of a view and sends it as `since` on the first page of the next read. The read then gives the rows changed since that date, and in `removed` the keys of the rows that left the view. `409 unknown_since` means: read the view whole, with no `since`.\n\n**Pseudonyms.** A value that the export document marks as an identifier leaves as `p<generation>_` and 22 characters of base64url. It is the same for one recipient and one generation on every page, in `key`, in `values` and in `removed`."
   },
   "servers": [
     {
@@ -28,8 +28,8 @@
     "/v1/catalog": {
       "get": {
         "operationId": "getCatalog",
-        "summary": "The recipient, and each production application with its export.",
-        "description": "Lists the applications of the installation's production environments. It holds no schemas, so its size grows with applications, not with fields.",
+        "summary": "The recipient, and each production application that exports.",
+        "description": "Lists an application in a production environment when its current deployment there brought an export document. An application whose contract marks no read model brings none, and is not in the list. The catalog holds no schemas, so its size grows with applications, not with fields.",
         "responses": {
           "200": {
             "description": "The catalog.",
@@ -324,7 +324,7 @@
       "get": {
         "operationId": "getDomainFeed",
         "summary": "The items of an application's domain description after `after`, oldest first.",
-        "description": "A page holds at most `limit` items, and fewer when one more would pass the answer bound or when the next activation is still being rendered, so a short page is not the end. A page with no item is the end for now; its `next` is the `after` the request named.",
+        "description": "A page holds at most `limit` items, and fewer when one more would pass the answer bound or when the next activation is still being rendered, so a short page is not the end. A page with no item is the end for now; its `next` is the `after` the request named.\n\nThe role gives out the feed only while the application's export is `exported`. The feed then holds every item that EHOS wrote, also those of deployments before the first export, and those of deployments while the export was paused. A reader that needs only the description of today starts with `/current`, and reads the feed after its `item`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Environment"
@@ -380,7 +380,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
-            "$ref": "#/components/responses/NoSuchApplication"
+            "$ref": "#/components/responses/NotExported"
           },
           "409": {
             "description": "`unknown_item`: the feed does not hold `after`, as after a restore. Take `/current`'s document as on a first load, then read the feed after its `item`.",
@@ -441,7 +441,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
-            "description": "`not_exported`: no production environment or application of that name, as for the feed; the application's export state does not matter here. `no_document`: the feed has no item for this application yet.",
+            "description": "`not_exported`: as for the feed. `no_document`: the feed has no item for this application yet.",
             "content": {
               "application/json": {
                 "schema": {
@@ -449,7 +449,7 @@
                 },
                 "examples": {
                   "not_exported": {
-                    "$ref": "#/components/examples/NoSuchApplication"
+                    "$ref": "#/components/examples/NotExported"
                   },
                   "no_document": {
                     "$ref": "#/components/examples/NoDocument"
@@ -641,7 +641,7 @@
         }
       },
       "NotExported": {
-        "description": "`not_exported`: no such production environment, application or view, or the application's export is paused.",
+        "description": "`not_exported`: no such production environment, application or view, the application exports nothing, or its export is paused. The domain description answers the same: it leaves only while a view of the application does.",
         "content": {
           "application/json": {
             "schema": {
@@ -722,21 +722,6 @@
             "examples": {
               "unavailable": {
                 "$ref": "#/components/examples/Unavailable"
-              }
-            }
-          }
-        }
-      },
-      "NoSuchApplication": {
-        "description": "`not_exported`: no production environment or application of that name. The domain description does not depend on the application's export: an application whose export is `none` or `paused` still has a feed.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Refusal"
-            },
-            "examples": {
-              "not_exported": {
-                "$ref": "#/components/examples/NoSuchApplication"
               }
             }
           }
@@ -945,10 +930,9 @@
                 "type": "string",
                 "enum": [
                   "exported",
-                  "paused",
-                  "none"
+                  "paused"
                 ],
-                "description": "`exported`: its views can be read. `paused`: EHOS refused the deployment's export document, or stopped its export; `reasons` says why. `none`: the deployment brought no export document."
+                "description": "`exported`: its views and its domain description can be read. `paused`: EHOS refused the deployment's export document, or stopped its export, and gives out neither; `reasons` says why."
               },
               "reasons": {
                 "type": "array",
@@ -963,14 +947,14 @@
           "views": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many views the export gives."
+            "description": "How many views the export gives: at least 1 with `exported`, 0 with `paused`."
           },
           "domain": {
             "type": [
               "object",
               "null"
             ],
-            "description": "The domain feed's newest item, or `null` when the feed has none for this application yet.",
+            "description": "The domain feed's newest item. `null` with `paused`, and when the feed has none for this application yet.",
             "required": [
               "currentItem"
             ],
@@ -1016,6 +1000,7 @@
           },
           "notExported": {
             "type": "array",
+            "description": "What the contract marks and the role still does not give out. A read model by its table, or by its own name with `no_table`: it names no table. `refused`: the compiler of the contracts refuses it. A field as `<view>.<field>` with `dropped`: EHOS does not know the way in which it leaves. A read model that the contract does not mark is not named.",
             "items": {
               "type": "object",
               "required": [
@@ -1029,7 +1014,6 @@
                 "reason": {
                   "type": "string",
                   "enum": [
-                    "blocked",
                     "no_table",
                     "refused",
                     "dropped"
@@ -1886,7 +1870,7 @@
           "notExported": [
             {
               "name": "operator_notes",
-              "reason": "blocked"
+              "reason": "refused"
             }
           ]
         }
@@ -2232,12 +2216,6 @@
         "value": {
           "error": "rendering",
           "message": "EHOS is rendering this document now. Try again in a few seconds."
-        }
-      },
-      "NoSuchApplication": {
-        "value": {
-          "error": "not_exported",
-          "message": "No production environment or application of that name. Read the catalog again."
         }
       },
       "InvalidFeedRequest": {

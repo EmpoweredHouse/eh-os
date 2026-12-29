@@ -202,7 +202,7 @@ defmodule Ehos.EiReadsTest do
                deployment: in_force.id,
                version: "sha256:abababababab",
                notExported: [
-                 %{name: "audit_log", reason: "blocked"},
+                 %{name: "audit_log", reason: "refused"},
                  %{name: "entries.note", reason: "dropped"}
                ]
              }
