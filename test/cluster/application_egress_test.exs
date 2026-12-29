@@ -185,12 +185,26 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
   end
 
   defp await_logged(context, application, words) do
-    await("#{application}'s proxy's line #{words} did not reach its logs", 90, fn ->
+    Enum.find_value(1..90, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+
       case logged(context, application, words) do
         [] -> nil
         lines -> lines
       end
-    end)
+    end) || flunk(unlogged(context, application, words))
+  end
+
+  # Whether the proxy wrote no line, or the collector did not send it.
+  defp unlogged(context, application, words) do
+    name = Workload.proxy_name(%{application: application, environment: context.environment})
+    {proxy, _} = kubectl(["-n", @egress, "logs", "deployment/#{name}", "--tail=20"])
+
+    {collector, _} =
+      kubectl(["-n", namespace(), "logs", "daemonset/ehos-telemetry-collector", "--tail=20"])
+
+    "no line with #{words} reached #{application}'s logs within 90 s; its proxy's last lines:\n" <>
+      proxy <> "\nthe applications' collector's last lines:\n" <> collector
   end
 
   # The lines of `application` in the test's environment that hold `words`, as the governance plane
@@ -312,13 +326,15 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
   # labels, and in no other application's.
   @tag evidence: "D-94"
   test "a host reached and a host refused are in the application's own logs", context do
-    refused = "refused-#{System.unique_integer([:positive])}.example.com"
+    id = System.unique_integer([:positive])
+    {refused, inside} = {"refused-#{id}.example.com", "inside-#{id}.example.com"}
     proxy = proxy(context, "office")
 
     as_workload(
       context,
       "office",
-      hello(proxy, @declared, @declared) <> hello(proxy, refused, refused)
+      hello(proxy, @declared, @declared) <>
+        hello(proxy, refused, refused) <> hello(proxy, @declared, inside)
     )
 
     assert [line] = await_logged(context, "office", ~s("#{refused}"))
@@ -328,6 +344,10 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
 
     [reached | _more] = await_logged(context, "office", ~s("TCP_TUNNEL" "#{@declared}"))
     assert reached["_msg"] =~ ~r/CONNECT example\.com:443 .* to=[0-9.]+:443 sent=[1-9]/
+
+    # A hello for another name inside a declared host's tunnel: the proxy ends it, and says so.
+    assert [ended] = await_logged(context, "office", ~s("#{inside}"))
+    assert ended["_msg"] =~ "CONNECT #{@declared}:443 sni=#{inside} tls=terminate "
 
     assert logged(context, "leaving", ~s("#{refused}")) == []
   end

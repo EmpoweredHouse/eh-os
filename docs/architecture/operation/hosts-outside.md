@@ -26,12 +26,16 @@ at the address ranges the chart lists ([D-170](../../adr/0170-a-postgresql-datab
   namespace the chart makes for proxies alone. It admits only that application's pods, and only the
   names its deployment carries, checking each in the TLS handshake as well as in the `CONNECT`
   line, so the name in that line cannot carry the connection to another host.
-- **A line for each request.** The proxy writes a line when the workload asks for a host. The line has
-  the host and port, the name in the TLS handshake, the address reached, the bytes sent and
-  received, and whether the proxy refused it. It has no path and no content. EHOS keeps these lines
+- **Lines for each request.** The proxy writes a line when the workload asks for a host, and another
+  when a connection it let through ends. A line has the host and port, the name in the TLS
+  handshake, the address reached, the bytes sent and received, and what the proxy decided. A
+  refused host has `TCP_DENIED`, and a connection ended for the name in its handshake has
+  `tls=terminate`. A line has no path and no content. EHOS keeps these lines
   in the logs of the application in that environment, and attributes them from the proxy's pod
   ([logs and telemetry](logs-and-telemetry.md), `test/cluster/application_egress_test.exs`).
-  Whoever may read those logs sees them.
+  Whoever may read those logs sees them. The name of the pod tells such a line from a line that the
+  workload wrote itself, which can copy its text. The logs of one deployment do not have them: a
+  proxy serves the application, not one deployment.
 - **For a utility service, its callers agree too.** A utility service names hosts as an application
   does, and gets a proxy of its own. What an application sends the service can reach those hosts,
   though the application's own authority does not name them. So a service agreement for a service

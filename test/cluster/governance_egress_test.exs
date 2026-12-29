@@ -155,7 +155,7 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       # Squid's termination, after the CONNECT it admitted, not a failure on the way: two more
       # tunnels to the token host end with nothing opened upstream.
       terminated = fn ->
-        ~r{NONE_NONE/200 0 CONNECT token\.actions\.githubusercontent\.com:443 - HIER_NONE}
+        ~r{NONE_NONE/200 CONNECT token\.actions\.githubusercontent\.com:443 sni=\S+ tls=terminate }
         |> Regex.scan(proxy_log())
         |> length()
       end

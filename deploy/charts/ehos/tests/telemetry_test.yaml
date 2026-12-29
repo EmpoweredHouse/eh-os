@@ -577,7 +577,7 @@ tests:
           pattern: "and not \\(resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-egress\" and resource\\.attributes\\[\"ehos\\.pod_component\"\\] == \"egress-proxy\" and resource\\.attributes\\[\"ehos\\.pod_environment\"\\] != nil and resource\\.attributes\\[\"ehos\\.application\"\\] != nil\\)'"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- 'resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-egress\" and attributes\\[\"log\\.iostream\"\\] != \"stdout\"'"
+          pattern: "- 'resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-egress\" and not \\(attributes\\[\"log\\.iostream\"\\] == \"stdout\" and IsMatch\\(body, \"\\^\\[A-Z_\\]\\+/\\[0-9\\]\\{3\\} [^\\n]* tls=[^\\n]* from=\"\\)\\)'"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "set\\(attributes\\[\"ehos\\.environment\"\\], attributes\\[\"ehos\\.pod_environment\"\\]\\) where attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-egress\""

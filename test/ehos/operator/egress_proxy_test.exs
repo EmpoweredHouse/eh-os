@@ -81,8 +81,8 @@ defmodule Ehos.Operator.EgressProxyTest do
   test "a line names the host and port asked for, never a path, and a probe has none" do
     lines = [{"register.example.gov", 443}] |> EgressProxy.config() |> String.split("\n")
 
-    assert ("logformat egress %Ss/%03>Hs %rm %#>rd:%>rP sni=%#ssl::>sni from=%>a to=%<a:%<p " <>
-              "sent=%>st received=%<st ms=%tr") in lines
+    assert ("logformat egress %Ss/%03>Hs %rm %#>rd:%>rP sni=%#.255ssl::>sni " <>
+              "tls=%ssl::bump_mode from=%>a to=%<a:%<p sent=%>st received=%<st ms=%tr") in lines
 
     assert "acl asked has request" in lines
 

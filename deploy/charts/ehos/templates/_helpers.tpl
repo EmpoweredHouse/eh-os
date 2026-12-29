@@ -1917,7 +1917,7 @@ ssl_bump splice host_{{ add1 $i }} port_{{ add1 $i }} name_{{ add1 $i }}
 ssl_bump terminate all
 cache deny all
 cache_mem 0
-logformat egress %Ss/%03>Hs %rm %#>rd:%>rP sni=%#ssl::>sni from=%>a to=%<a:%<p sent=%>st received=%<st ms=%tr
+logformat egress %Ss/%03>Hs %rm %#>rd:%>rP sni=%#.255ssl::>sni tls=%ssl::bump_mode from=%>a to=%<a:%<p sent=%>st received=%<st ms=%tr
 acl asked has request
 access_log stdio:/dev/stdout logformat=egress asked
 cache_log stdio:/dev/stderr
