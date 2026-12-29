@@ -814,6 +814,23 @@ defmodule Ehos.EiReadsTest do
       assert {:ok, %{offered: nil}} = EiReads.pseudonym_key(c.admin)
     end
 
+    test "that a read was refused for is still shown after a read with a removed key of its recipient",
+         c do
+      {:ok, _read} = EiReads.catalog(params(c))
+      {:error, :pseudonym_key_changed} = EiReads.catalog(offering(c, @other))
+      _second = ei_key_fixture(c.admin, c.key_file)
+      kid = c.key_file.private_jwk["kid"]
+      {:ok, _removed} = EiRecipients.remove_key(c.admin, c.key_file.recipient_id, kid)
+
+      # Refused before the check of the role's key, so it says nothing of that key.
+      assert EiReads.catalog(params(c)) == {:error, :invalid_token}
+
+      assert ["revoked", "pseudonym_key_changed"] =
+               :refused |> rows() |> Enum.map(& &1.reason) |> Enum.sort(:desc)
+
+      assert {:ok, %{offered: @other, acceptable?: true}} = EiReads.pseudonym_key(c.admin)
+    end
+
     test "is taken only as the role offers it, and only by whoever manages the recipients", c do
       # Before the first read, the role's first key is the one pinned.
       assert EiReads.renew_pseudonym_key(c.admin, @other) == {:error, :key_not_offered}

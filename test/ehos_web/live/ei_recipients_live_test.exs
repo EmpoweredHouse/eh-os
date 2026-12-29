@@ -613,14 +613,8 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       file = ei_recipient_fixture(c.admin)
       Repo.insert!(%PseudonymFingerprint{fingerprint: @pinned})
 
-      Audit.refused(
-        Scope.recipient(%{id: file.recipient_id}),
-        "ei.read",
-        :pseudonym_key_changed,
-        details: %{"kind" => "catalog", "offered" => @offered}
-      )
-
-      :ok
+      offered(file, @offered)
+      %{key_file: file}
     end
 
     test "is said, with both ways out, and accepted with no license", c do
@@ -650,6 +644,19 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       render_click(view, "accept_key", %{"fingerprint" => @pinned})
       assert has_element?(view, "#flash-error", "EHOS kept the key it has.")
       assert has_element?(view, "#ei-key-changed", @offered)
+      assert {:ok, %{pinned: @pinned}} = EiReads.pseudonym_key(c.admin)
+    end
+
+    test "that changed again since the page opened is refused, and the page shows the newer one",
+         c do
+      view = page(c)
+      newer = String.duplicate("c3", 32)
+      offered(c.key_file, newer)
+
+      view |> element("#accept-ei-key") |> render_click()
+      assert has_element?(view, "#flash-error", "EHOS kept the key it has.")
+      assert has_element?(view, "#ei-key-offered", newer)
+      assert has_element?(view, "#accept-ei-key[phx-value-fingerprint='#{newer}']")
       assert {:ok, %{pinned: @pinned}} = EiReads.pseudonym_key(c.admin)
     end
 
@@ -734,6 +741,16 @@ defmodule EhosWeb.EiRecipientsLiveTest do
   defp page(c) do
     {:ok, view, _html} = live(c.conn, @path)
     view
+  end
+
+  # A read of the recipient of `file`, refused because the role used another pseudonym key.
+  defp offered(file, fingerprint) do
+    Audit.refused(
+      Scope.recipient(%{id: file.recipient_id}),
+      "ei.read",
+      :pseudonym_key_changed,
+      details: %{"kind" => "catalog", "offered" => fingerprint}
+    )
   end
 
   # The id of the key whose file the page shows.

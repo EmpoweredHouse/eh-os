@@ -3,6 +3,7 @@ defmodule Ehos.EiReadsRaceTest do
   use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
   import Ehos.EiRecipientsFixtures
 
   import Ehos.Unboxed,
@@ -20,6 +21,7 @@ defmodule Ehos.EiReadsRaceTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Credentials
   alias Ehos.EiReads
+  alias Ehos.EiRecipients
   alias Ehos.Unboxed
 
   @moduletag evidence: "D-EI"
@@ -38,32 +40,30 @@ defmodule Ehos.EiReadsRaceTest do
 
     # The credential is issued outside the sandbox too, which would keep the recipient's row locked
     # against its removal.
-    credential =
-      run(fn ->
-        person = committed_person(people, person_fixture())
-        file = ei_recipient_fixture(Scope.for_person(person), %{"name" => name})
+    run(fn ->
+      person = committed_person(people, person_fixture())
+      bind_role(person, "ehos.administrator")
+      admin = Scope.for_person(person)
+      file = ei_recipient_fixture(admin, %{"name" => name})
 
-        {:ok, issued} =
-          Credentials.issue_for_recipient(
-            %{id: file.recipient_id},
-            "recipient:" <> file.recipient_id,
-            file.private_jwk["kid"],
-            ei_address()
-          )
+      {:ok, issued} =
+        Credentials.issue_for_recipient(
+          %{id: file.recipient_id},
+          "recipient:" <> file.recipient_id,
+          file.private_jwk["kid"],
+          ei_address()
+        )
 
-        issued.token
-      end)
-
-    %{credential: credential}
+      %{credential: issued.token, admin: admin, name: name}
+    end)
   end
 
   test "two first reads at once, with a pseudonym key each, pin one key and refuse the other",
        c do
     [first_key, second_key] = Enum.map(["a1", "b2"], &String.duplicate(&1, 32))
-    read = &EiReads.catalog(%{"subjectToken" => c.credential, "keyFingerprint" => &1})
 
-    holder = hold(fn -> {:ok, _catalog} = read.(first_key) end)
-    {second, backend} = Unboxed.async(fn -> read.(second_key) end)
+    holder = hold(fn -> {:ok, _catalog} = read(c, first_key) end)
+    {second, backend} = Unboxed.async(fn -> read(c, second_key) end)
 
     # The second found no key pinned either, and waits for the first before it looks again.
     await_waiting_on_lock(second, backend)
@@ -72,4 +72,28 @@ defmodule Ehos.EiReadsRaceTest do
     assert Task.await(second) == {:error, :pseudonym_key_changed}
     assert run(fn -> EiReads.pinned_fingerprint() end) == first_key
   end
+
+  test "two acceptances at once of the key that the role offers give one new generation", c do
+    [pinned, offered] = Enum.map(["a1", "b2"], &String.duplicate(&1, 32))
+
+    run(fn ->
+      {:ok, _catalog} = read(c, pinned)
+      {:error, :pseudonym_key_changed} = read(c, offered)
+    end)
+
+    accept = fn -> EiReads.renew_pseudonym_key(c.admin, offered) end
+    holder = hold(fn -> {:ok, %{pinned: ^offered}} = accept.() end)
+    {second, backend} = Unboxed.async(accept)
+
+    # The second saw the same offer, and waits for the first before it looks again.
+    await_waiting_on_lock(second, backend)
+    commit(holder)
+
+    assert Task.await(second) == {:error, :key_not_offered}
+    assert {:ok, recipients} = run(fn -> EiRecipients.list(c.admin) end)
+    assert [2] = for(r <- recipients, r.name == c.name, do: r.pseudonym_generation)
+  end
+
+  defp read(c, fingerprint),
+    do: EiReads.catalog(%{"subjectToken" => c.credential, "keyFingerprint" => fingerprint})
 end
