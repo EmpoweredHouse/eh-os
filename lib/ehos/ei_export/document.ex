@@ -16,8 +16,10 @@ defmodule Ehos.EiExport.Document do
   6. refuses an `application` other than the manifest's, and a document of which no view leaves:
      an application whose contracts mark no read model for EI brings none. So a kept document means
      that a view leaves, which is what lets the description of the business leave;
-  7. refuses a field whose schema `Ehos.EiExport.FieldSchema` refuses, and a field of a view by
-     a name another field of the view has, whether either leaves or not;
+  7. refuses an entity that names a subject and is no person, or is a person and names none; a
+     field whose schema `Ehos.EiExport.FieldSchema` refuses, read with the document's entities and
+     its lists of identifiers; and a field of a view by a name another field of the view has, whether
+     either leaves or not;
   8. refuses an exportable view whose `key` names a field it does not list, or one that is not one
      leaf, as an array or an object of one value is not;
   9. refuses an exportable document view whose `title` is not an exported, plain field of one
@@ -102,6 +104,7 @@ defmodule Ehos.EiExport.Document do
          :ok <- validate(read),
          :ok <- same_application(read, application),
          :ok <- exports(read),
+         :ok <- placed(people(read)),
          :ok <- placed(fields(read)),
          :ok <- placed(repeated_names(decoded)),
          :ok <- placed(keys(read)),
@@ -225,18 +228,58 @@ defmodule Ehos.EiExport.Document do
      |> Enum.map(fn {path, reason} -> "#{pointer(path)}: #{reason}" end)}
   end
 
+  # An entity is a person exactly when it names the subject of its identity: one that says otherwise
+  # would let a reference to a person leave as it is.
+  defp people(document) do
+    for {entity, e} <- Enum.with_index(document["entities"]),
+        reason = person_reason(entity),
+        do: {["entities", e, "person"], reason}
+  end
+
+  defp person_reason(%{"person" => false, "subject" => subject}) when is_binary(subject),
+    do: "is false, and the entity names the subject #{subject}, which only a person has"
+
+  defp person_reason(%{"person" => true, "subject" => nil}),
+    do: "is true, and the entity names no subject, which a person has"
+
+  defp person_reason(_entity), do: nil
+
   defp fields(document) do
-    persons =
-      for %{"person" => true, "name" => name} <- document["entities"],
-          into: MapSet.new(),
-          do: name
+    referents = referents(document)
 
     document
     |> each_field()
-    |> Stream.flat_map(fn {field, path} ->
-      FieldSchema.reasons(field, persons, path, @max_reasons)
+    |> Stream.flat_map(fn {view, field, path} ->
+      FieldSchema.reasons(field, referents.({view["name"], field["name"]}), path, @max_reasons)
     end)
     |> Enum.take(@max_reasons)
+  end
+
+  # What the leaves of a field, by its view's name and its own, can refer to
+  # (`t:Ehos.EiExport.FieldSchema.referents/0`), with each list of the document read once.
+  defp referents(document) do
+    people = Enum.filter(document["entities"], & &1["person"])
+    plain = Enum.filter(document["untyped_ids"], &(&1["exit"] == "plain"))
+    entities = MapSet.new(document["entities"], & &1["name"])
+    persons = MapSet.new(people, & &1["name"])
+    units = by_field(document["unit_ids"], &{&1["path"], &1["refers_to"]})
+    untyped = by_field(plain, & &1["path"])
+
+    fn field ->
+      %{
+        entities: entities,
+        persons: persons,
+        units: Map.get(units, field, MapSet.new()),
+        untyped: Map.get(untyped, field, MapSet.new())
+      }
+    end
+  end
+
+  # What `value` gives of each of `listed`, by the view and the field it is about, read once.
+  defp by_field(listed, value) do
+    listed
+    |> Enum.group_by(&{&1["view"], &1["field"]}, value)
+    |> Map.new(fn {field, values} -> {field, MapSet.new(values)} end)
   end
 
   # A row, and the names the role leaves out of it, name each field by its name, so one view's
@@ -264,7 +307,7 @@ defmodule Ehos.EiExport.Document do
   defp each_field(document) do
     for {view, v} <- Enum.with_index(document["views"]),
         {field, f} <- Enum.with_index(view["fields"]),
-        do: {field, ["views", v, "fields", f]}
+        do: {view, field, ["views", v, "fields", f]}
   end
 
   # A row's key repeats its values, so each part of it is a field that leaves, as one value. A view
@@ -359,7 +402,7 @@ defmodule Ehos.EiExport.Document do
           do: {view[key], ["views", v, key]}
         ),
         for(
-          {field, path} <- each_field(document),
+          {_view, field, path} <- each_field(document),
           do: {field["label"], path ++ ["label"]}
         )
       ])

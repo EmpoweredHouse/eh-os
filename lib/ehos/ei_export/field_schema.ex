@@ -11,6 +11,10 @@ defmodule Ehos.EiExport.FieldSchema do
   leaf is a scalar that carries `x-ehos-contract-type`. A marker sits only on a string or integer
   leaf; a leaf that refers to an entity that is a person carries one; and the field's `exit` is
   `pseudonym` exactly when a leaf carries one.
+
+  A leaf without a marker also says what it lets out, so that no identifier leaves as it is because
+  the document forgot it: what it refers to is an entity of the document or a unit that the document
+  lists, and an identifier that refers to nothing is one that the document lists as leaving as it is.
   """
 
   alias Ehos.Applications.EhosYaml.Schema
@@ -24,19 +28,31 @@ defmodule Ehos.EiExport.FieldSchema do
   @markable ~w(string integer)
   @container_keywords ~w(items properties required additionalProperties)
 
+  @typedoc """
+  What the document says a field's leaves can refer to: the names of its entities, and of those that
+  are people; and of this field, by the names of the members on the way to the leaf, the units its
+  leaves refer to, and the identifiers that refer to nothing and leave as they are.
+  """
+  @type referents :: %{
+          entities: MapSet.t(String.t()),
+          persons: MapSet.t(String.t()),
+          units: MapSet.t({[String.t()], String.t()}),
+          untyped: MapSet.t([String.t()])
+        }
+
   @doc """
   The reasons the schema of `field`, a field of an export document, is refused, each with the
   place of the value it is about under `path`, at most `most`; none when it is accepted.
-  `persons` is the set of the names of the document's entities that are people.
+  `referents` is what the document says its leaves can refer to.
   """
-  @spec reasons(map(), MapSet.t(String.t()), [String.t() | non_neg_integer()], pos_integer()) ::
+  @spec reasons(map(), referents(), [String.t() | non_neg_integer()], pos_integer()) ::
           [{[String.t() | non_neg_integer()], String.t()}]
-  def reasons(%{"schema" => schema} = field, persons, path, most) do
+  def reasons(%{"schema" => schema} = field, referents, path, most) do
     case Schema.validate(schema, @root, @schema, %{}, most: most) do
       {:ok, _valid} ->
         schema
         |> nodes(path ++ ["schema"])
-        |> Enum.flat_map(&node_reasons(&1, persons))
+        |> Enum.flat_map(&node_reasons(&1, referents, length(path) + 1))
         |> Kernel.++(exit_reasons(field, schema, path))
         |> Enum.take(most)
 
@@ -85,11 +101,12 @@ defmodule Ehos.EiExport.FieldSchema do
     [{schema, path} | inner]
   end
 
-  defp node_reasons({node, path}, persons) do
+  # `base` is how many segments of the node's place come before the schema's own.
+  defp node_reasons({node, path}, referents, base) do
     case base_type(node) do
       "object" -> object_reasons(node, path)
       "array" -> array_reasons(node, path)
-      type -> leaf_reasons(node, type, path, persons)
+      type -> leaf_reasons(node, type, path) ++ referent_reasons(node, path, referents, base)
     end
   end
 
@@ -132,7 +149,7 @@ defmodule Ehos.EiExport.FieldSchema do
         do: {path ++ [keyword], "sits on a #{base_type(node)}; only a leaf carries it"}
   end
 
-  defp leaf_reasons(node, type, path, persons) do
+  defp leaf_reasons(node, type, path) do
     Enum.concat([
       for(
         keyword <- @container_keywords,
@@ -146,17 +163,50 @@ defmodule Ehos.EiExport.FieldSchema do
       if(marker?(node) and type not in @markable,
         do: [{path ++ ["x-ehos-pseudonym"], "sits on a #{type}; only a string or an integer is"}],
         else: []
-      ),
-      if(person?(node, persons) and not marker?(node),
-        do: [
-          {path,
-           "refers to #{node["x-ehos-contract-refers-to"]}, a person, and carries no " <>
-             "x-ehos-pseudonym"}
-        ],
-        else: []
       )
     ])
   end
+
+  # A marked leaf leaves as a pseudonym, whatever it refers to.
+  defp referent_reasons(%{"x-ehos-pseudonym" => _marker}, _path, _referents, _base), do: []
+
+  defp referent_reasons(%{"x-ehos-contract-refers-to" => name}, path, referents, base) do
+    cond do
+      MapSet.member?(referents.persons, name) ->
+        [{path, "refers to #{name}, a person, and carries no x-ehos-pseudonym"}]
+
+      MapSet.member?(referents.entities, name) or
+          MapSet.member?(referents.units, {members(path, base), name}) ->
+        []
+
+      true ->
+        [
+          {path,
+           "refers to #{name}, which is no entity of the document and no unit its unit_ids " <>
+             "lists there, and carries no x-ehos-pseudonym"}
+        ]
+    end
+  end
+
+  defp referent_reasons(%{"x-ehos-contract-type" => "id"}, path, referents, base) do
+    if MapSet.member?(referents.untyped, members(path, base)),
+      do: [],
+      else: [
+        {path,
+         "is an identifier that refers to nothing and carries no x-ehos-pseudonym, and " <>
+           "untyped_ids does not list it as leaving plain"}
+      ]
+  end
+
+  defp referent_reasons(_node, _path, _referents, _base), do: []
+
+  # The names of the members on the way to a node, as the document's lists of identifiers give them:
+  # a list on the way has no name.
+  defp members(path, base), do: path |> Enum.drop(base) |> named()
+
+  defp named(["properties", name | rest]), do: [name | named(rest)]
+  defp named(["items" | rest]), do: named(rest)
+  defp named([]), do: []
 
   defp exit_reasons(%{"exit" => "pseudonym"}, schema, path) do
     if marked?(schema),
@@ -175,8 +225,6 @@ defmodule Ehos.EiExport.FieldSchema do
   defp leaf?(node), do: base_type(node) not in @containers
 
   defp marker?(node), do: is_map_key(node, "x-ehos-pseudonym")
-
-  defp person?(node, persons), do: MapSet.member?(persons, node["x-ehos-contract-refers-to"])
 
   defp base_type(%{"type" => [type, "null"]}), do: type
   defp base_type(%{"type" => type}), do: type
