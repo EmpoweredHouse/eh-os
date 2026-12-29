@@ -24,6 +24,7 @@ defmodule Ehos.EiReadsTest do
   alias Ehos.Deployments.Deployment
   alias Ehos.DomainFeed.{RenderImpl, RenderMock}
   alias Ehos.EiExport
+  alias Ehos.EiExport.ExportDocument
   alias Ehos.EiExportFixtures
   alias Ehos.EiReads
   alias Ehos.EiRecipients
@@ -328,9 +329,18 @@ defmodule Ehos.EiReadsTest do
     end
   end
 
-  # The second query of docs/audit-api.md, "Before you add new keys for the recipients".
-  describe "the guide's list of what leaves" do
-    test "has the deployments that the role reads from, in each state in force", c do
+  # The statements of docs/audit-api.md, "Before you add new keys for the recipients".
+  describe "the guide to what leaves" do
+    test "deletes the export documents that nothing names, and no other", c do
+      [ledger, office] = for _ <- 1..2, do: submitted(c)
+      named = deployed(c, ledger, environment_fixture(), exporting(ledger))
+      [ei_export_document_id: _planted] = exporting(office)
+
+      assert %{num_rows: 1} = Repo.query!(guided(:delete))
+      assert Repo.all(from d in ExportDocument, select: d.id) == [named.ei_export_document_id]
+    end
+
+    test "lists the deployments that the role reads from, in each state in force", c do
       environment = production()
       [ledger, office, service] = for _ <- 1..3, do: submitted(c)
       old = c |> deployed(ledger, environment, exporting(ledger)) |> hours_ago(2)
@@ -897,10 +907,15 @@ defmodule Ehos.EiReadsTest do
     |> JSV.build!(formats: true)
   end
 
-  defp by_the_guide do
+  defp guided(statement) do
     guide = File.read!("docs/audit-api.md")
-    [_report, [_all, query]] = Regex.scan(~r/```sql\n(.*?)```/s, guide)
-    %{columns: columns, rows: rows} = Repo.query!(query)
+
+    [_report, [_, delete], [_, list]] = Regex.scan(~r/```sql\n(.*?)```/s, guide)
+    %{delete: delete, list: list}[statement]
+  end
+
+  defp by_the_guide do
+    %{columns: columns, rows: rows} = Repo.query!(guided(:list))
 
     rows
     |> Enum.map(fn row ->

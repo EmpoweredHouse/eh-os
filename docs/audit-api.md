@@ -113,7 +113,8 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
      With another database, the values `governance.database.runtimeSecretName` and `governance.database.secretName` of
      [the chart](../deploy/charts/ehos/README.md) name the two.
    - Change the password in the role, and in each key of the Secret that holds it. For `ehos_app` with CloudNativePG,
-     change it in the Secret only. CloudNativePG then gives it to the role.
+     change it in the Secret only. CloudNativePG then gives it to the role. Use only letters and digits, because EHOS
+     reads the password from a URL.
    - When the database refuses the old password, end each connection of the role with `pg_terminate_backend`. A
      connection that is open stays open after the password changes.
    - If the role is `ehos_app`, restart the pods of the server. EHOS cannot read its database until then.
@@ -132,10 +133,18 @@ An upgrade of EHOS that changes rights records a decision of its own, so it give
 
 The database of EHOS says what leaves to the recipients of the role `ei`. The trace does not hold each change that can
 let more out. So do not look for the changes: compare what leaves now with what your team approved. Do these steps
-after you took the access away, with the owner of the database:
+after you took the access away, with the owner of the database, and while no deployment to production is under way:
 
 1. List the recipients through EHOS's API. Remove each one that nobody on your team added, and each key that is there.
-2. List the export document of each application that runs in production:
+2. As the owner of the database, delete each export document that nothing names. EHOS keeps none. Someone could have
+   added one for a later version to take:
+
+   ```sql
+   DELETE FROM ei_export_documents AS export
+   WHERE NOT EXISTS (SELECT FROM deployments WHERE ei_export_document_id = export.id);
+   ```
+
+3. List the export document of each application that runs in production:
 
    ```sql
    SELECT DISTINCT ON (deployment.application_id, deployment.environment_id)
@@ -154,12 +163,13 @@ after you took the access away, with the owner of the database:
             deployment.inserted_at DESC, deployment.id DESC;
    ```
 
-3. Check each row that has a `document`. If a row has none, no view of that application leaves.
-   - Is `deployment` the one that your team put in production last?
+4. Check each row that has a `document`. If a row has none, no view of that application leaves.
+   - Is `deployment` the last one in production that did not fail? After a secret changes, EHOS makes one itself, with
+     the same `image`.
    - Does `document` say the same as the file `ei_export.json` of the [bundle](bundle.md) that this deployment came
      with? Do not compare it with a newer bundle: nobody approved that one for production.
-4. If one answer is no, the owner of the database corrects the row. Then do step 2 again.
-5. When each answer is yes, add a new key to each recipient.
+5. If one answer is no, the owner of the database corrects the row. Then do step 3 again.
+6. When each answer is yes, add a new key to each recipient.
 
 These steps check the views that leave. They do not check the business description of an application or the domain
 feed, and the database does not trace the tables that hold them.
