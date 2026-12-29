@@ -155,6 +155,12 @@ defmodule Ehos.Unboxed do
   def remove_template(name), do: removed("environment_templates", "name = $1", [name])
 
   @doc """
+  Removes the recipient of the `ei` role named `name` and every row that names it, its keys among
+  them, as `remove_application/1` does.
+  """
+  def remove_recipient(name), do: removed("ei_recipients", "name = $1", [name])
+
+  @doc """
   Removes sign-in's rows for the client `client_id`: its refresh tokens, its client assertions,
   its codes, spent ones found by whom they were for among `person_ids`, and the audit record's
   rows that name the client.
@@ -177,6 +183,27 @@ defmodule Ehos.Unboxed do
   def remove_codes(codes) do
     hashes = Enum.map(codes, &Attesto.Secret.hash/1)
     run(fn -> Repo.query!("DELETE FROM sign_in_codes WHERE code_hash = ANY($1)", [hashes]) end)
+    :ok
+  end
+
+  @doc """
+  Removes what the database wrote of changes with no decision beside them (D-266), as every
+  fixture and removal a test commits is: the rows of `state_changes`, and their reports in the audit
+  record. Each removal of this module ends with it; a test that removes its rows itself calls it
+  last. Only tests that are `async: false` commit, so the rows are no other test's.
+  """
+  def forget_changes do
+    run(fn ->
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          :ok =
+            audit_removed("DELETE FROM audit_events WHERE action = 'rights.change_outside'", [])
+
+          :ok = audit_removed("DELETE FROM state_changes", [])
+          {:ok, :removed}
+        end)
+    end)
+
     :ok
   end
 
@@ -208,7 +235,7 @@ defmodule Ehos.Unboxed do
         end)
     end)
 
-    :ok
+    forget_changes()
   end
 
   # The rows of `table` that match `where`, after every row naming them, found by the foreign keys
@@ -369,6 +396,6 @@ defmodule Ehos.Unboxed do
           do: Repo.query!(statement, [ids])
     end)
 
-    :ok
+    forget_changes()
   end
 end

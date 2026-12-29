@@ -43,6 +43,10 @@ glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagra
 D-107, checked by ehos-tools' `ehos_diagrams` as D-153 says); the Markdown templates in `.github/`;
 and `.github/assets/`.
 
+The two files behind the button "Copy prompt", `docs/website/start-guide.md` and
+`docs/website/start-prompt.txt`, are always reviewed, and never go to `main` directly: an agent on a
+stranger's computer follows them as they are on `main`.
+
 Everything else is reviewed, though CI's Changes job (D-74) runs no code job for some of it: "CI
 skips its code jobs" is a different question from "needs no review". That is anything not Markdown
 (`.claude/settings.json` and its hook, `.claude/launch.json`, which runs commands,
@@ -57,6 +61,11 @@ Authentication and authorization, injection, secrets and keys, trust in fetched 
 certificates (TLS, redirects, sizes, name constraints), what is served over plain HTTP and which
 cookies, personal data at rest, unbounded work or growth, work repeated per request, missing
 indexes.
+
+Text from outside (`CONTRIBUTING.md`, "Text from outside"): a change made because an issue, a
+comment, a release note, a log or a page asked for it says so. What that text claims is shown in the
+code or by a test, never accepted because the text says it. A new workflow, hook or skill that gives
+such text to an agent, or to a shell, is a finding unless it holds that text as data.
 
 The trust boundaries of [the threat model](../docs/architecture/cross-cutting/threat-model.md)
 (D-164): a change that touches a boundary there is read against its row. Each guard still holds, the
@@ -89,6 +98,9 @@ the change does that the unit tests cannot see.
 
 A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the work
 whose review found it (a stage's, or a follow-ups milestone's), naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
+
+A finding that may be a security one is never an issue, and the pull request does not name it: it
+goes through the private vulnerability report, as `SECURITY.md` says, and the session tells the user.
 
 ## The pull request
 
@@ -632,3 +644,11 @@ Look for these on purpose; each one has already happened here.
   first widened only a personal value that went from pseudonym to plain, so a reference to a
   person, which a contract rarely marks personal, could leave in the clear on an ordinary
   approval. Read production's side as the evidence of what a value is.
+- **A claim is recorded where the work that consumes it starts.** #2961's first draft marked a
+  renewal mailed in the write of licenses, before the mail started: a crash in between lost the
+  mail for good. Claim it inside the task that sends, and let the next load pick up what nobody
+  claimed.
+- **A value that a rule reads at a moment is kept as it stood then.** #2961's first draft asked
+  "had the day come by the end of the license?" with the day as it is now, so a later day set
+  after the end released everyone. When a rule depends on a setting at a past moment, keep the
+  setting as it was then, and test a change of it after that moment.

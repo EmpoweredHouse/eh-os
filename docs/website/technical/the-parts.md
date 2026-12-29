@@ -53,3 +53,4 @@ is open only to the applications that a person allows.
 
 - [How does a change reach production?](a-change-to-production.md)
 - [How does EHOS control access?](access.md)
+- [What may a company do with EHOS, and who helps?](../story/license-and-support.md)

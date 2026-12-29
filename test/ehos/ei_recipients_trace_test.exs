@@ -1,0 +1,119 @@
+defmodule Ehos.EiRecipientsTraceTest do
+  # D-266: the database reports a change of a recipient or of its keys that no decision of EHOS
+  # explains, and nothing of what EHOS decides about them. It looks for the decision as each
+  # transaction commits, so these tests commit: see Ehos.Unboxed. The sandbox is one transaction,
+  # where any decision explains any change.
+  use Ehos.DataCase, async: false, group: :licensing
+
+  import Ecto.Query, only: [from: 2]
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.EiLicenseFixtures
+  import Ehos.EiRecipientsFixtures
+
+  import Ehos.Unboxed,
+    only: [committed_person: 2, forget_changes: 0, remove_on_exit: 1, remove_recipient: 1, run: 1]
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.EiRecipients
+
+  @moduletag evidence: "D-EI"
+
+  setup {Ehos.Unboxed, :global_bindings_lock}
+
+  setup do
+    # The sandbox holds the license, and locks who installed it, so that is no person committed below.
+    licensor = person_fixture()
+    bind_role(licensor, "ehos.administrator")
+    :ok = license(start_licensing(), Scope.for_person(licensor))
+    stub_ei_address()
+    name = unique_recipient_name()
+    people = remove_on_exit(fn _people -> remove_recipient(name) end)
+
+    administrator =
+      run(fn ->
+        administrator = committed_person(people, person_fixture())
+        bind_role(administrator, "ehos.administrator")
+        administrator
+      end)
+
+    # The fixtures above are changes with no decision beside them.
+    :ok = forget_changes()
+    %{admin: Scope.for_person(administrator), name: name}
+  end
+
+  test "what EHOS decides about a recipient and its keys is traced, and not reported", c do
+    run(fn ->
+      {:ok, file} = EiRecipients.add(c.admin, %{"name" => c.name})
+      {:ok, _second} = EiRecipients.add_key(c.admin, file.recipient_id, %{})
+
+      {:ok, _removed} =
+        EiRecipients.remove_key(c.admin, file.recipient_id, file.private_jwk["kid"])
+
+      {:ok, _removed} = EiRecipients.remove(c.admin, file.recipient_id)
+    end)
+
+    assert traced() == [
+             ["ei_recipients", "insert"],
+             ["ei_recipient_keys", "insert"],
+             ["ei_recipient_keys", "insert"],
+             ["ei_recipient_keys", "update"],
+             ["ei_recipients", "update"]
+           ]
+
+    assert reports() == []
+  end
+
+  test "a recipient and a key added by hand are reported, by what the key is and until when", c do
+    file =
+      run(fn ->
+        {:ok, file} =
+          Repo.transact(fn ->
+            Repo.query!("SET LOCAL ROLE ehos_app")
+            {:ok, ei_recipient_fixture(c.admin, %{"name" => c.name})}
+          end)
+
+        file
+      end)
+
+    assert [recipient, key] = reports()
+
+    assert Map.take(recipient, ["table", "operation", "row"]) ==
+             %{"table" => "ei_recipients", "operation" => "insert", "row" => file.recipient_id}
+
+    assert %{"name" => name} = recipient["values"]
+    assert name == c.name
+
+    assert Map.take(key, ["table", "operation", "values"]) == %{
+             "table" => "ei_recipient_keys",
+             "operation" => "insert",
+             "values" => %{
+               "kid" => file.private_jwk["kid"],
+               "recipient_id" => file.recipient_id,
+               "not_after" => file.not_after |> DateTime.to_naive() |> NaiveDateTime.to_iso8601(),
+               "added_by_id" => c.admin.person.id
+             }
+           }
+
+    assert "public_jwk" in key["columns"]
+    refute inspect(reports()) =~ file.private_jwk["x"]
+  end
+
+  defp reports do
+    run(fn ->
+      Repo.all(
+        from e in Event,
+          where: e.action == "rights.change_outside",
+          order_by: fragment("(details->>'change')::bigint"),
+          select: e.details
+      )
+    end)
+  end
+
+  defp traced do
+    run(fn ->
+      Repo.query!("SELECT table_name, operation FROM state_changes ORDER BY id").rows
+    end)
+  end
+end

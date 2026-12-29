@@ -2,7 +2,7 @@ defmodule Ehos.AlertsTest do
   # D-263 (#2840): the platform's administrators are told of a restart of the governance plane
   # outside an upgrade, and of callers refused in number; at most one mail of each kind in an hour,
   # and a line in the log each time. The watch is asked for its passes, at a time the test sets.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ecto.Query, only: [from: 2]
   import Ehos.AccountsFixtures
@@ -15,7 +15,8 @@ defmodule Ehos.AlertsTest do
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Alerts
-  alias Ehos.Alerts.{Alive, Notice, Refusals, Server, Servers, Watch}
+  alias Ehos.Alerts.{Alive, Notice, Refusals, RoleChangesNotice, Server, Servers, Watch}
+  alias Ehos.Audit.Event
   alias Ehos.Mailer.{DeliveryImpl, DeliveryMock, SettingsMock}
   alias Ehos.Telemetry.StoreMock
 
@@ -373,6 +374,156 @@ defmodule Ehos.AlertsTest do
     end
   end
 
+  describe "role changes through an application (D-267)" do
+    @describetag evidence: "D-267"
+
+    setup c do
+      grace = person_fixture()
+      version = submit_manifest!(c.admin, manifest_fixture())
+      environment = environment_fixture(%{name: "live"})
+      place = %{application_id: version.application_id, environment_id: environment.id}
+      server("gov-a", -60)
+      %{grace: grace, place: place}
+    end
+
+    test "are told from 30 on, with the application and never the people, once an hour", c do
+      change(c, 29, at: -120)
+      # A role bound before is no change, and one from before the two hours is not counted.
+      change(c, 5, at: -120, action: "role_binding.grant", details: %{"bound" => "before"})
+      change(c, 30, at: -7_501)
+      refute role_changes_told?(c)
+      assert mails() == []
+
+      other = person_fixture()
+
+      change(%{c | grace: other}, 1,
+        at: -60,
+        action: "role_binding.grant",
+        details: %{"bound" => "now"}
+      )
+
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~
+               "People changed 30 roles through the application office in the environment live"
+
+      assert [%{subject: "Many roles changed through an application in " <> _, text_body: text}] =
+               mails()
+
+      assert text =~
+               "Application office, environment live: 30 role changes, in the name of 2 people, since "
+
+      assert text =~ "/installation/audit"
+      assert routed?("/installation/audit", EhosWeb.AuditLive)
+      refute text =~ c.grace.email
+
+      at(after_start(60))
+      refute role_changes_told?(c)
+      assert mails() == []
+
+      # One more is no news, also when the ones told of are too old to be counted; 30 more are.
+      change(c, 1, at: 90)
+
+      for seconds <- [3_600, 7_440] do
+        at(after_start(seconds))
+        refute role_changes_told?(c)
+        assert mails() == []
+      end
+
+      change(c, 29, at: 7_450)
+      at(after_start(7_500))
+      assert role_changes_told?(c)
+      assert [%{text_body: text}] = mails()
+
+      assert text =~
+               "30 role changes, in the name of 1 person, since 12:00 UTC on 10 January 2027."
+    end
+
+    test "are told again after 30 more, whenever another application's were told", c do
+      other = %{c | place: %{c.place | environment_id: environment_fixture(%{name: "other"}).id}}
+      change(c, 30, at: -60)
+      assert role_changes_told?(c)
+      assert [_mail] = mails()
+
+      change(c, 15, at: 30)
+      change(other, 30, at: 30)
+      at(after_start(60))
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "in the environment other"
+      assert mails() == []
+
+      change(c, 15, at: 90)
+      at(after_start(120))
+      log = capture_log(fn -> pass("gov-a", c.table) end)
+      assert log =~ "changed 30 roles through the application office in the environment live"
+      refute log =~ "in the environment other"
+
+      at(after_start(3_600))
+      pass("gov-a", c.table)
+      assert [%{text_body: text}] = mails()
+      assert text =~ "environment live: 30 role changes"
+      assert text =~ "environment other: 30 role changes"
+    end
+
+    test "wait for the next mail when the relay is down, and one of two servers logs them", c do
+      change(c, 30, at: -60)
+      stub(DeliveryMock, :deliver, fn _email -> @relay_down end)
+      assert role_changes_told?(c)
+
+      stub_with(DeliveryMock, DeliveryImpl)
+      at(after_start(60))
+      refute role_changes_told?(c)
+      assert [%{text_body: text}] = mails()
+      assert text =~ "30 role changes"
+
+      place = {Ecto.UUID.generate(), Ecto.UUID.generate()}
+      assert RoleChangesNotice.log?(place, nil, @start)
+      refute RoleChangesNotice.log?(place, nil, @start)
+      assert RoleChangesNotice.log?(place, @start, after_start(60))
+      refute RoleChangesNotice.log?(place, @start, after_start(60))
+    end
+
+    test "keep the time of the latest mail when the relay accepts an earlier one after it" do
+      place = {Ecto.UUID.generate(), Ecto.UUID.generate()}
+      :ok = RoleChangesNotice.mailed([place], after_start(600))
+      :ok = RoleChangesNotice.mailed([place], @start)
+      assert RoleChangesNotice.all()[place].mailed_at == after_start(600)
+
+      :ok = RoleChangesNotice.mailed([place], after_start(3_600))
+      assert RoleChangesNotice.all()[place].mailed_at == after_start(3_600)
+    end
+
+    test "of one application are told though another's were told between them", c do
+      other = %{c | place: %{c.place | environment_id: environment_fixture(%{name: "other"}).id}}
+      change(other, 29, at: -120)
+      change(c, 30, at: -120)
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "in the environment live"
+      assert [%{text_body: text}] = mails()
+      refute text =~ "environment other"
+
+      change(other, 29, at: 30)
+      at(after_start(60))
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "in the environment other"
+      assert mails() == []
+
+      at(after_start(3_600))
+      pass("gov-a", c.table)
+      assert [%{text_body: text}] = mails()
+      assert text =~ "environment other: 58 role changes"
+      refute text =~ "environment live"
+    end
+
+    test "are told when a person reached the limit of a day, however few came lately", c do
+      change(c, 1, at: -60, outcome: :refused, reason: "beyond_rule")
+      refute role_changes_told?(c)
+
+      change(c, 1, at: -60, outcome: :refused, reason: "too_many_role_changes")
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "one reached the limit of 24 hours"
+      assert [%{text_body: text}] = mails()
+
+      assert text =~
+               "environment live: A person reached the limit of role changes in 24 hours, and EHOS " <>
+                 "refuses their next changes there."
+    end
+  end
+
   test "a caller with many addresses fills no memory: past 10,000 rows only the minute counts",
        c do
     for n <- 1..10_050, do: Refusals.count("2001:db8:#{Integer.to_string(n, 16)}::", c.table)
@@ -495,6 +646,30 @@ defmodule Ehos.AlertsTest do
   end
 
   ## Helpers
+
+  defp role_changes_told?(c),
+    do: capture_log(fn -> pass("gov-a", c.table) end) =~ "roles through the application"
+
+  # `count` decisions of Grace's, through the application, as `opts` say.
+  defp change(c, count, opts) do
+    {seconds, opts} = Keyword.pop!(opts, :at)
+
+    event =
+      struct!(
+        %Event{
+          occurred_at: after_start(seconds),
+          actor_id: c.grace.id,
+          via: :api,
+          action: "role_binding.revoke",
+          outcome: :allowed,
+          application_id: c.place.application_id,
+          environment_id: c.place.environment_id
+        },
+        opts
+      )
+
+    for _decision <- 1..count, do: Ehos.Repo.insert!(event)
+  end
 
   # Whether an alert is in the log, which other tests write to meanwhile.
   defp told?(pass), do: capture_log(pass) =~ ~r/stopped outside an upgrade|EHOS refused/

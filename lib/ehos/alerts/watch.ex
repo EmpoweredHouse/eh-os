@@ -1,12 +1,14 @@
 defmodule Ehos.Alerts.Watch do
   @moduledoc """
   Looks each minute for a server of the governance plane that ended outside an upgrade, and for
-  callers refused in number, and tells of them (D-263).
+  callers refused in number, and tells of them (D-263), and of many roles changed through an
+  application (D-267).
 
   Each is a line at `warning` in EHOS's log, with or without mail, and a mail to each administrator
   of the whole platform who has signed in and is not disabled. At most one mail of a
-  kind is sent in an hour, by one server; the next one has everything since the last. Until the
-  relay accepts a message, the watch tries again each minute.
+  kind is sent in an hour, by one server; the next one has everything since the last, an hour back
+  at most, and two for role changes. Until the relay accepts a message, the watch tries again each
+  minute.
 
   Refusals are this node's own (`Ehos.Alerts.Refusals`), which no server adds to another's, and the
   connections the ingress controller refused, where the installation keeps the security logs. Both
@@ -23,9 +25,10 @@ defmodule Ehos.Alerts.Watch do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.PersonNotifier
-  alias Ehos.Alerts.{Notice, Refusals, Servers}
+  alias Ehos.Alerts.{Notice, Refusals, RoleChangesNotice, Servers}
   alias Ehos.Audit
   alias Ehos.Clock
+  alias Ehos.Grants
   alias Ehos.Mailer
   alias Ehos.Telemetry
 
@@ -40,6 +43,8 @@ defmodule Ehos.Alerts.Watch do
   ]
   # An hour in minutes, and the few by which the mail after an hour can be late.
   @back 65
+  # Two hours in minutes, and as few.
+  @back_changes 125
   @at_once 8
 
   @doc "Starts the watch for the server `opts[:server]`."
@@ -58,6 +63,7 @@ defmodule Ehos.Alerts.Watch do
       now = Clock.current().utc_now()
       :ok = restarts(Servers.get(server), now, opts[:message])
       :ok = refusals(opts[:refusals], now, opts[:message])
+      :ok = role_changes(now, opts[:message])
     end
 
     :ok
@@ -139,6 +145,70 @@ defmodule Ehos.Alerts.Watch do
     else
       :ok
     end
+  end
+
+  ## Role changes
+
+  # Read from the audit record, so what any server decided counts, and for each application since it
+  # was last told of itself. Two hours back, since a mail holds the next back for an hour, and 30
+  # changes in an hour are then still there to count.
+  defp role_changes(now, timeout) do
+    from = DateTime.add(now, -@back_changes, :minute)
+    :ok = RoleChangesNotice.forget(from)
+
+    case Grants.many_changes(from, now) do
+      [] ->
+        :ok
+
+      many ->
+        notices = RoleChangesNotice.all()
+
+        for {changed, seen} <- untold(many, notices, :logged_at, from, now),
+            RoleChangesNotice.log?(place(changed), seen, now),
+            do: log_role_changes(changed)
+
+        changed =
+          for {changed, _seen} <- untold(many, notices, :mailed_at, from, now), do: changed
+
+        if Mailer.enabled?(), do: mail_role_changes(changed, now, timeout), else: :ok
+    end
+  end
+
+  # Of `many`, counted since `from`, those with as many since they were last told, counted from
+  # then, and with when that was.
+  defp untold(many, notices, told, from, now) do
+    Enum.flat_map(many, fn changed ->
+      seen = notices |> Map.get(place(changed), %RoleChangesNotice{}) |> Map.fetch!(told)
+
+      if seen && DateTime.after?(seen, from),
+        do: later(place(changed), seen, now),
+        else: [{Map.put(changed, :since, from), seen}]
+    end)
+  end
+
+  defp later(place, seen, now) do
+    for changed <- Grants.many_changes(seen, now, place),
+        do: {Map.put(changed, :since, seen), seen}
+  end
+
+  defp place(changed), do: {changed.application_id, changed.environment_id}
+
+  defp log_role_changes(changed) do
+    Logger.warning(
+      "People changed #{changed.changes} roles through the application #{changed.application} " <>
+        "in the environment #{changed.environment} since #{time(changed.since)}" <>
+        if(changed.stopped?, do: ", and one reached the limit of 24 hours", else: "")
+    )
+  end
+
+  defp mail_role_changes([], _now, _timeout), do: :ok
+
+  defp mail_role_changes(changed, now, timeout) do
+    mail(:role_changes, now, fn people ->
+      answer = delivered(people, timeout, &PersonNotifier.deliver_role_changes(&1, changed))
+      if answer == :accepted, do: RoleChangesNotice.mailed(Enum.map(changed, &place/1), now)
+      answer
+    end)
   end
 
   # By minute, what the ingress controller refused. Without the security logs, or while their store

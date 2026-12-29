@@ -101,6 +101,13 @@ person; past that the role is still bound, no link is made, the last one sent st
 and the answer says `"delivery": "held"`. Both are counted on each node of the governance plane. A
 role bound meanwhile by another decision is `already_bound` (409).
 
+One person changes at most 100 roles in 24 hours through one application in one environment. A role
+bound and a role taken away each count as one change; a grant of a role that is bound already does
+not count. Past that, a grant and a revocation are refused as `too_many_role_changes` (429), and
+nobody is registered. The count is one for all nodes. A person who manages role bindings can still
+make the change in the console. When at least 30 roles change through an application in about 2 hours, or
+EHOS refuses a change for the limit, EHOS mails the administrators of the whole platform.
+
 If the grant binds a new role to a person who has not joined, EHOS ends each of their sign-in
 links: one handed over without mail, and one that the log-in page mailed to a person who may open
 the console. Such a link was made before the role was bound. Their invitation links stay, unless

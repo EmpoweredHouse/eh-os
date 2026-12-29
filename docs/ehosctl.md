@@ -107,8 +107,8 @@ words, starting with "None:".
 | GET | /api/v1/installation | `ehosctl status`; a lowered `database_channel_binding` in EmpoweredHouse/ehos-tools#1669, in no ehosctl release yet |
 | GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl status domain`, which exits 1 while a record is not right (D-162) |
 | POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl status domain --check` (D-162) |
-| GET | /api/v1/installation/second-factor-requirement | `ehosctl second-factor show` (D-257, in no ehosctl release yet) |
-| PUT | /api/v1/installation/second-factor-requirement | `ehosctl second-factor require --from DAY` (D-257, in no ehosctl release yet) |
+| GET | /api/v1/installation/second-factor-requirement | `ehosctl second-factor show` (D-257, in no ehosctl release yet); whom it covers after the Enterprise license ends, EmpoweredHouse/ehos-tools#1897 |
+| PUT | /api/v1/installation/second-factor-requirement | `ehosctl second-factor require --from DAY` (D-257, in no ehosctl release yet); whom it covers after the Enterprise license ends, EmpoweredHouse/ehos-tools#1897 |
 | DELETE | /api/v1/installation/second-factor-requirement | `ehosctl second-factor off` (D-257, in no ehosctl release yet) |
 | GET | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains`, which exits 1 while a domain is not active (D-155); `?application=<name>` lists the domains of one application, EmpoweredHouse/ehos-tools#1656, `ehosctl domains --app <application>` |
 | POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map <domain> --app <application> --env <environment> [--entry <entry>]` (D-155) |
@@ -257,6 +257,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | installation.read | `GET /api/v1/installation` |
 | installation.domain_read | `GET /api/v1/installation/domain` |
 | installation.domain_check | `POST /api/v1/installation/domain/check` |
+| installation.second_factor_renewal | None: the governance plane's own decision, as a write of licenses ends a lapse of the Enterprise license that turns on the required second factor (D-257) |
 | installation.second_factor_requirement | `PUT /api/v1/installation/second-factor-requirement`, `DELETE /api/v1/installation/second-factor-requirement` (D-257) |
 | manifest.activate | None: nobody puts a version in force by hand since D-154; the action names the activations recorded before it |
 | manifest.read | `GET /api/v1/applications/:name/versions`, recorded only when refused |
@@ -301,6 +302,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | resource.read | `GET /api/v1/resources`, `GET /api/v1/resources/:name` |
 | resource.register | None: the release task registers what the chart lists, not a person |
 | resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
+| rights.change_outside | None: the database reports a change of rights that no decision of EHOS explains, which no person does through EHOS ([D-266](adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)); `GET /api/v1/audit` reads it |
 | role_binding.bind | `POST /api/v1/role-bindings` |
 | role_binding.bind_from_template | None of its own: the consequence of `POST /api/v1/deployments` that first puts a version in force in an ephemeral environment (D-161) |
 | role_binding.expire | None: the governance plane's own decision, removing a role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment once its end has passed (D-203) |

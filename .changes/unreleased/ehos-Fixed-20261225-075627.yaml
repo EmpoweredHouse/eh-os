@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The tab Second factor refuses a passkey that another account holds with the same words as a passkey that is not valid.
-time: 2026-12-25T07:56:26.669253+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2917

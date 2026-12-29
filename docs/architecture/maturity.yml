@@ -197,7 +197,7 @@ concepts:
     area: authority
     title: Roles, capabilities and role bindings
     badge: built
-    records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105, D-112, D-119, D-128, D-131, D-161, D-203]
+    records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105, D-112, D-119, D-128, D-131, D-161, D-203, D-267]
     stages: [4]
     pulls: [1310, 1340, 1360, 1445, 1472, 1886, 1888, 1890, 1894]
   credentials-and-keys:
@@ -341,7 +341,7 @@ concepts:
     area: operation
     title: Logs and telemetry
     badge: built
-    records: [D-93, D-94, D-96, D-97, D-102, D-225, D-232, D-233, D-238, D-244, D-245, D-246, D-252, D-263, D-264]
+    records: [D-93, D-94, D-96, D-97, D-102, D-225, D-232, D-233, D-238, D-244, D-245, D-246, D-252, D-263, D-264, D-267]
     stages: [15]
   data-sessions:
     area: operation
@@ -365,7 +365,7 @@ concepts:
     area: evidence
     title: What gets recorded
     badge: built
-    records: [D-03, D-34, D-39, D-43, D-46, D-145, D-169, D-193, D-195, D-225]
+    records: [D-03, D-34, D-39, D-43, D-46, D-145, D-169, D-193, D-195, D-225, D-266]
     stages: [4]
     gaps: [G-21]
   conformance:

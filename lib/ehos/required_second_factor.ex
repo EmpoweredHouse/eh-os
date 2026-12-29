@@ -9,28 +9,29 @@ defmodule Ehos.RequiredSecondFactor do
   - Turning the requirement on, and a day before the one set, widen what it asks for, so each
     asks the Enterprise license for `required_second_factor` (D-247). Turning it off, a later day
     and the same day ask nothing of it: what narrows access or protects never waits for a license
-    (D-212). A lapsed license so leaves the requirement in force.
+    (D-212).
   - A day is today or later, in UTC.
+  - After the last license that names `required_second_factor` ends, the requirement covers only
+    the people whose accounts existed then, and does not start if its day had not come
+    (`Ehos.Accounts.SecondFactorCover`). A later day set then moves the day of the people it
+    covers, and releases none. The reading says how many people it does not cover.
   - Each change is a decision in the audit record, `installation.second_factor_requirement`, with
-    the day set and the day before. After a day is set or moved, each enabled person with no
-    second factor gets mail, off the caller's process (`mail/1`).
+    the day set and the day before. After a day is set or moved, each enabled person the
+    requirement covers who has no second factor gets mail, off the caller's process.
 
   It stands apart from `Ehos.Accounts`, whose sessions read the day, since the license check
   depends on `Ehos.Accounts`.
   """
 
   use Boundary,
-    deps: [Ehos.Accounts, Ehos.Audit, Ehos.Authority, Ehos.Clock, Ehos.Licensing, Ehos.Mailer]
-
-  require Logger
+    deps: [Ehos.Accounts, Ehos.Audit, Ehos.Authority, Ehos.Clock, Ehos.Licensing]
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{PersonNotifier, Scope}
+  alias Ehos.Accounts.Scope
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Licensing
   alias Ehos.Licensing.Features
-  alias Ehos.Mailer
 
   @manage "ehos.second_factor_requirement.manage"
   @topic "second_factor_requirement"
@@ -38,12 +39,19 @@ defmodule Ehos.RequiredSecondFactor do
 
   @typedoc """
   The requirement as the console and EHOS's API show it: the day it starts, or nil while it is
-  off; whether it is in force now; and how many enabled people have no second factor.
+  off; whether it is in force now for the people it covers; how many enabled people it covers who
+  have no second factor; the UTC day the last Enterprise license that named
+  `required_second_factor` ended, while the requirement covers only the people whose accounts
+  existed then, or nil while it covers everyone; whether the day had come by then, as the
+  requirement otherwise does not start; and how many enabled people it does not cover.
   """
   @type reading :: %{
           starts_on: Date.t() | nil,
           in_force: boolean(),
-          without_second_factor: non_neg_integer()
+          without_second_factor: non_neg_integer(),
+          lapsed_on: Date.t() | nil,
+          started: boolean(),
+          not_covered: non_neg_integer()
         }
 
   @typedoc "Why a change was refused."
@@ -65,13 +73,20 @@ defmodule Ehos.RequiredSecondFactor do
   def manages?(_scope), do: false
 
   @doc """
-  The requirement now. Anyone may read it: each person gets its mail and its reminder. The count
-  of people without a second factor is read for whoever may change it, and 0 for anyone else.
+  The requirement now. Anyone may read it: each person gets its mail and its reminder. The counts
+  of people are read for whoever may change it, and 0 for anyone else.
   """
   @spec show(Scope.t() | nil) :: reading()
   def show(scope) do
-    day = Accounts.second_factor_required_from()
-    reading(day, if(manages?(scope), do: Accounts.count_people_without_second_factor(), else: 0))
+    day = Accounts.second_factor_requirement_day()
+    lapse = Accounts.second_factor_lapse()
+
+    counts =
+      if manages?(scope),
+        do: {Accounts.count_people_without_second_factor(), Accounts.count_people_not_covered()},
+        else: {0, 0}
+
+    reading(day, lapse, counts)
   end
 
   @doc """
@@ -95,7 +110,7 @@ defmodule Ehos.RequiredSecondFactor do
 
     with {:ok, {starts_on, was}} <- decided do
       _ = changed()
-      if starts_on != was, do: :ok = mail(starts_on)
+      if starts_on != was, do: :ok = Accounts.mail_second_factor_required()
       {:ok, show(scope)}
     end
   end
@@ -193,57 +208,19 @@ defmodule Ehos.RequiredSecondFactor do
   defp details(day, was),
     do: %{"starts_on" => day && Date.to_iso8601(day), "was" => was && Date.to_iso8601(was)}
 
-  defp reading(day, without),
+  defp reading(day, lapse, {without, not_covered}),
     do: %{
       starts_on: day,
-      in_force: not is_nil(day) and Date.compare(today(), day) != :lt,
-      without_second_factor: without
+      in_force: in_force?(day, lapse),
+      without_second_factor: without,
+      lapsed_on: lapse && DateTime.to_date(lapse.lapsed_at),
+      started: is_nil(lapse) or lapse.started,
+      not_covered: not_covered
     }
 
+  defp in_force?(nil, _lapse), do: false
+  defp in_force?(_day, %{started: false}), do: false
+  defp in_force?(day, _lapse), do: Date.compare(today(), day) != :lt
+
   defp today, do: DateTime.to_date(Ehos.Clock.current().utc_now())
-
-  @doc """
-  Mails each enabled person with no second factor that they need one from `day`, off the caller's
-  process, and returns at once: whether a message reached anyone decides nothing. Nothing for
-  `nil`, or where the installation sends no mail (D-36).
-  """
-  @spec mail(Date.t() | nil) :: :ok
-  def mail(nil), do: :ok
-
-  def mail(%Date{} = day) do
-    if Mailer.enabled?() do
-      started(Task.Supervisor.start_child(__MODULE__, fn -> mailed(day) end))
-    end
-
-    :ok
-  end
-
-  @doc "The process that sends the mail of `mail/1`, which `Ehos.Application` starts."
-  @spec child_spec(term()) :: Supervisor.child_spec()
-  def child_spec(_arg),
-    do:
-      Supervisor.child_spec({Task.Supervisor, name: __MODULE__, max_children: 2}, id: __MODULE__)
-
-  defp started({:ok, _task}), do: :ok
-
-  defp started({:error, reason}),
-    do: Logger.warning("did not mail the requirement of a second factor: #{inspect(reason)}")
-
-  defp mailed(day) do
-    # Swoosh's test adapter hands each message to every process in `$callers`, and the database's
-    # sandbox finds its owner there: the outermost alone. Nothing else reads it.
-    Process.put(:"$callers", Enum.take(Process.get(:"$callers", []), -1))
-
-    # Each on its own: one that fails leaves the others to be sent. PersonNotifier logs a refusal;
-    # what raised is logged by its kind alone, since its message can hold an address.
-    Enum.each(Accounts.people_without_second_factor(), &mail_one(&1, day))
-  end
-
-  defp mail_one(person, day) do
-    _delivered = PersonNotifier.deliver_second_factor_required(person, day)
-    :ok
-  catch
-    kind, _reason ->
-      Logger.error("could not mail the requirement of a second factor: #{inspect(kind)}")
-  end
 end

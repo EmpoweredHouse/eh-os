@@ -2,6 +2,7 @@ defmodule Ehos.Applications.ManifestTest do
   use ExUnit.Case, async: true
 
   alias Ehos.Applications.Manifest
+  alias Ehos.Applications.Manifest.Strict
   alias Ehos.Reductions
 
   @moduletag evidence: "D-38"
@@ -352,18 +353,89 @@ defmodule Ehos.Applications.ManifestTest do
       encoded
     end
 
+    defp crafted_offer(capability) do
+      document =
+        Jason.encode!(%{
+          "schema" => "ehos.manifest/v11",
+          "application" => "t",
+          "offers" => %{"capabilities" => [capability]}
+        })
+
+      assert byte_size(document) <= Manifest.max_bytes()
+      document
+    end
+
     test "is validated with work that grows with its size, not with its size squared" do
-      # 6,000 capabilities and a role naming 50,000 that are not among them: each name was looked
-      # up in a list, which took seconds: 31 million reductions. It takes 13 million now.
-      document = crafted(6_000, Enum.map(1..50_000, &"t.u#{&1}"))
+      # As many capabilities as a list may have, and a role naming as many that are not among them.
+      most = Strict.max_entries()
+      document = crafted(most, Enum.map(1..most, &"t.u#{&1}"))
 
       {reductions, {:error, _messages}} = Reductions.counted(fn -> Manifest.parse(document) end)
-      assert reductions < 20_000_000, "took #{reductions} reductions"
+      assert reductions < 4_000_000, "took #{reductions} reductions"
+    end
+
+    # #61: each wrong entry of a list costs a changeset and its reasons, so a 1 MiB document of `{}`
+    # took gigabytes, more than the governance plane's pod has.
+    test "with a list or an object longer than an application declares is refused by its length, none of it cast" do
+      empty = List.duplicate(%{}, div(Manifest.max_bytes(), 3) - 100)
+      keys = Map.new(1..90_000, &{"k#{&1}", 1})
+      count = length(empty)
+
+      for {fields, reason} <- [
+            {%{"capabilities" => empty}, "capabilities: lists #{count} entries; at most 1000"},
+            {%{"roles" => empty}, "roles: lists #{count} entries; at most 1000"},
+            {%{"contracts" => empty}, "contracts: lists #{count} entries; at most 1000"},
+            {%{"schema" => "ehos.manifest/v11", "offers" => %{"capabilities" => empty}},
+             "offers.capabilities: lists #{count} entries; at most 1000"},
+            {%{"roles" => [%{"capabilities" => Enum.map(1..1001, &"t.c#{&1}")}]},
+             "roles[0].capabilities: lists 1001 entries; at most 1000"},
+            {%{"capabilities" => [%{"principals" => List.duplicate("human", 33)}]},
+             "capabilities[0].principals: lists 33 entries; at most 32"},
+            {%{"capabilities" => [%{}, keys]}, "capabilities[1]: has 90000 fields; at most 32"},
+            {keys, "the manifest has 90002 fields; at most 32"}
+          ] do
+        document =
+          Jason.encode!(
+            Map.merge(%{"schema" => "ehos.manifest/v1", "application" => "t"}, fields)
+          )
+
+        assert byte_size(document) <= Manifest.max_bytes()
+
+        {reductions, result} = Reductions.counted(fn -> Manifest.parse(document) end)
+        assert result == {:error, [reason <> " are accepted"]}
+        assert reductions < 10_000_000, "#{reason}: #{reductions} reductions"
+      end
+    end
+
+    # A path that held the document's own key for each value under it took 1.2 GB and 5 s.
+    test "with a key as long as half the document is refused for the first value past a bound" do
+      key = String.duplicate("k", 400_000)
+      wide = List.duplicate(Map.new(1..33, &{"#{&1}", 0}), 500)
+      zeros = List.duplicate(0, 1000)
+      cut = String.duplicate("k", 63) <> "…"
+
+      wide_lists = crafted_offer(%{key => List.duplicate(wide, 4)})
+      zero_lists = crafted_offer(%{key => List.duplicate(zeros, 250)})
+
+      {wide_us, wide_result} = :timer.tc(fn -> Manifest.parse(wide_lists) end)
+      {zeros_us, zeros_result} = :timer.tc(fn -> Manifest.parse(zero_lists) end)
+
+      assert wide_result ==
+               {:error,
+                [
+                  ~s(offers.capabilities[0]["#{cut}"][0][0]: has 33 fields; at most 32 are accepted)
+                ]}
+
+      assert {:error, reasons} = zeros_result
+      assert Enum.all?(reasons, &(String.length(&1) <= Manifest.max_message_length()))
+
+      # Milliseconds without the copies, and more than the bound with them.
+      assert wide_us + zeros_us < 2_500_000, "took #{wide_us} and #{zeros_us} µs"
     end
 
     test "lists the first reasons it is refused, sorted, and counts the rest" do
       max = Manifest.max_messages()
-      named = Enum.map(1..100_000, &"u#{&1}")
+      named = Enum.map(1..Strict.max_entries(), &"u#{&1}")
 
       assert {:error, messages} = Manifest.parse(crafted(1, named))
       assert length(messages) == max + 1
@@ -371,7 +443,7 @@ defmodule Ehos.Applications.ManifestTest do
       {listed, [rest]} = Enum.split(messages, max)
       assert listed == Enum.sort(listed)
       assert hd(listed) == "roles[0].capabilities: names u1, which this manifest does not declare"
-      assert rest == "and #{100_000 - max} more reasons, not listed"
+      assert rest == "and #{Strict.max_entries() - max} more reasons, not listed"
     end
 
     test "lists every reason when there are no more than that, and counts one more as one" do
