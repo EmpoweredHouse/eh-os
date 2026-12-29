@@ -156,6 +156,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `add` | `EhosWeb.AssistantClientsLive` | Lists another AI assistant client by its address. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
 | `remove` | `EhosWeb.AssistantClientsLive` | Removes a listed client. | Installation › AI assistant clients, the row of the client (Inst-Assistants). |
 | `search` | `EhosWeb.EiRecipientsLive` | Shows only the applications whose name holds the text typed. | Installation › Empowered Intelligence, the search in the head of the card "What applications let out", past 8 rows. |
+| `open_export` | `EhosWeb.EiRecipientsLive` | Reads the values that one application lets out, as its row opens. | Installation › Empowered Intelligence, the name of an application in the card "What applications let out". |
 | `start_recipient` | `EhosWeb.EiRecipientsLive` | Opens the form of a new recipient. | Installation › Empowered Intelligence, "Add a recipient" in the head of the card "Recipients". |
 | `add_recipient` | `EhosWeb.EiRecipientsLive` | Adds a recipient with its first key, and shows the key file one time. | Installation › Empowered Intelligence, the form of a new recipient. |
 | `start_key` | `EhosWeb.EiRecipientsLive` | Opens the form of a new key. | Installation › Empowered Intelligence, "Add a key" on the row of the recipient. |

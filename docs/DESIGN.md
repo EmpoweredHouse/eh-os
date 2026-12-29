@@ -86,7 +86,8 @@ Use the component before writing markup: it already follows the rules.
   in its `:empty` slot rather than in a paragraph under it, shows placeholder rows with `loading`
   while what fills it is still being read, and takes `align="middle"` when a row holds a control.
   What is too long for a cell, such as the roles of a version, goes in its `:detail` slot: a row
-  under the row, the width of the table, which `<.detail_toggle>` in the row opens and closes.
+  under the row, the width of the table, which `<.detail_toggle>` in the row opens and closes. A
+  detail that can hold thousands of values is read when the row opens, with the toggle's `opens`.
 - `<.object_header>` and `<.object_tabs>` for the frame of an object: the path, the title, the
   actions, and one row of tabs. `<.level_header>` for the line of a level under a tab: a link
   back, the level's name with its switcher, and its actions. `EhosWeb.ObjectHooks` reads the

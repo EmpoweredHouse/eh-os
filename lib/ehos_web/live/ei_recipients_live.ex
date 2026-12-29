@@ -187,7 +187,7 @@ defmodule EhosWeb.EiRecipientsLive do
 
         <.table id="ei-export-list" rows={@streams.exports}>
           <:col :let={{id, export}} label="Application">
-            <.detail_toggle for={id}>{export.application}</.detail_toggle>
+            <.detail_toggle for={id} opens={opens(export)}>{export.application}</.detail_toggle>
           </:col>
           <:col :let={{_id, export}} label="Environment">
             <span class="font-mono">{export.environment}</span>
@@ -393,9 +393,12 @@ defmodule EhosWeb.EiRecipientsLive do
         </p>
         <p :for={reason <- @export.reasons} class="font-mono text-xs">{reason}</p>
       </div>
-      <div :if={@export.values != []} class="space-y-2">
+      <div :if={@export.views != []} class="space-y-2">
         <h3 class="font-medium text-fg">These views leave</h3>
-        <.ei_export_views id={"#{@id}-values"} views={@export.values} />
+        <.ei_export_views :if={@export.values} id={"#{@id}-values"} views={@export.values} />
+        <p :if={!@export.values} id={"#{@id}-unread"}>
+          EHOS reads the values. If they do not show, close the row and open it again.
+        </p>
       </div>
       <div :if={@export.not_exported != []}>
         <h3 class="font-medium text-fg">These do not leave</h3>
@@ -420,6 +423,7 @@ defmodule EhosWeb.EiRecipientsLive do
     |> assign(:page_title, "Empowered Intelligence")
     |> assign(:manages, Licensing.manages?(socket.assigns.current_scope))
     |> assign(:enabled, EiRecipients.enabled?())
+    |> assign(:values, %{})
     |> closed()
     |> exports("")
     |> read_key()
@@ -436,12 +440,22 @@ defmodule EhosWeb.EiRecipientsLive do
 
         socket
         |> assign(query: query, export_count: length(shown))
-        |> stream(:exports, shown, reset: true, dom_id: &"ei-export-#{&1.deployment}")
+        |> stream(:exports, Enum.map(shown, &with_values(&1, socket.assigns.values)),
+          reset: true,
+          dom_id: &"ei-export-#{&1.deployment}"
+        )
 
       {:error, :forbidden} ->
         forbidden(socket)
     end
   end
+
+  # The values of the views of an application are sent once a person opens its row, since one
+  # document can hold thousands; `values` has those read so far, by deployment.
+  defp with_values(export, values), do: Map.put(export, :values, values[export.deployment])
+
+  defp opens(%{views: []}), do: %JS{}
+  defp opens(%{deployment: id}), do: JS.push("open_export", value: %{id: id})
 
   # What the page shows for one action alone: the form, and the key file with its private half.
   defp closed(socket), do: assign(socket, adding: nil, form: nil, key_file: nil)
@@ -533,6 +547,24 @@ defmodule EhosWeb.EiRecipientsLive do
 
   def handle_event("search", %{"query" => query}, socket) when is_binary(query),
     do: {:noreply, exports(socket, query)}
+
+  # A click that closes the row asks too, and then the values are there already.
+  def handle_event("open_export", %{"id" => id}, socket)
+      when is_binary(id) and not is_map_key(socket.assigns.values, id) do
+    case EiReads.export(socket.assigns.current_scope, id) do
+      {:ok, export, values} ->
+        socket = update(socket, :values, &Map.put(&1, id, values))
+        export = with_values(export, socket.assigns.values)
+        {:noreply, stream_insert(socket, :exports, export, update_only: true)}
+
+      # Another deployment is in force since the page read them.
+      {:error, :not_found} ->
+        {:noreply, exports(socket, socket.assigns.query)}
+
+      {:error, :forbidden} ->
+        {:noreply, forbidden(socket)}
+    end
+  end
 
   def handle_event("done", _params, socket), do: {:noreply, closed(socket)}
 

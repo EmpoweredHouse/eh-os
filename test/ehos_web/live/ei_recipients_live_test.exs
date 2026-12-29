@@ -308,6 +308,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(view, "#{row.(exports)}-state[data-state=exported]", "Exports")
       assert has_element?(view, "#{row.(exports)}-views", "2 (1 also as documents)")
       detail = "#{row.(exports)}-detail"
+      open(view, exports)
       assert has_element?(view, "#{detail} [data-view=entries] button", "Entries")
       assert has_element?(view, "#{detail} tr:has([data-view=entries])", "5 values")
       refute has_element?(view, "#{detail} tr:has([data-view=entries]) [data-mark=document]")
@@ -353,6 +354,54 @@ defmodule EhosWeb.EiRecipientsLiveTest do
                "#{row.(lets_out_none)}-detail",
                "marks it for export, it has a table, and the check of the contracts accepts it"
              )
+    end
+
+    # An application can let out thousands of values, and the page lists every application.
+    test "sends the values of an application when a person opens it, and keeps them in a search",
+         c do
+      production = environment_fixture(%{name: "live-#{unique()}", type: "production"})
+
+      [opened, closed] =
+        for name <- ["books", "wages"] do
+          application = submitted(c, name)
+          deployed(c, application, production, ei_export_document_id: kept(application))
+        end
+
+      lets_out_none = deployed(c, submitted(c, "visits"), production, [])
+      value = &"#ei-export-#{&1.id}-detail [data-field=member_id]"
+
+      view = page(c)
+      refute has_element?(view, "[data-field]")
+
+      assert has_element?(
+               view,
+               "#ei-export-#{opened.id}-unread",
+               "close the row and open it again"
+             )
+
+      refute has_element?(view, "#ei-export-#{lets_out_none.id}-toggle[phx-click*=push]")
+
+      open(view, opened)
+      assert has_element?(view, value.(opened), "pseudonym")
+      refute has_element?(view, "#ei-export-#{opened.id}-unread")
+      refute has_element?(view, value.(closed))
+
+      render_click(view, "search", %{"query" => "books"})
+      assert has_element?(view, value.(opened))
+      refute has_element?(view, "#ei-export-#{closed.id}")
+    end
+
+    test "shows the deployment in force when a person opens one that no longer is", c do
+      production = environment_fixture(%{name: "live-#{unique()}", type: "production"})
+      application = submitted(c, "books")
+      document = kept(application)
+      before = deployed(c, application, production, ei_export_document_id: document)
+      view = page(c)
+
+      now = deployed(c, application, production, ei_export_document_id: document)
+      open(view, before)
+      refute has_element?(view, "#ei-export-#{before.id}")
+      assert has_element?(view, "#ei-export-#{now.id}")
     end
 
     test "says of each view and field that does not leave why", c do
@@ -442,7 +491,8 @@ defmodule EhosWeb.EiRecipientsLiveTest do
             {"remove_recipient", %{"id" => id}},
             {"start_key", %{"id" => id}},
             {"accept_key", %{"fingerprint" => @offered}},
-            {"search", %{"query" => ""}}
+            {"search", %{"query" => ""}},
+            {"open_export", %{"id" => id}}
           ] do
         person = person_fixture()
         binding = bind_role(person, "ehos.administrator")
@@ -472,6 +522,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
             {"add_recipient", %{"recipient" => "One"}},
             {"add_key", %{"key" => ["One"]}},
             {"search", %{"query" => %{}}},
+            {"open_export", %{"id" => ["one"]}},
             {"remove_key", %{"id" => "one"}},
             {"unknown", %{}}
           ] do
@@ -596,6 +647,10 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       deployed_by_id: c.administrator.id
     })
   end
+
+  # Opens the row of what the deployment lets out, as a person does.
+  defp open(view, deployment),
+    do: view |> element("#ei-export-#{deployment.id}-toggle") |> render_click()
 
   defp page(c) do
     {:ok, view, _html} = live(c.conn, @path)

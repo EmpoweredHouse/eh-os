@@ -237,9 +237,8 @@ defmodule Ehos.EiReads do
   @typedoc """
   What an application in force in a production environment lets out to every recipient: its
   `state`, as `Ehos.EiExport.shown/1` gives it, with the `reasons` of a paused one; each view that
-  leaves, with the names of its fields that do; the `values` of those views, as
-  `Ehos.EiExport.changes/2` gives them where nothing left before; and what does not leave, a view
-  or a field EHOS cannot read, with why, as the role's catalog says it.
+  leaves, with the names of its fields that do; and what does not leave, a view or a field EHOS
+  cannot read, with why, as the role's catalog says it.
   """
   @type export :: %{
           environment: String.t(),
@@ -256,7 +255,6 @@ defmodule Ehos.EiReads do
               fields: [String.t()]
             }
           ],
-          values: [EiExport.Changes.view_change()],
           not_exported: [%{name: String.t(), reason: String.t()}]
         }
 
@@ -268,10 +266,40 @@ defmodule Ehos.EiReads do
   """
   @spec exports(Scope.t() | nil) :: {:ok, [export()]} | {:error, :forbidden}
   def exports(scope) do
-    if EiRecipients.manages?(scope) do
+    with :ok <- may_read_exports(scope) do
       in_force = Deployments.in_force_in_production()
       documents = kept_documents(in_force)
       {:ok, Enum.map(in_force, &export_shown(&1, documents))}
+    end
+  end
+
+  @doc """
+  What the deployment `id` lets out, as `exports/1` gives it, with the values of each view that
+  leaves, as `Ehos.EiExport.changes/2` gives them where nothing left before; `:not_found` when it
+  is not in force in a production environment. One document can hold thousands of values, so they
+  are read for one application at a time. Checks and records as `exports/1` does.
+  """
+  @spec export(Scope.t() | nil, String.t()) ::
+          {:ok, export(), [EiExport.Changes.view_change()]} | {:error, :forbidden | :not_found}
+  def export(scope, id) do
+    with :ok <- may_read_exports(scope),
+         {:ok, in_force} <- in_force(id) do
+      documents = kept_documents([in_force])
+      document = documents[in_force.ei_export_document_id]
+      {:ok, export_shown(in_force, documents), EiExport.changes(nil, document).views}
+    end
+  end
+
+  defp in_force(id) do
+    case Enum.find(Deployments.in_force_in_production(), &(&1.deployment == id)) do
+      nil -> {:error, :not_found}
+      in_force -> {:ok, in_force}
+    end
+  end
+
+  defp may_read_exports(scope) do
+    if EiRecipients.manages?(scope) do
+      :ok
     else
       _ =
         Audit.refused(scope, "ei_export.read", :missing_capability,
@@ -298,14 +326,10 @@ defmodule Ehos.EiReads do
                 fields: Enum.map(view.fields, & &1.name)
               }
 
-        Map.merge(shown, %{
-          views: views,
-          values: EiExport.changes(nil, documents[id]).views,
-          not_exported: export.notExported
-        })
+        Map.merge(shown, %{views: views, not_exported: export.notExported})
 
       _nothing_leaves ->
-        Map.merge(shown, %{views: [], values: [], not_exported: []})
+        Map.merge(shown, %{views: [], not_exported: []})
     end
   end
 

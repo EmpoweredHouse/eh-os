@@ -1,7 +1,8 @@
 defmodule EhosWeb.EiExportController do
   @moduledoc """
   What each application in force in production lets out to recipients, through EHOS's API (D-EI),
-  from `Ehos.EiReads.exports/1`, as the console's tab Empowered Intelligence shows it.
+  from `Ehos.EiReads.exports/1`. The console's tab Empowered Intelligence also shows each value and
+  how it leaves.
 
   An export is `environment`, `application`, `deployment`, `version`, `state` (`exported`, `paused`
   or `none`), `reasons`, `views`, each `name`, `label`, `document` and `fields`, the names of the
@@ -29,6 +30,6 @@ defmodule EhosWeb.EiExportController do
 
   defp export(export) do
     {not_exported, export} = Map.pop!(export, :not_exported)
-    export |> Map.delete(:values) |> Map.put(:notExported, not_exported)
+    Map.put(export, :notExported, not_exported)
   end
 end
