@@ -27,20 +27,20 @@ accepted on 29 December 2026, for [#2893](https://github.com/EmpoweredHouse/eh-o
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893), [#2995](https://github.com/EmpoweredHouse/eh-os/pull/2995) |
 | 1 · A release names its oldest Kubernetes | ◐ | [#2997](https://github.com/EmpoweredHouse/eh-os/issues/2997), [#2999](https://github.com/EmpoweredHouse/eh-os/pull/2999) |
-| 2 · The code of the cluster is in `ehos_platform` | ◐ | [#2998](https://github.com/EmpoweredHouse/eh-os/issues/2998) |
+| 2 · The code of the cluster is in `ehos_platform` | ☑ | [#2998](https://github.com/EmpoweredHouse/eh-os/issues/2998), [ehos-tools#1912](https://github.com/EmpoweredHouse/ehos-tools/pull/1912) |
 | 3 · The developer's cluster uses that code | ☐ | |
 | 4 · A server's installation path takes `local` | ☐ | |
 | 5 · `up`, `invite`, `status`, `stop`, `start`, `down` | ☐ | |
 | 6 · `setup`, `push`, `upgrade` and the sign-in | ☐ | |
 | 7 · The release, the guide and the judge | ☐ | |
 
-**Current:** the code of step 1 is on `main`, and a run by hand of the release workflow shows the field.
-The step stays open until a release of EHOS has the field. The user decided on 29 December 2026 to
-make that release later, but before step 5 starts. Step 2 runs in a session of its own, in ehos-tools.
+**Current:** `ehos_platform` 0.30.0 is released with the code of step 2. The user gave the go for steps
+3 and 4 on 29 December 2026. They run at the same time, each in a session of its own: step 3 in eh-os,
+step 4 in ehos-tools. The code of step 1 is on `main`, but its step stays open until a release of EHOS
+has the field. The user decided to make that release later, but before step 5 starts.
 
-**Next:** the end of step 2. Then steps 3 and 4, on the user's go, once `ehos_platform` with the code
-of step 2 is released. Before step 5: the release of EHOS with the field, on the user's go, which
-closes step 1. Beside the steps,
+**Next:** the end of steps 3 and 4. Before step 5: the release of EHOS with the field, on the user's
+go, which closes step 1. Beside the steps,
 [#3000](https://github.com/EmpoweredHouse/eh-os/issues/3000) adds a way to start the check of an
 older Kubernetes by hand, before a release needs it.
 
@@ -156,8 +156,8 @@ the user's go. Stop after: yes.
 - `lib/ehos_platform/tools.ex` (modified): the pin of k3d.
 - Tests first: the moved tests of `cluster_test.exs`; two clusters whose names, ports and files do
   not meet; `down` of one that leaves the other. They run no Docker.
-- [ ] the tests of `ehos_platform`
-- [ ] the gate of ehos-tools
+- [x] the tests of `ehos_platform`
+- [x] the gate of ehos-tools
 
 ## Step 3: The developer's cluster uses that code
 
