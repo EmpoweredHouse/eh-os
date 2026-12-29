@@ -2,7 +2,7 @@
 The collectors (D-93, D-94, D-246): two pods per node read the logs of the pods on it, attribute
 each line from its pod, and send it to the store and to the destination the installation binds.
 One reads EHOS's own workloads' files and sends them to EHOS's tenant; the other reads the
-environments' files and takes their workloads' OTLP, for the applications' tenant. Each has its own
+environments' files and the applications' egress proxies', and takes the workloads' OTLP, for the applications' tenant. Each has its own
 memory, CPU and queues, so a flood from an application cannot hold back EHOS's lines. They are the
 most privileged readers EHOS ships: they read pods' log files on their node and look pods up across
 the cluster, and write nothing to the cluster.

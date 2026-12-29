@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: EHOS now finds a change of a right that someone makes straight in its database, past EHOS. The database adds the row `rights.change_outside` to the audit record, with what changed, and EHOS writes a warning to its own logs within a minute. EHOS does not stop or undo the change. `docs/audit-api.md` says what to do then.
-time: 2026-12-28T01:07:53.05235+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2442

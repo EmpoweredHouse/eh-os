@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: EHOS takes Mint 1.12.2, which corrects EEF-CVE-2026-155482. A server that EHOS calls could answer with a very long content length, and make EHOS spend much processor time on that answer.
-time: 2026-12-28T18:15:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2980
