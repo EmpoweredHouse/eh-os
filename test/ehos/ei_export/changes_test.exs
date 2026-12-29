@@ -708,6 +708,26 @@ defmodule Ehos.EiExport.ChangesTest do
       assert EiExport.personal_started(nil, renamed, let_out) == []
     end
 
+    test "widens under another name of the table, also where it refers to no entity" do
+      untyped = leaf("string", "id", %{"x-ehos-pseudonym" => "untyped:id"})
+      production = add_field(export_document(), "entries", field("contact", untyped, "pseudonym"))
+
+      candidate =
+        export_document()
+        |> add_field("entries", field("contact", leaf("string", "id")))
+        |> with_view("entries", &%{&1 | "name" => "entries_2"})
+
+      assert widening(EiExport.changes(production, candidate)) == [
+               {"entries_2", "starts", "contact", [], "exit", "pseudonym", "plain"}
+             ]
+
+      # Another read model of the contract, or one of that name in another contract, is another place.
+      for other <- [%{"read_model" => "other"}, %{"contract" => "ledger.other"}] do
+        elsewhere = with_view(candidate, "entries_2", &Map.merge(&1, other))
+        assert widening(EiExport.changes(production, elsewhere)) == []
+      end
+    end
+
     # A document of 1 MiB can hold thousands of pseudonyms and of entities of one subject.
     test "is told in a time and memory that follow the size of the documents" do
       numbers = 1..4_000

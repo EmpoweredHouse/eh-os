@@ -15,10 +15,10 @@ defmodule Ehos.EiExport.Changes do
 
   An identifier was a pseudonym for recipients when production's document lets it out as one, or
   when another document that recipients read by last did (`changes/3`). It is known by
-  the entity it refers to, whatever the view, the field and the path, and by its place: its view,
-  its field and its path. So one that starts to leave as it is, such as from another view, is an
-  `exit` that widens, not a value that starts. One that refers to no entity is known by its place
-  alone.
+  the entity it refers to, whatever the view, the field and the path, and by its place: the view's
+  name or its read model, the field and the path. So one that starts to leave as it is, such as from
+  another view, is an `exit` that widens, not a value that starts. One that refers to no entity is
+  known by its place alone, so also when only the view's table has another name.
 
   A value that leaves on both sides is listed by the first of these that applies:
 
@@ -148,8 +148,8 @@ defmodule Ehos.EiExport.Changes do
         do: {name, %{view: view, values: values(view, untyped)}}
   end
 
-  # What recipients hold of a document: what it let out as pseudonyms, each with whose it is, by the
-  # place, and by the entity whose identifier it is; and what it let out as it is, by the place.
+  # What recipients hold of a document: what it let out as pseudonyms, each with whose it is, by its
+  # places, and by the entity whose identifier it is; and what it let out as it is, by the place.
   # Entities of one subject share their identifiers, so each of them counts.
   defp held(document) do
     values = for {_name, side} <- leaving(document), value <- side.values, do: {side.view, value}
@@ -170,12 +170,23 @@ defmodule Ehos.EiExport.Changes do
     %{
       entities: Map.new(of_subject ++ referred),
       places:
-        Map.new(pseudonyms, fn {view, value} ->
-          {{view["name"], place(value)}, value.pseudonym}
-        end),
+        for(
+          {view, value} <- pseudonyms,
+          place <- places(view, value),
+          into: %{},
+          do: {place, value.pseudonym}
+        ),
       plain: MapSet.new(plain, fn {view, value} -> as_it_is(view, value) end)
     }
   end
+
+  # Where a value leaves from: the view's name, which is its table's, and the read model, which keeps
+  # its contract and its name when the table gets another.
+  defp places(view, value),
+    do: [
+      {view["name"], place(value)},
+      {view["contract"], view["read_model"], place(value)}
+    ]
 
   # A value of one read model, at one place, of one kind.
   defp as_it_is(view, value),
@@ -224,14 +235,15 @@ defmodule Ehos.EiExport.Changes do
           do: view_entry(side, nil, "stops", stopped(side.values))
   end
 
-  # Whose pseudonym a value of `view` was for recipients, by its place or by the entity it refers to,
+  # Whose pseudonym a value of `view` was for recipients, by its places or by the entity it refers to,
   # or nil: another name for a view, a field or a member of it is no way around the rule. One that a
   # document let out as it is, there and of the same kind, was no pseudonym in it, and each document
   # is asked apart.
   defp pseudonym_of(%{kind: {_type, entity}} = value, view, held) do
     Enum.find_value(held, fn document ->
       if not MapSet.member?(document.plain, as_it_is(view, value)),
-        do: document.places[{view["name"], place(value)}] || document.entities[entity]
+        do:
+          Enum.find_value(places(view, value), &document.places[&1]) || document.entities[entity]
     end)
   end
 
