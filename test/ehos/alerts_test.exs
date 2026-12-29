@@ -480,6 +480,16 @@ defmodule Ehos.AlertsTest do
       refute RoleChangesNotice.log?(place, @start, after_start(60))
     end
 
+    test "keep the time of the latest mail when the relay accepts an earlier one after it" do
+      place = {Ecto.UUID.generate(), Ecto.UUID.generate()}
+      :ok = RoleChangesNotice.mailed([place], after_start(600))
+      :ok = RoleChangesNotice.mailed([place], @start)
+      assert RoleChangesNotice.all()[place].mailed_at == after_start(600)
+
+      :ok = RoleChangesNotice.mailed([place], after_start(3_600))
+      assert RoleChangesNotice.all()[place].mailed_at == after_start(3_600)
+    end
+
     test "of one application are told though another's were told between them", c do
       other = %{c | place: %{c.place | environment_id: environment_fixture(%{name: "other"}).id}}
       change(other, 29, at: -120)

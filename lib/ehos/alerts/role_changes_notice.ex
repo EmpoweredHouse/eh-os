@@ -40,10 +40,18 @@ defmodule Ehos.Alerts.RoleChangesNotice do
     match?({1, _rows}, put([place], :logged_at, now, unchanged))
   end
 
-  @doc "Writes that the mail of `now`, which told of `places`, was accepted by the relay."
+  @doc """
+  Writes that the mail of `now`, which told of `places`, was accepted by the relay. A later mail's
+  time stays: the relay can accept this one after it.
+  """
   @spec mailed([place()], DateTime.t()) :: :ok
   def mailed(places, now) do
-    _written = put(places, :mailed_at, now, {:replace, [:mailed_at]})
+    earlier =
+      from n in __MODULE__,
+        where: is_nil(n.mailed_at) or n.mailed_at < ^now,
+        update: [set: [mailed_at: ^now]]
+
+    _written = put(places, :mailed_at, now, earlier)
     :ok
   end
 
