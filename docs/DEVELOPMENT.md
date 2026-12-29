@@ -215,11 +215,22 @@ with a credential you create once, in `ehos-system`, under the name `mix ehos.cl
 looks for; the next deploy mounts it into the operator as a file, which copies it into every
 environment's namespace as `ehos-pull`
 ([D-55](adr/0055-operator-realises-environments-and-deployments.md)). Use a token that may read
-packages and nothing else, such as a classic personal access token with `read:packages` only:
+packages and nothing else, such as a classic personal access token with `read:packages` only.
+
+1. Replace `<your GitHub user>` in this command.
+2. Run the command. It waits for the token and shows no prompt.
+3. Paste the token, then press Enter. The terminal does not show the token.
 
 ```bash
-kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --docker-server=ghcr.io --docker-username=<your GitHub user> --docker-password=<a token with read:packages>
+(unset v; set +ax; IFS= read -rs v && [ -n "$v" ] &&
+  printf '%s:%s' '<your GitHub user>' "$v" | base64 | tr -d '\n' |
+  sed 's/.*/{"auths":{"ghcr.io":{"auth":"&"}}}/' |
+  kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --from-file=.dockerconfigjson=/dev/stdin)
 ```
+
+`kubectl` then prints `secret/ehos-pull-credential created`. If it prints nothing, the token was
+empty: run the command again. The shell does not keep the token in its history. `kubectl` reads it
+from standard input, so other users of the computer do not see it in the list of processes.
 
 Then run `mix ehos.cluster deploy`. Deleting the Secret and deploying again takes the credential
 out of every environment. A cluster made with `up --from-release` has it already.
@@ -354,10 +365,19 @@ a classic personal one, not an installation token of a GitHub App.
 To run it on your own machine, start from no cluster (`mix ehos.cluster down`). The release is read
 with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
 pull credential every environment is given, and `up` writes it, so the Secret in "A private
-registry" is not created by hand. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`, and is skipped without it:
+registry" is not created by hand. Replace `<your GitHub user>` in this command, then run it. It
+waits for the token and shows no prompt. Paste the token, then press Enter. The terminal does not
+show it, and the shell does not keep it in its history:
 
 ```bash
-GHCR_USERNAME=<your GitHub user> GHCR_TOKEN=<a token with read:packages> mix ehos.cluster up --from-release newest
+(unset v; set +ax; IFS= read -rs v &&
+  GHCR_USERNAME='<your GitHub user>' GHCR_TOKEN="$v" mix ehos.cluster up --from-release newest)
+```
+
+When the cluster is up, run the tests. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`,
+and is skipped without it:
+
+```bash
 EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
 ```
 

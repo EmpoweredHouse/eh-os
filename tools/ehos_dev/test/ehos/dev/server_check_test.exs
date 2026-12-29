@@ -809,6 +809,26 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert File.exists?(Path.join(dir, "server.tfvars.json"))
     end
 
+    # The stacktrace of a program that cannot start holds its environment, the secrets included.
+    test "tells only the kind of an error that stops ehosctl from starting", %{
+      opts: opts,
+      dir: dir
+    } do
+      made(dir)
+      mock_environment(%{"EHOS_STATE_PASSPHRASE" => "p", "GHCR_TOKEN" => "t"})
+      expect(CommandRunnerMock, :run_env, fn _binary, _args, _env -> :erlang.error(:eacces) end)
+
+      opts =
+        opts
+        |> Keyword.delete(:ehosctl)
+        |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
+
+      assert ServerCheck.down(opts) ==
+               {:error, "/bin/ehosctl could not be started: ErlangError"}
+
+      assert File.exists?(Path.join(dir, "server.tfvars.json"))
+    end
+
     test "says the server is removed when its folder cannot be", %{opts: opts, dir: dir} do
       made(dir)
       locked = Path.join(dir, "locked")
@@ -920,7 +940,7 @@ defmodule Ehos.Dev.ServerCheckTest do
         |> Keyword.delete(:ehosctl)
         |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
 
-      mock_passphrase("p")
+      mock_environment(%{"EHOS_STATE_PASSPHRASE" => "p", "GHCR_TOKEN" => "t"})
 
       mock_ehosctl_doctor_reported(
         {"helm: missing\nsee https://e.test/oauth/authorize?state=s\n", 1}
@@ -933,22 +953,24 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {"EHOSCTL_CONFIG_DIR", Path.join(dir, "ehosctl")} in env
       assert {"EHOSCTL_INSTALLATION", nil} in env
       assert {"EHOSCTL_INSTALL_DIR", "/bin/unpacked"} in env
-      # EhosPlatform's runner withholds the passphrase unless it is given.
+      # EhosPlatform's runner withholds these two unless they are given.
       assert {"EHOS_STATE_PASSPHRASE", "p"} in env
+      assert {"GHCR_TOKEN", "t"} in env
     end
 
-    test "gives ehosctl no passphrase when this process has none", %{opts: opts} do
+    test "gives ehosctl no passphrase and no token when this process has none", %{opts: opts} do
       opts =
         opts
         |> Keyword.delete(:ehosctl)
         |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
 
-      mock_passphrase(nil)
+      mock_environment(%{})
       mock_ehosctl_doctor_reported({"helm: missing\n", 1})
 
       assert {:error, [_doctor | _]} = ServerCheck.run(opts)
       assert_received {:env, env}
       refute List.keymember?(env, "EHOS_STATE_PASSPHRASE", 0)
+      refute List.keymember?(env, "GHCR_TOKEN", 0)
     end
   end
 
@@ -1350,8 +1372,8 @@ defmodule Ehos.Dev.ServerCheckTest do
     end
   end
 
-  defp mock_passphrase(passphrase),
-    do: expect(EnvironmentMock, :get, fn "EHOS_STATE_PASSPHRASE" -> passphrase end)
+  # What `ehosctl` is given from this process's environment, each name read once.
+  defp mock_environment(environment), do: expect(EnvironmentMock, :get, 2, &environment[&1])
 
   defp mock_ehosctl_doctor_reported(answer) do
     test_pid = self()
