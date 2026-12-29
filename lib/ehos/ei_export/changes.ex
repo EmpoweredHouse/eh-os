@@ -113,7 +113,7 @@ defmodule Ehos.EiExport.Changes do
   @spec changes(map() | nil, map() | nil, [map()]) :: t()
   def changes(from, to, let_out \\ []) do
     {before, now} = {leaving(from), leaving(to)}
-    views = view_changes(before, now, pseudonyms(if(from, do: [from], else: let_out)))
+    views = view_changes(before, now, Enum.map(if(from, do: [from], else: let_out), &held/1))
 
     %{
       description: %{from: before != [], to: now != []},
@@ -148,31 +148,36 @@ defmodule Ehos.EiExport.Changes do
         do: {name, %{view: view, values: values(view, untyped)}}
   end
 
-  # What the documents let out as pseudonyms, each with whose it is: by the place, and by the entity
-  # whose identifier it is. Entities of one subject share their identifiers, so each of them counts.
-  defp pseudonyms(documents) do
-    values =
-      for document <- documents,
-          {view, side} <- leaving(document),
-          %{pseudonym: subject} = value when is_binary(subject) <- side.values,
-          do: {document, view, value}
+  # What recipients hold of a document: what it let out as pseudonyms, each with whose it is, by the
+  # place, and by the entity whose identifier it is; and what it let out as it is, by the place.
+  # Entities of one subject share their identifiers, so each of them counts.
+  defp held(document) do
+    values = for {_name, side} <- leaving(document), value <- side.values, do: {side.view, value}
+    {pseudonyms, plain} = Enum.split_with(values, fn {_view, value} -> value.pseudonym end)
 
     referred =
-      for {_document, _view, %{kind: {_type, entity}, pseudonym: subject}} <- values,
+      for {_view, %{kind: {_type, entity}, pseudonym: subject}} <- pseudonyms,
           entity,
           do: {entity, subject}
 
     of_subject =
-      for {document, _view, %{pseudonym: subject}} <- values,
+      for {_view, %{pseudonym: subject}} <- pseudonyms,
           %{"name" => name, "subject" => ^subject} <- document["entities"],
           do: {name, subject}
 
     %{
       entities: Map.new(of_subject ++ referred),
       places:
-        Map.new(values, fn {_document, view, value} -> {{view, place(value)}, value.pseudonym} end)
+        Map.new(pseudonyms, fn {view, value} ->
+          {{view["name"], place(value)}, value.pseudonym}
+        end),
+      plain: MapSet.new(plain, fn {view, value} -> as_it_is(view, value) end)
     }
   end
+
+  # A value of one read model, at one place, of one kind.
+  defp as_it_is(view, value),
+    do: {view["contract"], view["read_model"], view["name"], place(value), value.kind}
 
   defp values(view, untyped) do
     for field <- view["fields"], {path, leaf} <- leaves(field["schema"], []) do
@@ -205,22 +210,28 @@ defmodule Ehos.EiExport.Changes do
   defp leaves(%{"items" => items}, path), do: leaves(items, path)
   defp leaves(leaf, path), do: [{path, leaf}]
 
-  defp view_changes(before, now, pseudonyms) do
+  defp view_changes(before, now, held) do
     by_name = Map.new(before)
     names = MapSet.new(now, &elem(&1, 0))
 
     Enum.flat_map(now, fn {name, side} ->
-      view_change(Map.get(by_name, name), side, &pseudonym_of(&1, name, pseudonyms))
+      view_change(Map.get(by_name, name), side, &pseudonym_of(&1, side.view, held))
     end) ++
       for {name, side} <- before,
           not MapSet.member?(names, name),
           do: view_entry(side, nil, "stops", stopped(side.values))
   end
 
-  # Whose pseudonym a value of the view `name` was for recipients, by its place or by the entity it
-  # refers to, or nil: another name for a view, a field or a member of it is no way around the rule.
-  defp pseudonym_of(%{kind: {_type, entity}} = value, name, pseudonyms),
-    do: pseudonyms.places[{name, place(value)}] || pseudonyms.entities[entity]
+  # Whose pseudonym a value of `view` was for recipients, by its place or by the entity it refers to,
+  # or nil: another name for a view, a field or a member of it is no way around the rule. One that a
+  # document let out as it is, there and of the same kind, was no pseudonym in it, and each document
+  # is asked apart.
+  defp pseudonym_of(%{kind: {_type, entity}} = value, view, held) do
+    Enum.find_value(held, fn document ->
+      if not MapSet.member?(document.plain, as_it_is(view, value)),
+        do: document.places[{view["name"], place(value)}] || document.entities[entity]
+    end)
+  end
 
   defp view_change(nil, now, pseudonym_of),
     do: [view_entry(nil, now, "starts", Enum.map(now.values, &started(&1, pseudonym_of)))]

@@ -706,6 +706,32 @@ defmodule Ehos.EiExport.ChangesTest do
       assert EiExport.personal_started(nil, renamed, let_out) == []
     end
 
+    test "does not widen where production let it out as it is last, at the same place" do
+      author =
+        field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"}))
+
+      last = add_field(export_document(), "entries", author)
+      changes = EiExport.changes(nil, last, [last])
+
+      assert [%{change: "starts", from: nil, pseudonym: %{from: nil}}] =
+               for(
+                 view <- changes.views,
+                 %{field: "author"} = value <- view.fields,
+                 do: value
+               )
+
+      refute changes.widens
+
+      # One of the documents that let it out as a pseudonym alone is enough.
+      assert EiExport.personal_started(nil, last, [last, export_document()]) == ["entries.author"]
+
+      other = with_view(last, "entries", &%{&1 | "read_model" => "other"})
+      assert EiExport.personal_started(nil, other, [last]) == ["entries.author"]
+
+      assert EiExport.personal_started(nil, under(last, "entries", "entries_2"), [last]) ==
+               ["entries_2.author"]
+    end
+
     test "widens against each of the documents that production may have let out" do
       paid = %{"name" => "payer", "label" => "Payer", "person" => true, "subject" => "payer"}
 
