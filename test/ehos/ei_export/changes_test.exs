@@ -689,10 +689,12 @@ defmodule Ehos.EiExport.ChangesTest do
         assert EiExport.personal_started(nil, candidate, let_out) == [field]
       end
 
-      # Production's own document, when it has one, is the only one that counts.
+      # Beside production's own document they count too.
       named = member_named(export_document())
       author = field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"}))
-      assert EiExport.personal_started(named, add_field(named, "entries", author), let_out) == []
+      candidate = add_field(named, "entries", author)
+      assert EiExport.personal_started(named, candidate) == []
+      assert EiExport.personal_started(named, candidate, let_out) == ["entries.author"]
 
       # One that refers to no entity is known by its place alone.
       untyped = leaf("string", "id", %{"x-ehos-pseudonym" => "untyped:id"})

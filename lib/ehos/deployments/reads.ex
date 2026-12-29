@@ -728,45 +728,46 @@ defmodule Ehos.Deployments.Reads do
     |> Repo.all()
   end
 
-  # D-EI: `Ehos.Deployments.ei_exports_let_out/1`. The deployments that may be in force are read
-  # first: one that is no longer among them for the second query was active, and has its activation,
-  # or let nothing out. A deployment's state does not say whether it was ever active, so its
-  # activation does; one statement reads both tables, back from the newest activation of each pair,
-  # and not every deployment there was.
+  # D-EI: `Ehos.Deployments.ei_exports_let_out/1`. A deployment's state does not say whether it was
+  # ever active, so its activation does. One statement reads both tables, so that an activation
+  # between two reads leaves no document out, and by their indexes. Measured with 100,000
+  # deployments, 1,000 in each pair: 1 pair takes 1 ms and 100 take 42 ms, or 5 and 221 ms where
+  # the last one that brought a document is the oldest.
   @spec ei_exports_let_out([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
           %{{Ecto.UUID.t(), Ecto.UUID.t()} => [Ecto.UUID.t()]}
   def ei_exports_let_out([]), do: %{}
 
   def ei_exports_let_out(pairs) do
-    {application_ids, environment_ids} = pairs |> Enum.uniq() |> Enum.unzip()
+    pairs =
+      for {application_id, environment_id} <- Enum.uniq(pairs),
+          do: %{application_id: application_id, environment_id: environment_id}
 
-    wanted = MapSet.new(pairs)
+    last_active =
+      from a in Activation,
+        join: d in Deployment,
+        on: d.id == a.deployment_id,
+        where:
+          a.application_id == parent_as(:pair).application_id and
+            a.environment_id == parent_as(:pair).environment_id and
+            not is_nil(d.ei_export_document_id),
+        order_by: [desc: a.id],
+        limit: 1,
+        select: %{id: d.id, inserted_at: d.inserted_at}
 
-    may_be_in_force =
-      Repo.all(
-        from d in Deployment,
-          where:
-            d.application_id in ^application_ids and d.environment_id in ^environment_ids and
-              d.state in @in_force and not is_nil(d.ei_export_document_id),
-          select: {{d.application_id, d.environment_id}, d.ei_export_document_id}
-      )
-
-    last =
-      Repo.all(
-        from a in Activation,
-          join: d in Deployment,
-          on: d.id == a.deployment_id,
-          where:
-            a.application_id in ^application_ids and a.environment_id in ^environment_ids and
-              not is_nil(d.ei_export_document_id),
-          distinct: [a.application_id, a.environment_id],
-          order_by: [a.application_id, a.environment_id, desc: a.id],
-          select: {{a.application_id, a.environment_id}, d.ei_export_document_id}
-      )
-
-    (may_be_in_force ++ last)
-    |> Enum.uniq()
-    |> Enum.filter(&MapSet.member?(wanted, elem(&1, 0)))
+    Repo.all(
+      from p in values(pairs, %{application_id: Ecto.UUID, environment_id: Ecto.UUID}),
+        as: :pair,
+        left_lateral_join: last in subquery(last_active),
+        on: true,
+        join: d in Deployment,
+        on: d.application_id == p.application_id and d.environment_id == p.environment_id,
+        where: not is_nil(d.ei_export_document_id),
+        where:
+          is_nil(last.id) or d.inserted_at > last.inserted_at or
+            (d.inserted_at == last.inserted_at and d.id >= last.id),
+        distinct: true,
+        select: {{p.application_id, p.environment_id}, d.ei_export_document_id}
+    )
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 

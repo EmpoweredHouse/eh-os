@@ -13,8 +13,8 @@ defmodule Ehos.EiExport.Changes do
   value, and an array adds nothing. It leaves as a pseudonym where it carries `x-ehos-pseudonym`,
   and as it is otherwise, as the role puts pseudonyms in.
 
-  An identifier was a pseudonym for recipients when production's document lets it out as one or,
-  where production has no document in force, when the last one that it let out did. It is known by
+  An identifier was a pseudonym for recipients when production's document lets it out as one, or
+  when another document that recipients read by last did (`changes/3`). It is known by
   the entity it refers to, whatever the view, the field and the path, and by its place: its view,
   its field and its path. So one that starts to leave as it is, such as from another view, is an
   `exit` that widens, not a value that starts. One that refers to no entity is known by its place
@@ -107,13 +107,13 @@ defmodule Ehos.EiExport.Changes do
   another took right before that other, then those that stop in `from`'s; a field's values by their
   paths. A document compared with itself changes nothing.
 
-  `let_out` is read only where `from` is nil: the documents that production let out last, or may
-  have (`Ehos.Deployments.ei_exports_let_out/1`), whose pseudonyms recipients hold.
+  Recipients hold the pseudonyms of `from`, and of each document of `let_out`: the others that
+  production let out last, or may have (`Ehos.Deployments.ei_exports_let_out/1`).
   """
   @spec changes(map() | nil, map() | nil, [map()]) :: t()
   def changes(from, to, let_out \\ []) do
     {before, now} = {leaving(from), leaving(to)}
-    views = view_changes(before, now, Enum.map(if(from, do: [from], else: let_out), &held/1))
+    views = view_changes(before, now, Enum.map(List.wrap(from) ++ let_out, &held/1))
 
     %{
       description: %{from: before != [], to: now != []},

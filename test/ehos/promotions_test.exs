@@ -2100,6 +2100,21 @@ defmodule Ehos.PromotionsTest do
       activated(approved.deployment)
     end
 
+    defp failed_in_production(c, document) do
+      promotion = promoting(c, document)
+
+      assert {:ok, %Promotion{deployment: deployment}} =
+               Promotions.approve(c.owner, promotion.id)
+
+      assert_received {:written, _spec}
+      failed(deployment)
+    end
+
+    defp failed(deployment), do: state(deployment, :failed)
+
+    defp state(%Deployment{id: id}, state),
+      do: Repo.update_all(from(d in Deployment, where: d.id == ^id), set: [state: state])
+
     defp with_email(personal, exit \\ "plain") do
       marker = if exit == "pseudonym", do: %{"x-ehos-pseudonym" => "untyped:id"}, else: %{}
 
@@ -2309,10 +2324,26 @@ defmodule Ehos.PromotionsTest do
       assert_widens(c, promoting(c, member_named()), "entries.member_id")
     end
 
-    # What recipients hold where the deployment in force has no document: the approval reads it
-    # again, so a deployment that activates or fails meanwhile must not put a document on the list.
-    test "what production let out last is told by its activations and by what may be in force",
-         c do
+    # Recipients read by a deployment from its approval on, so also by one that then fails.
+    test "an identifier that was a pseudonym widens after a deployment that failed", c do
+      failed_in_production(c, Ehos.EiExportFixtures.export_document())
+      assert_widens(c, promoting(c, member_named()), "entries.member_id")
+    end
+
+    test "an identifier widens beside production's document, which did not have it, too", c do
+      without =
+        update_in(member_named(), ["views", Access.at(0), "fields"], fn fields ->
+          Enum.reject(fields, &(&1["name"] == "member_id"))
+        end)
+
+      exported_in_production(c, without, c.ephemeral)
+      failed_in_production(c, Ehos.EiExportFixtures.export_document())
+      assert_widens(c, promoting(c, member_named()), "entries.member_id")
+    end
+
+    # The approval reads it again, so a deployment that activates meanwhile must not put a document
+    # on the list, and one that fails must not take one off it.
+    test "what recipients hold is told by the last activation and the deployments after it", c do
       let_out = fn ->
         pair = {c.application.id, c.production.id}
         # The candidate's environment has a document too, and is asked for of another application.
@@ -2342,19 +2373,15 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %Promotion{deployment: third}} = Promotions.approve(c.owner, none.id)
       assert_received {:written, _spec}
 
-      # The second is not active yet, and may be: both count.
+      # The second is not active yet: both count.
       both = Enum.sort([first.ei_export_document_id, second.ei_export_document_id])
       assert let_out.() == both
 
-      state = fn deployment, state ->
-        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: state])
-      end
-
-      state.(second, :failed)
-      assert let_out.() == [first.ei_export_document_id]
+      failed(second)
+      assert let_out.() == both
 
       # Active, and then replaced by the third, it is the last.
-      state.(second, :activating)
+      state(second, :activating)
       activated(second)
       assert let_out.() == [second.ei_export_document_id]
       activated(third)
