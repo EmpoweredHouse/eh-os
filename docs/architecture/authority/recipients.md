@@ -87,6 +87,9 @@ parts again.
   pseudonym in silence.
 - **Each request is recorded.** The audit record holds each request that the governance plane
   decided, allowed or refused.
+- **A recipient that EHOS did not add is reported.** The database traces each change of a recipient
+  and of a key. It adds a report to the audit record when no decision of EHOS explains the change
+  ([what is recorded](../evidence/what-is-recorded.md)).
 - **No identifier of a person leaves in the clear.** The role puts a pseudonym in its place. A
   pseudonym stays the same for one recipient, so its tables join.
 
@@ -100,6 +103,8 @@ parts again.
   pseudonyms. It holds the pseudonym key, with which it can tell who is behind a pseudonym that a
   recipient holds. With the credentials of the recipients that call it, it reads what they
   may read, recorded under their names.
+- **Someone who holds the password of EHOS's database.** They can add a recipient with a key of
+  their own, and read what every production application lets out. The report does not stop them.
 - **What a recipient already read.** When an application erases a person, EHOS stops letting out
   what the application erased. The recipient keeps what it read before.
 - **A private key that leaks from the recipient.** The key's end, its removal and the reads

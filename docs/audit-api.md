@@ -99,7 +99,8 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
 3. In the console, find the right that the row names. Compare its person, role and scope with `kept` in the row.
    The right can have changed since the report. If the row is a `delete` in `workloads`, look for a new row with
    the same `id` in `workloads`. The database does not trace a new row there, which can name another application.
-4. Remove the right in the console, for example the role binding.
+4. Remove the right in the console, for example the role binding. The console does not show the recipients of
+   the role `ei`: remove a recipient or its key [through EHOS's API](installation-api.md#the-recipients-of-the-role-ei).
 5. If you removed a role binding, read the newest row of `state_changes` for the same `row_id`. Its `operation` is
    `delete`, and its `kept` says what EHOS removed. If that is not the right you compared, someone changed it meanwhile. Start again from step 3.
 6. Change the password of the database role that `database_role` in the row names.

@@ -507,6 +507,8 @@ applications that came to production after the license ended.
 
 Each change is recorded as `ei_recipient.add`, `ei_recipient.remove`, `ei_recipient_key.add` or
 `ei_recipient_key.remove`, allowed or refused. A refused read is recorded as `ei_recipient.read`.
+If someone changes a recipient or a key straight in EHOS's database, the database reports it
+([A right changed outside EHOS](audit-api.md#a-right-changed-outside-ehos)).
 
 | Status | `error` | When |
 | --- | --- | --- |

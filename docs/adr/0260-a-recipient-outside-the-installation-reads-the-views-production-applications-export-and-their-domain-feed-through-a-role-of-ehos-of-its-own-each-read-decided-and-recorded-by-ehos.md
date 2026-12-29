@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-12-23
 decision-makers: [Emil]
-consulted: [D-07, D-26, D-31, D-33, D-39, D-40, D-43, D-57, D-64, D-105, D-119, D-123, D-134, D-145, D-149, D-154, D-175, D-212, D-214, D-247, D-265, G-19, "RFC 7523", "RFC 7638", "RFC 5869", "the design of EI's integration with EHOS, 8 December 2026"]
+consulted: [D-07, D-26, D-31, D-33, D-39, D-40, D-43, D-57, D-64, D-105, D-119, D-123, D-134, D-145, D-149, D-154, D-175, D-212, D-214, D-247, D-265, D-266, G-19, "RFC 7523", "RFC 7638", "RFC 5869", "the design of EI's integration with EHOS, 8 December 2026"]
 ---
 
 # D-260 · A recipient outside the installation reads the views production applications export and their domain feed through a role of EHOS of its own, each read decided and recorded by EHOS
@@ -132,7 +132,9 @@ and the part that faces the internet holds nothing that opens the database.
   silence.
 - The role limits the requests of each recipient, and how many it holds open at once. The
   governance plane bounds each recipient's reads apart from it, at 600 a minute on each of its
-  nodes.
+  nodes. A caller whom EHOS has not named yet is limited by its address at the ingress controller,
+  since the role would ask EHOS about each made-up token. The chart sets that limit, `ei.rateLimit`,
+  to 20 requests a second in bursts of 40.
 - The role's API is versioned in its paths (`/v1/`), and described by an OpenAPI 3.1 document the
   role serves.
 
@@ -273,6 +275,12 @@ to a recipient and each refused, within D-145's bound, which this extends with t
 **each request the governance plane decided**, allowed or refused, as `ei.read`, with what it
 allowed to be read. D-39 gains a recipient as an actor.
 
+A recipient or a key also gives a right that lasts, so the database traces each change of either,
+as [D-266](0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)
+says. A change that no decision of EHOS explains is reported in the audit record. The trace names
+a key by its `kid`, its recipient and its end, and never holds the public key. An export document
+counts only once a deployment names it, and D-266 already traces that name on the deployment.
+
 ### What a compromised `ei` role reaches
 
 The credentials of the recipients that call it while it is compromised, for their ten minutes, and
@@ -360,6 +368,9 @@ Reading environments other than production.
 - Bad, because an erasure in an application does not reach what a recipient already read: EHOS
   stops letting out what the application erased, and what the recipient already took stays with
   it, out of EHOS's reach. This risk is accepted.
+- Bad, because someone who holds the password of EHOS's database can add a recipient with a key of
+  their own, and read from outside the installation what every production application exports.
+  D-266 reports it, and does not stop it.
 - Bad, because each read waits for the governance plane.
 - Bad, because the recipient's private key lives in EI's settings. A leak is bounded by the key's
   end, its removal, and the reads recorded under it.
@@ -377,6 +388,8 @@ These tests would fail if the decision stopped holding:
 - the recipient, its keys and its credential: `test/ehos/ei_recipients_test.exs`,
   `test/ehos_web/sign_in/ei_recipient_token_test.exs`,
   `test/ehos_web/controllers/ei_recipient_controller_test.exs`;
+- a recipient or a key added by hand reported, and what EHOS decides about them not:
+  `test/ehos/ei_recipients_trace_test.exs`, `test/ehos/repo/rights_trace_test.exs`;
 - the license that a new recipient and a later end need, and that a removal, a replacement and a
   read do not, with the license on, missing, not started and lapsed: "the Enterprise license" in
   `test/ehos/ei_recipients_test.exs` and `test/ehos_web/controllers/ei_recipient_controller_test.exs`;

@@ -55,7 +55,10 @@ defmodule Ehos.Repo.RightsTraceTest do
     # write of licenses sets the end with no decision; a new row keeps no day.
     "second_factor_cover" => {~w(update delete), ~w(covered_until updated_at), []},
     # A renewal gives the people it newly covers 7 days. When they were mailed grants nothing.
-    "second_factor_renewals" => {@every, ~w(mailed_at), []}
+    "second_factor_renewals" => {@every, ~w(mailed_at), []},
+    # Who reads, from outside the installation, what every production application exports (D-260).
+    "ei_recipients" => {@every, [], []},
+    "ei_recipient_keys" => {@every, [], []}
   }
 
   @sessions "a forged one is a forged sign-in, whose decisions are recorded under the wrong name"
@@ -89,6 +92,7 @@ defmodule Ehos.Repo.RightsTraceTest do
     "secret_versions" => @no_right,
     "secret_deletions" => @no_right,
     "domain_mappings" => @no_right,
+    "ei_pseudonym_fingerprints" => @no_right,
     "parked_requests" => @no_right,
     "application_builds" => @kept,
     "assistant_documents" => @kept,
@@ -97,8 +101,15 @@ defmodule Ehos.Repo.RightsTraceTest do
     "deployment_graph_parts" => @kept,
     "graph_documents" => @kept,
     "graph_document_names" => @kept,
+    "ei_export_documents" =>
+      "what an application lets out only once a deployment names it, which is traced there",
+    "domain_activations" => @kept,
+    "domain_feed_outcomes" => @kept,
+    "domain_feed_items" => @kept,
+    "domain_feed_parts" => @kept,
     "mail_idempotency_keys" => @kept,
     "second_factor_wrong_codes" => @bounds,
+    "domain_feed_attempts" => @bounds,
     "second_factor_notices" => @state,
     "served_domains" => @state,
     "installation_domain_checks" => @state,

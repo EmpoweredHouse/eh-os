@@ -155,6 +155,12 @@ defmodule Ehos.Unboxed do
   def remove_template(name), do: removed("environment_templates", "name = $1", [name])
 
   @doc """
+  Removes the recipient of the `ei` role named `name` and every row that names it, its keys among
+  them, as `remove_application/1` does.
+  """
+  def remove_recipient(name), do: removed("ei_recipients", "name = $1", [name])
+
+  @doc """
   Removes sign-in's rows for the client `client_id`: its refresh tokens, its client assertions,
   its codes, spent ones found by whom they were for among `person_ids`, and the audit record's
   rows that name the client.
