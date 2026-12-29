@@ -339,15 +339,14 @@ defmodule EhosWeb.PromotionsLiveTest do
 
       view = reviewed(c, promotion)
 
-      entries =
-        ~s(#promotion-ei-export .ei-export-view[data-view="entries"][data-change="starts"])
+      entries = ~s(#promotion-ei-export [data-view="entries"][data-change="starts"])
 
-      assert has_element?(view, entries)
+      assert has_element?(view, entries <> " button[aria-expanded=false]", "Entries")
 
       assert has_element?(
                view,
                entries <> ~s( .ei-export-field[data-field="member_id"]),
-               "as a pseudonym"
+               "pseudonym"
              )
 
       assert has_element?(
@@ -363,8 +362,8 @@ defmodule EhosWeb.PromotionsLiveTest do
       refute has_element?(view, ~s(.ei-export-field[data-field="name"] [data-mark="free-text"]))
 
       for {field, said} <- [
-            {"account_id", "It leaves as it is"},
-            {"member_id", "It leaves as a pseudonym."}
+            {"account_id", "Make sure that it names no person."},
+            {"member_id", "The contract does not say what this identifier names."}
           ] do
         mark = entries <> ~s( .ei-export-field[data-field="#{field}"] [data-mark="untyped-id"])
         assert has_element?(view, mark, said)
@@ -372,16 +371,17 @@ defmodule EhosWeb.PromotionsLiveTest do
 
       assert has_element?(
                view,
-               ~s(#promotion-ei-export .ei-export-view[data-view="accounts"] [data-mark="document"]),
-               "as documents"
+               ~s{#promotion-ei-export tr:has([data-view="accounts"]) [data-mark="document"]},
+               "Also as documents"
              )
 
       assert has_element?(
                view,
-               entries <> ~s( .ei-export-field[data-field="lines"][data-path="amount"])
+               entries <> ~s( .ei-export-field[data-field="lines"][data-path="amount"]),
+               "lines.amount"
              )
 
-      refute has_element?(view, ~s(.ei-export-view[data-view="audit_log"]))
+      refute has_element?(view, ~s(#promotion-ei-export [data-view="audit_log"]))
       assert has_element?(view, "#promotion-ei-export-description", "starts to leave")
       assert has_element?(view, "#ei-export-widens")
       assert has_element?(view, ~s(#register-needed [data-reason="ei-export"]))

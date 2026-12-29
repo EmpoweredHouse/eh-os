@@ -1,110 +1,323 @@
 defmodule EhosWeb.EiExportComponents do
   @moduledoc """
   Shows what a promotion lets out to recipients, the systems outside the installation that read
-  through the role `ei` (D-EI): the export on each side, whether the business description starts or
-  stops leaving, and each view and value of the candidate's export document that starts or stops
-  leaving against production's, or changes, as `Ehos.EiExport.changes/2` gives them. A view or a
-  value that took another's place says so. A personal value, a value a person writes and an
-  identifier with no referent are marked, for the approver to read before the rest. A label is
+  through the role `ei` (D-EI), as `Ehos.EiExport.changes/2` gives it: a card with a row for each
+  view of the candidate's export document that starts or stops leaving against production's, or
+  that changes. A row counts the values that change and what the approver must check in them, and
+  opens the table of the values. Each value has its label, its field in the code and how it leaves.
+
+  To check are a personal value, one that left as a pseudonym and leaves as it is, one that a
+  person writes, and an identifier with no referent that leaves as it is. The first two stand out
+  where they widen authority. A view or a value that took another's place says so. A label is
   isolated in `<bdi>`, as a capability's is (D-75).
   """
 
-  use Phoenix.Component
+  use EhosWeb, :html
 
-  @doc """
-  The review's `ei_export` of a promotion to `environment`: why nothing would leave, if so, and
-  what starts and stops leaving or changes; "none" when nothing does.
-  """
   attr :export, :map, required: true, doc: "the review's `ei_export`"
   attr :environment, :string, required: true, doc: "the name of the environment promoted to"
   attr :id, :string, required: true
 
-  @spec ei_export_changes(map()) :: Phoenix.LiveView.Rendered.t()
-  def ei_export_changes(assigns) do
+  @doc """
+  What the list of a promotion's changes says of the review's `ei_export` when no view changes:
+  "none", and why nothing leaves, where a document is missing or refused.
+  """
+  @spec ei_export_unchanged(map()) :: Phoenix.LiveView.Rendered.t()
+  def ei_export_unchanged(assigns) do
     ~H"""
-    <span id={@id}>
-      <span
-        :if={@export.from && @export.from.state == "paused"}
-        id={"#{@id}-from-paused"}
-        class="mb-2 block"
-      >
-        EHOS refused the export document of the deployment that was current in {@environment} at
-        the request. No view and no business description of the application left {@environment} then.
-      </span>
-      <span :if={@export.to.state == "paused"} id={"#{@id}-paused"} class="mb-2 block">
-        EHOS refused the export document of the candidate. If you approve the promotion, no
-        view and no business description of the application leaves {@environment}. Recipients see that the export is paused, but not the reasons. The reasons:
-        <span :for={reason <- @export.to.reasons} class="block font-mono text-xs">
-          {reason}
-        </span>
-      </span>
-      <span :if={@export.to.state == "none"} id={"#{@id}-none"} class="mb-2 block">
-        The candidate has no export document. If you approve the promotion, nothing of the
-        application leaves {@environment}.
-      </span>
-      <span
-        :if={description_said(@export.description)}
-        id={"#{@id}-description"}
-        class="mb-2 block"
-      >
-        {description_said(@export.description)}
-      </span>
-      <%= if @export.views == [] do %>
-        none
-      <% else %>
-        <span
-          :for={{before, view} <- Enum.zip([nil | @export.views], @export.views)}
-          class="ei-export-view mt-2 block first:mt-0"
-          data-view={view.view}
-          data-change={view.change}
-        >
-          <span class="inline-flex flex-wrap items-center gap-x-2">
-            <bdi class="text-fg">{view.label || view.view}</bdi>
-            <span class="font-mono text-[11px] [overflow-wrap:anywhere] text-fg-tertiary">
-              {view.view}
-            </span>
-          </span>
-          <span :if={took_its_place?(before, view)} class="block">
-            It is another read model than before, under the same name.
-          </span>
-          <span class="block">{view_said(view)}</span>
-          <span :if={document_said(view.document)} class="block" data-mark="document">
-            {document_said(view.document)}
-          </span>
-          <span
-            :for={{before, value} <- Enum.zip([nil | view.fields], view.fields)}
-            class="ei-export-field block pl-4"
-            data-field={value.field}
-            data-path={Enum.join(value.path, ".")}
-            data-change={value.change}
-            data-personal={to_string(value.personal)}
-            data-free-text={to_string(value.free_text)}
-            data-untyped-id={to_string(value.untyped_id)}
-            data-widens={to_string(value.widens)}
-          >
-            <bdi class="text-fg">{value.label || value.field}</bdi>
-            <span class="font-mono text-[11px] [overflow-wrap:anywhere] text-fg-tertiary">
-              {Enum.join([value.field | value.path], ".")}
-            </span>
-            {value_said(value)}
-            <span :if={took_its_place?(before, value)}>
-              It is another value than before, under the same name.
-            </span>
-            <strong :if={value.personal and value.to != nil} class="block" data-mark="personal">
-              The contract marks this field personal. The team of the application lets it out.
-            </strong>
-            <strong :if={value.free_text and value.to != nil} class="block" data-mark="free-text">
-              A person writes this value, so it can hold any text, also personal data.
-            </strong>
-            <strong :if={value.untyped_id and value.to != nil} class="block" data-mark="untyped-id">
-              The contract does not say what this identifier names. {untyped_said(value.to)}
-            </strong>
-          </span>
-        </span>
-      <% end %>
+    <span id={@id} class="block space-y-2">
+      <.whole export={@export} environment={@environment} id={@id} />
+      <span class="block">none</span>
     </span>
     """
   end
+
+  attr :export, :map, required: true, doc: "the review's `ei_export`"
+  attr :environment, :string, required: true, doc: "the name of the environment promoted to"
+  attr :id, :string, required: true
+
+  @doc "The card of the views that the review's `ei_export` changes, when there is one."
+  @spec ei_export_changes(map()) :: Phoenix.LiveView.Rendered.t()
+  def ei_export_changes(assigns) do
+    ~H"""
+    <.table_card
+      :if={@export.views != []}
+      id={@id}
+      title="Changes for recipients"
+      count={length(@export.views)}
+    >
+      <:description>
+        What leaves {@environment} for recipients, the systems outside the installation such as
+        Empowered Intelligence. If you approve, {views_said(@export.views)}. Open a view to see
+        its values. <.docs_link path="architecture/authority/recipients.md">What leaves</.docs_link>
+      </:description>
+      <:actions :if={match?([_, _ | _], @export.views)}>
+        <.button id={"#{@id}-open-all"} phx-click={all_rows(@id, true)}>Open all</.button>
+        <.button id={"#{@id}-close-all"} phx-click={all_rows(@id, false)} hidden>Close all</.button>
+      </:actions>
+      <:notice :if={whole?(@export)}>
+        <div class="space-y-2 text-sm">
+          <.whole export={@export} environment={@environment} id={@id} />
+        </div>
+      </:notice>
+      <:empty>none</:empty>
+      <.views id={"#{@id}-views"} views={@export.views} />
+      <:foot :if={pseudonyms?(@export.views)}>
+        <span class="text-fg-tertiary">
+          A pseudonym is a code that EHOS puts in place of the value, the same one each time. A
+          recipient can tell that rows are about the same person or thing, but not which one.
+        </span>
+      </:foot>
+    </.table_card>
+    """
+  end
+
+  # What holds for the whole export, not for one view of it.
+  attr :export, :map, required: true
+  attr :environment, :string, required: true
+  attr :id, :string, required: true
+
+  defp whole(assigns) do
+    ~H"""
+    <span
+      :if={@export.from && @export.from.state == "paused"}
+      id={"#{@id}-from-paused"}
+      class="block"
+    >
+      EHOS refused the export document of the deployment that was current in {@environment} at
+      the request. No view and no business description of the application left {@environment} then.
+    </span>
+    <span :if={@export.to.state == "paused"} id={"#{@id}-paused"} class="block">
+      EHOS refused the export document of the candidate. If you approve the promotion, no
+      view and no business description of the application leaves {@environment}. Recipients see that the export is paused, but not the reasons. The reasons:
+      <span :for={reason <- @export.to.reasons} class="block font-mono text-xs">
+        {reason}
+      </span>
+    </span>
+    <span :if={@export.to.state == "none"} id={"#{@id}-none"} class="block">
+      The candidate has no export document. If you approve the promotion, nothing of the
+      application leaves {@environment}.
+    </span>
+    <span :if={description_said(@export.description)} id={"#{@id}-description"} class="block">
+      {description_said(@export.description)}
+    </span>
+    """
+  end
+
+  defp whole?(%{from: from, to: to, description: description}),
+    do:
+      (from != nil and from.state == "paused") or to.state in ["paused", "none"] or
+        description_said(description) != nil
+
+  # A row for each view, which opens its values.
+  attr :id, :string, required: true
+  attr :views, :list, required: true
+
+  defp views(assigns) do
+    ~H"""
+    <.table id={@id} rows={placed(@views, @id)} row_id={& &1.id}>
+      <:col :let={row} label="View">
+        <span class="ei-export-view" data-view={row.of.view} data-change={row.of.change}>
+          <.detail_toggle for={row.id}>
+            <bdi class="font-medium">{row.of.label || row.of.view}</bdi>
+          </.detail_toggle>
+        </span>
+      </:col>
+      <:col :let={row} label="In the code">
+        <.code_name>{row.of.view}</.code_name>
+      </:col>
+      <:col :let={row} label="If you approve">
+        <span class="block text-fg">{view_said(row.of)}</span>
+        <span :if={document_said(row.of)} data-mark="document">{document_said(row.of)}</span>
+        <span :if={row.took_place?} class="block" data-mark="replaced">
+          It is another read model than before, under the same name.
+        </span>
+      </:col>
+      <:col :let={row} label="Values">
+        <span class="block whitespace-nowrap text-fg">{values_said(row.of)}</span>
+        <span :if={pseudonyms_said(row.of)} class="whitespace-nowrap">
+          {pseudonyms_said(row.of)}
+        </span>
+      </:col>
+      <:col :let={row} label="To check">
+        <span :if={checks(row.of) == []} class="text-fg-tertiary">nothing</span>
+        <span
+          :for={check <- checks(row.of)}
+          class="mb-1 block whitespace-nowrap last:mb-0"
+          data-check={check.mark}
+          data-widens={to_string(check.widens?)}
+        >
+          <.badge :if={check.widens?} kind={:accent}>{check.said}</.badge>
+          <.to_check :if={!check.widens?}>{check.said}</.to_check>
+        </span>
+      </:col>
+      <:detail :let={row}>
+        <.values id={"#{row.id}-values"} view={row.of} />
+      </:detail>
+    </.table>
+    """
+  end
+
+  # The values of a view that start or stop leaving, or change. How each leaves now is said of a
+  # view that leaves already, since nothing of one that starts left before.
+  attr :id, :string, required: true
+  attr :view, :map, required: true
+
+  defp values(assigns) do
+    assigns = assign(assigns, :before?, assigns.view.change != "starts")
+
+    ~H"""
+    <%!-- It takes no part in the widths of the columns, which so stay in place when a row opens. --%>
+    <div
+      class="w-0 min-w-full space-y-3 pl-5 text-[13px]"
+      data-view={@view.view}
+      data-change={@view.change}
+    >
+      <p>
+        In the code, this view is the read model
+        <.code_name>{@view.read_model}</.code_name>
+        of the contract <.code_name>{@view.contract}</.code_name>.
+      </p>
+      <p :if={@view.change == "stops" and @view.fields == []}>
+        No value of it leaves any more. A recipient keeps what it read before.
+      </p>
+      <%!-- Not `table/1`: its columns stay at one place from view to view, so they can be compared. --%>
+      <div :if={@view.fields != []} class="overflow-x-auto rounded-lg border border-line-faint">
+        <table id={@id} class="w-full min-w-[46rem] table-fixed">
+          <thead>
+            <tr>
+              <th class={[table_head_class(), "w-[24%]"]}>Value</th>
+              <th class={[table_head_class(), "w-[24%]"]}>In the code</th>
+              <th :if={@before?} class={[table_head_class(), "w-[14%]"]}>Now</th>
+              <th class={[table_head_class(), "w-[14%]"]}>
+                {if @before?, do: "If you approve", else: "Leaves"}
+              </th>
+              <th class={table_head_class()}>Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              :for={row <- placed(@view.fields, @id)}
+              id={row.id}
+              class="ei-export-field"
+              data-field={row.of.field}
+              data-path={Enum.join(row.of.path, ".")}
+              data-change={row.of.change}
+            >
+              <td class={value_cell_class()}>
+                <bdi :if={row.of.label} class="text-fg">{row.of.label}</bdi>
+                <span :if={!row.of.label} class="text-fg-tertiary">no label</span>
+              </td>
+              <td class={value_cell_class()}>
+                <.code_name>{Enum.join([row.of.field | row.of.path], ".")}</.code_name>
+              </td>
+              <td :if={@before?} class={value_cell_class()}><.leaves how={row.of.from} /></td>
+              <td class={value_cell_class()}><.leaves how={row.of.to} /></td>
+              <td class={value_cell_class()}>
+                <span :if={row.took_place?} class="mb-1 block last:mb-0" data-mark="replaced">
+                  It is another value than before, under the same name.
+                </span>
+                <span
+                  :for={{mark, check?, said} <- notes(row.of)}
+                  class="mb-1 block last:mb-0"
+                  data-mark={mark}
+                >
+                  <.to_check :if={check?}>{said}</.to_check>
+                  <span :if={!check?}>{said}</span>
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    """
+  end
+
+  # Lower than a cell of `table/1`, since a view can have many values.
+  defp value_cell_class,
+    do: "border-t border-line-faint px-4 py-2 align-top text-fg-secondary"
+
+  attr :how, :string, required: true, doc: "`plain`, `pseudonym`, or nil where it does not leave"
+
+  defp leaves(%{how: "pseudonym"} = assigns), do: ~H"<.badge>pseudonym</.badge>"
+  defp leaves(%{how: "plain"} = assigns), do: ~H|<span class="text-fg">As it is</span>|
+  defp leaves(%{how: nil} = assigns), do: ~H|<span class="text-fg-tertiary">Does not leave</span>|
+
+  slot :inner_block, required: true
+
+  defp to_check(assigns) do
+    ~H"""
+    <span class="flex items-start gap-1.5 text-fg">
+      <.icon name="hero-exclamation-triangle" class="mt-px size-4 shrink-0 text-fg-tertiary" />
+      <span>{render_slot(@inner_block)}</span>
+    </span>
+    """
+  end
+
+  # A name of the application's code, set apart from the words of a label or a sentence. On one line,
+  # so that no space comes between it and the full stop after it.
+  slot :inner_block, required: true
+
+  defp code_name(assigns),
+    do: ~H|<code class={code_name_class()}>{render_slot(@inner_block)}</code>|
+
+  defp code_name_class do
+    "inline-block max-w-full rounded-sm border border-line-faint bg-surface-2 px-1.5 py-px " <>
+      "font-mono text-[11.5px] break-words text-fg-secondary"
+  end
+
+  # Opens or closes each row, as its `detail_toggle/1` does, and gives the other button its place.
+  defp all_rows(id, open?) do
+    {this, other} = if open?, do: {"open", "close"}, else: {"close", "open"}
+    details = "##{id}-views > tbody > tr[id$='-detail']"
+
+    if(open?,
+      do: JS.remove_attribute("hidden", to: details),
+      else: JS.set_attribute({"hidden", "hidden"}, to: details)
+    )
+    |> JS.set_attribute({"aria-expanded", to_string(open?)}, to: "##{id}-views button")
+    |> JS.set_attribute({"hidden", "hidden"}, to: "##{id}-#{this}-all")
+    |> JS.remove_attribute("hidden", to: "##{id}-#{other}-all")
+    |> JS.focus(to: "##{id}-#{other}-all")
+  end
+
+  # Each view, or each value of a view, with an id of its own. `Ehos.EiExport.changes/2` gives one
+  # that stops right before the one that took its place, so two can have one name.
+  defp placed(changes, id) do
+    for {{before, change}, at} <- Enum.with_index(Enum.zip([nil | changes], changes)) do
+      %{id: "#{id}-#{at}", of: change, took_place?: took_place?(before, change)}
+    end
+  end
+
+  defp took_place?(%{change: "stops"} = before, %{change: "starts"} = change),
+    do: name(before) == name(change)
+
+  defp took_place?(_before, _change), do: false
+
+  defp name(%{field: field, path: path}), do: {field, path}
+  defp name(%{view: view}), do: view
+
+  # Such as "2 views start to leave and 1 view changes".
+  defp views_said(views) do
+    [
+      {"starts", "1 view starts to leave", "views start to leave"},
+      {"stops", "1 view stops leaving", "views stop leaving"},
+      {"changes", "1 view changes", "views change"}
+    ]
+    |> Enum.map(fn {change, one, many} ->
+      counted(Enum.count(views, &(&1.change == change)), one, many)
+    end)
+    |> Enum.reject(&is_nil/1)
+    |> case do
+      [first, second, third] -> "#{first}, #{second} and #{third}"
+      said -> Enum.join(said, " and ")
+    end
+  end
+
+  defp counted(0, _one, _many), do: nil
+  defp counted(1, one, _many), do: one
+  defp counted(count, _one, many), do: "#{count} #{many}"
 
   # The approver consents to it with the first view: it tells the business of the whole application,
   # not of that view alone.
@@ -118,45 +331,95 @@ defmodule EhosWeb.EiExportComponents do
 
   defp description_said(_same), do: nil
 
-  defp view_said(%{change: "starts"}), do: "Starts to leave, with these values:"
-  defp view_said(%{change: "stops"}), do: "Stops leaving."
-  defp view_said(%{change: "changes", fields: []}), do: "Leaves on both sides."
-  defp view_said(%{change: "changes"}), do: "Leaves on both sides. These values change:"
-
-  # `Ehos.EiExport.changes/2` gives a view or a value that stops right before the one that took its
-  # place.
-  defp took_its_place?(%{change: "stops", view: name}, %{change: "starts", view: name}), do: true
-
-  defp took_its_place?(%{change: "stops", field: field, path: path}, %{
-         change: "starts",
-         field: field,
-         path: path
-       }),
-       do: true
-
-  defp took_its_place?(_before, _value), do: false
+  defp view_said(%{change: "starts"}), do: "Starts to leave"
+  defp view_said(%{change: "stops"}), do: "Stops leaving"
+  defp view_said(%{change: "changes"}), do: "Changes"
 
   # A recipient turns documents into statements with a language model, so this is said apart.
-  defp document_said(%{from: false, to: true}),
-    do: "Recipients also start to read this view as documents."
+  defp document_said(%{change: "starts", document: %{to: true}}), do: "Also as documents"
 
-  defp document_said(%{from: true, to: false}),
-    do: "Recipients stop reading this view as documents."
+  defp document_said(%{change: "changes", document: %{from: false, to: true}}),
+    do: "Starts to be read as documents"
+
+  defp document_said(%{change: "changes", document: %{from: true, to: false}}),
+    do: "Stops being read as documents"
 
   defp document_said(_same), do: nil
 
-  defp untyped_said("pseudonym"), do: "It leaves as a pseudonym."
-  defp untyped_said("plain"), do: "It leaves as it is, so make sure that it names no person."
+  defp values_said(%{change: "starts", fields: fields}),
+    do: counted(length(fields), "1 value", "values")
 
-  defp value_said(%{change: "starts", to: "pseudonym"}), do: "starts to leave as a pseudonym."
-  defp value_said(%{change: "starts"}), do: "starts to leave as it is."
-  defp value_said(%{change: "stops"}), do: "stops leaving."
-  defp value_said(%{change: "exit", to: "pseudonym"}), do: "leaves as a pseudonym, not as it is."
-  defp value_said(%{change: "exit"}), do: "leaves as it is, not as a pseudonym."
+  defp values_said(%{change: "stops"}), do: "all stop"
 
-  defp value_said(%{change: "personal", personal: true}),
-    do: "leaves as before, and the contract now marks its field personal."
+  defp values_said(%{change: "changes", fields: fields}),
+    do: counted(length(fields), "1 changes", "change") || "unchanged"
 
-  defp value_said(%{change: "personal"}),
-    do: "leaves as before, and the contract no longer marks its field personal."
+  defp pseudonyms_said(%{change: "starts", fields: fields}) do
+    fields
+    |> Enum.count(&(&1.to == "pseudonym"))
+    |> counted("1 as a pseudonym", "as pseudonyms")
+  end
+
+  defp pseudonyms_said(_view), do: nil
+
+  defp pseudonyms?(views) do
+    Enum.any?(views, fn view -> Enum.any?(view.fields, &("pseudonym" in [&1.from, &1.to])) end)
+  end
+
+  # What the approver must check in a view, the weightiest first. An identifier with no referent
+  # that leaves as a pseudonym names nobody, so only its own row speaks of it.
+  defp checks(%{fields: fields}) do
+    for {mark, one, many} <- [
+          {"personal", "1 personal value", "personal values"},
+          {"no-pseudonym", "1 no longer a pseudonym", "no longer pseudonyms"},
+          {"free-text", "1 text that a person writes", "texts that a person writes"},
+          {"untyped-id", "1 identifier that can name a person",
+           "identifiers that can name a person"}
+        ],
+        held = Enum.filter(fields, &({mark, true} in marks(&1))),
+        held != [] do
+      %{
+        mark: mark,
+        said: counted(length(held), one, many),
+        widens?: mark in ["personal", "no-pseudonym"] and Enum.any?(held, & &1.widens)
+      }
+    end
+  end
+
+  defp notes(value),
+    do: for({mark, check?} <- marks(value), do: {mark, check?, said(mark, value)})
+
+  # What a value's row says of it, and whether the approver must check it.
+  defp marks(%{to: nil}), do: []
+
+  defp marks(%{to: to} = value) do
+    for {mark, true, check?} <- [
+          {"personal", value.personal, true},
+          {"no-longer-personal", value.change == "personal" and not value.personal, false},
+          {"no-pseudonym", value.change == "exit" and to == "plain", true},
+          {"free-text", value.free_text, true},
+          {"untyped-id", value.untyped_id, to == "plain"}
+        ],
+        do: {mark, check?}
+  end
+
+  defp said("personal", %{change: "personal"}), do: "The contract now marks this field personal."
+
+  defp said("personal", _value),
+    do: "The contract marks this field personal. The team of the application lets it out."
+
+  defp said("no-longer-personal", _value),
+    do: "The contract no longer marks this field personal."
+
+  defp said("no-pseudonym", _value),
+    do: "It left as a pseudonym before. Now a recipient can see whom or what it names."
+
+  defp said("free-text", _value),
+    do: "A person writes this value, so it can hold any text, also personal data."
+
+  defp said("untyped-id", %{to: "pseudonym"}),
+    do: "The contract does not say what this identifier names."
+
+  defp said("untyped-id", _value),
+    do: "The contract does not say what this identifier names. Make sure that it names no person."
 end
