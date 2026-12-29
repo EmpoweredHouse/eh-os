@@ -114,10 +114,11 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
    `delete`, and its `kept` says what EHOS removed. If that is not the right you compared, someone changed it meanwhile. Start again from step 3.
 6. Change the password of the database role that `database_role` in the row names. A connection that is open stays
    open after that. So end each connection of that role with `pg_terminate_backend`, as a role with the right to do so.
-   If the role is `ehos_app`, EHOS's own server signs in as it. EHOS cannot read its database until the Secret with
-   that password has the new one and the pods of the server restart. The value
-   `governance.database.cloudnativepg.runtimeRoleSecret` or `governance.database.runtimeSecretName` of
-   [the chart](../deploy/charts/ehos/README.md) names the Secret.
+   If the role is `ehos_app`, EHOS's own server signs in as it, with the password in a Secret. EHOS cannot read its
+   database until that Secret has the new password and the pods of the server restart. The values of
+   [the chart](../deploy/charts/ehos/README.md) name the Secret:
+   `governance.database.cloudnativepg.runtimeRoleSecret` or `governance.database.runtimeSecretName`. If neither is
+   set, the chart made the Secret, and its name ends with `-runtime`.
 7. Find out who had the old password, or who could run code in EHOS. Take that access away. If they could also read
    the new password, do step 6 again.
 8. If you removed the keys of the recipients, read each row of `state_changes` that is newer than the row of step 1.
