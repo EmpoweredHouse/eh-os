@@ -107,7 +107,8 @@ Where it falls short of the target:
   `ehosctl` 0.74.0 still calls the route that EHOS had before the page. A later release prints the
   address of the page ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)).
 - **One Enterprise feature exists**: the requirement of a second factor of everyone
-  ([a second factor](../authority/second-factor.md)). A lapse leaves it in force. The release trusts
+  ([a second factor](../authority/second-factor.md)). A lapse leaves it in force for the people it
+  covered then, and it covers nobody who joins later until a new license. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
 - **A feature says that it needs Enterprise** in the list of features, which names one
   ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The one way a feature asks, `Ehos.Licensing.require/2`, and

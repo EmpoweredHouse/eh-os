@@ -50,7 +50,12 @@ defmodule Ehos.Repo.RightsTraceTest do
        ~w(name totp_last_step passkey_sign_count passkey_aaguid passkey_transports updated_at),
        []},
     "second_factor_recovery_codes" => {~w(insert update), ~w(used_at), ~w(used_at)},
-    "second_factor_requirement" => {@every, [], []}
+    "second_factor_requirement" => {@every, [], []},
+    # Whom the requirement covers after an Enterprise license ends: the day kept for that end. Each
+    # write of licenses sets the end with no decision; a new row keeps no day.
+    "second_factor_cover" => {~w(update delete), ~w(covered_until updated_at), []},
+    # A renewal gives the people it newly covers 7 days. When they were mailed grants nothing.
+    "second_factor_renewals" => {@every, ~w(mailed_at), []}
   }
 
   @sessions "a forged one is a forged sign-in, whose decisions are recorded under the wrong name"
@@ -231,6 +236,21 @@ defmodule Ehos.Repo.RightsTraceTest do
              "INSERT INTO workloads (id, application_id, environment_id, inserted_at) " <>
                "VALUES ('#{person.id}', gen_random_uuid(), gen_random_uuid(), now())"
            ) == :check_violation
+  end
+
+  test "a new cover of the second factor keeps no day, which only a traced change sets" do
+    insert = "INSERT INTO second_factor_cover (covered_until, inserted_at, updated_at, "
+
+    for {column, value} <- [{"day_at_end", "'2026-12-28'"}, {"day_kept_for", "now()"}] do
+      assert refused(insert <> "#{column}) VALUES (now(), now(), now(), #{value})") ==
+               :check_violation
+    end
+
+    Repo.query!(insert <> "day_at_end) VALUES (now(), now(), now(), NULL)")
+    Repo.query!("UPDATE second_factor_cover SET day_at_end = '2026-12-28', day_kept_for = now()")
+
+    assert [["update", ["day_at_end", "day_kept_for"], _kept, _was]] =
+             traces("second_factor_cover")
   end
 
   test "a deployment that ended is traced when it is brought back in force, and not as EHOS moves one" do

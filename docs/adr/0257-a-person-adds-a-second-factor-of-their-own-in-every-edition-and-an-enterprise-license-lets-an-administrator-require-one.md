@@ -16,6 +16,13 @@ stand in for a mailbox, the removals and the command on the server are built and
 [#2952](https://github.com/EmpoweredHouse/eh-os/issues/2952). The plan
 [a-second-factor-at-sign-in.md](../plans/a-second-factor-at-sign-in.md) says what is left.
 
+*Amended on 28 December 2026 (the user's decision of 27 December 2026 on
+[#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):* after the last Enterprise license
+that names `required_second_factor` ends, the requirement no longer stays complete. It covers only
+the people whose accounts existed at that end, a day not reached by then does not start, and a
+renewal covers everyone again with 7 days for the people it adds. "Community and Enterprise" and
+"Confirmation" say it in full.
+
 ## In short
 
 A person signs in to EHOS with a password or a mailed link. Whoever steals that password can open
@@ -271,6 +278,35 @@ password. The user chose all four on 22 December 2026.
 - **When the EE license lapses, the requirement stays in force**, also for a person who joins later
   and for a start date not reached yet, since it narrows access (D-212). An administrator can turn it
   off. To turn it on again needs a license.
+  *Amended on 28 December 2026 (the user's decision of 27 December 2026 on
+  [#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):* a complete requirement after a
+  lapse gave a company no reason to renew: it could buy one license, turn the requirement on, and
+  keep it. The requirement now ends partly. A lapse is D-247's: the `exp` of the last EE license
+  that names the feature, or the moment the installation stores its revocation. A gap before a
+  license bought ahead is no lapse (D-212).
+  - If the date had come by the lapse, the requirement stays in force for each person whose
+    account existed then (made before that second). They still cannot remove their last factor. No
+    person loses a protection they had, so D-212's rule holds.
+  - A person who joins after the lapse is not covered: they sign in without a second factor, are
+    neither mailed nor reminded, and can add one of their own, and remove it. The console and
+    `ehosctl` say how many people the requirement does not cover, and why.
+  - A date not reached by the lapse does not start: the requirement covers nobody.
+  - A renewal, a write of licenses that brings the end of the cover back into the future, covers
+    everyone again. Each person it adds, whose account existed at the renewal and whom the
+    requirement did not cover at the lapse, needs a factor from 7 days after the day of the
+    renewal, or from the date if later, with the mail and the reminder a new date gives.
+  - Turning the requirement off, or putting the date back, needs no license, as before. A date
+    put back after the lapse moves the date of the people the requirement covers, and covers
+    nobody else, nor fewer people: whom it covers follows the date as it stood at the lapse (the
+    user's decision of 29 December 2026). Otherwise putting the date back after a lapse would
+    release everyone, as a date not reached by the lapse covers nobody.
+
+  The end is known ahead from the stored licenses, so the answer follows the clock alone, never
+  when a page opens or a job runs. What this gives up: an account made after a lapse can be less
+  protected than the others, and a company where few people join loses little if it does not
+  renew. Rejected: the requirement complete (no reason to renew), and the requirement off at the
+  lapse (a late invoice would weaken sign-in for the whole company, against D-212). How it is
+  built is on #2961.
 - The requirement may move to CE later; D-212 allows that direction and forbids the other. So a
   person's own second factor, once released in CE, can never become paid.
 
@@ -369,6 +405,14 @@ Nothing is built yet. The steps must write these tests, tagged `D-257`:
 - With a lapsed license, the requirement still refuses, also a person who joined after the lapse, and
   a date not reached yet still starts it; it can be turned off, and turning it on is
   refused as `enterprise_required`.
+  *Amended on 28 December 2026 ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):*
+  with a lapsed license, the requirement refuses each person whose account existed at the lapse and
+  nobody who joined after it, an account made in the second of the lapse included; a date not
+  reached by then does not start; a revocation, a gap before a license bought ahead, the revocation
+  of that license before it starts, a renewal and a second lapse each give the answer above, before
+  any job runs; a date put back after the lapse moves the date of the people it covers and releases
+  none; it can be turned off, and turning it on is refused as `enterprise_required`.
+  `test/ehos/accounts/second_factor_cover_test.exs` holds it.
 - Each removal and each change of the requirement leaves an audit record
   ([FM-21](../TESTING.md#authority) for the refusals).
 

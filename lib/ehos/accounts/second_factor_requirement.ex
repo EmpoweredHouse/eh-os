@@ -4,8 +4,8 @@ defmodule Ehos.Accounts.SecondFactorRequirement do
   opens nothing but the page that adds a factor, and its open pages close. The requirement starts
   at 00:00 UTC that day. It is one row, or none while nobody is required to have one.
 
-  Nothing here reads the license: a lapsed Enterprise license leaves the row as it is, so the
-  requirement stays in force, also for a person who joins later and for a day not reached yet.
+  Nothing here reads the license: a lapsed Enterprise license leaves the row as it is, and
+  `Ehos.Accounts.SecondFactorCover` says whom the requirement still covers then.
   `Ehos.RequiredSecondFactor` changes the row, and asks the license where a change widens what the
   requirement asks for. `Ehos.Accounts` reads it.
   """
