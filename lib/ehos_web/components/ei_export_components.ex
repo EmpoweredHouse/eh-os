@@ -119,12 +119,17 @@ defmodule EhosWeb.EiExportComponents do
       <:col :let={row} label="View">
         <span class="ei-export-view" data-view={row.of.view} data-change={row.of.change}>
           <.detail_toggle for={row.id}>
-            <bdi class="font-medium">{row.of.label || row.of.view}</bdi>
+            <%!-- The team writes the label, up to 256 characters: it wraps, so that "To check" stays in sight. --%>
+            <bdi class="inline-block min-w-24 max-w-64 text-left font-medium whitespace-normal [overflow-wrap:anywhere]">
+              {row.of.label || row.of.view}
+            </bdi>
           </.detail_toggle>
         </span>
       </:col>
       <:col :let={row} label="In the code">
-        <.code_name>{row.of.view}</.code_name>
+        <span class="block min-w-24 max-w-52">
+          <.code_name>{row.of.view}</.code_name>
+        </span>
       </:col>
       <:col :let={row} label="If you approve">
         <span class="block text-fg">{view_said(row.of)}</span>
@@ -270,7 +275,7 @@ defmodule EhosWeb.EiExportComponents do
 
   defp code_name_class do
     "inline-block max-w-full rounded-sm border border-line-faint bg-surface-2 px-1.5 py-px " <>
-      "font-mono text-[11.5px] break-words text-fg-secondary"
+      "font-mono text-[11.5px] [overflow-wrap:anywhere] text-fg-secondary"
   end
 
   # Opens or closes each row, as its `detail_toggle/1` does, and gives the other button its place.
