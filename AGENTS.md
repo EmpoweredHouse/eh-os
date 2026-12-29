@@ -91,7 +91,7 @@ built to be read and reviewed by people who were not in the room.
 - Use the already included and available `:req` (`Req`) library for HTTP requests, **avoid** `:httpoison`, `:tesla`, and `:httpc`. Req is included by default and is the preferred HTTP client for Phoenix apps
 ### Phoenix v1.8 guidelines
 
-- **Always** begin your LiveView templates with `<Layouts.app flash={@flash} ...>` which wraps all inner content
+- **Always** begin your LiveView templates with `<Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>` which wraps all inner content. Without `navigation`, the page has no menu
 - The `MyAppWeb.Layouts` module is aliased in the `my_app_web.ex` file, so you can use it without needing to alias it again
 - Anytime you run into errors with no `current_scope` assign:
   - You failed to follow the Authenticated Routes guidelines, or you failed to pass `current_scope` to `<Layouts.app>`
@@ -122,7 +122,8 @@ custom classes must fully style the input
 
 A page of the console is **always placed inside the __existing__ `live_session :require_authenticated_person` block**.
 A page of a person's own account that opens without `ehos.console.use` goes in `live_session :account`
-(D-131), and `live_session :second_factor` holds only the page that adds a second factor (D-257). Each
+(D-131). `live_session :second_factor` holds only the page that adds a second factor (D-257), in a
+scope of its own, whose plug also lets in a person whose second factor is due. Each
 mounts `EhosWeb.StorableText` first (D-49):
 
     scope "/", AppWeb do
