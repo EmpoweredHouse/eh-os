@@ -215,10 +215,17 @@ with a credential you create once, in `ehos-system`, under the name `mix ehos.cl
 looks for; the next deploy mounts it into the operator as a file, which copies it into every
 environment's namespace as `ehos-pull`
 ([D-55](adr/0055-operator-realises-environments-and-deployments.md)). Use a token that may read
-packages and nothing else, such as a classic personal access token with `read:packages` only:
+packages and nothing else, such as a classic personal access token with `read:packages` only.
+
+This command waits for the token. Replace `<your GitHub user>` first, then run the command, paste
+the token and press Enter. The terminal does not show the token, and the shell does not keep it in
+its history. `kubectl` reads it from standard input, so other users of the computer do not see it
+in the list of processes:
 
 ```bash
-kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --docker-server=ghcr.io --docker-username=<your GitHub user> --docker-password=<a token with read:packages>
+(unset v; set +ax; IFS= read -rs v &&
+  printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s"}}}' '<your GitHub user>' "$v" |
+  kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --from-file=.dockerconfigjson=/dev/stdin)
 ```
 
 Then run `mix ehos.cluster deploy`. Deleting the Secret and deploying again takes the credential
