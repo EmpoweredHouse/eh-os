@@ -55,7 +55,7 @@ concepts:
     title: "`ehosctl` and its two planes"
     badge: built
     interim: true
-    records: [D-87, D-89]
+    records: [D-87, D-89, D-268]
     stages: [7, 13]
   application-template:
     area: platform

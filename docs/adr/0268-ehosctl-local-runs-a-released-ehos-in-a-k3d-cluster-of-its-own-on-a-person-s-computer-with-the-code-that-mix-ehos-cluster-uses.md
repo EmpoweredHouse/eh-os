@@ -216,7 +216,8 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
 This record amends [D-27](0027-local-toolchain-and-cluster.md) (the code of the local
 cluster is no longer eh-os's alone, and Mix is the entry point for the developer's cluster only),
 [D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
-(the platform plane also has commands that need only Docker, and a group can hold commands of two
+(the platform plane also has commands that need no account of a
+provider or a server, only this computer's Docker, and a group can hold commands of two
 planes, so its test looks at each command and not at the file that lists them) and D-92 (the package
 also makes the local cluster, and `release.json` has one more field). `mix ehos.cluster deploy`
 keeps D-148's stricter rule, which refuses a cluster older than the pin. In ehos-tools, `local up`

@@ -8,7 +8,8 @@ consulted: []
 # D-87 · `ehosctl` is one tool for the developer and the operator, with a governed plane through EHOS's API and a platform plane outside it
 
 *Amended by [D-268](0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md) (accepted, 29 December 2026, not built yet):* the
-platform plane also has commands that need only Docker, `ehosctl local`. A group can hold commands of
+platform plane also has commands that need no account of a provider or a server, only this
+computer's Docker: those of `ehosctl local`, except `local setup`, which is governed. A group can hold commands of
 two planes, so the test of the planes looks at each command, not at the file that lists them.
 
 *Amended by [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md) (accepted, 16 November 2026, not built yet):* `ehosctl db connect` and `db tunnel` are for the instances EHOS runs. On a resource outside the installation they refuse, and name the provider's means.
