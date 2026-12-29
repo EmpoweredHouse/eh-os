@@ -31,6 +31,14 @@ defmodule Ehos.Repo.Migrations.CreateEiExportDocuments do
 
     # A document is written once, and never changed.
     execute("REVOKE UPDATE, TRUNCATE ON ei_export_documents FROM #{@role}")
+
+    # D-266: a document says what may leave, so one added by hand under the digest of the next one
+    # would let out what the application's team did not. Its application and digest are kept.
+    execute("""
+    CREATE TRIGGER trace_change_of_rights
+    AFTER INSERT OR UPDATE OR DELETE ON public.ei_export_documents
+    FOR EACH ROW EXECUTE FUNCTION public.trace_change_of_rights('', '', 'application_id digest')
+    """)
   end
 
   def down do
