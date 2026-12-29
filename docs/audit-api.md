@@ -113,10 +113,16 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
 5. If you removed a role binding, read the newest row of `state_changes` for the same `row_id`. Its `operation` is
    `delete`, and its `kept` says what EHOS removed. If that is not the right you compared, someone changed it meanwhile. Start again from step 3.
 6. Change the password of the database role that `database_role` in the row names. A connection that is open stays
-   open after that, so end each connection of that role with `pg_terminate_backend`.
-7. Find out who had that password, or who could run code in EHOS. Take that access away.
-8. If you removed the keys of the recipients, look for reports that are newer than your own changes. If there is one,
-   start again from step 1. If there is none, add a new key to each recipient. Do not add a key before that:
+   open after that. So end each connection of that role with `pg_terminate_backend`, as a role with the right to do so.
+   If the role is `ehos_app`, EHOS's own server signs in as it. EHOS cannot read its database until the Secret with
+   that password has the new one and the pods of the server restart. The value
+   `governance.database.cloudnativepg.runtimeRoleSecret` or `governance.database.runtimeSecretName` of
+   [the chart](../deploy/charts/ehos/README.md) names the Secret.
+7. Find out who had the old password, or who could run code in EHOS. Take that access away. If they could also read
+   the new password, do step 6 again.
+8. If you removed the keys of the recipients, read each row of `state_changes` that is newer than the row of step 1.
+   It has also the changes that gave no report. If your team did not make one of them, do the steps from step 3
+   for that row. If your team made them all, add a new key to each recipient. Do not add a key before that:
    whoever made the change could change again what leaves.
 
 If someone rolled back the migrations of EHOS's database after the report, the old rows of `state_changes` are
