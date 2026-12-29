@@ -401,13 +401,13 @@ defmodule Ehos.EiExport.ChangesTest do
              {["slot"], "plain"}
            ]
 
-    unblocked =
+    with_memo =
       with_field(export_document(), "entries", "lines", fn lines ->
         put_in(lines, ["schema", "items", "properties", "memo"], leaf("string", "string"))
       end)
 
     assert [%{view: "entries", change: "changes", fields: [memo]}] =
-             EiExport.changes(export_document(), unblocked).views
+             EiExport.changes(export_document(), with_memo).views
 
     assert {memo.field, memo.path, memo.change, memo.to} == {"lines", ["memo"], "starts", "plain"}
   end
