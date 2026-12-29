@@ -623,3 +623,11 @@ Look for these on purpose; each one has already happened here.
   4 connections. The test process holds one, and `Ehos.Unboxed.await_waiting_on_lock/3` takes one
   for each look. #2869's first test held three more and failed in CI after it passed locally.
   Count the connections that a test holds at once, and run it with `ERL_FLAGS="+S 2:2"` as well.
+- **A claim is recorded where the work that consumes it starts.** #2961's first draft marked a
+  renewal mailed in the write of licenses, before the mail started: a crash in between lost the
+  mail for good. Claim it inside the task that sends, and let the next load pick up what nobody
+  claimed.
+- **A value that a rule reads at a moment is kept as it stood then.** #2961's first draft asked
+  "had the day come by the end of the license?" with the day as it is now, so a later day set
+  after the end released everyone. When a rule depends on a setting at a past moment, keep the
+  setting as it was then, and test a change of it after that moment.
