@@ -183,7 +183,15 @@ defmodule Ehos.Accounts.SecondFactorCover do
     # Under a lock of its own: two writes at once read the end one after the other, so a renewal
     # is recorded once, and a row that does not exist yet has no lock to take.
     _locked = Repo.query!("SELECT pg_advisory_xact_lock(hashtext('second_factor_cover'))")
-    stored = Repo.one(from c in __MODULE__, select: %{until: c.covered_until, day: c.day_at_end})
+    # The row's lock too: a later day that keeps the day at the end holds it until it commits, so
+    # a renewal meanwhile reads the kept day, and not the later day after it.
+    stored =
+      Repo.one(
+        from c in __MODULE__,
+          lock: "FOR UPDATE",
+          select: %{until: c.covered_until, day: c.day_at_end}
+      )
+
     now = DateTime.truncate(now, :second)
     until = covered_until && DateTime.truncate(covered_until, :second)
 
@@ -202,17 +210,16 @@ defmodule Ehos.Accounts.SecondFactorCover do
   defp renewed(%{until: %DateTime{} = was} = stored, until, now) do
     if ended?(was, now) and not ended?(until, now) do
       day = stored.day || SecondFactorRequirement.starts_on()
-
-      _renewal =
-        Repo.insert!(%SecondFactorRenewal{lapsed_at: was, day_at_end: day, renewed_at: now})
-
-      :ok
-    else
-      :ok
+      _renewal = record_renewal(was, day, now)
     end
+
+    :ok
   end
 
   defp renewed(_stored, _until, _now), do: :ok
+
+  defp record_renewal(was, day, now),
+    do: Repo.insert!(%SecondFactorRenewal{lapsed_at: was, day_at_end: day, renewed_at: now})
 
   defp ended?(nil = _until, _now), do: false
   defp ended?(%DateTime{} = until, now), do: DateTime.compare(now, until) != :lt

@@ -273,6 +273,24 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
     assert Accounts.second_factor_required_from(second) == ~D[2030-02-12]
   end
 
+  test "after a renewal and a second end, whom it covers follows the day at the second end", c do
+    licensed(c, @start, @ends)
+    {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, @today)
+    covered = joined(c)
+    # 2030-01-26: after the first end, a later day.
+    advance(c.clock, 11 * @day)
+    {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, ~D[2030-03-01])
+    assert Accounts.second_factor_required_from(covered) == ~D[2030-03-01]
+
+    # 2030-01-27: a renewal of 5 days, which ends on 2030-02-01, before the day.
+    advance(c.clock, @day)
+    licensed(c, now(c), now(c) + 5 * @day)
+    advance(c.clock, 6 * @day)
+
+    assert Accounts.second_factor_required_from(covered) == nil
+    assert %{lapsed_on: ~D[2030-02-01], started: false} = RequiredSecondFactor.show(c.admin)
+  end
+
   test "with no end stored, it covers everyone, until the node's next load stores it", c do
     licensed(c, @start, @ends)
     {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, @today)
