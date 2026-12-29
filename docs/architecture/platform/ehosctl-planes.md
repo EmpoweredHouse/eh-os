@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-13.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md), [D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)
+**Records:** [D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md), [D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md), [D-268](../../adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)
 
 <!-- /generated -->
 
@@ -41,6 +41,11 @@ while EHOS is down; inviting a person, or signing one back in, runs inside EHOS 
 there. It holds no credential of EHOS's,
 and no command of it reads or writes an application's data
 ([installation and upgrade](installation-and-upgrade.md)).
+
+The platform plane also makes and removes an EHOS on the person's own computer. For that it needs
+the computer's Docker and no account of a provider
+([D-268](../../adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
+That part is not built yet ([#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893)).
 
 The two planes keep their state apart: the governed plane its sign-ins, the platform plane each
 server's state. Installing EHOS hands the governed plane the installation's name, its address and
