@@ -104,8 +104,9 @@ parts again.
 - **What leaves is what a deployment brought.** A view leaves only when an accepted export
   document of a deployment in force in production lists it. The domain feed leaves only with a
   view. No setting outside a deployment widens it.
-- **Nothing leaves of an application that marks nothing.** A read model that a team forgets to mark
-  stays inside.
+- **Nothing leaves of an application that marks nothing.** The data of a read model that a team
+  forgets to mark stays inside. Its queries can be in the business description once another view
+  leaves.
 - **A removed key stops at the next request.** The governance plane checks the recipient and its
   key at each request.
 - **A changed pseudonym key is refused.** The governance plane pins the fingerprint of the key at
