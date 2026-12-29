@@ -442,10 +442,11 @@ jobs:
         # restore_timeout/0, #1447). A test with no timeout of its own gets the same bound.
         # Ehos.ModuleTimes lists the slowest modules; ExUnit's own --slowest-modules would turn on
         # --trace, which drops every test's timeout. --partitions splits by file.
-        run: >-
-          mix test --only "$ONLY" ${ALSO:+--include "$ALSO"} --timeout "$TIMEOUT"
-          ${PARTITIONS:+--partitions "$PARTITIONS"}
-          --formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes $FILES
+        run: |
+          read -ra files <<<"$FILES"
+          mix test --only "$ONLY" ${ALSO:+--include "$ALSO"} --timeout "$TIMEOUT" \
+            ${PARTITIONS:+--partitions "$PARTITIONS"} \
+            --formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes "${files[@]}"
 
       # Also when the job's bound cancels it, the hang the bound is for.
       - name: Show the cluster's state

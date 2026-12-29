@@ -231,11 +231,13 @@ repository. Preparing the notes and `release.json` is one job, with read access 
 them is another, which runs only `gh`, in the environment `release`, and checks first that the
 tag still names the commit prepared. In eh-os what installs the release, and the notes, are made
 by a third job before them, which compiles nothing. A fourth job fetches the dependencies that
-preparing compiles. It holds the permission to start a workflow, which getting a token for
-EHOS's private dependencies needs, and compiles nothing. Each publishing job holds one permission to
-write, to push the chart or to create the release, and checks first that `release.json` names
-exactly what that third job made, and that each file is the one it hashed: code compiled while
-`release.json` was written cannot change the chart, the modules or the notes. Which tags may be
+preparing compiles, with read access only, and compiles nothing. The job "Oldest Kubernetes" runs
+the code of the cluster tests, with read access only, when it proves the oldest Kubernetes. Each
+publishing job holds one permission to write, to push the chart or to create the release. It
+checks first that `release.json` names exactly what that third job made, and that each file is
+the one that the third job or Prepare hashed. So code compiled while `release.json` was written
+cannot change the chart, the modules or the notes, and code that runs after it cannot change
+`release.json`. Which tags may be
 released is that environment's deployment rule and the repository's tag ruleset, the
 maintainer's settings; who must approve a release is
 the environment's too.

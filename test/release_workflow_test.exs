@@ -133,6 +133,32 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert output =~ ~s(release.json names the oldest Kubernetes "1.36", the release proved 1.37)
   end
 
+  # The cluster check runs test code and its dependencies in the same run, after Prepare uploaded
+  # release.json, and code in a run can replace an artifact: the publishing jobs take the file only
+  # with the SHA-256 Prepare gave as its output, which no artifact reaches.
+  @tag evidence: "D-268"
+  test "a release stops when release.json is not the file Prepare wrote", %{
+    workflow: workflow,
+    tmp_dir: dir
+  } do
+    assert workflow["jobs"]["prepare"]["outputs"]["release-sha256"] ==
+             "${{ steps.release.outputs.sha256 }}"
+
+    for job <- ["publish-chart", "publish"] do
+      assert workflow["jobs"][job]["env"]["RELEASE_SHA256"] ==
+               "${{ needs.prepare.outputs.release-sha256 }}"
+    end
+
+    release = full_release()
+
+    assert {output, 1} =
+             check_release_json(workflow, dir, release, %{
+               "RELEASE_SHA256" => String.duplicate("0", 64)
+             })
+
+    assert output =~ "release.json: FAILED"
+  end
+
   # D-268: the value is proved. The cluster tests run on the k3s of deploy/k3d/ehos.yaml; an older
   # oldest Kubernetes gets a cluster of its own, and a newer one was never run.
   @tag evidence: "D-268"
@@ -217,7 +243,7 @@ defmodule Ehos.ReleaseWorkflowTest do
 
   # The publishing jobs' check of release.json against what Package made, run on `release` with
   # the files Package made: its output and exit status.
-  defp check_release_json(workflow, dir, release) do
+  defp check_release_json(workflow, dir, release, overrides \\ %{}) do
     version = Ehos.Version.version()
 
     files = %{
@@ -240,10 +266,8 @@ defmodule Ehos.ReleaseWorkflowTest do
 
     File.mkdir_p!(Path.join(dir, "release"))
 
-    File.write!(
-      Path.join(dir, "release/release.json"),
-      release |> Map.replace("modules", modules) |> JSON.encode!()
-    )
+    release_json = release |> Map.replace("modules", modules) |> JSON.encode!()
+    File.write!(Path.join(dir, "release/release.json"), release_json)
 
     env = %{
       "RUNNER_TEMP" => dir,
@@ -254,8 +278,10 @@ defmodule Ehos.ReleaseWorkflowTest do
       "MODULES_SHA256" => modules["sha256"],
       "CHART_SHA256" => sha256.("installs/chart/ehos-#{version}.tgz"),
       "NOTES_SHA256" => sha256.("installs/notes.md"),
-      "OLDEST_KUBERNETES" => Ehos.Version.oldest_kubernetes()
+      "OLDEST_KUBERNETES" => Ehos.Version.oldest_kubernetes(),
+      "RELEASE_SHA256" => :sha256 |> :crypto.hash(release_json) |> Base.encode16(case: :lower)
     }
+    env = Map.merge(env, overrides)
 
     # The runner's GNU sha256sum, as shasum gives it where only BSD's is installed.
     bin = Path.join(dir, "bin")
