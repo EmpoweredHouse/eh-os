@@ -86,7 +86,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       refute has_element?(view, "#ei-key-file a")
 
       view |> element("#ei-key-file-done") |> render_click()
-      refute has_element?(view, "#ei-key-file")
+      refute has_element?(view, "#ei-key-file-json")
       refute render(view) =~ private["d"]
       refute render(page(c)) =~ private["d"]
     end
@@ -129,6 +129,34 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(view, "#ei-key-file-done[phx-click*=focus]")
     end
 
+    # When an element before the list comes or goes, LiveView takes the list out of the page and puts
+    # it back, and the button in it that had the focus loses it.
+    test "keep the place of the form and of the key file on the page, hidden while they are closed",
+         c do
+      license(c.licensing, c.admin)
+      id = ei_recipient_fixture(c.admin).recipient_id
+      view = page(c)
+      {form, file} = {"#ei-recipients-form", "#ei-key-file"}
+
+      closed = fn place ->
+        has_element?(view, "#{place}.hidden") and not has_element?(view, "#{place} > *")
+      end
+
+      open = fn place -> has_element?(view, "#{place}:not(.hidden) > *") end
+      assert closed.(form) and closed.(file)
+
+      view |> element("#start-ei-key-#{id}") |> render_click()
+      assert open.(form) and closed.(file)
+      view |> element("#cancel-ei-key") |> render_click()
+      assert closed.(form) and closed.(file)
+
+      view |> element("#start-ei-key-#{id}") |> render_click()
+      view |> form("#ei-key-form", key: %{days: "5"}) |> render_submit()
+      assert closed.(form) and open.(file)
+      view |> element("#ei-key-file-done") |> render_click()
+      assert closed.(form) and closed.(file)
+    end
+
     test "keep a key file open until Done, the file of another key, or the removal of its key",
          c do
       license(c.licensing, c.admin)
@@ -167,7 +195,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       view |> element("#remove-ei-key-#{kid}") |> render_click()
       assert shown_key(view) == replaced
       view |> element("#remove-ei-recipient-#{other}") |> render_click()
-      refute has_element?(view, "#ei-key-file")
+      refute has_element?(view, "#ei-key-file-json")
     end
 
     @tag :capture_log
@@ -225,7 +253,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
 
       view |> element("#start-ei-key-#{id}") |> render_click()
       view |> form("#ei-key-form", key: %{days: "90"}) |> render_submit()
-      assert has_element?(view, "#ei-key-file")
+      assert has_element?(view, "#ei-key-file-json")
       assert {:ok, [%{keys: [_, _]}]} = EiRecipients.list(c.admin)
 
       view |> element("#remove-ei-key-#{first}") |> render_click()
@@ -304,10 +332,10 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       view |> form("#ei-key-form", key: %{days: "81"}) |> render_submit()
       assert has_element?(view, "#flash-error", "The Enterprise license ended on 25 January 2030")
       assert has_element?(view, "#ei-key-form")
-      refute has_element?(view, "#ei-key-file")
+      refute has_element?(view, "#ei-key-file-json")
 
       view |> form("#ei-key-form", key: %{days: "80"}) |> render_submit()
-      assert has_element?(view, "#ei-key-file")
+      assert has_element?(view, "#ei-key-file-json")
 
       view |> element("#remove-ei-key-#{file.private_jwk["kid"]}") |> render_click()
       view |> element("#remove-ei-recipient-#{other.recipient_id}") |> render_click()
@@ -326,7 +354,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(view, ~s(#ei-key-form input[name="key[days]"][value="80"]))
 
       view |> form("#ei-key-form", key: %{days: "20"}) |> render_submit()
-      assert has_element?(view, "#ei-key-file")
+      assert has_element?(view, "#ei-key-file-json")
 
       # The removed key ended later than this one, so a later key needs no license.
       warning = "#ei-recipient-warning-#{id}"
@@ -586,7 +614,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       Repo.delete!(binding)
       render_submit(view, "add_recipient", %{"recipient" => %{"name" => "One", "days" => "5"}})
       assert has_element?(view, "#flash-error", "needs ehos.ei_recipient.manage")
-      refute has_element?(view, "#ei-key-file")
+      refute has_element?(view, "#ei-key-file-json")
 
       assert {:ok, [%{id: ^id, keys: [%{kid: ^kid}]}]} = EiRecipients.list(c.admin)
     end

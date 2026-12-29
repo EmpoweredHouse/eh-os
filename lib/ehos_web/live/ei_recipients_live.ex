@@ -66,7 +66,11 @@ defmodule EhosWeb.EiRecipientsLive do
       </.notice>
 
       <.key_changed :if={@pseudonym_key.offered} key={@pseudonym_key} />
-      <.key_file :if={@key_file} file={@key_file} />
+      <%!-- This element and the form of the card are always on the page. If one came or went, the
+           list after it would leave the page and return, and a button in it would lose the focus. --%>
+      <div id="ei-key-file" class={is_nil(@key_file) && "hidden"}>
+        <.key_file :if={@key_file} file={@key_file} />
+      </div>
 
       <.enterprise_off
         :let={stop}
@@ -91,8 +95,10 @@ defmodule EhosWeb.EiRecipientsLive do
               Add a recipient
             </.button>
           </:actions>
-          <:form :if={@adding}>
-            <.key_form adding={@adding} form={@form} open_file={@key_file} />
+          <:form>
+            <div id="ei-recipients-form" class={is_nil(@adding) && "hidden"}>
+              <.key_form :if={@adding} adding={@adding} form={@form} open_file={@key_file} />
+            </div>
           </:form>
           <:empty>
             <span id="no-ei-recipients">
@@ -301,47 +307,45 @@ defmodule EhosWeb.EiRecipientsLive do
       )
 
     ~H"""
-    <div id="ei-key-file">
-      <%!-- The form that had the focus is gone, so the file takes it. The element is new for each key,
-           and its name is the sentence alone: no screen reader reads the private half aloud. --%>
-      <.notice
-        id={"ei-key-file-#{@kid}"}
-        role="group"
-        tabindex="-1"
-        aria-labelledby={"ei-key-file-#{@kid}-said"}
-        phx-mounted={JS.focus()}
-        class="focus-ring space-y-3"
-      >
-        <p id={"ei-key-file-#{@kid}-said"} role="status">
-          Copy or download the key file of {@file.recipient_name} now. EHOS keeps no copy, and does not
-          show it again. Give it to the recipient alone. Whoever holds it reads what the applications
-          let out, until {day(@file.not_after)}.
-        </p>
-        <pre
-          id="ei-key-file-json"
-          class="max-h-64 overflow-auto rounded-md border border-line-faint bg-surface-1 p-3 font-mono text-xs"
-        >{@json}</pre>
-        <div class="flex flex-wrap gap-3">
-          <.copy_button id={"copy-ei-key-file-#{@kid}"} value={@json} label="the key file">
-            Copy key file
-          </.copy_button>
-          <.download_button
-            id={"download-ei-key-file-#{@kid}"}
-            value={@json}
-            file={"ei-key-#{@kid}.json"}
-            type="application/json"
-          >
-            Download key file
-          </.download_button>
-          <.button
-            id="ei-key-file-done"
-            phx-click={JS.push("done") |> JS.focus(to: "#start-recipient")}
-          >
-            Done
-          </.button>
-        </div>
-      </.notice>
-    </div>
+    <%!-- The form that had the focus is gone, so the file takes it. The element is new for each key,
+         and its name is the sentence alone: no screen reader reads the private half aloud. --%>
+    <.notice
+      id={"ei-key-file-#{@kid}"}
+      role="group"
+      tabindex="-1"
+      aria-labelledby={"ei-key-file-#{@kid}-said"}
+      phx-mounted={JS.focus()}
+      class="focus-ring space-y-3"
+    >
+      <p id={"ei-key-file-#{@kid}-said"} role="status">
+        Copy or download the key file of {@file.recipient_name} now. EHOS keeps no copy, and does not
+        show it again. Give it to the recipient alone. Whoever holds it reads what the applications
+        let out, until {day(@file.not_after)}.
+      </p>
+      <pre
+        id="ei-key-file-json"
+        class="max-h-64 overflow-auto rounded-md border border-line-faint bg-surface-1 p-3 font-mono text-xs"
+      >{@json}</pre>
+      <div class="flex flex-wrap gap-3">
+        <.copy_button id={"copy-ei-key-file-#{@kid}"} value={@json} label="the key file">
+          Copy key file
+        </.copy_button>
+        <.download_button
+          id={"download-ei-key-file-#{@kid}"}
+          value={@json}
+          file={"ei-key-#{@kid}.json"}
+          type="application/json"
+        >
+          Download key file
+        </.download_button>
+        <.button
+          id="ei-key-file-done"
+          phx-click={JS.push("done") |> JS.focus(to: "#start-recipient")}
+        >
+          Done
+        </.button>
+      </div>
+    </.notice>
     """
   end
 
