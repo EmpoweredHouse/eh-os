@@ -2,7 +2,8 @@ defmodule EhosWeb.SecondFactorRequirementLive do
   @moduledoc """
   The installation's tab Second factor (D-257, #2952), at `/installation/second-factor`: whether
   EHOS requires a second factor of everyone, from which day, and how many people have none yet. An
-  administrator of the platform sets the day, moves it, or turns the requirement off.
+  administrator of the platform sets the day, moves it, or turns the requirement off. After the
+  Enterprise license ends, it says how many people the requirement does not cover, and why.
 
   It needs `ehos.second_factor_requirement.manage` at the platform. `PUT` and `DELETE
   /api/v1/installation/second-factor-requirement` do the same, through `Ehos.RequiredSecondFactor`,
@@ -51,11 +52,21 @@ defmodule EhosWeb.SecondFactorRequirementLive do
               <%= cond do %>
                 <% is_nil(@reading.starts_on) -> %>
                   EHOS does not require a second factor. Each person can add one of their own.
+                <% !@reading.started -> %>
+                  EHOS does not require a second factor. The Enterprise license ended on {day(
+                    @reading.lapsed_on
+                  )}, before the first day, {day(@reading.starts_on)}.
+                <% @reading.in_force and @reading.lapsed_on -> %>
+                  EHOS requires a second factor since {day(@reading.starts_on)} of the people it still covers.
                 <% @reading.in_force -> %>
                   EHOS requires a second factor of everyone since {day(@reading.starts_on)}.
                 <% true -> %>
                   EHOS requires a second factor of everyone from {day(@reading.starts_on)}.
               <% end %>
+            </p>
+
+            <p :if={@reading.lapsed_on} id="requirement-not-covered" class="text-sm">
+              {not_covered(@reading)}
             </p>
 
             <p id="without-second-factor" class="text-sm">
@@ -183,9 +194,28 @@ defmodule EhosWeb.SecondFactorRequirementLive do
     do:
       "Reading and changing the requirement of a second factor needs ehos.second_factor_requirement.manage. Ask an administrator of EHOS."
 
-  defp without(0), do: "Every person has a second factor."
-  defp without(1), do: "1 person has no second factor yet."
-  defp without(n), do: "#{n} people have no second factor yet."
+  defp without(0), do: "Every person the requirement covers has a second factor."
+  defp without(1), do: "1 person the requirement covers has no second factor yet."
+  defp without(n), do: "#{n} people the requirement covers have no second factor yet."
+
+  # D-257 (#2961): after the license ends, the requirement covers only the people whose accounts
+  # existed then; the administrator reads how many it leaves out, and why.
+  defp not_covered(%{started: false, not_covered: n}),
+    do: "The requirement covers none of the #{people(n)} who can sign in. " <> renewal()
+
+  defp not_covered(%{lapsed_on: day, not_covered: n}),
+    do:
+      "The Enterprise license ended on #{day(day)}. The requirement covers only the people " <>
+        "whose accounts existed then. It does not cover #{people(n)} who joined later. " <>
+        renewal()
+
+  defp people(1), do: "1 person"
+  defp people(n), do: "#{n} people"
+
+  defp renewal,
+    do:
+      "A new Enterprise license covers everyone again, and gives each person it adds at least " <>
+        "#{Accounts.second_factor_renewal_days()} days to add a second factor."
 
   defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
 end

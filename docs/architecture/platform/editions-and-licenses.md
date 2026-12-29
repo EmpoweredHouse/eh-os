@@ -107,8 +107,9 @@ Where it falls short of the target:
   `ehosctl` 0.74.0 still calls the route that EHOS had before the page. A later release prints the
   address of the page ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)).
 - **Two Enterprise features exist.** One is the requirement of a second factor of everyone
-  ([a second factor](../authority/second-factor.md)). A lapse leaves it in force. The other is the
-  export to Empowered Intelligence. It gives a system outside the installation a key to read
+  ([a second factor](../authority/second-factor.md)). A lapse leaves it in force for the people it
+  covered then, and it covers nobody who joins later until a new license. The other is the export
+  to Empowered Intelligence. It gives a system outside the installation a key to read
   production applications ([what leaves to a recipient](../authority/recipients.md), planned in
   [D-260](../../adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md)). A
   lapse stops new recipients and later ends of keys, and a recipient reads until its last key

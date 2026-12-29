@@ -1,8 +1,9 @@
 defmodule Ehos.Alerts do
   @moduledoc """
   Tells the people who look after the installation that the governance plane restarted outside an
-  upgrade, or that it refuses callers in number (D-263): a line at `warning` in EHOS's own log, and
-  a mail to each administrator of the whole platform, at most one of each kind in an hour.
+  upgrade, that it refuses callers in number (D-263), or that many roles changed through an
+  application (D-267): a line at `warning` in EHOS's own log, and a mail to each administrator of
+  the whole platform, at most one of each kind in an hour.
 
   Three processes of a governance node do it. `Ehos.Alerts.Alive` writes the node's row each
   minute, `Ehos.Alerts.Refusals` counts what the node refused, and `Ehos.Alerts.Watch` looks at
@@ -11,7 +12,15 @@ defmodule Ehos.Alerts do
   """
 
   use Boundary,
-    deps: [Ehos.Accounts, Ehos.Audit, Ehos.Clock, Ehos.Mailer, Ehos.Repo, Ehos.Telemetry]
+    deps: [
+      Ehos.Accounts,
+      Ehos.Audit,
+      Ehos.Clock,
+      Ehos.Grants,
+      Ehos.Mailer,
+      Ehos.Repo,
+      Ehos.Telemetry
+    ]
 
   alias Ehos.Alerts.{Alive, Refusals, Servers, Watch}
 

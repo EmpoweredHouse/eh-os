@@ -278,4 +278,5 @@ when it was audited ([at `04d7e78a`](https://github.com/EmpoweredHouse/eh-os/blo
 | The commands of `ehosctl` | [ehosctl.md](ehosctl.md) |
 | How to install EHOS and deploy an application | [INSTALLING.md](INSTALLING.md) |
 | How to run EHOS on this machine | [DEVELOPMENT.md](DEVELOPMENT.md) |
+| How the check of the contributor agreement runs | [contributor-agreement.md](contributor-agreement.md) |
 | What each version added | [CHANGELOG.md](../CHANGELOG.md) |

@@ -15,6 +15,13 @@ editions for a technical or security reason.
 multi-factor authentication. A person's own second factor is in CE. The requirement that everyone
 has one is the EE feature `required_second_factor`, and it stays in force after a lapse.
 
+*Amended by [D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) (28 December 2026, the user's decision on [#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):* after a lapse,
+`required_second_factor` keeps the people it covered at the lapse and covers nobody who joins later,
+and a date not reached by then does not start. The rule for a lapse below holds for each person: no
+restriction that held for a person stops. A restriction that would grow to people who join later is
+"something new", and waits for a license, as a new grant does. A feature's own record says whether
+its restriction grows after a lapse.
+
 *Amended by [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md) (accepted, 16 December 2026, not built yet):* each license is signed
 by the key of its edition, except a CE license whose `report` is `none`, which needs the EE key. A
 CE license is signed by a key that is a secret of the license server's
@@ -265,6 +272,11 @@ protects the installation, and stops only what widens access or adds something n
 No application stops running or deploying, and the console says that the EE license has lapsed. Each
 feature's own record applies this rule to it, for example whether a person the company's identity
 provider never signed in before may sign in after a lapse.
+
+*Amended on 28 December 2026 ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):* a
+restriction keeps holding for whom it held at the lapse; whether it also reaches people who come
+after the lapse is the feature's own record's call. D-257's required second factor does not reach
+them.
 
 ### The license
 

@@ -61,7 +61,7 @@ defmodule EhosWeb.EiRecipientControllerTest do
            }
 
     assert Map.keys(private) |> Enum.sort() == ["crv", "d", "kid", "kty", "x"]
-    added_at = Repo.get!(Key, kid).inserted_at |> DateTime.to_iso8601()
+    added_at = Repo.get_by!(Key, kid: kid).inserted_at |> DateTime.to_iso8601()
 
     listed = %{
       "id" => id,

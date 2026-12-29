@@ -6,6 +6,10 @@ defmodule Ehos.Repo.Migrations.CreateEiRecipients do
   # stays for the record. The audit record names how a recipient's reads came, `via` `ei`. The
   # installation's pseudonym key is known to the governance plane by its fingerprint only, pinned
   # at its first use and never changed in place.
+  #
+  # D-266: a recipient and its key let a system outside the installation read what every production
+  # application exports, so a change of either leaves a row in state_changes, which names the public
+  # key and never keeps it. The trace knows a row by its `id`, so a key has one beside its `kid`.
   def up do
     drop constraint(:principals, :kind_is_known)
 
@@ -46,8 +50,9 @@ defmodule Ehos.Repo.Migrations.CreateEiRecipients do
            )
 
     create table(:ei_recipient_keys, primary_key: false) do
+      add :id, :binary_id, primary_key: true
       # The RFC 7638 thumbprint of the public key, which the assertion's header names.
-      add :kid, :string, primary_key: true
+      add :kid, :string, null: false
 
       add :recipient_id, references(:ei_recipients, type: :binary_id, on_delete: :restrict),
         null: false
@@ -68,7 +73,19 @@ defmodule Ehos.Repo.Migrations.CreateEiRecipients do
              check: "(removed_at IS NULL) = (removed_by_id IS NULL)"
            )
 
+    create unique_index(:ei_recipient_keys, [:kid])
     create index(:ei_recipient_keys, [:recipient_id], where: "removed_at IS NULL")
+
+    for {table, kept} <- [
+          {"ei_recipients", "name pseudonym_generation created_by_id removed_at removed_by_id"},
+          {"ei_recipient_keys", "kid recipient_id not_after added_by_id removed_at removed_by_id"}
+        ] do
+      execute("""
+      CREATE TRIGGER trace_change_of_rights
+      AFTER INSERT OR UPDATE OR DELETE ON public.#{table}
+      FOR EACH ROW EXECUTE FUNCTION public.trace_change_of_rights('', '', '#{kept}')
+      """)
+    end
 
     create table(:ei_pseudonym_fingerprints) do
       add :fingerprint, :string, null: false

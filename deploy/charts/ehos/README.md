@@ -348,7 +348,8 @@ store.
 Each node runs two collectors (D-246). One, EHOS's own, reads the files of EHOS's namespace, and
 those of the security logs. The two share its process, memory and CPU, so a flood of requests can
 delay EHOS's lines; each has queues of its own, so it pushes none of them out. The other collector
-reads only the files of the environments, and takes what their workloads send. Each collector has
+reads only the files of the environments and of the applications' egress proxies, and takes what
+the workloads send. Each collector has
 its own process, memory limit and queues. So an application that writes or sends a lot shares none
 of them with EHOS's lines. It can still slow their collector through the node's CPU and disk, which
 both collectors share, or by making EHOS's own pods log a lot. The applications share their collector and its queue: one that
@@ -781,7 +782,7 @@ Kubernetes: `>=1.33.0-0`
 | image.digest | string | `""` | Digest of the image to run (`sha256:…`). Required. |
 | image.pullPolicy | string | `"IfNotPresent"` | Pull policy. A digest never changes, so the image is pulled once per node. |
 | image.repository | string | `"ghcr.io/empoweredhouse/ehos"` | Registry and repository of the EHOS image. It must be under one of `environments.allowedImagePrefixes`, since a binding's grants Job runs it in an environment. |
-| imagePullSecrets | list | `[]` | Secrets for pulling the image, as `[{name: …}]`. The GHCR package is private until the project is opened. |
+| imagePullSecrets | list | `[]` | Secrets for pulling the image, as `[{name: …}]`. Empty when the package that holds the image is public. |
 | installation.name | string | `""` | The installation's name, as `ehosctl server` knows it (`trial`). The console shows it on each of its pages, the sign-in page included, so anyone who can open the console reads it: put nothing private in it. |
 | installation.provider | string | `""` | Where its cluster runs: `oci`, `aws`, `gcp`, or `k3d` for a contributor's local cluster. |
 | installation.region | string | `""` | The provider's region, in its own words (`eu-frankfurt-1`). |

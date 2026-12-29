@@ -121,6 +121,7 @@ removes a check changes this page too.
 | `empowered_intelligence_export` | `EhosWeb.EiRecipientsLive` | `handle_event/3` |
 | `empowered_intelligence_export` | `EhosWeb.EiRecipientsLive` | `offered_days/1` |
 | `empowered_intelligence_export` | `EhosWeb.EiRecipientsLive` | `render/1` |
+| `required_second_factor` | `Ehos.Licensing.Store` | `second_factor_covered_until/1` |
 | `required_second_factor` | `Ehos.RequiredSecondFactor` | `licensed/2` |
 | `required_second_factor` | `EhosWeb.SecondFactorRequirementLive` | `render/1` |
 
@@ -157,7 +158,8 @@ An administrator sees the license in force on the **License** page of the consol
 An installation that is not registered and holds no license sends nothing.
 
 A registered installation sends a report to EmpoweredHouse. The report goes at the interval that the
-license of the installation sets, 7 days by default. The report contains these items:
+license of the installation sets, 7 days by default. It goes more often while a request for an
+Enterprise license is open. The report contains these items:
 
 - the identifier of the installation and of its license;
 - the version of EHOS;
@@ -172,7 +174,7 @@ person and that company. Of the reports, it keeps only the last one, until the n
 it. It keeps the time when the report came, a SHA-256 hash of it, and the license, the version, the
 numbers and the Enterprise features that it names. If the report does not agree with the licenses
 that EmpoweredHouse issued, the license server keeps a mark that only the staff of EmpoweredHouse
-see. The license server keeps the identifier of each report for up to 15 minutes, to refuse a copy
+see. The license server keeps the identifier of each report for up to 20 minutes, to refuse a copy
 of the report. It also sees the IP address that the report comes from.
 
 The digest and the commit are for EmpoweredHouse to tell which build of EHOS runs, such as a

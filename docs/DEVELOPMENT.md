@@ -299,8 +299,8 @@ developer installs, as two new people in terminals of their own: each signs in w
 and their password, the test playing the browser over HTTP from the address an `xdg-open` of its
 own is handed; one deploys `ehos-ledger` and records an entry in it; the other, an auditor of
 ledger, is refused the same call by ledger, its record compared with the one the same call through
-the API leaves, and refused the installation's reading, compared with the console's; then
-`ehosctl verify` runs on ehos-ledger's checkout. It needs, besides the pull credential:
+the API leaves, and refused the installation's reading, compared with the console's. It needs,
+besides the pull credential:
 
 - the `ehosctl` release, which the tests download from ehos-tools for this machine and check
   against `SHA256SUMS` and the SHA-256 `Ehos.Dev.Ehosctl` pins for it. It is kept in
@@ -309,9 +309,6 @@ the API leaves, and refused the installation's reading, compared with the consol
   does; or
   `EHOSCTL_TEST_BINARY`, a binary of your own to run instead, such as one built in ehos-tools'
   `packages/ehosctl` with `MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release`;
-- `EHOS_LEDGER_CHECKOUT`, a checkout of `ehos-ledger` of its own, since `verify` builds and tests it
-  there: its dependencies fetched, mise with the Erlang and Elixir its `.tool-versions` names, and
-  PostgreSQL for its tests on `localhost:5432` as `postgres:postgres`;
 - `ehos.localhost` and `ledger.production.ehos.localhost` resolving to `127.0.0.1` on this machine,
   since the binary connects to them by name.
 
@@ -328,7 +325,7 @@ the landscape, and that it raises no violation of the content security policy, a
 in a browser.
 
 D-161's tests of `ehosctl`'s `--no-role-bindings` run the same released `ehosctl`, with the same
-needs except ehos-ledger's checkout. A new developer registers a build of `ehos-ledger` that asks
+needs. A new developer registers a build of `ehos-ledger` that asks
 to read the people, and makes previews of `ledger` from the environment template `role-entries`,
 which holds a role entry for a new colleague and the standing people agreement.
 `test/cluster/template_entries_test.exs`, in the core, makes one with
@@ -344,14 +341,8 @@ or runs, or has the label `cluster-full`. It never runs on a push to `main`
 [D-200](adr/0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md)).
 It runs `mix ehos.cluster up --from-release newest`, then
 `mix test --only cluster --timeout 600000`, then `mix ehos.cluster down --yes`. Before them it
-fetches EHOS's own dependencies and the ehosctl release. In the full tier it also gets
-`ehos-ledger`, which is private. A job of its own, `ehos-ledger`, checks it out with a token that
-the workflow `.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App,
-and hands the checkout to the full shard as an artifact for 1 day. The token can read only
-`ehos-ledger`, for 1 hour. The job gets it through `.github/actions/ci-token`, and only that job
-holds `actions: write`, which asking for the token needs. No other workflow names the key of the
-App.
-The key is only in the `ci-app` environment, which admits `main` alone.
+fetches EHOS's own dependencies and the ehosctl release. It checks out no other repository, and no
+job of it gets a token of a GitHub App.
 
 `--from-release` installs the newest EHOS release first, from GHCR by digest, and invites the
 cluster tests' administrator into it; the build is then deployed over it, so every pull request runs
@@ -365,10 +356,10 @@ cluster as `ehos-pull-credential` before the release is installed: in `ehos-syst
 `ehos-ledger`'s image and acme-dns's, ehos-tools' build of it, too, because each package grants
 this repository's workflows read access
 ("Manage Actions access" in the package's settings on GitHub). GitHub Packages takes that token or
-a classic personal one, not an installation token of the App.
+a classic personal one, not an installation token of a GitHub App.
 
 To run it on your own machine, start from no cluster (`mix ehos.cluster down`). The release is read
-with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`, which must read eh-os; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
+with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
 pull credential every environment is given, and `up` writes it, so the Secret in "A private
 registry" is not created by hand. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`, and is skipped without it:
 
@@ -376,15 +367,6 @@ registry" is not created by hand. The upgrade test runs with `EHOS_CLUSTER_FROM_
 GHCR_USERNAME=<your GitHub user> GHCR_TOKEN=<a token with read:packages> mix ehos.cluster up --from-release newest
 EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
 ```
-
-For Stage 7's closing test, the full shard unpacks the checkout of `ehos-ledger` that the job
-`ehos-ledger` handed on into `$RUNNER_TEMP/ehos-ledger`, outside eh-os's checkout. It installs mise without any
-tool and links into it the Erlang and Elixir `setup-beam` installed, after checking that
-ehos-ledger's `.tool-versions` names the same versions as eh-os's; fetches ehos-ledger's
-dependencies, its dependencies and build cached
-for its commit and the toolchain; and starts PostgreSQL for its tests in a container, the tag
-`docker-compose.yml` names pinned by a digest, on `127.0.0.1:5432`. The App must be installed on
-`ehos-ledger` for the job to pass.
 
 ## A server outside the local cluster
 
@@ -437,7 +419,7 @@ installation administrator:
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
-| `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | EHOS's releases are in eh-os, which is private. Set `EHOS_RELEASE_TOKEN` to a token that reads eh-os, or sign in with `gh auth login`, then run it again |
+| `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | The task reads the release with a token. Set `EHOS_RELEASE_TOKEN` to a fine-grained token with read-only access to public repositories, or sign in with `gh auth login`, then run it again |
 | `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. If the message says that k3d could not remove what it made, run `mix ehos.cluster down` first. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |

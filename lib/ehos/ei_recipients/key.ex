@@ -3,11 +3,13 @@ defmodule Ehos.EiRecipients.Key do
   One key of a recipient of the `ei` role (D-EI): the public half of an Ed25519 key pair EHOS
   generated, as a JWK, named by `kid`, its RFC 7638 thumbprint. The private half was answered once
   and is kept nowhere. A key signs nothing EHOS accepts once it is removed or past `not_after`.
+  Its `id` is what the trace of a change by hand knows its row by (D-266).
   """
 
   use Ecto.Schema
 
   @type t :: %__MODULE__{
+          id: Ecto.UUID.t() | nil,
           kid: String.t() | nil,
           recipient_id: Ecto.UUID.t() | nil,
           public_jwk: map() | nil,
@@ -18,8 +20,9 @@ defmodule Ehos.EiRecipients.Key do
           inserted_at: DateTime.t() | nil
         }
 
-  @primary_key {:kid, :string, autogenerate: false}
+  @primary_key {:id, :binary_id, autogenerate: true}
   schema "ei_recipient_keys" do
+    field :kid, :string
     field :recipient_id, :binary_id
     field :public_jwk, :map
     field :not_after, :utc_datetime

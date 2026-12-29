@@ -7,7 +7,11 @@ defmodule EhosWeb.SecondFactorRequirementController do
   license that does not turn the feature on answers `enterprise_required` (D-247).
 
   The reading is `starts_on`, the first day in UTC as an ISO 8601 date, or null while the
-  requirement is off; `in_force`; and `without_second_factor`, how many enabled people have none.
+  requirement is off; `in_force`; `without_second_factor`, how many enabled people it covers have
+  none; `lapsed_on`, the UTC day the last Enterprise license that named `required_second_factor`
+  ended, while the requirement covers only the people whose accounts existed then, or null;
+  `started`, false when the first day had not come by then, as the requirement then covers nobody;
+  and `not_covered`, how many enabled people it does not cover.
   """
 
   use EhosWeb, :controller
@@ -58,10 +62,13 @@ defmodule EhosWeb.SecondFactorRequirementController do
   defp status(:no_second_factor), do: :conflict
   defp status(:date_passed), do: :unprocessable_entity
 
-  defp reading(%{starts_on: day, in_force: in_force, without_second_factor: without}),
+  defp reading(reading),
     do: %{
-      starts_on: day && Date.to_iso8601(day),
-      in_force: in_force,
-      without_second_factor: without
+      starts_on: reading.starts_on && Date.to_iso8601(reading.starts_on),
+      in_force: reading.in_force,
+      without_second_factor: reading.without_second_factor,
+      lapsed_on: reading.lapsed_on && Date.to_iso8601(reading.lapsed_on),
+      started: reading.started,
+      not_covered: reading.not_covered
     }
 end

@@ -702,6 +702,129 @@ defmodule EhosWeb.GrantAPITest do
     end
   end
 
+  describe "the limit of a day (D-267)" do
+    @describetag evidence: "D-267"
+
+    test "refuses a person's next change, and neither another person's nor a role bound before",
+         context do
+      credential = exchanged(context, context.grace)
+      client = person_fixture()
+      body = %{"email" => client.email, "role" => "office.client"}
+
+      changed(context, 98)
+      credential |> grant(body) |> json_response(201)
+      # Bound already: it changes nothing, so it is not counted.
+      credential |> grant(body) |> json_response(200)
+      credential |> revoke(client.id, "office.client") |> json_response(200)
+
+      new = "past-#{System.unique_integer([:positive])}@client.example"
+
+      assert credential |> grant(%{body | "email" => new}) |> json_response(429) == %{
+               "error" => "too_many_role_changes",
+               "message" =>
+                 "You changed 100 roles through this application in 24 hours, the most EHOS allows. " <>
+                   "Try again later, or ask someone who manages role bindings to make the change in the console."
+             }
+
+      # The refusal takes back the person it registered, and is recorded.
+      assert is_nil(Accounts.get_person_by_email(new))
+      assert [%{reason: "too_many_role_changes"}] = rows("role_binding.grant", :refused)
+
+      bound = person_fixture()
+      bind_role(bound, "office.client", context.scope)
+
+      assert %{"error" => "too_many_role_changes"} =
+               credential |> revoke(bound.id, "office.client") |> json_response(429)
+
+      assert bound?(bound.id, "office.client", context)
+
+      assert %{"role_binding" => %{"bound" => "before"}} =
+               credential |> grant(%{body | "email" => bound.email}) |> json_response(200)
+
+      colleague = person_fixture()
+      bind_role(colleague, "office.accountant", context.scope)
+
+      context |> exchanged(colleague) |> grant(body) |> json_response(201)
+    end
+
+    test "answers before the limit of new people, and a refused grant takes none of those",
+         context do
+      credential = exchanged(context, context.grace)
+      changed(context, 100)
+
+      new =
+        &%{
+          "email" => "#{&1}-#{System.unique_integer([:positive])}@client.example",
+          "role" => "office.client"
+        }
+
+      # The workload's 100 new people are gone for whoever asks for one.
+      stub_hits(%{"grants:new_people:#{workload(context).id}" => {:deny, 1_000}})
+
+      assert %{"error" => "too_many_role_changes"} =
+               credential |> grant(new.("mine")) |> json_response(429)
+
+      colleague = person_fixture()
+      bind_role(colleague, "office.accountant", context.scope)
+
+      assert %{"error" => "too_many_invitations"} =
+               context |> exchanged(colleague) |> grant(new.("theirs")) |> json_response(429)
+    end
+
+    test "is counted by an index of its own, whatever else the person did", context do
+      changed(context, 3)
+      Repo.query!("SET LOCAL enable_seqscan = off")
+      {ref, me} = {make_ref(), self()}
+
+      :telemetry.attach(
+        ref,
+        [:ehos, :repo, :query],
+        fn _event, _times, query, _config ->
+          if self() == me and query.query =~ "count(" and query.query =~ "role_binding.revoke",
+            do: send(me, {ref, query.query, query.params})
+        end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(ref) end)
+
+      context
+      |> exchanged(context.grace)
+      |> grant(%{"email" => person_fixture().email, "role" => "office.client"})
+      |> json_response(201)
+
+      assert_received {^ref, sql, params}
+      %{rows: plan} = Repo.query!("EXPLAIN " <> sql, params)
+      assert Enum.join(List.flatten(plan), "\n") =~ "audit_events_role_changes_index"
+    end
+
+    test "counts what the person changed in the last 24 hours", context do
+      changed(context, 100, -25 * 3600)
+
+      context
+      |> exchanged(context.grace)
+      |> grant(%{"email" => person_fixture().email, "role" => "office.client"})
+      |> json_response(201)
+    end
+  end
+
+  # `count` roles Grace changed there, `seconds` from now.
+  defp changed(context, count, seconds \\ -60) do
+    at = DateTime.add(DateTime.utc_now(), seconds)
+
+    for _change <- 1..count do
+      Repo.insert!(%Event{
+        occurred_at: at,
+        actor_id: context.grace.id,
+        via: :api,
+        action: "role_binding.revoke",
+        outcome: :allowed,
+        application_id: context.application.id,
+        environment_id: context.production.id
+      })
+    end
+  end
+
   # The clients of sign-in are exactly `clients`, by client_id.
   defp mock_fetch(clients), do: stub(ClientsMock, :fetch, &Map.fetch(clients, &1))
 

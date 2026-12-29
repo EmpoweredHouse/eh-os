@@ -4,6 +4,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.RateLimits, only: [stub_hits: 1]
 
   alias Ehos.Applications
   alias Ehos.Deployments.Deployment
@@ -36,6 +37,21 @@ defmodule EhosWeb.ApplicationsLiveTest do
              "EHOS recorded the version sha256:"
 
     assert Applications.get_application_by_name("office")
+  end
+
+  test "a person over the limit is told when to try again, and nothing is registered", %{
+    conn: conn,
+    administrator: administrator
+  } do
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
+    stub_hits(%{"document_checks:#{administrator.id}" => {:deny, 29_000}})
+
+    upload(view, Jason.encode!(manifest_fixture()))
+
+    assert view |> element("#manifest-refusals") |> render() =~
+             "EHOS did not read the file. You sent too many files. Choose the file again in 30 seconds."
+
+    refute Applications.get_application_by_name("office")
   end
 
   test "the same manifest uploaded again changes nothing, and says so", %{

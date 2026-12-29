@@ -70,7 +70,7 @@ defmodule Ehos.EiRecipientsTest do
 
       assert document["notAfter"] == "2031-01-15T00:00:00Z"
 
-      key = Repo.get!(Key, kid)
+      key = Repo.get_by!(Key, kid: kid)
       refute Map.has_key?(key.public_jwk, "d")
       assert key.public_jwk["x"] == private["x"]
       assert Repo.get!(Principal, file.recipient_id).kind == :recipient

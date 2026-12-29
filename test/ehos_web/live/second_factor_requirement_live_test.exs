@@ -3,11 +3,13 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
   # administrator of the platform sets the first day, moves it or turns the requirement off. Without
   # an Enterprise license that names `required_second_factor`, the card says why and stops the
   # button that turns the requirement on, and the API refuses as `enterprise_required` (D-247).
+  # After the license ends, both say how many people the requirement does not cover (#2961).
   #
   # Not async: the licensing node's process runs under its own name, as a release starts it, and
   # reads the clock and the database the test owns, as global mocks and a shared sandbox give them.
   use EhosWeb.ConnCase, async: false, group: :licensing
 
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -65,7 +67,7 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
 
       view |> form("#requirement-form", requirement: %{starts_on: in_days(7)}) |> render_submit()
 
-      assert Accounts.second_factor_required_from() == nil
+      assert Accounts.second_factor_requirement_day() == nil
       assert render(view) =~ "Required second factor is an Enterprise feature"
     end
 
@@ -76,15 +78,39 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
 
       view |> form("#requirement-form", requirement: %{starts_on: in_days(7)}) |> render_submit()
 
-      assert Accounts.second_factor_required_from() == Date.from_iso8601!(in_days(7))
+      assert Accounts.second_factor_requirement_day() == Date.from_iso8601!(in_days(7))
       assert has_element?(view, "#requirement-state", "from")
       assert has_element?(view, "#without-second-factor")
 
       view |> form("#requirement-form", requirement: %{starts_on: in_days(14)}) |> render_submit()
-      assert Accounts.second_factor_required_from() == Date.from_iso8601!(in_days(14))
+      assert Accounts.second_factor_requirement_day() == Date.from_iso8601!(in_days(14))
 
       view |> element("#turn-off") |> render_click()
-      assert Accounts.second_factor_required_from() == nil
+      assert Accounts.second_factor_requirement_day() == nil
+    end
+
+    test "after the license ended, says how many people the requirement does not cover, and why",
+         c do
+      ended(c)
+      view = page_with_second_factor(c)
+
+      assert has_element?(view, "#requirement-state", "of the people it still covers")
+
+      assert has_element?(
+               view,
+               "#requirement-not-covered",
+               "It does not cover 1 person who joined later."
+             )
+
+      assert has_element?(view, "#without-second-factor", "Every person the requirement covers")
+    end
+
+    test "says that a requirement whose day had not come by the end does not start", c do
+      ended(c, Date.add(Date.utc_today(), 7))
+      view = page(c)
+
+      assert has_element?(view, "#requirement-state", "does not require a second factor")
+      assert has_element?(view, "#requirement-not-covered", "covers none of the 2 people")
     end
 
     test "is not open to a person who is no administrator of the platform", c do
@@ -120,7 +146,10 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
              |> json_response(200) == %{
                "starts_on" => in_days(7),
                "in_force" => false,
-               "without_second_factor" => 0
+               "without_second_factor" => 0,
+               "lapsed_on" => nil,
+               "started" => true,
+               "not_covered" => 0
              }
 
       assert %{"starts_on" => day} =
@@ -152,6 +181,22 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
                build_conn() |> as(reader) |> delete(path) |> json_response(403)
     end
 
+    test "after the license ended, the reading says how many people it does not cover", c do
+      ended(c)
+
+      assert build_conn()
+             |> as(c.administrator)
+             |> get(~p"/api/v1/installation/second-factor-requirement")
+             |> json_response(200) == %{
+               "starts_on" => Date.to_iso8601(Date.utc_today()),
+               "in_force" => true,
+               "without_second_factor" => 0,
+               "lapsed_on" => Date.to_iso8601(Date.utc_today()),
+               "started" => true,
+               "not_covered" => 1
+             }
+    end
+
     test "an administrator without a second factor of their own is refused", c do
       licensed(c)
       other = person_fixture()
@@ -172,6 +217,20 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
   defp page(c) do
     {:ok, view, _html} =
       c.conn |> log_in_person(c.administrator) |> live(~p"/installation/second-factor")
+
+    view
+  end
+
+  # Signed in with the second factor: the requirement is in force for the administrator.
+  defp page_with_second_factor(c) do
+    Ehos.Authority.bind_member(c.administrator)
+    token = session_token_with(c.administrator, {:password, :totp})
+
+    {:ok, view, _html} =
+      c.conn
+      |> init_test_session(%{})
+      |> put_session(:person_token, token)
+      |> live(~p"/installation/second-factor")
 
     view
   end
@@ -201,6 +260,27 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
 
     assert {:ok, _} = Licensing.install(admin, sign(c.key, claims))
     read_licenses(c)
+  end
+
+  # The requirement from `day`, then the end of the license's cover a second ago, as a write of
+  # licenses stores it: the administrator joined a day before, and a newcomer now.
+  defp ended(c, day \\ Date.utc_today()) do
+    licensed(c)
+
+    {:ok, _reading} =
+      Ehos.RequiredSecondFactor.require_from(Scope.for_person(c.administrator), day)
+
+    now = DateTime.utc_now()
+
+    {1, _rows} =
+      Ehos.Repo.update_all(
+        from(p in Ehos.Accounts.Person, where: p.id == ^c.administrator.id),
+        set: [inserted_at: DateTime.add(now, -@day)]
+      )
+
+    _newcomer = person_fixture()
+    _ended = Accounts.put_second_factor_cover!(DateTime.add(now, -1), now)
+    :ok
   end
 
   # Five seconds on, a question has the node read the version now, so the next read is not due

@@ -18,7 +18,7 @@ defmodule Ehos.Cluster.TemplateEntriesTest do
   # (test/support/cluster/template_entries.exs), not from `ehosctl`'s words.
   #
   # What it needs is what Stage 7's closing test needs (test/cluster/ehosctl_test.exs,
-  # Ehos.Ehosctl), without ehos-ledger's checkout. Not async: deploying takes a while, and ledger
+  # Ehos.Ehosctl). Not async: deploying takes a while, and ledger
   # may hold three ephemeral environments, which the other modules keep one of (environment.exs).
   # Nothing it prints holds a credential or a password: a failure message reaches CI's log.
   use Ehos.ClusterCase, async: false

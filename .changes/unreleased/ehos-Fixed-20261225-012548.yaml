@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The audit log names the person whose passkey EHOS refused on the log-in page, for example a copy of the passkey.
-time: 2026-12-25T01:25:48.25497+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2903

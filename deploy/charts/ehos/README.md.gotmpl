@@ -350,7 +350,8 @@ store.
 Each node runs two collectors (D-246). One, EHOS's own, reads the files of EHOS's namespace, and
 those of the security logs. The two share its process, memory and CPU, so a flood of requests can
 delay EHOS's lines; each has queues of its own, so it pushes none of them out. The other collector
-reads only the files of the environments, and takes what their workloads send. Each collector has
+reads only the files of the environments and of the applications' egress proxies, and takes what
+the workloads send. Each collector has
 its own process, memory limit and queues. So an application that writes or sends a lot shares none
 of them with EHOS's lines. It can still slow their collector through the node's CPU and disk, which
 both collectors share, or by making EHOS's own pods log a lot. The applications share their collector and its queue: one that

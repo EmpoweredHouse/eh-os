@@ -2,14 +2,16 @@
 
 This folder holds the text and the pictures about EHOS that the team responsible for the website uses.
 This page is for that team and for the people who keep the materials correct. Do not publish this page
-or the other files at the top of this folder.
+or the other files at the top of this folder, except `start-prompt.txt` and `start-guide.md`.
 
 ## What is in the package
 
 | Part | For whom | Publish it? |
 | --- | --- | --- |
-| [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes, except [the page about the license](#before-you-publish-the-page-about-the-license) |
+| [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes |
 | [`technical/`](technical/the-parts.md): 6 short pages | A technical partner of that company | Yes |
+| [`start-prompt.txt`](start-prompt.txt): the text for the button **Copy prompt** | A person who starts with an AI coding agent | Yes, [as the text that the button copies](#the-button-copy-prompt) |
+| [`start-guide.md`](start-guide.md): the instructions that this text points to | The AI coding agent of that person | Yes, at the address in the text |
 | The pictures that the pages show, in [`docs/architecture/img/`](../architecture/img/) | The same readers | Yes, only those that a page shows |
 | [`sources.yml`](sources.yml): the source of each statement | The people who keep the package correct | No |
 | [`reader-test.md`](reader-test.md): questions for a new reader | The people who keep the package correct | No |
@@ -34,8 +36,8 @@ The order of the technical pages:
 
 ## Use the pages
 
-- Each page is Markdown. Its front matter has a title, a description and `visibility`. Publish only a
-  page with `visibility: public`.
+- Each page of `story/` and `technical/` is Markdown. Its front matter has a title, a description
+  and `visibility`. Publish only a page with `visibility: public`.
 - Each picture is one SVG file with its fonts inside. It follows the light or the dark theme of the
   reader's device. Copy the picture with the page, and correct its path.
 - Delete the comment at the start of each SVG file before you publish it. It names internal files.
@@ -43,21 +45,26 @@ The order of the technical pages:
 - You can change the style and the length. If you change what a sentence says about EHOS, ask for a
   check of the new sentence.
 
-## Before you publish the page about the license
+## The button "Copy prompt"
 
-Do not publish [the page about the license](story/license-and-support.md) before all of these are true:
+A visitor copies [`start-prompt.txt`](start-prompt.txt) into an AI coding agent on their own
+computer, such as Claude Code or Codex. The text sends the agent to
+[`start-guide.md`](start-guide.md). The agent then asks about one process of the company, and
+generates an application for it. It shows the application to the visitor, and runs it on a complete
+EHOS on that computer.
 
-- a lawyer has confirmed the text about the license;
-- the code of EHOS is public, because the page says that a person can read it and ask questions;
-- the team of EHOS has approved the page.
-
-Then do these steps:
-
-1. Change `visibility` in the page from `hold` to `public`.
-2. Add the links to the license and to the discussions. Add the links to the form for errors and to the
-   private form for security problems.
-3. Link the page from [What does EHOS do today?](story/what-ehos-does-today.md) and from
-   [Which parts does EHOS have?](technical/the-parts.md). Until then, no other page links it.
+- Copy the whole of `start-prompt.txt`, with no change. Show the text beside the button, so that the
+  visitor sees what they paste.
+- Say what the visitor needs: macOS or Linux, Docker, and an AI coding agent that can run commands.
+  The visitor needs no GitHub account.
+- Publish the button after the code of EHOS is public. Before that, the address in the text answers
+  404.
+- If the website serves the guide at an address of its own, serve the file as plain text, and change
+  the address in `start-prompt.txt`. Each change of the guide must then reach the website too.
+- A change to `start-guide.md` on `main` reaches every visitor at once, and an agent follows it on
+  their computer. Change the two files only through a pull request that was reviewed, never directly
+  on `main`. If a release of `ehosctl` or of the application template changes a step, try the guide
+  in an empty folder before you merge the change.
 
 ## What EmpoweredHouse offers
 
@@ -91,7 +98,9 @@ The pages say only what EHOS does today. Do not add these promises, because they
 Do not publish these things:
 
 - weak points of security, the threat model, or the results of a security test;
-- links to issues, pull requests or decision records of eh-os, and paths or code from it;
+- links to issues, pull requests or decision records of eh-os, and paths or code from it, except in
+  `start-guide.md`. [The page about the license](story/license-and-support.md) can link the code, the
+  license, the discussions and the forms for reports;
 - the names of clients and their applications, also when a client agrees: use an example that is not real;
 - prices and dates;
 - the names of the parts that hold secrets and keys.

@@ -325,3 +325,18 @@ pages:
       - says: "What continues and what waits when a part stops"
         source: docs/architecture/evidence/when-something-breaks.md
         concepts: [when-something-breaks]
+  start-guide.md:
+    statements:
+      - says: "What EHOS is, and the words contract, process owner, ehosctl and installation"
+        source: docs/architecture/glossary.md
+        concepts: []
+      - says: "The local EHOS: its tools, its ports 443, 5111 and 5434, its registry, and the start of a stopped cluster"
+        source: docs/DEVELOPMENT.md
+        concepts: []
+      - says: "The migration and the sample data get no secret"
+        source: docs/secrets-api.md
+        concepts: [secrets]
+      - says: "The steps from stage 3 on, and the option of the organization at the installation"
+        source: docs/INSTALLING.md
+        concepts: [installation-and-upgrade]
+        note: "The steps of an application come from docs/golden-path.md and docs/local-ehos.md of ehos-tools."
