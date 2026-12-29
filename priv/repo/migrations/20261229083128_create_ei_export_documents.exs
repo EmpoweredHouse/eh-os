@@ -17,6 +17,8 @@ defmodule Ehos.Repo.Migrations.CreateEiExportDocuments do
 
       add :digest, :text, null: false
       add :document, :map, null: false
+      # Counted when the document is kept, so that the role's catalog reads no document.
+      add :exported_views, :integer, null: false
       add :inserted_at, :utc_datetime_usec, null: false, default: fragment("now()")
     end
 

@@ -72,7 +72,8 @@ defmodule Ehos.EiExport do
             id: Ecto.UUID.generate(),
             application_id: application_id,
             digest: digest,
-            document: document
+            document: document,
+            exported_views: Document.exported_views(document)
           }
         ],
         on_conflict: :nothing,
@@ -93,10 +94,10 @@ defmodule Ehos.EiExport do
   def document(id),
     do: Repo.one(from e in ExportDocument, where: e.id == ^id, select: e.document)
 
-  @doc "The documents kept under `ids`, as decoded, by id, in one query."
-  @spec documents([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => map()}
-  def documents(ids) do
-    Repo.all(from e in ExportDocument, where: e.id in ^ids, select: {e.id, e.document})
+  @doc "How many views leave of each document kept under `ids`, by id, without the documents."
+  @spec exported_views([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => pos_integer()}
+  def exported_views(ids) do
+    Repo.all(from e in ExportDocument, where: e.id in ^ids, select: {e.id, e.exported_views})
     |> Map.new()
   end
 end

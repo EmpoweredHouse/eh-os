@@ -53,6 +53,7 @@ defmodule Ehos.EiExport.KeepingTest do
 
     assert [%ExportDocument{} = kept] = Repo.all(ExportDocument)
     assert kept.document == export_document()
+    assert kept.exported_views == 2
     assert kept.application_id == first.application_id
     assert Repo.reload!(first).ei_export_document_id == kept.id
     assert Repo.reload!(second).ei_export_document_id == kept.id

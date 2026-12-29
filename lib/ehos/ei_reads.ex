@@ -429,18 +429,18 @@ defmodule Ehos.EiReads do
     listed =
       Enum.reject(Deployments.in_force_in_production(), &(EiExport.export_state(&1) == :none))
 
-    documents =
+    views =
       listed
       |> Enum.map(& &1.ei_export_document_id)
       |> Enum.reject(&is_nil/1)
-      |> EiExport.documents()
+      |> EiExport.exported_views()
 
     current = DomainFeed.current_items(Enum.map(listed, &{&1.application_id, &1.environment_id}))
 
     applications =
       listed
       |> Enum.chunk_by(& &1.application)
-      |> Enum.map(&application(&1, documents, current))
+      |> Enum.map(&application(&1, views, current))
 
     answer = %{recipient: shown(recipient), applications: applications}
     {:ok, %{recipient: shown(recipient), answer: answer}, []}
@@ -591,37 +591,37 @@ defmodule Ehos.EiReads do
   defp nullable?(types) when is_list(types), do: "null" in types
   defp nullable?(_type), do: false
 
-  defp application([%{application: name} | _] = in_force, documents, current) do
+  defp application([%{application: name} | _] = in_force, views, current) do
     %{
       name: name,
       label: name,
-      environments: Enum.map(in_force, &environment(&1, documents, current))
+      environments: Enum.map(in_force, &environment(&1, views, current))
     }
   end
 
-  defp environment(in_force, documents, current) do
+  defp environment(in_force, views, current) do
     Map.merge(
       %{
         name: in_force.environment,
         deployment: in_force.deployment,
         version: version(in_force.image)
       },
-      export(EiExport.export_state(in_force), in_force, documents, current)
+      export(EiExport.export_state(in_force), in_force, views, current)
     )
   end
 
   # The export there, how many views leave, and the newest item of the domain feed: of the document
   # the deployment in force carries, and no view and no item while it is paused.
-  defp export({:exported, id}, in_force, documents, current),
+  defp export({:exported, id}, in_force, views, current),
     do: %{
       export: %{state: "exported", reasons: []},
-      views: EiExport.Document.exported_views(documents[id]),
+      views: views[id],
       domain: domain(in_force, current[{in_force.application_id, in_force.environment_id}])
     }
 
   # EHOS's own reasons quote the document it refused, with names that no contract let leave, so a
   # recipient reads only that it was refused. `Ehos.EiExport.shown/1` gives them inside.
-  defp export({:paused, _reasons}, _in_force, _documents, _current),
+  defp export({:paused, _reasons}, _in_force, _views, _current),
     do: %{export: %{state: "paused", reasons: ["refused"]}, views: 0, domain: nil}
 
   # The item as the feed names it.

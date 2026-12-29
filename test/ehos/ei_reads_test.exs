@@ -165,6 +165,37 @@ defmodule Ehos.EiReadsTest do
       assert environment == shown(exporting, in_force)
     end
 
+    # It names every application, and a document can be of a megabyte.
+    test "counts the views that leave, and reads no export document", c do
+      production = production()
+      ledger = submitted(c)
+      in_force = deployed(c, ledger, production, exporting(ledger))
+      test = self()
+      handler = "catalog-#{System.unique_integer([:positive])}"
+
+      :ok =
+        :telemetry.attach(
+          handler,
+          [:ehos, :repo, :query],
+          fn _event, _measured, meta, _config ->
+            if self() == test, do: send(test, {:query, meta.source, meta.query})
+          end,
+          nil
+        )
+
+      on_exit(fn -> :telemetry.detach(handler) end)
+
+      assert {:ok, read} = EiReads.catalog(params(c))
+
+      assert %{environments: [environment]} =
+               Enum.find(read.answer.applications, &(&1.name == ledger.name))
+
+      assert environment == %{shown(production, in_force) | views: 2}
+      assert_received {:query, "ei_export_documents", sql}
+      refute sql =~ ~s("document")
+      refute_received {:query, "ei_export_documents", _another}
+    end
+
     test "names the recipient's own generation and nothing of other recipients", c do
       other = ei_recipient_fixture(c.admin)
       assert {:ok, %{recipient: %{id: id}}} = EiReads.catalog(params(c, credential(other)))
