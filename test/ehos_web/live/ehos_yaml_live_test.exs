@@ -397,10 +397,10 @@ defmodule EhosWeb.EhosYamlLiveTest do
     {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/ehos-yaml")
     stub_hits(%{"document_checks:#{person.id}" => {:deny, 29_000}})
 
-    said = "EHOS did not check the file. You made too many checks. Try again in 30 seconds."
+    said = "EHOS did not check the file. You made too many checks."
 
     paste(view, @example)
-    assert text(view, "#check-empty") =~ said
+    assert text(view, "#check-empty") =~ said <> " Try again in 30 seconds."
     refute has_element?(view, "#check-valid")
 
     view
@@ -410,7 +410,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
     |> render_upload("ehos.yaml")
 
     view |> form("#check-upload") |> render_submit()
-    assert text(view, "#check-empty") =~ said
+    assert text(view, "#check-empty") =~ said <> " Choose the file again in 30 seconds."
   end
 
   test "checking the upload with no file chosen says so", %{conn: conn} do

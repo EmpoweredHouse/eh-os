@@ -229,11 +229,12 @@ defmodule EhosWeb.ApplicationsLive do
         {:noreply, assign(socket, :refusals, [refusal(:forbidden)])}
 
       {:error, retry_after_ms} when is_integer(retry_after_ms) ->
+        # The upload was consumed, so the page has no file to send again.
         wait = Duration.seconds(div(retry_after_ms, 1000) + 1)
 
         {:noreply,
          assign(socket, :refusals, [
-           "EHOS did not read the file. You sent too many files. Try again in #{wait}."
+           "EHOS did not read the file. You sent too many files. Choose the file again in #{wait}."
          ])}
 
       {:error, refusals} ->

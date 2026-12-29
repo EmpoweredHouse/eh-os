@@ -49,7 +49,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
     upload(view, Jason.encode!(manifest_fixture()))
 
     assert view |> element("#manifest-refusals") |> render() =~
-             "EHOS did not read the file. You sent too many files. Try again in 30 seconds."
+             "EHOS did not read the file. You sent too many files. Choose the file again in 30 seconds."
 
     refute Applications.get_application_by_name("office")
   end

@@ -259,7 +259,7 @@ defmodule EhosWeb.EhosYamlLive do
         {:noreply,
          socket
          |> assign(:form, check_form(pasted))
-         |> show_result(check(socket, pasted))}
+         |> show_result(check(socket, pasted, "Try again"))}
   end
 
   # What is typed is kept, so that nothing a re-render of the form sends back is older; what was
@@ -295,19 +295,21 @@ defmodule EhosWeb.EhosYamlLive do
             {:ok, File.read!(path)}
           end)
 
-        {:noreply, show_result(socket, check(socket, document))}
+        # The upload was consumed, so the page has no file to check again.
+        {:noreply, show_result(socket, check(socket, document, "Choose the file again"))}
     end
   end
 
-  # Counted with the person's checks through the API; past the limit, the document is not validated.
-  defp check(socket, document) do
+  # Counted with the person's checks through the API; past the limit, the document is not validated,
+  # and `again` says what the person does after the wait.
+  defp check(socket, document, again) do
     case DocumentChecks.hit(socket.assigns.current_scope.person.id) do
       :ok ->
         Applications.check_document(document)
 
       {:error, retry_after_ms} ->
         wait = Duration.seconds(div(retry_after_ms, 1000) + 1)
-        {:empty, "EHOS did not check the file. You made too many checks. Try again in #{wait}."}
+        {:empty, "EHOS did not check the file. You made too many checks. #{again} in #{wait}."}
     end
   end
 
