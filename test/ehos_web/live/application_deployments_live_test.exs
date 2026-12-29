@@ -377,20 +377,25 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     refute has_element?(view, "#in-force-undescribed")
 
     # The description fails while the page is open, and its next refresh says so.
-    mock_diff_too_large()
+    mock_description_too_large()
+    assert DomainFeed.render_next(render: RenderMock) == {:retry, "too_large"}
+    assert DomainFeed.render_next(render: RenderMock) == {:retry, "too_large"}
     assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
     send(view.pid, :refresh)
     assert has_element?(view, "#in-force-undescribed[data-reason='too_large']")
   end
 
-  defp mock_diff_too_large do
-    stub(RenderMock, :digest, &RenderImpl.digest/0)
+  # What changed and the whole description, each larger than the role `ei` may answer.
+  defp mock_description_too_large do
+    markdown = String.duplicate("a", DomainFeed.max_answer_bytes())
 
-    stub(RenderMock, :diff, fn from, to, budget ->
-      [part | _rest] = RenderImpl.diff(from, to, budget)
-      markdown = String.duplicate("a", DomainFeed.max_answer_bytes())
+    too_large = fn [part | _rest] ->
       [%{part | markdown: markdown, bytes: byte_size(markdown)}]
-    end)
+    end
+
+    stub(RenderMock, :digest, &RenderImpl.digest/0)
+    stub(RenderMock, :diff, &too_large.(RenderImpl.diff(&1, &2, &3)))
+    stub(RenderMock, :document, &too_large.(RenderImpl.document(&1, &2)))
   end
 
   # The cluster refuses the deployment of `image`, and takes every other.

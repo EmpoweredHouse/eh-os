@@ -431,6 +431,24 @@ defmodule Ehos.DomainFeedTest do
       assert DomainFeed.states([large.deployment_id]) ==
                %{large.deployment_id => %{outcome: "failed", reason: "too_large"}}
     end
+
+    test "a whole description larger than the role may answer as JSON alone fails at once", %{
+      feed: feed
+    } do
+      large = activated(feed, [graph(feed, "Bookkeeping")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      # 3 MB of text, and 6 MB of JSON, which escapes each quotation mark.
+      stub(RenderMock, :document, fn documents, budget ->
+        [part | _rest] = RenderImpl.document(documents, budget)
+        [%{part | markdown: String.duplicate("\"", 3_000_000), bytes: 3_000_000}]
+      end)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
+
+      assert DomainFeed.states([large.deployment_id]) ==
+               %{large.deployment_id => %{outcome: "failed", reason: "too_large"}}
+    end
   end
 
   describe "parts" do
@@ -608,19 +626,19 @@ defmodule Ehos.DomainFeedTest do
       end
     end
 
-    # Every read of the catalog runs it, and the activations are never removed.
     test "current keeps no description larger than the role may answer", %{feed: feed} do
-      _described = activated(feed, [graph(feed, "Bookkeeping")])
+      described = activated(feed, [graph(feed, "Bookkeeping")])
       assert DomainFeed.render_next() == {:rendered, :item}
       stub(RenderMock, :digest, &RenderImpl.digest/0)
 
-      expect(RenderMock, :document, 2, fn documents, budget ->
+      stub(RenderMock, :document, fn documents, budget ->
         [part | _rest] = RenderImpl.document(documents, budget)
         [too_large(part)]
       end)
 
       assert DomainFeed.current(feed, render: RenderMock) == {:error, :unavailable}
-      assert DomainFeed.current(feed, render: RenderMock) == {:error, :unavailable}
+      key = {described.id, RenderImpl.digest()}
+      assert Cachex.get(Ehos.DomainFeed.Current, key) == {:ok, nil}
     end
 
     test "current keeps a heading, and not the document it was read from", %{feed: feed} do
@@ -633,6 +651,7 @@ defmodule Ehos.DomainFeedTest do
       assert :binary.referenced_byte_size(heading) == byte_size(heading)
     end
 
+    # Every read of the catalog runs it, and the activations are never removed.
     test "current_items reads the activations of the feeds it is asked for alone", %{feed: feed} do
       test = self()
       handler = "current-items-#{System.unique_integer([:positive])}"
@@ -796,7 +815,6 @@ defmodule Ehos.DomainFeedTest do
     })
   end
 
-  # What `fun` answers once `done?` holds of it, or after 5 seconds.
   # Whether `reader` waits on a render, its own or another reader's, which the render's end tells.
   defp waits_on_a_render?(reader) do
     renders =
@@ -824,6 +842,7 @@ defmodule Ehos.DomainFeedTest do
     |> Enum.filter(fn [head | _conditions] -> head =~ ~r/Scan .*on domain_activations/ end)
   end
 
+  # What `fun` answers once `done?` holds of it, or after 5 seconds.
   defp eventually(fun, done?, attempts \\ 250) do
     result = fun.()
 
