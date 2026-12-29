@@ -127,6 +127,10 @@ defmodule Ehos.DomainFeedTest do
       assert DomainFeed.render_next() == {:rendered, :item}
       # One that committed after the later one was rendered, numbered before it.
       _late = activated_as(feed, [graph(feed, "Books")], last.id + 500)
+      key = {feed.application_id, feed.environment_id}
+      assert {:ok, %{item: current}} = DomainFeed.current(feed)
+      assert current == item(feed, last)
+      assert DomainFeed.current_items([key]) == %{key => last.deployment_id}
 
       assert {:ok, %{items: items}} = DomainFeed.page(feed, nil, 10)
       assert Enum.map(items, & &1.item) == [item(feed, first), item(feed, last)]
@@ -152,10 +156,6 @@ defmodule Ehos.DomainFeedTest do
                {item(feed, second), "full", nil, version(second), version(first)}
              ]
     end
-  end
-
-  describe "a render that fails" do
-    test "ends failed after three attempts on any node, and the next item is since it", %{
 
     test "a document that both deployments carry is no reason for a full item", %{feed: feed} do
       contract = ledger_contract_graph("ledger.bookkeeping", & &1)
@@ -172,6 +172,10 @@ defmodule Ehos.DomainFeedTest do
       # The first change of a document kept under another schema is whole, and it alone.
       assert Enum.map(page.items, & &1.kind) == ["full", "full", "change"]
     end
+  end
+
+  describe "a render that fails" do
+    test "ends failed after three attempts on any node, and the next item is since it", %{
       feed: feed
     } do
       first = activated(feed, [graph(feed, "Bookkeeping")])
@@ -303,26 +307,6 @@ defmodule Ehos.DomainFeedTest do
       assert summary(page) == [{item(feed, second), "full", nil, version(second), version(first)}]
     end
 
-    test "a document with two relations of one id, which EHOS keeps, ends failed", %{feed: feed} do
-      first = activated(feed, [graph(feed, "Bookkeeping")])
-      assert DomainFeed.render_next() == {:rendered, :item}
-      refused = activated(feed, [graph(feed, "Accounts", &twice/1)])
-
-      log =
-        capture_log(fn ->
-          assert DomainFeed.render_next() == {:retry, "error"}
-          assert DomainFeed.render_next() == {:retry, "error"}
-          assert DomainFeed.render_next() == {:rendered, :failed}
-        end)
-
-      assert log =~ "partnership:twice"
-
-      assert DomainFeed.states([refused.deployment_id]) ==
-               %{refused.deployment_id => %{outcome: "failed", reason: "error"}}
-
-      third = activated(feed, [graph(feed, "Ledger")])
-      assert DomainFeed.render_next() == {:rendered, :item}
-
     test "an item of more parts than one statement can insert is written", %{feed: feed} do
       described = activated(feed, [graph(feed, "Bookkeeping")])
       stub(RenderMock, :digest, &RenderImpl.digest/0)
@@ -404,6 +388,26 @@ defmodule Ehos.DomainFeedTest do
                DomainFeed.states([after_it.deployment_id])[after_it.deployment_id]
     end
 
+    test "a document with two relations of one id, which EHOS keeps, ends failed", %{feed: feed} do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      refused = activated(feed, [graph(feed, "Accounts", &twice/1)])
+
+      log =
+        capture_log(fn ->
+          assert DomainFeed.render_next() == {:retry, "error"}
+          assert DomainFeed.render_next() == {:retry, "error"}
+          assert DomainFeed.render_next() == {:rendered, :failed}
+        end)
+
+      assert log =~ "partnership:twice"
+
+      assert DomainFeed.states([refused.deployment_id]) ==
+               %{refused.deployment_id => %{outcome: "failed", reason: "error"}}
+
+      third = activated(feed, [graph(feed, "Ledger")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+
       assert {:ok, page} = DomainFeed.page(feed, nil, 10)
 
       assert summary(page) == [
@@ -448,10 +452,6 @@ defmodule Ehos.DomainFeedTest do
       end)
     end
 
-    test "a render that builds large binaries on a small heap ends failed for its memory", %{
-      feed: feed
-    } do
-      large = activated(feed, [graph(feed, "Bookkeeping")])
     # The table is renamed in the test's transaction, so each query of the renderer fails.
     test "the renderer goes on after the database failed it", %{feed: feed} do
       described = activated(feed, [graph(feed, "Bookkeeping")])
@@ -510,6 +510,10 @@ defmodule Ehos.DomainFeedTest do
       refute_receive :backfill, 100
     end
 
+    test "a render that builds large binaries on a small heap ends failed for its memory", %{
+      feed: feed
+    } do
+      large = activated(feed, [graph(feed, "Bookkeeping")])
       stub(RenderMock, :digest, &RenderImpl.digest/0)
 
       # 128 binaries of 1 MiB, twice the bound, which the heap holds as 128 references.
@@ -874,6 +878,9 @@ defmodule Ehos.DomainFeedTest do
     %{part | markdown: markdown, bytes: byte_size(markdown)}
   end
 
+  # `parts`, the first with a zero byte in its text, which PostgreSQL holds in no text.
+  defp refused_by_the_database([part | rest]), do: [%{part | markdown: <<0>>} | rest]
+
   # `graph` with two relations of one id, which EHOS keeps and the renderer refuses.
   defp twice(graph) do
     partnership = %{"id" => "partnership:twice", "from" => "context:a", "to" => "context:b"}
@@ -952,9 +959,6 @@ defmodule Ehos.DomainFeedTest do
     case DomainFeed.render_next() do
       :none -> Enum.reverse(outcomes)
       {:rendered, outcome} -> rendered_all([outcome | outcomes])
-  # `parts`, the first with a zero byte in its text, which PostgreSQL holds in no text.
-  defp refused_by_the_database([part | rest]), do: [%{part | markdown: <<0>>} | rest]
-
     end
   end
 

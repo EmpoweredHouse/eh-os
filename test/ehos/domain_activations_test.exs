@@ -48,9 +48,12 @@ defmodule Ehos.DomainActivationsTest do
 
     test "an activation in production is recorded in the transaction that makes it", %{feed: feed} do
       activating = deployment(feed, [graph(feed, "Bookkeeping")], :activating)
+      :ok = DomainFeed.subscribe()
 
       assert [%Deployment{state: :active} = active] =
                Deployments.reconcile(available(activating), pending_after: 30_000)
+
+      assert_received {DomainFeed, :activated}
 
       assert [activation] = Repo.all(from a in Activation, where: a.deployment_id == ^active.id)
 
@@ -89,8 +92,13 @@ defmodule Ehos.DomainActivationsTest do
     } do
       active = deployment(feed, [])
       _elsewhere = deployment(%{feed | environment_id: environment_fixture().id}, [])
+      removed = environment_fixture(%{type: "production"})
+      _gone = deployment(%{feed | environment_id: removed.id}, [])
+      Repo.update!(Ecto.Changeset.change(removed, removed_at: DateTime.utc_now(:second)))
+      :ok = DomainFeed.subscribe()
 
       assert Deployments.backfill_activations() == 1
+      assert_received {DomainFeed, :activated}
       assert Deployments.backfill_activations() == 0
 
       assert [activation] =
@@ -169,6 +177,34 @@ defmodule Ehos.DomainActivationsTest do
       assert recorded(feed) == [earlier.id, later.id]
     end
 
+    # The earlier deployment's transaction holds its row, as its activation does, and has not
+    # recorded the activation yet when the later one's starts.
+    test "the later deployment is recorded after the one it waits to supersede", %{feed: feed} do
+      [earlier, later] =
+        Ehos.Unboxed.run(fn -> for _ <- 1..2, do: deployment(feed, [], :activating) end)
+
+      {activating_earlier, _backend} =
+        Ehos.Unboxed.async(fn -> Repo.transact(fn -> activated_when_told(feed, earlier) end) end)
+
+      earlier_id = earlier.id
+      assert_receive {:row_held, ^earlier_id, holder}, 5_000
+
+      {activating_later, backend} =
+        Ehos.Unboxed.async(fn ->
+          Deployments.reconcile(available(later), pending_after: 30_000)
+        end)
+
+      await_waiting_on_lock(activating_later, backend, "transactionid")
+      send(holder, :record)
+
+      assert Task.await(activating_earlier) == {:ok, :inserted}
+
+      assert [%Deployment{state: :active}, %Deployment{state: :superseded}] =
+               Task.await(activating_later)
+
+      assert recorded(feed) == [earlier.id, later.id]
+    end
+
     test "a backfill waits for an activation that supersedes its deployment, and records nothing",
          %{
            feed: feed
@@ -196,6 +232,27 @@ defmodule Ehos.DomainActivationsTest do
                active.id
              )
     end
+  end
+
+  # Makes `deployment` active, says so to the test, and records its activation once told `:record`.
+  defp activated_when_told(feed, deployment) do
+    {1, _} =
+      Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: :active])
+
+    test = hd(Process.get(:"$callers"))
+    send(test, {:row_held, deployment.id, self()})
+    assert_receive :record, 5_000
+
+    {:ok,
+     DomainFeed.activate(%{
+       deployment_id: deployment.id,
+       application_id: feed.application_id,
+       environment_id: feed.environment_id,
+       image: deployment.image,
+       graph: false,
+       activated_at: DateTime.utc_now(),
+       backfilled: false
+     })}
   end
 
   # The deployments of `feed` recorded as activated, in the feed's order.
