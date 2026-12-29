@@ -253,10 +253,10 @@ stores, and the part that faces the internet holds nothing that opens the databa
   sends it as a part of `ehos.bundle/v4`. EHOS keeps it once per application, by digest, and carries
   it with the deployment, as it does the assistant document (D-214).
 - EHOS reads it strictly. **A refused document does not refuse the deployment**: EHOS keeps the
-  reasons, exports nothing from that deployment, and says why. A field whose way out EHOS does not
-  know leaves nothing, and the export never falls back to an older deployment's document. A
-  deployment without one exports nothing. A client that sends a bundle to an EHOS that does not
-  know v4 sends v3, without the part.
+  reasons, exports nothing from that deployment, and shows them inside. A field whose way out EHOS
+  does not know leaves nothing, and while a deployment is in force, EHOS does not use an older
+  one's document. A deployment without one exports nothing. A client that sends a bundle to an EHOS
+  that does not know v4 sends v3, without the part.
 - A promotion's review shows what the candidate would let out that production does not: the
   personal fields whose block the team overrode, and the identifiers with no type. Whoever may
   approve the promotion decides it (D-105), and the approval is bound to production's export
@@ -433,9 +433,9 @@ These tests would fail if the decision stopped holding:
 - the license that a new recipient and a later end need, and that a removal, a replacement and a
   read do not, with the license on, missing, not started and lapsed: "the Enterprise license" in
   `test/ehos/ei_recipients_test.exs` and `test/ehos_web/controllers/ei_recipient_controller_test.exs`;
-- each request decided and recorded, nothing given out of an application that exports nothing or
-  whose export is paused, the credential of 60 seconds, the recipient's bound and the pinned
-  fingerprint: `test/ehos/ei_reads_test.exs`;
+- each request decided and recorded, no view and no description given out of an application that
+  exports nothing or whose export is paused, the credential of 60 seconds, the recipient's bound
+  and the pinned fingerprint: `test/ehos/ei_reads_test.exs`;
 - the role's routes, its refusals and its limits: `test/ehos/ei/endpoint_test.exs`,
   `test/ehos/ei/open_api_test.exs`;
 - the cursor: `test/ehos/ei/cursor_test.exs`; the pseudonyms: `test/ehos/ei/pseudonyms_test.exs`;
