@@ -162,6 +162,9 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
   - If the k3s that this `ehosctl` pins is itself too old for the release, `up` and `upgrade` say to
     update `ehosctl`, before they make anything or advise `down`.
   - A cluster that is only older than the pin is upgraded.
+  - A release without the field came before `local`. `up` and `upgrade` refuse it, before they
+    change anything, and name the oldest release that has it. Published releases do not get the
+    field: `local` was not tested on them, and a published `release.json` does not change.
 - **The guide changes last.** The start guide and `local-ehos.md` name the command once a released
   `ehosctl` has it and a run on a computer with no token and no checkout has passed.
 
@@ -219,7 +222,8 @@ chooses the current installation. The ehos-tools pull requests that build them r
 To be written with the code:
 
 - An end-to-end test in ehos-tools runs `local up`, `setup`, `push`, a deployment, `stop`, `start`,
-  `upgrade` from the previous release and `down`, with no checkout of eh-os and no token.
+  `upgrade` from the previous release and `down`, with no checkout of eh-os and no token. The
+  part with `upgrade` starts when a second release names its oldest Kubernetes.
 - The same test finds each published port on `127.0.0.1` alone, and `~/.kube/config` byte for byte
   the same after `up` and after `down`. No command without a name reaches `local` after `login`,
   also where `config.json` says that `local` is current.
@@ -233,7 +237,8 @@ To be written with the code:
 - A test of the package shows `up` and `down` leave a cluster `ehos` as it was, and `up` refused
   while it holds the ports.
 - A test shows `upgrade` refused, with nothing changed, on a Kubernetes older than the release
-  names, and `up` and `upgrade` refused when the pin of `ehosctl` is older than it.
+  names, and `up` and `upgrade` refused when the pin of `ehosctl` is older than it. Both are
+  also refused for a release that does not name one.
 - `Ehosctl.CommandTest` holds each `local` command to its plane. `docker` and `k3d` join the
   programs it looks for, and a governed command may not reach the module of the cluster, so
   `setup` and `deploy` call neither.
