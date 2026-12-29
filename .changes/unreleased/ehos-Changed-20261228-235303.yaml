@@ -1,5 +1,5 @@
 project: ehos
-kind: Added
+kind: Changed
 body: After the last Enterprise license that turns on the required second factor ends, the requirement covers only the people whose accounts existed then, and a day not reached by then does not start. A new license covers everyone again, and gives each person it adds at least 7 days. A later day set after the end moves the day of the people it covers, and releases none. The installation's tab Second factor and `GET /api/v1/installation/second-factor-requirement` (`lapsed_on`, `started`, `not_covered`) say how many people it does not cover.
 time: 2026-12-28T23:53:03.32411+01:00
 custom:
