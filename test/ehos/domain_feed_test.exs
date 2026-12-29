@@ -609,6 +609,30 @@ defmodule Ehos.DomainFeedTest do
     end
 
     # Every read of the catalog runs it, and the activations are never removed.
+    test "current keeps no description larger than the role may answer", %{feed: feed} do
+      _described = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      expect(RenderMock, :document, 2, fn documents, budget ->
+        [part | _rest] = RenderImpl.document(documents, budget)
+        [too_large(part)]
+      end)
+
+      assert DomainFeed.current(feed, render: RenderMock) == {:error, :unavailable}
+      assert DomainFeed.current(feed, render: RenderMock) == {:error, :unavailable}
+    end
+
+    test "current keeps a heading, and not the document it was read from", %{feed: feed} do
+      label = String.duplicate("Bookkeeping ", 10)
+      _described = activated(feed, [graph(feed, label)])
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert {:ok, %{parts: parts}} = DomainFeed.current(feed)
+      assert [heading] = for(%{scope: "context", heading: heading} <- parts, do: heading)
+      assert :binary.referenced_byte_size(heading) == byte_size(heading)
+    end
+
     test "current_items reads the activations of the feeds it is asked for alone", %{feed: feed} do
       test = self()
       handler = "current-items-#{System.unique_integer([:positive])}"
