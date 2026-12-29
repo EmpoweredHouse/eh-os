@@ -1,7 +1,7 @@
 defmodule EhosWeb.EiExportComponents do
   @moduledoc """
   Shows what a promotion lets out to recipients, the systems outside the installation that read
-  through the role `ei` (D-EI), as `Ehos.EiExport.changes/2` gives it: a card with a row for each
+  through the role `ei` (D-EI), as `Ehos.EiExport.changes/3` gives it: a card with a row for each
   view of the candidate's export document that starts or stops leaving against production's, or
   that changes. A row counts the values that change and what the approver must check in them, and
   opens the table of the values. Each value has its label, its field in the code and how it leaves.
@@ -305,7 +305,7 @@ defmodule EhosWeb.EiExportComponents do
     for {row, at} <- Enum.with_index(placed(changes)), do: Map.put(row, :id, "#{id}-#{at}")
   end
 
-  # `Ehos.EiExport.changes/2` gives one that stops right before the one that took its place, so two
+  # `Ehos.EiExport.changes/3` gives one that stops right before the one that took its place, so two
   # can have one name, and each says so.
   defp placed(changes) do
     beside = Enum.zip([[nil | changes], changes, Enum.drop(changes, 1) ++ [nil]])

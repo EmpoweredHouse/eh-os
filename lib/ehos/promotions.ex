@@ -1087,7 +1087,7 @@ defmodule Ehos.Promotions do
     `description`, whether the description of the application's business leaves on each side;
     `views`, each value that starts or stops leaving or changes, and `widens`, whether one widens
     authority, so that approving also needs `ehos.application.register` (D-119), as
-    `Ehos.EiExport.changes/2` gives them; and `changed`, whether production's export documents
+    `Ehos.EiExport.changes/3` gives them; and `changed`, whether production's export documents
     moved since, which refuses the approval.
     Nil once it is decided, for a utility service, and to someone who does not act there.
   """
