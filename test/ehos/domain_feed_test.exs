@@ -483,16 +483,16 @@ defmodule Ehos.DomainFeedTest do
       assert Process.whereis(:renderer_under_test) == renderer
     end
 
-    test "the renderer runs its backfill at the start, and with each sweep until it succeeds" do
+    test "the renderer runs its backfill at the start and with each sweep, also after one that raised" do
       test = self()
-
       attempts = :counters.new(1, [])
 
       backfill = fn ->
-        send(test, :backfill)
         :ok = :counters.add(attempts, 1, 1)
-        if :counters.get(attempts, 1) < 3, do: raise("the database did not answer")
-        send(test, :backfilled)
+        attempt = :counters.get(attempts, 1)
+        send(test, {:backfill, attempt})
+        if attempt < 3, do: raise("the database did not answer")
+        0
       end
 
       log =
@@ -501,13 +501,10 @@ defmodule Ehos.DomainFeedTest do
             {Renderer, name: :renderer_under_test, interval: 20, backfill: backfill}
           )
 
-          assert_receive :backfilled, 5_000
+          for attempt <- 1..5, do: assert_receive({:backfill, ^attempt}, 5_000)
         end)
 
-      assert log =~ "could not record the deployments active before it"
-      for _attempt <- 1..3, do: assert_received(:backfill)
-      # Five sweeps more, and none runs it again.
-      refute_receive :backfill, 100
+      assert log =~ "could not record the active deployments that it does not have"
     end
 
     test "a render that builds large binaries on a small heap ends failed for its memory", %{

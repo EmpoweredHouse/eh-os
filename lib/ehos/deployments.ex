@@ -926,13 +926,13 @@ defmodule Ehos.Deployments do
 
   @doc """
   For each application and environment of `pairs`, `{application_id, environment_id}`, the ids of
-  the export documents whose pseudonyms recipients hold while the deployment in force there has no
-  document (D-EI): that of the last deployment that was active there and brought one, and those of
-  the deployments that may still be in force. A pair with none is left out.
+  the export documents whose pseudonyms recipients hold (D-EI): that of the last deployment that
+  was active there and brought one, and those of the deployments decided after it. One of them that
+  failed counts too, because recipients could read by it while it rolled out. A pair with none is
+  left out.
 
-  A deployment decided later moves what `ei_export_as_shown?/4` compares. So between a promotion's
-  review and its approval this list only loses documents: the approval never finds a pseudonym that
-  the review did not count.
+  An activation only takes documents off this list, and a deployment decided later may add one. So
+  a promotion's approval reads it again, and never asks less than what recipients hold by then.
   """
   @spec ei_exports_let_out([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
           %{{Ecto.UUID.t(), Ecto.UUID.t()} => [Ecto.UUID.t()]}
@@ -1873,18 +1873,19 @@ defmodule Ehos.Deployments do
   end
 
   # The rows of deployments and activations are read with no lock of their own: the environment's
-  # and the object's, which the decision holds, order each decision there, and an activation or a
-  # failure meanwhile only takes documents off the list (`ei_exports_let_out/1`).
-  defp let_out(%Application{id: id}, environment, nil) do
-    [{id, environment.id}]
+  # and the object's, which the decision holds, order each decision there, and an activation
+  # meanwhile only takes documents off the list (`ei_exports_let_out/1`). `shown` is compared as
+  # production's own.
+  defp let_out(%Application{id: id}, environment, shown) do
+    pair = {id, environment.id}
+
+    [pair]
     |> ei_exports_let_out()
-    |> Map.values()
-    |> List.flatten()
+    |> Map.get(pair, [])
+    |> List.delete(shown)
     |> EiExport.documents()
     |> Map.values()
   end
-
-  defp let_out(_application, _environment, _shown), do: []
 
   defp exports_personal([]), do: %{}
   defp exports_personal(personal), do: %{"exports_personal" => personal}

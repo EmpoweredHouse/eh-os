@@ -333,21 +333,21 @@ stores, and the part that faces the internet holds nothing that opens the databa
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
   whoever approves it also holds `ehos.application.register` there. When another read model took a
   view's place, each personal value of the new one starts, so it widens.
-- **What was a pseudonym for recipients** is read from one export document: production's, as the
-  review was asked for against it, or, where the deployment in force had none or a refused one, the
-  last that a deployment active there brought. So a deployment without an export between the two is
-  no way around the rule. An identifier was a pseudonym when that document let out as one any
+- **What was a pseudonym for recipients** is read from the export document of the last deployment
+  that was active there and brought one, and from those of the deployments decided after it, also of
+  one that failed, because recipients could read by it while it rolled out. So a deployment without
+  an export, or one that failed, is no way around the rule. The activations of deployments say which
+  were active. An identifier was a pseudonym when one of these documents let out as one any
   identifier of its entity, or of an entity with the same subject, in whatever view, field or path;
   or when it let out as one the value at its own place, which is the view's name, the field and the
   path. So a new name for the view, its read model or the field, or a second view beside the first,
   is no way around it either. The review shows such a value as one that was a pseudonym, not as one
-  that starts. The activations of deployments say which were active. While the last ones decided are
-  not active yet, their documents count too, so the approval, which reads them again, never finds a
-  pseudonym that the review did not count.
+  that starts. The approval reads these documents again. So where another deployment brought one
+  after the review and failed, the approval can need the right although the review did not say so.
 - That leaves two ways open, and the review shows each as a value that starts. An identifier whose
   contract does not say what it names is known by its place alone: one that was a pseudonym in the
   view `staff` or at `f`, and leaves as it is from `staff_2` or as `f.id`, widens only when its field
-  is personal. And an identifier is not known again when that one document did not let it out at
+  is personal. And an identifier is not known again when none of these documents let it out at
   all, such as when its view did not leave then, or when its entity got another name since.
 - While a view keeps its read model, two changes of a value show in the review and do not widen.
   The value that production lets out as it is now leaves as a pseudonym, also when it is now marked

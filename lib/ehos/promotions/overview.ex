@@ -141,54 +141,36 @@ defmodule Ehos.Promotions.Overview do
   defp registers?(promotion, registers),
     do: Enum.any?(registers, &Authority.contains?(&1, at(promotion)))
 
-  # D-EI: the export documents of production at the request and of the candidate, where the
-  # candidate brings another one, and what production let out last where it had none, read once for
-  # the whole list.
+  # D-EI: the ids of the export documents whose pseudonyms recipients hold, for each promotion whose
+  # candidate brings another document than production's at the request, read once for the whole list.
   defp exports(promotions) do
-    let_out =
-      for(
-        %Promotion{candidate: %{ei_export_document_id: to}} = promotion when is_binary(to) <-
-          promotions,
-        ei_export_shown(promotion) == nil,
-        do: pair(promotion)
-      )
-      |> Deployments.ei_exports_let_out()
-
-    documents =
-      promotions
-      |> Enum.flat_map(&compared_exports/1)
-      |> Enum.concat(let_out |> Map.values() |> List.flatten())
-      |> Enum.uniq()
-      |> EiExport.documents()
-
-    %{documents: documents, let_out: let_out}
+    for(
+      %Promotion{candidate: %{ei_export_document_id: to}} = promotion when is_binary(to) <-
+        promotions,
+      ei_export_shown(promotion) != to,
+      do: pair(promotion)
+    )
+    |> Deployments.ei_exports_let_out()
   end
-
-  defp compared_exports(%Promotion{candidate: %{ei_export_document_id: to}} = promotion)
-       when is_binary(to) do
-    case ei_export_shown(promotion) do
-      ^to -> []
-      nil -> [to]
-      from -> [from, to]
-    end
-  end
-
-  defp compared_exports(_promotion), do: []
 
   defp pair(promotion), do: {promotion.application_id, promotion.environment_id}
 
   # Whether the candidate lets out to recipients nothing that widens authority, against what
   # production let out at the request, as the approval checks it (`EiExport.personal_started/3`).
-  defp export_narrow?(%Promotion{candidate: %{ei_export_document_id: to}} = promotion, exports)
+  # The documents, each up to 1 MiB of JSON, are read for one promotion at a time.
+  defp export_narrow?(%Promotion{candidate: %{ei_export_document_id: to}} = promotion, let_out)
        when is_binary(to) do
     from = ei_export_shown(promotion)
-    let_out = exports.let_out |> Map.get(pair(promotion), []) |> Enum.map(&exports.documents[&1])
-
-    from == to or
-      EiExport.personal_started(exports.documents[from], exports.documents[to], let_out) == []
+    from == to or export_narrow?(from, to, List.delete(let_out[pair(promotion)] || [], from))
   end
 
-  defp export_narrow?(_promotion, _exports), do: true
+  defp export_narrow?(_promotion, _let_out), do: true
+
+  defp export_narrow?(from, to, let_out) do
+    documents = EiExport.documents(Enum.reject([from, to | let_out], &is_nil/1))
+    let_out = Enum.map(let_out, &documents[&1])
+    EiExport.personal_started(documents[from], documents[to], let_out) == []
+  end
 
   # D-132: a break on purpose waits only for someone who may approve the promotions of every
   # application it broke when it was requested; its approval checks again under the lock.

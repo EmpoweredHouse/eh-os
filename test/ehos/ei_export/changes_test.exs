@@ -689,10 +689,12 @@ defmodule Ehos.EiExport.ChangesTest do
         assert EiExport.personal_started(nil, candidate, let_out) == [field]
       end
 
-      # Production's own document, when it has one, is the only one that counts.
+      # Beside production's own document they count too.
       named = member_named(export_document())
       author = field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"}))
-      assert EiExport.personal_started(named, add_field(named, "entries", author), let_out) == []
+      candidate = add_field(named, "entries", author)
+      assert EiExport.personal_started(named, candidate) == []
+      assert EiExport.personal_started(named, candidate, let_out) == ["entries.author"]
 
       # One that refers to no entity is known by its place alone.
       untyped = leaf("string", "id", %{"x-ehos-pseudonym" => "untyped:id"})
@@ -704,6 +706,65 @@ defmodule Ehos.EiExport.ChangesTest do
       assert EiExport.personal_started(nil, candidate, let_out) == ["entries.contact"]
       renamed = under(candidate, "entries", "entries_2")
       assert EiExport.personal_started(nil, renamed, let_out) == []
+    end
+
+    # A document of 1 MiB can hold thousands of pseudonyms and of entities of one subject.
+    test "is told in a time and memory that follow the size of the documents" do
+      numbers = 1..4_000
+      member = %{"label" => "Member", "person" => true, "subject" => "member"}
+      entities = for n <- numbers, do: Map.put(member, "name", "member_#{n}")
+
+      widest =
+        export_document()
+        |> update_in(["entities"], &(&1 ++ entities))
+        |> with_view("entries", fn view ->
+          fields = for n <- numbers, do: field("member_#{n}", member_id(), "pseudonym")
+          %{view | "fields" => view["fields"] ++ fields}
+        end)
+
+      author =
+        field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member_4000"}))
+
+      candidate = add_field(export_document(), "entries", author)
+
+      # 100 MiB: one entry for each pair of the two would take 10 times as much.
+      heap = %{size: div(100 * 1_048_576, 8), kill: true, error_logger: false}
+      test = self()
+
+      {pid, monitor} =
+        :erlang.spawn_opt(
+          fn -> send(test, {:widens, EiExport.personal_started(widest, candidate)}) end,
+          [:monitor, max_heap_size: heap]
+        )
+
+      assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}, 10_000
+      assert_received {:widens, ["entries.author"]}
+    end
+
+    test "does not widen where production let it out as it is last, at the same place" do
+      author =
+        field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"}))
+
+      last = add_field(export_document(), "entries", author)
+      changes = EiExport.changes(nil, last, [last])
+
+      assert [%{change: "starts", from: nil, pseudonym: %{from: nil}}] =
+               for(
+                 view <- changes.views,
+                 %{field: "author"} = value <- view.fields,
+                 do: value
+               )
+
+      refute changes.widens
+
+      # One of the documents that let it out as a pseudonym alone is enough.
+      assert EiExport.personal_started(nil, last, [last, export_document()]) == ["entries.author"]
+
+      other = with_view(last, "entries", &%{&1 | "read_model" => "other"})
+      assert EiExport.personal_started(nil, other, [last]) == ["entries.author"]
+
+      assert EiExport.personal_started(nil, under(last, "entries", "entries_2"), [last]) ==
+               ["entries_2.author"]
     end
 
     test "widens against each of the documents that production may have let out" do

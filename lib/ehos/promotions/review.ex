@@ -174,13 +174,13 @@ defmodule Ehos.Promotions.Review do
 
   defp assistants_side(_promotion, _environment, false = _requested?), do: {nil, [], [], false}
 
-  # D-EI: what the candidate lets out to the `ei` role against production's export as the promotion
-  # was asked for, which its approval is bound to, while it waits: the export on each side, `from`
-  # nil with nothing in force; each value that starts or stops leaving, or changes; whether
-  # production's export documents moved since; and whether a personal value starts to leave, or a
-  # value leaves as it is where it was a pseudonym, also in what production let out before its export
-  # stopped, which widens authority (D-119). Nil once decided, and for a utility service, which
-  # exports nothing.
+  # D-EI: what the candidate lets out to the `ei` role against production's export as the
+  # promotion was asked for, which its approval is bound to, while it waits: the export on each
+  # side, `from` nil with nothing in force; each value that starts or stops leaving, or changes;
+  # whether production's export documents moved since; and whether a personal value starts to
+  # leave, or a value leaves as it is where it was a pseudonym, also in what production let out
+  # before its export stopped or by a deployment that failed, which widens authority (D-119).
+  # Nil once decided, and for a utility service, which exports nothing.
   defp ei_export_side(
          %Promotion{application: %{kind: :application}} = promotion,
          true = _requested?
@@ -189,7 +189,7 @@ defmodule Ehos.Promotions.Review do
     candidate = promotion.candidate
     shown = production && production.ei_export_document_id
 
-    let_out = if shown, do: [], else: let_out(promotion)
+    let_out = List.delete(let_out(promotion), shown)
 
     documents =
       [shown, candidate.ei_export_document_id | let_out]

@@ -82,7 +82,7 @@ defmodule Ehos.EiExport do
   @doc """
   What `to`, the candidate's export document, lets out that `from`, production's, does not, and
   what stops leaving, each decoded as kept, or nil for none (`Ehos.EiExport.Changes.changes/3`).
-  Where `from` is nil, `let_out` holds the documents whose pseudonyms recipients have.
+  `let_out` holds the other documents whose pseudonyms recipients have.
   """
   @spec changes(map() | nil, map() | nil, [map()]) :: Changes.t()
   defdelegate changes(from, to, let_out \\ []), to: Changes
@@ -138,6 +138,8 @@ defmodule Ehos.EiExport do
 
   @doc "The documents kept under `ids`, as decoded, by id, in one query."
   @spec documents([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => map()}
+  def documents([]), do: %{}
+
   def documents(ids) do
     Repo.all(from e in ExportDocument, where: e.id in ^ids, select: {e.id, e.document})
     |> Map.new()

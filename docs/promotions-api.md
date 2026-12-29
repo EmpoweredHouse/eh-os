@@ -220,9 +220,12 @@ the promotion is decided, and for a utility service.
   table gets another name is a view that `stops` and a view that `starts`.
 - **An identifier that was a pseudonym for recipients, and leaves as it is, has the change `exit`.**
   Its `from` is `pseudonym` and its `widens` is true, also when production does not let it out at
-  that place. EHOS looks for the pseudonym in the export document in force in production at the
-  request. If there was none, or EHOS refused it, EHOS looks in the last document that production
-  let out. The identifier was a pseudonym when that document let out one of these as a pseudonym:
+  that place. EHOS looks for the pseudonym in these export documents of production:
+  - the one of the last deployment that was active and brought one;
+  - the one of each deployment after it, also of one that failed. Recipients could read by it while
+    it rolled out.
+
+  The identifier was a pseudonym when one of these documents let out one of these as a pseudonym:
   - an identifier of the same entity, in any view, field or `path`. Two entities that identify the
     same person count as one;
   - the value at the same `view`, `field` and `path`.
@@ -231,7 +234,7 @@ the promotion is decided, and for a utility service.
   true only when it is personal:
   - the contract does not say what the identifier names, and its view, field or `path` has another
     name;
-  - that document did not let out an identifier of the entity, for example because the view did not
+  - none of the documents let out an identifier of the entity, for example because the view did not
     leave then, or because the entity has another name now.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
   does not leave.
