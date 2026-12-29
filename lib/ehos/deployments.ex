@@ -381,8 +381,8 @@ defmodule Ehos.Deployments do
   With `ei_export:`, the bytes of the application's export document (D-EI), read as
   `Ehos.EiExport.read/2` reads it against the manifest, before the decision. If EHOS refuses the
   document, the deployment is not refused: it keeps the reasons, and its export is paused. A
-  utility service's deployment that brings one is refused. Without it, no view of the deployment
-  leaves.
+  utility service's deployment that brings one is refused. Without it, the deployment
+  exports nothing.
 
   With `build:`, the build `image` and `document` are of (`deploy_build/5`), the deployment keeps
   it, its graph documents, its assistant document, its export document or the reasons EHOS
