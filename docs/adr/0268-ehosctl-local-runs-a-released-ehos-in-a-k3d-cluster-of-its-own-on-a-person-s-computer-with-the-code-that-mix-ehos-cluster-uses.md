@@ -96,11 +96,14 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
 - **`up` can run again.** A first run can lose the network or the memory halfway. The next `up`
   waits until the Lease of the stopped run has expired. Where no release of EHOS was ever deployed,
   it ends the install that Helm left pending, which `ehosctl install` leaves to the person, and
-  installs the one asked for. Where one is deployed, it keeps it. Where there is no administrator,
-  it invites the one that `--email` names.
+  installs the one asked for. It ends it with a rollback to the same revision, and uninstalls only
+  where it is sure that no Deployment runs an image of EHOS, because an uninstall removes the
+  database. Where one is deployed, it keeps it. Where there is no administrator, it invites the one
+  that `--email` names.
 - **No older EHOS on a newer database.** A run that stopped may have migrated the database. So where
   the last revision of Helm is not the deployed one, `up` and `start` install no release older than
-  that revision's: they finish it, or name `local upgrade`.
+  that revision's. They end the upgrade that Helm left pending, and so does `local upgrade`, with a
+  rollback to that same revision, never to the deployed one, and then finish it.
 - **The link is a password.** Whoever opens it first is the administrator. `up` prints it, with that
   warning, only at a terminal. Elsewhere, and with `--yes`, it tells the person to run
   `local invite` in a terminal of their own. `invite` follows the same rule: where its output is not
@@ -291,8 +294,9 @@ To be written with the code:
 - The same test makes the node come back at another address, and `start` repairs it with the release
   that ran, as `up` does. It also restarts Docker, and finds the cluster stopped until `start`.
 - A test kills `up` after the cluster is made, during Helm, and before the invitation. Each time, a
-  second `up` finishes the work. Another kills `upgrade` during Helm and moves the address of the
-  node: `start` then installs no older release.
+  second `up` finishes the work. Where EHOS already ran and had an administrator, that person is
+  still there. Another kills `upgrade` during Helm and moves the address of the node: `start` ends
+  with EHOS ready on the newer release.
 - The end-to-end test runs with a `GHCR_TOKEN` set, and finds no pull credential in the cluster.
 - A test shows that `up` changes nothing before the yes, and that its list names all it adds.
 - A test holds the values that `up` gives the chart: the two prefixes of images and no other, and
@@ -371,7 +375,8 @@ To be written with the code:
 
 ## More information
 
-Decided under [#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893). The red team of 29 December 2026 changed it; its report is a [comment there](REPORT_URL).
+Decided under [#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893). The red team of
+29 December 2026 changed it. Its report is [a comment there](https://github.com/EmpoweredHouse/eh-os/issues/2893#issuecomment-8185253059).
 
 Revisit this record if the end-to-end test shows that k3d is not reliable on the computers of
 visitors, if people keep data in a local EHOS that they cannot lose, or if port 443 is taken often
