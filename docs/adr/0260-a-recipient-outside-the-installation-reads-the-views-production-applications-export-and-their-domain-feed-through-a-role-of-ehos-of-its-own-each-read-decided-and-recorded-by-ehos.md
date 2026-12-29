@@ -189,6 +189,10 @@ stores, and the part that faces the internet holds nothing that opens the databa
 - **The business description leaves with the first view, and stops with the last.** EHOS refuses an
   export document of which no view leaves. So one check, whether the deployment in force has an
   accepted export document, decides the views and the description.
+- **The description is of the whole application, not of its views.** It lists each query, with its
+  description, who may ask it, its rules and the titles of its examples, also when no contract marks
+  the read model that the query reads. No row of that read model leaves, and the role's catalog does
+  not name it.
 - **While EHOS refuses a deployment's export document, no view leaves, and no description.** The
   catalog still names the application, with its version, as `paused`, so a recipient can tell it
   from one that stopped its export. It does not give the reasons, because they quote the document.
