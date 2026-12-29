@@ -91,8 +91,8 @@ gave.
   ([builds-api.md](builds-api.md#reading-builds)). `state` is one of these:
   - `exported`: EHOS keeps its export document. Its views leave while it is in force in a
     production environment;
-  - `paused`: EHOS refused its export document, and `reasons` says why. No view and no business
-    description leaves while it is in force;
+  - `paused`: EHOS refused its export document, and `reasons` says why. While it is in force in a
+    production environment, no view and no business description leaves from there;
   - `none`: it brought no export document.
 - A deployment's `domain_feed` says what the [domain feed](architecture/glossary.md) has of it, for a
   recipient outside the installation. It is null when the deployment was never active in a

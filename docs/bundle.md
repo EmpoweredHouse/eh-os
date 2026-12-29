@@ -251,8 +251,8 @@ and nothing of it leaves. Its bundle stays `v3`. `v4` is `v3` with one more fiel
   utility service whose bundle names one, because a utility service has no read models to export.
 - EHOS reads the document before it keeps the build. If EHOS refuses the document, it still keeps
   the build and deploys it. The build keeps the reasons, and the export of each deployment of the
-  build is paused. While such a deployment is in force, no view and no business description of the
-  application leaves. Recipients see that the export is paused, but not the reasons. Each
+  build is paused. While such a deployment is in force in a production environment, no view and no
+  business description of the application leaves from there. Recipients see that the export is paused, but not the reasons. Each
   reason starts with `export document:` and gives the place of the value in the document. The
   reasons are in `ei_export` of the build and of the deployment
   ([deployments-api.md](deployments-api.md)). The page of the application's environment shows them
