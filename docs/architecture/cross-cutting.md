@@ -53,8 +53,8 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   confined to its own namespace and the addresses'; and the installation administrator ([others who
   reach as far](cross-cutting/governance-plane-trust.md#others-who-reach-as-far)).
 - **Losing the server.** Nothing backs up an application's database that EHOS runs. EHOS's own
-  database is copied, and OpenBao backed up, only by hand, and no command restores the copy yet. An application's data on a [database outside the
-  installation](operation/resources-and-schemas.md#a-database-outside-the-installation) is not on the
+  database is copied, and OpenBao backed up, only by hand, and no command restores the copy yet. An
+  application's data on a [database outside the installation](operation/resources-and-schemas.md#a-database-outside-the-installation) is not on the
   server, and its provider backs it up, as the company sets it. An uninstall keeps EHOS's database, the databases of applications that EHOS runs and
   OpenBao; deleting them after it is a deliberate act
   ([where the state lives](cross-cutting/where-state-lives.md#what-is-lost-with-what)).
