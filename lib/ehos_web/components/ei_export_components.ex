@@ -420,12 +420,12 @@ defmodule EhosWeb.EiExportComponents do
     end
   end
 
-  # The marks are the contracts' alone, so a value that starts to leave with none needs a look too,
-  # beside a marked one as well.
+  # The marks are the contracts' alone, so a value that starts to leave as it is with none needs a
+  # look too, beside a marked one as well. "Values" counts the pseudonyms.
   defp unmarked_said(%{fields: fields} = view) do
     fields
     |> placed()
-    |> Enum.count(&(&1.of.change == "starts" and not check?(&1)))
+    |> Enum.count(&(&1.of.change == "starts" and &1.of.to == "plain" and not check?(&1)))
     |> counted("1 value with no mark", "values with no mark") ||
       if(checks(view) == [], do: "nothing")
   end
