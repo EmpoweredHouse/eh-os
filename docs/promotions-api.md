@@ -213,7 +213,9 @@ the promotion is decided, and for a utility service.
   other.
 
   In any view, a value that moves to another `path` of its field has two entries: it `stops` at the
-  old path and `starts` at the new one.
+  old path and `starts` at the new one. So does a value whose field gets another name. A view whose
+  table gets another name is a view that `stops` and a view that `starts`. If such a value was a
+  pseudonym and now leaves as it is, `widens` is true only when it is personal.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
   does not leave. The review does not list a value when only these change: its label, its unit, the
   words that it can be, its limits, whether it can be null, or whether it is one value or a list of
