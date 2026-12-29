@@ -340,17 +340,18 @@ stores, and the part that faces the internet holds nothing that opens the databa
   an export is active. The activations of deployments say which were active. An identifier was a
   pseudonym when one of these documents let out as one any identifier of its entity, or of an entity
   with the same subject, in whatever view, field or path; or when it let out as one the value at its
-  own place, which is the view's name, the field and the path. So a new name for the view, its read
-  model or the field, or a second view beside the first, is no way around it either. A document that
-  let the value out as it is, at the same place of the same read model, does not count for that
-  value. The review shows a value that was a pseudonym as one that was, not as one that starts. The
-  approval reads these documents again. So where another deployment brought one after the review and
-  failed, the approval can need the right although the review did not say so.
+  own place, which is the view's name or its read model, the field and the path. So a new name for
+  the view, its read model or the field, or a second view beside the first, is no way around it
+  either. A document that let the value out as it is, at the same place of the same read model, does
+  not count for that value. The review shows a value that was a pseudonym as one that was, not as one
+  that starts. The approval reads these documents again. So where another deployment brought one
+  after the review and failed, the approval can need the right although the review did not say so.
 - That leaves two ways open, and the review shows each as a value that starts. An identifier whose
-  contract does not say what it names is known by its place alone: one that was a pseudonym in the
-  view `staff` or at `f`, and leaves as it is from `staff_2` or as `f.id`, widens only when its field
-  is personal. And an identifier is not known again when none of these documents let it out at
-  all, such as when its view did not leave then, or when its entity got another name since.
+  contract does not say what it names is known by its place alone: one that was a pseudonym at `f` and
+  leaves as it is as `f.id`, or from a view whose table and read model both have other names, widens
+  only when its field is personal. A new name for the table alone is no way around the rule. And an
+  identifier is not known again when none of these documents let it out at all, such as when its view
+  did not leave then, or when its entity got another name since.
 - While a view keeps its read model, two changes of a value show in the review and do not widen.
   The value that production lets out as it is now leaves as a pseudonym, also when it is now marked
   personal: less of it leaves. Or it already leaves as it is, and the contract now marks it

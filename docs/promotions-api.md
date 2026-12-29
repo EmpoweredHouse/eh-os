@@ -228,15 +228,16 @@ the promotion is decided, and for a utility service.
   The identifier was a pseudonym when one of these documents let out one of these as a pseudonym:
   - an identifier of the same entity, in any view, field or `path`. Two entities that identify the
     same person count as one;
-  - the value at the same `view`, `field` and `path`.
+  - the value at the same `field` and `path` of the same view. It is the same view when `view` is the
+    same, or when `contract` and `read_model` are. So a new name for the table alone changes nothing.
 
   A document does not count for a value that it let out as it is, at the same place of the same read
   model.
 
   In two cases EHOS does not know the identifier again. Its change is then `starts`, and `widens` is
   true only when it is personal:
-  - the contract does not say what the identifier names, and its view, field or `path` has another
-    name;
+  - the contract does not say what the identifier names, and its field or `path` has another name, or
+    both its `view` and its `read_model` have;
   - none of the documents let out an identifier of the entity, for example because the view did not
     leave then, or because the entity has another name now.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
