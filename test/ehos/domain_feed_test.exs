@@ -235,6 +235,9 @@ defmodule Ehos.DomainFeedTest do
 
       assert log =~ "partnership:twice"
 
+      assert DomainFeed.states([second.deployment_id]) ==
+               %{second.deployment_id => %{outcome: "item", reason: nil}}
+
       third = activated(feed, [graph(feed, "Ledger")])
       assert DomainFeed.render_next() == {:rendered, :item}
 
@@ -388,14 +391,39 @@ defmodule Ehos.DomainFeedTest do
       assert current == item(feed, second)
     end
 
-    test "an item larger than the role may answer fails at once", %{feed: feed} do
+    test "a change larger than the role may answer is a full item at the third attempt", %{
+      feed: feed
+    } do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      second = activated(feed, [graph(feed, "Accounts")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+      stub(RenderMock, :document, &RenderImpl.document/2)
+
+      stub(RenderMock, :diff, fn before, documents, budget ->
+        [part | _rest] = RenderImpl.diff(before, documents, budget)
+        [too_large(part)]
+      end)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:retry, "too_large"}
+
+      assert DomainFeed.states([second.deployment_id]) ==
+               %{second.deployment_id => %{outcome: "pending", reason: "too_large"}}
+
+      assert DomainFeed.render_next(render: RenderMock) == {:retry, "too_large"}
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+
+      assert {:ok, page} = DomainFeed.page(feed, item(feed, first), 10)
+      assert summary(page) == [{item(feed, second), "full", nil, version(second), version(first)}]
+    end
+
+    test "a whole description larger than the role may answer fails at once", %{feed: feed} do
       large = activated(feed, [graph(feed, "Bookkeeping")])
       stub(RenderMock, :digest, &RenderImpl.digest/0)
 
       stub(RenderMock, :document, fn documents, budget ->
         [part | _rest] = RenderImpl.document(documents, budget)
-        markdown = String.duplicate("a", DomainFeed.max_answer_bytes())
-        [%{part | markdown: markdown, bytes: byte_size(markdown)}]
+        [too_large(part)]
       end)
 
       assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
@@ -643,14 +671,20 @@ defmodule Ehos.DomainFeedTest do
     end
   end
 
+  defp too_large(part) do
+    markdown = String.duplicate("a", DomainFeed.max_answer_bytes())
+    %{part | markdown: markdown, bytes: byte_size(markdown)}
+  end
+
   # `graph` with two relations of one id, which EHOS keeps and the renderer refuses.
   defp twice(graph) do
     partnership = %{"id" => "partnership:twice", "from" => "context:a", "to" => "context:b"}
     put_in(graph, ["relations", "partnership"], [partnership, partnership])
   end
 
-  # A contract's document with 2,750 rules, each named `rule` and its number, near the largest
-  # document EHOS takes. Each name is longer than 64 bytes, so a string of its own in memory.
+  # A contract's document with 2,750 rules, each labelled `rule` and its number, near the largest
+  # document EHOS takes. Each label is longer than 64 bytes: sent to another process, a string of
+  # that length counts there as the whole text it was decoded from.
   defp largest_contract(rule) do
     ledger_contract_graph("ledger.bookkeeping", fn graph ->
       [invariant | _rest] = graph["nodes"]["invariant"]
