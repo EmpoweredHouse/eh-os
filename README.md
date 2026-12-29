@@ -173,6 +173,7 @@ tests, commits and decision records.
 
 ## Community and support
 
+- Talk with the team and other users on [Discord](https://discord.gg/hkqwJkFGWu).
 - Ask a question or share an idea in [GitHub Discussions](https://github.com/EmpoweredHouse/eh-os/discussions).
 - Report a bug or propose a function in [a new issue](https://github.com/EmpoweredHouse/eh-os/issues/new/choose).
 - Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says. Do not open a public issue.
