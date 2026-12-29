@@ -484,7 +484,8 @@ defmodule EhosWeb.EiExportComponents do
 
   defp said("no-pseudonym", _value),
     do:
-      "Until now, it left as a pseudonym. If you approve, a recipient can see whom or what it names."
+      "Until now, recipients knew it as a pseudonym. If you approve, a recipient can see whom or " <>
+        "what it names."
 
   defp said("free-text", _value),
     do: "A person writes this value, so it can hold any text, also personal data."
