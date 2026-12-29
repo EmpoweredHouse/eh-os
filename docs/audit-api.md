@@ -160,7 +160,8 @@ after you took the access away, with the owner of the database, and while no dep
      makes one itself, with the same `image`.
    - Does `document` say the same as the file `ei_export.json` of the [bundle](bundle.md) that this deployment came
      with? Do not compare it with a newer bundle: nobody approved that one for production.
-4. If one answer is no, the owner of the database corrects the row. Then do step 2 again.
+4. If one answer is no, the owner of the database corrects the row. If they correct a `document`, they set its
+   `exported_views` too: how many of its views have `exportable` true. Then do step 2 again.
 5. When each answer is yes, the owner of the database deletes each export document that nothing names. EHOS keeps no
    such document. Someone could have added one for a later version to take:
 
