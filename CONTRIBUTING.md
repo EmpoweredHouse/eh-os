@@ -7,13 +7,32 @@ both. The rules apply equally to people and to agents.
 ## The license and the contributor agreement
 
 eh-os is under the [Elastic License 2.0](LICENSE). Before EmpoweredHouse merges your first pull
-request, you sign the [contributor license agreement](CLA.md). The CLA check on your pull request,
-run by [CLA Assistant](https://cla-assistant.io/), gives a link to the agreement. Open the link and
-sign in with GitHub. Then accept the agreement. Until you sign, the check fails and the pull request
-is not merged. CLA Assistant, a service that SAP runs, keeps the record of your signature, as [the CLA](CLA.md)
-says. [The privacy notice of EmpoweredHouse](https://get-license.empowered.house/terms) says how
-EmpoweredHouse uses this record. [Licensing EHOS](docs/licensing.md)
+request, you sign the [contributor license agreement](CLA.md) (CLA). [Licensing EHOS](docs/licensing.md)
 says what the agreement grants.
+
+1. Open your pull request. [CLA Assistant](https://cla-assistant.io/) writes a comment with a link to
+   the agreement.
+2. Open the link.
+3. Read the agreement.
+4. Sign in with GitHub and accept the agreement. The status `license/cla` on your pull request changes from
+   `pending` to `success`.
+
+Each person who wrote a commit of the pull request signs. While one signature is missing, the status
+stays `pending` and the pull request is not merged. You sign one time. A new version of the agreement
+asks you to sign again.
+
+If the status stays `pending` after you signed:
+
+- Open the "recheck" link in the comment of CLA Assistant.
+- If the comment says that an author seems not to be a GitHub user, the email address of a commit
+  belongs to no GitHub account.
+  [Add the address to your account](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/adding-an-email-address-to-your-github-account),
+  then open the "recheck" link.
+
+CLA Assistant, a service that SAP runs, keeps the record of your signature, as [the CLA](CLA.md)
+says. [The privacy notice of EmpoweredHouse](https://get-license.empowered.house/terms) says how
+EmpoweredHouse uses this record. A maintainer reads
+[how to run the check](docs/contributor-agreement.md).
 
 ## Language
 
