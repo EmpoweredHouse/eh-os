@@ -185,7 +185,8 @@ What runs today departs from this in places:
   The one for everyone else is not built yet
   ([#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893)). The Kubernetes API of the developers'
   cluster is not kept to the computer yet
-  ([#2886](https://github.com/EmpoweredHouse/eh-os/issues/2886)).
+  ([#2886](https://github.com/EmpoweredHouse/eh-os/issues/2886)). On Linux with a Docker Engine
+  older than 28, its other ports are not either.
 - Oracle Cloud and Google Cloud have made and removed real servers.
   The AWS and OVHcloud modules are checked, but no account has run them
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
