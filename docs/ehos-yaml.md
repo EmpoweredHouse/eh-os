@@ -708,6 +708,7 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)) | No valid credential for EHOS's API |
 | 413 | `error: "too_large"` and `message` | The body is larger than 1 MiB |
 | 422 | `valid: false`, and `errors`, each with the `path` of the value it is about (`""` for the file as a whole), its `line` when known, and a `message`: the first 50, sorted by line with those that have none first, then one counting any more | The document is refused |
+| 429 | `error: "too_many_calls"` and `message`, with `Retry-After` in seconds | The person sent more than 60 documents in a minute. The checks and the submissions through the API and the checks in the console count together |
 
 A body is a manifest when it is a JSON object that names one, `"schema": "ehos.manifest/…"`;
 anything else is read as `ehos.yaml`.

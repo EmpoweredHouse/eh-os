@@ -117,6 +117,7 @@ defmodule Ehos.Applications.Manifest do
 
   def parse(document) when is_binary(document) do
     with {:ok, params} <- decode(document),
+         :ok <- bounded(params),
          {:ok, manifest} <- validate(params) do
       canonical_map = canonical_map(manifest)
       canonical = Jcs.encode(canonical_map)
@@ -130,6 +131,14 @@ defmodule Ehos.Applications.Manifest do
          authority: authority,
          authority_digest: authority_digest(authority)
        }}
+    end
+  end
+
+  # `ehos.yaml`'s keys and `needs.subscribes` are held to bounds of their own as they are read.
+  defp bounded(params) do
+    case Strict.beyond_bounds(params, ~w(engine contracts capabilities roles offers)) do
+      nil -> :ok
+      reason -> {:error, [shorten(reason)]}
     end
   end
 

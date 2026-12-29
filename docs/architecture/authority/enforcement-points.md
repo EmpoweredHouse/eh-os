@@ -93,7 +93,8 @@ so nothing of its document reaches the record; one deployed by someone who may d
 read, and its refusal may quote it. What a person holding nothing sends elsewhere, such as a name
 they asked for, is recorded cut short
 ([D-50](../../adr/0050-a-submission-is-refused-before-its-document-is-read.md), in
-`Ehos.Applications`). EHOS's own role can add to that record and never
+`Ehos.Applications`). A change of rights made in the database past EHOS is reported there by the
+database itself, unless its transaction records an allowed decision, whatever that decides ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)). EHOS's own role can add to that record and never
 change it; the database's owner still can, and nothing would show it ([G-21](../../ADR.md#g-21)), and every start
 of a governance plane pod runs its migrations, from the same image, as that owner ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)).
 

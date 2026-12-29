@@ -11,6 +11,7 @@ defmodule EhosWeb.ManifestController do
   | 403 | `forbidden`: the caller does not hold `ehos.application.register` where it is needed, or at no platform or application, whatever the document |
   | 413 | `too_large`: the body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | `invalid`: the document is refused; `reasons` names the fields: the first 50 reasons, sorted and each cut to 256 code points, then a line counting any more |
+  | 429 | `too_many_calls`: the person sent more than 60 documents in a minute (`EhosWeb.DocumentChecks`) |
 
   A refusal answers `{"error", "message"}` (`docs/refusals.md`), with the Applications page's
   sentence (`EhosWeb.ApplicationsLive.refusal/1`).

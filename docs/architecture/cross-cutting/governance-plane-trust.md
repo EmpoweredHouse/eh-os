@@ -50,9 +50,10 @@ This page states both halves, and what would contain it, which is only an idea.
   pods cannot reach the server
   ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md),
   `templates/events-nats.yaml`, `test/cluster/nats_test.exs`).
-- **Its database.** Its server changes any table but two: the audit record, to which it can only
-  add, and the list of migrations run, which it cannot write
-  ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)).
+- **Its database.** Its server changes the tables that hold who may do what, and most others. To the
+  audit record it can only add ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). It
+  cannot write the list of migrations run, nor the trace that the database keeps of each change of
+  rights ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
   Each start of its image first migrates the database as its owner.
 - **What its pods are given**: a password for the log store's proxy, which reads every
   application's logs, EHOS's own and the security logs, and writes none
@@ -133,7 +134,9 @@ application, without anything in EHOS saying so
 1. **Any application, as any person.** It holds the key that signs every credential, so it issues
    one for anyone, with any capability
    ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
-   It gives any principal any role in EHOS, since it writes the database that holds them.
+   It gives any principal any role in EHOS, since it writes the database that holds them. The
+   database traces that change, and reports it unless the same transaction records an allowed decision, true or false
+   ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
 2. **Every application's secrets and data.** It writes a deployment of any application, in any
    environment, production included, with any allowed image and any command for its migrations.
    The operator checks what it is given only against what the governance plane wrote, and no
@@ -167,7 +170,7 @@ application, without anything in EHOS saying so
    ([D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md)).
 4. **Its own record.** It adds rows under any person's name
    ([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)); a compromised image rewrites the
-   record at its next start, as the database's owner
+   record, and the trace of changes of rights, at its next start, as the database's owner
    ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569), [G-21](../../ADR.md#g-21)).
 5. **Little trace elsewhere.** What it writes to EHOS's objects bypasses EHOS's record. The cluster's
    audit log shows the write, under EHOS's own account and without its content
