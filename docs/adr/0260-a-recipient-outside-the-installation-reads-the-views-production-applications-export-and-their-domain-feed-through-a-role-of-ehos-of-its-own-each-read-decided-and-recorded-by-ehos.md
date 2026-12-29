@@ -289,14 +289,17 @@ stores, and the part that faces the internet holds nothing that opens the databa
   each alone, found 4 of 85 statements still wrong, and none missing or joined. Three of the four
   came from clipped sentences and undefined trade words in the application's contract; the fourth
   was a plain mistake of the model. Each item names the digest of the renderer that wrote it. When
-  the graph documents of the two activations were kept under different schemas, the item is
-  whole, so a moved pin is never read as a change of the business.
-- An activation the renderer fails three times in a row, on any node, or whose whole description
-  would be larger than the role may answer, is marked failed. The next item names in `since` the
-  version it counts from. When two attempts at what changed failed, or gave more than the role may
-  answer, the third attempt writes the whole description. Every later change is counted
-  from the last activation described, whose documents a newer renderer can refuse, so without it
-  one refusal would stop the feed.
+  the graph documents that differ between the two activations were kept under different schemas, the
+  item is whole, so a moved pin is never read as a change of the business. After such a move, the
+  first change of each document kept under the old schema is therefore written whole, and its later
+  changes are not. A document kept before EHOS recorded the schema counts as kept under another.
+- An activation that three attempts fail, on any node, or whose whole description would be larger
+  than the role may answer, is marked failed. An attempt fails whatever stopped it, the render or
+  the write of its item, so no application's documents hold back the feed of the others. The next
+  item names in `since` the version it counts from. When two attempts at what changed failed, or
+  gave more than the role may answer, the third attempt writes the whole description. Every later
+  change is counted from the last activation described, whose documents a newer renderer can
+  refuse, so without it one refusal would stop the feed.
 - One render has 30 seconds and 64 MiB of memory, its binaries counted. At most five run at once on
   one node.
 - EHOS keeps each item and never changes it. It serves the items as a feed per application and

@@ -11,9 +11,9 @@ defmodule Ehos.DomainFeed do
 
     * `item`: the first activation with documents is a `full` item; a later one, the `change`
       from the last activation the feed described. A later one is a `full` item too when the
-      documents of the two were pruned with different schemas, so that a move of the pin is never
-      read as a change, and when two attempts at the change failed or gave more than the role may
-      answer, so that no activation stops the feed for those after it;
+      documents that differ between the two were pruned with different schemas, so that a move of
+      the pin is never read as a change, and when two attempts at the change failed or gave more
+      than the role may answer;
     * `no_change`: it carries the same documents as the last one described, or a change with
       nothing in it for the business;
     * `no_documents`: it carries no domain's graph document;
@@ -286,9 +286,11 @@ defmodule Ehos.DomainFeed do
   end
 
   # Documents pruned with one schema read alike; one kept before EHOS recorded the schema is read
-  # as pruned with another.
+  # as pruned with another. One that both deployments carry is the same row, so it is no change
+  # whatever its schema, and never keeps the others from being read as one.
   defp pruned_alike?(ids, base_ids) do
-    digests = MapSet.new(ids ++ base_ids, &elem(&1, 1))
+    differing = (ids -- base_ids) ++ (base_ids -- ids)
+    digests = MapSet.new(differing, &elem(&1, 1))
     MapSet.size(digests) == 1 and not MapSet.member?(digests, nil)
   end
 
@@ -427,9 +429,9 @@ defmodule Ehos.DomainFeed do
         Part,
         for({part, position} <- parts, do: stored(activation, part, position))
       )
+    end
 
     "item"
-    end
   end
 
   defp item_written(_activation, %{outcome: outcome}), do: outcome

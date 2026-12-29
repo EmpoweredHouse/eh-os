@@ -156,6 +156,22 @@ defmodule Ehos.DomainFeedTest do
 
   describe "a render that fails" do
     test "ends failed after three attempts on any node, and the next item is since it", %{
+
+    test "a document that both deployments carry is no reason for a full item", %{feed: feed} do
+      contract = ledger_contract_graph("ledger.bookkeeping", & &1)
+      _first = activated(feed, [graph(feed, "Bookkeeping"), contract])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      # The contract never changes, so its row never has the digest.
+      {2, _} = Repo.update_all(GraphDocument, set: [schema_digest: nil])
+
+      _changed = activated(feed, [graph(feed, "Accounts"), contract])
+      _next = activated(feed, [graph(feed, "Ledger"), contract])
+      assert rendered_all() == [:item, :item]
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+      # The first change of a document kept under another schema is whole, and it alone.
+      assert Enum.map(page.items, & &1.kind) == ["full", "full", "change"]
+    end
       feed: feed
     } do
       first = activated(feed, [graph(feed, "Bookkeeping")])
