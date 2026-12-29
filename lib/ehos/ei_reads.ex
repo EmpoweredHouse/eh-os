@@ -652,8 +652,10 @@ defmodule Ehos.EiReads do
       domain: domain(in_force, current[{in_force.application_id, in_force.environment_id}])
     }
 
-  defp export({:paused, reasons}, _in_force, _documents, _current),
-    do: %{export: %{state: "paused", reasons: reasons}, views: 0, domain: nil}
+  # EHOS's own reasons quote the document it refused, with names that no contract let leave, so a
+  # recipient reads only that it was refused. `Ehos.EiExport.shown/1` gives them inside.
+  defp export({:paused, _reasons}, _in_force, _documents, _current),
+    do: %{export: %{state: "paused", reasons: ["refused"]}, views: 0, domain: nil}
 
   # The item as the feed names it.
   defp domain(_in_force, nil), do: nil

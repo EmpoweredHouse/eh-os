@@ -109,7 +109,9 @@ defmodule Ehos.EiReadsTest do
       [exporting, paused, none] = for _ <- 1..3, do: production()
       ledger = submitted(c)
       in_exporting = deployed(c, ledger, exporting, exporting(ledger))
-      in_paused = deployed(c, ledger, paused, ei_export_refusal: ["export document: refused"])
+      # EHOS's reasons quote the document, and with it names that no contract let leave.
+      quoting = "export document: /views/1/title: names secret_note, which is not a field"
+      in_paused = deployed(c, ledger, paused, ei_export_refusal: [quoting])
       _in_none = deployed(c, ledger, none)
 
       assert {:ok, read} = EiReads.catalog(params(c))
@@ -129,7 +131,7 @@ defmodule Ehos.EiReadsTest do
                    shown(exporting, in_exporting),
                    %{
                      shown(paused, in_paused)
-                     | export: %{state: "paused", reasons: ["export document: refused"]},
+                     | export: %{state: "paused", reasons: ["refused"]},
                        views: 0
                    }
                  ],

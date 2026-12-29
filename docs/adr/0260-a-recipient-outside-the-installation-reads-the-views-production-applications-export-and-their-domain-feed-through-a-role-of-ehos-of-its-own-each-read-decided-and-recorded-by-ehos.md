@@ -188,8 +188,11 @@ stores, and the part that faces the internet holds nothing that opens the databa
 - **The business description leaves with the first view, and stops with the last.** EHOS refuses an
   export document of which no view leaves. So one check, whether the deployment in force has an
   accepted export document, decides the views, the catalog and the description.
-- **While EHOS refuses a deployment's export document, nothing leaves**, the description included.
-  The catalog names the application as `paused`, so a recipient can tell it from one that left.
+- **While EHOS refuses a deployment's export document, no view leaves, and no description.** The
+  catalog still names the application, with its version, as `paused`, so a recipient can tell it
+  from one that stopped its export. It does not give the reasons, because they quote the document.
+- **The deployment in force decides, from its approval on**, also while it rolls out. If the rollout
+  fails, the deployment before it is in force again, and what that one exports leaves again.
 - **The feed gives every item that it holds**, also those of deployments from before the first
   export and from a pause. EHOS writes the feed inside, whether it leaves or not. The current
   description tells the same business, and a reader that starts with it, as EI does, never asks for
