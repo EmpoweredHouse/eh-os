@@ -152,6 +152,64 @@ defmodule Ehos.Ei.DocumentPageTest do
              invalid("a document has a title, and its view names no field that titles it")
   end
 
+  test "withholds a document whose key or title is not what its own attributes show", c do
+    document = DocumentsFixtures.document("p-1")
+
+    assert page(c.entry, %{document | "key" => ["p-2"]}) ==
+             invalid("a document's key is not the values of its key fields")
+
+    assert page(c.entry, %{document | "title" => "Another name"}) ==
+             invalid("a document's title is not the value of its field name")
+
+    # An enum's member stands in the key by its name, and in its attribute and a title by its label.
+    # An identifier that leaves as a pseudonym stands in both as the application holds it.
+    entry =
+      entry!(DocumentsFixtures.titles(), %{
+        "title" => "state",
+        "key" => ["state", "owner_id"]
+      })
+
+    owner = Enum.find(document["attributes"], &(&1["field"] == "owner_id"))["value"]
+    open = %{document | "key" => ["open", owner], "title" => "Open"} |> put_value("state", "Open")
+
+    assert {:ok, %{documents: [%{key: ["open", hidden], title: "Open"}]}} = page(entry, open)
+    assert hidden == ViewsFixtures.pseudonym(1, "ehos/person", owner)
+
+    for {changed, why} <- [
+          {%{open | "key" => ["closed", owner]},
+           "a document's key is not the values of its key fields"},
+          {%{open | "key" => ["open", owner <> "x"]},
+           "a document's key is not the values of its key fields"},
+          {%{open | "title" => "closed"},
+           "a document's title is not the value of its field state"}
+        ] do
+      assert page(entry, changed) == invalid(why), inspect(changed["key"])
+    end
+  end
+
+  # The attribute of a reference can show the title of the document it refers to, and the title of
+  # this one is always the id.
+  test "a title that is a reference is the id, whatever its attribute shows" do
+    entry = entry!(DocumentsFixtures.titles(), %{"title" => "supplier_id"})
+    document = %{DocumentsFixtures.document("p-1") | "title" => @supplier}
+
+    for shown <- ["Northern Pulp", @supplier] do
+      assert {:ok, %{documents: [%{title: @supplier}]}} =
+               page(entry, put_value(document, "supplier_id", shown))
+    end
+  end
+
+  # The document's own identifier, so a title there would be another document's.
+  test "a key field shows its id, also where a title is named for its entity" do
+    entry = entry!(DocumentsFixtures.titles(), %{"key" => ["supplier_id"]})
+    document = %{DocumentsFixtures.document("p-1") | "key" => [@supplier]}
+
+    assert {:ok, _page} = page(entry, put_value(document, "supplier_id", @supplier))
+
+    assert page(entry, put_value(document, "supplier_id", "Northern Pulp")) ==
+             invalid("a value of the field supplier_id is not valid against its schema")
+  end
+
   test "takes the date from the value of the view's date field, or none", c do
     document = DocumentsFixtures.document("p-1")
 

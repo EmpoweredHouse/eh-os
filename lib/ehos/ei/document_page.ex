@@ -12,7 +12,8 @@ defmodule Ehos.Ei.DocumentPage do
     * **The document.** Each document is an object of `key`, `title`, `label` and `attributes`,
       and nothing else. Its `label` is the view's label. Its key has one part for each key field,
       valid against the field's schema, and is pseudonymised as a row's key is
-      (`Ehos.Ei.ViewPage.key/4`).
+      (`Ehos.Ei.ViewPage.key/4`). Each part is the value that the attribute of its field shows,
+      where an enum's member is shown by its label.
     * **The attributes.** The attributes of the fields EHOS could not read (`dropped`) are
       deleted. The document then has one attribute for each field of the view, and none of a field
       the view does not export. Each has its field's label and type as the entry gives them.
@@ -26,7 +27,9 @@ defmodule Ehos.Ei.DocumentPage do
     * **The title.** The value of the view's title field, a field that leaves as it is and is not
       personal, valid against its schema as a person reads it. Where the view names no title
       field, or the value is null, the title is the document's key, its parts joined by `/`. A
-      title the application sends for a view that names no title field is refused.
+      title the application sends for a view that names no title field is refused, and so is one
+      that is not the value of its field's attribute. Where that field is a reference, its attribute
+      can show another title, so the two are not compared.
     * **What the application does not send.** The role adds the document's date, the value of the
       view's date field in that document, and each attribute's unit, which the field's schema
       gives. It converts neither: a value leaves as the application holds it. The units come once
@@ -233,12 +236,16 @@ defmodule Ehos.Ei.DocumentPage do
        when is_list(attributes) do
     with :ok <- members(document, @document, "a document is not an object of #{names()}"),
          :ok <- labelled(entry, document["label"]),
-         {:ok, key} <- ViewPage.key(entry.rows, pseudonym, key, "a document's key"),
-         {:ok, attributes} <- attributes(entry, pseudonym, attributes),
-         {:ok, title} <- title(entry, pseudonym, document["title"], key) do
+         {:ok, shown_key} <- ViewPage.key(entry.rows, pseudonym, key, "a document's key"),
+         {:ok, given} <- by_field(entry, attributes),
+         :ok <- same_fields(entry, given),
+         {:ok, attributes} <- attributes(entry, pseudonym, given),
+         :ok <- same_key(entry, key, given),
+         {:ok, title} <- title(entry, pseudonym, document["title"], shown_key),
+         :ok <- same_title(entry, document["title"], given) do
       {:ok,
        %{
-         key: key,
+         key: shown_key,
          title: title,
          date: date(entry.date, attributes),
          label: entry.label,
@@ -263,12 +270,8 @@ defmodule Ehos.Ei.DocumentPage do
   defp labelled(%{label: label}, label), do: :ok
   defp labelled(_entry, _label), do: invalid("a document's label is not its view's label")
 
-  defp attributes(entry, pseudonym, attributes) do
-    with {:ok, given} <- by_field(entry, attributes),
-         :ok <- same_fields(entry, given) do
-      PageCheck.each(entry.attributes, &attribute_value(&1, given[&1.field], entry, pseudonym))
-    end
-  end
+  defp attributes(entry, pseudonym, given),
+    do: PageCheck.each(entry.attributes, &attribute_value(&1, given[&1.field], entry, pseudonym))
 
   # Each attribute by its field, those of a field EHOS could not read deleted.
   defp by_field(entry, attributes) do
@@ -333,6 +336,33 @@ defmodule Ehos.Ei.DocumentPage do
          }}
     end
   end
+
+  # The key and the title are the document's own, so neither says anything that its attributes do
+  # not: a page whose application put another value there is withheld.
+  defp same_key(entry, key, given) do
+    same? =
+      entry.rows.key
+      |> Enum.zip(key)
+      |> Enum.all?(fn {name, part} ->
+        read(part, entry.rows.fields[name].schema) == given[name]["value"]
+      end)
+
+    if same?, do: :ok, else: invalid("a document's key is not the values of its key fields")
+  end
+
+  # The value of a key field as a person reads it, as `shown/2` says of its schema.
+  defp read(part, %{@marker => _marker}), do: part
+  defp read(part, %{"x-ehos-contract-enum-labels" => labels}), do: Map.get(labels, part, part)
+  defp read(part, _schema), do: part
+
+  defp same_title(%{title: %{field: field}} = entry, title, given) when title != nil do
+    if is_map_key(entry.rows.fields[field].schema, "x-ehos-contract-refers-to") or
+         given[field]["value"] == title,
+       do: :ok,
+       else: invalid("a document's title is not the value of its field #{field}")
+  end
+
+  defp same_title(_entry, _title, _given), do: :ok
 
   defp title(%{title: nil}, _pseudonym, nil, key), do: {:ok, keyed(key)}
 
