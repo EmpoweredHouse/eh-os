@@ -182,14 +182,14 @@ the promotion is decided, and for a utility service.
   recipients can also read each earlier change of it that EHOS recorded. To approve the promotion is
   to approve that too.
 - `views` lists each view that starts to leave, stops leaving or changes (`change` is `starts`,
-  `stops` or `changes`). A view that starts lists all its values, and a view that stops lists none.
-  `document` says whether recipients also read the view as documents, on each side. A view is
-  listed when only `document` changes.
+  `stops` or `changes`). A view that starts lists all its values. A view that stops lists none,
+  unless another read model takes its place. `document` says whether recipients also read the view
+  as documents, on each side. A view is listed when only `document` changes.
 - **Another read model can take the place of a view**, under the same `view`. It does when
   `contract` or `read_model` is different, also when the team only gave one of them another name.
   The review then has two entries next to each other: the old view `stops`, and the new view
-  `starts` with all its values. A value there has the change `exit` when it left as a pseudonym in
-  the old view and now leaves as it is.
+  `starts`. Each lists all its values. A value of the new view has the change `exit` when it left
+  as a pseudonym in the old view and now leaves as it is.
 - `fields` has one entry for each value that changes, not for each field. `path` leads to the
   value inside a field that holds an object, as in the export document's `untyped_ids`. It is `[]`
   for a field of one value, and a list adds nothing to it.
@@ -206,12 +206,13 @@ the promotion is decided, and for a utility service.
   - the entity that it refers to;
   - if it leaves the same way on both sides: whose pseudonym it is, `free_text` or `untyped_id`.
 
-  A value that left as a pseudonym and now leaves as it is always has one entry, `exit`.
+  If the view keeps its read model, a value that left as a pseudonym and now leaves as it is has
+  one entry, `exit`.
 
-  Two texts of one type and with the same `free_text`, under the same `field` and `path`, are one
-  value to EHOS. The review does not show that one took the place of the other. A value that moves
-  to another `path` of its field has two entries: it `stops` at the old path and `starts` at the
-  new one.
+  Two values of one type and with the same marks, such as two texts, are one value to EHOS under
+  the same `field` and `path`. The review does not show that one took the place of the other. A
+  value that moves to another `path` of its field has two entries: it `stops` at the old path and
+  `starts` at the new one.
 - `from` and `to` give how the value leaves on each side: `plain`, `pseudonym`, or null where it
   does not leave. The review does not list a value when only these change: its label, its unit, the
   words that it can be, its limits, whether it can be null, or whether it is one value or a list of
