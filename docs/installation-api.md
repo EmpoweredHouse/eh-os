@@ -774,7 +774,8 @@ A gap before a license that you bought ahead is not an end.
   it does not release anyone.
 
 Each change is recorded as `installation.second_factor_requirement`, allowed or refused, with the
-day before and after it.
+day before and after it. Each renewal is recorded as `installation.second_factor_renewal`, a
+decision of EHOS itself, with when the license ended and when the new one started.
 
 | Status | `error` | When |
 | --- | --- | --- |

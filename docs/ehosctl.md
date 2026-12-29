@@ -246,6 +246,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | installation.read | `GET /api/v1/installation` |
 | installation.domain_read | `GET /api/v1/installation/domain` |
 | installation.domain_check | `POST /api/v1/installation/domain/check` |
+| installation.second_factor_renewal | None: the governance plane's own decision, as a write of licenses ends a lapse of the Enterprise license that turns on the required second factor (D-257) |
 | installation.second_factor_requirement | `PUT /api/v1/installation/second-factor-requirement`, `DELETE /api/v1/installation/second-factor-requirement` (D-257) |
 | manifest.activate | None: nobody puts a version in force by hand since D-154; the action names the activations recorded before it |
 | manifest.read | `GET /api/v1/applications/:name/versions`, recorded only when refused |

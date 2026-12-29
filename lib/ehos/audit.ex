@@ -91,6 +91,9 @@ defmodule Ehos.Audit do
       "Check the company's DNS records at its name servers now (recorded only when refused, D-162)",
     "installation.second_factor_requirement" =>
       "Require a second factor of everyone from a date, move the date, or turn it off (D-257)",
+    "installation.second_factor_renewal" =>
+      "Cover everyone again with the requirement of a second factor, as a new Enterprise license " <>
+        "ends a lapse, giving each person it newly covers days to add one (D-257)",
     "installation.four_eyes" =>
       "Start a server with four eyes on promotions as the chart set it (recorded when it changes, D-128)",
     "audit.read" => "Read the audit record (recorded only when refused)",

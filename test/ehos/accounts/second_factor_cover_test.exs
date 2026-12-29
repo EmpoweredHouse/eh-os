@@ -243,6 +243,25 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
       refute_receive {:email, %Swoosh.Email{}}, 200
     end
 
+    test "is a decision of EHOS itself in the audit record, as it changes whom it covers", c do
+      [renewal] = Repo.all(SecondFactorRenewal)
+
+      assert [event] =
+               Repo.all(
+                 from e in Ehos.Audit.Event,
+                   where: e.action == "installation.second_factor_renewal"
+               )
+
+      assert {event.via, event.outcome, event.actor_id} == {:governance, :allowed, nil}
+
+      assert event.details == %{
+               "renewal_id" => renewal.id,
+               "lapsed_at" => "2030-01-25T00:00:00Z",
+               "renewed_at" => DateTime.to_iso8601(DateTime.from_unix!(now(c))),
+               "day_at_end" => "2030-01-15"
+             }
+    end
+
     test "the reading covers everyone again", c do
       assert %{lapsed_on: nil, not_covered: 0, without_second_factor: 2} =
                RequiredSecondFactor.show(c.admin)
@@ -289,6 +308,35 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
 
     assert Accounts.second_factor_required_from(covered) == nil
     assert %{lapsed_on: ~D[2030-02-01], started: false} = RequiredSecondFactor.show(c.admin)
+  end
+
+  # D-266: only a decision changes whom it covers. A write of licenses moves the end, which is not
+  # traced, and a renewal comes with a decision of EHOS itself.
+  test "the database traces the later day and the renewal, and no write of licenses", c do
+    licensed(c, @start, @ends)
+    {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, @today)
+    advance(c.clock, 11 * @day)
+    {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, ~D[2030-03-01])
+    advance(c.clock, @day)
+    licensed(c, now(c), now(c) + 5 * @day)
+    advance(c.clock, 6 * @day)
+    licensed(c, now(c), now(c) + 5 * @day)
+    _mailed = mailed()
+
+    traces =
+      Repo.query!(
+        "SELECT table_name, operation, columns FROM state_changes " <>
+          "WHERE table_name IN ('second_factor_cover', 'second_factor_renewals') " <>
+          "ORDER BY id"
+      ).rows
+
+    renewal = ~w(day_at_end id lapsed_at renewed_at)
+
+    assert traces == [
+             ["second_factor_cover", "update", ["day_at_end", "day_kept_for", "updated_at"]],
+             ["second_factor_renewals", "insert", renewal],
+             ["second_factor_renewals", "insert", renewal]
+           ]
   end
 
   test "with no end stored, it covers everyone, until the node's next load stores it", c do
