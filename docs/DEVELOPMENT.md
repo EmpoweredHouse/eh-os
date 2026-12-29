@@ -42,7 +42,7 @@ For almost all work: the governance plane runs from source with live reload, aga
 PostgreSQL.
 
 ```bash
-docker compose up --detach --wait    # if it is not running
+docker compose up --detach --wait    # also once if `docker compose ps` does not show 127.0.0.1:5434
 mix phx.server                       # http://localhost:4000
 mix run -e 'Ehos.Release.invite("you@example.com")'   # the first administrator (D-37), and
                                      # a link that signs you in once (D-35); pass the server's

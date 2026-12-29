@@ -214,7 +214,8 @@ Before you start, get my yes to what this stage adds to my computer:
 - a clone of `EmpoweredHouse/eh-os`, in a folder beside the project, not inside it;
 - the tools in `.tool-versions` of `eh-os`;
 - a cluster on the ports 443 and 5111, and its entry in `~/.kube/config`;
-- a PostgreSQL on the port 5434 of this computer alone, with a password that is public;
+- a PostgreSQL on the port 5434 of this computer, with a password that is public. Other computers on
+  my network cannot reach it, unless this is Linux with a Docker Engine older than 28;
 - an installation `local` in the settings of `ehosctl`.
 
 The first start takes several minutes. In the clone, run `mise trust .tool-versions`, then
