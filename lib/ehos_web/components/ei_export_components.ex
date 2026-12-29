@@ -32,8 +32,7 @@ defmodule EhosWeb.EiExportComponents do
       </span>
       <span :if={@export.to.state == "paused"} id={"#{@id}-paused"} class="mb-2 block">
         EHOS refused the export document of the candidate. If you approve the promotion, no
-        view and no business description of the application leaves {@environment}. Recipients see that
-        the export is paused, but not why. The reasons:
+        view and no business description of the application leaves {@environment}. Recipients see that the export is paused, but not the reasons. The reasons:
         <span :for={reason <- @export.to.reasons} class="block font-mono text-xs">
           {reason}
         </span>
