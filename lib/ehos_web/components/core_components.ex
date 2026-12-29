@@ -712,7 +712,7 @@ defmodule EhosWeb.CoreComponents do
     >
       <.icon
         name="hero-chevron-right"
-        class="size-4 text-fg-tertiary transition-transform duration-200 ease-eh group-aria-expanded:rotate-90"
+        class="size-4 shrink-0 text-fg-tertiary transition-transform duration-200 ease-eh group-aria-expanded:rotate-90"
       />
       {render_slot(@inner_block)}
     </button>

@@ -326,9 +326,11 @@ stores, and the part that faces the internet holds nothing that opens the databa
   whoever approves it also holds `ehos.application.register` there. When another read model took a
   view's place, each personal value of the new one starts, so it widens. So does a value that was a
   pseudonym at the same place in the old one and now leaves as it is: a new name for the read model
-  is no way around the rule. A value that moves inside its field widens as any value that starts
-  does, so an identifier that was the pseudonym `f` and leaves as it is as `f.id` widens only when
-  its field is personal; the review shows both entries.
+  alone is no way around the rule. EHOS finds the old place of a value by the view's name, which is
+  its table's, the field and the path. A value that gets another of these widens as any value that
+  starts does. So an identifier that was a pseudonym in the view `staff` or at `f`, and leaves as it
+  is from `staff_2` or as `f.id`, widens only when its field is personal; the review shows both
+  entries.
 - While a view keeps its read model, two changes of a value show in the review and do not widen.
   The value that production lets out as it is now leaves as a pseudonym, also when it is now marked
   personal: less of it leaves. Or it already leaves as it is, and the contract now marks it

@@ -652,3 +652,9 @@ Look for these on purpose; each one has already happened here.
   "had the day come by the end of the license?" with the day as it is now, so a later day set
   after the end released everyone. When a rule depends on a setting at a past moment, keep the
   setting as it was then, and test a change of it after that moment.
+- **A page that is drawn anew still says what the old one said, in its closed state too.** The
+  review of an export went from a list of sentences to rows that open. The closed row then said
+  "nothing" to check of a view whose values no contract marks, where the old page had named each
+  one, and no row said that a view stops being read as documents. Draw the old and the new page
+  from the same input, one state after another, and compare the words. A summary that finds no mark
+  says that there is no mark, not that there is nothing to look at.
