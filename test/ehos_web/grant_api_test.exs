@@ -747,6 +747,57 @@ defmodule EhosWeb.GrantAPITest do
       context |> exchanged(colleague) |> grant(body) |> json_response(201)
     end
 
+    test "answers before the limit of new people, and a refused grant takes none of those",
+         context do
+      credential = exchanged(context, context.grace)
+      changed(context, 100)
+
+      new =
+        &%{
+          "email" => "#{&1}-#{System.unique_integer([:positive])}@client.example",
+          "role" => "office.client"
+        }
+
+      # The workload's 100 new people are gone for whoever asks for one.
+      stub_hits(%{"grants:new_people:#{workload(context).id}" => {:deny, 1_000}})
+
+      assert %{"error" => "too_many_role_changes"} =
+               credential |> grant(new.("mine")) |> json_response(429)
+
+      colleague = person_fixture()
+      bind_role(colleague, "office.accountant", context.scope)
+
+      assert %{"error" => "too_many_invitations"} =
+               context |> exchanged(colleague) |> grant(new.("theirs")) |> json_response(429)
+    end
+
+    test "is counted by an index of its own, whatever else the person did", context do
+      changed(context, 3)
+      Repo.query!("SET LOCAL enable_seqscan = off")
+      {ref, me} = {make_ref(), self()}
+
+      :telemetry.attach(
+        ref,
+        [:ehos, :repo, :query],
+        fn _event, _times, query, _config ->
+          if self() == me and query.query =~ "count(" and query.query =~ "role_binding.revoke",
+            do: send(me, {ref, query.query, query.params})
+        end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(ref) end)
+
+      context
+      |> exchanged(context.grace)
+      |> grant(%{"email" => person_fixture().email, "role" => "office.client"})
+      |> json_response(201)
+
+      assert_received {^ref, sql, params}
+      %{rows: plan} = Repo.query!("EXPLAIN " <> sql, params)
+      assert Enum.join(List.flatten(plan), "\n") =~ "audit_events_role_changes_index"
+    end
+
     test "counts what the person changed in the last 24 hours", context do
       changed(context, 100, -25 * 3600)
 

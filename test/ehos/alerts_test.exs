@@ -388,9 +388,9 @@ defmodule Ehos.AlertsTest do
 
     test "are told from 30 on, with the application and never the people, once an hour", c do
       change(c, 29, at: -120)
-      # A role bound before is no change, and a change of two hours ago is not of this hour.
+      # A role bound before is no change, and one of more than two hours ago is not counted.
       change(c, 5, at: -120, action: "role_binding.grant", details: %{"bound" => "before"})
-      change(c, 30, at: -7_200)
+      change(c, 30, at: -7_201)
       refute role_changes_told?(c)
       assert mails() == []
 
@@ -419,12 +419,37 @@ defmodule Ehos.AlertsTest do
       refute role_changes_told?(c)
       assert mails() == []
 
-      # What came after the mail is in the next one, an hour later.
-      change(c, 31, at: 90)
+      # One more is no news; 30 more are, in the next mail, an hour later.
+      change(c, 1, at: 90)
       at(after_start(3_600))
+      refute role_changes_told?(c)
+      assert mails() == []
+
+      change(c, 29, at: 3_630)
+      at(after_start(3_660))
       assert role_changes_told?(c)
       assert [%{text_body: text}] = mails()
-      assert text =~ "31 role changes, in the name of 1 person."
+      assert text =~ "60 role changes, in the name of 2 people."
+    end
+
+    test "of one application are told though another's were told between them", c do
+      other = %{c | place: %{c.place | environment_id: environment_fixture(%{name: "other"}).id}}
+      change(other, 29, at: -120)
+      change(c, 30, at: -120)
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "in the environment live"
+      assert [%{text_body: text}] = mails()
+      refute text =~ "environment other"
+
+      change(other, 29, at: 30)
+      at(after_start(60))
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "in the environment other"
+      assert mails() == []
+
+      at(after_start(3_600))
+      pass("gov-a", c.table)
+      assert [%{text_body: text}] = mails()
+      assert text =~ "environment other: 58 role changes"
+      refute text =~ "environment live"
     end
 
     test "are told when a person reached the limit of a day, however few came lately", c do
@@ -434,7 +459,10 @@ defmodule Ehos.AlertsTest do
       change(c, 1, at: -60, outcome: :refused, reason: "too_many_role_changes")
       assert capture_log(fn -> pass("gov-a", c.table) end) =~ "one reached the limit of 24 hours"
       assert [%{text_body: text}] = mails()
-      assert text =~ "A person reached the limit of 24 hours, and EHOS refuses their next changes"
+
+      assert text =~
+               "environment live: A person reached the limit of role changes in 24 hours, and EHOS " <>
+                 "refuses their next changes there."
     end
   end
 

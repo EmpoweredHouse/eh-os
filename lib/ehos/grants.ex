@@ -35,7 +35,7 @@ defmodule Ehos.Grants do
 
   **At most 100 roles a day** are bound and taken away by one person through one application in one
   environment (`:too_many_role_changes` past it), counted from the audit record, for all nodes
-  together (D-267). Granting a role that is bound already changes none. `many_changes/2` says
+  together (D-267). Granting a role that is bound already changes none. `many_changes/3` says
   where so many changed that the platform's administrators must know.
 
   Scope values on a grant are not carried yet: the application narrows the role.
@@ -55,7 +55,7 @@ defmodule Ehos.Grants do
       Ehos.Workloads
     ]
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, subquery: 1]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonNotifier, Scope}
@@ -79,7 +79,6 @@ defmodule Ehos.Grants do
   # changes there are told.
   @changes_a_day 100
   @many_changes 30
-  @changes ["role_binding.grant", "role_binding.revoke"]
 
   @type refusal ::
           :forbidden
@@ -131,7 +130,7 @@ defmodule Ehos.Grants do
              {:ok, application, environment} <- target(workload),
              {:ok, rule} <- rule_for(granter, application, environment, role),
              :ok <- mail_sent(),
-             {:ok, person, how} <- person_for(email, workload),
+             {:ok, person, how} <- person_for(email, granter, workload),
              {:ok, person} <- named(person, how, params["name"]),
              {:ok, binding, bound} <-
                bound(person, role, {application, environment}, {granter, rule, workload}),
@@ -196,12 +195,12 @@ defmodule Ehos.Grants do
     )
   end
 
-  @typedoc "The role changes of one application in one environment, as `many_changes/2` counts them."
+  @typedoc "The role changes of one application in one environment, as `many_changes/3` counts them."
   @type changed :: %{
           application: String.t(),
           environment: String.t(),
           changes: non_neg_integer(),
-          people: pos_integer(),
+          people: non_neg_integer(),
           stopped?: boolean()
         }
 
@@ -210,56 +209,73 @@ defmodule Ehos.Grants do
   def changes_a_day, do: @changes_a_day
 
   @doc """
-  The applications, by environment, through which people changed at least 30 roles after `from` and
-  until `to`, or through which a person was refused for the limit of a day (D-267): how many
-  changes, for how many people, and whether one was `stopped?`, the most changes first.
-  """
-  @spec many_changes(DateTime.t(), DateTime.t()) :: [changed()]
-  def many_changes(from, to) do
-    refused = Atom.to_string(:too_many_role_changes)
+  The applications, by environment, whose role changes are to be told now (D-267), the most changes
+  first: how many there are after `from` and until `to`, for how many people, and whether one was
+  `stopped?`, refused for the limit of a day after `told_at`.
 
+  An application is told when at least 30 roles changed there, unless as many had changed at
+  `told_at` and were told then: 30 more after it are told again. Another application's telling so
+  hides nothing of this one.
+  """
+  @spec many_changes(DateTime.t(), DateTime.t(), DateTime.t()) :: [changed()]
+  def many_changes(from, told_at, to) do
     counted =
       from e in changes(),
-        or_where: e.action in @changes and e.outcome == :refused and e.reason == ^refused
+        or_where:
+          e.action in ["role_binding.grant", "role_binding.revoke"] and e.outcome == :refused and
+            e.reason == "too_many_role_changes"
+
+    each =
+      from e in counted,
+        where: e.occurred_at > ^from and e.occurred_at <= ^to,
+        group_by: [e.application_id, e.environment_id],
+        select: %{
+          application_id: e.application_id,
+          environment_id: e.environment_id,
+          changes: filter(count(), e.outcome == :allowed),
+          later: filter(count(), e.outcome == :allowed and e.occurred_at > ^told_at),
+          people: filter(count(e.actor_id, :distinct), e.outcome == :allowed),
+          stopped: filter(count(), e.outcome == :refused and e.occurred_at > ^told_at)
+        }
 
     Repo.all(
-      from e in counted,
+      from c in subquery(each),
         join: a in Application,
-        on: a.id == e.application_id,
+        on: a.id == c.application_id,
         join: n in Environment,
-        on: n.id == e.environment_id,
-        where: e.occurred_at > ^from and e.occurred_at <= ^to,
-        group_by: [a.id, a.name, n.id, n.name],
-        having:
-          filter(count(), e.outcome == :allowed) >= @many_changes or
-            filter(count(), e.outcome == :refused) > 0,
-        order_by: [desc: filter(count(), e.outcome == :allowed), asc: a.name, asc: n.name],
+        on: n.id == c.environment_id,
+        where:
+          c.stopped > 0 or c.later >= @many_changes or
+            (c.changes >= @many_changes and c.changes - c.later < @many_changes),
+        order_by: [desc: c.changes, asc: a.name, asc: n.name],
         select: %{
           application: a.name,
           environment: n.name,
-          changes: filter(count(), e.outcome == :allowed),
-          people: count(e.actor_id, :distinct),
-          stopped?: filter(count(), e.outcome == :refused) > 0
+          changes: c.changes,
+          people: c.people,
+          stopped?: c.stopped > 0
         }
     )
   end
 
-  # The decisions that changed a role binding: a grant of a role bound before did not.
+  # The decisions that changed a role binding: a grant of a role bound before did not. The
+  # condition is that of the index `audit_events_role_changes_index`, word for word.
   defp changes do
     from e in Audit.Event,
       where:
-        e.action in @changes and e.outcome == :allowed and
-          (e.action == "role_binding.revoke" or fragment("?->>'bound' = 'now'", e.details))
+        e.outcome == :allowed and
+          (e.action == "role_binding.revoke" or
+             (e.action == "role_binding.grant" and fragment("?->>'bound' = 'now'", e.details)))
   end
 
   # Under the role bindings' lock, so two changes at once are both counted.
-  defp change_left(granter, application, environment) do
+  defp change_left(granter, workload) do
     changed =
       Repo.aggregate(
         from(e in changes(),
           where:
-            e.actor_id == ^granter.id and e.application_id == ^application.id and
-              e.environment_id == ^environment.id and e.occurred_at > ago(1, "day")
+            e.actor_id == ^granter.id and e.application_id == ^workload.application_id and
+              e.environment_id == ^workload.environment_id and e.occurred_at > ago(1, "day")
         ),
         :count
       )
@@ -290,7 +306,7 @@ defmodule Ehos.Grants do
            {:ok, application, environment} <- target(workload),
            {:ok, rule} <- rule_for(granter, application, environment, role),
            %RoleBinding{} = binding <- binding(person_id, role, application, environment),
-           :ok <- change_left(granter, application, environment) do
+           :ok <- change_left(granter, workload) do
         {_count, _} = Repo.delete_all(from b in RoleBinding, where: b.id == ^binding.id)
 
         {:ok, binding, details: %{"role" => role, "rule" => rule, "binding_id" => binding.id}}
@@ -356,7 +372,7 @@ defmodule Ehos.Grants do
 
   # The person the email names, or a new one: at most `@new_people_a_day` new people a day from one
   # workload, so an application cannot fill the installation with people and its relay with mail.
-  defp person_for(email, workload) when is_binary(email) do
+  defp person_for(email, granter, workload) when is_binary(email) do
     case Accounts.get_person_by_email(email) do
       %Person{disabled_at: nil} = person ->
         {:ok, person, :existing}
@@ -365,14 +381,17 @@ defmodule Ehos.Grants do
         {:error, :person_disabled, subject_id: person.id}
 
       nil ->
-        new_person(email, workload)
+        new_person(email, granter, workload)
     end
   end
 
-  defp person_for(_email, _workload), do: {:error, :invalid_email}
+  defp person_for(_email, _granter, _workload), do: {:error, :invalid_email}
 
-  defp new_person(email, workload) do
+  # D-267: a new person's role is a change, so the limit of a day answers before the count of new
+  # people takes one, which a refusal does not give back.
+  defp new_person(email, granter, workload) do
     with true <- Person.email_changeset(%Person{}, %{email: email}).valid? || :invalid_email,
+         :ok <- change_left(granter, workload),
          :ok <- within("grants:new_people:#{workload.id}", @day_ms, @new_people_a_day) do
       registered(email)
     else
@@ -411,7 +430,7 @@ defmodule Ehos.Grants do
         {:ok, binding, :before}
 
       nil ->
-        with :ok <- change_left(granter, application, environment),
+        with :ok <- change_left(granter, workload),
              do: new_binding(person, role, {application, environment}, {granter, rule, workload})
     end
   end

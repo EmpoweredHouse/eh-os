@@ -6,8 +6,9 @@ defmodule Ehos.Alerts.Watch do
 
   Each is a line at `warning` in EHOS's log, with or without mail, and a mail to each administrator
   of the whole platform who has signed in and is not disabled. At most one mail of a
-  kind is sent in an hour, by one server; the next one has everything since the last. Until the
-  relay accepts a message, the watch tries again each minute.
+  kind is sent in an hour, by one server; the next one has everything since the last, an hour back
+  at most, and two for role changes. Until the relay accepts a message, the watch tries again each
+  minute.
 
   Refusals are this node's own (`Ehos.Alerts.Refusals`), which no server adds to another's, and the
   connections the ingress controller refused, where the installation keeps the security logs. Both
@@ -42,6 +43,7 @@ defmodule Ehos.Alerts.Watch do
   ]
   # An hour in minutes, and the few by which the mail after an hour can be late.
   @back 65
+  @back_changes 120
   @at_once 8
 
   @doc "Starts the watch for the server `opts[:server]`."
@@ -146,37 +148,39 @@ defmodule Ehos.Alerts.Watch do
 
   ## Role changes
 
-  # Read from the audit record, so what any server decided counts.
+  # Read from the audit record, so what any server decided counts. Two hours back, since the mail
+  # about one application holds the next back for an hour, and 30 changes in an hour are then still
+  # there to count.
   defp role_changes(now, timeout) do
+    from = DateTime.add(now, -@back_changes, :minute)
     notice = Notice.get(:role_changes)
 
-    logged = Grants.many_changes(after_told(notice.logged_at, now), now)
-
-    if logged != [] and Notice.log?(notice, now) do
-      for changed <- logged do
-        Logger.warning(
-          "People changed #{changed.changes} roles through the application #{changed.application} " <>
-            "in the environment #{changed.environment}" <>
-            if(changed.stopped?, do: ", and one reached the limit of 24 hours", else: "")
-        )
-      end
-    end
-
-    since = after_told(notice.mailed_at, now)
+    log_role_changes(Grants.many_changes(from, notice.logged_at || from, now), notice, now)
 
     with true <- Mailer.enabled?(),
-         [_one | _more] = changed <- Grants.many_changes(since, now) do
+         [_one | _more] = changed <-
+           Grants.many_changes(from, notice.mailed_at || from, now) do
       mail(:role_changes, now, fn people ->
-        delivered(people, timeout, &PersonNotifier.deliver_role_changes(&1, since, changed))
+        delivered(people, timeout, &PersonNotifier.deliver_role_changes(&1, from, changed))
       end)
     else
       _nothing_to_mail -> :ok
     end
   end
 
-  defp after_told(told_at, now) do
-    back = DateTime.add(now, -@back, :minute)
-    if told_at, do: Enum.max([told_at, back], DateTime), else: back
+  defp log_role_changes([], _notice, _now), do: :ok
+
+  defp log_role_changes(changed, notice, now) do
+    if Notice.log?(notice, now), do: Enum.each(changed, &log_role_changes/1)
+    :ok
+  end
+
+  defp log_role_changes(changed) do
+    Logger.warning(
+      "People changed #{changed.changes} roles through the application #{changed.application} " <>
+        "in the environment #{changed.environment} in 2 hours" <>
+        if(changed.stopped?, do: ", and one reached the limit of 24 hours", else: "")
+    )
   end
 
   # By minute, what the ingress controller refused. Without the security logs, or while their store

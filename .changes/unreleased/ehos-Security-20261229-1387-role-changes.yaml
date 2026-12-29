@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: "A person changes at most 100 roles in 24 hours through one application in one environment. Past that, EHOS refuses the change with `too_many_role_changes`; a person who manages role bindings can still make it in the console. When many roles change through an application in about an hour, or a person reaches the limit, EHOS writes a line in its log and mails the administrators of the whole platform, at most once an hour."
+body: "A person changes at most 100 roles in 24 hours through one application in one environment. Past that, EHOS refuses the change with `too_many_role_changes`; a person who manages role bindings can still make it in the console. When at least 30 roles change through an application in 2 hours, or EHOS refuses a change for the limit, EHOS writes a line in its log and mails the administrators of the whole platform, at most once an hour."
 time: 2026-12-29T04:30:00.000000+01:00
 custom:
     Breaking: "No"

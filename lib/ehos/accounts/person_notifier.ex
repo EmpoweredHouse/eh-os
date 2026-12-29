@@ -31,10 +31,11 @@ defmodule Ehos.Accounts.PersonNotifier do
   # holds both to the router.
   @logs_path "/installation/logs"
   @security_logs_path "/installation/logs/security"
-  # A mail names at most this many restarts; the log has each.
   @audit_path "/installation/audit"
+  # A mail names at most this many restarts; the log has each.
   @restarts_named 10
   @places_named 10
+  @stopped "A person reached the limit of role changes in 24 hours, and EHOS refuses their next changes there."
 
   defp deliver(recipient, message) do
     email = Message.email(recipient, Mailer.from(), message)
@@ -240,7 +241,7 @@ defmodule Ehos.Accounts.PersonNotifier do
       body:
         [
           {:paragraph,
-           "An application can grant and take away its own roles for a person who is signed in to it. Since #{utc(since)}, this occurred many times."}
+           "An application can grant and take away its own roles for a person who is signed in to it. These are the applications where EHOS counted many such changes since #{utc(since)}, or refused more of them."}
         ] ++
           Enum.map(named, &{:paragraph, roles_changed(&1)}) ++
           if(more == [],
@@ -259,13 +260,14 @@ defmodule Ehos.Accounts.PersonNotifier do
     })
   end
 
+  defp roles_changed(%{changes: 0} = changed),
+    do: "Application #{changed.application}, environment #{changed.environment}: " <> @stopped
+
   defp roles_changed(%{changes: changes, people: people} = changed) do
     "Application #{changed.application}, environment #{changed.environment}: " <>
-      "#{counted(changes, "role change", "role changes")}, in the name of #{counted(people, "person", "people")}." <>
-      if(changed.stopped?,
-        do: " A person reached the limit of 24 hours, and EHOS refuses their next changes there.",
-        else: ""
-      )
+      "#{counted(changes, "role change", "role changes")}, in the name of " <>
+      "#{counted(people, "person", "people")}." <>
+      if(changed.stopped?, do: " " <> @stopped, else: "")
   end
 
   defp counted(1, one, _many), do: "1 #{one}"

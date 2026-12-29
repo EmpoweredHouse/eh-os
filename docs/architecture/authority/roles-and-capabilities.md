@@ -117,7 +117,10 @@ from an environment template does not count for this ([#1359](https://github.com
 it is in, as any change of authority is. EHOS checks each grant on the person's own credential,
 presented by the application's workload ([credentials](credentials-and-keys.md)), so the person
 decides and the application alone grants nothing; only roles the rule names, of that application,
-in that environment, and the same rule takes them away again. The person granted is invited by
+in that environment, and the same rule takes them away again. One person changes a bounded number of
+roles this way in a day, and the platform's administrators are told when many change
+([D-267](../../adr/0267-a-person-changes-at-most-100-roles-a-day-through-one-application-and-the-platform-s-administrators-are-mailed-when-many-change.md)), since EHOS cannot tell the person's own change from one that a
+compromised application makes in their name. The person granted is invited by
 mail only, since a sign-in link must never pass through the application, and an installation that
 sends no mail refuses the grant. A binding made this way keeps the rule and the application it
 came through, and is shown so wherever bindings are listed; it is never made from the terminal,
