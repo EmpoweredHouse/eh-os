@@ -47,6 +47,11 @@ defmodule Ehos.Ei.OpenApiTest do
     assert MapSet.new(checked) == MapSet.new(Map.keys(@document["components"]["examples"]))
   end
 
+  test "the catalog's example gives an application its name as its label, as the catalog does" do
+    assert [_ | _] = applications = example("Catalog")["applications"]
+    for application <- applications, do: assert(application["label"] == application["name"])
+  end
+
   test "the key file, the token endpoint's answer and its refusal are what their schemas allow" do
     for {name, file} <- [
           {"KeyFile", "key-file.json"},

@@ -885,7 +885,8 @@
             "$ref": "#/components/schemas/ApplicationName"
           },
           "label": {
-            "type": "string"
+            "type": "string",
+            "description": "What to show a person. Today it is the application's `name`: EHOS keeps no other label of an application."
           },
           "environments": {
             "type": "array",
@@ -1682,7 +1683,7 @@
           "applications": [
             {
               "name": "planning",
-              "label": "Production planning",
+              "label": "planning",
               "environments": [
                 {
                   "name": "production",
