@@ -10,7 +10,7 @@ Every workflow is a Mix alias or a `mix ehos.*` task. There is no Makefile and n
 
 Install [Docker](https://docs.docker.com/get-started/get-docker/) (Docker Desktop, OrbStack or
 Colima) and [asdf](https://asdf-vm.com/guide/getting-started.html), add the asdf plugins listed in
-the [README](../README.md#develop-ehos), then:
+the [README](../README.md#develop-empowered-house-os), then:
 
 ```bash
 asdf install
