@@ -2,7 +2,8 @@ defmodule EhosWeb.EiRecipientsLive do
   @moduledoc """
   The installation's tab Empowered Intelligence (D-EI), at `/installation/empowered-intelligence`:
   the recipients of the `ei` role with the ends of their keys, and what each application in force
-  in production lets out to them.
+  in production lets out to them, in the table that the review of a promotion has
+  (`EhosWeb.EiExportComponents`).
 
   It needs `ehos.ei_recipient.manage` at the platform. EHOS's API does the same at
   `/api/v1/ei-recipients`, `/api/v1/ei-exports` and `/api/v1/ei-pseudonym-key`, through `Ehos.EiRecipients` and `Ehos.EiReads`,
