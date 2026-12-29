@@ -6,9 +6,11 @@ defmodule EhosWeb.EiExportComponents do
   that changes. A row counts the values that change and what the approver must check in them, and
   opens the table of the values. Each value has its label, its field in the code and how it leaves.
 
-  To check are a personal value, one that left as a pseudonym and leaves as it is, one that a
-  person writes, and an identifier with no referent that leaves as it is. The first two stand out
-  where they widen authority. A view or a value that took another's place says so, and so does the
+  To check are a personal value, one that left as a pseudonym and leaves as it is, one that the
+  contract no longer marks personal, one that took another's place, one that a person writes, and
+  an identifier with no referent that leaves as it is. The first two stand out where they widen
+  authority. These are the contracts' marks, so a value that starts to leave with none has "no value
+  is marked", never "nothing". A view or a value that took another's place says so, and so does the
   one whose place it took. A label is isolated in `<bdi>`, as a capability's is (D-75).
   """
 
@@ -47,9 +49,10 @@ defmodule EhosWeb.EiExportComponents do
       count={length(@export.views)}
     >
       <:description>
-        What leaves {@environment} for recipients, the systems outside the installation such as
-        Empowered Intelligence. If you approve, {views_said(@export.views)}. Open a view to see
-        its values. <.docs_link path="architecture/authority/recipients.md">What leaves</.docs_link>
+        What changes in what leaves {@environment} for recipients, the systems outside the
+        installation such as Empowered Intelligence. If you approve, {views_said(@export.views)}.
+        EHOS marks only what the contracts say of a value. Open each view to read its values.
+        <.docs_link path="architecture/authority/recipients.md">What leaves</.docs_link>
       </:description>
       <:actions :if={match?([_, _ | _], @export.views)}>
         <.button id={"#{@id}-open-all"} phx-click={all_rows(@id, true)}>Open all</.button>
@@ -115,7 +118,7 @@ defmodule EhosWeb.EiExportComponents do
 
   defp views(assigns) do
     ~H"""
-    <.table id={@id} rows={placed(@views, @id)} row_id={& &1.id}>
+    <.table id={@id} rows={rows(@views, @id)} row_id={& &1.id}>
       <:col :let={row} label="View">
         <span class="ei-export-view" data-view={row.of.view} data-change={row.of.change}>
           <.detail_toggle for={row.id}>
@@ -148,7 +151,9 @@ defmodule EhosWeb.EiExportComponents do
         </span>
       </:col>
       <:col :let={row} label="To check">
-        <span :if={checks(row.of) == []} class="text-fg-tertiary">nothing</span>
+        <span :if={checks(row.of) == []} class="whitespace-nowrap text-fg-tertiary">
+          {unmarked_said(row.of)}
+        </span>
         <span
           :for={check <- checks(row.of)}
           class="mb-1 block whitespace-nowrap last:mb-0"
@@ -187,7 +192,7 @@ defmodule EhosWeb.EiExportComponents do
         of the contract <.code_name>{@view.contract}</.code_name>.
       </p>
       <p :if={@view.change == "stops" and @view.fields == []}>
-        No value of it leaves any more. A recipient keeps what it read before.
+        If you approve, no value of it leaves. A recipient keeps what it read before.
       </p>
       <%!-- Not `table/1`: its columns stay at one place from view to view, so they can be compared. --%>
       <div :if={@view.fields != []} class="overflow-x-auto rounded-lg border border-line-faint">
@@ -205,7 +210,7 @@ defmodule EhosWeb.EiExportComponents do
           </thead>
           <tbody>
             <tr
-              :for={row <- placed(@view.fields, @id)}
+              :for={row <- rows(@view.fields, @id)}
               id={row.id}
               class="ei-export-field"
               data-field={row.of.field}
@@ -222,14 +227,8 @@ defmodule EhosWeb.EiExportComponents do
               <td :if={@before?} class={value_cell_class()}><.leaves how={row.of.from} /></td>
               <td class={value_cell_class()}><.leaves how={row.of.to} /></td>
               <td class={value_cell_class()}>
-                <span :if={row.place_taken?} class="mb-1 block last:mb-0" data-mark="place-taken">
-                  Another value takes its place, under the same name.
-                </span>
-                <span :if={row.took_place?} class="mb-1 block last:mb-0" data-mark="replaced">
-                  It is another value than before, under the same name.
-                </span>
                 <span
-                  :for={{mark, check?, said} <- notes(row.of)}
+                  :for={{mark, check?, said} <- notes(row)}
                   class="mb-1 block last:mb-0"
                   data-mark={mark}
                 >
@@ -293,14 +292,18 @@ defmodule EhosWeb.EiExportComponents do
     |> JS.focus(to: "##{id}-#{other}-all")
   end
 
-  # Each view, or each value of a view, with an id of its own. `Ehos.EiExport.changes/2` gives one
-  # that stops right before the one that took its place, so two can have one name, and each says so.
-  defp placed(changes, id) do
+  # Each view, or each value of a view, with an id of its own.
+  defp rows(changes, id) do
+    for {row, at} <- Enum.with_index(placed(changes)), do: Map.put(row, :id, "#{id}-#{at}")
+  end
+
+  # `Ehos.EiExport.changes/2` gives one that stops right before the one that took its place, so two
+  # can have one name, and each says so.
+  defp placed(changes) do
     beside = Enum.zip([[nil | changes], changes, Enum.drop(changes, 1) ++ [nil]])
 
-    for {{before, change, next}, at} <- Enum.with_index(beside) do
+    for {before, change, next} <- beside do
       %{
-        id: "#{id}-#{at}",
         of: change,
         took_place?: took_place?(before, change),
         place_taken?: took_place?(change, next)
@@ -362,6 +365,9 @@ defmodule EhosWeb.EiExportComponents do
   defp document_said(%{change: "changes", document: %{from: true, to: false}}),
     do: "Stops being read as documents"
 
+  defp document_said(%{change: "stops", document: %{from: true}}),
+    do: "Also stops being read as documents"
+
   defp document_said(_same), do: nil
 
   defp values_said(%{change: "starts", fields: fields}),
@@ -369,8 +375,13 @@ defmodule EhosWeb.EiExportComponents do
 
   defp values_said(%{change: "stops"}), do: "all stop"
 
-  defp values_said(%{change: "changes", fields: fields}),
-    do: counted(length(fields), "1 changes", "change") || "unchanged"
+  # A value and the one that took its place are one that changes.
+  defp values_said(%{change: "changes", fields: fields}) do
+    fields
+    |> placed()
+    |> Enum.count(&(not &1.place_taken?))
+    |> counted("1 changes", "change") || "unchanged"
+  end
 
   defp pseudonyms_said(%{change: "starts", fields: fields}) do
     fields
@@ -387,39 +398,54 @@ defmodule EhosWeb.EiExportComponents do
   # What the approver must check in a view, the weightiest first. An identifier with no referent
   # that leaves as a pseudonym names nobody, so only its own row speaks of it.
   defp checks(%{fields: fields}) do
+    values = placed(fields)
+
     for {mark, one, many} <- [
           {"personal", "1 personal value", "personal values"},
           {"no-pseudonym", "1 no longer a pseudonym", "no longer pseudonyms"},
+          {"no-longer-personal", "1 no longer marked personal", "no longer marked personal"},
+          {"replaced", "1 other value under the same name", "other values under the same names"},
           {"free-text", "1 text that a person writes", "texts that a person writes"},
           {"untyped-id", "1 identifier that can name a person",
            "identifiers that can name a person"}
         ],
-        held = Enum.filter(fields, &({mark, true} in marks(&1))),
+        held = Enum.filter(values, &({mark, true} in marks(&1))),
         held != [] do
       %{
         mark: mark,
         said: counted(length(held), one, many),
-        widens?: mark in ["personal", "no-pseudonym"] and Enum.any?(held, & &1.widens)
+        widens?: mark in ["personal", "no-pseudonym"] and Enum.any?(held, & &1.of.widens)
       }
     end
   end
 
-  defp notes(value),
-    do: for({mark, check?} <- marks(value), do: {mark, check?, said(mark, value)})
+  # The marks are the contracts' alone, so a value that starts to leave with none is not one that
+  # needs no look.
+  defp unmarked_said(%{fields: fields}) do
+    if Enum.any?(fields, &(&1.change == "starts")), do: "no value is marked", else: "nothing"
+  end
+
+  defp notes(row),
+    do: for({mark, check?} <- marks(row), do: {mark, check?, said(mark, row.of)})
 
   # What a value's row says of it, and whether the approver must check it.
-  defp marks(%{to: nil}), do: []
+  defp marks(%{place_taken?: true}), do: [{"place-taken", false}]
+  defp marks(%{of: %{to: nil}}), do: []
 
-  defp marks(%{to: to} = value) do
+  defp marks(%{of: %{to: to} = value, took_place?: took_place?}) do
     for {mark, true, check?} <- [
+          {"replaced", took_place?, true},
           {"personal", value.personal, true},
-          {"no-longer-personal", value.change == "personal" and not value.personal, false},
+          {"no-longer-personal", value.change == "personal" and not value.personal, true},
           {"no-pseudonym", value.change == "exit" and to == "plain", true},
           {"free-text", value.free_text, true},
           {"untyped-id", value.untyped_id, to == "plain"}
         ],
         do: {mark, check?}
   end
+
+  defp said("place-taken", _value), do: "Another value takes its place, under the same name."
+  defp said("replaced", _value), do: "It is another value than before, under the same name."
 
   defp said("personal", %{change: "personal"}), do: "The contract now marks this field personal."
 
@@ -430,7 +456,7 @@ defmodule EhosWeb.EiExportComponents do
     do: "The contract no longer marks this field personal."
 
   defp said("no-pseudonym", _value),
-    do: "It left as a pseudonym before. Now a recipient can see whom or what it names."
+    do: "It leaves as a pseudonym now. If you approve, a recipient can see whom or what it names."
 
   defp said("free-text", _value),
     do: "A person writes this value, so it can hold any text, also personal data."

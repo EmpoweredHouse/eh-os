@@ -84,14 +84,14 @@ defmodule EhosWeb.EiExportComponentsTest do
       said
     end
 
-    assert said.(["starts"]) =~ "If you approve, 1 view starts to leave. Open"
-    assert said.(["stops", "stops"]) =~ "If you approve, 2 views stop leaving. Open"
+    assert said.(["starts"]) =~ "If you approve, 1 view starts to leave. EHOS"
+    assert said.(["stops", "stops"]) =~ "If you approve, 2 views stop leaving. EHOS"
 
     assert said.(["changes", "starts", "starts"]) =~
-             "If you approve, 2 views start to leave and 1 view changes. Open"
+             "If you approve, 2 views start to leave and 1 view changes. EHOS"
 
     assert said.(["changes", "starts", "stops", "changes"]) =~
-             "If you approve, 1 view starts to leave, 1 view stops leaving and 2 views change. Open"
+             "If you approve, 1 view starts to leave, 1 view stops leaving and 2 views change. EHOS"
   end
 
   test "gives each view its name in the code, and opens its read model, its contract and its values" do
@@ -149,17 +149,54 @@ defmodule EhosWeb.EiExportComponentsTest do
     assert document.("changes", false, true) == ["Starts to be read as documents"]
     assert document.("changes", true, false) == ["Stops being read as documents"]
     assert document.("changes", true, true) == []
-    assert document.("stops", true, false) == []
+    assert document.("stops", true, false) == ["Also stops being read as documents"]
+    assert document.("stops", false, false) == []
   end
 
   test "says of a view that stops with its values that a recipient keeps what it read" do
     said = review([%{view([]) | change: "stops"}])
 
     assert texts(said, "#review-views-0-detail p:last-child") == [
-             "No value of it leaves any more. A recipient keeps what it read before."
+             "If you approve, no value of it leaves. A recipient keeps what it read before."
            ]
 
     assert texts(said, "#review-views-0-values") == []
+  end
+
+  # The marks are the contract's: "nothing" would say that EHOS knows what the values hold.
+  test "says that no value is marked where one starts to leave, and nothing to check where none does" do
+    said = fn change, fields ->
+      [%{view(fields) | change: change}]
+      |> review()
+      |> texts("#review-views-0 > tr:first-child > td:nth-child(5)")
+    end
+
+    starts = %{value() | field: "salary", change: "starts", from: nil, to: "plain"}
+
+    assert said.("starts", [starts]) == ["no value is marked"]
+    assert said.("changes", [value(), starts]) == ["no value is marked"]
+    assert said.("changes", [value()]) == ["nothing"]
+
+    assert said.("changes", [%{value() | change: "exit", from: "plain", to: "pseudonym"}]) == [
+             "nothing"
+           ]
+
+    assert said.("stops", []) == ["nothing"]
+
+    assert [explained] = [view([starts])] |> review() |> texts("#review-explained")
+    assert explained =~ "EHOS marks only what the contracts say of a value."
+  end
+
+  test "counts a value that another takes the place of one time, and asks to check the new one" do
+    stops = %{value() | field: "level", from: "plain"}
+    starts = %{stops | change: "starts", from: nil, to: "plain"}
+    said = shown([stops, starts, %{stops | field: "city"}])
+
+    assert texts(said, "#review-views-0 > tr:first-child > td:nth-child(4)") == ["2 change"]
+    assert texts(said, "[data-check]") == ["1 other value under the same name"]
+
+    assert texts(shown([stops, starts]), "#review-views-0 > tr:first-child > td:nth-child(4)") ==
+             ["1 changes"]
   end
 
   test "counts what the approver must check, and sets apart what widens authority" do
@@ -194,9 +231,9 @@ defmodule EhosWeb.EiExportComponentsTest do
     assert texts(said, "[data-check=personal][data-widens=false]") == ["1 personal value"]
     assert texts(said, "[data-mark]") == ["The contract now marks this field personal."]
 
-    assert texts(shown([%{marked | personal: false}]), "[data-mark]") == [
-             "The contract no longer marks this field personal."
-           ]
+    unmarked = shown([%{marked | personal: false}])
+    assert texts(unmarked, "[data-check][data-widens=false]") == ["1 no longer marked personal"]
+    assert texts(unmarked, "[data-mark]") == ["The contract no longer marks this field personal."]
   end
 
   test "says of a value and of the one that took its place that they are two, and of no other" do
@@ -248,7 +285,7 @@ defmodule EhosWeb.EiExportComponentsTest do
     said = review([%{view([now]) | change: "starts"}])
 
     assert texts(said, "[data-field=account_id] [data-mark]") == [
-             "It left as a pseudonym before. Now a recipient can see whom or what it names."
+             "It leaves as a pseudonym now. If you approve, a recipient can see whom or what it names."
            ]
   end
 
