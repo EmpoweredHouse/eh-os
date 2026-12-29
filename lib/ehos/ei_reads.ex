@@ -259,8 +259,9 @@ defmodule Ehos.EiReads do
 
   @doc """
   What each application in force in a production environment lets out, for `scope`, by
-  application, then environment. It needs `ehos.ei_recipient.manage` at the platform, as the
-  recipients do, and no Enterprise license, since it widens nothing. Only a refusal is recorded.
+  application, then environment; also one that lets out nothing, which the role's catalog does
+  not name. It needs `ehos.ei_recipient.manage` at the platform, as the recipients do, and no
+  Enterprise license, since it widens nothing. Only a refusal is recorded.
   """
   @spec exports(Scope.t() | nil) :: {:ok, [export()]} | {:error, :forbidden}
   def exports(scope) do

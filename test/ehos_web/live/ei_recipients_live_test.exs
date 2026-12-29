@@ -268,16 +268,11 @@ defmodule EhosWeb.EiRecipientsLiveTest do
          c do
       production = environment_fixture(%{name: "live-#{unique()}", type: "production"})
 
-      [exporting, paused, none, blocked] =
-        for name <- ["books", "wages", "visits", "notes"], do: submitted(c, name)
+      [exporting, paused, none] = for name <- ["books", "wages", "visits"], do: submitted(c, name)
 
       exports = deployed(c, exporting, production, ei_export_document_id: kept(exporting))
       pauses = deployed(c, paused, production, ei_export_refusal: ["export document: refused"])
       lets_out_none = deployed(c, none, production, [])
-
-      all_blocked = %{"views" => [EiExportFixtures.audit_log()]}
-      id = kept(blocked, all_blocked)
-      blocks_all = deployed(c, blocked, production, ei_export_document_id: id)
 
       view = page(c)
       row = &"#ei-export-#{&1.id}"
@@ -292,10 +287,16 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(view, "#{row.(pauses)}-state[data-state=paused]", "Paused")
       assert has_element?(view, "#{row.(pauses)}-reasons", "export document: refused")
       assert has_element?(view, "#{row.(pauses)}-views", "None")
+      assert has_element?(view, "#{row.(pauses)}-detail", "nothing of the application leaves")
 
       assert has_element?(view, "#{row.(lets_out_none)}-state[data-state=none]", "No export")
-      assert has_element?(view, "#{row.(blocks_all)}-state", "Exports nothing")
-      assert has_element?(view, "#{row.(blocks_all)}-detail", "lets out no view")
+      assert has_element?(view, "#{row.(lets_out_none)}-views", "None")
+
+      assert has_element?(
+               view,
+               "#{row.(lets_out_none)}-detail",
+               "nothing of the application leaves"
+             )
     end
 
     test "says of each view and field that does not leave why", c do
@@ -314,8 +315,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       views = [
         entries,
         not_leaving,
-        %{not_leaving | "name" => nil, "read_model" => "drafts", "because" => "no_table"},
-        %{not_leaving | "name" => "shared", "read_model" => "shared", "because" => "refused"}
+        %{not_leaving | "name" => nil, "read_model" => "drafts", "because" => "no_table"}
       ]
 
       id = kept(application, %{"views" => views})
@@ -323,9 +323,8 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       view = page(c)
 
       for {name, reason, said} <- [
-            {"audit_log", "blocked", "The contract blocks it."},
+            {"audit_log", "refused", "The check of the contracts refuses it."},
             {"drafts", "no_table", "It has no table, so no page of it can be read."},
-            {"shared", "refused", "The check of the contracts refuses it."},
             {"entries.note", "dropped", "This EHOS does not know how the field should leave."}
           ] do
         line = ~s([data-not-exported="#{name}"][data-reason=#{reason}])

@@ -494,8 +494,9 @@ A removed key, or a key of a removed recipient, stops at the next read. You cann
 
 ### What applications let out
 
-`GET /api/v1/ei-exports` gives one export for each application that runs in a production environment.
-Every recipient reads all of them. An export needs no license to be read:
+`GET /api/v1/ei-exports` gives one export for each application that runs in a production
+environment, also for one that exports nothing. A view leaves only when a contract of the
+application marks it for export. Every recipient reads what leaves. This call needs no license:
 
 ```json
 {
@@ -508,17 +509,18 @@ Every recipient reads all of them. An export needs no license to be read:
   "views": [
     {"name": "orders", "label": "Orders", "document": false, "fields": ["order_id", "due_on"]}
   ],
-  "notExported": [{"name": "operator_notes", "reason": "blocked"}]
+  "notExported": [{"name": "operator_notes", "reason": "no_table"}]
 }
 ```
 
 - `state` is `exported`, `paused` when EHOS refused the export document, with its `reasons`, or
-  `none` when the deployment has no export document. With a paused or missing export, no view
-  leaves. The description of the business still goes to every recipient.
+  `none` when the deployment has no export document. With `exported`, the business description of
+  the application leaves with the views. With `paused` and `none`, nothing of the application
+  leaves.
 - `views` has each view that leaves, with the names of its fields that leave. `document` says
   whether recipients also read the view as documents.
-- `notExported` has each view that does not leave, with the reason:
-  - `blocked`: the contract blocks the view;
+- `notExported` has each view that the export document names and that does not leave, with the
+  reason. A read model that no contract marks is not here. The reason is one of these:
   - `no_table`: the view has no table;
   - `refused`: the check of the contracts refuses the view;
   - `dropped`: EHOS does not know how a field leaves. The name is then `view.field`.

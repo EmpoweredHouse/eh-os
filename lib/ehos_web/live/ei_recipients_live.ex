@@ -168,9 +168,9 @@ defmodule EhosWeb.EiRecipientsLive do
         query={@query}
       >
         <:description>
-          The export document of an application says which of its views leave. It changes only when a
-          person approves a promotion. Each recipient reads what every application here lets out, and
-          a description of the business of each one.
+          A view leaves only when a contract of the application marks it for export. What leaves
+          changes only when a person approves a promotion. Each recipient reads every view that
+          leaves, and the business description of each application that exports one.
         </:description>
         <:empty>
           <span id="no-ei-exports">
@@ -383,7 +383,7 @@ defmodule EhosWeb.EiRecipientsLive do
   defp export_detail(assigns) do
     ~H"""
     <div class="space-y-4 text-sm">
-      <p :if={@export.state != "paused" and @export.views == []}>{state_means(state(@export))}</p>
+      <p :if={@export.state == "none"}>{state_means("No export")}</p>
       <div :if={@export.state == "paused"} id={"#{@id}-reasons"}>
         <p>
           {state_means("Paused")} The reasons:
@@ -699,26 +699,28 @@ defmodule EhosWeb.EiRecipientsLive do
   defp warning(%{reads_until: last}, _extendable?),
     do: "Its last key ended on #{day(last)}, so it cannot read."
 
-  # An export document whose every view is blocked lets out nothing, as no document does.
   defp state(%{state: "paused"}), do: "Paused"
   defp state(%{state: "none"}), do: "No export"
-  defp state(%{views: []}), do: "Exports nothing"
   defp state(_export), do: "Exports"
 
   defp state_kind("Exports"), do: :accent
   defp state_kind("Paused"), do: :error
   defp state_kind(_nothing_leaves), do: :neutral
 
-  defp state_means("Exports"), do: "Every recipient can read the views that leave."
+  defp state_means("Exports"),
+    do:
+      "Every recipient can read the views that leave, and the business description of the " <>
+        "application."
 
   defp state_means("Paused"),
-    do: "EHOS refused the export document of the current deployment, so no view leaves."
+    do:
+      "EHOS refused the export document of the current deployment, so nothing of the application " <>
+        "leaves."
 
   defp state_means("No export"),
-    do: "The current deployment has no export document, so no view leaves."
-
-  defp state_means("Exports nothing"),
-    do: "The export document of the current deployment lets out no view."
+    do:
+      "The current deployment has no export document, so nothing of the application leaves. A view " <>
+        "leaves when a contract of the application marks it for export."
 
   defp leaving([]), do: "None"
 
@@ -733,7 +735,6 @@ defmodule EhosWeb.EiRecipientsLive do
   defp fields(fields), do: "#{length(fields)} fields"
 
   # Why a view, or a field named `view.field`, does not leave (`Ehos.EiReads.exports/1`).
-  defp because("blocked"), do: "The contract blocks it."
   defp because("no_table"), do: "It has no table, so no page of it can be read."
   defp because("refused"), do: "The check of the contracts refuses it."
   defp because("dropped"), do: "This EHOS does not know how the field should leave."

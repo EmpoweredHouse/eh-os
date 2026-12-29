@@ -30,9 +30,10 @@ defmodule EhosWeb.EiExportControllerTest do
     id = EiExport.keep(exporting.version.application_id, kept)
     in_books = deployed(c, exporting, c.production, ei_export_document_id: id)
     in_wages = deployed(c, paused, c.production, ei_export_refusal: ["export document: refused"])
+    in_wards = deployed(c, submitted(c, "wards"), c.production, [])
     _elsewhere = deployed(c, submitted(c, "other"), environment_fixture(), [])
 
-    assert %{"exports" => [books, wages]} =
+    assert %{"exports" => [books, wages, wards]} =
              c.conn |> as(c.administrator) |> get(~p"/api/v1/ei-exports") |> json_response(200)
 
     assert books == %{
@@ -56,7 +57,7 @@ defmodule EhosWeb.EiExportControllerTest do
                  "fields" => ["account_id", "name"]
                }
              ],
-             "notExported" => [%{"name" => "audit_log", "reason" => "blocked"}]
+             "notExported" => [%{"name" => "audit_log", "reason" => "refused"}]
            }
 
     assert wages == %{
@@ -69,6 +70,11 @@ defmodule EhosWeb.EiExportControllerTest do
              "views" => [],
              "notExported" => []
            }
+
+    # An application whose contracts mark no read model is here, so an administrator sees that
+    # nothing of it leaves; the role's catalog does not name it.
+    assert %{"state" => "none", "reasons" => [], "views" => [], "notExported" => []} = wards
+    assert wards["deployment"] == in_wards.id
   end
 
   test "is refused, and recorded, to a person who does not manage recipients", c do
