@@ -49,11 +49,13 @@ defmodule Ehos.Ei.ApplicationsImpl do
   def export(address, pairs, credential), do: export(address, pairs, credential, [])
 
   @doc """
-  `export/3`, with `deadline_ms:` in place of the 30 seconds that an answer is read for.
+  `export/3`, with `deadline_ms:`, a shorter time than the 30 seconds that an answer is read for.
   """
   @spec export(String.t(), Ehos.Ei.Applications.pairs(), String.t(), deadline_ms: pos_integer()) ::
           {:ok, pos_integer(), binary()} | {:error, :unavailable | :too_large}
   def export(address, pairs, credential, opts) do
+    opts = Keyword.validate!(opts, deadline_ms: @deadline)
+
     options = [
       method: :get,
       url: address <> "/api/queries/ehos_export",
@@ -62,7 +64,7 @@ defmodule Ehos.Ei.ApplicationsImpl do
       auth: {:bearer, credential},
       receive_timeout: @timeout,
       # The whole call, its status line and headers included.
-      request_timeout: Keyword.get(opts, :deadline_ms, @deadline),
+      request_timeout: min(opts[:deadline_ms], @deadline),
       finch: [name: Ehos.Ei.ApplicationsPool],
       redirect: false,
       retry: false,
