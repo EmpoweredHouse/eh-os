@@ -186,9 +186,11 @@ defmodule EhosWeb.EiExportComponents do
     assigns = assign(assigns, :before?, assigns.view.change != "starts")
 
     ~H"""
-    <%!-- It takes no part in the widths of the columns, which so stay in place when a row opens. --%>
+    <%!-- It takes no part in the widths of the columns, which so stay in place when a row opens. One
+    class does it: a page that is open during an upgrade gets this markup with its old styles, and
+    "w-0 min-w-full" without the second of the two leaves the values no width. --%>
     <div
-      class="w-0 min-w-full space-y-3 pl-5 text-[13px]"
+      class="contain-inline-size space-y-3 pl-5 text-[13px]"
       data-view={@view.view}
       data-change={@view.change}
     >
@@ -391,13 +393,11 @@ defmodule EhosWeb.EiExportComponents do
     |> counted("1 changes", "change") || "unchanged"
   end
 
-  defp pseudonyms_said(%{change: "starts", fields: fields}) do
+  defp pseudonyms_said(%{fields: fields}) do
     fields
     |> Enum.count(&(&1.to == "pseudonym"))
     |> counted("1 as a pseudonym", "as pseudonyms")
   end
-
-  defp pseudonyms_said(_view), do: nil
 
   defp pseudonyms?(views) do
     Enum.any?(views, fn view -> Enum.any?(view.fields, &("pseudonym" in [&1.from, &1.to])) end)
