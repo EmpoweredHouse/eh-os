@@ -8,7 +8,7 @@ or the other files at the top of this folder, except `start-prompt.txt` and `sta
 
 | Part | For whom | Publish it? |
 | --- | --- | --- |
-| [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes, except [the page about the license](#before-you-publish-the-page-about-the-license) |
+| [`story/`](story/the-problem.md): 6 pages, read in the order below | A person who owns or manages a company | Yes |
 | [`technical/`](technical/the-parts.md): 6 short pages | A technical partner of that company | Yes |
 | [`start-prompt.txt`](start-prompt.txt): the text for the button **Copy prompt** | A person who starts with an AI coding agent | Yes, [as the text that the button copies](#the-button-copy-prompt) |
 | [`start-guide.md`](start-guide.md): the instructions that this text points to | The AI coding agent of that person | Yes, at the address in the text |
@@ -66,22 +66,6 @@ EHOS on that computer.
   on `main`. If a release of `ehosctl` or of the application template changes a step, try the guide
   in an empty folder before you merge the change.
 
-## Before you publish the page about the license
-
-Do not publish [the page about the license](story/license-and-support.md) before all of these are true:
-
-- a lawyer has confirmed the text about the license;
-- the code of EHOS is public, because the page says that a person can read it and ask questions;
-- the team of EHOS has approved the page.
-
-Then do these steps:
-
-1. Change `visibility` in the page from `hold` to `public`.
-2. Add the links to the license and to the discussions. Add the links to the form for errors and to the
-   private form for security problems.
-3. Link the page from [What does EHOS do today?](story/what-ehos-does-today.md) and from
-   [Which parts does EHOS have?](technical/the-parts.md). Until then, no other page links it.
-
 ## What EmpoweredHouse offers
 
 EmpoweredHouse decided these points on 22 December 2026. The pages follow them:
@@ -115,7 +99,8 @@ Do not publish these things:
 
 - weak points of security, the threat model, or the results of a security test;
 - links to issues, pull requests or decision records of eh-os, and paths or code from it, except in
-  `start-guide.md`;
+  `start-guide.md`. [The page about the license](story/license-and-support.md) can link the code, the
+  license, the discussions and the forms for reports;
 - the names of clients and their applications, also when a client agrees: use an example that is not real;
 - prices and dates;
 - the names of the parts that hold secrets and keys.
