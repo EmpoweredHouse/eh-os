@@ -26,18 +26,22 @@ accepted on 29 December 2026, for [#2893](https://github.com/EmpoweredHouse/eh-o
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893), [#2995](https://github.com/EmpoweredHouse/eh-os/pull/2995) |
-| 1 · A release names its oldest Kubernetes | ☐ | [#2997](https://github.com/EmpoweredHouse/eh-os/issues/2997) |
-| 2 · The code of the cluster is in `ehos_platform` | ☐ | [#2998](https://github.com/EmpoweredHouse/eh-os/issues/2998) |
+| 1 · A release names its oldest Kubernetes | ◐ | [#2997](https://github.com/EmpoweredHouse/eh-os/issues/2997), [#2999](https://github.com/EmpoweredHouse/eh-os/pull/2999) |
+| 2 · The code of the cluster is in `ehos_platform` | ◐ | [#2998](https://github.com/EmpoweredHouse/eh-os/issues/2998) |
 | 3 · The developer's cluster uses that code | ☐ | |
 | 4 · A server's installation path takes `local` | ☐ | |
 | 5 · `up`, `invite`, `status`, `stop`, `start`, `down` | ☐ | |
 | 6 · `setup`, `push`, `upgrade` and the sign-in | ☐ | |
 | 7 · The release, the guide and the judge | ☐ | |
 
-**Current:** no step has started. The user gave the go for steps 1 and 2 on 29 December 2026, each in
-a session of its own.
+**Current:** the code of step 1 is on `main`, and a run by hand of the release workflow shows the field.
+The step stays open until a release of EHOS has the field, which waits for the user's go. Step 2 runs
+in a session of its own, in ehos-tools.
 
-**Next:** steps 1 and 2. Then steps 3 and 4, on the user's go, once `ehos_platform` with the code of step 2 is released.
+**Next:** the release of EHOS with the field, and the end of step 2. Then steps 3 and 4, on the user's
+go, once `ehos_platform` with the code of step 2 is released. Beside the steps,
+[#3000](https://github.com/EmpoweredHouse/eh-os/issues/3000) adds a way to start the check of an
+older Kubernetes by hand, before a release needs it.
 
 Steps 1 and 2 can run at the same time: they are in two repositories. After step 2, steps 3 and 4
 can run at the same time, for the same reason. Steps 5, 6 and 7 run in order. Step 5 also needs the
@@ -131,9 +135,9 @@ release of EHOS has it. Stop after: yes.
   field has another value than the tested one.
 - Tests first: the file has the field; the condition for an equal and for an older value.
 - Docs: [releases.md](../releases.md). A changelog fragment.
-- [ ] the tests of the release file
-- [ ] `mix precommit`
-- [ ] a run by hand of the release workflow
+- [x] the tests of the release file
+- [x] `mix precommit`
+- [x] a run by hand of the release workflow
 
 ## Step 2: The code of the cluster is in `ehos_platform`
 
@@ -167,6 +171,9 @@ yes.
 - `tools/ehos_dev/lib/ehos/dev/cluster.ex` (modified): keeps the build from the checkout,
   `--from-release`, the sizes for the tests and the database outside the installation.
 - `deploy/k3d/ehos.yaml` (modified or deleted): only what is the developer's alone.
+- `.github/workflows/release.yml`, `.github/workflows/cluster.yml` and `test/release_workflow_test.exs`
+  (modified), if the pin of k3s leaves that file: the step "kubernetes" of Package reads the pin
+  there, and the shard of the oldest Kubernetes edits it there.
 - Tests first: `cluster_test.exs` keeps what is left here; the versions of k3d and k3s are equal in
   both repositories and in the OpenTofu modules.
 - Docs: `docs/architecture/platform/installation-and-upgrade.md`, and what names the moved file.
