@@ -427,6 +427,25 @@ defmodule Ehos.Landscape do
     [id] |> carried(:all) |> Map.get(id, [])
   end
 
+  @doc """
+  The JSON text of each document `deployment_id` carried, the domains' before the contracts' and
+  process modules': for a process that decodes them itself, within bounds of its own (D-EI).
+  """
+  @spec documents_json(Ecto.UUID.t()) :: [String.t()]
+  def documents_json(deployment_id) do
+    for table <- [@domains, @parts],
+        json <-
+          Repo.all(
+            from c in table,
+              join: g in GraphDocument,
+              on: g.id == c.graph_document_id,
+              where: c.deployment_id == type(^deployment_id, :binary_id),
+              order_by: [g.kind, g.name, g.digest],
+              select: fragment("?::text", g.document)
+          ),
+        do: json
+  end
+
   @typedoc """
   What a deployment carried, without the documents themselves: each one's kind, its id (a
   contract's or a process module's; `nil` for a domain's), the name of its domain and its domain's
