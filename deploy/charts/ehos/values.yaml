@@ -529,15 +529,17 @@ ei:
     # deploy with them. The chart refuses its own Secret, `<release>-ei-cursor-key`.
     existingSecret: ""
   # -- Requests and limits of the role's container. No CPU limit (D-241). The memory request is
-  # the MCP server's, because the role's own use is not measured yet. Each answer of the role is at
-  # most 4MiB. Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
+  # the MCP server's, because the role's own use is not measured on a cluster yet. The role stops
+  # the work on one answer of an application past 96MiB of memory, and a pod does at most 8 at once.
+  # Its memory limit holds them: keep it at 1Gi or more. Its `ephemeral-storage` limit is also the
+  # most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m
       memory: 80Mi
       ephemeral-storage: 32Mi
     limits:
-      memory: 512Mi
+      memory: 1Gi
       ephemeral-storage: 64Mi
 
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database

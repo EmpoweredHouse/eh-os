@@ -224,6 +224,9 @@ stores, and the part that faces the internet holds nothing that opens the databa
   withholds a page that fails. It puts a pseudonym in place of each value the document marks as an
   identifier of a person or of an entity. A field's schema follows a restricted meta-schema that
   EHOS owns, so no place where a person's identifier can sit stays unmarked.
+- The role reads and checks each answer of an application in a process of its own, bounded in work,
+  in time (5 seconds) and in memory (96 MiB). Past a bound it refuses that read alone, so what one
+  application answers never stops a replica, and the reads of the others with it.
 - What the role decides after the governance plane recorded the read, a page withheld or an
   application's refusal, is in the role's log, with the read's record and the credential's `jti`.
   The audit record says what EHOS allowed, which is never less than what left.
@@ -309,10 +312,13 @@ stores, and the part that faces the internet holds nothing that opens the databa
   always shows as that one change. A value that moves to another path, such as an identifier that
   was the field `f` and is now `f.id`, stops at the one and starts at the other. A view follows the
   same rule: when another contract or another read model stands behind its name, the old view
-  stops, and the new one starts right after it, each with every value it lets out. A contract that
-  gets another id, or a read model that gets another name, over the same table is such a view,
-  though the team changed nothing else, and its personal values then widen authority as below; a
-  new name of the contract's module alone changes nothing here. The review marks the personal
+  stops, and the new one starts right after it. A view that starts or stops shows each of its
+  values, so whoever approves can compare the two, also where the view's table got another name. A
+  contract that gets another id, or a read model that gets another name, over the same table is such
+  a view, though the team changed nothing else, and its personal values then widen authority as
+  below; a new name of the contract's module alone changes nothing here. The review says on each
+  side whose pseudonym a value is, and that the one of a person of EHOS is the same in every
+  application. It marks the personal
   values whose block the team overrode, the values a person writes, which the contract marks, and
   the identifiers whose contract does not say what they name, and it says when a view starts or
   stops being read as documents. It also says when the business description starts to leave, with
@@ -320,17 +326,27 @@ stores, and the part that faces the internet holds nothing that opens the databa
   too. Whoever may approve the promotion decides it (D-105), and the approval is bound to
   production's export document as it was when the review was asked for, as it is to the assistant
   document.
-- A promotion that starts to export a personal value, or that lets any value out as it is where
-  production lets it out, under the same name, as a pseudonym, widens authority
+- A promotion that starts to export a personal value, or that lets any value out as it is that was
+  a pseudonym for recipients, widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
   whoever approves it also holds `ehos.application.register` there. When another read model took a
-  view's place, each personal value of the new one starts, so it widens. So does a value that was a
-  pseudonym at the same place in the old one and now leaves as it is: a new name for the read model
-  alone is no way around the rule. EHOS finds the old place of a value by the view's name, which is
-  its table's, the field and the path. A value that gets another of these widens as any value that
-  starts does. So an identifier that was a pseudonym in the view `staff` or at `f`, and leaves as it
-  is from `staff_2` or as `f.id`, widens only when its field is personal; the review shows both
-  entries.
+  view's place, each personal value of the new one starts, so it widens.
+- **What was a pseudonym for recipients** is read from one export document: production's, as the
+  review was asked for against it, or, where the deployment in force had none or a refused one, the
+  last that a deployment active there brought. So a deployment without an export between the two is
+  no way around the rule. An identifier was a pseudonym when that document let out as one any
+  identifier of its entity, or of an entity with the same subject, in whatever view, field or path;
+  or when it let out as one the value at its own place, which is the view's name, the field and the
+  path. So a new name for the view, its read model or the field, or a second view beside the first,
+  is no way around it either. The review shows such a value as one that was a pseudonym, not as one
+  that starts. The activations of deployments say which were active. While the last ones decided are
+  not active yet, their documents count too, so the approval, which reads them again, never finds a
+  pseudonym that the review did not count.
+- That leaves two ways open, and the review shows each as a value that starts. An identifier whose
+  contract does not say what it names is known by its place alone: one that was a pseudonym in the
+  view `staff` or at `f`, and leaves as it is from `staff_2` or as `f.id`, widens only when its field
+  is personal. And an identifier is not known again when that one document did not let it out at
+  all, such as when its view did not leave then, or when its entity got another name since.
 - While a view keeps its read model, two changes of a value show in the review and do not widen.
   The value that production lets out as it is now leaves as a pseudonym, also when it is now marked
   personal: less of it leaves. Or it already leaves as it is, and the contract now marks it
@@ -370,14 +386,17 @@ stores, and the part that faces the internet holds nothing that opens the databa
   each alone, found 4 of 85 statements still wrong, and none missing or joined. Three of the four
   came from clipped sentences and undefined trade words in the application's contract; the fourth
   was a plain mistake of the model. Each item names the digest of the renderer that wrote it. When
-  the graph documents of the two activations were kept under different schemas, the item is
-  whole, so a moved pin is never read as a change of the business.
-- An activation the renderer fails three times in a row, on any node, or whose whole description
-  would be larger than the role may answer, is marked failed. The next item names in `since` the
-  version it counts from. When two attempts at what changed failed, or gave more than the role may
-  answer, the third attempt writes the whole description. Every later change is counted
-  from the last activation described, whose documents a newer renderer can refuse, so without it
-  one refusal would stop the feed.
+  the graph documents that differ between the two activations were kept under different schemas, the
+  item is whole, so a moved pin is never read as a change of the business. After such a move, the
+  first change of each document kept under the old schema is therefore written whole, and its later
+  changes are not. A document kept before EHOS recorded the schema counts as kept under another.
+- An activation that three attempts fail, on any node, or whose whole description would be larger
+  than the role may answer, is marked failed. An attempt fails whatever stopped it, the render or
+  the write of its item, so no application's documents hold back the feed of the others. The next
+  item names in `since` the version it counts from. When two attempts at what changed failed, or
+  gave more than the role may answer, the third attempt writes the whole description. Every later
+  change is counted from the last activation described, whose documents a newer renderer can
+  refuse, so without it one refusal would stop the feed.
 - One render has 30 seconds and 64 MiB of memory, its binaries counted. At most five run at once on
   one node.
 - EHOS keeps each item and never changes it. It serves the items as a feed per application and
@@ -479,9 +498,9 @@ Reading environments other than production.
   and pseudonymised health data are still special-category personal data (GDPR, articles 4(5) and
   9). A view leaves only when its contract marks it. In such a view, the export drops a field
   marked personal, or puts in a pseudonym. The promotion's review shows what would leave, and a
-  promotion that starts to export a personal value, or lets any value out as it is where it left as
-  a pseudonym, asks for an approver who also holds `ehos.application.register` (D-119). A view
-  about people's health whose fields are not marked personal leaves with the process owner's
+  promotion that starts to export a personal value, or lets any value out as it is that was a
+  pseudonym for recipients, asks for an approver who also holds `ehos.application.register` (D-119).
+  A view about people's health whose fields are not marked personal leaves with the process owner's
   approval alone. This risk is accepted; its safeguard is human, the application's team and the
   approver, since a check in EHOS would need to know what health data is. The processing agreement
   must cover the recipient before the role is turned on.

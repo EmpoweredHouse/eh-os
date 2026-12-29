@@ -16,8 +16,8 @@ defmodule Ehos.EiExport do
   documents' lock, which `keep/2` takes shared.
 
   A promotion's review shows what the candidate's document lets out that production's does not,
-  and what stops leaving, value by value (`changes/2`). One that starts to let out a personal value,
-  or lets any value out as it is where it was a pseudonym, widens authority (`personal_started/2`,
+  and what stops leaving, value by value (`changes/3`). One that starts to let out a personal value,
+  or lets any value out as it is where it was a pseudonym, widens authority (`personal_started/3`,
   D-119).
   """
 
@@ -81,18 +81,19 @@ defmodule Ehos.EiExport do
 
   @doc """
   What `to`, the candidate's export document, lets out that `from`, production's, does not, and
-  what stops leaving, each decoded as kept, or nil for none (`Ehos.EiExport.Changes.changes/2`).
+  what stops leaving, each decoded as kept, or nil for none (`Ehos.EiExport.Changes.changes/3`).
+  Where `from` is nil, `let_out` holds the documents whose pseudonyms recipients have.
   """
-  @spec changes(map() | nil, map() | nil) :: Changes.t()
-  defdelegate changes(from, to), to: Changes
+  @spec changes(map() | nil, map() | nil, [map()]) :: Changes.t()
+  defdelegate changes(from, to, let_out \\ []), to: Changes
 
   @doc """
   The fields, as `view.field`, of the personal values that `to` starts to let out, and of the values
-  it lets out as they are where `from` let them out as pseudonyms (`Ehos.EiExport.Changes.personal_started/2`):
-  a promotion that does widens authority (D-119).
+  it lets out as they are where they were pseudonyms for recipients
+  (`Ehos.EiExport.Changes.personal_started/3`): a promotion that does widens authority (D-119).
   """
-  @spec personal_started(map() | nil, map() | nil) :: [String.t()]
-  defdelegate personal_started(from, to), to: Changes
+  @spec personal_started(map() | nil, map() | nil, [map()]) :: [String.t()]
+  defdelegate personal_started(from, to, let_out \\ []), to: Changes
 
   @doc """
   Keeps `kept` as the application `application_id`'s, inside the transaction that records the

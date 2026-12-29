@@ -181,13 +181,21 @@ defmodule EhosWeb.EiExportComponentsTest do
   end
 
   test "says of a view that stops with its values that a recipient keeps what it read" do
-    said = review([%{view([]) | change: "stops"}])
+    said =
+      review([%{view([value(), %{value() | field: "note", from: "plain"}]) | change: "stops"}])
 
-    assert texts(said, "#review-views-0-detail p:last-child") == [
+    assert texts(said, "#review-views-0-detail p:last-of-type") == [
              "If you approve, no value of it leaves. A recipient keeps what it read before."
            ]
 
-    assert texts(said, "#review-views-0-values") == []
+    assert texts(said, "#review-views-0 > tr:first-child > td:last-child") == [
+             "all stop 1 left as a pseudonym"
+           ]
+
+    assert texts(said, "#review-views-0-values .ei-export-field") == [
+             "Account account_id pseudonym Does not leave",
+             "Account note As it is Does not leave"
+           ]
   end
 
   # The marks are the contract's: "nothing" would say that EHOS knows what the values hold, and so
@@ -350,8 +358,48 @@ defmodule EhosWeb.EiExportComponentsTest do
     said = review([%{view([now]) | change: "starts"}])
 
     assert texts(said, "[data-field=account_id] [data-mark]") == [
-             "It leaves as a pseudonym now. If you approve, a recipient can see whom or what it names."
+             "Until now, it left as a pseudonym. If you approve, a recipient can see whom or what it " <>
+               "names."
            ]
+  end
+
+  test "says of a value that was a pseudonym elsewhere that it took another's place" do
+    stops = %{value() | from: "plain"}
+    exits = %{value() | change: "exit", to: "plain", widens: true}
+    said = shown([stops, exits])
+
+    assert texts(said, "[data-check]") == [
+             "1 no longer a pseudonym",
+             "1 other value under the same name"
+           ]
+
+    assert [_place_taken, _replaced, _no_pseudonym] = texts(said, "[data-mark]")
+
+    assert texts(said, "[data-mark=replaced]") == [
+             "It is another value than before, under the same name."
+           ]
+  end
+
+  test "says which value leaves as the pseudonym of a person of EHOS, and what a recipient can join by it" do
+    stops = %{value() | pseudonym: %{from: "account", to: nil}}
+    starts = %{stops | change: "starts", from: nil, to: "pseudonym"}
+    moved = shown([stops, %{starts | pseudonym: %{from: nil, to: "ehos.person"}}])
+
+    assert texts(moved, ".ei-export-field [data-mark=ehos-person]") == [
+             "It is the pseudonym of a person who signs in through EHOS."
+           ]
+
+    assert texts(moved, "[data-mark=ehos-person]") |> List.last() ==
+             "The pseudonym of a person who signs in through EHOS is the same in every " <>
+               "application. So a recipient can join what the applications let out about that " <>
+               "person."
+
+    own = shown([stops, %{starts | pseudonym: %{from: nil, to: "account"}}])
+    assert texts(own, "[data-mark=ehos-person]") == []
+
+    # One that stops is no reason to say it.
+    gone = shown([%{stops | pseudonym: %{from: "ehos.person", to: nil}}])
+    assert texts(gone, "[data-mark=ehos-person]") == []
   end
 
   test "marks nothing of a value once it stops leaving" do
@@ -372,6 +420,7 @@ defmodule EhosWeb.EiExportComponentsTest do
       change: "stops",
       from: "pseudonym",
       to: nil,
+      pseudonym: %{from: "account", to: nil},
       personal: false,
       free_text: false,
       untyped_id: false,

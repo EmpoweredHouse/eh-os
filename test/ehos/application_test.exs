@@ -73,6 +73,9 @@ defmodule Ehos.ApplicationTest do
 
       assert {Ehos.Alerts.Watch, server: id} in children
 
+      # D-EI: the domain feed's renderer, which records the deployments active before it at its start.
+      assert {Ehos.DomainFeed.Renderer, backfill: &Ehos.Deployments.backfill_activations/0} in children
+
       assert {Ehos.DeploymentIdentities.Refusals, flush: true} in children
       assert {Ehos.Audit.Unrecorded, flush: true} in children
     end

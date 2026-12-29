@@ -126,10 +126,44 @@ defmodule Ehos.Ei.DocumentsTest do
 
     assert log =~
              "the ei role withheld a page of the view production/paper-mill/products: a document " <>
-               "has an attribute of the fields cost, which the view does not export (read read-1, " <>
+               "has an attribute of 1 field that the view does not export: cost (read read-1, " <>
                "credential jti-1)"
 
     refute log =~ "secret-7"
+  end
+
+  test "logs no name of an attribute that a field cannot have", c do
+    mock_read(%{first: true})
+    unknown = %{"field" => "jan@example.com", "label" => nil, "type" => "string", "value" => "x"}
+    document = Map.update!(DocumentsFixtures.document("p-1"), "attributes", &[unknown | &1])
+    mock_export([{"limit", "500"}], {:ok, 200, DocumentsFixtures.page([document])})
+
+    log = capture_log(fn -> assert answer(get(c, @path)) == refusal(502, :invalid_value) end)
+
+    assert log =~ "has an attribute of 1 field that the view does not export (read read-1"
+    refute log =~ "jan@example.com"
+  end
+
+  test "ends the work on a page past the role's limits, as it does on rows", c do
+    page = page(Enum.map(1..2_000, &"p-#{&1}"))
+
+    for {limits, why} <- [
+          {[milliseconds: 5_000, reductions: 1, heap_words: 10_000_000],
+           "the ei role took longer than its limits on a page"},
+          {[milliseconds: 5_000, reductions: 200_000_000, heap_words: 100_000],
+           "the ei role needed more memory than its limit for a page"}
+        ] do
+      mock_read(%{first: true})
+      mock_export([{"limit", "500"}], {:ok, 200, page})
+      opts = %{c.opts | limits: limits}
+
+      log =
+        capture_log(fn ->
+          assert answer(get(%{c | opts: opts}, @path)) == refusal(413, :page_too_large)
+        end)
+
+      assert log =~ why
+    end
   end
 
   test "a page whose units alone are more than the role answers is page_too_large, and logs that",
@@ -245,6 +279,9 @@ defmodule Ehos.Ei.DocumentsTest do
 
   defp mock_export(pairs, answered) do
     pairs = [{"view", "products"}, {"kind", "documents"} | pairs]
-    expect(ApplicationsMock, :export, fn @address, ^pairs, "the-credential" -> answered end)
+
+    expect(ApplicationsMock, :export, fn @address, ^pairs, "the-credential" ->
+      ViewsFixtures.sent(answered)
+    end)
   end
 end

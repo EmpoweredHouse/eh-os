@@ -283,6 +283,66 @@ defmodule Ehos.EiExport.DocumentTest do
               ]}
   end
 
+  test "refuses an entity that names a subject and is no person, or is one and names none" do
+    entity = %{"name" => "patient", "label" => "Patient", "person" => false, "subject" => nil}
+    with_entity = &export_document(%{"entities" => export_document()["entities"] ++ [&1]})
+
+    assert {:ok, _kept} = read(with_entity.(entity))
+
+    assert read(with_entity.(%{entity | "subject" => "patient"})) ==
+             {:error,
+              [
+                "export document: /entities/2/person: is false, and the entity names the subject " <>
+                  "patient, which only a person has"
+              ]}
+
+    assert read(with_entity.(%{entity | "person" => true})) ==
+             {:error,
+              [
+                "export document: /entities/2/person: is true, and the entity names no subject, " <>
+                  "which a person has"
+              ]}
+  end
+
+  test "keeps an unmarked identifier only where the document lists what it refers to, or that it is plain" do
+    unit = leaf("string", "id", %{"x-ehos-contract-refers-to" => "batch"})
+    closed = %{"type" => "object", "additionalProperties" => false}
+
+    parts =
+      Map.merge(closed, %{"properties" => %{"scan" => leaf("string", "id")}, "required" => []})
+
+    fields = [
+      field("batch_id", unit),
+      field("parts", %{"type" => "array", "items" => parts})
+    ]
+
+    views = [accounts(), view("batches", fields, ["batch_id"])]
+    place = %{"view" => "batches", "field" => "parts", "path" => ["scan"]}
+    unit = %{"view" => "batches", "field" => "batch_id", "path" => [], "refers_to" => "batch"}
+    listed = Map.put(place, "exit", "plain")
+
+    document = &export_document(%{"views" => views, "unit_ids" => &1, "untyped_ids" => &2})
+    assert {:ok, _kept} = read(document.([unit], [listed]))
+
+    not_listed =
+      "export document: /views/1/fields/1/schema/items/properties/scan: is an identifier that " <>
+        "refers to nothing and carries no x-ehos-pseudonym, and untyped_ids does not list it as " <>
+        "leaving plain"
+
+    for untyped <- [
+          [],
+          [%{listed | "exit" => "pseudonym"}],
+          [%{listed | "path" => []}],
+          [%{listed | "view" => "accounts"}]
+        ] do
+      assert read(document.([unit], untyped)) == {:error, [not_listed]}
+    end
+
+    assert {:error,
+            ["export document: /views/1/fields/0/schema: refers to batch, which is no" <> _]} =
+             read(document.([%{unit | "refers_to" => "shipment"}], [listed]))
+  end
+
   test "refuses a key that names a field the view does not list, or one of many values" do
     assert read(with_view(0, &Map.put(&1, "key", ["missing"]))) ==
              {:error,

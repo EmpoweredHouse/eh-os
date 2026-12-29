@@ -16,7 +16,7 @@ defmodule Ehos.Ei do
     * `settings:` — what `Ehos.Ei.Settings.from_env/1` read from the chart's variables;
     * `settings_error:` — why those were refused, which stops the role from starting;
     * `rate:` — the rate limit's `requests:` a minute, `Ehos.Ei.Rate.defaults/0` when none;
-    * `checks:` — how long the check of one page of a view may take, `Ehos.Ei.ViewPage.limits/0`
+    * `limits:` — what the work on one answer of an application may take, `Ehos.Ei.Bounded.limits/0`
       when none.
   """
 
@@ -27,7 +27,7 @@ defmodule Ehos.Ei do
 
   use Supervisor
 
-  alias Ehos.Ei.{InFlight, Keys, Rate, Settings, ViewPage}
+  alias Ehos.Ei.{Bounded, InFlight, Keys, Rate, Settings}
 
   @in_flight Ehos.Ei.InFlight
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway and the
@@ -38,8 +38,10 @@ defmodule Ehos.Ei do
   @governance_idle 1_000
   # As the `mcp` role's listener (`Ehos.Mcp`): at most 8 connections, on one acceptor, the next in
   # line kept 5 seconds, one closed after 2 seconds without a request. One recipient holds at most
-  # 4 of them (`Ehos.Ei.InFlight`). The bound of memory under them is measured once the role reads
-  # views, which make its answers large.
+  # 4 of them (`Ehos.Ei.InFlight`). The work of each on an application's answer has a bound of
+  # memory (`Ehos.Ei.Bounded`). Eight at once, of the texts that cost the most, took up to 720 MiB
+  # beside the role's own, and 8 answers of 4 MiB of the domain feed up to 480 MiB. This was
+  # measured outside a cluster, and the chart's limit, 1 GiB, holds it with the role's own 107 MiB.
   @connections 8
   @retry_wait 100
   @retries 50
@@ -105,7 +107,7 @@ defmodule Ehos.Ei do
            settings: settings,
            rate: Keyword.get(config, :rate, Rate.defaults()),
            in_flight: in_flight,
-           checks: Keyword.get(config, :checks, ViewPage.limits())},
+           limits: Keyword.get(config, :limits, Bounded.limits())},
         ip: {0, 0, 0, 0, 0, 0, 0, 0},
         port: settings.port,
         http_2_options: [enabled: false],

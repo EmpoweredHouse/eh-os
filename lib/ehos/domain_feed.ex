@@ -11,14 +11,16 @@ defmodule Ehos.DomainFeed do
 
     * `item`: the first activation with documents is a `full` item; a later one, the `change`
       from the last activation the feed described. A later one is a `full` item too when the
-      documents of the two were pruned with different schemas, so that a move of the pin is never
-      read as a change, and when two attempts at the change failed or gave more than the role may
-      answer, so that no activation stops the feed for those after it;
+      documents that differ between the two were pruned with different schemas, so that a move of
+      the pin is never read as a change, and when two attempts at the change failed or gave more
+      than the role may answer;
     * `no_change`: it carries the same documents as the last one described, or a change with
       nothing in it for the business;
     * `no_documents`: it carries no domain's graph document;
-    * `failed`: the renderer failed three times in a row, on any node, the last time at the whole
-      description, or the whole description would be larger than the role may answer (`too_large`).
+    * `failed`: three attempts failed, on any node, the last at the whole description, or the
+      whole description would be larger than the role may answer (`too_large`). An attempt fails
+      whatever stopped it, the render or the write of its item, so that no activation stops the
+      feed for those after it.
 
   A change after an activation that was not described names in `since` the version it is counted
   from, and a later `full` item the version described before it. `page/3` serves the items up to
@@ -32,6 +34,8 @@ defmodule Ehos.DomainFeed do
     exports: [Activation, Render, RenderImpl, Renderer]
 
   import Ecto.Query, only: [from: 2]
+
+  require Logger
 
   alias Ehos.DomainFeed.{Activation, Item, Part, RenderImpl}
   alias Ehos.Landscape
@@ -55,8 +59,12 @@ defmodule Ehos.DomainFeed do
   # The longest names an item can carry: an environment's, an application's, and its own.
   @longest_environment String.duplicate("e", 54)
   @longest_application String.duplicate("a", 63)
+  # The characters of an error's message that the log takes: one can name a whole statement.
+  @longest_message 500
   # The activations of one feed read at once while a page skips those that made no item.
   @chunk 200
+  # The parts one statement inserts: 13 parameters each, of the 65,535 PostgreSQL takes at most.
+  @parts_per_insert 1_000
 
   @timeout 30_000
   # 64 MiB, in words, for one render: its heap, what a garbage collection needs beside it, and each
@@ -173,15 +181,36 @@ defmodule Ehos.DomainFeed do
   defp rendered(activation, opts) do
     render = Keyword.get(opts, :render, RenderImpl)
 
-    case planned(activation) do
+    case attempted(activation, nil, fn -> planned(activation) end) do
       {:written, outcome} ->
-        written(activation, outcome)
+        attempted(activation, nil, fn -> written(activation, outcome) end)
 
       {:render, plan} ->
-        fn -> parts(plan, render) end
-        |> bounded(opts)
-        |> settled(activation, plan, render)
+        attempted(activation, plan.kind, fn ->
+          fn -> parts(plan, render) end
+          |> bounded(opts)
+          |> settled(activation, plan, render)
+        end)
+
+      failed ->
+        failed
     end
+  end
+
+  # What `step` answers. What it raises here, past the render's own task, is a failed attempt too,
+  # such as an item the database refuses: the oldest activation is always the next, so one tried
+  # without end would stop the feed of every application. A database that does not answer raises
+  # again when the attempt is counted, so an outage costs an activation one attempt at most.
+  defp attempted(activation, kind, step) do
+    step.()
+  rescue
+    error ->
+      Logger.error(
+        "the domain feed could not describe the activation #{activation.id}: " <>
+          String.slice(Exception.message(error), 0, @longest_message)
+      )
+
+      failed(activation, kind, "error")
   end
 
   # What an activation needs: no render when it carries no document, or the same as the last one
@@ -257,9 +286,11 @@ defmodule Ehos.DomainFeed do
   end
 
   # Documents pruned with one schema read alike; one kept before EHOS recorded the schema is read
-  # as pruned with another.
+  # as pruned with another. One that both deployments carry is the same row, so it is no change
+  # whatever its schema, and never keeps the others from being read as one.
   defp pruned_alike?(ids, base_ids) do
-    digests = MapSet.new(ids ++ base_ids, &elem(&1, 1))
+    differing = (ids -- base_ids) ++ (base_ids -- ids)
+    digests = MapSet.new(differing, &elem(&1, 1))
     MapSet.size(digests) == 1 and not MapSet.member?(digests, nil)
   end
 
@@ -334,12 +365,13 @@ defmodule Ehos.DomainFeed do
   defp settled({:error, "too_large" = reason}, activation, %{kind: "full"}, _render),
     do: written(activation, %{outcome: "failed", reason: reason})
 
-  defp settled({:error, reason}, activation, plan, _render), do: failed(activation, plan, reason)
+  defp settled({:error, reason}, activation, plan, _render),
+    do: failed(activation, plan.kind, reason)
 
   # Counted in the database, so that every node's attempts count. A change that fails is tried
   # again whatever the count, since two nodes may have failed at it at once: the attempt after it
   # is at the whole description.
-  defp failed(activation, plan, reason) do
+  defp failed(activation, kind, reason) do
     {1, [%{failures: failures}]} =
       Repo.insert_all(
         @attempts,
@@ -349,7 +381,7 @@ defmodule Ehos.DomainFeed do
         returning: [:failures]
       )
 
-    if plan.kind == "full" and failures >= @attempts_allowed,
+    if kind != "change" and failures >= @attempts_allowed,
       do: written(activation, %{outcome: "failed", reason: reason}),
       else: {:retry, reason}
   end
@@ -392,11 +424,12 @@ defmodule Ehos.DomainFeed do
         }
       ])
 
-    {_count, _} =
+    for parts <- Enum.chunk_every(item.parts, @parts_per_insert) do
       Repo.insert_all(
         Part,
-        for({part, position} <- item.parts, do: stored(activation, part, position))
+        for({part, position} <- parts, do: stored(activation, part, position))
       )
+    end
 
     "item"
   end

@@ -79,13 +79,23 @@ defmodule Ehos.EiExport.ChangesTest do
     end
   end
 
-  test "a view that stops leaving lists no value, and a document that lets no view out stops each" do
+  test "a view that stops leaving lists each value as it left, and a document that lets no view out stops each" do
     assert views(EiExport.changes(export_document(), nil)) == [
              {"entries", "stops"},
              {"accounts", "stops"}
            ]
 
-    assert Enum.all?(EiExport.changes(export_document(), nil).views, &(&1.fields == []))
+    assert [entries, _accounts] = EiExport.changes(export_document(), nil).views
+
+    assert values(entries) == [
+             {"entry_id", [], "stops", "plain", nil},
+             {"member_id", [], "stops", "pseudonym", nil},
+             {"account_id", [], "stops", "plain", nil},
+             {"lines", ["amount"], "stops", "plain", nil},
+             {"lines", ["kind"], "stops", "plain", nil}
+           ]
+
+    refute EiExport.changes(export_document(), nil).widens
 
     refused = with_view(export_document(), "accounts", &%{&1 | "exportable" => false})
 
@@ -142,6 +152,7 @@ defmodule Ehos.EiExport.ChangesTest do
                change: "exit",
                from: "pseudonym",
                to: "plain",
+               pseudonym: %{from: "untyped:id", to: nil},
                personal: personal,
                free_text: false,
                untyped_id: false,
@@ -153,7 +164,13 @@ defmodule Ehos.EiExport.ChangesTest do
       assert %{views: [%{fields: [back]}], widens: false} =
                EiExport.changes(candidate, production)
 
-      assert back == %{value | from: "plain", to: "pseudonym", widens: false}
+      assert back == %{
+               value
+               | from: "plain",
+                 to: "pseudonym",
+                 pseudonym: %{from: nil, to: "untyped:id"},
+                 widens: false
+             }
     end
   end
 
@@ -205,6 +222,7 @@ defmodule Ehos.EiExport.ChangesTest do
         change: "stops",
         from: "plain",
         to: nil,
+        pseudonym: %{from: nil, to: nil},
         personal: false,
         free_text: false,
         untyped_id: false,
@@ -469,7 +487,11 @@ defmodule Ehos.EiExport.ChangesTest do
       assert new.fields == every
 
       assert old.fields ==
-               Enum.map(every, &%{&1 | change: "stops", from: &1.to, to: nil, widens: false})
+               Enum.map(every, fn value ->
+                 pseudonym = %{from: value.pseudonym.to, to: nil}
+                 stops = %{value | change: "stops", from: value.to, to: nil, widens: false}
+                 %{stops | pseudonym: pseudonym}
+               end)
 
       refute changes.widens
     end
@@ -509,6 +531,205 @@ defmodule Ehos.EiExport.ChangesTest do
 
     assert Enum.map(values, & &1.field) == ~w(entry_id member_id account_id lines lines)
     assert EiExport.personal_started(production, candidate) == ["entries.member_id"]
+  end
+
+  test "names whose pseudonym a value is on each side, also where it changes" do
+    of = fn change -> {change.change, change.from, change.to, change.pseudonym} end
+    marked = &put_in(&1, ["schema", "x-ehos-pseudonym"], "ehos.person")
+    candidate = with_field(export_document(), "entries", "member_id", marked)
+
+    assert [%{fields: fields}] = EiExport.changes(export_document(), candidate).views
+
+    assert Enum.map(fields, of) == [
+             {"stops", "pseudonym", nil, %{from: "member", to: nil}},
+             {"starts", nil, "pseudonym", %{from: nil, to: "ehos.person"}}
+           ]
+
+    plain = fn member ->
+      schema = Map.delete(member["schema"], "x-ehos-pseudonym")
+      %{member | "exit" => "plain", "schema" => schema}
+    end
+
+    named = with_field(export_document(), "entries", "member_id", plain)
+    exit = {"exit", "pseudonym", "plain", %{from: "member", to: nil}}
+
+    # The last also where production had no document in force, by the entity in another view.
+    renamed = with_view(named, "entries", &%{&1 | "name" => "entries_2"})
+
+    for {from, to, let_out} <- [
+          {export_document(), named, []},
+          {nil, named, [export_document()]},
+          {nil, renamed, [export_document()]}
+        ] do
+      assert [^exit] =
+               for(
+                 view <- EiExport.changes(from, to, let_out).views,
+                 %{field: "member_id"} = value <- view.fields,
+                 do: of.(value)
+               )
+    end
+
+    assert [%{fields: [back]}] = EiExport.changes(named, export_document()).views
+    assert of.(back) == {"exit", "plain", "pseudonym", %{from: nil, to: "member"}}
+  end
+
+  describe "an identifier that was a pseudonym for recipients" do
+    # The contract no longer says that a member is a person, and so nothing marks the identifier.
+    defp member_named(document) do
+      document
+      |> Map.update!("entities", fn entities ->
+        on(entities, "member", &%{&1 | "person" => false, "subject" => nil})
+      end)
+      |> with_field("entries", "member_id", fn member ->
+        schema = Map.delete(member["schema"], "x-ehos-pseudonym")
+        %{member | "exit" => "plain", "schema" => schema}
+      end)
+    end
+
+    defp under(document, view, name),
+      do: with_view(document, view, &%{&1 | "name" => name, "read_model" => name})
+
+    defp widening(changes) do
+      for view <- changes.views, value <- view.fields, value.widens do
+        {view.view, view.change, value.field, value.path, value.change, value.from, value.to}
+      end
+    end
+
+    test "widens as an exit when it leaves as it is from a view of another name" do
+      candidate = export_document() |> member_named() |> under("entries", "entries_2")
+      changes = EiExport.changes(export_document(), candidate)
+
+      assert views(changes) == [{"entries_2", "starts"}, {"entries", "stops"}]
+
+      assert widening(changes) == [
+               {"entries_2", "starts", "member_id", [], "exit", "pseudonym", "plain"}
+             ]
+
+      assert EiExport.personal_started(export_document(), candidate) == ["entries_2.member_id"]
+    end
+
+    test "widens as an exit in a new view beside the one that lets it out as a pseudonym" do
+      named = export_document() |> member_named() |> under("entries", "entries_2")
+      [beside | _others] = named["views"]
+      candidate = update_in(export_document(), ["views"], &(&1 ++ [beside]))
+
+      assert EiExport.personal_started(export_document(), candidate) == ["entries_2.member_id"]
+    end
+
+    test "widens as an exit in another field, or another member of a field, of its view" do
+      id = leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"})
+
+      inside = %{
+        "type" => "object",
+        "properties" => %{"id" => id},
+        "additionalProperties" => false
+      }
+
+      for {schema, path} <- [
+            {id, []},
+            {inside, ["id"]},
+            {%{"type" => "array", "items" => inside}, ["id"]}
+          ] do
+        candidate = add_field(export_document(), "entries", field("author", schema))
+
+        assert widening(EiExport.changes(export_document(), candidate)) == [
+                 {"entries", "changes", "author", path, "exit", "pseudonym", "plain"}
+               ]
+      end
+    end
+
+    test "widens where it takes the place of another value, which stops" do
+      other = leaf("integer", "integer", %{"x-ehos-contract-refers-to" => "member"})
+      candidate = with_field(export_document(), "entries", "entry_id", &%{&1 | "schema" => other})
+
+      assert [%{fields: [stops, exits]}] = EiExport.changes(export_document(), candidate).views
+      assert {stops.field, stops.change, stops.widens} == {"entry_id", "stops", false}
+      assert {exits.change, exits.from, exits.widens} == {"exit", "pseudonym", true}
+    end
+
+    test "widens as an identifier of each entity that shares its subject" do
+      member = %{"name" => "member", "label" => "Member", "person" => true, "subject" => "member"}
+      guest = %{member | "name" => "guest", "label" => "Guest"}
+      production = update_in(export_document(), ["entities"], &(&1 ++ [guest]))
+
+      author =
+        field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "guest"}))
+
+      assert EiExport.personal_started(production, add_field(production, "entries", author)) ==
+               ["entries.author"]
+
+      assert EiExport.personal_started(
+               export_document(),
+               add_field(production, "entries", author)
+             ) == []
+    end
+
+    test "does not widen where production lets it out as it is already, or as a pseudonym elsewhere" do
+      author =
+        field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"}))
+
+      production = add_field(export_document(), "entries", author)
+      assert EiExport.changes(production, production).views == []
+
+      candidate = add_field(production, "entries", field("editor", member_id(), "pseudonym"))
+
+      assert [%{fields: [%{change: "starts", widens: false}]}] =
+               EiExport.changes(production, candidate).views
+    end
+
+    test "widens against what production let out before it had no document in force" do
+      let_out = [export_document()]
+      renamed = export_document() |> member_named() |> under("entries", "entries_2")
+
+      for {candidate, field} <- [
+            {member_named(export_document()), "entries.member_id"},
+            {renamed, "entries_2.member_id"}
+          ] do
+        assert EiExport.personal_started(nil, candidate) == []
+        assert EiExport.personal_started(nil, candidate, let_out) == [field]
+      end
+
+      # Production's own document, when it has one, is the only one that counts.
+      named = member_named(export_document())
+      author = field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"}))
+      assert EiExport.personal_started(named, add_field(named, "entries", author), let_out) == []
+
+      # One that refers to no entity is known by its place alone.
+      untyped = leaf("string", "id", %{"x-ehos-pseudonym" => "untyped:id"})
+      contact = field("contact", untyped, "pseudonym")
+      plain = field("contact", leaf("string", "id"))
+      let_out = [add_field(export_document(), "entries", contact)]
+      candidate = add_field(export_document(), "entries", plain)
+
+      assert EiExport.personal_started(nil, candidate, let_out) == ["entries.contact"]
+      renamed = under(candidate, "entries", "entries_2")
+      assert EiExport.personal_started(nil, renamed, let_out) == []
+    end
+
+    test "widens against each of the documents that production may have let out" do
+      paid = %{"name" => "payer", "label" => "Payer", "person" => true, "subject" => "payer"}
+
+      payer =
+        field(
+          "payer_id",
+          leaf("string", "id", %{
+            "x-ehos-contract-refers-to" => "payer",
+            "x-ehos-pseudonym" => "payer"
+          }),
+          "pseudonym"
+        )
+
+      other =
+        export_document()
+        |> with_view("entries", &%{&1 | "fields" => [payer]})
+        |> update_in(["entities"], &(&1 ++ [paid]))
+
+      named = field("payer_id", leaf("string", "id", %{"x-ehos-contract-refers-to" => "payer"}))
+      candidate = export_document() |> member_named() |> add_field("entries", named)
+
+      assert EiExport.personal_started(nil, candidate, [export_document(), other]) ==
+               ["entries.member_id", "entries.payer_id"]
+    end
   end
 
   test "an identifier that moves inside its field stops there and starts here, and widens only when personal" do

@@ -2,8 +2,8 @@ defmodule Ehos.EiExport.Changes do
   @moduledoc """
   What a promotion's review shows of the export (D-EI): of production's export document and the
   candidate's, each value that starts or stops leaving for the `ei` role, or that leaves on both
-  sides another way, and whether the description of the business leaves (`changes/2`); and the
-  fields of the values that widen authority (`personal_started/2`, D-119): its approver also holds
+  sides another way, and whether the description of the business leaves (`changes/3`); and the
+  fields of the values that widen authority (`personal_started/3`, D-119): its approver also holds
   `ehos.application.register` there. `Ehos.EiReads.export/2` takes the values that leave now from
   it too, as those that start against no document.
 
@@ -13,6 +13,13 @@ defmodule Ehos.EiExport.Changes do
   properties that lead to it, as the document's `untyped_ids` names one: `[]` for a field of one
   value, and an array adds nothing. It leaves as a pseudonym where it carries `x-ehos-pseudonym`,
   and as it is otherwise, as the role puts pseudonyms in.
+
+  An identifier was a pseudonym for recipients when production's document lets it out as one or,
+  where production has no document in force, when the last one that it let out did. It is known by
+  the entity it refers to, whatever the view, the field and the path, and by its place: its view,
+  its field and its path. So one that starts to leave as it is, such as from another view, is an
+  `exit` that widens, not a value that starts. One that refers to no entity is known by its place
+  alone.
 
   A value that leaves on both sides is listed by the first of these that applies:
 
@@ -33,8 +40,8 @@ defmodule Ehos.EiExport.Changes do
   A view that leaves on both sides is listed when a value changes, or when whether it is also read
   as documents does; not when its title, its date or its medium alone does, since the same values
   leave. When another contract or read model stands behind its name, the old view stops, and the
-  new one starts right after it, each with every value, so that the two can be compared. A value
-  that left as a pseudonym at the same place and leaves as it is stays an `exit` in the new one.
+  new one starts right after it. A view that starts or stops lists every value, so that the two can
+  be compared, also where only the name of the view's table is new.
   """
 
   alias Ehos.EiExport.Document
@@ -47,7 +54,11 @@ defmodule Ehos.EiExport.Changes do
   field is marked personal and let out though; whether a person writes it, as its leaf's
   `x-ehos-contract-text` says; whether it is an identifier with no referent, as the document's
   `untyped_ids` names it, however it leaves; and whether it widens authority: it is personal and
-  starts to leave, or it now leaves as it is where it left as a pseudonym.
+  starts to leave, or it now leaves as it is where it was a pseudonym for recipients. `from` is
+  `pseudonym` for each of the latter, also where production does not let it out at that place.
+  `pseudonym` says of each side whose pseudonym it is, by the leaf's `x-ehos-pseudonym`, and nil
+  where it is none: a subject of the application, `ehos.person`, which is one person's in every
+  application, or `untyped:id`.
   """
   @type value_change :: %{
           field: String.t(),
@@ -56,6 +67,7 @@ defmodule Ehos.EiExport.Changes do
           change: String.t(),
           from: String.t() | nil,
           to: String.t() | nil,
+          pseudonym: %{from: String.t() | nil, to: String.t() | nil},
           personal: boolean(),
           free_text: boolean(),
           untyped_id: boolean(),
@@ -65,8 +77,8 @@ defmodule Ehos.EiExport.Changes do
   @typedoc """
   A view that starts or stops leaving, or whose values or reading as documents change (`changes`):
   whether it is read as documents on each side, false where it does not leave, and its values that
-  change, every one of a view that starts and none of one that stops. Two of one name, `stops` and
-  then `starts`, are a read model and the one that took its place, and have every value of each.
+  change, every one of a view that starts or stops. Two of one name, `stops` and then `starts`, are
+  a read model and the one that took its place.
   """
   @type view_change :: %{
           view: String.t(),
@@ -95,11 +107,14 @@ defmodule Ehos.EiExport.Changes do
   value does. The views and values that start or change come in `to`'s order, one whose place
   another took right before that other, then those that stop in `from`'s; a field's values by their
   paths. A document compared with itself changes nothing.
+
+  `let_out` is read only where `from` is nil: the documents that production let out last, or may
+  have (`Ehos.Deployments.ei_exports_let_out/1`), whose pseudonyms recipients hold.
   """
-  @spec changes(map() | nil, map() | nil) :: t()
-  def changes(from, to) do
+  @spec changes(map() | nil, map() | nil, [map()]) :: t()
+  def changes(from, to, let_out \\ []) do
     {before, now} = {leaving(from), leaving(to)}
-    views = view_changes(before, now)
+    views = view_changes(before, now, pseudonyms(if(from, do: [from], else: let_out)))
 
     %{
       description: %{from: before != [], to: now != []},
@@ -110,11 +125,11 @@ defmodule Ehos.EiExport.Changes do
 
   @doc """
   The fields, as `view.field`, in `to`'s order, of the values that widen authority as
-  `changes/2` gives them: a promotion that starts to let one out widens authority (D-119).
+  `changes/3` gives them: a promotion that starts to let one out widens authority (D-119).
   """
-  @spec personal_started(map() | nil, map() | nil) :: [String.t()]
-  def personal_started(from, to) do
-    for %{view: view, fields: values} <- changes(from, to).views,
+  @spec personal_started(map() | nil, map() | nil, [map()]) :: [String.t()]
+  def personal_started(from, to, let_out \\ []) do
+    for %{view: view, fields: values} <- changes(from, to, let_out).views,
         %{widens: true, field: field} <- values,
         uniq: true,
         do: view <> "." <> field
@@ -134,6 +149,32 @@ defmodule Ehos.EiExport.Changes do
         do: {name, %{view: view, values: values(view, untyped)}}
   end
 
+  # What the documents let out as pseudonyms, each with whose it is: by the place, and by the entity
+  # whose identifier it is. Entities of one subject share their identifiers, so each of them counts.
+  defp pseudonyms(documents) do
+    values =
+      for document <- documents,
+          {view, side} <- leaving(document),
+          %{pseudonym: subject} = value when is_binary(subject) <- side.values,
+          do: {document, view, value}
+
+    referred =
+      for {_document, _view, %{kind: {_type, entity}, pseudonym: subject}} <- values,
+          entity,
+          do: {entity, subject}
+
+    of_subject =
+      for {document, _view, %{pseudonym: subject}} <- values,
+          %{"name" => name, "subject" => ^subject} <- document["entities"],
+          do: {name, subject}
+
+    %{
+      entities: Map.new(of_subject ++ referred),
+      places:
+        Map.new(values, fn {_document, view, value} -> {{view, place(value)}, value.pseudonym} end)
+    }
+  end
+
   defp values(view, untyped) do
     for field <- view["fields"], {path, leaf} <- leaves(field["schema"], []) do
       free_text = leaf["x-ehos-contract-text"] == true
@@ -144,11 +185,12 @@ defmodule Ehos.EiExport.Changes do
         path: path,
         label: field["label"],
         exit: if(Map.has_key?(leaf, "x-ehos-pseudonym"), do: "pseudonym", else: "plain"),
+        pseudonym: leaf["x-ehos-pseudonym"],
         personal: field["personal_allowed"] == true,
         free_text: free_text,
         untyped_id: untyped_id,
         kind: {leaf["x-ehos-contract-type"], leaf["x-ehos-contract-refers-to"]},
-        marks: {leaf["x-ehos-pseudonym"], free_text, untyped_id}
+        marks: {free_text, untyped_id}
       }
     end
   end
@@ -164,26 +206,34 @@ defmodule Ehos.EiExport.Changes do
   defp leaves(%{"items" => items}, path), do: leaves(items, path)
   defp leaves(leaf, path), do: [{path, leaf}]
 
-  defp view_changes(before, now) do
+  defp view_changes(before, now, pseudonyms) do
     by_name = Map.new(before)
     names = MapSet.new(now, &elem(&1, 0))
 
-    Enum.flat_map(now, fn {name, side} -> view_change(Map.get(by_name, name), side) end) ++
+    Enum.flat_map(now, fn {name, side} ->
+      view_change(Map.get(by_name, name), side, &pseudonym_of(&1, name, pseudonyms))
+    end) ++
       for {name, side} <- before,
           not MapSet.member?(names, name),
-          do: view_entry(side, nil, "stops", [])
+          do: view_entry(side, nil, "stops", stopped(side.values))
   end
 
-  defp view_change(nil, now), do: [view_entry(nil, now, "starts", started([], now.values))]
+  # Whose pseudonym a value of the view `name` was for recipients, by its place or by the entity it
+  # refers to, or nil: another name for a view, a field or a member of it is no way around the rule.
+  defp pseudonym_of(%{kind: {_type, entity}} = value, name, pseudonyms),
+    do: pseudonyms.places[{name, place(value)}] || pseudonyms.entities[entity]
 
-  defp view_change(before, now) do
-    values = value_changes(before.values, now.values)
+  defp view_change(nil, now, pseudonym_of),
+    do: [view_entry(nil, now, "starts", Enum.map(now.values, &started(&1, pseudonym_of)))]
+
+  defp view_change(before, now, pseudonym_of) do
+    values = value_changes(before.values, now.values, pseudonym_of)
 
     cond do
       read_model(before) != read_model(now) ->
         [
           view_entry(before, nil, "stops", stopped(before.values)),
-          view_entry(nil, now, "starts", started(before.values, now.values))
+          view_entry(nil, now, "starts", Enum.map(now.values, &started(&1, pseudonym_of)))
         ]
 
       values != [] or document?(before) != document?(now) ->
@@ -198,22 +248,15 @@ defmodule Ehos.EiExport.Changes do
 
   defp stopped(values), do: Enum.map(values, &value_entry("stops", &1, nil))
 
-  # Every value of a view that starts. Where its read model took the place of another, a value that
-  # was a pseudonym there and leaves as it is stays an exit that widens: a new name for the read
-  # model is no way around it.
-  defp started(before, now) do
-    by_place = by_place(before)
-
-    Enum.map(now, fn value ->
-      case {Map.get(by_place, place(value)), value} do
-        {%{exit: "pseudonym"} = pseudonym, %{exit: "plain"}} ->
-          value_entry("exit", pseudonym, value)
-
-        _starts ->
-          value_entry("starts", nil, value)
-      end
-    end)
+  # A value that production does not let out at its place, or lets another out there.
+  defp started(%{exit: "plain"} = value, pseudonym_of) do
+    case pseudonym_of.(value) do
+      nil -> value_entry("starts", nil, value)
+      subject -> value_entry("exit", %{value | exit: "pseudonym", pseudonym: subject}, value)
+    end
   end
+
+  defp started(value, _pseudonym_of), do: value_entry("starts", nil, value)
 
   defp view_entry(before, now, change, values) do
     view = (now || before).view
@@ -232,11 +275,11 @@ defmodule Ehos.EiExport.Changes do
   defp document?(nil), do: false
   defp document?(%{view: view}), do: view["document"] == true
 
-  defp value_changes(before, now) do
+  defp value_changes(before, now, pseudonym_of) do
     by_place = by_place(before)
     places = MapSet.new(now, &place/1)
 
-    Enum.flat_map(now, &value_change(Map.get(by_place, place(&1)), &1)) ++
+    Enum.flat_map(now, &value_change(Map.get(by_place, place(&1)), &1, pseudonym_of)) ++
       for value <- before,
           not MapSet.member?(places, place(value)),
           do: value_entry("stops", value, nil)
@@ -246,17 +289,17 @@ defmodule Ehos.EiExport.Changes do
 
   defp place(%{field: field, path: path}), do: {field, path}
 
-  defp value_change(nil, now), do: [value_entry("starts", nil, now)]
+  defp value_change(nil, now, pseudonym_of), do: [started(now, pseudonym_of)]
 
   # Production's pseudonym is what shows that the value named someone, so one that now leaves as it
   # is stays one entry that widens, whatever else about it changed.
-  defp value_change(%{exit: "pseudonym"} = before, %{exit: "plain"} = now),
+  defp value_change(%{exit: "pseudonym"} = before, %{exit: "plain"} = now, _pseudonym_of),
     do: [value_entry("exit", before, now)]
 
-  defp value_change(before, now) do
+  defp value_change(before, now, pseudonym_of) do
     cond do
       another?(before, now) ->
-        [value_entry("stops", before, nil), value_entry("starts", nil, now)]
+        [value_entry("stops", before, nil), started(now, pseudonym_of)]
 
       before.exit != now.exit ->
         [value_entry("exit", before, now)]
@@ -273,7 +316,7 @@ defmodule Ehos.EiExport.Changes do
   # with no referent has one once it is `ehos.person`'s. So they tell two values apart only where
   # both leave the same way.
   defp another?(%{exit: exit} = before, %{exit: exit} = now),
-    do: {before.kind, before.marks} != {now.kind, now.marks}
+    do: {before.kind, before.pseudonym, before.marks} != {now.kind, now.pseudonym, now.marks}
 
   defp another?(before, now), do: before.kind != now.kind
 
@@ -287,6 +330,7 @@ defmodule Ehos.EiExport.Changes do
       change: change,
       from: before && before.exit,
       to: now && now.exit,
+      pseudonym: %{from: before && before.pseudonym, to: now && now.pseudonym},
       personal: shown.personal,
       free_text: shown.free_text,
       untyped_id: shown.untyped_id,
@@ -295,8 +339,8 @@ defmodule Ehos.EiExport.Changes do
   end
 
   # D-119: a personal value that starts to leave, or any value that leaves as it is where it was a
-  # pseudonym: production's document is the evidence that it names a person or a marked entity,
-  # whether or not its field is marked personal.
+  # pseudonym: the document that let it out is the evidence that it names a person or a marked
+  # entity, whether or not its field is marked personal.
   defp widens?("starts", %{personal: true}), do: true
   defp widens?("exit", %{exit: "plain"}), do: true
   defp widens?(_change, _now), do: false

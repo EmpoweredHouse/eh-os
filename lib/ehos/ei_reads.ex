@@ -275,7 +275,7 @@ defmodule Ehos.EiReads do
 
   @doc """
   What the deployment `id` lets out, as `exports/1` gives it, with the values of each view that
-  leaves, as `Ehos.EiExport.changes/2` gives them where nothing left before; `:not_found` when it
+  leaves, as `Ehos.EiExport.changes/3` gives them where nothing left before; `:not_found` when it
   is not in force in a production environment. One document can hold thousands of values, so they
   are read for one application at a time. Checks and records as `exports/1` does.
   """

@@ -4,11 +4,18 @@ defmodule Ehos.Repo.Migrations.CreateDomainFeed do
   # D-EI: the domain feed. Each activation of a deployment in a production environment, numbered
   # in the order the activations commit; what the renderer made of it; the item it wrote and the
   # item's parts. Each is written once and never changed or removed. The attempts at an
-  # activation are counted apart, and change. A graph document keeps the digest of the schema it
-  # was pruned with, so that a move of the pin is not read as a change of the business.
+  # activation are counted apart, and change.
+  #
+  # The three tables in use that the activations name are locked first, in the order in which a
+  # transaction writes them: a deployment makes its application before itself, and an environment's
+  # removal withdraws the deployments there before it marks the environment. So one of the two waits
+  # for the other, and neither deadlocks.
   @role "ehos_app"
 
   def up do
+    execute("SET LOCAL lock_timeout = '5s'")
+    execute("LOCK TABLE applications, deployments, environments IN SHARE ROW EXCLUSIVE MODE")
+
     create table(:domain_activations, primary_key: [type: :identity]) do
       add :deployment_id, references(:deployments, type: :binary_id, on_delete: :restrict),
         null: false
@@ -95,20 +102,14 @@ defmodule Ehos.Repo.Migrations.CreateDomainFeed do
       add :updated_at, :utc_datetime_usec, null: false, default: fragment("now()")
     end
 
-    alter table(:graph_documents) do
-      add :schema_digest, :text
-    end
-
     for table <- ~w(domain_activations domain_feed_outcomes domain_feed_items domain_feed_parts) do
       execute("REVOKE UPDATE, DELETE, TRUNCATE ON #{table} FROM #{@role}")
     end
   end
 
   def down do
-    alter table(:graph_documents) do
-      remove :schema_digest
-    end
-
+    execute("SET LOCAL lock_timeout = '5s'")
+    execute("LOCK TABLE applications, deployments, environments IN ACCESS EXCLUSIVE MODE")
     drop table(:domain_feed_attempts)
     drop table(:domain_feed_parts)
     drop table(:domain_feed_items)
