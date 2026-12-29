@@ -208,6 +208,36 @@ defmodule Ehos.DomainFeedTest do
              ]
     end
 
+    test "a document with two relations of one id, which EHOS keeps, ends failed", %{feed: feed} do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      partnership = %{"id" => "partnership:twice", "from" => "context:a", "to" => "context:b"}
+      twice = &put_in(&1, ["relations", "partnership"], [partnership, partnership])
+      refused = activated(feed, [graph(feed, "Accounts", twice)])
+
+      log =
+        capture_log(fn ->
+          assert DomainFeed.render_next() == {:retry, "error"}
+          assert DomainFeed.render_next() == {:retry, "error"}
+          assert DomainFeed.render_next() == {:rendered, :failed}
+        end)
+
+      assert log =~ "partnership:twice"
+
+      assert DomainFeed.states([refused.deployment_id]) ==
+               %{refused.deployment_id => %{outcome: "failed", reason: "error"}}
+
+      third = activated(feed, [graph(feed, "Ledger")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+
+      assert summary(page) == [
+               {item(feed, first), "full", nil, version(first), nil},
+               {item(feed, third), "change", version(first), version(third), version(first)}
+             ]
+    end
+
     test "a render that raises or runs past its bound fails, and the renderer goes on", %{
       feed: feed
     } do
