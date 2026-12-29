@@ -50,7 +50,7 @@ defmodule EhosWeb.EiRecipientsLiveTest do
   end
 
   describe "the recipients" do
-    test "are added with a key file shown once, which the next action forgets", c do
+    test "are added with a key file shown once, which Done forgets", c do
       license(c.licensing, c.admin)
       view = page(c)
       assert has_element?(view, "#no-ei-recipients")
@@ -126,6 +126,47 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(view, "#ei-key-file-done[phx-click*=focus]")
     end
 
+    test "keep a key file open until Done, the file of another key, or the removal of its key",
+         c do
+      license(c.licensing, c.admin)
+      [id, other] = for _ <- 1..2, do: ei_recipient_fixture(c.admin).recipient_id
+      view = page(c)
+      add_key = fn -> view |> form("#ei-key-form", key: %{days: "5"}) |> render_submit() end
+
+      view |> element("#start-ei-key-#{id}") |> render_click()
+      refute has_element?(view, "#add-ei-key[data-confirm]")
+      add_key.()
+      kid = shown_key(view)
+
+      for {event, params} <- [
+            {"start_recipient", %{}},
+            {"cancel", %{}},
+            {"start_key", %{"id" => other}},
+            {"start_key", %{"id" => Ecto.UUID.generate()}},
+            {"remove_key", %{"id" => other, "kid" => "gone"}},
+            {"remove_recipient", %{"id" => Ecto.UUID.generate()}},
+            {"accept_key", %{"fingerprint" => @offered}},
+            {"search", %{"query" => "a"}}
+          ] do
+        render_click(view, event, params)
+        assert shown_key(view) == kid, event
+      end
+
+      # The other file is made only after the person agrees that this one goes.
+      view |> element("#start-recipient") |> render_click()
+      assert has_element?(view, "#add-ei-recipient[data-confirm*='which is still open']")
+      view |> element("#start-ei-key-#{other}") |> render_click()
+      assert has_element?(view, "#add-ei-key[data-confirm*='EHOS does not show that one again.']")
+      add_key.()
+      replaced = shown_key(view)
+      assert replaced != kid
+
+      view |> element("#remove-ei-key-#{kid}") |> render_click()
+      assert shown_key(view) == replaced
+      view |> element("#remove-ei-recipient-#{other}") |> render_click()
+      refute has_element?(view, "#ei-key-file")
+    end
+
     @tag :capture_log
     test "keep the private half out of the process's report and out of the log", c do
       # What the log of a server at any level would hold, not only what the tests' level keeps.
@@ -186,7 +227,6 @@ defmodule EhosWeb.EiRecipientsLiveTest do
 
       view |> element("#remove-ei-key-#{first}") |> render_click()
       refute has_element?(view, "#ei-key-#{first}")
-      refute has_element?(view, "#ei-key-file")
 
       remove = "#remove-ei-recipient-#{id}"
       assert has_element?(view, "#{remove}[data-confirm*='it gets other pseudonyms.']")

@@ -161,7 +161,8 @@ or `JS.push`. The module is the one whose code sends the event.
 | `add_recipient` | `EhosWeb.EiRecipientsLive` | Adds a recipient with its first key, and shows the key file one time. | Installation › Empowered Intelligence, the form of a new recipient. |
 | `start_key` | `EhosWeb.EiRecipientsLive` | Opens the form of a new key. | Installation › Empowered Intelligence, "Add a key" on the row of the recipient. |
 | `add_key` | `EhosWeb.EiRecipientsLive` | Adds a key to a recipient, and shows the key file one time. | Installation › Empowered Intelligence, the form of a new key. |
-| `done` | `EhosWeb.EiRecipientsLive` | Closes the form, or the key file, which the page then forgets. | Installation › Empowered Intelligence, "Done" under the key file, and "Cancel" in a form. |
+| `cancel` | `EhosWeb.EiRecipientsLive` | Closes the form. | Installation › Empowered Intelligence, "Cancel" in the form of a new recipient and of a new key. |
+| `done` | `EhosWeb.EiRecipientsLive` | Closes the key file, which the page then forgets. | Installation › Empowered Intelligence, "Done" under the key file. |
 | `remove_key` | `EhosWeb.EiRecipientsLive` | Removes a key of a recipient. | Installation › Empowered Intelligence, "Remove key" beside the key. |
 | `accept_key` | `EhosWeb.EiRecipientsLive` | Takes the pseudonym key that the role `ei` offers, with new pseudonyms for every recipient. | Installation › Empowered Intelligence, the notice that the key changed. |
 | `remove_recipient` | `EhosWeb.EiRecipientsLive` | Removes a recipient with its keys. | Installation › Empowered Intelligence, "Remove recipient" on the row of the recipient. |

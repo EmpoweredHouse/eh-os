@@ -13,8 +13,9 @@ defmodule EhosWeb.EiRecipientsLive do
   end is refused with the same sentence.
 
   A key file is shown once, after it is made, and takes the focus. Only its struct is kept, whose
-  `inspect/1` leaves the private half out, so a crash report does not carry it; the next action,
-  Done, or leaving the page forgets it.
+  `inspect/1` leaves the private half out, so a crash report does not carry it. It stays until Done,
+  the file of another key, the removal of its key, or the end of the page's connection, as when a
+  person leaves the page. While it is open, the page asks before it makes another.
   """
 
   use EhosWeb, :live_view
@@ -91,7 +92,7 @@ defmodule EhosWeb.EiRecipientsLive do
             </.button>
           </:actions>
           <:form :if={@adding}>
-            <.key_form adding={@adding} form={@form} />
+            <.key_form adding={@adding} form={@form} open_file={@key_file} />
           </:form>
           <:empty>
             <span id="no-ei-recipients">
@@ -336,6 +337,7 @@ defmodule EhosWeb.EiRecipientsLive do
 
   attr :adding, :any, required: true, doc: "`:recipient`, or the recipient a key is added to"
   attr :form, :any, required: true
+  attr :open_file, :any, required: true, doc: "the `KeyFile` that is still open, or nil"
 
   # Its first field takes the focus, so the browser brings the form into view from a low row. The
   # wrapper is new for each recipient, so the focus follows the choice.
@@ -369,13 +371,14 @@ defmodule EhosWeb.EiRecipientsLive do
             id="add-ei-recipient"
             variant="primary"
             phx-disable-with="Adding..."
+            data-confirm={replaces(@open_file)}
           >
             Add recipient
           </.button>
           <.button
             id="cancel-ei-recipient"
             type="button"
-            phx-click={JS.push("done") |> JS.focus(to: "#start-recipient")}
+            phx-click={JS.push("cancel") |> JS.focus(to: "#start-recipient")}
           >
             Cancel
           </.button>
@@ -408,13 +411,14 @@ defmodule EhosWeb.EiRecipientsLive do
             id="add-ei-key"
             variant="primary"
             phx-disable-with="Adding..."
+            data-confirm={replaces(@open_file)}
           >
             Add key
           </.button>
           <.button
             id="cancel-ei-key"
             type="button"
-            phx-click={JS.push("done") |> JS.focus(to: "#start-ei-key-#{@adding.id}")}
+            phx-click={JS.push("cancel") |> JS.focus(to: "#start-ei-key-#{@adding.id}")}
           >
             Cancel
           </.button>
@@ -422,6 +426,14 @@ defmodule EhosWeb.EiRecipientsLive do
       </.form>
     </div>
     """
+  end
+
+  # The question before a new key file takes the place of the one that is still open.
+  defp replaces(nil), do: nil
+
+  defp replaces(%KeyFile{recipient_name: name}) do
+    "Make a new key file? It takes the place of the key file of #{name}, which is still open. EHOS " <>
+      "does not show that one again. Copy or download it first."
   end
 
   attr :id, :string, required: true
@@ -467,8 +479,8 @@ defmodule EhosWeb.EiRecipientsLive do
     |> assign(:page_title, "Empowered Intelligence")
     |> assign(:manages, Licensing.manages?(socket.assigns.current_scope))
     |> assign(:enabled, EiRecipients.enabled?())
-    |> assign(:values, %{})
-    |> closed()
+    |> assign(values: %{}, key_file: nil)
+    |> form_closed()
     |> exports("")
     |> read_key()
     |> read()
@@ -501,8 +513,13 @@ defmodule EhosWeb.EiRecipientsLive do
   defp opens(%{views: []}), do: %JS{}
   defp opens(%{deployment: id}), do: JS.push("open_export", value: %{id: id})
 
-  # What the page shows for one action alone: the form, and the key file with its private half.
-  defp closed(socket), do: assign(socket, adding: nil, form: nil, key_file: nil)
+  defp form_closed(socket), do: assign(socket, adding: nil, form: nil)
+
+  # The file of a key that was removed opens nothing, so the page stops asking a person to pass it on.
+  defp with_live_file(socket, recipients) do
+    kids = for recipient <- recipients, key <- recipient.keys, do: key.kid
+    update(socket, :key_file, &if(&1 && &1.private_jwk["kid"] in kids, do: &1))
+  end
 
   defp read_key(socket) do
     case EiReads.pseudonym_key(socket.assigns.current_scope) do
@@ -517,6 +534,7 @@ defmodule EhosWeb.EiRecipientsLive do
         now = Ehos.Clock.current().utc_now()
 
         socket
+        |> with_live_file(recipients)
         |> assign(:recipient_count, length(recipients))
         |> stream(:recipients, Enum.map(recipients, &row(&1, now)),
           reset: true,
@@ -566,26 +584,24 @@ defmodule EhosWeb.EiRecipientsLive do
   def handle_event("start_recipient", _params, socket) do
     case Licensing.off(Features.empowered_intelligence_export()) do
       nil ->
-        {:noreply,
-         socket
-         |> closed()
-         |> assign(adding: :recipient, form: form(:recipient, %{"days" => @days}))}
+        {:noreply, assign(socket, adding: :recipient, form: form(:recipient, %{"days" => @days}))}
 
       refused ->
-        {:noreply, said(closed(socket), {:enterprise_required, refused})}
+        {:noreply, said(form_closed(socket), {:enterprise_required, refused})}
     end
   end
 
   def handle_event("start_key", %{"id" => id}, socket) do
     case recipient(socket, id) do
       nil ->
-        {:noreply, socket |> closed() |> said(:not_found) |> read()}
+        {:noreply, socket |> form_closed() |> said(:not_found) |> read()}
 
       recipient ->
         {:noreply,
-         socket
-         |> closed()
-         |> assign(adding: recipient, form: form(:key, %{"days" => offered_days(recipient)}))}
+         assign(socket,
+           adding: recipient,
+           form: form(:key, %{"days" => offered_days(recipient)})
+         )}
     end
   end
 
@@ -610,7 +626,8 @@ defmodule EhosWeb.EiRecipientsLive do
     end
   end
 
-  def handle_event("done", _params, socket), do: {:noreply, closed(socket)}
+  def handle_event("cancel", _params, socket), do: {:noreply, form_closed(socket)}
+  def handle_event("done", _params, socket), do: {:noreply, assign(socket, :key_file, nil)}
 
   def handle_event("add_recipient", %{"recipient" => %{} = fields}, socket) do
     given = given(fields)
@@ -637,12 +654,12 @@ defmodule EhosWeb.EiRecipientsLive do
       {:ok, _key} ->
         {:noreply,
          socket
-         |> closed()
+         |> form_closed()
          |> put_flash(:info, "You removed the key. No recipient reads with it any more.")
          |> read()}
 
       {:error, reason} ->
-        {:noreply, socket |> closed() |> said(reason) |> read()}
+        {:noreply, socket |> form_closed() |> said(reason) |> read()}
     end
   end
 
@@ -651,7 +668,6 @@ defmodule EhosWeb.EiRecipientsLive do
       {:ok, key} ->
         {:noreply,
          socket
-         |> closed()
          |> assign(:pseudonym_key, key)
          |> put_flash(
            :info,
@@ -673,19 +689,19 @@ defmodule EhosWeb.EiRecipientsLive do
       {:ok, removed} ->
         {:noreply,
          socket
-         |> closed()
+         |> form_closed()
          |> put_flash(:info, "You removed #{removed.name}. It can no longer read.")
          |> read()}
 
       {:error, reason} ->
-        {:noreply, socket |> closed() |> said(reason) |> read()}
+        {:noreply, socket |> form_closed() |> said(reason) |> read()}
     end
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp added({:ok, %KeyFile{} = file}, socket, _form) do
-    socket |> clear_flash() |> closed() |> assign(:key_file, file) |> read()
+    socket |> clear_flash() |> form_closed() |> assign(:key_file, file) |> read()
   end
 
   # A wrong name or a wrong number of days is said under its field.
