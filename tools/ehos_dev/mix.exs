@@ -96,7 +96,9 @@ defmodule EhosDev.MixProject do
   # `GHCR_TOKEN`, `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET` only when the caller passes them
   # (ehos-tools#1829, ehos-tools#1834; the server check passes `GHCR_TOKEN` to ehosctl), whose
   # cert-manager limit is 304Mi, 130% of its peak with 1000 certificates issued again at once
-  # (#2951, ehos-tools#1808), which asks for public_sufx 0.10 (#2973), whose install gives
+  # (#2951, ehos-tools#1808), which asks for public_sufx 0.10 (#2973), whose `Install.what_runs/1`
+  # reads what runs without the revisions after it, as the server check's upgrade does
+  # (ehos-tools#1795), whose install gives
   # cert-manager, trust-manager
   # and CloudNativePG a memory limit and warns on nodes below `Install.minimum_server/0` (#952),
   # whose `Install.delete_external_secret/3`

@@ -1172,7 +1172,7 @@ defmodule Ehos.Dev.ServerCheckTest do
            "changed."}
   end
 
-  # What the Helm release records, as `EhosPlatform.Install.installed/1` reads it.
+  # What the Helm release records, as `EhosPlatform.Install.what_runs/1` reads it.
   defp helm(["history" | _]) do
     Process.get(
       :helm_history,
@@ -1359,7 +1359,7 @@ defmodule Ehos.Dev.ServerCheckTest do
   end
 
   # kubectl and helm, as they answer on a server with EHOS installed. From ehos_platform 0.30.0
-  # on, `Install.installed/1` reads the release through `run_bounded/3` (ehos-tools#1850).
+  # on, `Install.what_runs/1` reads the release through `run_bounded/3` (ehos-tools#1850).
   defp mock_cluster do
     stub(CommandRunnerMock, :run, fn
       "kubectl", args -> kubectl(args)
