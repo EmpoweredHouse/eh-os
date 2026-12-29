@@ -690,6 +690,13 @@ defmodule Ehos.Dev.ClusterTest do
       assert {:error, message} = deploy()
       assert message =~ "runs k3s v1.36.4+k3s1, older than the v1.37.1-k3s1"
     end
+
+    test "is refused by deploy even when deploy is given the k3s, which only up takes" do
+      mock_programs_recording(exists: true, k3s_running: "v1.36.4+k3s1")
+
+      assert {:error, message} = deploy(k3s: "v1.36.4-k3s1")
+      assert message =~ "runs k3s v1.36.4+k3s1, older than the v1.37.1-k3s1"
+    end
   end
 
   describe "a cluster made with an earlier definition" do

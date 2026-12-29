@@ -181,7 +181,7 @@ defmodule Ehos.Dev.Cluster do
   """
   @spec up(keyword()) :: result()
   def up(opts \\ []) do
-    {cluster, runner, progress} = setup(opts)
+    {cluster, runner, progress} = setup(opts, [:config_file, :k3s])
 
     # D-79: what follows creating k3d is the installation every cluster gets.
     target = target(cluster, runner, progress)
@@ -614,8 +614,9 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  defp setup(opts) do
-    {cluster(Keyword.take(opts, [:config_file, :k3s])), runner(opts), progress(opts)}
+  # D-268: only `up/1` takes `:k3s`; every other command holds the cluster to the pin.
+  defp setup(opts, keys \\ [:config_file]) do
+    {cluster(Keyword.take(opts, keys)), runner(opts), progress(opts)}
   end
 
   defp k3d_opts(opts), do: Keyword.take(opts, [:runner, :progress, :clock, :loopback])
