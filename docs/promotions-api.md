@@ -223,8 +223,9 @@ the promotion is decided, and for a utility service.
   approval.
 - `changed` is true when the export document in force in production is no longer the one at the
   request. An approval is then refused as `changed`.
-- The export document lists only what leaves. So a field that starts to leave because its contract
-  no longer marks it personal shows as one that starts, with `personal` false.
+- The export document names no field that its contract keeps inside. So a field that starts to
+  leave because its contract no longer marks it personal shows as one that starts, with `personal`
+  false.
 
 ### When a promotion is withdrawn by itself
 

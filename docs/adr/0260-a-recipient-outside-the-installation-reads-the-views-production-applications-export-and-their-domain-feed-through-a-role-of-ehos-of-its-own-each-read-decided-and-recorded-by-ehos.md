@@ -304,8 +304,9 @@ stores, and the part that faces the internet holds nothing that opens the databa
   lets out as it is and that now leaves as a pseudonym does not widen, also when it is now marked
   personal, since less of it leaves. EHOS knows the same value by its type and its entity, so it
   takes one text that becomes another under the same name, and leaves as a pseudonym, for the same.
-- The export document lists only what leaves. So a field that starts to leave because its
-  contract no longer marks it personal shows in the review as one that starts, not as personal.
+- The export document names no field that its contract keeps inside. So a field that starts to
+  leave because its contract no longer marks it personal shows in the review as one that starts,
+  not as personal.
 - A field whose exit EHOS does not know leaves nothing, but the kept document still holds it, and
   no review showed it leave. So whoever teaches EHOS a new exit lets such a field out only from a
   document kept after that change, which a promotion brings to production. Its review compares
