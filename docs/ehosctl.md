@@ -107,8 +107,8 @@ words, starting with "None:".
 | GET | /api/v1/installation | `ehosctl status`; a lowered `database_channel_binding` in EmpoweredHouse/ehos-tools#1669, in no ehosctl release yet |
 | GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl status domain`, which exits 1 while a record is not right (D-162) |
 | POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl status domain --check` (D-162) |
-| GET | /api/v1/installation/second-factor-requirement | `ehosctl second-factor show` (D-257, in no ehosctl release yet) |
-| PUT | /api/v1/installation/second-factor-requirement | `ehosctl second-factor require --from DAY` (D-257, in no ehosctl release yet) |
+| GET | /api/v1/installation/second-factor-requirement | `ehosctl second-factor show` (D-257, in no ehosctl release yet); whom it covers after the Enterprise license ends, EmpoweredHouse/ehos-tools#1897 |
+| PUT | /api/v1/installation/second-factor-requirement | `ehosctl second-factor require --from DAY` (D-257, in no ehosctl release yet); whom it covers after the Enterprise license ends, EmpoweredHouse/ehos-tools#1897 |
 | DELETE | /api/v1/installation/second-factor-requirement | `ehosctl second-factor off` (D-257, in no ehosctl release yet) |
 | GET | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains`, which exits 1 while a domain is not active (D-155); `?application=<name>` lists the domains of one application, EmpoweredHouse/ehos-tools#1656, `ehosctl domains --app <application>` |
 | POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map <domain> --app <application> --env <environment> [--entry <entry>]` (D-155) |
