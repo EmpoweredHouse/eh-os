@@ -12,10 +12,10 @@ defmodule Ehos.DomainFeed do
     * `item`: the first activation with documents is a `full` item; a later one, the `change`
       from the last activation the feed described. A later one is a `full` item too when the
       documents of the two were pruned with different schemas, so that a move of the pin is never
-      read as a change, and when the change failed twice, or was twice larger than the role may
+      read as a change, and when two attempts at the change failed or gave more than the role may
       answer, so that no activation stops the feed for those after it;
-    * `no_change`: it carries the same documents as the last one described, or nothing changed for
-      the business;
+    * `no_change`: it carries the same documents as the last one described, or a change with
+      nothing in it for the business;
     * `no_documents`: it carries no domain's graph document;
     * `failed`: the renderer failed three times in a row, on any node, the last time at the whole
       description, or the whole description would be larger than the role may answer (`too_large`).
@@ -62,9 +62,9 @@ defmodule Ehos.DomainFeed do
   # 64 MiB, in words, for one render: its heap, what a garbage collection needs beside it, and each
   # binary it refers to, at the binary's whole size. Five renders run at once on a node at most, the
   # renderer's and four readers', in the governance plane's 512 MiB. The bound is checked at a
-  # garbage collection, so a render can pass it for a moment: 68 and 72 MiB were seen, of a document
-  # made to take memory and of 29 MiB of documents. Measured, one render holds the whole
-  # description of some 4 MiB of documents, or the change between two sets of some 2 MiB each (D-EI).
+  # garbage collection, so a render can pass it for a moment: 102 MiB were seen, of a document made
+  # to take memory. Measured, one render holds the whole description of some 4 MiB of documents, or
+  # the change between two sets of some 2 MiB each (D-EI).
   @max_heap_words 8_388_608
   # How long a reader of `current/2` waits for its render before it is answered `:rendering`.
   @current_wait 5_000
@@ -275,7 +275,8 @@ defmodule Ehos.DomainFeed do
   defp parts(%{kind: "change", before: before, documents: documents}, render),
     do: before |> decoded() |> render.diff(decoded(documents), @budget)
 
-  defp decoded(documents), do: Enum.map(documents, &Jason.decode!/1)
+  # Each string is copied, so that a part whose heading is one keeps no document in memory.
+  defp decoded(documents), do: Enum.map(documents, &Jason.decode!(&1, strings: :copy))
 
   # The render runs in a task of its own, killed past its time or its memory, so that what it raises
   # or how long it runs reaches no caller's process. Its binaries count too: a long string joined
@@ -293,17 +294,23 @@ defmodule Ehos.DomainFeed do
             error_logger: false
           })
 
-        fun.()
+        answerable(fun.())
       end)
 
     case Task.yield(task, Keyword.get(opts, :timeout, @timeout)) ||
            Task.shutdown(task, :brutal_kill) do
-      {:ok, result} -> {:ok, result}
+      {:ok, :too_large} -> {:error, "too_large"}
+      {:ok, parts} -> {:ok, parts}
       {:exit, :killed} -> {:error, "memory"}
       {:exit, _raised} -> {:error, "error"}
       nil -> {:error, "timeout"}
     end
   end
+
+  # The parts, but `:too_large` when their text alone is more than the role may answer: they then
+  # end with the task, within its bound, and reach neither its caller nor the cache.
+  defp answerable(parts),
+    do: if(Enum.sum_by(parts, & &1.bytes) > @max_item_bytes, do: :too_large, else: parts)
 
   defp settled({:ok, []}, activation, %{kind: "change"}, _render),
     do: written(activation, %{outcome: "no_change"})
@@ -318,17 +325,14 @@ defmodule Ehos.DomainFeed do
       parts: Enum.with_index(parts, 1)
     }
 
-    cond do
-      largest_size(activation, item) <= @max_item_bytes ->
-        written(activation, %{outcome: "item", item: item})
-
-      plan.kind == "change" ->
-        failed(activation, plan, "too_large")
-
-      true ->
-        written(activation, %{outcome: "failed", reason: "too_large"})
-    end
+    if largest_size(activation, item) <= @max_item_bytes,
+      do: written(activation, %{outcome: "item", item: item}),
+      else: settled({:error, "too_large"}, activation, plan, render)
   end
+
+  # Another attempt would give as large a description again.
+  defp settled({:error, "too_large" = reason}, activation, %{kind: "full"}, _render),
+    do: written(activation, %{outcome: "failed", reason: reason})
 
   defp settled({:error, reason}, activation, plan, _render), do: failed(activation, plan, reason)
 
@@ -547,9 +551,9 @@ defmodule Ehos.DomainFeed do
   it gives the same parts. One key renders once at a time: a reader that finds its render in
   progress waits for that one. `:no_document` when the feed has no item yet; `:rendering` when the
   render takes longer than a reader waits, and goes on, so a later read finds it, or when as many
-  renders as allowed are in progress; `:unavailable` when it fails. `opts` as `render_next/1`'s,
-  `wait:`, in milliseconds (5 seconds), and `current_tasks:`, the `Task.Supervisor` a reader's
-  render starts under.
+  renders as allowed are in progress; `:unavailable` when it fails, or gives more than the role may
+  answer. `opts` as `render_next/1`'s, `wait:`, in milliseconds (5 seconds), and `current_tasks:`,
+  the `Task.Supervisor` a reader's render starts under.
   """
   @spec current(feed(), keyword()) ::
           {:ok, map()} | {:error, :no_document | :rendering | :unavailable}
