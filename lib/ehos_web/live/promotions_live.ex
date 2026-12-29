@@ -484,7 +484,7 @@ defmodule EhosWeb.PromotionsLive do
       <%!-- D-EI: a personal value that starts to leave, or a value that leaves as it is where it was a pseudonym, widens authority (D-119). --%>
       <.notice :if={ei_export_widens?(@review)} id="ei-export-widens">
         With this promotion, personal values start to leave to recipients outside the
-        installation, or values that left as pseudonyms leave as they are. A personal value also
+        installation, or identifiers that left as pseudonyms leave as they are. A personal value also
         starts to leave when another read model takes the place of its view. The changes for
         recipients below mark these values.
       </.notice>

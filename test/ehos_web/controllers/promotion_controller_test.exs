@@ -423,6 +423,7 @@ defmodule EhosWeb.PromotionControllerTest do
                      "from" => nil,
                      "to" => "plain",
                      "pseudonym" => %{"from" => nil, "to" => nil},
+                     "elsewhere" => false,
                      "personal" => true,
                      "free_text" => true,
                      "untyped_id" => true,

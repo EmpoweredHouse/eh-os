@@ -161,11 +161,11 @@ the promotion is decided, and for a utility service.
       "fields": [
         {"field": "contact_email", "path": [], "label": "Contact email", "change": "starts",
          "from": null, "to": "plain", "pseudonym": {"from": null, "to": null},
-         "personal": true, "free_text": false,
+         "elsewhere": false, "personal": true, "free_text": false,
          "untyped_id": false, "widens": true},
         {"field": "delivery", "path": ["driver_ref"], "label": "Delivery", "change": "starts",
          "from": null, "to": "plain", "pseudonym": {"from": null, "to": null},
-         "personal": false, "free_text": false,
+         "elsewhere": false, "personal": false, "free_text": false,
          "untyped_id": true, "widens": false}
       ]
     }
@@ -220,7 +220,9 @@ the promotion is decided, and for a utility service.
   table gets another name is a view that `stops` and a view that `starts`.
 - **An identifier that was a pseudonym for recipients, and leaves as it is, has the change `exit`.**
   Its `from` is `pseudonym` and its `widens` is true, also when production does not let it out at
-  that place. EHOS looks for the pseudonym in these export documents of production:
+  that place. Its `elsewhere` is then true: recipients have the pseudonym from another view, field,
+  `path` or deployment, and the value starts to leave from that place. EHOS looks for the pseudonym
+  in these export documents of production:
   - the one of the last deployment that was active and brought one;
   - the one of each deployment after it, also of one that failed. Recipients could read by it while
     it rolled out.
@@ -248,7 +250,9 @@ the promotion is decided, and for a utility service.
   these:
   - a subject of the application, such as `member`;
   - `ehos.person`, a person who signs in through EHOS. The pseudonym of such a person is the same in
-    every application, so a recipient can join what the applications let out about that person;
+    every application, so a recipient can join what the applications let out about that person. When
+    such a value starts to leave as it is, a recipient can see who the person is, also in the rows
+    of other applications;
   - `untyped:id`, for an identifier when the contract does not say what it names.
 - The review does not list a value when only these change: its label, its unit, the words that it can
   be, its limits, whether it can be null, or whether it is one value or a list of them. It does not

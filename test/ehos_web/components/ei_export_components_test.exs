@@ -328,21 +328,34 @@ defmodule EhosWeb.EiExportComponentsTest do
     assert row.(3) == ["Orders visits nothing Stops leaving all stop"]
   end
 
-  # One of a read model that took another's place: the old one's column does not show there.
   test "says of a value that was a pseudonym that a recipient can now see what it names" do
-    now = %{value() | change: "exit", to: "plain", widens: true}
-    said = review([%{view([now]) | change: "starts"}])
+    assert texts(shown([exits()]), ".ei-export-field") == [
+             "Account account_id pseudonym As it is Until now, recipients knew it as a pseudonym. " <>
+               "If you approve, a recipient can see whom or what it names."
+           ]
+  end
 
-    assert texts(said, "[data-field=account_id] [data-mark]") == [
-             "Until now, recipients knew it as a pseudonym. If you approve, a recipient can see whom " <>
-               "or what it names."
+  # The approver reads that the value starts to leave from here, and not only that it is revealed.
+  test "says of a value that was a pseudonym elsewhere that it does not leave from here now" do
+    exits = %{exits() | elsewhere: true}
+
+    known =
+      "From another view, field or deployment, recipients know it as a pseudonym. If you approve, " <>
+        "a recipient can see whom or what it names."
+
+    assert texts(shown([exits]), ".ei-export-field") == [
+             "Account account_id Does not leave As it is " <> known
+           ]
+
+    # Nothing of a view that starts leaves now, so its table has no such column.
+    assert [%{view([exits]) | change: "starts"}] |> review() |> texts(".ei-export-field") == [
+             "Account account_id As it is " <> known
            ]
   end
 
   test "says of a value that was a pseudonym elsewhere that it took another's place" do
     stops = %{value() | from: "plain"}
-    exits = %{value() | change: "exit", to: "plain", widens: true}
-    said = shown([stops, exits])
+    said = shown([stops, %{exits() | elsewhere: true}])
 
     assert texts(said, "[data-check]") == [
              "1 no longer a pseudonym",
@@ -351,15 +364,41 @@ defmodule EhosWeb.EiExportComponentsTest do
 
     assert [_place_taken, _replaced, _no_pseudonym] = texts(said, "[data-mark]")
 
-    assert texts(said, "[data-mark=replaced]") == [
-             "It is another value than before, under the same name."
+    assert texts(said, ".ei-export-field") == [
+             "Account account_id As it is Does not leave Another value takes its place, under the " <>
+               "same name.",
+             "Account account_id Does not leave As it is It is another value than before, under the " <>
+               "same name. From another view, field or deployment, recipients know it as a " <>
+               "pseudonym. If you approve, a recipient can see whom or what it names."
+           ]
+  end
+
+  # Whoever learns whose pseudonym it was knows the person in the rows of each other application too.
+  test "says that a person of EHOS whose pseudonym leaves as it is can be known in every application" do
+    exits = %{exits() | pseudonym: %{from: "ehos.person", to: nil}}
+    known = &texts(shown([&1]), "[data-mark=no-pseudonym]")
+
+    seen =
+      " If you approve, a recipient can see who the person is, also in what other applications let " <>
+        "out."
+
+    assert known.(exits) == [
+             "Until now, recipients knew it as the pseudonym of a person who signs in through EHOS." <>
+               seen
            ]
 
-    # The value before it left as it is, so this row does not say how a value left from here.
-    assert texts(said, "[data-mark=no-pseudonym]") == [
-             "Until now, recipients knew it as a pseudonym. If you approve, a recipient can see whom " <>
-               "or what it names."
+    assert known.(%{exits | elsewhere: true}) == [
+             "From another view, field or deployment, recipients know it as the pseudonym of a " <>
+               "person who signs in through EHOS." <> seen
            ]
+
+    assert texts(shown([exits]), "[data-mark=ehos-person]") == [
+             "The pseudonym of a person who signs in through EHOS is the same in every " <>
+               "application. So a recipient can join what the applications let out about that " <>
+               "person."
+           ]
+
+    assert texts(shown([exits()]), "[data-mark=ehos-person]") == []
   end
 
   test "says which value leaves as the pseudonym of a person of EHOS, and what a recipient can join by it" do
@@ -403,12 +442,16 @@ defmodule EhosWeb.EiExportComponentsTest do
       from: "pseudonym",
       to: nil,
       pseudonym: %{from: "account", to: nil},
+      elsewhere: false,
       personal: false,
       free_text: false,
       untyped_id: false,
       widens: false
     }
   end
+
+  # One that was a pseudonym for recipients and leaves as it is.
+  defp exits, do: %{value() | change: "exit", to: "plain", widens: true}
 
   # The review of a view on both sides whose values `fields` change.
   defp shown(fields), do: review([view(fields)])
