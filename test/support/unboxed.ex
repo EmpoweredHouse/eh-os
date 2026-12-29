@@ -180,6 +180,27 @@ defmodule Ehos.Unboxed do
     :ok
   end
 
+  @doc """
+  Removes what the database wrote of changes with no decision beside them (D-266), as every
+  fixture and removal a test commits is: the rows of `state_changes`, and their reports in the audit
+  record. Each removal of this module ends with it; a test that removes its rows itself calls it
+  last. Only tests that are `async: false` commit, so the rows are no other test's.
+  """
+  def forget_changes do
+    run(fn ->
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          :ok =
+            audit_removed("DELETE FROM audit_events WHERE action = 'rights.change_outside'", [])
+
+          :ok = audit_removed("DELETE FROM state_changes", [])
+          {:ok, :removed}
+        end)
+    end)
+
+    :ok
+  end
+
   # One transaction: a statement that fails rolls the audit record's rows back with the rest.
   defp removed({audit, audit_params}, statements) do
     transacted(fn ->
@@ -208,7 +229,7 @@ defmodule Ehos.Unboxed do
         end)
     end)
 
-    :ok
+    forget_changes()
   end
 
   # The rows of `table` that match `where`, after every row naming them, found by the foreign keys
@@ -369,6 +390,6 @@ defmodule Ehos.Unboxed do
           do: Repo.query!(statement, [ids])
     end)
 
-    :ok
+    forget_changes()
   end
 end

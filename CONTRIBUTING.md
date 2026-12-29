@@ -386,6 +386,12 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
   name says what it does, which another's will not. Two pull requests that each pass alone can
   still merge migrations of one version: `main` then migrates no fresh database, and a reused one
   never runs one of the two, which `Ehos.Repo.MigrationVersionsTest` names (#808).
+- A migration that changes rows of a table that holds rights writes its audit row in the same
+  transaction, `via 'governance'`, as `20261211134446` does; otherwise each installation reports a
+  change made outside EHOS
+  ([D-266](docs/adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
+  A test cannot find it, since a test's database is empty when it migrates. A new table is named in
+  `Ehos.Repo.RightsTraceTest` as one that holds rights, with its trigger, or one that does not.
 
 ## Tests
 
