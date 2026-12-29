@@ -75,7 +75,7 @@ defmodule Ehos.Ei.DocumentPageTest do
       assert {:ok, _page} = page(c.entry, document)
     end
 
-    # The target view is blocked, or its title field does not leave as it is: the governance plane
+    # The target view does not leave, or its title field does not leave as it is: the governance plane
     # names no title, so only the id passes.
     untitled = entry!(%{})
     assert {:ok, _page} = page(untitled, by_id)

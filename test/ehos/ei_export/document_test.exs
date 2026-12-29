@@ -179,16 +179,16 @@ defmodule Ehos.EiExport.DocumentTest do
     end
 
     test "are none of a view that does not leave, or of a title that does not leave as it is" do
-      blocked = %{
+      refused = %{
         accounts()
         | "exportable" => false,
-          "because" => "blocked",
+          "because" => "refused",
           "fields" => [],
           "format" => nil
       }
 
       for target <- [
-            blocked,
+            refused,
             put_in(accounts(), ["fields", Access.at(1), "exit"], "pseudonym"),
             put_in(accounts(), ["fields", Access.at(1), "exit"], "hashed"),
             put_in(accounts(), ["fields", Access.at(1), "personal_allowed"], true),

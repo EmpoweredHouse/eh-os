@@ -554,8 +554,8 @@ defmodule Ehos.EiReadsTest do
                rows(:refused)
 
       # A view that is not exported is not_exported first, whatever is asked of it.
-      blocked = read_params(c, environment, application, "audit_log", %{"kind" => "documents"})
-      assert EiReads.read(blocked) == {:error, :not_exported}
+      refused = read_params(c, environment, application, "audit_log", %{"kind" => "documents"})
+      assert EiReads.read(refused) == {:error, :not_exported}
     end
   end
 
