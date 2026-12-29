@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: A person who signs in with a passkey alone can choose to stay signed in, as with a password.
-time: 2026-12-25T01:45:25.513282+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2904

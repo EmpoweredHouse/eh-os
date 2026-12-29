@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: 'EHOS bounds what a document costs to check. It checks or registers at most 60 documents in a minute for each person: `ehos.yaml` files and application manifests, through the API and in the console together. Past that, the API answers 429, with the time to wait in `Retry-After`. EHOS now refuses a manifest with a list of more than 1000 entries, a capability with more than 32 `principals`, or an object with more than 32 fields. Shorten such a manifest before you register it again.'
-time: 2026-12-29T03:00:00.000000+01:00
-custom:
-    Breaking: "Yes"
-    Issue: EmpoweredHouse/eh-os#1388

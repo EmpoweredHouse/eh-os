@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: The logs of an application now show which hosts outside the installation it asked for, in each environment. The lines give the host and port, the address reached, the bytes sent and received, and what the application's egress proxy decided. Whoever may read the application's logs sees the lines, in the console and with `ehosctl logs`. EHOS dropped these lines before.
-time: 2026-12-29T03:30:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#1390
