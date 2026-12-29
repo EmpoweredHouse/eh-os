@@ -229,31 +229,41 @@ defmodule EhosWeb.EiRecipientsLive do
         EHOS refused the last read, on {day(@key.offered_at)}. The role <code>ei</code>
         used another pseudonym key than the one that EHOS knows.
       </p>
+      <dl class="space-y-1 text-xs">
+        <div :for={
+          {id, said, fingerprint} <- [
+            {"ei-key-pinned", "The key that EHOS knows", @key.pinned},
+            {"ei-key-offered", "The key that the role used", @key.offered}
+          ]
+        }>
+          <dt class="inline">{said}, fingerprint:</dt>
+          <dd id={id} class="inline font-mono [overflow-wrap:anywhere]">{fingerprint}</dd>
+        </div>
+      </dl>
       <%= if @key.acceptable? do %>
         <p>
           Look for the old key first, in the recovery kit and in the Secret that the role used before.
           If the chart's value <code>ei.pseudonymKey.existingSecret</code>
-          changed, the old key is still in the earlier Secret.
+          changed, the old key is still in the earlier Secret. The old key has the fingerprint of the
+          key that EHOS knows. The guide has the command that prints the fingerprint of a key.
+          <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
         </p>
         <p>
           If you find the old key, put it back and restart the role. Then nothing changes for the
           recipients. This notice stays until a recipient reads again. Do not accept the new key
-          then. <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
+          then.
         </p>
         <p>
           If the old key is lost, accept the new one. Every recipient then gets a new pseudonym for
           each person, so what it read before does not join with what it reads next. You cannot undo
           this. It needs no license.
         </p>
-        <p class="font-mono text-xs [overflow-wrap:anywhere]">
-          Fingerprint of the new key: {@key.offered}
-        </p>
         <.button
           id="accept-ei-key"
           variant="danger"
           phx-click="accept_key"
           phx-value-fingerprint={@key.offered}
-          data-confirm="Accept the new pseudonym key? Every recipient gets a new pseudonym for each person, and must read every view again from the start. You cannot undo this."
+          data-confirm="Accept the new pseudonym key? Accept it only if the old key is lost. Every recipient gets a new pseudonym for each person, and must read every view again from the start. You cannot undo this."
         >
           Accept the new key
         </.button>

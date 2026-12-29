@@ -558,8 +558,9 @@ read with another key. A fingerprint tells one key from another. It gives nothin
 
 Before you accept a key, look for the old one in the recovery kit, and in the Secret that the role
 used before. If the chart's `ei.pseudonymKey.existingSecret` changed, the old key is still in the
-earlier Secret. If you find the old key, restore it instead: then nothing changes for the
-recipients.
+earlier Secret. The old key has the fingerprint in `pinned`: [print the fingerprint of the key that
+you find](INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei). If you find the old key, restore it
+instead: then nothing changes for the recipients.
 
 To accept the offered key, send its fingerprint: `{"fingerprint": "c3d4…"}`. EHOS then refuses the
 old key, and gives every recipient the next `pseudonymGeneration`. Each recipient gets a new

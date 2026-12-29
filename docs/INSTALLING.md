@@ -3059,6 +3059,18 @@ Before you accept a new key, look for the old one in two places:
   `ei.pseudonymKey.existingSecret`, the old key is still in the earlier Secret. The chart also keeps
   the Secret that it made, `ehos-ei-pseudonym-key`, when you name another one.
 
+To check a key that you find, copy it to a file, as above. Then print its fingerprint:
+
+```bash
+perl -MDigest::SHA=hmac_sha256_hex -0777 -ne 's/^\s+|\s+$//g; print hmac_sha256_hex("ehos-ei-pseudonym-key-fingerprint", $_), "\n"' /somewhere/else/ei-pseudonym-key
+```
+
+It is the old key if its fingerprint is the one of the key that EHOS knows. While the role uses
+another key, **Installation › Empowered Intelligence** shows both fingerprints. EHOS's API gives the
+one that EHOS knows at any time, as `pinned` ([The pseudonym
+key](installation-api.md#the-pseudonym-key)). A fingerprint gives nothing of the key away. Delete the
+file after the check.
+
 If you find the old key, give the role that Secret again, or a Secret with the copy, as above.
 Nothing changes for the recipients then. If the key is in neither place, accept the new key:
 

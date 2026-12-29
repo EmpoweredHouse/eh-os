@@ -626,12 +626,16 @@ defmodule EhosWeb.EiRecipientsLiveTest do
     test "is said, with both ways out, and accepted with no license", c do
       community_license(c.licensing, c.admin)
       view = page(c)
-      assert has_element?(view, "#ei-key-changed", @offered)
+      # A person can tell from the two whether a key they found is the old one.
+      assert has_element?(view, "#ei-key-pinned", @pinned)
+      assert has_element?(view, "#ei-key-offered", @offered)
       assert has_element?(view, "#ei-key-changed", "in the recovery kit and in the Secret")
       assert has_element?(view, "#ei-key-changed code", "ei.pseudonymKey.existingSecret")
       assert has_element?(view, "#ei-key-changed", "put it back and restart the role")
       assert has_element?(view, "#ei-key-changed", "stays until a recipient reads again")
-      assert has_element?(view, "#accept-ei-key[data-confirm*='You cannot undo this.']")
+
+      for said <- ["Accept it only if the old key is lost.", "You cannot undo this."],
+          do: assert(has_element?(view, "#accept-ei-key[data-confirm*='#{said}']"), said)
 
       view |> element("#accept-ei-key") |> render_click()
       refute has_element?(view, "#ei-key-changed")
