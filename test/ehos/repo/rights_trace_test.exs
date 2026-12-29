@@ -100,6 +100,7 @@ defmodule Ehos.Repo.RightsTraceTest do
     "installed_versions" => @state,
     "governance_servers" => @state,
     "alert_notices" => @state,
+    "role_changes_notices" => @state,
     "licenses" => @licensing,
     "license_revocations" => @licensing,
     "licensing_enterprise_request" => @licensing,
