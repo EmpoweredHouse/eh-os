@@ -136,16 +136,7 @@ let more out. So do not look for the changes: compare what leaves now with what 
 after you took the access away, with the owner of the database, and while no deployment to production is under way:
 
 1. List the recipients through EHOS's API. Remove each one that nobody on your team added, and each key that is there.
-2. As the owner of the database, delete each export document that nothing names. EHOS keeps none. Someone could have
-   added one for a later version to take:
-
-   ```sql
-   DELETE FROM ei_export_documents AS export
-   WHERE NOT EXISTS (SELECT FROM deployments WHERE ei_export_document_id = export.id)
-     AND NOT EXISTS (SELECT FROM application_builds WHERE ei_export_document_id = export.id);
-   ```
-
-3. List the export document of each application that runs in production:
+2. List the export document of each application that runs in production:
 
    ```sql
    SELECT DISTINCT ON (deployment.application_id, deployment.environment_id)
@@ -164,13 +155,22 @@ after you took the access away, with the owner of the database, and while no dep
             deployment.inserted_at DESC, deployment.id DESC;
    ```
 
-4. Check each row that has a `document`. If a row has none, no view of that application leaves.
-   - Is `deployment` the last one in production that did not fail? After a secret changes, EHOS makes one itself, with
-     the same `image`.
+3. Check each row that has a `document`. If a row has none, no view of that application leaves.
+   - Is `deployment` the last one that your team put in production and that did not fail? After a secret changes, EHOS
+     makes one itself, with the same `image`.
    - Does `document` say the same as the file `ei_export.json` of the [bundle](bundle.md) that this deployment came
      with? Do not compare it with a newer bundle: nobody approved that one for production.
-5. If one answer is no, the owner of the database corrects the row. Then do step 3 again.
-6. When each answer is yes, add a new key to each recipient.
+4. If one answer is no, the owner of the database corrects the row. Then do step 2 again.
+5. When each answer is yes, the owner of the database deletes each export document that nothing names. EHOS keeps no
+   such document. Someone could have added one for a later version to take:
+
+   ```sql
+   DELETE FROM ei_export_documents AS export
+   WHERE NOT EXISTS (SELECT FROM deployments WHERE ei_export_document_id = export.id)
+     AND NOT EXISTS (SELECT FROM application_builds WHERE ei_export_document_id = export.id);
+   ```
+
+6. Add a new key to each recipient.
 
 These steps check the views that leave. They do not check the business description of an application or the domain
 feed, and the database does not trace the tables that hold them.

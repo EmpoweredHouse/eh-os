@@ -1008,7 +1008,7 @@ defmodule Ehos.EiReadsTest do
   defp guided(statement) do
     guide = File.read!("docs/audit-api.md")
 
-    [_report, [_, delete], [_, list]] = Regex.scan(~r/```sql\n(.*?)```/s, guide)
+    [_report, [_, list], [_, delete]] = Regex.scan(~r/```sql\n(.*?)```/s, guide)
     %{delete: delete, list: list}[statement]
   end
 
