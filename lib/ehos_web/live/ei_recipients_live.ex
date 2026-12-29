@@ -84,7 +84,7 @@ defmodule EhosWeb.EiRecipientsLive do
             <.button
               id="start-recipient"
               variant="primary"
-              phx-click="start_recipient"
+              phx-click={JS.push("start_recipient") |> JS.focus_first(to: "#ei-recipient-form-new")}
               disabled={not @enabled}
               {stop}
             >
@@ -143,7 +143,7 @@ defmodule EhosWeb.EiRecipientsLive do
             <:action :let={{_id, recipient}}>
               <.button
                 id={"start-ei-key-#{recipient.id}"}
-                phx-click="start_key"
+                phx-click={JS.push("start_key") |> JS.focus_first(to: "#ei-key-form-#{recipient.id}")}
                 phx-value-id={recipient.id}
                 disabled={not @enabled}
               >
@@ -350,7 +350,8 @@ defmodule EhosWeb.EiRecipientsLive do
   attr :open_file, :any, required: true, doc: "the `KeyFile` that is still open, or nil"
 
   # Its first field takes the focus, so the browser brings the form into view from a low row. The
-  # wrapper is new for each recipient, so the focus follows the choice.
+  # wrapper is new for each recipient, so the focus follows the choice. The button gives the focus to
+  # a form that is open already, which is not mounted again.
   defp key_form(%{adding: :recipient} = assigns) do
     ~H"""
     <div id="ei-recipient-form-new" phx-mounted={JS.focus_first()}>

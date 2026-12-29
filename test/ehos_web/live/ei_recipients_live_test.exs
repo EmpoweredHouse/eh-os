@@ -97,7 +97,9 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       [first, second] = for _ <- 1..2, do: ei_recipient_fixture(c.admin).recipient_id
       view = page(c)
 
-      view |> element("#start-recipient") |> render_click()
+      # The button too, for a form that is open already.
+      start = "#start-recipient[phx-click*=focus_first][phx-click*='#ei-recipient-form-new']"
+      view |> element(start) |> render_click()
       assert has_element?(view, "#ei-recipient-form-new[phx-mounted*=focus_first] form")
       cancel = "#cancel-ei-recipient[phx-click*=focus][phx-click*='#start-recipient']"
       view |> element(cancel) |> render_click()
@@ -105,7 +107,8 @@ defmodule EhosWeb.EiRecipientsLiveTest do
 
       # An element of its own for each recipient and for each key, so each one takes the focus.
       for id <- [first, second] do
-        view |> element("#start-ei-key-#{id}") |> render_click()
+        start = "#start-ei-key-#{id}[phx-click*=focus_first][phx-click*='#ei-key-form-#{id}']"
+        view |> element(start) |> render_click()
         assert has_element?(view, "#ei-key-form-#{id}[phx-mounted*=focus_first] #ei-key-form")
         assert has_element?(view, "#cancel-ei-key[phx-click*='#start-ei-key-#{id}']")
         view |> form("#ei-key-form", key: %{days: "5"}) |> render_submit()
