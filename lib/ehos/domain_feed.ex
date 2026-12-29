@@ -178,39 +178,47 @@ defmodule Ehos.DomainFeed do
     end
   end
 
+  # What is raised here, past the render's own task, is a failed attempt too, such as an item the
+  # database refuses: the oldest activation is always the next, so one tried without end would stop
+  # the feed of every application. So a call to the database that times out counts as well, since
+  # its item may be why. The count is written to the same database, so an outage that lasts is not
+  # counted.
   defp rendered(activation, opts) do
-    render = Keyword.get(opts, :render, RenderImpl)
-
-    case attempted(activation, nil, fn -> planned(activation) end) do
-      {:written, outcome} ->
-        attempted(activation, nil, fn -> written(activation, outcome) end)
-
-      {:render, plan} ->
-        attempted(activation, plan.kind, fn ->
-          fn -> parts(plan, render) end
-          |> bounded(opts)
-          |> settled(activation, plan, render)
-        end)
-
-      failed ->
-        failed
+    case attempted_plan(activation) do
+      {:planned, plan} -> described(activation, plan, opts)
+      {:failed, outcome} -> outcome
     end
   end
 
-  # What `step` answers. What it raises here, past the render's own task, is a failed attempt too,
-  # such as an item the database refuses: the oldest activation is always the next, so one tried
-  # without end would stop the feed of every application. A database that does not answer raises
-  # again when the attempt is counted, so an outage costs an activation one attempt at most.
-  defp attempted(activation, kind, step) do
-    step.()
+  defp attempted_plan(activation) do
+    {:planned, planned(activation)}
   rescue
-    error ->
-      Logger.error(
-        "the domain feed could not describe the activation #{activation.id}: " <>
-          String.slice(Exception.message(error), 0, @longest_message)
-      )
+    error -> {:failed, raised(activation, nil, error)}
+  end
 
-      failed(activation, kind, "error")
+  defp described(activation, {:written, outcome}, _opts) do
+    written(activation, outcome)
+  rescue
+    error -> raised(activation, nil, error)
+  end
+
+  defp described(activation, {:render, plan}, opts) do
+    render = Keyword.get(opts, :render, RenderImpl)
+
+    fn -> parts(plan, render) end
+    |> bounded(opts)
+    |> settled(activation, plan, render)
+  rescue
+    error -> raised(activation, plan.kind, error)
+  end
+
+  defp raised(activation, kind, error) do
+    Logger.error(
+      "the domain feed could not describe the activation #{activation.id}: " <>
+        String.slice(Exception.message(error), 0, @longest_message)
+    )
+
+    failed(activation, kind, "error")
   end
 
   # What an activation needs: no render when it carries no document, or the same as the last one
@@ -425,10 +433,9 @@ defmodule Ehos.DomainFeed do
       ])
 
     for parts <- Enum.chunk_every(item.parts, @parts_per_insert) do
-      Repo.insert_all(
-        Part,
-        for({part, position} <- parts, do: stored(activation, part, position))
-      )
+      rows = for {part, position} <- parts, do: stored(activation, part, position)
+      {_count, nil} = Repo.insert_all(Part, rows)
+      :ok
     end
 
     "item"
