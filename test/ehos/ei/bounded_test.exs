@@ -22,8 +22,12 @@ defmodule Ehos.Ei.BoundedTest do
     refute_received _message
   end
 
-  test "kills work past its reductions" do
-    assert Bounded.run(&forever/0, limits(reductions: 10_000)) == {:error, :too_long}
+  test "kills work past its reductions, well before its milliseconds" do
+    limits = limits(reductions: 10_000, milliseconds: 10_000)
+    {time, result} = :timer.tc(fn -> Bounded.run(&forever/0, limits) end)
+
+    assert result == {:error, :too_long}
+    assert time < 5_000_000
   end
 
   test "kills work past its memory, of terms and of binaries alike" do
