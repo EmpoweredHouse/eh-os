@@ -15,7 +15,7 @@ defmodule Ehos.AlertsTest do
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Alerts
-  alias Ehos.Alerts.{Alive, Notice, Refusals, Server, Servers, Watch}
+  alias Ehos.Alerts.{Alive, Notice, Refusals, RoleChangesNotice, Server, Servers, Watch}
   alias Ehos.Audit.Event
   alias Ehos.Mailer.{DeliveryImpl, DeliveryMock, SettingsMock}
   alias Ehos.Telemetry.StoreMock
@@ -388,9 +388,9 @@ defmodule Ehos.AlertsTest do
 
     test "are told from 30 on, with the application and never the people, once an hour", c do
       change(c, 29, at: -120)
-      # A role bound before is no change, and one of more than two hours ago is not counted.
+      # A role bound before is no change, and one from before the two hours is not counted.
       change(c, 5, at: -120, action: "role_binding.grant", details: %{"bound" => "before"})
-      change(c, 30, at: -7_201)
+      change(c, 30, at: -7_501)
       refute role_changes_told?(c)
       assert mails() == []
 
@@ -409,7 +409,7 @@ defmodule Ehos.AlertsTest do
                mails()
 
       assert text =~
-               "Application office, environment live: 30 role changes, in the name of 2 people."
+               "Application office, environment live: 30 role changes, in the name of 2 people, since "
 
       assert text =~ "/installation/audit"
       assert routed?("/installation/audit", EhosWeb.AuditLive)
@@ -419,17 +419,65 @@ defmodule Ehos.AlertsTest do
       refute role_changes_told?(c)
       assert mails() == []
 
-      # One more is no news; 30 more are, in the next mail, an hour later.
+      # One more is no news, also when the ones told of are too old to be counted; 30 more are.
       change(c, 1, at: 90)
-      at(after_start(3_600))
-      refute role_changes_told?(c)
-      assert mails() == []
 
-      change(c, 29, at: 3_630)
-      at(after_start(3_660))
+      for seconds <- [3_600, 7_440] do
+        at(after_start(seconds))
+        refute role_changes_told?(c)
+        assert mails() == []
+      end
+
+      change(c, 29, at: 7_450)
+      at(after_start(7_500))
       assert role_changes_told?(c)
       assert [%{text_body: text}] = mails()
-      assert text =~ "60 role changes, in the name of 2 people."
+
+      assert text =~
+               "30 role changes, in the name of 1 person, since 12:00 UTC on 10 January 2027."
+    end
+
+    test "are told again after 30 more, whenever another application's were told", c do
+      other = %{c | place: %{c.place | environment_id: environment_fixture(%{name: "other"}).id}}
+      change(c, 30, at: -60)
+      assert role_changes_told?(c)
+      assert [_mail] = mails()
+
+      change(c, 15, at: 30)
+      change(other, 30, at: 30)
+      at(after_start(60))
+      assert capture_log(fn -> pass("gov-a", c.table) end) =~ "in the environment other"
+      assert mails() == []
+
+      change(c, 15, at: 90)
+      at(after_start(120))
+      log = capture_log(fn -> pass("gov-a", c.table) end)
+      assert log =~ "changed 30 roles through the application office in the environment live"
+      refute log =~ "in the environment other"
+
+      at(after_start(3_600))
+      pass("gov-a", c.table)
+      assert [%{text_body: text}] = mails()
+      assert text =~ "environment live: 30 role changes"
+      assert text =~ "environment other: 30 role changes"
+    end
+
+    test "wait for the next mail when the relay is down, and one of two servers logs them", c do
+      change(c, 30, at: -60)
+      stub(DeliveryMock, :deliver, fn _email -> @relay_down end)
+      assert role_changes_told?(c)
+
+      stub_with(DeliveryMock, DeliveryImpl)
+      at(after_start(60))
+      refute role_changes_told?(c)
+      assert [%{text_body: text}] = mails()
+      assert text =~ "30 role changes"
+
+      place = {Ecto.UUID.generate(), Ecto.UUID.generate()}
+      assert RoleChangesNotice.log?(place, nil, @start)
+      refute RoleChangesNotice.log?(place, nil, @start)
+      assert RoleChangesNotice.log?(place, @start, after_start(60))
+      refute RoleChangesNotice.log?(place, @start, after_start(60))
     end
 
     test "of one application are told though another's were told between them", c do

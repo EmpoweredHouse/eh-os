@@ -55,7 +55,7 @@ defmodule Ehos.Grants do
       Ehos.Workloads
     ]
 
-  import Ecto.Query, only: [from: 2, subquery: 1]
+  import Ecto.Query, only: [dynamic: 2, from: 2, subquery: 1]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonNotifier, Scope}
@@ -197,6 +197,8 @@ defmodule Ehos.Grants do
 
   @typedoc "The role changes of one application in one environment, as `many_changes/3` counts them."
   @type changed :: %{
+          application_id: Ecto.UUID.t(),
+          environment_id: Ecto.UUID.t(),
           application: String.t(),
           environment: String.t(),
           changes: non_neg_integer(),
@@ -209,16 +211,13 @@ defmodule Ehos.Grants do
   def changes_a_day, do: @changes_a_day
 
   @doc """
-  The applications, by environment, whose role changes are to be told now (D-267), the most changes
-  first: how many there are after `from` and until `to`, for how many people, and whether one was
-  `stopped?`, refused for the limit of a day after `told_at`.
-
-  An application is told when at least 30 roles changed there, unless as many had changed at
-  `told_at` and were told then: 30 more after it are told again. Another application's telling so
-  hides nothing of this one.
+  The applications, by environment, through which at least 30 roles changed after `from` and until
+  `to`, or where a person was `stopped?`, refused for the limit of a day (D-267): the most changes
+  first, with for how many people. `place` asks for one application and environment, by their ids.
   """
-  @spec many_changes(DateTime.t(), DateTime.t(), DateTime.t()) :: [changed()]
-  def many_changes(from, told_at, to) do
+  @spec many_changes(DateTime.t(), DateTime.t(), {Ecto.UUID.t(), Ecto.UUID.t()} | nil) ::
+          [changed()]
+  def many_changes(from, to, place \\ nil) do
     counted =
       from e in changes(),
         or_where:
@@ -228,14 +227,14 @@ defmodule Ehos.Grants do
     each =
       from e in counted,
         where: e.occurred_at > ^from and e.occurred_at <= ^to,
+        where: ^at(place),
         group_by: [e.application_id, e.environment_id],
         select: %{
           application_id: e.application_id,
           environment_id: e.environment_id,
           changes: filter(count(), e.outcome == :allowed),
-          later: filter(count(), e.outcome == :allowed and e.occurred_at > ^told_at),
           people: filter(count(e.actor_id, :distinct), e.outcome == :allowed),
-          stopped: filter(count(), e.outcome == :refused and e.occurred_at > ^told_at)
+          stopped: filter(count(), e.outcome == :refused)
         }
 
     Repo.all(
@@ -244,11 +243,11 @@ defmodule Ehos.Grants do
         on: a.id == c.application_id,
         join: n in Environment,
         on: n.id == c.environment_id,
-        where:
-          c.stopped > 0 or c.later >= @many_changes or
-            (c.changes >= @many_changes and c.changes - c.later < @many_changes),
+        where: c.stopped > 0 or c.changes >= @many_changes,
         order_by: [desc: c.changes, asc: a.name, asc: n.name],
         select: %{
+          application_id: a.id,
+          environment_id: n.id,
           application: a.name,
           environment: n.name,
           changes: c.changes,
@@ -257,6 +256,11 @@ defmodule Ehos.Grants do
         }
     )
   end
+
+  defp at(nil), do: true
+
+  defp at({application_id, environment_id}),
+    do: dynamic([e], e.application_id == ^application_id and e.environment_id == ^environment_id)
 
   # The decisions that changed a role binding: a grant of a role bound before did not. The
   # condition is that of the index `audit_events_role_changes_index`, word for word.

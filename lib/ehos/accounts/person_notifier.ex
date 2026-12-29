@@ -215,21 +215,22 @@ defmodule Ehos.Accounts.PersonNotifier do
   `since` (D-267): for each application and environment, how many, for how many people, and whether
   a person reached the limit of a day.
   """
-  @spec deliver_role_changes(Person.t(), DateTime.t(), [
+  @spec deliver_role_changes(Person.t(), [
           %{
             application: String.t(),
             environment: String.t(),
             changes: non_neg_integer(),
-            people: pos_integer(),
+            people: non_neg_integer(),
+            since: DateTime.t(),
             stopped?: boolean()
           },
           ...
         ]) :: {:ok, Swoosh.Email.t()} | {:error, term()}
-  def deliver_role_changes(%Person{} = person, since, changed) do
-    deliver(person.email, role_changes(since, changed))
+  def deliver_role_changes(%Person{} = person, changed) do
+    deliver(person.email, role_changes(changed))
   end
 
-  defp role_changes(since, changed) do
+  defp role_changes(changed) do
     {%{context: installation} = base, console} = base()
     {named, more} = Enum.split(changed, @places_named)
 
@@ -241,7 +242,7 @@ defmodule Ehos.Accounts.PersonNotifier do
       body:
         [
           {:paragraph,
-           "An application can grant and take away its own roles for a person who is signed in to it. These are the applications where EHOS counted many such changes since #{utc(since)}, or refused more of them."}
+           "An application can grant and take away its own roles for a person who is signed in to it. These are the applications where EHOS counted many such changes, or refused more of them."}
         ] ++
           Enum.map(named, &{:paragraph, roles_changed(&1)}) ++
           if(more == [],
@@ -266,7 +267,7 @@ defmodule Ehos.Accounts.PersonNotifier do
   defp roles_changed(%{changes: changes, people: people} = changed) do
     "Application #{changed.application}, environment #{changed.environment}: " <>
       "#{counted(changes, "role change", "role changes")}, in the name of " <>
-      "#{counted(people, "person", "people")}." <>
+      "#{counted(people, "person", "people")}, since #{utc(changed.since)}." <>
       if(changed.stopped?, do: " " <> @stopped, else: "")
   end
 

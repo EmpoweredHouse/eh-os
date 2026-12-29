@@ -105,7 +105,7 @@ One person changes at most 100 roles in 24 hours through one application in one 
 bound and a role taken away each count as one change; a grant of a role that is bound already does
 not count. Past that, a grant and a revocation are refused as `too_many_role_changes` (429), and
 nobody is registered. The count is one for all nodes. A person who manages role bindings can still
-make the change in the console. When at least 30 roles change through an application in 2 hours, or
+make the change in the console. When at least 30 roles change through an application in about 2 hours, or
 EHOS refuses a change for the limit, EHOS mails the administrators of the whole platform.
 
 If the grant binds a new role to a person who has not joined, EHOS ends each of their sign-in
