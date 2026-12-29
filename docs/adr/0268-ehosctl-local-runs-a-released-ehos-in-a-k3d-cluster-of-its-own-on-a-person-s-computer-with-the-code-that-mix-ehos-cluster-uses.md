@@ -83,7 +83,8 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
 - **One consent, then the tools.** Before it changes anything, `up` checks Docker, the ports, the
   free disk, and the memory and the CPUs that Docker has against the minimum of
   [D-241](0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md).
-  Below the minimum it warns, as `install` does. Then it lists what it adds to the computer and asks
+  Below that minimum it warns, as `install` does. D-241 gives no number for the disk: the end-to-end
+  test measures it, and the code warns below it. Then it lists what it adds to the computer and asks
   once; `--yes` answers for a script or an AI agent. After a yes it installs k3d, kubectl and Helm
   with mise, at the versions `ehos_platform` pins, as `ehosctl` installs age
   ([T-45](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0045-ehosctl-hands-an-installation-over-in-an-age-file-encrypted-to-the-receiver-s-ssh-key-and-a-copy-that-does-not-own-the-state-refuses-up-and-down.md)),
@@ -91,8 +92,10 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
   [T-13](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0013-ehosctl-runs-the-platform-plane-s-tools-pinned-through-mise-and-keeps-an-installation-s-server-under-the-name-its-governed-commands-use.md)
   says. It installs neither Docker nor mise: it says how, and stops.
 - **The link is a password.** Whoever opens it first is the administrator. `up` prints it, with that
-  warning, only at a terminal. With `--yes`, or where the output goes to a file or an agent, `up`
-  prints no link, and tells the person to run `local invite` in a terminal of their own.
+  warning, only at a terminal. Elsewhere, and with `--yes`, it tells the person to run
+  `local invite` in a terminal of their own. `invite` follows the same rule: where its output is not a
+  terminal, it prints no link and says why. This guards against an accident, not against a program
+  that opens a terminal of its own.
 - **An installation `local`, never the current one.** The cluster is `ehos-local`. Its files are in
   `~/.ehos/local`: the kubeconfig, which only the person's account can read, and the certificate of
   its CA. Every k3d command runs with `KUBECONFIG` set to that file, since `k3d cluster delete`
@@ -105,8 +108,10 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
   names it. The name is reserved: `up` refuses if a server or another address already has it, and
   the `server` commands make, adopt or import no server under it. If the developer's cluster has it,
   at the same address, `up` on a new cluster replaces it, its sign-in and its CAs included. `down`
-  deletes only the cluster and the files that `up` made, and forgets the installation `local` with
-  its sign-in and its CAs, so a new cluster does not meet the old ones. The tools stay.
+  deletes only the cluster and the files that `up` made. If the CA that `ehosctl` keeps for `local`
+  is this cluster's, `down` also removes the sign-in and the CAs, so a new cluster does not meet the
+  old ones. It keeps the address and the links of projects: without its link, a project's next
+  command would go to the current installation, which can be a company's. The tools stay.
 - **This computer alone.** Port 443 for EHOS and its applications, port 5111 for the registry and
   the port of the Kubernetes API are bound to `127.0.0.1`. 443 and 5111 are fixed. 443 has to be:
   the address of EHOS is one string in the browser and in the cluster
@@ -118,13 +123,13 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
 - **`local push` prints the reference that `deploy` takes**, with the registry's name inside the
   cluster and the digest. `ehosctl deploy` does not change: it stays on the governed plane and never
   calls Docker.
-- **`local setup` acts as the person who signed in.** It classifies `trial` to serve
-  non-production environments, and makes the default environment template and binds `trial` to it.
+- **`local setup` acts as the person who signed in.** It classifies `trial` to serve non-production
+  environments, and makes the default environment template and binds `trial` to it.
   [D-57](0057-several-production-environments-and-resources-apart.md) and
   [D-108](0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)
   leave the class to a person, so `up` does not set it from inside the cluster, and the audit record
-  says who did. Production is not part of `setup`: a person who wants to try a promotion of an
-  application with a database classifies `shared` first, as on a server.
+  says who did. Production is not part of `setup`: a person who wants to try a promotion prepares a
+  production environment first, as `docs/INSTALLING.md` says for a server.
 - **The chart's defaults, with two changes.** The sizes are the chart's, not those of the cluster
   tests, and a promotion needs no second person
   ([D-128](0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
@@ -146,12 +151,12 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
   cluster. Both need ports 443 and 5111. If the other cluster holds them, `up` and `start` name it
   and the command that stops it, and do not stop it themselves.
 - **No copy of the data, and one rule for Kubernetes.** k3d cannot move a cluster to another k3s.
-  The oldest Kubernetes that a release runs on is the `kubeVersion` of its chart, so that value has
-  to be true. It says 1.33 today, although
+  Each release names, in a new field of its `release.json`, the oldest Kubernetes that a local
+  cluster may have for it: 1.37 today, for the fault that
   [D-148](0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)
-  found that EHOS needs 1.37. It becomes 1.37 before `local` is released, and a later change that
-  needs a newer Kubernetes raises it in the same pull request. `up`, `start` and `upgrade` follow
-  that rule and not the pin of k3s:
+  found on 1.36. The `kubeVersion` of the chart cannot give it: it is 1.33 and stays so, since D-148
+  has `install` warn, and not refuse, on a cluster that `ehosctl` did not make. `up`, `start` and
+  `upgrade` follow the new field, and not the pin of k3s:
   - If the cluster is older than the release needs, `upgrade` changes nothing and says to run `down`
     and `up`, which starts with no data.
   - If the k3s that this `ehosctl` pins is itself too old for the release, `up` and `upgrade` say to
@@ -164,9 +169,9 @@ On acceptance, this record amends [D-27](0027-local-toolchain-and-cluster.md) (t
 cluster is no longer eh-os's alone, and Mix is the entry point for the developer's cluster only),
 [D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
 (the platform plane also has commands that need only Docker) and D-92 (the package also makes the
-local cluster). `mix ehos.cluster deploy` keeps D-148's stricter rule, which refuses a cluster older
-than the pin. In ehos-tools, `local up` installs tools that T-13 leaves to the person, and a sign-in
-to `local` is an exception to how
+local cluster, and `release.json` has one more field). `mix ehos.cluster deploy` keeps D-148's
+stricter rule, which refuses a cluster older than the pin. In ehos-tools, `local up` installs tools
+that T-13 leaves to the person, and a sign-in to `local` is an exception to how
 [T-07](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0007-ehosctl-keeps-installations-as-named-contexts-in-a-json-file-in-the-users-config-directory.md)
 chooses the current installation. The ehos-tools pull requests that build them record both there.
 
@@ -205,8 +210,8 @@ chooses the current installation. The ehos-tools pull requests that build them r
   application are in the project's folder, and a local EHOS is for trying an application: `up`
   says that real data belongs on a server.
 - Bad, because both clusters answer at `https://ehos.localhost` under different CAs. A developer who
-  changes from one to the other removes the installation `local`, signs in again with the other CA,
-  and gets the browser's warning again.
+  changes from one to the other signs in again with the other CA, which replaces the CAs kept for
+  `local`, and gets the browser's warning again.
 - Neutral: the browser warns about the certificate, as today.
 
 ### Confirmation
@@ -218,14 +223,17 @@ To be written with the code:
 - The same test finds each published port on `127.0.0.1` alone, and `~/.kube/config` byte for byte
   the same after `up` and after `down`. No command without a name reaches `local` after `login`,
   also where `config.json` says that `local` is current.
-- The same test then runs `up`, `login` and `ehosctl db connect` on a second cluster.
-- A test shows that `up` prints no link with `--yes` or without a terminal, and one that `up`
-  refuses a remote Docker, an old Docker Engine on Linux and a name `local` that is taken.
+- The same test then runs `up`, `login` and `ehosctl db connect` on a second cluster. Between the
+  two, a command in a project linked to `local` is refused, and does not reach the current
+  installation.
+- A test shows that `up` and `invite` print no link without a terminal, nor `up` with `--yes`, and
+  one that `up` refuses a remote Docker, an old Docker Engine on Linux and a name `local` that is
+  taken.
 - eh-os's Cluster job passes on the moved code.
 - A test of the package shows `up` and `down` leave a cluster `ehos` as it was, and `up` refused
   while it holds the ports.
-- A test shows `upgrade` refused, with nothing changed, on a Kubernetes older than the chart's
-  `kubeVersion`, and `up` and `upgrade` refused when the pin of `ehosctl` is older than it.
+- A test shows `upgrade` refused, with nothing changed, on a Kubernetes older than the release
+  names, and `up` and `upgrade` refused when the pin of `ehosctl` is older than it.
 - `Ehosctl.CommandTest` holds each `local` command to its plane. `docker` and `k3d` join the
   programs it looks for, and a governed command may not reach the module of the cluster, so
   `setup` and `deploy` call neither.
