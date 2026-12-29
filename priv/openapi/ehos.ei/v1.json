@@ -1385,7 +1385,7 @@
               "string",
               "null"
             ],
-            "description": "With `change`: the version it is counted from when an activation in between had no description or could not be rendered; else `null`. With `full`: the version of the last description before it; `null` when there is none."
+            "description": "With `change`: the version it is counted from when an activation in between had no description or could not be rendered; else `null`. With `full`: the version the feed described last before it; `null` when there is none. That version has no item of its own when it changed nothing for the business."
           },
           "activeAt": {
             "oneOf": [

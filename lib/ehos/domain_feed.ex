@@ -12,13 +12,13 @@ defmodule Ehos.DomainFeed do
     * `item`: the first activation with documents is a `full` item; a later one, the `change`
       from the last activation the feed described. A later one is a `full` item too when the
       documents of the two were pruned with different schemas, so that a move of the pin is never
-      read as a change, and when the change failed twice, so that documents of the earlier
-      activation that the renderer now refuses do not stop the feed;
+      read as a change, and when the change failed twice, or was twice larger than the role may
+      answer, so that no activation stops the feed for those after it;
     * `no_change`: it carries the same documents as the last one described, or nothing changed for
       the business;
     * `no_documents`: it carries no domain's graph document;
     * `failed`: the renderer failed three times in a row, on any node, the last time at the whole
-      description, or the item would be larger than the role may answer (`too_large`).
+      description, or the whole description would be larger than the role may answer (`too_large`).
 
   A change after an activation that was not described names in `since` the version it is counted
   from, and a later `full` item the version described before it. `page/3` serves the items up to
@@ -61,11 +61,10 @@ defmodule Ehos.DomainFeed do
   @timeout 30_000
   # 64 MiB, in words, for one render: its heap, what a garbage collection needs beside it, and each
   # binary it refers to, at the binary's whole size. Five renders run at once on a node at most, the
-  # renderer's and four readers', so 320 MiB of the governance plane's 512. The bound is checked at
-  # a garbage collection, so binaries made since the last one come on top: of a document made to
-  # take memory, 121 MiB were seen in all, and 861 before binaries counted. Measured, one render
-  # holds the whole description of some 3 MiB of documents, or the change between two sets of some
-  # 1.4 MiB each (D-EI).
+  # renderer's and four readers', in the governance plane's 512 MiB. The bound is checked at a
+  # garbage collection, so a render can pass it for a moment: 68 and 72 MiB were seen, of a document
+  # made to take memory and of 29 MiB of documents. Measured, one render holds the whole
+  # description of some 4 MiB of documents, or the change between two sets of some 2 MiB each (D-EI).
   @max_heap_words 8_388_608
   # How long a reader of `current/2` waits for its render before it is answered `:rendering`.
   @current_wait 5_000
@@ -264,22 +263,19 @@ defmodule Ehos.DomainFeed do
     MapSet.size(digests) == 1 and not MapSet.member?(digests, nil)
   end
 
-  defp documents(%Activation{deployment_id: id}),
-    do: id |> Landscape.documents() |> Enum.map(&copied(&1.document))
-
-  # A document with each string a binary of its own. As the database's answer is decoded, a string
-  # is a part of the document's whole JSON text, and in the render's task each part of more than 64
-  # bytes counts as that whole text: one document of 0.7 MiB counted as 1.2 GiB.
-  defp copied(%{} = map), do: Map.new(map, fn {key, value} -> {copied(key), copied(value)} end)
-  defp copied(list) when is_list(list), do: Enum.map(list, &copied/1)
-  defp copied(string) when is_binary(string), do: :binary.copy(string)
-  defp copied(value), do: value
+  # As JSON, which the render's task decodes: within its bound, and in the one process that reads
+  # the strings. A decoded string is a part of its document's whole text, and sent to another
+  # process, each of more than 64 bytes counts there as that whole text: one document of 0.7 MiB
+  # counted as 1.2 GiB.
+  defp documents(%Activation{deployment_id: id}), do: Landscape.documents_json(id)
 
   defp parts(%{kind: "full", documents: documents}, render),
-    do: render.document(documents, @budget)
+    do: documents |> decoded() |> render.document(@budget)
 
   defp parts(%{kind: "change", before: before, documents: documents}, render),
-    do: render.diff(before, documents, @budget)
+    do: before |> decoded() |> render.diff(decoded(documents), @budget)
+
+  defp decoded(documents), do: Enum.map(documents, &Jason.decode!/1)
 
   # The render runs in a task of its own, killed past its time or its memory, so that what it raises
   # or how long it runs reaches no caller's process. Its binaries count too: a long string joined
@@ -322,9 +318,16 @@ defmodule Ehos.DomainFeed do
       parts: Enum.with_index(parts, 1)
     }
 
-    if largest_size(activation, item) > @max_item_bytes,
-      do: written(activation, %{outcome: "failed", reason: "too_large"}),
-      else: written(activation, %{outcome: "item", item: item})
+    cond do
+      largest_size(activation, item) <= @max_item_bytes ->
+        written(activation, %{outcome: "item", item: item})
+
+      plan.kind == "change" ->
+        failed(activation, plan, "too_large")
+
+      true ->
+        written(activation, %{outcome: "failed", reason: "too_large"})
+    end
   end
 
   defp settled({:error, reason}, activation, plan, _render), do: failed(activation, plan, reason)
@@ -613,7 +616,11 @@ defmodule Ehos.DomainFeed do
   defp rendered_once(key, documents, render, opts) do
     case Registry.register(@renders, key, nil) do
       {:ok, _owner} ->
-        _kept = fn -> render.document(documents, @budget) end |> bounded(opts) |> kept(key)
+        _kept =
+          fn -> documents |> decoded() |> render.document(@budget) end
+          |> bounded(opts)
+          |> kept(key)
+
         :ok
 
       {:error, {:already_registered, _render}} ->
@@ -754,7 +761,12 @@ defmodule Ehos.DomainFeed do
         where: a.deployment_id in type(^deployment_ids, {:array, :binary_id}),
         select:
           {a.deployment_id,
-           %{outcome: coalesce(o.outcome, "pending"), reason: coalesce(o.reason, t.reason)}}
+           %{
+             outcome: coalesce(o.outcome, "pending"),
+             # An item may have been written after attempts that failed.
+             reason:
+               fragment("CASE WHEN ? IS NULL THEN ? ELSE ? END", o.outcome, t.reason, o.reason)
+           }}
     )
     |> Map.new()
   end
