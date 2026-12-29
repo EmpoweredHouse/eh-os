@@ -209,10 +209,35 @@ defmodule EhosWeb.EiExportComponentsTest do
     said = shown([stops, starts, %{stops | field: "city"}])
 
     assert texts(said, "#review-views-0 > tr:first-child > td:nth-child(4)") == ["2 change"]
-    assert texts(said, "[data-check]") == ["1 other value under the same name"]
+
+    assert texts(said, "#review-views-0 > tr:first-child > td:nth-child(2)") == [
+             "1 other value under the same name"
+           ]
 
     assert texts(shown([stops, starts]), "#review-views-0 > tr:first-child > td:nth-child(4)") ==
              ["1 changes"]
+  end
+
+  # "To check" does not count a pseudonym, so "Values" must, also in a view that left before.
+  test "counts the values that leave as pseudonyms after the approval in each view" do
+    values = fn fields ->
+      texts(shown(fields), "#review-views-0 > tr:first-child > td:nth-child(4)")
+    end
+
+    pseudonym = %{value() | field: "member_id", change: "starts", from: nil, to: "pseudonym"}
+    plain = %{pseudonym | field: "city", to: "plain"}
+
+    assert values.([pseudonym]) == ["1 changes 1 as a pseudonym"]
+
+    assert values.([pseudonym, %{pseudonym | field: "team_id"}, plain]) == [
+             "3 change 2 as pseudonyms"
+           ]
+
+    assert values.([%{value() | change: "exit", from: "plain", to: "pseudonym"}]) == [
+             "1 changes 1 as a pseudonym"
+           ]
+
+    assert values.([%{value() | from: "pseudonym"}]) == ["1 changes"]
   end
 
   test "counts what the approver must check, and sets apart what widens authority" do

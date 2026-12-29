@@ -386,13 +386,11 @@ defmodule EhosWeb.EiExportComponents do
     |> counted("1 changes", "change") || "unchanged"
   end
 
-  defp pseudonyms_said(%{change: "starts", fields: fields}) do
+  defp pseudonyms_said(%{fields: fields}) do
     fields
     |> Enum.count(&(&1.to == "pseudonym"))
     |> counted("1 as a pseudonym", "as pseudonyms")
   end
-
-  defp pseudonyms_said(_view), do: nil
 
   defp pseudonyms?(views) do
     Enum.any?(views, fn view -> Enum.any?(view.fields, &("pseudonym" in [&1.from, &1.to])) end)
