@@ -230,6 +230,9 @@ the promotion is decided, and for a utility service.
     same person count as one;
   - the value at the same `view`, `field` and `path`.
 
+  A document does not count for a value that it let out as it is, at the same place of the same read
+  model.
+
   In two cases EHOS does not know the identifier again. Its change is then `starts`, and `widens` is
   true only when it is personal:
   - the contract does not say what the identifier names, and its view, field or `path` has another

@@ -326,13 +326,14 @@ stores, and the part that faces the internet holds nothing that opens the databa
 - **What was a pseudonym for recipients** is read from the export document of the last deployment
   that was active there and brought one, and from those of the deployments decided after it, also of
   one that failed, because recipients could read by it while it rolled out. So a deployment without
-  an export, or one that failed, is no way around the rule. The activations of deployments say which
-  were active. An identifier was a pseudonym when one of these documents let out as one any
+  an export between the two is no way around the rule, and one that failed counts until another with
+  an export is active. The activations of deployments say which were active. An identifier was a pseudonym when one of these documents let out as one any
   identifier of its entity, or of an entity with the same subject, in whatever view, field or path;
   or when it let out as one the value at its own place, which is the view's name, the field and the
   path. So a new name for the view, its read model or the field, or a second view beside the first,
-  is no way around it either. The review shows such a value as one that was a pseudonym, not as one
-  that starts. The approval reads these documents again. So where another deployment brought one
+  is no way around it either. A document that let the value out as it is, at the same place of the
+  same read model, does not count for that value. The review shows a value that was a pseudonym so,
+  and not as one that starts. The approval reads these documents again. So where another deployment brought one
   after the review and failed, the approval can need the right although the review did not say so.
 - That leaves two ways open, and the review shows each as a value that starts. An identifier whose
   contract does not say what it names is known by its place alone: one that was a pseudonym in the
