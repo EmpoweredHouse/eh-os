@@ -8,6 +8,7 @@ defmodule Ehos.DomainFeedTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.DomainFeedFixtures
+  import Ehos.GraphDocumentFixtures, only: [ledger_contract_graph: 2]
   import ExUnit.CaptureLog
   import Hammox
 
@@ -162,6 +163,7 @@ defmodule Ehos.DomainFeedTest do
       _failing = activated(feed, [graph(feed, "Accounts")])
       stub(RenderMock, :digest, &RenderImpl.digest/0)
       stub(RenderMock, :diff, fn _before, _after, _budget -> raise ArgumentError, "no" end)
+      stub(RenderMock, :document, fn _documents, _budget -> raise ArgumentError, "no" end)
 
       capture_log(fn ->
         assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
@@ -190,6 +192,7 @@ defmodule Ehos.DomainFeedTest do
       _failing = activated(feed, [graph(feed, "Accounts")])
       stub(RenderMock, :digest, &RenderImpl.digest/0)
       stub(RenderMock, :diff, fn _before, _after, _budget -> raise ArgumentError, "no" end)
+      stub(RenderMock, :document, fn _documents, _budget -> raise ArgumentError, "no" end)
 
       capture_log(fn ->
         assert DomainFeed.render_next(render: RenderMock) == {:retry, "error"}
@@ -208,12 +211,83 @@ defmodule Ehos.DomainFeedTest do
              ]
     end
 
+    test "a change from documents the renderer refuses is a full item at the third attempt", %{
+      feed: feed
+    } do
+      # An earlier renderer described the first activation's documents, which this one refuses.
+      first = activated(feed, [graph(feed, "Bookkeeping", &twice/1)])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      expect(RenderMock, :document, fn _documents, budget ->
+        RenderImpl.document([feed |> graph("Bookkeeping") |> Jason.decode!()], budget)
+      end)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+
+      second = activated(feed, [graph(feed, "Accounts")])
+
+      log =
+        capture_log(fn ->
+          assert DomainFeed.render_next() == {:retry, "error"}
+          assert DomainFeed.render_next() == {:retry, "error"}
+          assert DomainFeed.render_next() == {:rendered, :item}
+        end)
+
+      assert log =~ "partnership:twice"
+
+      third = activated(feed, [graph(feed, "Ledger")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+      assert_described(page, "FeedPage")
+
+      assert summary(page) == [
+               {item(feed, first), "full", nil, version(first), nil},
+               {item(feed, second), "full", nil, version(second), version(first)},
+               {item(feed, third), "change", version(second), version(third), nil}
+             ]
+    end
+
+    test "a change two nodes fail at once is still tried as a full item before it is failed", %{
+      feed: feed
+    } do
+      first = activated(feed, [graph(feed, "Bookkeeping")])
+      assert DomainFeed.render_next() == {:rendered, :item}
+      second = activated(feed, [graph(feed, "Accounts")])
+      test = self()
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+      stub(RenderMock, :document, &RenderImpl.document/2)
+
+      stub(RenderMock, :diff, fn _before, _after, _budget ->
+        send(test, {:rendering, self()})
+        assert_receive :go, 5_000
+        raise ArgumentError, "no"
+      end)
+
+      capture_log(fn ->
+        renders =
+          for _node <- 1..3, do: Task.async(fn -> DomainFeed.render_next(render: RenderMock) end)
+
+        rendering =
+          for _node <- 1..3 do
+            assert_receive {:rendering, render}, 5_000
+            render
+          end
+
+        for render <- rendering, do: send(render, :go)
+        assert Task.await_many(renders) == List.duplicate({:retry, "error"}, 3)
+      end)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :item}
+
+      assert {:ok, page} = DomainFeed.page(feed, item(feed, first), 10)
+      assert summary(page) == [{item(feed, second), "full", nil, version(second), version(first)}]
+    end
+
     test "a document with two relations of one id, which EHOS keeps, ends failed", %{feed: feed} do
       first = activated(feed, [graph(feed, "Bookkeeping")])
       assert DomainFeed.render_next() == {:rendered, :item}
-      partnership = %{"id" => "partnership:twice", "from" => "context:a", "to" => "context:b"}
-      twice = &put_in(&1, ["relations", "partnership"], [partnership, partnership])
-      refused = activated(feed, [graph(feed, "Accounts", twice)])
+      refused = activated(feed, [graph(feed, "Accounts", &twice/1)])
 
       log =
         capture_log(fn ->
@@ -272,6 +346,46 @@ defmodule Ehos.DomainFeedTest do
         assert Process.alive?(renderer)
         :persistent_term.erase({__MODULE__, :slow})
       end)
+    end
+
+    test "a render that builds large binaries on a small heap ends failed for its memory", %{
+      feed: feed
+    } do
+      large = activated(feed, [graph(feed, "Bookkeeping")])
+      stub(RenderMock, :digest, &RenderImpl.digest/0)
+
+      # 128 binaries of 1 MiB, twice the bound, which the heap holds as 128 references.
+      stub(RenderMock, :document, fn documents, budget ->
+        built = for byte <- 1..128, do: :binary.copy(<<byte>>, 1_048_576)
+        [part | _rest] = RenderImpl.document(documents, budget)
+        [%{part | bytes: IO.iodata_length(built)}]
+      end)
+
+      assert DomainFeed.render_next(render: RenderMock) == {:retry, "memory"}
+      assert DomainFeed.render_next(render: RenderMock) == {:retry, "memory"}
+      assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
+
+      assert DomainFeed.states([large.deployment_id]) ==
+               %{large.deployment_id => %{outcome: "failed", reason: "memory"}}
+    end
+
+    test "a contract's document near the largest that EHOS takes is described, and a change of it",
+         %{feed: feed} do
+      documents = fn rule -> [graph(feed, "Bookkeeping"), largest_contract(rule)] end
+      assert byte_size(largest_contract("A booking")) in 950_000..1_048_576
+      first = activated(feed, documents.("A booking"))
+      second = activated(feed, documents.("An entry"))
+
+      assert rendered_all() == [:item, :item]
+      assert {:ok, page} = DomainFeed.page(feed, nil, 10)
+
+      assert summary(page) == [
+               {item(feed, first), "full", nil, version(first), nil},
+               {item(feed, second), "change", version(first), version(second), nil}
+             ]
+
+      assert {:ok, %{item: current}} = DomainFeed.current(feed)
+      assert current == item(feed, second)
     end
 
     test "an item larger than the role may answer fails at once", %{feed: feed} do
@@ -527,6 +641,34 @@ defmodule Ehos.DomainFeedTest do
       assert Enum.map(items, &{&1.item, &1.kind}) ==
                activations |> changed() |> Enum.map(&item(feed, &1)) |> kinds()
     end
+  end
+
+  # `graph` with two relations of one id, which EHOS keeps and the renderer refuses.
+  defp twice(graph) do
+    partnership = %{"id" => "partnership:twice", "from" => "context:a", "to" => "context:b"}
+    put_in(graph, ["relations", "partnership"], [partnership, partnership])
+  end
+
+  # A contract's document with 2,750 rules, each named `rule` and its number, near the largest
+  # document EHOS takes. Each name is longer than 64 bytes, so a string of its own in memory.
+  defp largest_contract(rule) do
+    ledger_contract_graph("ledger.bookkeeping", fn graph ->
+      [invariant | _rest] = graph["nodes"]["invariant"]
+
+      rules =
+        for n <- 1..2_750 do
+          name = "rule_#{n}"
+
+          %{
+            invariant
+            | "id" => "invariant:ledger.bookkeeping:unit:copy:#{name}",
+              "name" => name,
+              "label" => "#{rule} #{n} is kept #{String.duplicate("as the ledger says ", 10)}"
+          }
+        end
+
+      put_in(graph, ["nodes", "invariant"], graph["nodes"]["invariant"] ++ rules)
+    end)
   end
 
   # The activations that change the description: one with documents other than the last described.

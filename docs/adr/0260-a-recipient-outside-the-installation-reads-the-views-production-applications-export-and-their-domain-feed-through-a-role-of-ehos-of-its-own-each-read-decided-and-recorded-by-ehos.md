@@ -364,7 +364,11 @@ stores, and the part that faces the internet holds nothing that opens the databa
   whole, so a moved pin is never read as a change of the business.
 - An activation the renderer fails three times in a row, on any node, or whose item would be
   larger than the role may answer, is marked failed. The next item names in `since` the version
-  it counts from.
+  it counts from. After two failures at what changed, the third attempt writes the whole
+  description: a newer renderer can refuse the documents of the last activation described, and
+  every later change is counted from them, so without it one refusal would stop the feed.
+- One render has 30 seconds and 64 MiB of memory, its binaries counted. At most five
+  run at once on one node.
 - EHOS keeps each item and never changes it. It serves the items as a feed per application and
   environment, up to the first activation that has no outcome yet, so a later item is never read
   before an earlier one. An item's name and its parts' ids never change.
@@ -489,6 +493,12 @@ Reading environments other than production.
 - Bad, because each read waits for the governance plane.
 - Bad, because the recipient's private key lives in EI's settings. A leak is bounded by the key's
   end, its removal, and the reads recorded under it.
+- Bad, because the 64 MiB of a render hold less than a deployment may bring, 32 MiB of graph
+  documents. Measured on 29 December 2026 with copies of two example contracts of ehos_contract, a
+  render held the whole description of 144 documents, some 3.2 MiB in all, one of 160 but not
+  another, and none of 192. It held the change between two sets of 64 documents, some 1.4 MiB
+  each, and not of 96. An application past the first bound has no business description, and the
+  console says why. One past the second alone gets the whole description at each change.
 - Bad, because the feed is a second copy of what the graph documents say, frozen by the renderer
   of its day.
 - Bad, because the renderer is pinned to a commit of ehos_contract that is not released yet; its
