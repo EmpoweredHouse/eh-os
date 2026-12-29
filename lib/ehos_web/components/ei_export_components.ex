@@ -3,9 +3,10 @@ defmodule EhosWeb.EiExportComponents do
   Shows what a promotion lets out to recipients, the systems outside the installation that read
   through the role `ei` (D-EI): the export on each side, whether the business description starts or
   stops leaving, and each view and value of the candidate's export document that starts or stops
-  leaving against production's, or changes, as `Ehos.EiExport.changes/2` gives them. A value that took another's place says so. A personal
-  value, a value a person writes and an identifier with no referent are marked, for the approver to
-  read before the rest. A label is isolated in `<bdi>`, as a capability's is (D-75).
+  leaving against production's, or changes, as `Ehos.EiExport.changes/2` gives them. A view or a
+  value that took another's place says so. A personal value, a value a person writes and an
+  identifier with no referent are marked, for the approver to read before the rest. A label is
+  isolated in `<bdi>`, as a capability's is (D-75).
   """
 
   use Phoenix.Component

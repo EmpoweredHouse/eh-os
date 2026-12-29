@@ -458,7 +458,7 @@ defmodule Ehos.EiExport.ChangesTest do
       changes = EiExport.changes(export_document(), candidate)
 
       assert views(changes) == [{"entries", "stops"}, {"entries", "starts"}]
-      assert [%{fields: []} = old, new] = changes.views
+      assert [old, new] = changes.views
 
       assert {old.contract, old.read_model} == {"ledger.entries", "entries"}
 
@@ -467,8 +467,20 @@ defmodule Ehos.EiExport.ChangesTest do
 
       assert [%{fields: every}] = views_of(EiExport.changes(nil, candidate), "entries")
       assert new.fields == every
+
+      assert old.fields ==
+               Enum.map(every, &%{&1 | change: "stops", from: &1.to, to: nil, widens: false})
+
       refute changes.widens
     end
+  end
+
+  test "a view that another read model took over says of each whether it is read as documents" do
+    production = with_view(export_document(), "entries", &%{&1 | "document" => true})
+    candidate = with_view(production, "entries", &%{&1 | "read_model" => "other"})
+
+    assert [old, new] = EiExport.changes(production, candidate).views
+    assert {old.document, new.document} == {%{from: true, to: false}, %{from: false, to: true}}
   end
 
   test "a personal value of a read model that took another's place widens, also where the other let one out" do
@@ -509,16 +521,24 @@ defmodule Ehos.EiExport.ChangesTest do
       "additionalProperties" => false
     }
 
-    for personal <- [true, false] do
+    for personal <- [true, false], read_model <- ["entries", "other"] do
       production = add_field(export_document(), "entries", pseudonym)
       moved = field("contact", inside, "plain", %{"personal_allowed" => personal})
-      candidate = add_field(export_document(), "entries", moved)
 
-      assert %{views: [view], widens: ^personal} = EiExport.changes(production, candidate)
+      candidate =
+        export_document()
+        |> add_field("entries", moved)
+        |> with_view("entries", &%{&1 | "read_model" => read_model})
 
-      assert values(view) == [
-               {"contact", ["id"], "starts", nil, "plain"},
-               {"contact", [], "stops", "pseudonym", nil}
+      changes = EiExport.changes(production, candidate)
+      assert changes.widens == personal
+
+      assert changes.views
+             |> Enum.flat_map(&values/1)
+             |> Enum.filter(&(elem(&1, 0) == "contact"))
+             |> Enum.sort() == [
+               {"contact", [], "stops", "pseudonym", nil},
+               {"contact", ["id"], "starts", nil, "plain"}
              ]
     end
   end
