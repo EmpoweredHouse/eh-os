@@ -176,7 +176,12 @@ defmodule Ehos.EiExport.Changes do
           into: %{},
           do: {place, value.pseudonym}
         ),
-      plain: MapSet.new(plain, fn {view, value} -> as_it_is(view, value) end)
+      # One read model behind two views, with a pseudonym in one of them, counts as the pseudonym.
+      plain:
+        MapSet.difference(
+          MapSet.new(plain, fn {view, value} -> as_it_is(view, value) end),
+          MapSet.new(pseudonyms, fn {view, value} -> as_it_is(view, value) end)
+        )
     }
   end
 
@@ -188,9 +193,9 @@ defmodule Ehos.EiExport.Changes do
       {view["contract"], view["read_model"], place(value)}
     ]
 
-  # A value of one read model, at one place, of one kind.
+  # A value of one read model, whatever its table is named, at one place, of one kind.
   defp as_it_is(view, value),
-    do: {view["contract"], view["read_model"], view["name"], place(value), value.kind}
+    do: {view["contract"], view["read_model"], place(value), value.kind}
 
   defp values(view, untyped) do
     for field <- view["fields"], {path, leaf} <- leaves(field["schema"], []) do

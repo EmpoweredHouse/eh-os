@@ -589,6 +589,22 @@ defmodule Ehos.EiExport.ChangesTest do
     defp under(document, view, name),
       do: with_view(document, view, &%{&1 | "name" => name, "read_model" => name})
 
+    defp untyped_id, do: leaf("string", "id", %{"x-ehos-pseudonym" => "untyped:id"})
+
+    # A view of one field, and what of the views of a candidate widens against those let out.
+    defp of_table(table, read_model, field) do
+      %{"views" => views} = export_document()
+      entries = Enum.find(views, &(&1["name"] == "entries"))
+      %{entries | "name" => table, "read_model" => read_model, "fields" => [field]}
+    end
+
+    defp started_among(let_out, candidate) do
+      [let_out, candidate] =
+        for views <- [let_out, candidate], do: %{export_document() | "views" => views}
+
+      EiExport.personal_started(nil, candidate, [let_out])
+    end
+
     defp widening(changes) do
       for view <- changes.views, value <- view.fields, value.widens do
         {view.view, view.change, value.field, value.path, value.change, value.from, value.to}
@@ -709,8 +725,8 @@ defmodule Ehos.EiExport.ChangesTest do
     end
 
     test "widens under another name of the table, also where it refers to no entity" do
-      untyped = leaf("string", "id", %{"x-ehos-pseudonym" => "untyped:id"})
-      production = add_field(export_document(), "entries", field("contact", untyped, "pseudonym"))
+      contact = field("contact", untyped_id(), "pseudonym")
+      production = add_field(export_document(), "entries", contact)
 
       candidate =
         export_document()
@@ -726,6 +742,40 @@ defmodule Ehos.EiExport.ChangesTest do
         elsewhere = with_view(candidate, "entries_2", &Map.merge(&1, other))
         assert widening(EiExport.changes(production, elsewhere)) == []
       end
+    end
+
+    test "does not widen from a read model that let it out as it is, whatever its table is named" do
+      let_out = [
+        of_table("entries", "entries", field("contact", untyped_id(), "pseudonym")),
+        of_table("accounts", "accounts", field("contact", leaf("string", "id")))
+      ]
+
+      for table <- ["entries", "accounts", "accounts_2"] do
+        candidate = [of_table(table, "accounts", field("contact", leaf("string", "id")))]
+        assert started_among(let_out, candidate) == []
+      end
+
+      # Nor where its entity has a pseudonym in another view.
+      author = field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"}))
+
+      let_out = [
+        of_table("entries", "entries", field("member_id", member_id(), "pseudonym")),
+        of_table("accounts", "accounts", author)
+      ]
+
+      assert started_among(let_out, [of_table("accounts_2", "accounts", author)]) == []
+    end
+
+    test "widens from a read model behind two views when one of them let out a pseudonym" do
+      plain = field("contact", leaf("string", "id"))
+
+      let_out = [
+        of_table("entries", "entries", field("contact", untyped_id(), "pseudonym")),
+        of_table("entries_2", "entries", plain)
+      ]
+
+      assert started_among(let_out, [of_table("entries_3", "entries", plain)]) ==
+               ["entries_3.contact"]
     end
 
     # A document of 1 MiB can hold thousands of pseudonyms and of entities of one subject.
