@@ -349,7 +349,6 @@ defmodule Ehos.EiReadsTest do
     end
   end
 
-  # The statements of docs/audit-api.md, "Before you add new keys for the recipients".
   describe "what one application lets out" do
     test "is what the list has of it, with each value that leaves", c do
       office = submitted(c)
@@ -389,6 +388,7 @@ defmodule Ehos.EiReadsTest do
     end
   end
 
+  # The statements of docs/audit-api.md, "Before you add new keys for the recipients".
   describe "the guide to what leaves" do
     test "deletes the export documents that nothing names, and no other", c do
       [ledger, office, visits] = for _ <- 1..3, do: submitted(c)
