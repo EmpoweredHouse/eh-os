@@ -809,6 +809,26 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert File.exists?(Path.join(dir, "server.tfvars.json"))
     end
 
+    # The stacktrace of a program that cannot start holds its environment, the secrets included.
+    test "tells only the kind of an error that stops ehosctl from starting", %{
+      opts: opts,
+      dir: dir
+    } do
+      made(dir)
+      mock_environment(%{"EHOS_STATE_PASSPHRASE" => "p", "GHCR_TOKEN" => "t"})
+      expect(CommandRunnerMock, :run_env, fn _binary, _args, _env -> :erlang.error(:eacces) end)
+
+      opts =
+        opts
+        |> Keyword.delete(:ehosctl)
+        |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
+
+      assert ServerCheck.down(opts) ==
+               {:error, "/bin/ehosctl could not be started: ErlangError"}
+
+      assert File.exists?(Path.join(dir, "server.tfvars.json"))
+    end
+
     test "says the server is removed when its folder cannot be", %{opts: opts, dir: dir} do
       made(dir)
       locked = Path.join(dir, "locked")

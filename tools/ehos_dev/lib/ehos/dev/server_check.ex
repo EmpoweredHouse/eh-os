@@ -390,6 +390,11 @@ defmodule Ehos.Dev.ServerCheck do
       {:error, :not_found} ->
         {:error, "#{binary} is not there to run"}
     end
+  rescue
+    # A program that cannot start raises with its environment in the stacktrace, secrets included,
+    # and `down/1` has no step around it: the kind of the error alone is told.
+    exception ->
+      {:error, "#{binary} could not be started: #{inspect(exception.__struct__)}"}
   end
 
   # A path, or a function that downloads the binary when it is first needed, as `down/1` does
