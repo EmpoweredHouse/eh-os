@@ -5,6 +5,11 @@ defmodule Ehos.Accounts.SecondFactorCover do
   the people whose accounts existed at that end, and only if its day had come by then. A renewal
   covers everyone again, and gives each person it newly covers a day 7 days after it.
 
+  Whom it covers after an end follows the day as it stood at that end. A later day set after the
+  end moves the day of the people it covers, and covers nobody else, nor fewer people: the first
+  such change keeps the day it replaced (`keep_day_at_end!/2`). An earlier day needs a license,
+  so none comes while the cover has ended.
+
   The end is one row, which `Ehos.Licensing` writes in each write of licenses (`put!/2`). It is
   known ahead, so the answer depends on the clock alone, never on when a job ran. With no row, or
   no end, the requirement covers everyone: only a known end narrows it.
@@ -21,13 +26,19 @@ defmodule Ehos.Accounts.SecondFactorCover do
 
   @typedoc """
   What the cover is made of: when the cover of the feature ends, or nil when no end is known, and
-  every renewal after an end, the earliest first.
+  the requirement's day as it stood at the end, once a later day replaced it, and every renewal
+  after an end, the earliest first.
   """
-  @type cover :: %{covered_until: DateTime.t() | nil, renewals: [SecondFactorRenewal.t()]}
+  @type cover :: %{
+          covered_until: DateTime.t() | nil,
+          day_at_end: Date.t() | nil,
+          renewals: [SecondFactorRenewal.t()]
+        }
 
   @primary_key {:id, :boolean, autogenerate: false, default: true}
   schema "second_factor_cover" do
     field :covered_until, :utc_datetime
+    field :day_at_end, :date
 
     timestamps(type: :utc_datetime)
   end
@@ -42,15 +53,19 @@ defmodule Ehos.Accounts.SecondFactorCover do
           left_join: r in SecondFactorRenewal,
           on: true,
           order_by: [r.renewed_at, r.id],
-          select: {c.covered_until, r}
+          select: {c.covered_until, c.day_at_end, r}
       )
 
     case rows do
       [] ->
-        %{covered_until: nil, renewals: []}
+        %{covered_until: nil, day_at_end: nil, renewals: []}
 
-      [{until, _first} | _rest] ->
-        %{covered_until: until, renewals: for({_until, %{} = r} <- rows, do: r)}
+      [{until, day_at_end, _first} | _rest] ->
+        %{
+          covered_until: until,
+          day_at_end: day_at_end,
+          renewals: for({_until, _day, %{} = r} <- rows, do: r)
+        }
     end
   end
 
@@ -76,10 +91,17 @@ defmodule Ehos.Accounts.SecondFactorCover do
 
   def required_from(%Date{} = day, cover, joined, now) do
     case lapsed_at(cover, now) do
-      nil -> due_on(day, cover, joined)
-      lapsed -> if covered_at?(day, joined, lapsed), do: due_on(day, cover, joined)
+      nil ->
+        due_on(day, cover, joined)
+
+      lapsed ->
+        if covered_at?(day_at_end(day, cover), joined, lapsed), do: due_on(day, cover, joined)
     end
   end
+
+  # The day as it stood at the end: the one a later day replaced since, or `day`.
+  defp day_at_end(_day, %{day_at_end: %Date{} = kept}), do: kept
+  defp day_at_end(day, _cover), do: day
 
   @doc """
   Whether the requirement that starts on `day` covers everyone at `now`: nil while it does, and
@@ -92,7 +114,7 @@ defmodule Ehos.Accounts.SecondFactorCover do
   def lapse(%Date{} = day, cover, now) do
     case lapsed_at(cover, now) do
       nil -> nil
-      lapsed -> %{lapsed_at: lapsed, started: started_by?(day, lapsed)}
+      lapsed -> %{lapsed_at: lapsed, started: started_by?(day_at_end(day, cover), lapsed)}
     end
   end
 
@@ -121,26 +143,28 @@ defmodule Ehos.Accounts.SecondFactorCover do
 
   defp due_on(day, cover, joined) do
     cover.renewals
-    |> Enum.filter(&newly_covered?(&1, day, joined))
+    |> Enum.filter(&newly_covered?(&1, joined))
     |> Enum.map(&renewal_day/1)
     |> Enum.reduce(day, &Enum.max([&1, &2], Date))
   end
 
   @doc """
-  Whether `renewal` newly covered a person whose account was made at `joined`, under the
-  requirement that starts on `day`: their account existed at the renewal, and the requirement did
-  not cover them at the end it closed.
+  Whether `renewal` newly covered a person whose account was made at `joined`: their account
+  existed at the renewal, and the requirement, with its day as it stood then, did not cover them
+  at the end it closed.
   """
-  @spec newly_covered?(SecondFactorRenewal.t(), Date.t(), DateTime.t()) :: boolean()
-  def newly_covered?(%SecondFactorRenewal{} = renewal, %Date{} = day, joined),
+  @spec newly_covered?(SecondFactorRenewal.t(), DateTime.t()) :: boolean()
+  def newly_covered?(%SecondFactorRenewal{} = renewal, joined),
     do:
       DateTime.compare(joined, renewal.renewed_at) != :gt and
-        not covered_at?(day, joined, renewal.lapsed_at)
+        not covered_at?(renewal.day_at_end, joined, renewal.lapsed_at)
 
   @doc "The day from which a renewal asks a second factor of the people it newly covers."
   @spec renewal_day(SecondFactorRenewal.t()) :: Date.t()
   def renewal_day(%SecondFactorRenewal{renewed_at: at}),
     do: Date.add(DateTime.to_date(at), @renewal_days)
+
+  defp covered_at?(nil = _day, _joined, _lapsed), do: false
 
   defp covered_at?(day, joined, lapsed),
     do: started_by?(day, lapsed) and DateTime.compare(joined, lapsed) == :lt
@@ -151,39 +175,70 @@ defmodule Ehos.Accounts.SecondFactorCover do
   @doc """
   Stores that the cover ends at `covered_until`, nil when no end is known, written at `now` in the
   transaction of a write of licenses. A cover that had ended and now holds again is a renewal: it is
-  recorded, for its mail.
+  recorded, for its mail, with the requirement's day as it stood at the end. A new end forgets the
+  day kept for the one before.
   """
   @spec put!(DateTime.t() | nil, DateTime.t()) :: :ok
   def put!(covered_until, %DateTime{} = now) do
     # Under a lock of its own: two writes at once read the end one after the other, so a renewal
     # is recorded once, and a row that does not exist yet has no lock to take.
     _locked = Repo.query!("SELECT pg_advisory_xact_lock(hashtext('second_factor_cover'))")
-    was = Repo.one(from c in __MODULE__, select: c.covered_until)
+    stored = Repo.one(from c in __MODULE__, select: %{until: c.covered_until, day: c.day_at_end})
     now = DateTime.truncate(now, :second)
     until = covered_until && DateTime.truncate(covered_until, :second)
 
     Repo.insert!(
       %__MODULE__{id: true, covered_until: until, inserted_at: now, updated_at: now},
-      on_conflict: [set: [covered_until: until, updated_at: now]],
+      on_conflict: [set: [covered_until: until, updated_at: now] ++ forgotten(stored, until)],
       conflict_target: :id
     )
 
-    renewed(was, until, now)
+    renewed(stored, until, now)
   end
 
-  defp renewed(%DateTime{} = was, until, now) do
+  defp forgotten(%{until: until}, until), do: []
+  defp forgotten(_stored, _until), do: [day_at_end: nil]
+
+  defp renewed(%{until: %DateTime{} = was} = stored, until, now) do
     if ended?(was, now) and not ended?(until, now) do
-      _renewal = Repo.insert!(%SecondFactorRenewal{lapsed_at: was, renewed_at: now})
+      day = stored.day || SecondFactorRequirement.starts_on()
+
+      _renewal =
+        Repo.insert!(%SecondFactorRenewal{lapsed_at: was, day_at_end: day, renewed_at: now})
+
       :ok
     else
       :ok
     end
   end
 
-  defp renewed(nil = _was, _until, _now), do: :ok
+  defp renewed(_stored, _until, _now), do: :ok
 
   defp ended?(nil = _until, _now), do: false
   defp ended?(%DateTime{} = until, now), do: DateTime.compare(now, until) != :lt
+
+  @doc """
+  Keeps `was`, the requirement's day before a later day replaces it at `now`, as the day at the end
+  of the cover, if the cover has ended and no day is kept for that end yet. Called under the
+  requirement's lock, in the transaction of the change.
+  """
+  @spec keep_day_at_end!(Date.t() | nil, DateTime.t()) :: :ok
+  def keep_day_at_end!(nil = _was, _now), do: :ok
+
+  def keep_day_at_end!(%Date{} = was, %DateTime{} = now) do
+    # One statement: a write of licenses that moves the end meanwhile either comes first, and the
+    # end no longer has passed, or comes after, and forgets the day with the end.
+    {_count, _rows} =
+      Repo.update_all(
+        from(c in __MODULE__,
+          where: c.covered_until <= ^DateTime.truncate(now, :second),
+          where: is_nil(c.day_at_end)
+        ),
+        set: [day_at_end: was]
+      )
+
+    :ok
+  end
 
   @doc "The end of the cover as stored, `{:ok, covered_until}`, or `:none` when no row is stored."
   @spec stored(keyword()) :: {:ok, DateTime.t() | nil} | :none

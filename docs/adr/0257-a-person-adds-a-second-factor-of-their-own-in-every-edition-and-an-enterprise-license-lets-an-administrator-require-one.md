@@ -295,7 +295,11 @@ password. The user chose all four on 22 December 2026.
     everyone again. Each person it adds, whose account existed at the renewal and whom the
     requirement did not cover at the lapse, needs a factor from 7 days after the day of the
     renewal, or from the date if later, with the mail and the reminder a new date gives.
-  - Turning the requirement off, or putting the date back, needs no license, as before.
+  - Turning the requirement off, or putting the date back, needs no license, as before. A date
+    put back after the lapse moves the date of the people the requirement covers, and covers
+    nobody else, nor fewer people: whom it covers follows the date as it stood at the lapse (the
+    user's decision of 29 December 2026). Otherwise putting the date back after a lapse would
+    release everyone, as a date not reached by the lapse covers nobody.
 
   The end is known ahead from the stored licenses, so the answer follows the clock alone, never
   when a page opens or a job runs. What this gives up: an account made after a lapse can be less
@@ -406,7 +410,8 @@ Nothing is built yet. The steps must write these tests, tagged `D-257`:
   nobody who joined after it, an account made in the second of the lapse included; a date not
   reached by then does not start; a revocation, a gap before a license bought ahead, the revocation
   of that license before it starts, a renewal and a second lapse each give the answer above, before
-  any job runs; it can be turned off, and turning it on is refused as `enterprise_required`.
+  any job runs; a date put back after the lapse moves the date of the people it covers and releases
+  none; it can be turned off, and turning it on is refused as `enterprise_required`.
   `test/ehos/accounts/second_factor_cover_test.exs` holds it.
 - Each removal and each change of the requirement leaves an audit record
   ([FM-21](../TESTING.md#authority) for the refusals).

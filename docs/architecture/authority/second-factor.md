@@ -104,7 +104,8 @@ correct code.
   they have one of their own. This needs an Enterprise license to turn on or to bring the date
   earlier. When the license lapses, the requirement stays in force for the people it covered then,
   and covers nobody who joins later until a new license, which gives each person it adds at least
-  7 days. Turning it off or moving the date later needs no license. While a date is set, nobody
+  7 days. Turning it off or moving the date later needs no license; after a lapse, a later date
+  moves the date of the people it covers and releases none. While a date is set, nobody
   whom it covers removes their last factor. While the license is in force, the requirement applies
   to everyone or nobody. Everything else here is in every edition.
 

@@ -13,7 +13,8 @@ defmodule Ehos.RequiredSecondFactor do
   - A day is today or later, in UTC.
   - After the last license that names `required_second_factor` ends, the requirement covers only
     the people whose accounts existed then, and does not start if its day had not come
-    (`Ehos.Accounts.SecondFactorCover`). The reading says how many people it does not cover.
+    (`Ehos.Accounts.SecondFactorCover`). A later day set then moves the day of the people it
+    covers, and releases none. The reading says how many people it does not cover.
   - Each change is a decision in the audit record, `installation.second_factor_requirement`, with
     the day set and the day before. After a day is set or moved, each enabled person the
     requirement covers who has no second factor gets mail, off the caller's process.

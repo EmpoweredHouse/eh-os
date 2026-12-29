@@ -769,7 +769,9 @@ A gap before a license that you bought ahead is not an end.
   that it adds needs a second factor from 7 days after the day, in UTC, on which it is installed,
   or from the first day if that is later. EHOS mails them, and asks them at each sign-in until
   then.
-- An administrator can turn the requirement off, or move the day later, with no license.
+- An administrator can turn the requirement off, or move the day later, with no license. A later
+  day moves the day for the people that the requirement covers. It does not cover more people, and
+  it does not release anyone.
 
 Each change is recorded as `installation.second_factor_requirement`, allowed or refused, with the
 day before and after it.

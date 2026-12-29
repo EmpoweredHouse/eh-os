@@ -3257,11 +3257,20 @@ defmodule Ehos.Accounts do
   @doc """
   Sets the day the requirement starts to `day`, set by `person`, or turns it off for `nil`. Called
   by `Ehos.RequiredSecondFactor` alone, which decides it, after `lock_second_factor_requirement/0`.
+  After the cover of `required_second_factor` ended, the first new day keeps the one it replaces:
+  whom the requirement covers then follows the day as it stood at the end.
   """
   @spec put_second_factor_requirement!(Date.t() | nil, Person.t()) :: :ok
   def put_second_factor_requirement!(nil, _person), do: SecondFactorRequirement.delete!()
 
   def put_second_factor_requirement!(%Date{} = day, %Person{} = person) do
+    # After the cover ended, whom the requirement covers follows the day it had then.
+    :ok =
+      SecondFactorCover.keep_day_at_end!(
+        SecondFactorRequirement.starts_on(),
+        Ehos.Clock.current().utc_now()
+      )
+
     _row = SecondFactorRequirement.put!(day, person)
     :ok
   end
@@ -3389,15 +3398,15 @@ defmodule Ehos.Accounts do
   def people_newly_covered(renewals) do
     case SecondFactorRequirement.starts_on() do
       nil -> []
-      day -> newly_covered(required_of(without_factor_query(), day), renewals, day)
+      day -> newly_covered(required_of(without_factor_query(), day), renewals)
     end
   end
 
-  defp newly_covered(people, renewals, day),
+  defp newly_covered(people, renewals),
     do:
       for(
         {person, due} <- people,
-        Enum.any?(renewals, &SecondFactorCover.newly_covered?(&1, day, person.inserted_at)),
+        Enum.any?(renewals, &SecondFactorCover.newly_covered?(&1, person.inserted_at)),
         do: {person, due}
       )
 

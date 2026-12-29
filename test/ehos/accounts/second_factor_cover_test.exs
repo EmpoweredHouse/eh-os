@@ -112,6 +112,40 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
       end
     end
 
+    test "a later day moves the day of each person it covers, and covers nobody else", c do
+      for later <- [~D[2030-02-10], ~D[2030-02-20]] do
+        assert {:ok, reading} = RequiredSecondFactor.require_from(c.admin, later)
+
+        assert reading == %{
+                 starts_on: later,
+                 in_force: false,
+                 without_second_factor: 1,
+                 lapsed_on: ~D[2030-01-25],
+                 started: true,
+                 not_covered: 1
+               }
+
+        assert Accounts.second_factor_required_from(c.covered) == later
+        assert Accounts.second_factor_required_from(c.newcomer) == nil
+      end
+    end
+
+    test "a renewal after a later day mails only the people it newly covers", c do
+      {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, ~D[2030-02-10])
+      # The new day's own mail, to each person it covers.
+      covered = c.covered.email
+      assert_receive {:email, %Swoosh.Email{to: [{_, ^covered}]}}, 1_000
+      # 2030-01-27: the renewal.
+      advance(c.clock, @day)
+      licensed(c, now(c), now(c) + 365 * @day)
+      newcomer = c.newcomer.email
+
+      assert_receive {:email, %Swoosh.Email{to: [{_, ^newcomer}]}}, 1_000
+      refute_receive {:email, %Swoosh.Email{}}, 200
+      assert Accounts.second_factor_required_from(c.covered) == ~D[2030-02-10]
+      assert Accounts.second_factor_required_from(c.newcomer) == ~D[2030-02-10]
+    end
+
     test "it can be turned off with no license", c do
       assert {:ok, %{starts_on: nil}} = RequiredSecondFactor.turn_off(c.admin)
       assert Accounts.second_factor_required_from(c.covered) == nil
