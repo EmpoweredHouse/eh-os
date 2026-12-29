@@ -151,7 +151,7 @@ defmodule EhosWeb.EiRecipientsLive do
                 variant="danger"
                 phx-click="remove_recipient"
                 phx-value-id={recipient.id}
-                data-confirm={"Remove #{recipient.name}? None of its keys works any more, from the next read. It keeps what it read before. You cannot undo this."}
+                data-confirm={removal(recipient, stop == %{})}
               >
                 Remove recipient
               </.button>
@@ -685,6 +685,19 @@ defmodule EhosWeb.EiRecipientsLive do
       {:error, :forbidden} -> nil
     end
   end
+
+  # The question before a recipient is removed. `addable?` while the license lets a person add one.
+  defp removal(recipient, addable?) do
+    "Remove #{recipient.name}? None of its keys works any more, from the next read. It keeps " <>
+      "what it read before. #{again(addable?)} You cannot undo this."
+  end
+
+  defp again(true = _addable?), do: "If you add it again, it gets other pseudonyms."
+
+  defp again(false = _addable?),
+    do:
+      "If you add it again, it gets other pseudonyms. You cannot add it again until an " <>
+        "Enterprise license allows it."
 
   # `extendable?` while the license lets a key end later than the last one.
   defp warning(%{ends: :soon, reads_until: last}, true = _extendable?),

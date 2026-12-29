@@ -153,7 +153,11 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       refute has_element?(view, "#ei-key-#{first}")
       refute has_element?(view, "#ei-key-file")
 
-      view |> element("#remove-ei-recipient-#{id}") |> render_click()
+      remove = "#remove-ei-recipient-#{id}"
+      assert has_element?(view, "#{remove}[data-confirm*='it gets other pseudonyms.']")
+      refute has_element?(view, "#{remove}[data-confirm*='Enterprise license']")
+
+      view |> element(remove) |> render_click()
       refute has_element?(view, "#ei-recipient-#{id}")
       assert has_element?(view, "#no-ei-recipients")
       assert EiRecipients.list(c.admin) == {:ok, []}
@@ -249,6 +253,29 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       # The removed key ended later than this one, so a later key needs no license.
       warning = "#ei-recipient-warning-#{id}"
       assert has_element?(view, warning, "Add a key before that day, or it stops reading.")
+    end
+
+    test "after a lapse, the question before a removal says that adding again needs a license",
+         c do
+      license(c.licensing, c.admin, until: 10)
+      file = ei_recipient_fixture(c.admin)
+      after_days(c.licensing, 20)
+      view = page(%{c | conn: log_in_person(build_conn(), c.administrator)})
+      remove = "#remove-ei-recipient-#{file.recipient_id}"
+
+      for said <- [
+            "it gets other pseudonyms.",
+            "You cannot add it again until an Enterprise license allows it.",
+            "You cannot undo this."
+          ] do
+        assert has_element?(view, "#{remove}[data-confirm*='#{said}']"), said
+      end
+
+      view |> element(remove) |> render_click()
+      assert EiRecipients.list(c.admin) == {:ok, []}
+
+      view |> element("#start-recipient") |> render_click()
+      refute has_element?(view, "#ei-recipient-form")
     end
 
     test "after a lapse, the warning asks for a license, not for a key it would refuse", c do
