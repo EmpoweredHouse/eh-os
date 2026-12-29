@@ -1702,7 +1702,7 @@
             },
             {
               "name": "billing",
-              "label": "Billing",
+              "label": "billing",
               "environments": [
                 {
                   "name": "production",
