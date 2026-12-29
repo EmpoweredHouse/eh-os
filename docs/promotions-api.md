@@ -174,7 +174,9 @@ the promotion is decided, and for a utility service.
 - `from` is the export of the deployment in force in production when the promotion was asked for,
   or null when none was in force. `to` is the export of the candidate. `state` is `exported`,
   `paused` when EHOS refused the document, with its `reasons`, or `none` when there is no document.
-  With a paused or missing export, nothing of the application leaves.
+  With a paused or missing export, no view and no business description of the application leaves.
+  Recipients see that an export is paused, but not the reasons. They do not see an application with
+  no export.
 - `description` says whether the business description of the application leaves, on each side. It
   starts to leave with the first view that leaves, and stops with the last one. When it starts,
   recipients can also read each earlier change of it that EHOS recorded. To approve the promotion is

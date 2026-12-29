@@ -28,11 +28,12 @@ defmodule EhosWeb.EiExportComponents do
         class="mb-2 block"
       >
         EHOS refused the export document of the deployment that was current in {@environment} at
-        the request. Nothing of the application left {@environment} then.
+        the request. No view and no business description of the application left {@environment} then.
       </span>
       <span :if={@export.to.state == "paused"} id={"#{@id}-paused"} class="mb-2 block">
-        EHOS refused the export document of the candidate. If you approve the promotion,
-        nothing of the application leaves {@environment}. The reasons:
+        EHOS refused the export document of the candidate. If you approve the promotion, no
+        view and no business description of the application leaves {@environment}. Recipients see that
+        the export is paused, but not why. The reasons:
         <span :for={reason <- @export.to.reasons} class="block font-mono text-xs">
           {reason}
         </span>

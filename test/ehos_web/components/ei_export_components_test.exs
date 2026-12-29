@@ -17,7 +17,24 @@ defmodule EhosWeb.EiExportComponentsTest do
 
     assert texts(rendered(export), "#review-from-paused") == [
              "EHOS refused the export document of the deployment that was current in " <>
-               "production at the request. Nothing of the application left production then."
+               "production at the request. No view and no business description of the application " <>
+               "left production then."
+           ]
+  end
+
+  # The role's catalog still names a paused application, so the text does not say that nothing leaves.
+  test "says what a recipient still sees of an application whose document EHOS refused" do
+    export = %{
+      from: nil,
+      to: %{state: "paused", reasons: ["a reason"]},
+      description: %{from: false, to: false},
+      views: []
+    }
+
+    assert texts(rendered(export), "#review-paused") == [
+             "EHOS refused the export document of the candidate. If you approve the promotion, no " <>
+               "view and no business description of the application leaves production. " <>
+               "Recipients see that the export is paused, but not why. The reasons: a reason"
            ]
   end
 
