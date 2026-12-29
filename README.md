@@ -51,7 +51,9 @@ Read https://empowered.house/ehos/build.md and help me build an app for quotes.
 The agent asks about your work, then builds a prototype on your computer. It waits for your yes
 after each step. You do not need a server for the prototype.
 
-To do the same work yourself, read [Try Empowered House OS](#try-empowered-house-os).
+To work without an agent, read [Try Empowered House OS](#try-empowered-house-os). Its steps 1 and 2
+need only your computer. To deploy the application in step 3, you need an installation and an
+account on it.
 
 ## Where does each thing go?
 
