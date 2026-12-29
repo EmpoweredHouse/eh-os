@@ -106,16 +106,18 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
    - Remove each key of each recipient, so that nothing more leaves. Do not remove the recipients. You cannot
      undo that, and a recipient that you add again gets other pseudonyms.
    - If no deployment and no build names the row, the owner of the database deletes it. If one does, the owner
-     puts back in `document` the export document that came with that deployment or build. For the deployment in
-     production, that is the one that its promotion approved. Do not use the document of a newer bundle: nobody
-     approved it for production. The database reports this change too.
-   - Do not add new keys yet. Step 7 says when.
+     puts back in `document` the file `ei_export.json` of the [bundle](bundle.md) that this deployment or build came
+     with. Do not use the file of a newer bundle: nobody approved it for production. The database reports this change
+     too.
+   - Do not add new keys yet. Step 8 says when.
 5. If you removed a role binding, read the newest row of `state_changes` for the same `row_id`. Its `operation` is
    `delete`, and its `kept` says what EHOS removed. If that is not the right you compared, someone changed it meanwhile. Start again from step 3.
-6. Change the password of the database role that `database_role` in the row names.
-7. If you removed the keys of the recipients, add a new key to each recipient. Before you change the password, whoever
-   made the change can change again what leaves.
-8. Find out who had that password, or who could run code in EHOS.
+6. Change the password of the database role that `database_role` in the row names. A connection that is open stays
+   open after that, so end each connection of that role with `pg_terminate_backend`.
+7. Find out who had that password, or who could run code in EHOS. Take that access away.
+8. If you removed the keys of the recipients, look for reports that are newer than your own changes. If there is one,
+   start again from step 1. If there is none, add a new key to each recipient. Do not add a key before that:
+   whoever made the change could change again what leaves.
 
 If someone rolled back the migrations of EHOS's database after the report, the old rows of `state_changes` are
 gone. The query then gives no row for a true report too. Restore a backup from before the rollback to compare them.
