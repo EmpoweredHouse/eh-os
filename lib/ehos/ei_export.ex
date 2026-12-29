@@ -148,6 +148,8 @@ defmodule Ehos.EiExport do
 
   @doc "How many views leave of each document kept under `ids`, by id, without the documents."
   @spec exported_views([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => pos_integer()}
+  def exported_views([]), do: %{}
+
   def exported_views(ids) do
     Repo.all(from e in ExportDocument, where: e.id in ^ids, select: {e.id, e.exported_views})
     |> Map.new()

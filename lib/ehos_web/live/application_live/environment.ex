@@ -262,7 +262,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
               )}
             </span>
             <span class="block text-xs text-fg-secondary">
-              To export again, deploy a version with a correct export document. The reasons:
+              {to_export(@environment)} The reasons:
             </span>
             <span
               :for={reason <- @ei_export.reasons}
@@ -671,6 +671,13 @@ defmodule EhosWeb.ApplicationLive.Environment do
     do:
       "If you promote it to a production environment, no recipient outside the installation " <>
         "reads a view or the business description of #{application.name} from there."
+
+  # D-105: production is reached only by promoting a candidate.
+  defp to_export(%{type: :production}),
+    do: "To export, promote a version with a correct export document."
+
+  defp to_export(_environment),
+    do: "Before you promote, deploy a version with a correct export document."
 
   # D-EI: why EHOS wrote no description of a deployment's business, by the domain feed's reason.
   defp undescribed("timeout"), do: "The description took too long to write."
