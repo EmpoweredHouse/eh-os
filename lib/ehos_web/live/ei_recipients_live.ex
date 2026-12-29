@@ -169,7 +169,8 @@ defmodule EhosWeb.EiRecipientsLive do
       >
         <:description>
           A view leaves only when a contract of the application marks it for export. What leaves
-          changes only when a person approves a promotion. Each recipient reads every view that
+          changes when a person approves a promotion. If the rollout then fails, what the deployment
+          before it exports leaves again. Each recipient reads every view that
           leaves, and the business description of each application that exports one.
         </:description>
         <:empty>
@@ -714,13 +715,15 @@ defmodule EhosWeb.EiRecipientsLive do
 
   defp state_means("Paused"),
     do:
-      "EHOS refused the export document of the current deployment, so nothing of the application " <>
-        "leaves."
+      "EHOS refused the export document of the current deployment, so no view and no business " <>
+        "description of the application leaves. Recipients see that the export is paused, but not " <>
+        "why."
 
   defp state_means("No export"),
     do:
       "The current deployment has no export document, so nothing of the application leaves. A view " <>
-        "leaves when a contract of the application marks it for export."
+        "leaves when a contract marks it for export, it has a table, and the check of the " <>
+        "contracts accepts it."
 
   defp leaving([]), do: "None"
 

@@ -287,7 +287,18 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(view, "#{row.(pauses)}-state[data-state=paused]", "Paused")
       assert has_element?(view, "#{row.(pauses)}-reasons", "export document: refused")
       assert has_element?(view, "#{row.(pauses)}-views", "None")
-      assert has_element?(view, "#{row.(pauses)}-detail", "nothing of the application leaves")
+
+      assert has_element?(
+               view,
+               "#{row.(pauses)}-detail",
+               "no view and no business description of the application leaves"
+             )
+
+      assert has_element?(
+               view,
+               "#{row.(pauses)}-detail",
+               "Recipients see that the export is paused, but not why"
+             )
 
       assert has_element?(view, "#{row.(lets_out_none)}-state[data-state=none]", "No export")
       assert has_element?(view, "#{row.(lets_out_none)}-views", "None")
@@ -296,6 +307,13 @@ defmodule EhosWeb.EiRecipientsLiveTest do
                view,
                "#{row.(lets_out_none)}-detail",
                "nothing of the application leaves"
+             )
+
+      # The library writes no export document either when no view that a contract marks can leave.
+      assert has_element?(
+               view,
+               "#{row.(lets_out_none)}-detail",
+               "marks it for export, it has a table, and the check of the contracts accepts it"
              )
     end
 

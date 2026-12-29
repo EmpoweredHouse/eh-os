@@ -515,8 +515,9 @@ application marks it for export. Every recipient reads what leaves. This call ne
 
 - `state` is `exported`, `paused` when EHOS refused the export document, with its `reasons`, or
   `none` when the deployment has no export document. With `exported`, the business description of
-  the application leaves with the views. With `paused` and `none`, nothing of the application
-  leaves.
+  the application leaves with the views. With `paused`, no view and no business description leaves.
+  Recipients see that the export is paused, but not the `reasons`. With `none`, nothing of the
+  application leaves.
 - `views` has each view that leaves, with the names of its fields that leave. `document` says
   whether recipients also read the view as documents.
 - `notExported` has each view that the export document names and that does not leave, with the
