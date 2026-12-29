@@ -41,7 +41,7 @@ concepts:
     area: platform
     title: Releases and compatibility
     badge: built
-    records: [D-78, D-91, D-92, D-95]
+    records: [D-78, D-91, D-92, D-95, D-268]
     stages: [13]
   installation-and-upgrade:
     area: platform
