@@ -1,10 +1,10 @@
 defmodule EhosWeb.EiExportComponents do
   @moduledoc """
-  Shows what a promotion lets out to recipients, the systems outside the installation that read
-  through the role `ei` (D-EI), as `Ehos.EiExport.changes/2` gives it: a card with a row for each
-  view of the candidate's export document that starts or stops leaving against production's, or
-  that changes. A row counts the values that change and what the approver must check in them, and
-  opens the table of the values. Each value has its label, its field in the code and how it leaves.
+  Shows what leaves to recipients, the systems outside the installation that read through the role
+  `ei` (D-EI), as `Ehos.EiExport.changes/2` gives it: what a promotion changes, on its page, and
+  what an application lets out, in the tab Empowered Intelligence. A view is a row that counts its
+  values and what a person must check in them, and opens their table. Each value has its label, its
+  field in the code and how it leaves.
 
   To check are a personal value, one that left as a pseudonym and leaves as it is, one that a
   person writes, and an identifier with no referent that leaves as it is. The first two stand out
@@ -61,7 +61,7 @@ defmodule EhosWeb.EiExportComponents do
         </div>
       </:notice>
       <:empty>none</:empty>
-      <.views id={"#{@id}-views"} views={@export.views} />
+      <.ei_export_views id={"#{@id}-views"} views={@export.views} approval />
       <:foot :if={pseudonyms?(@export.views)}>
         <span class="text-fg-tertiary">
           A pseudonym is a code that EHOS puts in place of the value, the same one each time. A
@@ -109,11 +109,16 @@ defmodule EhosWeb.EiExportComponents do
       (from != nil and from.state == "paused") or to.state in ["paused", "none"] or
         description_said(description) != nil
 
-  # A row for each view, which opens its values.
   attr :id, :string, required: true
-  attr :views, :list, required: true
+  attr :views, :list, required: true, doc: "as `Ehos.EiExport.changes/2` gives them"
 
-  defp views(assigns) do
+  attr :approval, :boolean,
+    default: false,
+    doc: "whether they change with an approval; otherwise they leave now"
+
+  @doc "The table of views, a row for each, which opens its values."
+  @spec ei_export_views(map()) :: Phoenix.LiveView.Rendered.t()
+  def ei_export_views(assigns) do
     ~H"""
     <.table id={@id} rows={placed(@views, @id)} row_id={& &1.id}>
       <:col :let={row} label="View">
@@ -126,8 +131,8 @@ defmodule EhosWeb.EiExportComponents do
       <:col :let={row} label="In the code">
         <.code_name>{row.of.view}</.code_name>
       </:col>
-      <:col :let={row} label="If you approve">
-        <span class="block text-fg">{view_said(row.of)}</span>
+      <:col :let={row} label={if @approval, do: "If you approve", else: "Leaves"}>
+        <span class="block text-fg">{if @approval, do: view_said(row.of), else: "As rows"}</span>
         <span :if={document_said(row.of)} data-mark="document">{document_said(row.of)}</span>
         <span :if={row.took_place?} class="block" data-mark="replaced">
           It is another read model than before, under the same name.
@@ -145,10 +150,10 @@ defmodule EhosWeb.EiExportComponents do
           :for={check <- checks(row.of)}
           class="mb-1 block whitespace-nowrap last:mb-0"
           data-check={check.mark}
-          data-widens={to_string(check.widens?)}
+          data-widens={to_string(@approval and check.widens?)}
         >
-          <.badge :if={check.widens?} kind={:accent}>{check.said}</.badge>
-          <.to_check :if={!check.widens?}>{check.said}</.to_check>
+          <.badge :if={@approval and check.widens?} kind={:accent}>{check.said}</.badge>
+          <.to_check :if={!(@approval and check.widens?)}>{check.said}</.to_check>
         </span>
       </:col>
       <:detail :let={row}>
@@ -240,7 +245,9 @@ defmodule EhosWeb.EiExportComponents do
 
   attr :how, :string, required: true, doc: "`plain`, `pseudonym`, or nil where it does not leave"
 
-  defp leaves(%{how: "pseudonym"} = assigns), do: ~H"<.badge>pseudonym</.badge>"
+  defp leaves(%{how: "pseudonym"} = assigns),
+    do: ~H|<.badge title="A code that EHOS puts in place of the value">pseudonym</.badge>|
+
   defp leaves(%{how: "plain"} = assigns), do: ~H|<span class="text-fg">As it is</span>|
   defp leaves(%{how: nil} = assigns), do: ~H|<span class="text-fg-tertiary">Does not leave</span>|
 
@@ -366,7 +373,7 @@ defmodule EhosWeb.EiExportComponents do
     Enum.any?(views, fn view -> Enum.any?(view.fields, &("pseudonym" in [&1.from, &1.to])) end)
   end
 
-  # What the approver must check in a view, the weightiest first. An identifier with no referent
+  # What a person must check in a view, the weightiest first. An identifier with no referent
   # that leaves as a pseudonym names nobody, so only its own row speaks of it.
   defp checks(%{fields: fields}) do
     for {mark, one, many} <- [

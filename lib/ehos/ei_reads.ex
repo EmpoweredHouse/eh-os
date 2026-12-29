@@ -237,8 +237,9 @@ defmodule Ehos.EiReads do
   @typedoc """
   What an application in force in a production environment lets out to every recipient: its
   `state`, as `Ehos.EiExport.shown/1` gives it, with the `reasons` of a paused one; each view that
-  leaves, with the names of its fields that do; and what does not leave, a view or a field EHOS
-  cannot read, with why, as the role's catalog says it.
+  leaves, with the names of its fields that do; the `values` of those views, as
+  `Ehos.EiExport.changes/2` gives them where nothing left before; and what does not leave, a view
+  or a field EHOS cannot read, with why, as the role's catalog says it.
   """
   @type export :: %{
           environment: String.t(),
@@ -255,6 +256,7 @@ defmodule Ehos.EiReads do
               fields: [String.t()]
             }
           ],
+          values: [EiExport.Changes.view_change()],
           not_exported: [%{name: String.t(), reason: String.t()}]
         }
 
@@ -296,10 +298,14 @@ defmodule Ehos.EiReads do
                 fields: Enum.map(view.fields, & &1.name)
               }
 
-        Map.merge(shown, %{views: views, not_exported: export.notExported})
+        Map.merge(shown, %{
+          views: views,
+          values: EiExport.changes(nil, documents[id]).views,
+          not_exported: export.notExported
+        })
 
       _nothing_leaves ->
-        Map.merge(shown, %{views: [], not_exported: []})
+        Map.merge(shown, %{views: [], values: [], not_exported: []})
     end
   end
 

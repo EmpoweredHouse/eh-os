@@ -308,8 +308,19 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       assert has_element?(view, "#{row.(exports)}-state[data-state=exported]", "Exports")
       assert has_element?(view, "#{row.(exports)}-views", "2 (1 also as documents)")
       detail = "#{row.(exports)}-detail"
-      assert has_element?(view, "#{detail} [data-view=entries]", "4 fields")
-      assert has_element?(view, "#{detail} [data-view=accounts]", "also read as documents")
+      assert has_element?(view, "#{detail} [data-view=entries] button", "Entries")
+      assert has_element?(view, "#{detail} tr:has([data-view=entries])", "5 values")
+      refute has_element?(view, "#{detail} tr:has([data-view=entries]) [data-mark=document]")
+      assert has_element?(view, "#{detail} tr:has([data-view=accounts]) [data-mark=document]")
+
+      # Nothing waits for an approval here: a view shows how it leaves now.
+      refute has_element?(view, "#{detail} th", "If you approve")
+
+      assert has_element?(
+               view,
+               "#{detail} [data-view=entries] [data-field=member_id]",
+               "pseudonym"
+             )
 
       assert has_element?(view, "#{row.(pauses)}-state[data-state=paused]", "Paused")
       assert has_element?(view, "#{row.(pauses)}-reasons", "export document: refused")

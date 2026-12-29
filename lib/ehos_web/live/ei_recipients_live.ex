@@ -20,6 +20,7 @@ defmodule EhosWeb.EiRecipientsLive do
   use EhosWeb.Authorize, "ehos.ei_recipient.manage"
 
   import EhosWeb.CopyComponents
+  import EhosWeb.EiExportComponents
   import EhosWeb.InstallationComponents
   import EhosWeb.LicenseComponents
 
@@ -391,17 +392,9 @@ defmodule EhosWeb.EiRecipientsLive do
         </p>
         <p :for={reason <- @export.reasons} class="font-mono text-xs">{reason}</p>
       </div>
-      <div :if={@export.views != []}>
+      <div :if={@export.values != []} class="space-y-2">
         <h3 class="font-medium text-fg">These views leave</h3>
-        <ul class="mt-1 space-y-1">
-          <li :for={view <- @export.views} data-view={view.name}>
-            <bdi class="text-fg">{view.label || view.name}</bdi>
-            <span class="font-mono text-[11px] text-fg-tertiary [overflow-wrap:anywhere]">
-              {view.name}
-            </span>
-            {fields(view.fields)}{if view.document, do: ", also read as documents"}
-          </li>
-        </ul>
+        <.ei_export_views id={"#{@id}-values"} views={@export.values} />
       </div>
       <div :if={@export.not_exported != []}>
         <h3 class="font-medium text-fg">These do not leave</h3>
@@ -746,9 +739,6 @@ defmodule EhosWeb.EiRecipientsLive do
       documents -> "#{length(views)} (#{documents} also as documents)"
     end
   end
-
-  defp fields([_one]), do: "1 field"
-  defp fields(fields), do: "#{length(fields)} fields"
 
   # Why a view, or a field named `view.field`, does not leave (`Ehos.EiReads.exports/1`).
   defp because("no_table"), do: "It has no table, so no page of it can be read."

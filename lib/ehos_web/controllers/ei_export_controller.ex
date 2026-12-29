@@ -29,6 +29,6 @@ defmodule EhosWeb.EiExportController do
 
   defp export(export) do
     {not_exported, export} = Map.pop!(export, :not_exported)
-    Map.put(export, :notExported, not_exported)
+    export |> Map.delete(:values) |> Map.put(:notExported, not_exported)
   end
 end
