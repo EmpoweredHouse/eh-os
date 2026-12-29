@@ -59,7 +59,12 @@ role's catalog does not name it.
 
 The domain feed leaves only while the deployment in force in production exports a view. It starts to
 leave with the first view, and stops with the last one. When EHOS refuses the export document of a
-deployment, no view and no item of the feed leaves while that deployment is in force.
+deployment, no view and no item of the feed leaves while that deployment is in force. The role's
+catalog then still names the application, with its version, as paused. It does not say why.
+
+A deployment is in force from its approval on, also while it rolls out. If the rollout fails, the
+deployment before it is in force again. What that one exports then leaves again, with no new
+approval.
 
 EHOS writes the feed for each application in production, also while the feed does not leave. So
 when an application starts to export, a recipient can also read the items from before that day.
