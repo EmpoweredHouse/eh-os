@@ -94,7 +94,7 @@ defmodule EhosDev.MixProject do
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
   # by the commit of its tag, `ehos_platform-v0.30.0`, whose runner gives a program it starts
   # `GHCR_TOKEN`, `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET` only when the caller passes them
-  # (ehos-tools#1829, ehos-tools#1834), as the server check passes `GHCR_TOKEN` to ehosctl, whose
+  # (ehos-tools#1829, ehos-tools#1834; the server check passes `GHCR_TOKEN` to ehosctl), whose
   # cert-manager limit is 304Mi, 130% of its peak with 1000 certificates issued again at once
   # (#2951, ehos-tools#1808), which asks for public_sufx 0.10 (#2973), whose install gives
   # cert-manager, trust-manager
