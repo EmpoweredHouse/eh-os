@@ -100,11 +100,14 @@ public entry is exposed as the deployer asked ([D-55](../../adr/0055-operator-re
   set it, and it holds only between reloads of the ingress controller's configuration
   ([the network](../cross-cutting/network.md))
   ([D-229](../../adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md), [G-19](../../ADR.md#g-19)).
-- **One application can set another's cookies.** Every address is under the installation's host, so a
-  response of one application can set a cookie that the browser sends to the others. A browser
-  refuses this only for a cookie whose name starts with `__Host-`. The application template names
-  the session cookie so; EHOS does not check it, and an application's other cookies are its own to
-  name ([the threat model](../cross-cutting/threat-model.md),
+- **One application can set another's cookies.** Every address but a mapped domain is under the
+  installation's host, so a response of one application can set a cookie that the browser sends to
+  the others there. The same holds between a mapped domain and the company's other sites under one
+  parent domain ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). A browser
+  refuses this only for a cookie whose name starts with `__Host-`. The application template,
+  in `ehos_app` 0.52.0 and later, names the session cookie so in production, where the project's
+  code allows it. EHOS does not check it, and an application's other cookies are its own to name
+  ([the threat model](../cross-cutting/threat-model.md),
   [#632](https://github.com/EmpoweredHouse/eh-os/issues/632)).
 - **Plain HTTP where EHOS does not end TLS itself.** With an ingress controller other than Traefik,
   with the chart's switch for it turned off, or with TLS ended at a proxy in front, a public entry
