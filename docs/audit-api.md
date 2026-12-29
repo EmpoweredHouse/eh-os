@@ -101,35 +101,63 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
    the same `id` in `workloads`. The database does not trace a new row there, which can name another application.
 4. Remove the right in the console, for example the role binding. The page **Installation › Empowered
    Intelligence** has the recipients of the role `ei` and their keys.
-   If the `table` is `ei_export_documents`, the row says what an application lets out to those recipients.
-   Neither the console nor the API changes it. Do these steps:
-   - Remove each key of each recipient, so that nothing more leaves. Do not remove the recipients. You cannot
-     undo that, and a recipient that you add again gets other pseudonyms.
-   - If no deployment and no build names the row, the owner of the database deletes it. If one does, the owner
-     puts back in `document` the file `ei_export.json` of the [bundle](bundle.md) that this deployment or build came
-     with. Do not use the file of a newer bundle: nobody approved it for production. The database reports this change
-     too.
-   - Do not add new keys yet. Step 8 says when.
+   If the `table` is `ei_export_documents`, the row says what an application lets out to those recipients. Then remove
+   each key of each recipient, so that nothing more leaves. Do not remove the recipients. You cannot undo that, and a
+   recipient that you add again gets other pseudonyms.
 5. If you removed a role binding, read the newest row of `state_changes` for the same `row_id`. Its `operation` is
    `delete`, and its `kept` says what EHOS removed. If that is not the right you compared, someone changed it meanwhile. Start again from step 3.
-6. Change the password of the database role that `database_role` in the row names. A connection that is open stays
-   open after that. So end each connection of that role with `pg_terminate_backend`, as a role with the right to do so.
-   If the role is `ehos_app`, EHOS's own server signs in as it, with the password in a Secret. EHOS cannot read its
-   database until that Secret has the new password and the pods of the server restart. The values of
-   [the chart](../deploy/charts/ehos/README.md) name the Secret:
-   `governance.database.cloudnativepg.runtimeRoleSecret` or `governance.database.runtimeSecretName`. If neither is
-   set, the chart made the Secret, and its name ends with `-runtime`.
+6. Change the password of the database role that `database_role` in the row names:
+   - EHOS's server signs in as `ehos_app`, and its migrations as the owner of the database. Each password is in a
+     Secret, which the values of [the chart](../deploy/charts/ehos/README.md) under `governance.database` name. Change
+     the password in the Secret too, in each key that holds it.
+   - With CloudNativePG, change the password of `ehos_app` in its Secret only. CloudNativePG gives it to the role.
+   - End each connection of the role with `pg_terminate_backend`. A connection that is open stays open after the
+     password changes.
+   - If the role is `ehos_app`, restart the pods of the server. EHOS cannot read its database until then.
 7. Find out who had the old password, or who could run code in EHOS. Take that access away. If they could also read
    the new password, do step 6 again.
-8. If you removed the keys of the recipients, read each row of `state_changes` that is newer than the row of step 1.
-   It has also the changes that gave no report. If your team did not make one of them, do the steps from step 3
-   for that row. If your team made them all, add a new key to each recipient. Do not add a key before that:
-   whoever made the change could change again what leaves.
+8. If you removed the keys of the recipients, do the steps of
+   [the next section](#before-you-add-new-keys-for-the-recipients). Do not add a new key before that.
 
 If someone rolled back the migrations of EHOS's database after the report, the old rows of `state_changes` are
 gone. The query then gives no row for a true report too. Restore a backup from before the rollback to compare them.
 
 An upgrade of EHOS that changes rights records a decision of its own, so it gives no report.
+
+### Before you add new keys for the recipients
+
+The database of EHOS says what leaves to the recipients of the role `ei`. Someone who can change it can change that
+more than one time, and can hide a change from the reports with a false decision. So check each change after you took
+their access away. Do these steps with the owner of the database.
+
+1. List each change of what leaves, with the decision of EHOS in the same transaction:
+
+   ```sql
+   SELECT change.id, change.changed_at, change.table_name, change.operation, change.row_id,
+          decision.action, decision.actor_id
+   FROM state_changes AS change
+   LEFT JOIN audit_events AS decision
+     ON decision.transaction = change.transaction
+    AND decision.outcome = 'allowed'
+    AND decision.action <> 'rights.change_outside'
+   WHERE change.table_name IN ('ei_recipients', 'ei_recipient_keys', 'ei_export_documents')
+      OR 'ei_export_document_id' = ANY (change.columns)
+   ORDER BY change.id;
+   ```
+
+2. Find the changes that someone made by hand. A change with no `action` is one. For each other change, find its
+   decision in the audit record, and ask whoever made it. If nobody can explain the decision, it is false, and
+   someone made the change by hand.
+3. Put right what each change by hand did, by its `table_name`:
+   - `ei_recipients` or `ei_recipient_keys`: remove the recipient or the key on that page of the console.
+   - `ei_export_documents`: if no deployment and no build names the row, the owner deletes it. If one does, the owner
+     puts back in `document` the file `ei_export.json` of the [bundle](bundle.md) that this deployment or build came
+     with. Do not use the file of a newer bundle: nobody approved it for production.
+   - `deployments`: the owner puts back in `ei_export_document_id` the row that holds the file `ei_export.json` of
+     the bundle of that deployment.
+4. Add a new key to each recipient.
+
+The changes that the owner makes in step 3 are in the list and in the reports too.
 
 ## Pages
 

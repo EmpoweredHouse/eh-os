@@ -127,6 +127,31 @@ defmodule Ehos.EiRecipientsTraceTest do
     refute inspect(reports()) =~ file.private_jwk["x"]
   end
 
+  # The second query of docs/audit-api.md, "Before you add new keys for the recipients".
+  test "the guide's list gives each change with its decision, and one by hand with none", c do
+    file =
+      run(fn ->
+        {:ok, file} = EiRecipients.add(c.admin, %{"name" => c.name})
+
+        Repo.query!(
+          "UPDATE ei_recipient_keys SET not_after = not_after + interval '1 day' WHERE recipient_id = $1",
+          [Ecto.UUID.dump!(file.recipient_id)]
+        )
+
+        file
+      end)
+
+    actor = Ecto.UUID.dump!(c.admin.person.id)
+
+    assert [
+             ["ei_recipients", "insert", recipient, "ei_recipient.add", ^actor],
+             ["ei_recipient_keys", "insert", key, "ei_recipient.add", ^actor],
+             ["ei_recipient_keys", "update", key, nil, nil]
+           ] = listed()
+
+    assert recipient == file.recipient_id
+  end
+
   # The table is append-only. The tests connect as a superuser, who can lift its trigger.
   defp remove_fingerprints do
     run(fn ->
@@ -141,6 +166,14 @@ defmodule Ehos.EiRecipientsTraceTest do
           {:ok, :removed}
         end)
     end)
+  end
+
+  defp listed do
+    guide = File.read!("docs/audit-api.md")
+    [_first, [_all, query]] = Regex.scan(~r/```sql\n(.*?)```/s, guide)
+
+    query = String.replace(query, "change.id, change.changed_at, ", "")
+    run(fn -> Repo.query!(query).rows end)
   end
 
   defp reports do

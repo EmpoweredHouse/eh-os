@@ -323,19 +323,21 @@ stores, and the part that faces the internet holds nothing that opens the databa
 - A promotion that starts to export a personal value, or that lets any value out as it is where
   production lets it out, under the same name, as a pseudonym, widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
-  whoever approves it also holds `ehos.application.register` there. A value that was a pseudonym
-  widens so also when another read model took the view's place: a new name for the read model is no
-  way around it. The same value that production lets out as it is and that now leaves as a
-  pseudonym does not widen, also when it is now marked personal, since less of it leaves. While its
-  view keeps its read model, a value that already leaves as it is and that the contract now marks
-  personal shows in the review and does not widen: the same data leaves, and the mark only tells
-  the truth about it. A value that moves inside its field widens as any value that starts does, so
-  an identifier that was the pseudonym `f` and leaves as it is as `f.id` widens only when its field
-  is personal; the review shows both entries. EHOS knows the same value by its type and its entity.
-  So two values of one type that refer to the same entity, or to none, and have the same marks,
-  such as two texts or two numbers, are one value to it under the same name, also when they leave
-  as they are, and the review cannot show that one took the other's place. Where the new one is
-  personal and the old one was not, the review shows only the new mark, and that does not widen.
+  whoever approves it also holds `ehos.application.register` there. When another read model took a
+  view's place, each personal value of the new one starts, so it widens. So does a value that was a
+  pseudonym at the same place in the old one and now leaves as it is: a new name for the read model
+  is no way around the rule. A value that moves inside its field widens as any value that starts
+  does, so an identifier that was the pseudonym `f` and leaves as it is as `f.id` widens only when
+  its field is personal; the review shows both entries.
+- While a view keeps its read model, two changes of a value show in the review and do not widen.
+  The value that production lets out as it is now leaves as a pseudonym, also when it is now marked
+  personal: less of it leaves. Or it already leaves as it is, and the contract now marks it
+  personal: the same data leaves, and the mark only tells the truth about it. EHOS knows the same
+  value by its type and its entity. So two values of one type that refer to the same entity, or to
+  none, and have the same marks, such as two texts or two numbers, are one value to it under the
+  same name, also when they leave as they are, and the review cannot show that one took the other's
+  place. Where the new one is personal and the old one was not, the review shows only the new mark,
+  and that does not widen.
 - The export document describes only the fields that leave. So a field that starts to
   leave because its contract no longer marks it personal shows in the review as one that starts,
   not as personal.
