@@ -289,8 +289,21 @@ defmodule Ehos.EiExport.DocumentTest do
               ]}
   end
 
-  test "accepts a blocked document view whose title names no field" do
-    assert {:ok, _kept} = read(export_document(%{"views" => [audit_log()]}))
+  test "accepts a document view that does not leave, whose title names no field" do
+    assert {:ok, _kept} = read(export_document(%{"views" => [entries(), audit_log()]}))
+  end
+
+  # An application whose contract marks no read model for EI brings no document. So a document
+  # EHOS keeps means that a view leaves, and with it the description of the business.
+  test "refuses a document of which no view leaves" do
+    for views <- [[], [audit_log()]] do
+      assert read(export_document(%{"views" => views})) ==
+               {:error,
+                [
+                  "export document: /views: no view of the document leaves; an application " <>
+                    "that exports nothing brings no export document"
+                ]}
+    end
   end
 
   test "refuses a label, a title or a context's name with a character a person does not see" do

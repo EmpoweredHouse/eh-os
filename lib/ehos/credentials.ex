@@ -591,7 +591,7 @@ defmodule Ehos.Credentials do
   `address`, the `ei` role's, ten minutes, its subject the recipient's principal, an empty `cap`,
   the `client_id`, and `ehos_key`, the key it signed with, which every read checks is still live.
   It carries no authority: the recipient reads what the export documents in force export, and the
-  domain feed.
+  domain feeds of the applications that export.
   Recorded as the recipient's.
   """
   @spec issue_for_recipient(%{id: Ecto.UUID.t()}, String.t(), String.t(), String.t()) ::

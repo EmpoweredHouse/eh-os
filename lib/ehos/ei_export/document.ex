@@ -13,7 +13,9 @@ defmodule Ehos.EiExport.Document do
      leave, and the view names it in `dropped` (`entries/1`);
   5. validates it against the schema, `priv/schemas/ehos.ei_export/v1.json`, copied unchanged
      from ehos_contract;
-  6. refuses an `application` other than the manifest's;
+  6. refuses an `application` other than the manifest's, and a document of which no view leaves:
+     an application whose contracts mark no read model for EI brings none. So a kept document means
+     that a view leaves, which is what lets the description of the business leave;
   7. refuses a field whose schema `Ehos.EiExport.FieldSchema` refuses, and a field of a view by
      a name another field of the view has, whether either leaves or not;
   8. refuses an exportable view whose `key` names a field it does not list, or one that is not one
@@ -99,6 +101,7 @@ defmodule Ehos.EiExport.Document do
          read = pruned(decoded),
          :ok <- validate(read),
          :ok <- same_application(read, application),
+         :ok <- exports(read),
          :ok <- placed(fields(read)),
          :ok <- placed(repeated_names(decoded)),
          :ok <- placed(keys(read)),
@@ -201,6 +204,17 @@ defmodule Ehos.EiExport.Document do
          "/application: is #{given}, and the manifest deploys #{application}; a document " <>
            "describes the application it comes with"
        ]}
+
+  defp exports(document) do
+    if exported_views(document) > 0,
+      do: :ok,
+      else:
+        placed([
+          {["views"],
+           "no view of the document leaves; an application that exports nothing brings no " <>
+             "export document"}
+        ])
+  end
 
   defp placed([]), do: :ok
 

@@ -13,12 +13,15 @@ defmodule Ehos.EiReads do
        and the key it was issued for, both still live, so a removal stops the next read;
     3. the recipient's bound, 600 reads a minute on each node, apart from the role's own limit;
     4. the pseudonym key: its fingerprint must be the one pinned, and the first read pins it;
-    5. what is read: the catalog of the applications in force in production environments, each
-       with its export there, from the export document its deployment in force carries, or one
-       application's export, its views and their fields.
+    5. what is read: the catalog of the applications whose deployment in force in a production
+       environment brought an export document, each with its export there, or one application's
+       export, its views and their fields.
 
   `read/2` checks the same, and for a page of one view's rows that the export document in force
-  exports, issues the system credential the role reads it with, 60 seconds long.
+  exports, issues the system credential the role reads it with, 60 seconds long. `feed/2` and
+  `current/2` check the same, and give out the description of an application's business while the
+  deployment in force there exports. An application whose contract marks no read model for EI
+  brings no export document, so nothing of it is given out.
 
   Every request decided after its credential is verified is recorded as `ei.read`, as the
   recipient's, refusals within D-145's bound.
@@ -75,7 +78,7 @@ defmodule Ehos.EiReads do
       many seconds;
     * `:pseudonym_key_changed` — the role offers a pseudonym key other than the one pinned;
     * `:not_exported` — the environment is no production one, the application is not in force
-      there, it exports nothing, or its export is paused, or the view is not one it exports.
+      there, it exports nothing, its export is paused, or the view is not one it exports.
   """
   @type refusal ::
           :invalid_request
@@ -147,8 +150,9 @@ defmodule Ehos.EiReads do
   Decides a recipient's request for a page of an application's domain feed in a production
   environment (`Ehos.DomainFeed.page/3`), from `params`: `subjectToken`, `keyFingerprint`,
   `environment`, `application`, `after`, an item's name or nil, and `limit`, 1 to 50. Checks as
-  `catalog/2` does; the feed is `:not_exported` only when no such application is in force in such
-  an environment, and an `after` it does not hold is `:unknown_item`.
+  `catalog/2` does. The feed is `:not_exported` while the deployment in force there exports
+  nothing, or its export is paused; once it exports, the feed gives every item, those of the
+  deployments before it too. An `after` it does not hold is `:unknown_item`.
   """
   @spec feed(map(), keyword()) ::
           {:ok, %{recipient: recipient(), answer: map()}} | {:error, refusal()}
@@ -184,7 +188,8 @@ defmodule Ehos.EiReads do
   # D-EI: a reader of the whole description waits for its render here, before the decision opens
   # its transaction, so that no connection of the role's pool waits with it; the decision answers
   # what the render came to. The recipient is live, within its bound, and offers the pinned key or
-  # the first, so a read the decision refuses for either renders nothing; nothing is answered yet.
+  # the first, and the application exports, so a read the decision refuses for one of these renders
+  # nothing; nothing is answered yet.
   defp rendered_before({:current, environment, application}, :ok, fingerprint, feed_opts) do
     with true <- pinned_fingerprint() in [nil, fingerprint],
          {:ok, feed} <- domain_feed(environment, application) do
@@ -421,19 +426,19 @@ defmodule Ehos.EiReads do
     do: {:error, :pseudonym_key_changed, details: %{"offered" => offered}}
 
   defp answer(recipient, %{target: :catalog}, _id) do
-    in_force = Deployments.in_force_in_production()
+    listed =
+      Enum.reject(Deployments.in_force_in_production(), &(EiExport.export_state(&1) == :none))
 
     documents =
-      in_force
+      listed
       |> Enum.map(& &1.ei_export_document_id)
       |> Enum.reject(&is_nil/1)
       |> EiExport.documents()
 
-    current =
-      DomainFeed.current_items(Enum.map(in_force, &{&1.application_id, &1.environment_id}))
+    current = DomainFeed.current_items(Enum.map(listed, &{&1.application_id, &1.environment_id}))
 
     applications =
-      in_force
+      listed
       |> Enum.chunk_by(& &1.application)
       |> Enum.map(&application(&1, documents, current))
 
@@ -441,8 +446,6 @@ defmodule Ehos.EiReads do
     {:ok, %{recipient: shown(recipient), answer: answer}, []}
   end
 
-  # D-EI: the domain feed does not depend on the export: only no such application in force in such
-  # an environment is `not_exported`.
   defp answer(recipient, %{target: {:feed, environment, application, after_item, limit}}, _id) do
     with {:ok, feed} <- domain_feed(environment, application),
          {:ok, page} <- DomainFeed.page(feed, after_item, limit) do
@@ -458,20 +461,16 @@ defmodule Ehos.EiReads do
   end
 
   defp answer(recipient, %{target: {environment, application}}, _id) do
-    with %{} = in_force <- Deployments.in_force_in_production(application, environment),
-         {:exported, document_id} <- EiExport.export_state(in_force) do
+    with {:ok, in_force, document_id} <- exported(environment, application) do
       answer = application_export(in_force, EiExport.document(document_id))
       {:ok, %{recipient: shown(recipient), answer: answer}, scope: scope(in_force)}
-    else
-      _nothing_exported -> {:error, :not_exported}
     end
   end
 
   # D-EI: a view the export document in force exports, read with a credential that reaches its
   # export alone, for 60 seconds, never past the recipient's own.
   defp answer(recipient, %{target: {:rows, environment, application, view}} = asked, id) do
-    with %{} = in_force <- Deployments.in_force_in_production(application, environment),
-         {:exported, document_id} <- EiExport.export_state(in_force),
+    with {:ok, in_force, document_id} <- exported(environment, application),
          {:ok, %{entry: entry, dropped: dropped}} <-
            EiExport.Document.entry(EiExport.document(document_id), view),
          {:ok, issued} <-
@@ -503,15 +502,20 @@ defmodule Ehos.EiReads do
   end
 
   defp domain_feed(environment, application) do
-    case Deployments.in_force_in_production(application, environment) do
-      nil ->
-        {:error, :not_exported}
+    with {:ok, in_force, _document_id} <- exported(environment, application) do
+      {:ok, Map.take(in_force, [:application_id, :environment_id, :application, :environment])}
+    end
+  end
 
-      in_force ->
-        {:ok,
-         in_force
-         |> Map.take([:application_id, :environment_id])
-         |> Map.merge(%{environment: environment, application: application})}
+  # D-EI: all that leaves of an application, its views, their catalog and the description of its
+  # business, leaves while its deployment in force exports, and stops with it. EHOS keeps an export
+  # document only when a view of it leaves (`Ehos.EiExport.Document.read/2`).
+  defp exported(environment, application) do
+    with %{} = in_force <- Deployments.in_force_in_production(application, environment),
+         {:exported, document_id} <- EiExport.export_state(in_force) do
+      {:ok, in_force, document_id}
+    else
+      _nothing_leaves -> {:error, :not_exported}
     end
   end
 
@@ -596,27 +600,29 @@ defmodule Ehos.EiReads do
   end
 
   defp environment(in_force, documents, current) do
-    {export, views} = export(EiExport.export_state(in_force), documents)
-
-    %{
-      name: in_force.environment,
-      deployment: in_force.deployment,
-      version: version(in_force.image),
-      export: export,
-      views: views,
-      domain: domain(in_force, current[{in_force.application_id, in_force.environment_id}])
-    }
+    Map.merge(
+      %{
+        name: in_force.environment,
+        deployment: in_force.deployment,
+        version: version(in_force.image)
+      },
+      export(EiExport.export_state(in_force), in_force, documents, current)
+    )
   end
 
-  # The export there and how many views leave: those of the document the deployment in force
-  # carries; none while it is paused, or when it brought none.
-  defp export({:exported, id}, documents),
-    do: {%{state: "exported", reasons: []}, EiExport.Document.exported_views(documents[id])}
+  # The export there, how many views leave, and the newest item of the domain feed: of the document
+  # the deployment in force carries, and no view and no item while it is paused.
+  defp export({:exported, id}, in_force, documents, current),
+    do: %{
+      export: %{state: "exported", reasons: []},
+      views: EiExport.Document.exported_views(documents[id]),
+      domain: domain(in_force, current[{in_force.application_id, in_force.environment_id}])
+    }
 
-  defp export({:paused, reasons}, _documents), do: {%{state: "paused", reasons: reasons}, 0}
-  defp export(:none, _documents), do: {%{state: "none", reasons: []}, 0}
+  defp export({:paused, reasons}, _in_force, _documents, _current),
+    do: %{export: %{state: "paused", reasons: reasons}, views: 0, domain: nil}
 
-  # D-EI: the newest item of the application's domain feed there, as the feed names it.
+  # The item as the feed names it.
   defp domain(_in_force, nil), do: nil
 
   defp domain(in_force, deployment),

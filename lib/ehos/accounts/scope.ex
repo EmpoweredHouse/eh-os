@@ -120,7 +120,7 @@ defmodule Ehos.Accounts.Scope do
   @doc """
   The scope of a recipient's request through the `ei` role (D-EI), or of its token request. It has
   no person, so every check of a capability refuses it; it may read what the export documents in
-  force export, and the domain feed, never what a role grants.
+  force export, and the domain feeds of the applications that export, never what a role grants.
   """
   @spec recipient(%{required(:id) => Ecto.UUID.t(), optional(atom()) => term()}) :: t()
   def recipient(%{id: _} = recipient), do: %__MODULE__{recipient: recipient, via: :ei}

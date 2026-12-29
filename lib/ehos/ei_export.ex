@@ -24,9 +24,11 @@ defmodule Ehos.EiExport do
   alias Ehos.Repo
 
   @typedoc """
-  An application's export in an environment, as the catalog shows it: `exported` with the
-  document its deployment in force carries, `paused` with the reasons EHOS refused the document
-  that deployment brought, or `none` for a deployment that brought none.
+  An application's export in an environment: `exported` with the document its deployment in force
+  carries, `paused` with the reasons EHOS refused the document that deployment brought, or `none`
+  for a deployment that brought none, as when its contracts mark no read model for EI. Only while it
+  is `exported` does anything of the application leave, the description of its business included; the
+  role's catalog does not name one that is `none`.
   """
   @type state :: {:exported, Ecto.UUID.t()} | {:paused, [String.t(), ...]} | :none
 

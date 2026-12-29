@@ -3,8 +3,8 @@ defmodule Ehos.EiRecipients.Recipient do
   A recipient of the `ei` role (D-EI): a reader outside the installation, such as EI, that reads
   what production applications export. It is a principal of its own, whose id this row shares
   (D-37), and its `client_id` is `recipient:<id>`. It is bound no role: it reads the views and
-  fields the export documents in force export, and the domain feed of each application in force in
-  production. Removing it marks it, and every key it has is refused at once.
+  fields the export documents in force export, and the domain feed of each application that exports
+  one. Removing it marks it, and every key it has is refused at once.
 
   `pseudonym_generation` is 1 when it is added. Nothing renews it yet; a renewal is to give the
   recipient new pseudonyms for every identifier.

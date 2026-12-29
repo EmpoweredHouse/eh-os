@@ -332,6 +332,7 @@ defmodule EhosWeb.Internal.RouterTest do
       feed = DomainFeedFixtures.feed(administrator)
       first = DomainFeedFixtures.activated(feed, [DomainFeedFixtures.graph(feed, "Bookkeeping")])
       assert Ehos.DomainFeed.render_next() == {:rendered, :item}
+      DomainFeedFixtures.exports(feed, first.deployment_id)
       item = DomainFeedFixtures.item(feed, first)
       named = Map.merge(body, %{environment: feed.environment, application: feed.application})
 
@@ -362,7 +363,8 @@ defmodule EhosWeb.Internal.RouterTest do
       end
 
       unrendered = DomainFeedFixtures.feed(administrator)
-      _active = DomainFeedFixtures.deployment(unrendered, [])
+      active = DomainFeedFixtures.deployment(unrendered, [])
+      DomainFeedFixtures.exports(unrendered, active.id)
 
       conn =
         call(c, "/internal/v1/ei/current", %{
