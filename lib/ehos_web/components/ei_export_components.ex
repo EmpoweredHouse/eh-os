@@ -9,11 +9,12 @@ defmodule EhosWeb.EiExportComponents do
   To check are a personal value, one that was a pseudonym for recipients and leaves as it is, one
   that the contract no longer marks personal, one that took another's place, one that a person
   writes, and an identifier with no referent that leaves as it is. The first two stand out where
-  they widen authority. A value that leaves as the pseudonym of a person of EHOS says so, and the
-  card says that this pseudonym is the same in every application. These are the contracts' marks,
-  so a row also counts the values that start to leave as they are with none, and says "nothing"
-  only where no such value starts. A view or a value that took another's place says so, and so does
-  the one whose place it took. A label is isolated in `<bdi>`, as a capability's is (D-75).
+  they widen authority. A value that leaves as the pseudonym of a person of EHOS says so, and so
+  does one that was it for recipients and leaves as it is. The card then says that this pseudonym is
+  the same in every application. These are the contracts' marks, so a row also counts the values
+  that start to leave as they are with none, and says "nothing" only where no such value starts. A
+  view or a value that took another's place says so, and so does the one whose place it took. A
+  label is isolated in `<bdi>`, as a capability's is (D-75).
   """
 
   use EhosWeb, :html
@@ -237,7 +238,7 @@ defmodule EhosWeb.EiExportComponents do
               <td class={value_cell_class()}>
                 <.code_name>{Enum.join([row.of.field | row.of.path], ".")}</.code_name>
               </td>
-              <td :if={@before?} class={value_cell_class()}><.leaves how={row.of.from} /></td>
+              <td :if={@before?} class={value_cell_class()}><.leaves how={now(row.of)} /></td>
               <td class={value_cell_class()}><.leaves how={row.of.to} /></td>
               <td class={value_cell_class()}>
                 <span
@@ -260,6 +261,10 @@ defmodule EhosWeb.EiExportComponents do
   # Lower than a cell of `table/1`, since a view can have many values.
   defp value_cell_class,
     do: "border-t border-line-faint px-4 py-2 align-top text-fg-secondary"
+
+  # A value does not leave from here now where recipients have its pseudonym from another place.
+  defp now(%{elsewhere: true}), do: nil
+  defp now(%{from: from}), do: from
 
   attr :how, :string, required: true, doc: "`plain`, `pseudonym`, or nil where it does not leave"
 
@@ -417,10 +422,15 @@ defmodule EhosWeb.EiExportComponents do
   end
 
   # Whether a listed value leaves as the pseudonym of a person of EHOS, not of a subject that one
-  # application has.
-  defp ehos_person?(views),
-    do:
-      Enum.any?(views, fn view -> Enum.any?(view.fields, &(&1.pseudonym.to == "ehos.person")) end)
+  # application has, or was it for recipients and leaves as it is.
+  defp ehos_person?(views) do
+    Enum.any?(views, fn view ->
+      Enum.any?(view.fields, fn
+        %{to: "plain", pseudonym: %{from: "ehos.person"}} -> true
+        %{pseudonym: %{to: whose}} -> whose == "ehos.person"
+      end)
+    end)
+  end
 
   # What a person must check in a view, the weightiest first. An identifier with no referent
   # that leaves as a pseudonym names nobody, so only its own row speaks of it.
@@ -489,10 +499,17 @@ defmodule EhosWeb.EiExportComponents do
   defp said("no-longer-personal", _value),
     do: "The contract no longer marks this field personal."
 
-  defp said("no-pseudonym", _value),
+  # The pseudonym of a person of EHOS is in the rows of each other application too.
+  defp said("no-pseudonym", %{pseudonym: %{from: "ehos.person"}} = value),
     do:
-      "Until now, recipients knew it as a pseudonym. If you approve, a recipient can see whom or " <>
-        "what it names."
+      known(value, "the pseudonym of a person who signs in through EHOS") <>
+        " If you approve, a recipient can see who the person is, also in what other applications " <>
+        "let out."
+
+  defp said("no-pseudonym", value),
+    do:
+      known(value, "a pseudonym") <>
+        " If you approve, a recipient can see whom or what it names."
 
   defp said("free-text", _value),
     do: "A person writes this value, so it can hold any text, also personal data."
@@ -505,4 +522,9 @@ defmodule EhosWeb.EiExportComponents do
 
   defp said("untyped-id", _value),
     do: "The contract does not say what this identifier names. Make sure that it names no person."
+
+  defp known(%{elsewhere: true}, as),
+    do: "From another view, field or deployment, recipients know it as #{as}."
+
+  defp known(_value, as), do: "Until now, recipients knew it as #{as}."
 end

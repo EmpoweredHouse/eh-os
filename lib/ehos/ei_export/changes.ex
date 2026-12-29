@@ -55,7 +55,8 @@ defmodule Ehos.EiExport.Changes do
   `x-ehos-contract-text` says; whether it is an identifier with no referent, as the document's
   `untyped_ids` names it, however it leaves; and whether it widens authority: it is personal and
   starts to leave, or it now leaves as it is where it was a pseudonym for recipients. `from` is
-  `pseudonym` for each of the latter, also where production does not let it out at that place.
+  `pseudonym` for each of the latter, also where production does not let it out at that place:
+  recipients have the pseudonym from another then, which `elsewhere` says.
   `pseudonym` says of each side whose pseudonym it is, by the leaf's `x-ehos-pseudonym`, and nil
   where it is none: a subject of the application, `ehos.person`, which is one person's in every
   application, or `untyped:id`.
@@ -68,6 +69,7 @@ defmodule Ehos.EiExport.Changes do
           from: String.t() | nil,
           to: String.t() | nil,
           pseudonym: %{from: String.t() | nil, to: String.t() | nil},
+          elsewhere: boolean(),
           personal: boolean(),
           free_text: boolean(),
           untyped_id: boolean(),
@@ -281,8 +283,12 @@ defmodule Ehos.EiExport.Changes do
   # A value that production does not let out at its place, or lets another out there.
   defp started(%{exit: "plain"} = value, pseudonym_of) do
     case pseudonym_of.(value) do
-      nil -> value_entry("starts", nil, value)
-      subject -> value_entry("exit", %{value | exit: "pseudonym", pseudonym: subject}, value)
+      nil ->
+        value_entry("starts", nil, value)
+
+      subject ->
+        known = %{value | exit: "pseudonym", pseudonym: subject}
+        %{value_entry("exit", known, value) | elsewhere: true}
     end
   end
 
@@ -361,6 +367,7 @@ defmodule Ehos.EiExport.Changes do
       from: before && before.exit,
       to: now && now.exit,
       pseudonym: %{from: before && before.pseudonym, to: now && now.pseudonym},
+      elsewhere: false,
       personal: shown.personal,
       free_text: shown.free_text,
       untyped_id: shown.untyped_id,

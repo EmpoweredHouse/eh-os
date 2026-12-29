@@ -153,6 +153,7 @@ defmodule Ehos.EiExport.ChangesTest do
                from: "pseudonym",
                to: "plain",
                pseudonym: %{from: "untyped:id", to: nil},
+               elsewhere: false,
                personal: personal,
                free_text: false,
                untyped_id: false,
@@ -223,6 +224,7 @@ defmodule Ehos.EiExport.ChangesTest do
         from: "plain",
         to: nil,
         pseudonym: %{from: nil, to: nil},
+        elsewhere: false,
         personal: false,
         free_text: false,
         untyped_id: false,
@@ -661,6 +663,30 @@ defmodule Ehos.EiExport.ChangesTest do
       assert [%{fields: [stops, exits]}] = EiExport.changes(export_document(), candidate).views
       assert {stops.field, stops.change, stops.widens} == {"entry_id", "stops", false}
       assert {exits.change, exits.from, exits.widens} == {"exit", "pseudonym", true}
+    end
+
+    # `from` is the pseudonym, so this tells the approver that the value starts to leave from there.
+    test "is said to be of another place where production does not let it out at its own" do
+      elsewhere = fn from, to, let_out ->
+        for view <- EiExport.changes(from, to, let_out).views,
+            value <- view.fields,
+            value.widens,
+            do: {view.view, value.field, value.elsewhere}
+      end
+
+      production = export_document()
+      named = member_named(production)
+      author = field("author", leaf("string", "id", %{"x-ehos-contract-refers-to" => "member"}))
+
+      assert elsewhere.(production, add_field(named, "entries", author), []) == [
+               {"entries", "member_id", false},
+               {"entries", "author", true}
+             ]
+
+      # From a view of another name, and from its own place, which an earlier deployment let out.
+      renamed = under(named, "entries", "entries_2")
+      assert elsewhere.(production, renamed, []) == [{"entries_2", "member_id", true}]
+      assert elsewhere.(nil, named, [production]) == [{"entries", "member_id", true}]
     end
 
     test "widens as an identifier of each entity that shares its subject" do
