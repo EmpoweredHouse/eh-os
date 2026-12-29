@@ -656,7 +656,7 @@
         }
       },
       "PageTooLarge": {
-        "description": "`page_too_large`: the application's answer, or the page once pseudonymised, passed the bound. Send the same request with a smaller `limit`.",
+        "description": "`page_too_large`: the application's answer, or the page once pseudonymised, passed the bound. Send the same request with a smaller `limit`. If a `limit` of 1 gets this answer too, tell the people who run EHOS: the view itself can need more memory than the role gives one read.",
         "content": {
           "application/json": {
             "schema": {
