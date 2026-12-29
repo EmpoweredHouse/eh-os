@@ -24,15 +24,15 @@ defmodule Ehos.EiExport.Changes do
     * its field's personal mark came or went (`personal`).
 
   A label, a unit, an enum's words, a bound or a null that changes alone is not listed, nor is a
-  value that becomes a list of it, whose path is the same. Two texts of one type and with the same
-  marks are one value here, so one that took the other's place is not listed. A value that moves to
-  another path of its field stops at one and starts at the other.
+  value that becomes a list of it, whose path is the same. Two values of one type and with the
+  same marks, such as two texts, are one value here, so one that took the other's place is not
+  listed. A value that moves to another path of its field stops at one and starts at the other.
 
   A view that leaves on both sides is listed when a value changes, or when whether it is also read
   as documents does; not when its title, its date or its medium alone does, since the same values
   leave. When another contract or read model stands behind its name, the old view stops, and the
-  new one starts right after it with every value. One that left as a pseudonym at the same place
-  and leaves as it is stays an `exit` there.
+  new one starts right after it, each with every value, so that the two can be compared. A value
+  that left as a pseudonym at the same place and leaves as it is stays an `exit` in the new one.
   """
 
   alias Ehos.EiExport.Document
@@ -64,7 +64,7 @@ defmodule Ehos.EiExport.Changes do
   A view that starts or stops leaving, or whose values or reading as documents change (`changes`):
   whether it is read as documents on each side, false where it does not leave, and its values that
   change, every one of a view that starts and none of one that stops. Two of one name, `stops` and
-  then `starts`, are a read model and the one that took its place.
+  then `starts`, are a read model and the one that took its place, and have every value of each.
   """
   @type view_change :: %{
           view: String.t(),
@@ -180,7 +180,7 @@ defmodule Ehos.EiExport.Changes do
     cond do
       read_model(before) != read_model(now) ->
         [
-          view_entry(before, nil, "stops", []),
+          view_entry(before, nil, "stops", stopped(before.values)),
           view_entry(nil, now, "starts", started(before.values, now.values))
         ]
 
@@ -193,6 +193,8 @@ defmodule Ehos.EiExport.Changes do
   end
 
   defp read_model(%{view: view}), do: {view["contract"], view["read_model"]}
+
+  defp stopped(values), do: Enum.map(values, &value_entry("stops", &1, nil))
 
   # Every value of a view that starts. Where its read model took the place of another, a value that
   # was a pseudonym there and leaves as it is stays an exit that widens: a new name for the read

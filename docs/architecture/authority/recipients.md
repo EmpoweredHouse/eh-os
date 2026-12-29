@@ -139,7 +139,7 @@ parts again.
 - **What an application's team marks for export by mistake.** EHOS cannot tell health data, or any
   other kind of data, from the rest. What leaves is what the export document says. The review of a
   promotion shows what starts to leave, value by value, and what becomes another value under the
-  same name. It cannot show that one text took the place of another when the contract describes
+  same name. It cannot show that one value took the place of another when the contract describes
   both in the same way. It marks the values that the contract marks personal and the values that a
   person writes. The person who approves the promotion decides from what the review shows.
 - **A business description that says more than the views.** The first view that leaves opens the
