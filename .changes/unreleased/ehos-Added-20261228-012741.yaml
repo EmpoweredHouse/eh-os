@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: The answer of `GET /api/v1/people` says whose people it lists, in `list`, and in `capabilities` the capabilities that it is filtered by. An application can then see that an EHOS from before the two lists answered, which ignores `in` and gives everyone in the company.
+time: 2026-12-28T01:27:41.008563+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2949
