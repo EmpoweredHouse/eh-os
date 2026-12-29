@@ -233,7 +233,8 @@ tag still names the commit prepared. In eh-os what installs the release, and the
 by a third job before them, which compiles nothing. A fourth job fetches the dependencies that
 preparing compiles, with read access only, and compiles nothing. A fifth job, with read access
 only, compiles `ehos_platform` before the third job, to read the k3s that the cluster tests run
-on. The third job takes one value from it and checks its form. When the job "Oldest Kubernetes"
+on. It compiles only a commit on `main`. The third job takes one value from it, and checks its
+form and that it was read from the same commit. When the job "Oldest Kubernetes"
 proves the oldest Kubernetes, it runs the code of the cluster tests, with read access only, after
 Prepare. Each publishing job holds one permission to write, to push the chart or to create the
 release. It checks first that `release.json` names exactly what that third job made, and that

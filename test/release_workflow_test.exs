@@ -33,13 +33,39 @@ defmodule Ehos.ReleaseWorkflowTest do
   } do
     steps = workflow["jobs"]["package"]["steps"]
 
-    refute "erlef/setup-beam" in Enum.map(steps, &action/1)
-
-    for %{"run" => run} <- steps do
+    for step <- steps do
+      refute String.starts_with?(action(step) || "", "erlef/"), inspect(step)
+      refute Map.has_key?(step, "shell"), inspect(step)
+      run = step["run"] || ""
       refute run =~ ~r/\b(mix|elixir|erl|iex)\b/, run
+      # The value comes as an environment variable, never as text of a script.
+      refute run =~ "needs.cluster-k3s", run
     end
 
+    k3s = workflow["jobs"]["cluster-k3s"]
     assert permissions(workflow, "cluster-k3s") == %{"contents" => "read"}
+
+    [checkout | _] = k3s["steps"]
+    assert action(checkout) == "actions/checkout"
+    assert checkout["with"]["persist-credentials"] == false
+  end
+
+  # Cluster k3s compiles the dependencies of the commit only once it is on main, and Package takes
+  # its k3s only when it was read from the commit Package packages: started by hand on `main`, the
+  # branch can move between the two checkouts.
+  test "the k3s is read from main, and from the commit Package packages", %{workflow: workflow} do
+    k3s = workflow["jobs"]["cluster-k3s"]
+    names = Enum.map(k3s["steps"], & &1["name"])
+    on_main = Enum.find_index(k3s["steps"], &(&1["id"] == "commit"))
+    read = Enum.find_index(k3s["steps"], &(&1["id"] == "k3s"))
+
+    assert on_main < read, inspect(names)
+    assert Enum.at(k3s["steps"], on_main)["run"] =~ "git merge-base --is-ancestor"
+    assert k3s["outputs"]["commit"] == "${{ steps.commit.outputs.commit }}"
+
+    commit = step(workflow, "package", "The commit is on main, and the tag names it")
+    assert commit["env"]["READ_FROM"] == "${{ needs.cluster-k3s.outputs.commit }}"
+    assert commit["run"] =~ ~S{"$READ_FROM" != "$commit"}
   end
 
   # The job that fetches the dependencies, whose `mix.exs` files it evaluates, compiles nothing and
@@ -283,7 +309,7 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert read =~ ~S{Code.eval_file("mix.lock")}
     assert read =~ ~S{lockfile: "mix.lock"}
     assert read =~ "IO.puts(EhosPlatform.K3d.Definition.k3s())"
-    assert job["outputs"] == %{"k3s" => "${{ steps.k3s.outputs.k3s }}"}
+    assert job["outputs"]["k3s"] == "${{ steps.k3s.outputs.k3s }}"
 
     assert workflow["jobs"]["package"]["needs"] == "cluster-k3s"
 

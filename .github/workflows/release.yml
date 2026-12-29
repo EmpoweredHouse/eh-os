@@ -16,7 +16,8 @@ name: Release
 #   - Package, with read access only, compiles nothing: it finds the image, packages the chart,
 #     archives the modules and takes the notes, and says what each one is.
 #   - Cluster k3s, with read access only, compiles ehos_platform to read the k3s the cluster
-#     tests run on (D-268), before Package, which checks the value it gives.
+#     tests run on (D-268), once the commit is on main and before Package, which checks the value
+#     it gives and the commit it was read from.
 #   - Dependencies, with read access only, fetches the dependencies and compiles nothing;
 #     fetching evaluates the `mix.exs` of EHOS and of each dependency.
 #   - Prepare, with read access only, compiles EHOS, with those dependencies, to write
@@ -69,8 +70,9 @@ env:
 jobs:
   # D-268: the k3s the cluster tests run on is the one ehos_platform pins, by the commit mix.lock
   # holds, and its dependencies at the versions mix.lock holds. Its code says it, compiled here
-  # and not in Package, which compiles nothing; Package checks what it gives. The last line
-  # printed, after what Mix prints as it compiles.
+  # and not in Package, which compiles nothing, and only once the commit is on main. Package
+  # checks what it gives, and that it read the commit Package packages: started by hand, `main`
+  # can move between the two checkouts.
   cluster-k3s:
     name: Cluster k3s
     runs-on: ubuntu-24.04
@@ -78,18 +80,32 @@ jobs:
     permissions:
       contents: read
     outputs:
+      commit: ${{ steps.commit.outputs.commit }}
       k3s: ${{ steps.k3s.outputs.k3s }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
+          fetch-depth: 0
           persist-credentials: false
+
+      - id: commit
+        name: The commit is on main
+        run: |
+          commit=$(git rev-parse HEAD)
+          # #2083: the branch by its full ref; `origin/main` may name a tag the checkout fetched.
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+            echo "::error::$commit is not on main"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           version-file: .tool-versions
           version-type: strict
 
+      # The last line printed, after what Mix prints as it compiles.
       - id: k3s
         name: Read the k3s the cluster tests run on
         run: |
@@ -153,8 +169,14 @@ jobs:
 
       - id: commit
         name: The commit is on main, and the tag names it
+        env:
+          READ_FROM: ${{ needs.cluster-k3s.outputs.commit }}
         run: |
           commit=$(git rev-parse HEAD)
+          if [ "$READ_FROM" != "$commit" ]; then
+            echo "::error::The k3s the cluster tests run on was read from $READ_FROM, not from $commit"
+            exit 1
+          fi
           # #2083: the branch by its full ref; `origin/main` may name a tag the checkout fetched.
           if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
             echo "::error::$commit is not on main"
@@ -183,7 +205,7 @@ jobs:
           k3s='^v([0-9]+)\.([0-9]+)\.[0-9]+-k3s[0-9]+$'
           cluster=${CLUSTER_K3S:-}
           if ! [[ "$cluster" =~ $k3s ]]; then
-            echo "::error::ehos_platform names no k3s the cluster tests run on: '$cluster'"
+            printf "::error::ehos_platform names no k3s the cluster tests run on: %q\n" "$cluster"
             exit 1
           fi
           cluster_major=${BASH_REMATCH[1]} cluster_minor=${BASH_REMATCH[2]}
