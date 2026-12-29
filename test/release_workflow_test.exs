@@ -4,6 +4,7 @@ defmodule Ehos.ReleaseWorkflowTest do
   use ExUnit.Case, async: true
 
   @moduletag evidence: "D-92"
+  @moduletag :tmp_dir
 
   @workflow ".github/workflows/release.yml"
 
@@ -54,7 +55,9 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert permissions(workflow, "publish") == %{"contents" => "write"}
 
     for job <- ["publish-chart", "publish"] do
-      assert workflow["jobs"][job]["if"] == "github.event_name == 'push'"
+      assert workflow["jobs"][job]["if"] =~
+               ~r/\A!cancelled\(\) && github.event_name == 'push' && /
+
       assert workflow["jobs"][job]["environment"] == "release"
     end
   end
@@ -90,6 +93,203 @@ defmodule Ehos.ReleaseWorkflowTest do
         ] do
       runs = for job <- jobs, do: step(workflow, job, name)["run"]
       assert [run, run] = runs
+    end
+  end
+
+  # D-268: release.json names the oldest Kubernetes a local cluster may run, and both publishing
+  # jobs hold the file to the fields Ehos.Version writes, so a field is added in both or the
+  # release stops.
+  @tag evidence: "D-268"
+  test "both lists of release.json's fields are the fields Ehos.Version writes", %{
+    workflow: workflow
+  } do
+    fields = full_release() |> Map.keys() |> Enum.sort() |> JSON.encode!()
+
+    for job <- ["publish-chart", "publish"] do
+      run = step(workflow, job, "release.json names what Package made")["run"]
+      assert Regex.run(~r/"\$keys" != '(\[[^']*\])'/, run, capture: :all_but_first) == [fields]
+
+      assert workflow["jobs"][job]["env"]["OLDEST_KUBERNETES"] ==
+               "${{ needs.package.outputs.oldest-kubernetes }}"
+    end
+  end
+
+  @tag evidence: "D-268"
+  test "a release stops when release.json lacks the oldest Kubernetes, or names another", %{
+    workflow: workflow,
+    tmp_dir: dir
+  } do
+    release = full_release()
+    assert {_, 0} = check_release_json(workflow, dir, release)
+
+    assert {output, 1} =
+             check_release_json(workflow, dir, Map.delete(release, "oldest_kubernetes"))
+
+    assert output =~ "release.json has the fields"
+
+    assert {output, 1} =
+             check_release_json(workflow, dir, Map.put(release, "oldest_kubernetes", "1.36"))
+
+    assert output =~ ~s(release.json names the oldest Kubernetes "1.36", the release proved 1.37)
+  end
+
+  # D-268: the value is proved. The cluster tests run on the k3s of deploy/k3d/ehos.yaml; an older
+  # oldest Kubernetes gets a cluster of its own, and a newer one was never run.
+  @tag evidence: "D-268"
+  test "the oldest Kubernetes is proved on a cluster of its own only when older than the Cluster job's",
+       %{workflow: workflow, tmp_dir: dir} do
+    assert oldest_kubernetes(workflow, dir, "v1.37.1-k3s1", "v1.37.1-k3s1") ==
+             {"oldest-kubernetes=1.37\nolder-kubernetes=false\noldest-k3s=v1.37.1-k3s1\n", 0}
+
+    assert oldest_kubernetes(workflow, dir, "v1.37.0-k3s1", "v1.37.1-k3s1") ==
+             {"oldest-kubernetes=1.37\nolder-kubernetes=false\noldest-k3s=v1.37.0-k3s1\n", 0}
+
+    assert oldest_kubernetes(workflow, dir, "v1.36.4-k3s1", "v1.37.1-k3s1") ==
+             {"oldest-kubernetes=1.36\nolder-kubernetes=true\noldest-k3s=v1.36.4-k3s1\n", 0}
+
+    assert oldest_kubernetes(workflow, dir, "v1.9.0-k3s1", "v1.37.1-k3s1") ==
+             {"oldest-kubernetes=1.9\nolder-kubernetes=true\noldest-k3s=v1.9.0-k3s1\n", 0}
+
+    for {oldest, cluster} <- [
+          {"v1.38.0-k3s1", "v1.37.1-k3s1"},
+          {"1.37", "v1.37.1-k3s1"},
+          {"v1.37.1+k3s1", "v1.37.1-k3s1"},
+          {"v1.37.1-k3s1", "latest"}
+        ] do
+      assert {"", 1} = oldest_kubernetes(workflow, dir, oldest, cluster)
+    end
+  end
+
+  @tag evidence: "D-268"
+  test "today the oldest Kubernetes is the Cluster job's, which Ehos.Version names", %{
+    workflow: workflow,
+    tmp_dir: dir
+  } do
+    [cluster] =
+      Regex.run(~r/^image: rancher\/k3s:(\S+)$/m, File.read!("deploy/k3d/ehos.yaml"),
+        capture: :all_but_first
+      )
+
+    oldest = workflow["env"]["OLDEST_K3S"]
+
+    assert {output, 0} = oldest_kubernetes(workflow, dir, oldest, cluster)
+    assert output =~ "oldest-kubernetes=#{Ehos.Version.oldest_kubernetes()}\n"
+    assert output =~ "older-kubernetes=false\n"
+  end
+
+  @tag evidence: "D-268"
+  test "an older Kubernetes runs the cluster check before anything is published", %{
+    workflow: workflow
+  } do
+    job = workflow["jobs"]["oldest-kubernetes"]
+
+    assert job["uses"] == "./.github/workflows/cluster.yml"
+    assert job["needs"] == "package"
+    assert job["if"] == "needs.package.outputs.older-kubernetes == 'true'"
+    assert job["permissions"] == %{"contents" => "read", "packages" => "read"}
+
+    assert job["with"] == %{
+             "ref" => "${{ needs.package.outputs.commit }}",
+             "release" => true,
+             "k3s" => "${{ needs.package.outputs.oldest-k3s }}"
+           }
+
+    assert "oldest-kubernetes" in workflow["jobs"]["publish-chart"]["needs"]
+
+    assert workflow["jobs"]["publish-chart"]["if"] =~
+             "needs.oldest-kubernetes.result == 'success'"
+
+    assert workflow["jobs"]["publish-chart"]["if"] =~
+             "needs.oldest-kubernetes.result == 'skipped' && needs.package.outputs.older-kubernetes == 'false'"
+
+    assert workflow["jobs"]["publish"]["if"] =~ "needs.publish-chart.result == 'success'"
+  end
+
+  defp full_release do
+    Ehos.Version.release(
+      commit: String.duplicate("a", 40),
+      image: "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("0f", 32),
+      chart: "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <> String.duplicate("1e", 32),
+      modules: %{"asset" => "ehos-modules.tar.gz", "sha256" => "set below"},
+      migrates: false
+    )
+  end
+
+  # The publishing jobs' check of release.json against what Package made, run on `release` with
+  # the files Package made: its output and exit status.
+  defp check_release_json(workflow, dir, release) do
+    version = Ehos.Version.version()
+
+    files = %{
+      "installs/ehos-modules.tar.gz" => "modules",
+      "installs/chart/ehos-#{version}.tgz" => "chart",
+      "installs/notes.md" => "notes"
+    }
+
+    for {path, body} <- files do
+      File.mkdir_p!(Path.dirname(Path.join(dir, path)))
+      File.write!(Path.join(dir, path), body)
+    end
+
+    sha256 = &(:sha256 |> :crypto.hash(files[&1]) |> Base.encode16(case: :lower))
+
+    modules = %{
+      "asset" => "ehos-modules.tar.gz",
+      "sha256" => sha256.("installs/ehos-modules.tar.gz")
+    }
+
+    File.mkdir_p!(Path.join(dir, "release"))
+
+    File.write!(
+      Path.join(dir, "release/release.json"),
+      release |> Map.replace("modules", modules) |> JSON.encode!()
+    )
+
+    env = %{
+      "RUNNER_TEMP" => dir,
+      "COMMIT" => release["commit"] || String.duplicate("a", 40),
+      "CHART_VERSION" => version,
+      "IMAGE" => release["image"],
+      "CHART" => release["chart"],
+      "MODULES_SHA256" => modules["sha256"],
+      "CHART_SHA256" => sha256.("installs/chart/ehos-#{version}.tgz"),
+      "NOTES_SHA256" => sha256.("installs/notes.md"),
+      "OLDEST_KUBERNETES" => Ehos.Version.oldest_kubernetes()
+    }
+
+    # The runner's GNU sha256sum, as shasum gives it where only BSD's is installed.
+    bin = Path.join(dir, "bin")
+    File.mkdir_p!(bin)
+    File.write!(Path.join(bin, "sha256sum"), ~s(#!/bin/sh\nexec shasum -a 256 "$@"\n))
+    File.chmod!(Path.join(bin, "sha256sum"), 0o755)
+    env = Map.put(env, "PATH", "#{bin}:#{System.get_env("PATH")}")
+
+    run = step(workflow, "publish", "release.json names what Package made")["run"]
+    System.cmd("bash", ["-e", "-c", run], env: env, stderr_to_stdout: true)
+  end
+
+  # Package's step that chooses how the oldest Kubernetes is proved, run where deploy/k3d/ehos.yaml
+  # pins `cluster`: what it writes to its outputs, or its output when it fails, and its status.
+  defp oldest_kubernetes(workflow, dir, oldest, cluster) do
+    File.mkdir_p!(Path.join(dir, "deploy/k3d"))
+
+    File.write!(
+      Path.join(dir, "deploy/k3d/ehos.yaml"),
+      "servers: 1\nimage: rancher/k3s:#{cluster}\n"
+    )
+
+    output = Path.join(dir, "output")
+    File.write!(output, "")
+
+    %{"run" => run} =
+      Enum.find(workflow["jobs"]["package"]["steps"], &(&1["id"] == "kubernetes")) ||
+        flunk("package has no step kubernetes")
+
+    env = %{"OLDEST_K3S" => oldest, "GITHUB_OUTPUT" => output}
+
+    case System.cmd("bash", ["-e", "-c", run], cd: dir, env: env, stderr_to_stdout: true) do
+      {_, 0} -> {File.read!(output), 0}
+      {_, status} -> {File.read!(output), status}
     end
   end
 

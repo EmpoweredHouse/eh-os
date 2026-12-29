@@ -176,7 +176,9 @@ checks, and CI runs the cluster tests on it.
      commit, with every shard successful;
    - in eh-os, the version of the chart differs from the version in `mix.exs`;
    - in eh-os, `deploy/tofu` does not have the module of a provider or the cloud-init template;
-   - in eh-os, GHCR gives the chart another digest than `release.json` names.
+   - in eh-os, GHCR gives the chart another digest than `release.json` names;
+   - in eh-os, `release.json` has no `oldest_kubernetes`, or another value than the one the job
+     proved, or the job could not prove it on that Kubernetes.
 
    Otherwise it publishes a GitHub release. The notes of the release are the section of its
    version, and the release carries `release.json`. In eh-os, the job also publishes the chart in
@@ -349,6 +351,7 @@ Every release carries `release.json`, schema `ehos.release/v1`. A field is only 
 | `chart` | string | `ehos` only: the chart, `oci://ghcr.io/empoweredhouse/charts/ehos@sha256:…` |
 | `modules` | object | `ehos` only: the OpenTofu modules, `{"asset": "ehos-modules.tar.gz", "sha256": "<64 hex>"}`, the release's asset of that name |
 | `migrates` | boolean | `ehos` only: whether the governance database's migrations changed since the previous release |
+| `oldest_kubernetes` | string | `ehos` only: the oldest Kubernetes, `major.minor`, that a local cluster may run for the release, as "[The oldest Kubernetes](#the-oldest-kubernetes)" says |
 | `pins` | object | `ehosctl` only: component name to the version it creates from, `{"ehos_app": "0.6.1"}` |
 | `packages` | object | `ehos_contract` only: each package's name to its version |
 
@@ -369,7 +372,8 @@ EHOS's, written by `mix ehos.release.file` from `Ehos.Version`:
   "image": "ghcr.io/empoweredhouse/ehos@sha256:<64 hex>",
   "chart": "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>",
   "modules": {"asset": "ehos-modules.tar.gz", "sha256": "<64 hex>"},
-  "migrates": true
+  "migrates": true,
+  "oldest_kubernetes": "1.37"
 }
 ```
 
@@ -411,3 +415,31 @@ of eh-os or copies a digest from CI.
   towards the next release. With no release before it, it is `true`. An upgrade that passes over
   any release that `migrates` changes the governance database, and migrations do not run
   backwards.
+
+### The oldest Kubernetes
+
+`ehosctl local` runs a released EHOS in a k3d cluster on a person's computer. It is not
+released yet: [#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893) adds it. k3d
+cannot move a cluster to another version of Kubernetes. So each release of EHOS names the oldest
+Kubernetes that a local cluster may run for it, in `oldest_kubernetes`. `ehosctl` refuses to
+upgrade an older cluster, and changes nothing there.
+
+- **The value is `major.minor`**, for example `1.37`. It is 1.37 today, because a policy of EHOS
+  refuses each new pod on 1.36 after the policy is made again.
+- **The `kubeVersion` of the chart is another value.** It is lower, because `helm install` only
+  warns on a cluster that `ehosctl` did not make.
+- **The release job proves the value.** The variable `OLDEST_K3S` of `.github/workflows/release.yml`
+  names a k3s of that Kubernetes, and `Ehos.Version` names its `major.minor`. A test holds the two
+  equal.
+  - If it is the same Kubernetes as the k3s of `deploy/k3d/ehos.yaml`, the cluster tests that
+    passed on the commit prove it.
+  - If it is older, the job "Oldest Kubernetes" makes a cluster on `OLDEST_K3S`. It installs the
+    newest release and the commit over it, deploys an application, and makes the isolation policy
+    again. If one of these fails, the release stops. A run by hand of the release job runs it too.
+  - If it is newer, the release stops: no test ran EHOS on that Kubernetes.
+- **Lower the value only with a k3s that EHOS works on**, in `OLDEST_K3S` and in `Ehos.Version`
+  together. Raise it when a release needs a newer Kubernetes. A person with an older local cluster
+  then runs `ehosctl local down` and `ehosctl local up`, and loses the data of the cluster.
+
+A release published before this field has no `oldest_kubernetes`. A published `release.json`
+does not change, so `ehosctl local` refuses such a release.

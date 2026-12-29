@@ -27,6 +27,11 @@ on:
         required: false
         type: boolean
         default: false
+      k3s:
+        description: "A k3s, vX.Y.Z-k3sN, to run instead of deploy/k3d/ehos.yaml's: the oldest Kubernetes a release names (D-268), proved by one shard alone"
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -45,6 +50,7 @@ jobs:
         name: Choose the shards
         env:
           FULL: ${{ inputs.full }}
+          K3S: ${{ inputs.k3s }}
           REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
@@ -65,7 +71,14 @@ jobs:
             {"name": "failover 2 of 2", "only": "cluster_failover", "partition": "2", "partitions": "2", "timeout": "600000"},
             {"name": "full", "only": "cluster_full", "partition": "", "partitions": "", "timeout": "600000"},
             {"name": "public certificates", "only": "public_certificates", "partition": "", "partitions": "", "timeout": "1200000"}]'
-          if [[ "$FULL" == true ]]; then
+          # D-268: on the oldest Kubernetes a release names, EHOS ready (`up`), a deployment, and the
+          # isolation policy made again, where the fault of D-148 showed.
+          oldest='[
+            {"name": "oldest Kubernetes", "only": "cluster", "also": "cluster_full", "partition": "", "partitions": "", "timeout": "600000",
+             "files": "test/cluster/first_deployment_test.exs test/cluster/environment_isolated_again_test.exs"}]'
+          if [[ -n "$K3S" ]]; then
+            shards=$(jq -c -n --argjson oldest "$oldest" '$oldest')
+          elif [[ "$FULL" == true ]]; then
             shards=$(jq -c -n --argjson core "$core" --argjson tiers "$tiers" '$core + $tiers')
           else
             shards=$(jq -c -n --argjson core "$core" '$core')
@@ -306,6 +319,20 @@ jobs:
       # operator; the step below checks it reads ehos-ledger's package too. The pull request's code
       # that `mix` runs here holds it, as the step below explains it may anyway. It holds no
       # `actions: write`, as no job of the cluster tests does (#1879).
+      # D-268: the cluster on the k3s asked for, which `up` then also holds the node to (D-148).
+      - name: Run the k3s asked for
+        if: inputs.k3s != ''
+        env:
+          K3S: ${{ inputs.k3s }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$K3S" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-k3s[0-9]+$ ]]; then
+            echo "::error::k3s is not a k3s as rancher/k3s tags it, vX.Y.Z-k3sN: '$K3S'"
+            exit 1
+          fi
+          sed -i "s|^image: rancher/k3s:.*$|image: rancher/k3s:$K3S|" deploy/k3d/ehos.yaml
+          test "$(grep -c "^image: rancher/k3s:$K3S$" deploy/k3d/ehos.yaml)" = 1
+
       - name: Bring up the cluster from the newest release
         env:
           GHCR_USERNAME: ${{ github.actor }}
@@ -404,6 +431,8 @@ jobs:
           EHOS_EVENTS_APPS: ${{ runner.temp }}/events-apps
           EHOS_CLUSTER_FROM_RELEASE: "1"
           ONLY: ${{ matrix.only }}
+          ALSO: ${{ matrix.also }}
+          FILES: ${{ matrix.files }}
           TIMEOUT: ${{ matrix.timeout }}
           PARTITIONS: ${{ matrix.partitions }}
           MIX_TEST_PARTITION: ${{ matrix.partition }}
@@ -414,8 +443,9 @@ jobs:
         # Ehos.ModuleTimes lists the slowest modules; ExUnit's own --slowest-modules would turn on
         # --trace, which drops every test's timeout. --partitions splits by file.
         run: >-
-          mix test --only "$ONLY" --timeout "$TIMEOUT" ${PARTITIONS:+--partitions "$PARTITIONS"}
-          --formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes
+          mix test --only "$ONLY" ${ALSO:+--include "$ALSO"} --timeout "$TIMEOUT"
+          ${PARTITIONS:+--partitions "$PARTITIONS"}
+          --formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes $FILES
 
       # Also when the job's bound cancels it, the hang the bound is for.
       - name: Show the cluster's state

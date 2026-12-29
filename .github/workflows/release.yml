@@ -53,6 +53,13 @@ env:
   HELM_VERSION: 4.3.0
   HELM_SHA256: 86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb
   CHARTS: ghcr.io/empoweredhouse/charts
+  # D-268: the k3s of the oldest Kubernetes a local cluster may run for the release, as
+  # rancher/k3s tags it. release.json names its `major.minor`, which Ehos.Version holds
+  # (test/release_workflow_test.exs). While it is older than the k3s the cluster tests run on
+  # (deploy/k3d/ehos.yaml), the job Oldest Kubernetes proves the release on it; when they are the
+  # same Kubernetes, the cluster tests that passed on the commit prove it. Lowered only with a k3s
+  # EHOS was proved on: the release stops if this one fails.
+  OLDEST_K3S: v1.37.1-k3s1
 
 jobs:
   package:
@@ -78,6 +85,9 @@ jobs:
       modules-sha256: ${{ steps.modules.outputs.sha256 }}
       chart-sha256: ${{ steps.chart.outputs.sha256 }}
       notes-sha256: ${{ steps.notes.outputs.sha256 }}
+      oldest-kubernetes: ${{ steps.kubernetes.outputs.oldest-kubernetes }}
+      older-kubernetes: ${{ steps.kubernetes.outputs.older-kubernetes }}
+      oldest-k3s: ${{ steps.kubernetes.outputs.oldest-k3s }}
     env:
       PUBLISH: ${{ github.event_name == 'push' }}
       TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
@@ -118,6 +128,37 @@ jobs:
           fi
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      # D-268: the oldest Kubernetes release.json names, and whether the cluster tests prove it. They
+      # run on the k3s of deploy/k3d/ehos.yaml: an older Kubernetes is proved by the job Oldest
+      # Kubernetes, on OLDEST_K3S, and a newer one was never run, so the release stops. Compared by
+      # `major.minor`, what release.json names.
+      - id: kubernetes
+        name: Choose how the oldest Kubernetes is proved
+        run: |
+          set -euo pipefail
+          k3s='^v([0-9]+)\.([0-9]+)\.[0-9]+-k3s[0-9]+$'
+          cluster=$(sed -n 's|^image: rancher/k3s:\(.*\)$|\1|p' deploy/k3d/ehos.yaml)
+          if ! [[ "$cluster" =~ $k3s ]]; then
+            echo "::error::deploy/k3d/ehos.yaml names no k3s the cluster tests run on: '$cluster'"
+            exit 1
+          fi
+          cluster_major=${BASH_REMATCH[1]} cluster_minor=${BASH_REMATCH[2]}
+          if ! [[ "$OLDEST_K3S" =~ $k3s ]]; then
+            echo "::error::OLDEST_K3S is not a k3s as rancher/k3s tags it, vX.Y.Z-k3sN: '$OLDEST_K3S'"
+            exit 1
+          fi
+          major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]}
+          if (( major > cluster_major || (major == cluster_major && minor > cluster_minor) )); then
+            echo "::error::OLDEST_K3S, $OLDEST_K3S, is newer than the k3s the cluster tests run on, $cluster: the release would name a Kubernetes it never ran on"
+            exit 1
+          fi
+          if (( major == cluster_major && minor == cluster_minor )); then older=false; else older=true; fi
+          {
+            echo "oldest-kubernetes=$major.$minor"
+            echo "older-kubernetes=$older"
+            echo "oldest-k3s=$OLDEST_K3S"
+          } >> "$GITHUB_OUTPUT"
 
       # D-183, D-205: every tier of the cluster tests passed on this commit, in the run of
       # release-pull-request.yml that tagged it: the tag's message names that run, `ehos-release: run
@@ -442,10 +483,32 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # D-268: the release on the oldest Kubernetes it names, while that is older than the k3s the
+  # cluster tests run on: EHOS ready on it, a deployment, and the test of an isolation policy made
+  # again, where the fault of D-148 showed. Started by hand too, so a preview shows what a tag would
+  # meet. Nothing is published unless it passes or is not needed.
+  oldest-kubernetes:
+    name: Oldest Kubernetes
+    needs: package
+    if: needs.package.outputs.older-kubernetes == 'true'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/cluster.yml
+    with:
+      ref: ${{ needs.package.outputs.commit }}
+      release: true
+      k3s: ${{ needs.package.outputs.oldest-k3s }}
+
+  # Oldest Kubernetes is skipped when the cluster tests prove the oldest Kubernetes, and GitHub then
+  # skips every job after it whose condition does not say otherwise.
   publish-chart:
     name: Publish chart
-    needs: [package, prepare]
-    if: github.event_name == 'push'
+    needs: [package, prepare, oldest-kubernetes]
+    if: >-
+      !cancelled() && github.event_name == 'push' && needs.prepare.result == 'success'
+      && (needs.oldest-kubernetes.result == 'success'
+        || (needs.oldest-kubernetes.result == 'skipped' && needs.package.outputs.older-kubernetes == 'false'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: release
@@ -462,6 +525,7 @@ jobs:
       MODULES_SHA256: ${{ needs.package.outputs.modules-sha256 }}
       CHART_SHA256: ${{ needs.package.outputs.chart-sha256 }}
       NOTES_SHA256: ${{ needs.package.outputs.notes-sha256 }}
+      OLDEST_KUBERNETES: ${{ needs.package.outputs.oldest-kubernetes }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -480,8 +544,14 @@ jobs:
         run: |
           release="$RUNNER_TEMP/release/release.json"
           keys=$(jq -c 'keys' "$release")
-          if [ "$keys" != '["accepts","chart","commit","component","image","migrates","modules","produces","requires","schema","version"]' ]; then
+          if [ "$keys" != '["accepts","chart","commit","component","image","migrates","modules","oldest_kubernetes","produces","requires","schema","version"]' ]; then
             echo "::error::release.json has the fields $keys"
+            exit 1
+          fi
+          # D-268: the oldest Kubernetes Package chose and the cluster tests proved.
+          named=$(jq -c .oldest_kubernetes "$release")
+          if [ "$named" != "\"$OLDEST_KUBERNETES\"" ]; then
+            echo "::error::release.json names the oldest Kubernetes $named, the release proved $OLDEST_KUBERNETES"
             exit 1
           fi
           expected=$(jq -cnS --arg commit "$COMMIT" --arg version "$CHART_VERSION" --arg image "$IMAGE" \
@@ -561,7 +631,7 @@ jobs:
   publish:
     name: Publish
     needs: [package, prepare, publish-chart]
-    if: github.event_name == 'push'
+    if: "!cancelled() && github.event_name == 'push' && needs.publish-chart.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: release
@@ -576,6 +646,7 @@ jobs:
       MODULES_SHA256: ${{ needs.package.outputs.modules-sha256 }}
       CHART_SHA256: ${{ needs.package.outputs.chart-sha256 }}
       NOTES_SHA256: ${{ needs.package.outputs.notes-sha256 }}
+      OLDEST_KUBERNETES: ${{ needs.package.outputs.oldest-kubernetes }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -594,8 +665,14 @@ jobs:
         run: |
           release="$RUNNER_TEMP/release/release.json"
           keys=$(jq -c 'keys' "$release")
-          if [ "$keys" != '["accepts","chart","commit","component","image","migrates","modules","produces","requires","schema","version"]' ]; then
+          if [ "$keys" != '["accepts","chart","commit","component","image","migrates","modules","oldest_kubernetes","produces","requires","schema","version"]' ]; then
             echo "::error::release.json has the fields $keys"
+            exit 1
+          fi
+          # D-268: the oldest Kubernetes Package chose and the cluster tests proved.
+          named=$(jq -c .oldest_kubernetes "$release")
+          if [ "$named" != "\"$OLDEST_KUBERNETES\"" ]; then
+            echo "::error::release.json names the oldest Kubernetes $named, the release proved $OLDEST_KUBERNETES"
             exit 1
           fi
           expected=$(jq -cnS --arg commit "$COMMIT" --arg version "$CHART_VERSION" --arg image "$IMAGE" \

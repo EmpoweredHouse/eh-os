@@ -760,7 +760,8 @@ defmodule Ehos.CITest do
             YamlElixir.read_from_file!(file)["jobs"],
           do: {"#{Path.basename(file)} #{name}", job["permissions"]}
 
-    assert length(called) == 2
+    # CI, the release pull request's costly checks, and the release's oldest Kubernetes (D-268).
+    assert length(called) == 3
 
     for {name, permissions} <- called do
       assert {name, permissions} == {name, %{"contents" => "read", "packages" => "read"}}
