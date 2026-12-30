@@ -92,7 +92,7 @@ defmodule EhosWeb.SecondFactorRequirementLive do
                 {if @reading.starts_on, do: "Move the first day", else: "Set the first day"}
               </h3>
               <p class="text-sm">
-                When you {if @reading.starts_on, do: "move", else: "set"} the day, EHOS sends mail to each person who has no second factor yet.
+                When you {if @reading.starts_on, do: "move", else: "set"} the day, EHOS sends mail to each person the requirement covers who has no second factor yet.
               </p>
               <.form for={@form} id="requirement-form" phx-submit="require" class="form-row">
                 <.input
@@ -107,7 +107,7 @@ defmodule EhosWeb.SecondFactorRequirementLive do
                     Require a second factor
                   </.button>
                 <% else %>
-                  <.button id="move-submit" variant="primary">Move the day</.button>
+                  <.button id="move-submit" variant="primary">Move the first day</.button>
                 <% end %>
               </.form>
             </div>
@@ -119,7 +119,7 @@ defmodule EhosWeb.SecondFactorRequirementLive do
             >
               <h3 class="text-sm font-medium text-fg">Turn the requirement off</h3>
               <p class="text-sm">
-                People without a second factor can then sign in with a password or a link alone.
+                If you turn the requirement off, people without a second factor can sign in with a password or a link alone.
               </p>
               <.button
                 id="turn-off"

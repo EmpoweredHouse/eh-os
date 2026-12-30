@@ -115,6 +115,7 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
              )
 
       assert has_element?(view, "#without-second-factor", "Every person the requirement covers")
+      assert has_element?(view, "#requirement-day", "each person the requirement covers")
     end
 
     test "says that a requirement whose day had not come by the end does not start", c do
