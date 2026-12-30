@@ -319,8 +319,9 @@ and the routes of `/api/v1`, read from the router:
   "produces": ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"],
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
               "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3",
-              "ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3",
-              "ehos_contract.graph/v1", "eh_os_contract.graph/v1", "ehos.assistant/v1"],
+              "ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3", "ehos.bundle/v4",
+              "ehos_contract.graph/v1", "eh_os_contract.graph/v1", "ehos.assistant/v1",
+              "ehos.ei_export/v1"],
   "requires": {"ehosctl": ">= 0.3.0"},
   "routes": [{"method": "GET", "path": "/api/v1/audit"}]
 }
@@ -331,8 +332,8 @@ and the routes of `/api/v1`, read from the router:
   "Yes" to Breaking.
 - `accepts` lists each version of each document that EHOS reads with a deployment or a build:
   `ehos.yaml`, the manifest, the bundle's index, the graph document under both names of the
-  contract library, and the assistant document. Each module that reads a format gives its own
-  versions, so the list and what EHOS reads agree.
+  contract library, the assistant document, and the export document of the role `ei`. Each module
+  that reads a format gives its own versions, so the list and what EHOS reads agree.
 - A graph document names its version with a dot, `ehos_contract.graph.v1`. `accepts` names the
   same version as an interface, `ehos_contract.graph/v1`.
 - `routes` lists every route below `/api/v1`, so a client can tell an EHOS that lacks one before
@@ -371,8 +372,9 @@ EHOS's, written by `mix ehos.release.file` from `Ehos.Version`:
   "produces": ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"],
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
               "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3",
-              "ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3",
-              "ehos_contract.graph/v1", "eh_os_contract.graph/v1", "ehos.assistant/v1"],
+              "ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3", "ehos.bundle/v4",
+              "ehos_contract.graph/v1", "eh_os_contract.graph/v1", "ehos.assistant/v1",
+              "ehos.ei_export/v1"],
   "requires": {"ehosctl": ">= 0.3.0"},
   "image": "ghcr.io/empoweredhouse/ehos@sha256:<64 hex>",
   "chart": "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>",
