@@ -136,7 +136,8 @@ What it does, in order:
    `ehosctl local`. It has one k3s server on the k3s that `ehos_platform` pins, without k3s's
    bundled Traefik. Port 443 is for the Traefik the installer installs, and the registry is on
    port 5111. The Kubernetes API is on a port that k3d chooses. All of them are published on
-   `127.0.0.1`, so only this machine reaches them. `up` writes the k3d configuration to
+   `127.0.0.1`, so only this machine reaches them. On Linux with a Docker Engine older than 28,
+   other computers on the same network can still reach them. `up` writes the k3d configuration to
    `_build/k3d/ehos.yaml`; a change to that file has no effect.
    `up` checks that both ports are free at `127.0.0.1` first: a program that listens on 443 or
    5111 at another address does not stop the cluster. If k3d finds a port taken while it starts

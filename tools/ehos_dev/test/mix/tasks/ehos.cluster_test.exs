@@ -17,6 +17,8 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
           ["start", "--k3s", "v1.36.4-k3s1"],
           ["up", "--k3s", "latest"],
           ["up", "--k3s", "v1.36.4+k3s1"],
+          # The form of a tag, but no version: Elixir's Version refuses a leading zero.
+          ["up", "--k3s", "v01.37.1-k3s1"],
           ["up", "--yes"],
           ["status", "--yes"]
         ] do

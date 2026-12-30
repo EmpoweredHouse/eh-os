@@ -46,6 +46,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   alias Ehos.Dev.Ledger
   alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.Progress
+  alias EhosPlatform.K3d.Definition
 
   @commands %{
     "up" => {Cluster, :up},
@@ -97,8 +98,10 @@ defmodule Mix.Tasks.Ehos.Cluster do
   def command([name], []) when is_map_key(@commands, name), do: {Map.fetch!(@commands, name), []}
   def command(_args, _options), do: usage()
 
-  # A k3s as rancher/k3s tags it, as EhosPlatform.K3d.Cluster takes it.
-  defp k3s?(k3s), do: k3s =~ ~r/\Av\d+\.\d+\.\d+-k3s\d+\z/
+  # A k3s as rancher/k3s tags it, as EhosPlatform.K3d.Cluster takes it, whose Kubernetes is a
+  # version: `K3d.check/2` compares it, and `Version` refuses a leading zero as in v01.37.1-k3s1.
+  defp k3s?(k3s),
+    do: k3s =~ ~r/\Av\d+\.\d+\.\d+-k3s\d+\z/ and match?({:ok, _}, Definition.kubernetes(k3s))
 
   @spec usage() :: no_return()
   defp usage do
