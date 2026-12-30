@@ -5,6 +5,7 @@ defmodule Ehos.SignInSessionsTest do
   # Its plan tests write the sign-in tables' statistics, as Ehos.Repo.PruneTest's do.
   use Ehos.DataCase, async: true, group: :sign_in_statistics
 
+  alias Ehos.QueryPlans
   alias Ehos.SignIn.CodeStore
   alias Ehos.SignInSessions
   alias Ehos.SignInSessions.{Code, EndedSession, RefreshToken, RevokedFamily}
@@ -107,12 +108,10 @@ defmodule Ehos.SignInSessionsTest do
         {kind, query} <- [delete_all: delete, update_all: flag] do
       {sql, params} = Repo.to_sql(kind, query)
 
-      plan =
-        Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
-        |> Enum.map_join("\n", &hd/1)
-
-      assert plan =~ index
-      refute plan =~ "Seq Scan"
+      for {_kind, plan} <- QueryPlans.both(sql, params) do
+        assert plan =~ index
+        refute plan =~ "Seq Scan"
+      end
     end
   end
 
@@ -162,12 +161,10 @@ defmodule Ehos.SignInSessionsTest do
         ] do
       {sql, params} = Repo.to_sql(kind, query)
 
-      plan =
-        Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
-        |> Enum.map_join("\n", &hd/1)
-
-      assert plan =~ index
-      refute plan =~ "Seq Scan"
+      for {_kind, plan} <- QueryPlans.both(sql, params) do
+        assert plan =~ index
+        refute plan =~ "Seq Scan"
+      end
     end
   end
 

@@ -254,8 +254,9 @@ Look for these on purpose; each one has already happened here.
   matched on a few minutes of rows with no index scans the whole table once it holds days of them.
   #2017's first round kept a redeemed code while its refresh family lived, and a password change
   then cut off a person's codes by the grant's subject with no index. For each longer retention,
-  list the queries of the table and check each plan with `EXPLAIN (GENERIC_PLAN)` on a table of
-  the new size, as `test/ehos/repo/prune_test.exs` does.
+  list the queries of the table and check both plans of each with `Ehos.QueryPlans.both/2` on a
+  table of the new size, as `test/ehos/repo/prune_test.exs` does. `EXPLAIN (GENERIC_PLAN)` with
+  values bound prints the custom plan: six tests read it for the generic one (#3036).
 - A plan test on the shared test database fails from run to run. Its rows roll back with the
   sandbox, but `ANALYZE` counts the pages of the dead rows outside the transaction: 82,000 pages
   for 20,000 rows after a few runs of `test/ehos/audit/plans_test.exs` (#2507, #2511). Plan on a
