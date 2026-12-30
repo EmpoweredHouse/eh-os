@@ -28,7 +28,7 @@ accepted on 29 December 2026, for [#2893](https://github.com/EmpoweredHouse/eh-o
 | 0 · The decision | ☑ | [#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893), [#2995](https://github.com/EmpoweredHouse/eh-os/pull/2995) |
 | 1 · A release names its oldest Kubernetes | ◐ | [#2997](https://github.com/EmpoweredHouse/eh-os/issues/2997), [#2999](https://github.com/EmpoweredHouse/eh-os/pull/2999) |
 | 2 · The code of the cluster is in `ehos_platform` | ☑ | [#2998](https://github.com/EmpoweredHouse/eh-os/issues/2998), [ehos-tools#1912](https://github.com/EmpoweredHouse/ehos-tools/pull/1912) |
-| 3 · The developer's cluster uses that code | ◐ | [#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002) |
+| 3 · The developer's cluster uses that code | ☑ | [#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002), [#3033](https://github.com/EmpoweredHouse/eh-os/pull/3033) |
 | 4 · A server's installation path takes `local` | ◐ | [#3003](https://github.com/EmpoweredHouse/eh-os/issues/3003), [ehos-tools#1918](https://github.com/EmpoweredHouse/ehos-tools/pull/1918) |
 | 5 · `up`, `invite`, `status`, `stop`, `start`, `down` | ☐ | |
 | 6 · `setup`, `push`, `upgrade` and the sign-in | ☐ | |
