@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-212, D-247, D-254, D-257, D-266, "docs/licensing-protocol.md", "EmpoweredHouse/ehos_license#138"]
 ---
 
@@ -160,12 +160,12 @@ exist while it held.
 
 ### Confirmation
 
-- In eh-os, `test/ehos/licensing/report_test.exs` and `node_test.exs`: an answer that carries a
-  license held, under the same `jti`, with a name more, stores the new `features`; a node whose
-  release has a second feature turns it on, warns of its end with the license's and gives its
-  lapse.
-- The protocol's examples gain an EE license signed again with one name more, which eh-os's and
-  `ehos_license`'s tests both read.
+- In eh-os, `test/ehos/licensing/report_test.exs`, "an answer that brings the EE license held
+  signed again with a new name turns the feature on": the same `jti` and `iat`, the new name
+  stored, the feature on. The warnings and the lapse of a named feature are held by
+  `test/ehos/licensing/queue_test.exs` as before.
+- The protocol's example `29-report-license-gains-feature` carries an EE license signed again with
+  one name more, which eh-os's and `ehos_license`'s tests both read.
 - In `ehos_license`, the tests: an EE license is issued for "All Enterprise features" by default;
   the claims of an "all" license name every entry of the server's copy of the list, retired
   entries included; when the copy gains an entry, the next answer carries the license with it,
@@ -203,8 +203,8 @@ exist while it held.
 
 Decided under [#3059](https://github.com/EmpoweredHouse/eh-os/issues/3059). The license server's
 part is [ehos_license#138](https://github.com/EmpoweredHouse/ehos_license/issues/138) and phase 5 of
-[enterprise-features-off.md](../plans/enterprise-features-off.md). The red team's report is a
-comment on #3059.
+[enterprise-features-off.md](../plans/enterprise-features-off.md). The red team's report is
+[a comment on #3059](https://github.com/EmpoweredHouse/eh-os/issues/3059#issuecomment-8234705421).
 
 Revisit if a company runs EHOS in production on a closed network, or if EmpoweredHouse wants to
 sell a feature apart from Enterprise.

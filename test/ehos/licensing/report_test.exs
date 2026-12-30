@@ -9,7 +9,17 @@ defmodule Ehos.Licensing.ReportTest do
   import Ehos.LicensingFixtures, only: [governance_decisions: 1]
   import Hammox
 
-  alias Ehos.Licensing.{Answer, ClientImpl, ClientMock, ReleaseMock, Report, Store, StoredLicense}
+  alias Ehos.Licensing.{
+    Answer,
+    ClientImpl,
+    ClientMock,
+    Queue,
+    ReleaseMock,
+    Report,
+    Store,
+    StoredLicense
+  }
+
   alias Ehos.LicensingFakeServer, as: FakeServer
   alias Ehos.LicensingProtocolExamples, as: Examples
   alias Ehos.Repo
@@ -109,6 +119,24 @@ defmodule Ehos.Licensing.ReportTest do
 
     assert {:ok, %{jti: @ee_jti, edition: :ee}} = Report.reporting(now)
     assert jtis() == Enum.sort([@ce_jti, @ee_jti])
+  end
+
+  # D-269: a license for all Enterprise features gains each new name at the next answer, under the
+  # same jti, so a feature EHOS adds turns on with no new license.
+  test "an answer that brings the EE license held signed again with a new name turns the feature on" do
+    now = report("09-report-new-license")
+    assert {:ok, %{jti: @ee_jti, features: []} = before} = Report.reporting(now)
+    refute Queue.enabled?([before], "required_second_factor", now)
+
+    now = report("29-report-license-gains-feature")
+
+    assert jtis() == Enum.sort([@ce_jti, @ee_jti])
+    assert {:ok, %{jti: @ee_jti, iat: iat} = signed_again} = Report.reporting(now)
+    assert iat == before.iat
+    assert Queue.enabled?([signed_again], "required_second_factor", now)
+
+    assert governance_decisions("license.receive") ==
+             [%{"from" => "report"}, %{"from" => "report"}]
   end
 
   # D-266: what the answer writes, no person decided, so the governance plane records it.

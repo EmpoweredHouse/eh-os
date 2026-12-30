@@ -338,6 +338,7 @@ When the installation receives an answer, it does these steps in this order:
 | --- | --- | --- |
 | Nothing is new | The licenses that the installation holds | [07](../test/support/fixtures/licensing/protocol/07-report-nothing-new.json) |
 | A new license | The CE license and a new EE license | [09](../test/support/fixtures/licensing/protocol/09-report-new-license.json) |
+| An EE license for all Enterprise features, after the list of features gained one | The CE license, and the EE license held, signed again with the same `jti`, `iat`, `nbf` and `exp` and with the new name. The installation keeps it in place of the one it held. | [29](../test/support/fixtures/licensing/protocol/29-report-license-gains-feature.json) |
 | A revoked license | The CE license, and the EE license in `revoked_licenses` | [10](../test/support/fixtures/licensing/protocol/10-report-revoked-license.json) |
 | A revoked key | A statement signed by the Community recovery key, and the CE license signed again by it | [11](../test/support/fixtures/licensing/protocol/11-report-revoked-key.json) |
 | A license signed by a key of the other edition | The CE license, and an EE license that the Community key signed. The installation refuses the EE license. | [16](../test/support/fixtures/licensing/protocol/16-report-wrong-edition-key.json) |
@@ -542,6 +543,13 @@ fields:
 An entry is never removed, and only `retired` changes, from `false` to `true`. A name in a license
 that the release does not know turns nothing on.
 
+An EE license is for all Enterprise features, or for features that an issuer chose. A license for
+all features names every entry of the list, retired entries included. The license server signs
+it again at each answer to a report, with every entry of the list at that time. So when the list
+gains an entry, the next answer brings the same license with one name more, and the installation
+turns the feature on when its release has it. A license that allows no report is signed one time,
+so it names the entries of the day when it was signed.
+
 The installation refuses a license if one of these is true:
 
 - `typ` is not `ehos-license+jwt`, or `alg` is not `Ed25519`.
@@ -679,6 +687,7 @@ the files. A change to the files goes to the license server in a pull request.
 
 - [The decision on licenses, registration and the report](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
 - [The decision on five signing keys and Enterprise licenses signed online](adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)
+- [The decision that an Enterprise license is for all Enterprise features by default](adr/0269-an-enterprise-license-turns-on-all-enterprise-features-by-default-and-the-license-server-signs-each-new-one-into-it-at-the-next-answer.md)
 - [The decision on registration with no account, and on the Enterprise request](adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)
 - [The licensing plan](plans/licensing.md), decision 5: why the two sides share examples
 - [The decisions on the wire format](https://github.com/EmpoweredHouse/eh-os/issues/2588#issuecomment-7753666257)
