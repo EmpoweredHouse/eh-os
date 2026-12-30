@@ -84,6 +84,18 @@ defmodule Ehos.CITest do
     assert job_names() |> Enum.filter(&(&1 == "Cluster gate")) == []
   end
 
+  # #3035: GitHub gives the result `cancelled` to a job that its `timeout-minutes` ends, and skips
+  # Cluster after it as after a plan that failed.
+  test "the Cluster gate closes when the plan of Cluster fails or reaches its time limit" do
+    %{"if" => condition, "steps" => [%{"env" => env}]} = jobs()["cluster-gate-closes"]
+    unfinished = ~s|contains(fromJSON('["failure", "cancelled"]'), needs.cluster-plan.result)|
+
+    assert condition =~ "(needs.cluster.result != 'skipped' || #{unfinished})"
+
+    assert env["CLUSTER"] ==
+             "${{ #{unfinished} && format('plan {0}', needs.cluster-plan.result) || needs.cluster.result }}"
+  end
+
   # D-183: ExUnit's --slowest-modules and --slowest turn on --trace, which drops every test's
   # timeout and runs one module at a time.
   test "every cluster shard reports its slowest modules and keeps its timeouts" do

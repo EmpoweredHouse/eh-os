@@ -1096,7 +1096,7 @@ jobs:
     if: >-
       ${{ !cancelled()
       && github.event_name == 'pull_request' && github.base_ref == 'main'
-      && (needs.cluster.result != 'skipped' || needs.cluster-plan.result == 'failure')
+      && (needs.cluster.result != 'skipped' || contains(fromJSON('["failure", "cancelled"]'), needs.cluster-plan.result))
       && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
         || contains(github.event.pull_request.labels.*.name, 'cluster-full')) }}
     runs-on: ubuntu-24.04
@@ -1108,8 +1108,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # D-183: a plan that failed skips Cluster, and the gate it left waiting fails with it.
-          CLUSTER: ${{ needs.cluster-plan.result == 'failure' && 'plan failure' || needs.cluster.result }}
+          # D-183: a plan that failed skips Cluster, and the gate it left waiting fails with it. So
+          # does a plan that its time limit ended, whose result is `cancelled` (#3035).
+          CLUSTER: ${{ contains(fromJSON('["failure", "cancelled"]'), needs.cluster-plan.result) && format('plan {0}', needs.cluster-plan.result) || needs.cluster.result }}
         run: |
           if [[ "$CLUSTER" == success ]]; then
             state=success description="Cluster passed on this commit"
