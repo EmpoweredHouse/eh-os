@@ -30,16 +30,16 @@ accepted on 29 December 2026, for [#2893](https://github.com/EmpoweredHouse/eh-o
 | 2 · The code of the cluster is in `ehos_platform` | ☑ | [#2998](https://github.com/EmpoweredHouse/eh-os/issues/2998), [ehos-tools#1912](https://github.com/EmpoweredHouse/ehos-tools/pull/1912) |
 | 3 · The developer's cluster uses that code | ☑ | [#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002), [#3033](https://github.com/EmpoweredHouse/eh-os/pull/3033) |
 | 4 · A server's installation path takes `local` | ☑ | [#3003](https://github.com/EmpoweredHouse/eh-os/issues/3003), [ehos-tools#1918](https://github.com/EmpoweredHouse/ehos-tools/pull/1918) |
-| 5 · `up`, `invite`, `status`, `stop`, `start`, `down` | ☐ | |
+| 5 · `up`, `invite`, `status`, `stop`, `start`, `down` | ☑ | [#3040](https://github.com/EmpoweredHouse/eh-os/issues/3040), [ehos-tools#1956](https://github.com/EmpoweredHouse/ehos-tools/pull/1956) |
 | 6 · `setup`, `push`, `upgrade` and the sign-in | ☐ | |
 | 7 · The release, the guide and the judge | ☐ | |
 
-**Current:** steps 1 to 4 are done. EHOS 0.51.0 is the first release with `oldest_kubernetes`, and
-`ehos_platform` 0.31.0 has the code of steps 2 and 4. Step 5 runs in a session of its own, in
-ehos-tools. The user gave the go for it on 30 December 2026, before EHOS 0.51.0 was released: only the
-end-to-end test of the step needs that release.
+**Current:** steps 1 to 5 are done. EHOS 0.51.0 is the first release with `oldest_kubernetes`, and
+`ehos_platform` 0.31.0 has the code of steps 2 and 4. Step 5's `ehosctl local` and its change to
+`ehos_platform` are on ehos-tools' `main`, with no release yet: the release at the end of the plan
+ships them.
 
-**Next:** the end of step 5, then step 6 on the user's go. The `upgrade` part of its test needs a
+**Next:** step 6 on the user's go. The `upgrade` part of its test needs a
 second release of EHOS with the field. Beside the steps,
 [#3000](https://github.com/EmpoweredHouse/eh-os/issues/3000) adds a way to start the check of an
 older Kubernetes by hand, before a release needs it.
