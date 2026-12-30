@@ -2742,7 +2742,7 @@ change the server while you adopt it.
    paste the passphrase, then press Enter. The terminal does not show the passphrase:
 
    ```bash
-   printf 'State passphrase: ' && IFS= read -rs EHOS_STATE_PASSPHRASE && echo && [ -n "$EHOS_STATE_PASSPHRASE" ] && export EHOS_STATE_PASSPHRASE && echo 'The passphrase is set.'
+   printf 'State passphrase: ' && IFS= read -rs EHOS_STATE_PASSPHRASE && echo && [ -n "${EHOS_STATE_PASSPHRASE:+set}" ] && export EHOS_STATE_PASSPHRASE && echo 'The passphrase is set.'
    ```
 
    If `The passphrase is set.` does not show, the passphrase was empty: run the command again.
