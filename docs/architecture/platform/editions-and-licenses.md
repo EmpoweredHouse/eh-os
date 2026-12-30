@@ -116,6 +116,9 @@ Where it falls short of the target:
   date, and the refusal `enterprise_required` in EHOS's API
   ([#2907](https://github.com/EmpoweredHouse/eh-os/issues/2907)). The installation stores when
   each Enterprise license it held ended, so a lapse keeps its date after the license is gone.
+  The database traces each change of the stored licenses, their revocations and these ends, since
+  the end decides whom a required second factor covers. EHOS records each write of them that no
+  person makes as its own decision ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
   For `require/2`, memory that says a feature is on counts for an hour after the node last read
   the stored version of the licenses; after that, the node reads the version again before it
   answers. `Ehos.Licensing.enabled?/1`, which only shows whether a feature is on, has no such
