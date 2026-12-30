@@ -127,8 +127,9 @@ exist while it held.
   and its lapse are those of the other features of the license
   ([D-247](0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)).
 - **A feature that the license server's list gains after the license ended** is never named by
-  it, so it reads `not_licensed`. A feature that the list gains before the end, and a release
-  brings later, is named by the license's last answer, so it turns on until the license ends.
+  it, so it reads `not_licensed`. A feature that the list gains before the end is named by the
+  license only if the installation gets an answer after that and before the end. A release that
+  brings the feature later then turns it on until the license ends.
 - **A chain of an "all" license and one with chosen features** works as today, on the names
   signed: the cover of a feature that the later license leaves out ends at the "all" license's
   `exp`.
