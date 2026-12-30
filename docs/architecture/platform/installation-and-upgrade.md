@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-13.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-08](../../ADR.md#d-08), [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-124](../../adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md), [D-126](../../adr/0126-a-server-is-made-only-in-the-cloud-the-operator-names-with-no-default-provider.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md), [D-139](../../adr/0139-on-aws-and-gcp-the-provider-refuses-deleting-the-server-until-ehosctl-lifts-it-and-oracle-and-ovhcloud-say-they-cannot.md), [D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md), [D-199](../../adr/0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md), [D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md), [D-224](../../adr/0224-ehos-s-release-loads-a-module-the-first-time-it-is-called-so-each-role-holds-only-the-code-it-runs.md), [D-241](../../adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md), [D-243](../../adr/0243-each-process-of-ehos-s-image-declares-only-the-environment-variables-one-list-in-the-chart-allows.md)
+**Records:** [D-08](../../ADR.md#d-08), [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-124](../../adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md), [D-126](../../adr/0126-a-server-is-made-only-in-the-cloud-the-operator-names-with-no-default-provider.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md), [D-139](../../adr/0139-on-aws-and-gcp-the-provider-refuses-deleting-the-server-until-ehosctl-lifts-it-and-oracle-and-ovhcloud-say-they-cannot.md), [D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md), [D-199](../../adr/0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md), [D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md), [D-224](../../adr/0224-ehos-s-release-loads-a-module-the-first-time-it-is-called-so-each-role-holds-only-the-code-it-runs.md), [D-241](../../adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md), [D-243](../../adr/0243-each-process-of-ehos-s-image-declares-only-the-environment-variables-one-list-in-the-chart-allows.md), [D-268](../../adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)
 
 <!-- /generated -->
 
@@ -173,11 +173,22 @@ when; the console's Installation page and `ehosctl status` show it.
 
 On Oracle Cloud, AWS or Google Cloud
 ([D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md)),
-OVHcloud's Public Cloud ([D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md)), and on a developer's laptop as a local
-cluster.
+OVHcloud's Public Cloud ([D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md)), and on a person's computer as a local
+cluster. That cluster is made in Docker, for a person who tries an application, and nothing else on
+the network reaches it. It gets the same release and the same installation as a server, and EHOS
+decides and records there as it does on a server
+([D-268](../../adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
 
 What runs today departs from this in places:
 
+- Only the developers of EHOS have a command for the local cluster, which needs a checkout of eh-os.
+  The one for everyone else is not built yet
+  ([#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893)). The developers' cluster is made
+  by the same code that will make it, so its ports, the Kubernetes API's too, are kept to the
+  computer ([#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002)). A cluster made before
+  keeps its Kubernetes API on every address until it is made again, and the command warns about
+  it each time. On Linux with a Docker Engine older than 28, the ports are not kept to the
+  computer.
 - Oracle Cloud and Google Cloud have made and removed real servers.
   The AWS and OVHcloud modules are checked, but no account has run them
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
@@ -189,9 +200,15 @@ What runs today departs from this in places:
   [adds them by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs).
   `ehosctl install` and `upgrade` warn, and go on, on a server with less memory or fewer CPUs than
   the minimum ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)).
-  cert-manager's, trust-manager's and CloudNativePG's controllers have a memory limit taken from
-  their request, not from a worst case worked out from what they hold
-  ([ehos_platform 0.29.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_platform-v0.29.0)).
+  The memory limit of each of cert-manager's, trust-manager's and CloudNativePG's controllers is
+  at least 130% of its peak on an installation with 500 environments of applications, 1000
+  certificates and 2000 database roles, rounded up to a multiple of 16 MiB. Only cert-manager's
+  controller needed more than it had: its peak is when all of its certificates are issued again at
+  once, and its limit holds about 1300 of them
+  ([ehos_platform 0.30.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_platform-v0.30.0),
+  [ehos-tools#1808](https://github.com/EmpoweredHouse/ehos-tools/issues/1808)). The peaks come
+  from a local cluster with one database cluster, read every 10 seconds, so a shorter rise is not
+  seen: more than one database cluster, and a real server, are not measured.
   The rest of the measurement is not built yet: EHOS's own log store, the
   security store, the log collector of EHOS's own lines, which also reads the ingress controller's
   access log, and the operator's bus and egress proxies were not measured, and are sized from what

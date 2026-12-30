@@ -20,7 +20,7 @@ defmodule Ehos.Dev.EiRecipient do
   @doc """
   Adds the recipient `name:` and writes its key file to `key_file:`. Takes `runner:`, the
   `EhosPlatform.CommandRunner` that runs `kubectl` (real programs by default), and `context:`, the
-  cluster's kubectl context (`deploy/k3d/ehos.yaml`'s by default).
+  cluster's kubectl context (`Ehos.Dev.Cluster.cluster/1`'s by default).
   """
   @spec add(keyword()) :: {:ok, String.t()} | {:error, String.t()}
   def add(opts) do
@@ -57,7 +57,7 @@ defmodule Ehos.Dev.EiRecipient do
 
   defp recipient(opts) do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
-    context = Keyword.get_lazy(opts, :context, fn -> Cluster.context(Cluster.read_config()) end)
+    context = Keyword.get_lazy(opts, :context, fn -> Cluster.context(Cluster.cluster()) end)
     kubectl = &runner.run("kubectl", ["--context", context | &1])
 
     kubectl

@@ -92,7 +92,14 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.29.0`, whose install gives cert-manager, trust-manager
+  # by the commit of its tag, `ehos_platform-v0.30.0`, whose runner gives a program it starts
+  # `GHCR_TOKEN`, `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET` only when the caller passes them
+  # (ehos-tools#1829, ehos-tools#1834; the server check passes `GHCR_TOKEN` to ehosctl), whose
+  # cert-manager limit is 304Mi, 130% of its peak with 1000 certificates issued again at once
+  # (#2951, ehos-tools#1808), which asks for public_sufx 0.10 (#2973), whose `Install.what_runs/1`
+  # reads what runs without the revisions after it, as the server check's upgrade does
+  # (ehos-tools#1795), whose install gives
+  # cert-manager, trust-manager
   # and CloudNativePG a memory limit and warns on nodes below `Install.minimum_server/0` (#952),
   # whose `Install.delete_external_secret/3`
   # deletes a database's Secret only at the version read, which the Secret delete test shows
@@ -134,10 +141,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.29.0",
+        {:ehos_platform, "~> 0.30.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "faa58eca376b85eafb7054820b0170143113ab2c"}
+         ref: "b0fe895a78f38171a491faed22b2fc6c78563b32"}
     end
   end
 
@@ -147,10 +154,6 @@ defmodule EhosDev.MixProject do
   defp deps do
     [
       ehos_platform(),
-      # #2966: eh-os's mix.lock, which this project shares, holds public_sufx 0.10, since Hex
-      # retired 0.8 and 0.9; ehos_platform still asks for `~> 0.8.20261106`. As eh-os's own
-      # mix.exs, until ehos_platform allows 0.10 (#2973).
-      {:public_sufx, "~> 0.10.20261223", override: true},
       # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
       # ehos-tools (T-21), which reads the host's ehos_design and the vocabulary Ehos.Dev.Diagrams
       # gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.3.0`.
@@ -175,7 +178,7 @@ defmodule EhosDev.MixProject do
       # #952: the data session's queries `mix ehos.reference_usage` sends through the gateway, as
       # eh-os itself takes it.
       {:postgrex, "~> 0.22"},
-      # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`, and maturity.yml.
+      # Reads the chart's values in `mix ehos.cluster`, and maturity.yml.
       {:yaml_elixir, "~> 2.13"},
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},

@@ -35,6 +35,12 @@ defmodule Ehos.Version do
   # names a released version (D-205).
   @requires %{"ehosctl" => ">= 0.3.0"}
 
+  # D-268: the oldest Kubernetes a local cluster may run for this release, `major.minor`. 1.37 for
+  # the fault D-148 found on 1.36. The release workflow proves it: its `OLDEST_K3S` is a k3s of this
+  # Kubernetes (test/release_workflow_test.exs), and the release stops if release.json names
+  # another.
+  @oldest_kubernetes "1.37"
+
   @doc """
   EHOS's version, from `mix.exs`: the last release's `X.Y.Z`, which `main` keeps until the next
   release (D-205). `commit/0` tells one build from another.
@@ -129,6 +135,14 @@ defmodule Ehos.Version do
   def requires, do: @requires
 
   @doc """
+  The oldest Kubernetes, `major.minor`, that a local cluster may run for this release (D-268).
+  `ehosctl local`, not released yet, is to refuse to upgrade an older cluster, since k3d cannot
+  move it to another k3s.
+  """
+  @spec oldest_kubernetes() :: String.t()
+  def oldest_kubernetes, do: @oldest_kubernetes
+
+  @doc """
   This EHOS, as the fields every component's description shares (D-91). `:commit` replaces the
   build's own, for a release written from a checkout.
   """
@@ -145,8 +159,9 @@ defmodule Ehos.Version do
   end
 
   @doc """
-  A release's `release.json` (`ehos.release/v1`, `docs/releases.md`): `describe/1`, and what the
-  release installs, each field only when given (D-92):
+  A release's `release.json` (`ehos.release/v1`, `docs/releases.md`): `describe/1`, the oldest
+  Kubernetes a local cluster may run for it (D-268), and what the release installs, each field
+  only when given (D-92):
 
     * `:image` — the image index, by digest;
     * `:chart` — the chart, `oci://…@sha256:…`;
@@ -164,6 +179,7 @@ defmodule Ehos.Version do
     opts
     |> describe()
     |> Map.put("schema", "ehos.release/v1")
+    |> Map.put("oldest_kubernetes", @oldest_kubernetes)
     |> Map.merge(installs)
   end
 end

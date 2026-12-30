@@ -118,6 +118,15 @@ defmodule Ehos.VersionTest do
     for field <- ["chart", "modules", "migrates"], do: refute(Map.has_key?(release, field))
   end
 
+  # D-268: `ehosctl local` refuses to upgrade a cluster older than this, and k3d cannot move a
+  # cluster to another k3s. 1.37 for the fault D-148 found on 1.36.
+  @tag evidence: "D-268"
+  test "a release always names the oldest Kubernetes a local cluster may run, as major.minor" do
+    assert Ehos.Version.oldest_kubernetes() == "1.37"
+    assert Ehos.Version.release(commit: "abc")["oldest_kubernetes"] == "1.37"
+    refute Map.has_key?(Ehos.Version.describe(commit: "abc"), "oldest_kubernetes")
+  end
+
   defp mock_commit(commit),
     do: Hammox.stub(Ehos.Version.SettingsMock, :commit, fn -> commit end)
 end

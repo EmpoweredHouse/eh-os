@@ -41,21 +41,21 @@ concepts:
     area: platform
     title: Releases and compatibility
     badge: built
-    records: [D-78, D-91, D-92, D-95]
+    records: [D-78, D-91, D-92, D-95, D-268]
     stages: [13]
   installation-and-upgrade:
     area: platform
     title: Installation and upgrade
     badge: built
     interim: true
-    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-148, D-199, D-208, D-224, D-241, D-243]
+    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-148, D-199, D-208, D-224, D-241, D-243, D-268]
     stages: [10, 13]
   ehosctl-planes:
     area: platform
     title: "`ehosctl` and its two planes"
     badge: built
     interim: true
-    records: [D-87, D-89]
+    records: [D-87, D-89, D-268]
     stages: [7, 13]
   application-template:
     area: platform

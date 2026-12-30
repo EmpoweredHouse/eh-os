@@ -37,19 +37,15 @@ defmodule Ehos.Dev.Candidate do
   Deploys the bundle in `:bundle`, a directory, with the export document in `:ei_export`, a file
   (optional), and the image `:image`, to the environment `:environment`.
 
-  Other options: `:config`, `:runner` and `:progress`, as for `Ehos.Dev.Cluster.up/1`, and
-  `:plug`, a `Req.Test` plug that answers in EHOS's place, for tests.
+  Other options: `:runner` and `:progress`, as for `Ehos.Dev.Cluster.up/1`, and `:plug`, a
+  `Req.Test` plug that answers in EHOS's place, for tests.
   """
   @spec deploy(keyword()) :: {:ok, String.t()} | {:error, String.t()}
   # The files read are those of the bundle directory the developer names, at the paths a version
   # of bundle.json allows, and the export document the developer names.
   # sobelow_skip ["Traversal.FileModule"]
   def deploy(opts) do
-    cluster =
-      opts
-      |> Keyword.get_lazy(:config, fn -> File.read!(Cluster.config_file()) end)
-      |> Cluster.parse_config()
-
+    cluster = Cluster.cluster()
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, fn _event -> :ok end)
     environment = Keyword.fetch!(opts, :environment)

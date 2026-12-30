@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'The local cluster that `mix ehos.cluster up` makes publishes the Kubernetes API on `127.0.0.1` alone, like its other ports, so nothing else on the network reaches it. A cluster made before keeps the API on every address of the computer: `up`, `deploy` and `start` warn about it. Run `mix ehos.cluster down`, then `up`, to make it again. This deletes what the cluster holds.'
+time: 2026-12-29T19:43:57.123709+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2886
