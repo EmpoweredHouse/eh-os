@@ -7,6 +7,17 @@ consulted: []
 
 # D-268 · `ehosctl local` runs a released EHOS in a k3d cluster of its own on a person's computer, with the code that `mix ehos.cluster` uses
 
+*Amended on 30 December 2026 ([#3040](https://github.com/EmpoweredHouse/eh-os/issues/3040), the
+user's decision of 30 December 2026 there):* the node of `ehos-local` does not come back at another
+address. k3d fixes the address of a server node in a network whose subnet the configuration names,
+as `ehos-local`'s and `ehos`'s do, so Docker does not move it. What a restart can do instead is let
+another container take that address, and the node then does not start. So `start` checks who holds
+the address before it starts anything: a load balancer or a registry of the cluster's own is
+stopped, and the node starts first; another container is named with the command that takes it off
+the network, and nothing changes. The end-to-end test proves those two cases, not a node at another
+address. A node moved by hand does not come back today, and whether its repair is mended or removed
+is [ehos-tools#1955](https://github.com/EmpoweredHouse/ehos-tools/issues/1955).
+
 ## In short
 
 A person who wants to see their application on a complete EHOS must first copy the source code of
@@ -133,7 +144,9 @@ k3d runs k3s, as a server does, and the Cluster job already tests EHOS on it (dr
   node can then have another address, which EHOS's network policies do not name, so EHOS and its
   databases do not answer. So `up` sets the restart policy of the containers of `ehos-local` to
   `no`, and says that after a restart of the computer or of Docker the person runs `local start`.
-  `start` checks the address each time, also on a cluster that runs, and repairs it.
+  `start` checks the address each time, also on a cluster that runs, and repairs it. *Amended on
+  30 December 2026 (#3040):* the node keeps a fixed address, and `start` frees it from another
+  container instead; see the amendment under the title.
 - **This computer alone.** Port 443 for EHOS and its applications, port 5111 for the registry and
   the port of the Kubernetes API are bound to `127.0.0.1`. 443 and 5111 are fixed. 443 has to be:
   the address of EHOS is one string in the browser and in the cluster
@@ -294,10 +307,15 @@ To be written with the code:
   taken.
 - The same test makes the node come back at another address, and `start` repairs it with the release
   that ran, as `up` does. It also restarts Docker, and finds the cluster stopped until `start`.
+  *Amended on 30 December 2026 (#3040):* the test does not move the node. It makes a container of
+  the cluster's own hold the node's address, and `start` comes back by itself; and another
+  container, and `start` names it, refuses and changes nothing.
 - A test kills `up` after the cluster is made, during Helm, and before the invitation. Each time, a
   second `up` finishes the work. Where EHOS already ran and had an administrator, that person is
   still there. Another kills `upgrade` during Helm and moves the address of the node: `start` ends
   with EHOS ready on the newer release.
+  *Amended on 30 December 2026 (#3040):* without moving the node's address, which
+  [ehos-tools#1955](https://github.com/EmpoweredHouse/ehos-tools/issues/1955) decides.
 - The end-to-end test runs with a `GHCR_TOKEN` set, and finds no pull credential in the cluster.
 - A test shows that `up` changes nothing before the yes, and that its list names all it adds.
 - A test holds the values that `up` gives the chart: the two prefixes of images and no other, and

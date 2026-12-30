@@ -208,7 +208,11 @@ Before it starts: a release of EHOS has `oldest_kubernetes` (step 1). `up` refus
 it, so the end-to-end test has nothing to install before that release.
 
 Done when: the first form of the end-to-end test passes in CI from `up` to `down`, with a restart of
-Docker and a node at another address between them. Stop after: yes.
+Docker and the node's address taken between them: by a container of the cluster's own, which `start`
+frees by itself, and by another, which `start` names, refusing and changing nothing. The user chose
+this on [#3040](https://github.com/EmpoweredHouse/eh-os/issues/3040) over a node at another
+address, which k3d's fixed address rules out and
+[ehos-tools#1955](https://github.com/EmpoweredHouse/ehos-tools/issues/1955) decides. Stop after: yes.
 
 - `lib/ehosctl/local.ex` (new) and modules under it: the checks, one consent, the tools through mise,
   the cluster `ehos-local`, its files in `~/.ehos/local`, the Lease, the link only at a terminal.
