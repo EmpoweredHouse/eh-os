@@ -127,7 +127,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
             value={@current_email}
           />
           <%!-- #2965: a session that a forwarded sign-in link opened does not know the password,
-          and so does not set a new one. --%>
+          and so does not change it. A person who has none sets a first one without it. --%>
           <.input
             :if={@password?}
             field={@password_form[:current_password]}

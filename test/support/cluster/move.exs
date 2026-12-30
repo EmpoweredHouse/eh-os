@@ -34,13 +34,16 @@ alias Ehos.Repo
     attrs = %{"password" => password, "password_confirmation" => password}
 
     # #2965: a change in the settings asks for the current password, which an earlier run printed
-    # and kept nowhere; the release command's link sets a new one, as for a lost password.
+    # and kept nowhere; the release command's link sets a new one, as for a lost password. The
+    # person never confirmed, so the link may be an invitation's. A link is never printed.
+    released = Accounts.password?(person) && Accounts.release_second_factors(email)
+
     set =
-      if Accounts.password?(person) do
-        {:ok, %{link: {:reset, token}}} = Accounts.release_second_factors(email)
-        Accounts.reset_password(token, attrs)
-      else
-        Accounts.update_person_password(Scope.for_person(person), attrs)
+      case released do
+        false -> Accounts.update_person_password(Scope.for_person(person), attrs)
+        {:ok, %{link: {:reset, token}}} -> Accounts.reset_password(token, attrs)
+        {:ok, %{link: {:invitation, token}}} -> Accounts.accept_invitation(token, attrs)
+        {:error, reason} -> {:error, reason}
       end
 
     case set do
