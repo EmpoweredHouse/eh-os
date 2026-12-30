@@ -135,8 +135,27 @@ defmodule Ehos.Licensing.ReportTest do
     assert iat == before.iat
     assert Queue.enabled?([signed_again], "required_second_factor", now)
 
+    # The stored row gains the name too, so the requirement's cover ends with the license (D-257).
+    assert Repo.get_by!(StoredLicense, jti: @ee_jti).features == ["required_second_factor"]
+
+    assert Ehos.Accounts.second_factor_cover_stored() ==
+             {:ok, DateTime.from_unix!(signed_again.exp)}
+
     assert governance_decisions("license.receive") ==
              [%{"from" => "report"}, %{"from" => "report"}]
+  end
+
+  # D-269: two reports can overlap, so the answer to the earlier one, with the token from before
+  # the list gained a name, can come last; it does not take the name away.
+  test "an answer that brings the EE license held with fewer names keeps the one held" do
+    _now = report("09-report-new-license")
+    now = report("29-report-license-gains-feature")
+
+    _now = report("09-report-new-license", now)
+
+    assert Repo.get_by!(StoredLicense, jti: @ee_jti).features == ["required_second_factor"]
+    assert {:ok, license} = Report.reporting(now)
+    assert Queue.enabled?([license], "required_second_factor", now)
   end
 
   # D-266: what the answer writes, no person decided, so the governance plane records it.

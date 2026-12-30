@@ -75,11 +75,13 @@ defmodule Ehos.Licensing.Answer do
       |> Node.context(sub, Store.revocations(), now)
       |> Map.merge(%{margin: 0, from_report: from_report})
 
+    rows = Store.licenses()
     {verified, refused} = verified(tokens, context)
+    {verified, narrower} = Enum.split_with(verified, &(not narrower?(&1, rows)))
     {stored, refused_stored} = Node.checked(Node.context(keys, sub, Store.revocations(), now))
     held = Queue.held(verified ++ stored, now)
     held_jtis = Enum.map(held, & &1.jti)
-    stored_tokens = Map.new(Store.licenses(), &{&1.token, &1.from_report})
+    stored_tokens = Map.new(rows, &{&1.token, &1.from_report})
 
     # A license held already, token for token, is not written again: an answer that brings nothing
     # new raises no version. One stored as from no report's answer is written again when a report's
@@ -95,7 +97,28 @@ defmodule Ehos.Licensing.Answer do
       ((Enum.map(stored, & &1.jti) -- held_jtis) ++ refused_stored) -- Enum.map(kept, & &1.jti)
 
     :ok = written(kept, Enum.uniq(dropped), kept_by, from_report)
-    %{kept: kept, revoked_kids: [], revoked_jtis: [], refused: refused}
+    %{kept: kept, revoked_kids: [], revoked_jtis: [], refused: refused + length(narrower)}
+  end
+
+  # D-269: a license signed again under a jti the installation stores only gains names; a
+  # narrower one is the answer to a report sent before the one that brought the wider token, since
+  # two reports can overlap, and the license server narrows a license only by revoking it (D-212).
+  defp narrower?(license, rows) do
+    case Enum.find(rows, &(&1.jti == license.jti)) do
+      nil ->
+        false
+
+      row ->
+        narrower = row.features -- license.features != []
+
+        if narrower,
+          do:
+            Logger.warning(
+              "Kept license #{license.jti} as held: a token of it names fewer features"
+            )
+
+        narrower
+    end
   end
 
   defp new?(stored_tokens, token, from_report) do
