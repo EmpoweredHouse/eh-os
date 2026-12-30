@@ -332,7 +332,7 @@ jobs:
       # the kernel load br_netfilter while it holds the lock of nf_tables. The module's start waits
       # for the lock of the network devices, and a device being made or removed holds that one and
       # waits for nf_tables. Neither lock is given back: each program that asks for the network then
-      # hangs, `timeout` around it or not, and the job's log is never sent. A module that is loaded
+      # hangs, `timeout` around it or not, and the job's log can be lost. A module that is loaded
       # already takes no lock.
       - name: Load the bridge's netfilter before a rule asks for it
         run: sudo modprobe br_netfilter
@@ -483,15 +483,19 @@ jobs:
               *) echo "exit $status: $command" ;;
             esac
           }
-          # #1816: a pod that keeps crashing says why in the log of the container before.
+          # #1816: a pod that keeps crashing says why in the log of the container before. The 3 pods
+          # with the most restarts, since the time is short. Without --ignore-errors, a container
+          # with no earlier run ends kubectl's read of the others.
           logs_of_pods_not_ready() {
             local kubectl=(kubectl --context k3d-ehos -n ehos-system) pod previous
             "${kubectl[@]}" get pods --no-headers |
-              awk '{split($2, ready, "/")} ready[1] != ready[2] && $3 != "Completed" {print $1}' | head -n 3 |
-              while read -r pod; do
+              awk '{split($2, ready, "/")} ready[1] != ready[2] && $3 != "Completed" {print $4, $1}' |
+              sort -k1,1nr | head -n 3 |
+              while read -r _ pod; do
                 for previous in false true; do
                   echo "== $pod, previous=$previous"
-                  "${kubectl[@]}" logs "$pod" --all-containers --tail=100 --previous=$previous </dev/null || true
+                  "${kubectl[@]}" logs "$pod" --all-containers --ignore-errors --prefix --tail=100 \
+                    --previous=$previous </dev/null || true
                 done
               done
           }
