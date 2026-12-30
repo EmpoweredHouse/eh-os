@@ -75,12 +75,17 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
       licensed(c)
       view = page(c)
       refute has_element?(view, "#required-second-factor-off")
+      assert has_element?(view, "#requirement-day #requirement-form #require-submit")
+      refute has_element?(view, "#requirement-off")
 
       view |> form("#requirement-form", requirement: %{starts_on: in_days(7)}) |> render_submit()
 
       assert Accounts.second_factor_requirement_day() == Date.from_iso8601!(in_days(7))
       assert has_element?(view, "#requirement-state", "from")
       assert has_element?(view, "#without-second-factor")
+      assert has_element?(view, "#requirement-day #requirement-form #move-submit")
+      assert has_element?(view, "#requirement-off #turn-off")
+      refute has_element?(view, "#requirement-day #turn-off")
 
       view |> form("#requirement-form", requirement: %{starts_on: in_days(14)}) |> render_submit()
       assert Accounts.second_factor_requirement_day() == Date.from_iso8601!(in_days(14))
