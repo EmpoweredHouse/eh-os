@@ -801,10 +801,19 @@ defmodule EhosWeb.GrantAPITest do
       exchanged_often(context, 5_000)
       Repo.query!("ANALYZE audit_events")
 
-      # The values known, and not: a prepared statement may settle on either plan.
-      for explain <- ["EXPLAIN (COSTS OFF) ", "EXPLAIN (GENERIC_PLAN, COSTS OFF) "] do
-        plan = Enum.map_join(Repo.query!(explain <> sql, params).rows, "\n", &hd/1)
+      # A prepared statement is planned with its values, and may settle on a plan made without them.
+      # EXPLAIN (GENERIC_PLAN) with values bound still plans with them, so the statement is prepared
+      # for the second; that plan reads none of the values EXECUTE needs.
+      nulls = Enum.map_join(params, ", ", fn _value -> "NULL" end)
+      Repo.query!("SET LOCAL plan_cache_mode = force_generic_plan")
+      Repo.query!("PREPARE role_changes_count AS " <> sql)
+      generic = explained("EXECUTE role_changes_count(#{nulls})")
+      Repo.query!("DEALLOCATE role_changes_count")
+      assert generic =~ "actor_id = $1"
 
+      Repo.query!("SET LOCAL plan_cache_mode = force_custom_plan")
+
+      for plan <- [explained(sql, params), generic] do
         assert plan =~ "using audit_events_role_changes_index on"
         # The index answers the whole condition: no row is read to be left out.
         refute plan =~ "Filter:"
@@ -837,6 +846,9 @@ defmodule EhosWeb.GrantAPITest do
       })
     end
   end
+
+  defp explained(sql, params \\ []),
+    do: Enum.map_join(Repo.query!("EXPLAIN (COSTS OFF) " <> sql, params).rows, "\n", &hd/1)
 
   # `count` decisions of Grace there that changed no role, a minute ago.
   defp exchanged_often(context, count) do

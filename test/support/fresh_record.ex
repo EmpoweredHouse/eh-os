@@ -4,7 +4,7 @@ defmodule Ehos.FreshRecord do
 
   On the shared `audit_events`, every test that wrote to it and rolled back leaves its rows dead in
   the pages of the table and of its indexes. `ANALYZE` counts those pages outside any transaction,
-  so the planner's costs, and the index it picks, change with what ran before (#2511, #2996).
+  so the planner's costs, and the index it picks, change with what ran before.
   """
 
   alias Ehos.Repo
@@ -16,6 +16,7 @@ defmodule Ehos.FreshRecord do
   """
   @spec create!() :: :ok
   def create! do
+    # #2511: 82,000 pages for 20,000 rows on a shared database after a few runs.
     %{rows: indexes} =
       Repo.query!(
         "SELECT indexdef FROM pg_indexes " <>
