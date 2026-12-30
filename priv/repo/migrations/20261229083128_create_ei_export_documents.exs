@@ -3,7 +3,7 @@ defmodule Ehos.Repo.Migrations.CreateEiExportDocuments do
 
   # D-EI: each export document a deployment brought, kept once per application by the digest of its
   # canonical form, never changed, and named by each deployment that carried it. A build carries
-  # none. The deployment's columns are 20261229192939's, which locks `deployments` alone.
+  # one from a later migration. The deployment's columns are 20261229192939's, which locks `deployments` alone.
   @role "ehos_app"
 
   def up do

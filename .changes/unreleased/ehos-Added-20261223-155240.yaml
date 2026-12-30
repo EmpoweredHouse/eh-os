@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'The review of a promotion shows what the candidate lets out to recipients against production, value by value: each value that starts or stops leaving or leaves another way, a value that becomes another one under the same name (the same field and path), a view that another read model took over, a personal value, a value a person writes, an identifier whose contract does not say what it names, whose pseudonym a value is, a view that starts or stops being read as documents, and whether the description of the application''s business starts or stops leaving. The page of a promotion shows each view as a row, with its name in the code, how many values change and what to check in them, and the row opens a table of its values. `GET /api/v1/promotions/:id` gives it as `ei_export`. A promotion that starts to let out a personal value, or lets any value out as it is that was a pseudonym for recipients, needs an approver who also holds `ehos.application.register`. EHOS knows an identifier again by the entity that it refers to, whatever the view and the field, also after a deployment without an export. It knows an identifier whose contract does not say what it names only under the same field and path of the same view, also when the table of the view has another name. An export document may mark a leaf of free text with `x-ehos-contract-text`.'
+time: 2026-12-23T15:52:40.166273+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2870

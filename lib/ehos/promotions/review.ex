@@ -10,6 +10,7 @@ defmodule Ehos.Promotions.Review do
     only: [
       assistant_moved?: 1,
       at: 1,
+      ei_export_moved?: 1,
       parsed: 1,
       promotion: 1,
       reads?: 2,
@@ -26,6 +27,7 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Deployments.Promotion
+  alias Ehos.EiExport
   alias Ehos.Installation
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Promotions
@@ -137,7 +139,8 @@ defmodule Ehos.Promotions.Review do
       service_callers: nil,
       assistants: nil,
       assistants_opened_earlier: [],
-      assistants_changed: false
+      assistants_changed: false,
+      ei_export: nil
     }
   end
 
@@ -171,6 +174,47 @@ defmodule Ehos.Promotions.Review do
 
   defp assistants_side(_promotion, _environment, false = _requested?), do: {nil, [], [], false}
 
+  # D-EI: what the candidate lets out to the `ei` role against production's export as the
+  # promotion was asked for, which its approval is bound to, while it waits: the export on each
+  # side, `from` nil with nothing in force; each value that starts or stops leaving, or changes;
+  # whether production's export documents moved since; and whether a personal value starts to
+  # leave, or a value leaves as it is where it was a pseudonym, also in what production let out
+  # before its export stopped or by a deployment that failed, which widens authority (D-119).
+  # Nil once decided, and for a utility service, which exports nothing.
+  defp ei_export_side(
+         %Promotion{application: %{kind: :application}} = promotion,
+         true = _requested?
+       ) do
+    production = promotion.in_force_deployment
+    candidate = promotion.candidate
+    shown = production && production.ei_export_document_id
+
+    let_out = List.delete(let_out(promotion), shown)
+
+    documents =
+      [shown, candidate.ei_export_document_id | let_out]
+      |> Enum.reject(&is_nil/1)
+      |> EiExport.documents()
+
+    from = documents[shown]
+    to = documents[candidate.ei_export_document_id]
+
+    from
+    |> EiExport.changes(to, Enum.map(let_out, &documents[&1]))
+    |> Map.merge(%{
+      from: production && EiExport.shown(production),
+      to: EiExport.shown(candidate),
+      changed: ei_export_moved?(promotion)
+    })
+  end
+
+  defp ei_export_side(_promotion, _requested?), do: nil
+
+  defp let_out(promotion) do
+    pair = {promotion.application_id, promotion.environment_id}
+    Map.get(Deployments.ei_exports_let_out([pair]), pair, [])
+  end
+
   defp production_side(scope, promotion, at) do
     person = person_of(scope)
     application = promotion.application
@@ -189,6 +233,8 @@ defmodule Ehos.Promotions.Review do
 
     {assistants, opened, opened_earlier, assistants_moved?} =
       assistants_side(promotion, environment, requested?)
+
+    ei_export = ei_export_side(promotion, requested?)
 
     diff = %{Applications.diff(from, to) | capabilities_opened: opened}
     # Only a deployment moves the version in force in production, another promotion's (D-154): a
@@ -209,7 +255,7 @@ defmodule Ehos.Promotions.Review do
       described: Applications.described_diff(from, to),
       # Whether approving needs it: false once the promotion is decided.
       register: %{
-        needed: requested? and (authority == "changed" or opened != []),
+        needed: register_needed?(requested?, authority, opened, ei_export),
         held: Authority.allowed?(person, @register, at)
       },
       refusals: refusals,
@@ -223,9 +269,17 @@ defmodule Ehos.Promotions.Review do
       service_callers: service_callers(scope, promotion, requested?),
       assistants: assistants,
       assistants_opened_earlier: opened_earlier,
-      assistants_changed: assistants_moved?
+      assistants_changed: assistants_moved?,
+      ei_export: ei_export
     }
   end
+
+  # P-6, D-214, D-EI: another authority, a capability opened to an assistant, or a personal value
+  # that starts to leave or leaves as it is where it was a pseudonym, while the promotion waits.
+  defp register_needed?(false = _requested?, _authority, _opened, _ei_export), do: false
+
+  defp register_needed?(true = _requested?, authority, opened, ei_export),
+    do: authority == "changed" or opened != [] or match?(%{widens: true}, ei_export)
 
   # D-175 (#1645): what a promotion of a utility service puts in front of its callers there, while
   # it waits: each application that asks to call it or is agreed to, with its service agreement,
@@ -475,7 +529,10 @@ defmodule Ehos.Promotions.Review do
     Map.put(review, :approvable?, Enum.all?(checks))
   end
 
-  # Production's version and assistant document are those it was asked for against, which its
-  # approval is bound to.
-  defp as_asked?(review), do: not review.changed and not review.assistants_changed
+  # Production's version, assistant document and export document are those it was asked for
+  # against, which its approval is bound to.
+  defp as_asked?(review),
+    do:
+      not review.changed and not review.assistants_changed and
+        not (review.ei_export != nil and review.ei_export.changed)
 end

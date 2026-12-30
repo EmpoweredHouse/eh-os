@@ -86,6 +86,7 @@ defmodule Ehos.EiReads do
           | {:rate_limited, pos_integer()}
           | :pseudonym_key_changed
           | :not_exported
+          | :not_a_document
           | :unknown_item
           | :no_document
           | :rendering
@@ -113,10 +114,12 @@ defmodule Ehos.EiReads do
   end
 
   @typedoc """
-  A read of a page of a view's rows, as the role is given it: the `ei.read` row's id, the
-  application's address, the system credential and its `jti`, the view's entry in the export
-  document in force without the fields EHOS cannot read, the names of those, the view's format,
-  and the recipient's pseudonym generation.
+  A read of a page of a view's rows or a document view's documents, as the role is given it: the
+  `ei.read` row's id, the application's address, the system credential and its `jti`, the view's
+  entry in the export document in force without the fields EHOS cannot read, the names of those,
+  the view's format, the recipient's pseudonym generation, and for documents the schema of the
+  title field each entity a reference can show the title of (`EiExport.Document.titles/2`), by
+  the entity's name.
   """
   @type grant :: %{
           recipient: recipient(),
@@ -127,14 +130,17 @@ defmodule Ehos.EiReads do
           entry: map(),
           dropped: [String.t()],
           format: String.t(),
-          generation: pos_integer()
+          generation: pos_integer(),
+          titles: %{optional(String.t()) => map()}
         }
 
   @doc """
-  Decides a recipient's read of a page of one view's rows, from `params` as the role sent them:
-  `subjectToken`, `keyFingerprint`, `kind` `rows`, `environment`, `application`, `view`, `first`,
-  true when the reader sent no cursor, and on a first page the `since` the reader sent, which the
-  record keeps. Answers the grant. `opts` as `catalog/2`'s.
+  Decides a recipient's read of a page of one view's rows or of one document view's documents,
+  from `params` as the role sent them: `subjectToken`, `keyFingerprint`, `kind`, `rows` or
+  `documents`, `environment`, `application`, `view`, `first`, true when the reader sent no cursor,
+  and on a first page of rows the `since` the reader sent, which the record keeps. Answers the
+  grant. Documents of a view the export document does not mark a document view are
+  `:not_a_document`. `opts` as `catalog/2`'s.
   """
   @spec read(map(), keyword()) :: {:ok, grant()} | {:error, refusal()}
   def read(params, opts \\ []) when is_map(params) do
@@ -258,7 +264,7 @@ defmodule Ehos.EiReads do
          %{
            "subjectToken" => token,
            "keyFingerprint" => fingerprint,
-           "kind" => "rows",
+           "kind" => kind,
            "environment" => environment,
            "application" => application,
            "view" => view,
@@ -268,26 +274,33 @@ defmodule Ehos.EiReads do
        when is_binary(token) and is_binary(fingerprint) and is_binary(environment) and
               is_binary(application) and is_binary(view) and is_boolean(first) do
     since = params["since"]
+    kind = read_kind(kind)
 
-    if Regex.match?(@fingerprint, fingerprint) and since_allowed?(since, first),
-      do:
-        {:ok,
-         %{
-           token: token,
-           fingerprint: fingerprint,
-           target: {:rows, environment, application, view},
-           first: first,
-           since: since
-         }},
-      else: {:error, :invalid_request}
+    if kind != nil and Regex.match?(@fingerprint, fingerprint) and
+         since_allowed?(kind, since, first),
+       do:
+         {:ok,
+          %{
+            token: token,
+            fingerprint: fingerprint,
+            target: {kind, environment, application, view},
+            first: first,
+            since: since
+          }},
+       else: {:error, :invalid_request}
   end
 
   defp asked_read(_params), do: {:error, :invalid_request}
 
-  # The role checks `since`'s form; it comes on a first page alone, as the cursor carries it after.
-  defp since_allowed?(nil, _first), do: true
-  defp since_allowed?(since, true), do: is_binary(since)
-  defp since_allowed?(_since, false), do: false
+  defp read_kind("rows"), do: :rows
+  defp read_kind("documents"), do: :documents
+  defp read_kind(_other), do: nil
+
+  # The role checks `since`'s form; it comes on a first page of rows alone, as the cursor carries
+  # it after, and never with documents, which are read whole.
+  defp since_allowed?(_kind, nil, _first), do: true
+  defp since_allowed?(:rows, since, true), do: is_binary(since)
+  defp since_allowed?(_kind, _since, _first), do: false
 
   # A credential EHOS signed for the role's address, of a recipient and a key both live now, and
   # when it expires, in Unix seconds.
@@ -366,9 +379,9 @@ defmodule Ehos.EiReads do
       "application" => Audit.given(application)
     }
 
-  defp details(%{target: {:rows, environment, application, view}, first: first, since: since}) do
+  defp details(%{target: {kind, environment, application, view}, first: first, since: since}) do
     details = %{
-      "kind" => "rows",
+      "kind" => Atom.to_string(kind),
       "environment" => Audit.given(environment),
       "application" => Audit.given(application),
       "view" => Audit.given(view),
@@ -468,16 +481,18 @@ defmodule Ehos.EiReads do
   end
 
   # D-EI: a view the export document in force exports, read with a credential that reaches its
-  # export alone, for 60 seconds, never past the recipient's own.
-  defp answer(recipient, %{target: {:rows, environment, application, view}} = asked, id) do
+  # export alone, for 60 seconds, never past the recipient's own. A page of documents shows the
+  # titles of other document views, so its credential reaches those views' exports too.
+  defp answer(recipient, %{target: {kind, environment, application, view}} = asked, id) do
     with {:ok, in_force, document_id} <- exported(environment, application),
-         {:ok, %{entry: entry, dropped: dropped}} <-
-           EiExport.Document.entry(EiExport.document(document_id), view),
+         document = EiExport.document(document_id),
+         {:ok, %{entry: entry, dropped: dropped}} <- EiExport.Document.entry(document, view),
+         {:ok, titles} <- titles(kind, document, entry),
          {:ok, issued} <-
            Credentials.issue_for_recipient_read(
              recipient,
              {application, environment},
-             view,
+             Enum.uniq([view | Enum.map(Map.values(titles), & &1.view)]),
              asked.expires
            ) do
       grant = %{
@@ -489,17 +504,33 @@ defmodule Ehos.EiReads do
         entry: entry,
         dropped: dropped,
         format: entry["format"],
-        generation: recipient.pseudonym_generation
+        generation: recipient.pseudonym_generation,
+        titles: Map.new(titles, fn {entity, title} -> {entity, title.schema} end)
       }
 
       {:ok, grant,
        scope: scope(in_force),
-       details: %{"jti" => issued.jti, "deployment" => in_force.deployment}}
+       details:
+         titled(%{"jti" => issued.jti, "deployment" => in_force.deployment}, Map.values(titles))}
     else
       {:error, :expired} -> {:error, :invalid_token}
+      {:error, :not_a_document} -> {:error, :not_a_document}
       _not_exported -> {:error, :not_exported}
     end
   end
+
+  defp titles(:rows, _document, _entry), do: {:ok, %{}}
+
+  defp titles(:documents, document, %{"document" => true} = entry),
+    do: {:ok, EiExport.Document.titles(document, entry)}
+
+  defp titles(:documents, _document, _entry), do: {:error, :not_a_document}
+
+  # The record names the views whose titles the credential also reaches.
+  defp titled(details, []), do: details
+
+  defp titled(details, titles),
+    do: Map.put(details, "titles", titles |> Enum.map(& &1.view) |> Enum.uniq() |> Enum.sort())
 
   defp domain_feed(environment, application) do
     with {:ok, in_force, _document_id} <- exported(environment, application) do
@@ -554,6 +585,8 @@ defmodule Ehos.EiReads do
       format: view["format"],
       document: view["document"],
       title: view["title"],
+      date: view["date"],
+      medium: view["medium"],
       fields:
         for field <- view["fields"] do
           %{

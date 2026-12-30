@@ -10,7 +10,9 @@ defmodule Ehos.EiExport.FieldSchema do
   properties and closes them with `additionalProperties: false`, an array names its items, and a
   leaf is a scalar that carries `x-ehos-contract-type`. A marker sits only on a string or integer
   leaf; a leaf that refers to an entity that is a person carries one; and the field's `exit` is
-  `pseudonym` exactly when a leaf carries one.
+  `pseudonym` exactly when a leaf carries one. `x-ehos-contract-unit`, what a number counts, sits
+  only on a leaf, and `x-ehos-contract-text`, the contract's mark of text a person writes, only on
+  a string leaf that carries no marker.
 
   A leaf without a marker also says what it lets out, so that no identifier leaves as it is because
   the document forgot it: what it refers to is an entity of the document or a unit that the document
@@ -27,6 +29,8 @@ defmodule Ehos.EiExport.FieldSchema do
   @containers ~w(array object)
   @markable ~w(string integer)
   @container_keywords ~w(items properties required additionalProperties)
+  # The contract types that say a day or an instant, with the format each is written in.
+  @dates %{"date" => "date", "timestamp" => "date-time"}
 
   @typedoc """
   What the document says a field's leaves can refer to: the names of its entities, and of those that
@@ -78,12 +82,40 @@ defmodule Ehos.EiExport.FieldSchema do
   def single?(schema), do: leaf?(schema)
 
   @doc """
+  Whether `schema`, a field's schema the meta-schema accepted, is one day or one instant: a string
+  leaf of the contract type `date` or `timestamp` in that type's `format`, whose value a document
+  shows as it is, so no enum, which it shows by a label, and no reference, by a title.
+  """
+  @spec date?(map()) :: boolean()
+  def date?(%{"x-ehos-contract-type" => type, "format" => format} = schema) do
+    @dates[type] == format and base_type(schema) == "string" and
+      not is_map_key(schema, "enum") and refers_to(schema) == nil
+  end
+
+  def date?(_schema), do: false
+
+  @doc """
   The entity the one leaf of `schema` refers to, when `schema` is a single leaf that refers to one;
   nil otherwise.
   """
   @spec refers_to(map()) :: String.t() | nil
   def refers_to(schema) do
     if leaf?(schema), do: schema["x-ehos-contract-refers-to"], else: nil
+  end
+
+  @doc """
+  The entities the leaves of `schema`, a field's schema the meta-schema accepted, refer to and
+  leave as they are, without `x-ehos-pseudonym`, at any depth, each once: those whose title a
+  document can show in place of the id.
+  """
+  @spec shown_references(map()) :: [String.t()]
+  def shown_references(schema) do
+    for {node, _path} <- nodes(schema, []),
+        not marker?(node),
+        entity = node["x-ehos-contract-refers-to"],
+        is_binary(entity),
+        uniq: true,
+        do: entity
   end
 
   # Every node of the schema with its place, the schema itself first.
@@ -144,7 +176,13 @@ defmodule Ehos.EiExport.FieldSchema do
 
   # A marker or a contract type describes a value, which a container is not.
   defp on_container(node, path) do
-    for keyword <- ["x-ehos-pseudonym", "x-ehos-contract-type", "x-ehos-contract-refers-to"],
+    for keyword <- [
+          "x-ehos-pseudonym",
+          "x-ehos-contract-type",
+          "x-ehos-contract-unit",
+          "x-ehos-contract-refers-to",
+          "x-ehos-contract-text"
+        ],
         is_map_key(node, keyword),
         do: {path ++ [keyword], "sits on a #{base_type(node)}; only a leaf carries it"}
   end
@@ -163,10 +201,29 @@ defmodule Ehos.EiExport.FieldSchema do
       if(marker?(node) and type not in @markable,
         do: [{path ++ ["x-ehos-pseudonym"], "sits on a #{type}; only a string or an integer is"}],
         else: []
-      )
+      ),
+      text_reasons(node, type, path)
     ])
   end
 
+  # Text a person writes leaves as it is, so it is a string that no pseudonym covers.
+  defp text_reasons(%{"x-ehos-contract-text" => true} = node, type, path) do
+    cond do
+      type != "string" ->
+        [{path ++ ["x-ehos-contract-text"], "sits on a #{type}; only a string is free text"}]
+
+      marker?(node) ->
+        [
+          {path ++ ["x-ehos-contract-text"],
+           "sits on a leaf that leaves as a pseudonym; free text leaves as it is"}
+        ]
+
+      true ->
+        []
+    end
+  end
+
+  defp text_reasons(_node, _type, _path), do: []
   # A marked leaf leaves as a pseudonym, whatever it refers to.
   defp referent_reasons(%{"x-ehos-pseudonym" => _marker}, _path, _referents, _base), do: []
 

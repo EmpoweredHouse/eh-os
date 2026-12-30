@@ -14,6 +14,13 @@ defmodule Ehos.EiExport.DocumentTest do
 
   defp read(document), do: document |> export_bytes() |> Document.read("ledger")
 
+  # The document view `accounts`, dated by `field`, which is added to it.
+  defp dated(field) do
+    with_view(1, fn view ->
+      %{view | "date" => field["name"], "fields" => view["fields"] ++ [field]}
+    end)
+  end
+
   defp with_view(index, fun),
     do: update_in(export_document(), ["views", Access.at(index)], fun)
 
@@ -95,6 +102,19 @@ defmodule Ehos.EiExport.DocumentTest do
     assert reductions < 30_000_000, "took #{reductions} reductions"
   end
 
+  # The role reads a view by its name, and a promotion's review compares views by it.
+  test "refuses a view by a name an earlier view has" do
+    document = export_document()
+    [first | _views] = document["views"]
+    index = length(document["views"])
+
+    assert read(%{document | "views" => document["views"] ++ [first]}) ==
+             {:error,
+              [
+                "export document: /views/#{index}/name: is #{first["name"]}, which another view is"
+              ]}
+  end
+
   test "gives the role each exportable view by its table, and no other" do
     document = export_document()
 
@@ -102,6 +122,85 @@ defmodule Ehos.EiExport.DocumentTest do
     assert Document.entry(document, "audit_log") == :error
     assert Document.entry(document, "missing") == :error
     assert Document.exported_views(document) == 2
+  end
+
+  describe "the titles a document can show in place of a reference" do
+    test "are the title fields of the document views keyed by the entities its references name" do
+      document = export_document()
+      {:ok, %{entry: entries}} = Document.entry(document, "entries")
+      title = leaf("string", "string", %{"maxLength" => 200})
+
+      assert Document.titles(document, entries) ==
+               %{"account" => %{view: "accounts", schema: title}}
+
+      # A reference in the key is the document's own id: it shows no title.
+      {:ok, %{entry: accounts}} = Document.entry(document, "accounts")
+      assert Document.titles(document, accounts) == %{}
+    end
+
+    test "are none for a person, whatever a document view keyed by the person shows" do
+      members =
+        view(
+          "members",
+          [
+            field("member_id", member_id(), "pseudonym"),
+            field("handle", leaf("string", "string"))
+          ],
+          ["member_id"],
+          %{"document" => true, "title" => "handle"}
+        )
+
+      document = export_document(%{"views" => [entries(), accounts(), members]})
+      assert {:ok, _kept} = read(document)
+      {:ok, %{entry: entries}} = Document.entry(document, "entries")
+
+      assert Map.keys(Document.titles(document, entries)) == ["account"]
+    end
+
+    # Its titles would join each pseudonym of the key to the reference's id in the clear.
+    test "are none of a view whose key leaves as a pseudonym" do
+      marked =
+        leaf("string", "id", %{
+          "x-ehos-contract-refers-to" => "account",
+          "x-ehos-pseudonym" => "account"
+        })
+
+      target =
+        update_in(
+          accounts(),
+          ["fields", Access.at(0)],
+          &%{&1 | "exit" => "pseudonym", "schema" => marked}
+        )
+
+      document = export_document(%{"views" => [entries(), target]})
+      {:ok, %{entry: entries}} = Document.entry(document, "entries")
+
+      assert Document.titles(document, entries) == %{}
+    end
+
+    test "are none of a view that does not leave, or of a title that does not leave as it is" do
+      refused = %{
+        accounts()
+        | "exportable" => false,
+          "because" => "refused",
+          "fields" => [],
+          "format" => nil
+      }
+
+      for target <- [
+            refused,
+            put_in(accounts(), ["fields", Access.at(1), "exit"], "pseudonym"),
+            put_in(accounts(), ["fields", Access.at(1), "exit"], "hashed"),
+            put_in(accounts(), ["fields", Access.at(1), "personal_allowed"], true),
+            %{accounts() | "title" => nil},
+            %{accounts() | "document" => false, "title" => nil}
+          ] do
+        document = export_document(%{"views" => [entries(), target]})
+        {:ok, %{entry: entries}} = Document.entry(document, "entries")
+
+        assert Document.titles(document, entries) == %{}, inspect(target)
+      end
+    end
   end
 
   test "refuses a document larger than 1 MiB before decoding it" do
@@ -336,6 +435,140 @@ defmodule Ehos.EiExport.DocumentTest do
               ]}
   end
 
+  test "accepts a document view's date that is one plain date or timestamp, personal or not" do
+    for {type, format} <- [{"date", "date"}, {"timestamp", "date-time"}],
+        personal <- [false, true] do
+      opened = leaf(["string", "null"], type, %{"format" => format})
+
+      assert {:ok, _kept} =
+               read(dated(field("opened", opened, "plain", %{"personal_allowed" => personal})))
+    end
+  end
+
+  test "refuses a date that is no exported, plain date or timestamp" do
+    assert read(with_view(1, &Map.put(&1, "date", "opened"))) ==
+             {:error,
+              [
+                "export document: /views/1/date: names opened, which is not a field of the view " <>
+                  "that leaves"
+              ]}
+
+    assert read(with_view(1, &Map.put(&1, "date", "name"))) ==
+             {:error,
+              [
+                "export document: /views/1/date: names name, a field that is not one date or one " <>
+                  "timestamp"
+              ]}
+
+    day = leaf("string", "date", %{"format" => "date"})
+    marked = Map.put(day, "x-ehos-pseudonym", "member")
+
+    assert read(dated(field("opened", marked, "pseudonym"))) ==
+             {:error,
+              [
+                "export document: /views/1/date: names opened, a field that leaves as a " <>
+                  "pseudonym; a date leaves as it is"
+              ]}
+
+    assert read(dated(field("opened", %{"type" => "array", "items" => day}))) ==
+             {:error,
+              [
+                "export document: /views/1/date: names opened, a field that is not one date or " <>
+                  "one timestamp"
+              ]}
+  end
+
+  test "refuses a view that does not say its date, or that it has none" do
+    assert {:error, [reason]} = read(with_view(1, &Map.delete(&1, "date")))
+    assert reason =~ "/views/1"
+    assert reason =~ "date"
+  end
+
+  test "accepts a document view whose documents are speech, and gives the role its medium" do
+    document = with_view(1, &Map.put(&1, "medium", "transcript"))
+
+    assert {:ok, %{document: ^document}} = read(document)
+
+    assert {:ok, %{entry: %{"medium" => "transcript"}}} = Document.entry(document, "accounts")
+  end
+
+  test "refuses a title, a date and a medium of a view that is not read as documents" do
+    given = %{"title" => "entry_id", "date" => "entry_id", "medium" => "transcript"}
+
+    assert read(with_view(0, &Map.merge(&1, given))) ==
+             {:error,
+              [
+                "export document: /views/0/title: is entry_id, and the view is not read as " <>
+                  "documents; only a document has a title",
+                "export document: /views/0/date: is entry_id, and the view is not read as " <>
+                  "documents; only a document has a date",
+                "export document: /views/0/medium: is transcript, and the view is not read as " <>
+                  "documents; only a document has a medium"
+              ]}
+  end
+
+  test "refuses a title of a view that is not read as documents, and does not leave either" do
+    assert {:error, ["export document: /views/2/title: is entry_id, and the view" <> _]} =
+             read(with_view(2, &Map.put(&1, "document", false)))
+  end
+
+  test "refuses a medium it does not know, and a view that does not say its medium" do
+    assert {:error, ["export document: /views/1/medium: " <> _]} =
+             read(with_view(1, &Map.put(&1, "medium", "email")))
+
+    assert {:error, [reason]} = read(with_view(1, &Map.delete(&1, "medium")))
+    assert reason =~ "/views/1"
+    assert reason =~ "medium"
+  end
+
+  test "accepts any number of views with no table, which have no name and do not leave" do
+    untabled = %{audit_log() | "name" => nil, "because" => "no_table"}
+    second = %{untabled | "read_model" => "drafts", "contract" => "ledger.drafts"}
+
+    assert {:ok, _kept} =
+             read(export_document(%{"views" => [entries(), accounts(), untabled, second]}))
+  end
+
+  test "accepts two views of one table when neither leaves, and refuses them when one does" do
+    refused = %{audit_log() | "because" => "refused"}
+    second = %{refused | "read_model" => "audit_again", "contract" => "ledger.audit_again"}
+    views = &export_document(%{"views" => [entries(), refused, second | &1]})
+    assert {:ok, _kept} = read(views.([]))
+
+    leaving = view("audit_log", entries()["fields"], ["entry_id"])
+
+    assert read(views.([leaving])) ==
+             {:error, ["export document: /views/3/name: is audit_log, which another view is"]}
+  end
+
+  # The role finds each row by its key and holds each page to the format, and its catalog names both.
+  test "refuses a view that leaves with no key or no format" do
+    assert read(with_view(0, &Map.merge(&1, %{"key" => [], "format" => nil}))) ==
+             {:error,
+              [
+                "export document: /views/0/key: is empty, and the view leaves; a row is known by " <>
+                  "its key",
+                "export document: /views/0/format: is null, and the view leaves; each page of it " <>
+                  "carries its format"
+              ]}
+  end
+
+  test "refuses a view that leaves with no table, and one that does not leave and does not say why" do
+    assert read(with_view(0, &Map.put(&1, "name", nil))) ==
+             {:error,
+              [
+                "export document: /views/0/name: is null, and the view leaves; a view is read by " <>
+                  "its table"
+              ]}
+
+    assert read(with_view(2, &Map.put(&1, "because", nil))) ==
+             {:error,
+              [
+                "export document: /views/2/because: is null, and the view does not leave; it says " <>
+                  "why"
+              ]}
+  end
+
   test "refuses two document views keyed by one entity" do
     second =
       Map.merge(accounts(), %{"name" => "accounts_again", "read_model" => "accounts_again"})
@@ -349,8 +582,9 @@ defmodule Ehos.EiExport.DocumentTest do
               ]}
   end
 
-  test "accepts a document view that does not leave, whose title names no field" do
-    assert {:ok, _kept} = read(export_document(%{"views" => [entries(), audit_log()]}))
+  test "accepts a document view that does not leave, whose title and date name no field, and its medium" do
+    refused = %{audit_log() | "date" => "entered_on", "medium" => "transcript"}
+    assert {:ok, _kept} = read(export_document(%{"views" => [entries(), refused]}))
   end
 
   # An application whose contract marks no read model for EI brings no document. So a document

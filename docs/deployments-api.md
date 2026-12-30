@@ -41,6 +41,7 @@ gave.
                          "ref": "refs/pull/42/merge", "commit": "…", "event": "pull_request",
                          "run_id": 18512345678, "run_attempt": 1},
               "build": "…", "failure": null, "promotion": "…", "next": null,
+              "ei_export": {"state": "exported", "reasons": []},
               "domain_feed": {"outcome": "item", "item": "production/ledger/…", "reason": null},
               "by": "ada@example.com", "at": "2026-10-12T09:14:03.120000Z"},
  "addresses": ["https://ledger.production.ehos.example.com"],
@@ -48,6 +49,7 @@ gave.
  "before": [
    {"kind": "deployment", "id": "…", "state": "superseded", "image": "…",
     "manifest_digest": "sha256:…", "failure": null, "promotion": "…",
+    "ei_export": {"state": "none", "reasons": []},
     "next": {"id": "…", "state": "active", "at": "…", "changed": ["secrets"],
              "secrets": ["ledger-api-key"]},
     "by": "ada@example.com", "at": "…"},
@@ -84,6 +86,14 @@ gave.
 - A deployment's `build` is the build it was made from, or null for one made from files
   ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md), [manifest.md](manifest.md#deploying-a-build));
   a promotion and a rotation keep it.
+- A deployment's `ei_export` says if it lets out views to a
+  [recipient](architecture/glossary.md) outside the installation, as `ei_export` of its build does
+  ([builds-api.md](builds-api.md#reading-builds)). `state` is one of these:
+  - `exported`: EHOS keeps its export document. Its views leave while it is in force in a
+    production environment;
+  - `paused`: EHOS refused its export document, and `reasons` says why. While it is in force in a
+    production environment, no view and no business description leaves from there;
+  - `none`: it brought no export document.
 - A deployment's `domain_feed` says what the [domain feed](architecture/glossary.md) has of it, for a
   recipient outside the installation. It is null when the deployment was never active in a
   production environment, or stopped being current before EHOS had the domain feed. Else `outcome`

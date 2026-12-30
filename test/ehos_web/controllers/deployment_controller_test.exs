@@ -616,6 +616,36 @@ defmodule EhosWeb.DeploymentControllerTest do
              }
     end
 
+    # A build's `ei_export` says the same, to whoever may read the application's builds.
+    @tag evidence: "D-EI"
+    test "says of each deployment whether it exports, and why EHOS refused its export document",
+         c do
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+      scope = Scope.for_person(c.administrator)
+
+      for options <- [
+            [],
+            [ei_export: Ehos.EiExportFixtures.export_bytes()],
+            [ei_export: "[]"]
+          ],
+          do:
+            {:ok, _} = Ehos.Deployments.deploy(scope, c.target, @image, File.read!(@v2), options)
+
+      assert %{"in_force" => refused, "before" => [exporting, silent]} =
+               c.conn
+               |> history(c.administrator, "ledger", c.target.name)
+               |> json_response(200)
+
+      assert refused["ei_export"] == %{
+               "state" => "paused",
+               "reasons" => ["export document: the export document must be a JSON object"]
+             }
+
+      assert exporting["ei_export"] == %{"state" => "exported", "reasons" => []}
+      assert silent["ei_export"] == %{"state" => "none", "reasons" => []}
+    end
+
     # #802: the deployment decided next, and what it changed.
     test "names for each deployment before the one decided next, and what it changed", c do
       {_first, failed} = deployed(c)

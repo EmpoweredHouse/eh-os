@@ -16,18 +16,24 @@ defmodule Ehos.EiExport.Document do
   6. refuses an `application` other than the manifest's, and a document of which no view leaves:
      an application whose contracts mark no read model for EI brings none. So a kept document means
      that a view leaves, which is what lets the description of the business leave;
-  7. refuses an entity that names a subject and is no person, or is a person and names none; a
+  7. refuses a view that leaves and has no table's name, no key or no format, and one that does
+     not leave and does not say why;
+  8. refuses an entity that names a subject and is no person, or is a person and names none; a
      field whose schema `Ehos.EiExport.FieldSchema` refuses, read with the document's entities and
-     its lists of identifiers; and a field of a view by a name another field of the view has, whether
-     either leaves or not;
-  8. refuses an exportable view whose `key` names a field it does not list, or one that is not one
+     its lists of identifiers; a field of a view by a name another field of the view has, whether
+     either leaves or not; and a view by a name an earlier view has, when either leaves;
+  9. refuses an exportable view whose `key` names a field it does not list, or one that is not one
      leaf, as an array or an object of one value is not;
-  9. refuses an exportable document view whose `title` is not an exported, plain field of one
+  10. refuses an exportable document view whose `title` is not an exported, plain field of one
      leaf, not an array or an object, that is not personal, and two such views keyed by one
      entity, so that a reference is given one title at most, and only of a view that leaves;
-  10. refuses a label, a title or a context's name that is not a label as
+  11. refuses an exportable document view whose `date` is not an exported, plain field of one day or
+      one instant; it may be personal, as only its own document shows it;
+  12. refuses a `title`, a `date` or a `medium` on a view that is not a document view, as each says
+      something of a document;
+  13. refuses a label, a title or a context's name that is not a label as
       `Ehos.Text.label_refusal/1` reads one (D-75, D-220);
-  11. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
+  14. names what it keeps by the digest of its canonical form (JCS). It keeps the document as
       given, `format` included, which EHOS compares and never computes.
 
   A refusal gives at least one reason and at most `max_reasons/0`, each at most
@@ -50,6 +56,10 @@ defmodule Ehos.EiExport.Document do
   @max_bytes 1_048_576
   @max_reasons 50
   @max_reason_length 256
+  # D-EI: a kept document still holds a field of an exit not listed here, which leaves nothing and
+  # which no promotion's review showed leave. An exit added here lets such a field out only from a
+  # document kept after it, and the review compares the field as one that starts against a
+  # document kept before, which never lets it out.
   @exits ~w(plain pseudonym)
   # The schema's `name`: what the role may name as a field left out.
   @field_name ~r/\A[a-z][a-z0-9_]{0,254}\z/
@@ -104,11 +114,15 @@ defmodule Ehos.EiExport.Document do
          :ok <- validate(read),
          :ok <- same_application(read, application),
          :ok <- exports(read),
+         :ok <- placed(ways_out(read)),
          :ok <- placed(people(read)),
          :ok <- placed(fields(read)),
          :ok <- placed(repeated_names(decoded)),
+         :ok <- placed(repeated_views(decoded)),
          :ok <- placed(keys(read)),
          :ok <- placed(titles(read)),
+         :ok <- placed(dates(read)),
+         :ok <- placed(without_documents(read)),
          :ok <- placed(labels(read)) do
       {:ok, %{document: decoded, digest: decoded |> Jcs.encode() |> Manifest.digest()}}
     else
@@ -137,6 +151,46 @@ defmodule Ehos.EiExport.Document do
     case Enum.find(entries(document), &(&1.entry["name"] == name)) do
       %{entry: %{"exportable" => true}} = entry -> {:ok, entry}
       _none -> :error
+    end
+  end
+
+  @doc """
+  The titles a document of `view`, an entry of `document` (`entry/2`), can show in place of a
+  reference, by the entity referred to: for each entity a leaf of its fields refers to and leaves
+  as it is, outside the view's key, the exportable document view keyed by that entity whose key
+  leaves as it is too, and whose title is a field that leaves as it is and is not personal, by its
+  name, with that field's schema. An entity with no such view has none, so its references leave as
+  their ids. `read/2` keeps no
+  document with two such views for one entity.
+  """
+  @spec titles(map(), map()) :: %{optional(String.t()) => %{view: String.t(), schema: map()}}
+  def titles(document, view) do
+    referred =
+      for field <- view["fields"],
+          field["name"] not in view["key"],
+          entity <- FieldSchema.shown_references(field["schema"]),
+          into: MapSet.new(),
+          do: entity
+
+    for %{entry: %{"exportable" => true, "document" => true} = target} <- entries(document),
+        entity = keyed_by(target),
+        MapSet.member?(referred, entity),
+        plain_key?(target),
+        %{"schema" => schema} <- [title_field(target)],
+        into: %{},
+        do: {entity, %{view: target["name"], schema: schema}}
+  end
+
+  # D-EI: a view whose key leaves as a pseudonym gives no title to a reference that leaves as it is:
+  # the title would join each of its pseudonyms to the id in the clear.
+  defp plain_key?(%{"key" => [name]} = view),
+    do: match?(%{"exit" => "plain"}, fields_by_name(view)[name])
+
+  # D-EI: a title leaves as it is, and is no one's personal data.
+  defp title_field(view) do
+    case fields_by_name(view)[view["title"]] do
+      %{"exit" => "plain", "personal_allowed" => false} = field -> field
+      _none_or_not_shown -> nil
     end
   end
 
@@ -255,6 +309,24 @@ defmodule Ehos.EiExport.Document do
     |> Enum.take(@max_reasons)
   end
 
+  # What the schema lets either kind of view leave out: the role reads a view that leaves by its
+  # table, its key and its format, and the catalog says why each other one does not leave.
+  @needed %{
+    true => [
+      {"name", nil, "is null, and the view leaves; a view is read by its table"},
+      {"key", [], "is empty, and the view leaves; a row is known by its key"},
+      {"format", nil, "is null, and the view leaves; each page of it carries its format"}
+    ],
+    false => [{"because", nil, "is null, and the view does not leave; it says why"}]
+  }
+
+  defp ways_out(document) do
+    for {%{"exportable" => exportable} = view, v} <- Enum.with_index(document["views"]),
+        {key, none, why} <- @needed[exportable],
+        view[key] == none,
+        do: {["views", v, key], why}
+  end
+
   # What the leaves of a field, by its view's name and its own, can refer to
   # (`t:Ehos.EiExport.FieldSchema.referents/0`), with each list of the document read once.
   defp referents(document) do
@@ -302,6 +374,17 @@ defmodule Ehos.EiExport.Document do
       end)
 
     repeated
+  end
+
+  # The role finds a view by its name, and a promotion's review compares views by it, so the name of
+  # a view that leaves is no other view's: two would let the role read one and the review show the
+  # other. Views that do not leave can share one: those with no table have none, and ehos_contract
+  # lets out neither of two that name one table.
+  defp repeated_views(document) do
+    for {%{"name" => name} = view, v} when is_binary(name) <- Enum.with_index(document["views"]),
+        earlier = document["views"] |> Enum.take(v) |> Enum.filter(&(&1["name"] == name)),
+        earlier != [] and Enum.any?([view | earlier], & &1["exportable"]),
+        do: {["views", v, "name"], "is #{name}, which another view is"}
   end
 
   defp each_field(document) do
@@ -364,6 +447,46 @@ defmodule Ehos.EiExport.Document do
 
       true ->
         []
+    end
+  end
+
+  # The date says when what a document tells of happened, and only that document shows it, so
+  # it may be personal, as the attribute of its field is. As a title, it stands for nothing on a
+  # document view that does not leave.
+  defp dates(document) do
+    for {%{"document" => true, "exportable" => true, "date" => date} = view, v} <-
+          Enum.with_index(document["views"]),
+        date != nil,
+        reason = date_reason(view, date),
+        do: {["views", v, "date"], reason}
+  end
+
+  defp date_reason(view, date) do
+    field = fields_by_name(view)[date]
+
+    cond do
+      field == nil ->
+        "names #{date}, which is not a field of the view that leaves"
+
+      field["exit"] != "plain" ->
+        "names #{date}, a field that leaves as a pseudonym; a date leaves as it is"
+
+      not FieldSchema.date?(field["schema"]) ->
+        "names #{date}, a field that is not one date or one timestamp"
+
+      true ->
+        nil
+    end
+  end
+
+  # Each says something of a document, so the role's API gives null for it on any other view. A
+  # recipient that holds the API to its word would refuse the application's whole catalog.
+  defp without_documents(document) do
+    for {%{"document" => false} = view, v} <- Enum.with_index(document["views"]),
+        key <- ["title", "date", "medium"],
+        value = view[key] do
+      {["views", v, key],
+       "is #{value}, and the view is not read as documents; only a document has a #{key}"}
     end
   end
 

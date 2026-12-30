@@ -36,10 +36,11 @@ defmodule EhosWeb.Internal.Router do
       catalog's, 404 `no_document` before the feed has an item, 503 `rendering` while it is
       rendered, or 503 `unavailable` when it cannot be.
     * `POST /internal/v1/ei/read`, the `ei` role's, decides a recipient's read of a page of one
-      view's rows, `{"subjectToken", "keyFingerprint", "kind", "environment", "application",
-      "view", "first", "since"}` (`Ehos.EiReads.read/2`): 200 with the `recipient` and the grant,
-      the address, system credential and entry the role reads the page with, or a refusal as the
-      catalog's.
+      view's rows or one document view's documents, `{"subjectToken", "keyFingerprint", "kind",
+      "environment", "application", "view", "first", "since"}` (`Ehos.EiReads.read/2`): 200 with
+      the `recipient` and the grant, the address, system credential and entry the role reads the
+      page with, or a refusal as the catalog's, and 404 `not_a_document` for documents of a view
+      that is not a document view.
 
   A request whose token is neither caller's, or another caller's than its route's, or that names
   no route, is answered 401 before any work; a route asked with another method, 404.
@@ -241,6 +242,14 @@ defmodule EhosWeb.Internal.Router do
           "EHOS does not export this here: the application has no current deployment in a " <>
             "production environment of this name, its export is paused, or it does not export " <>
             "this view. Read the catalog to see what is exported."
+      })
+
+  defp ei_refused(conn, :not_a_document),
+    do:
+      json(conn, 404, %{
+        error: :not_a_document,
+        message:
+          "This view is not a document view, so EHOS does not read its documents. Read its rows."
       })
 
   defp ei_refused(conn, :pseudonym_key_changed),

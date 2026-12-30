@@ -325,6 +325,35 @@ defmodule EhosWeb.Internal.RouterTest do
                 }}
     end
 
+    test "documents of a view that is not a document view are 404 not_a_document", c do
+      mock_review_token(@ei, 1)
+      {administrator, body} = recipient_body()
+      feed = DomainFeedFixtures.feed(administrator)
+      document = Ehos.EiExportFixtures.export_document(%{"application" => feed.application})
+
+      {:ok, kept} =
+        Ehos.EiExport.read(Ehos.EiExportFixtures.export_bytes(document), feed.application)
+
+      feed
+      |> DomainFeedFixtures.deployment([])
+      |> Ecto.Changeset.change(
+        ei_export_document_id: Ehos.EiExport.keep(feed.application_id, kept)
+      )
+      |> Repo.update!()
+
+      asked = %{
+        kind: "documents",
+        environment: feed.environment,
+        application: feed.application,
+        view: "entries",
+        first: true
+      }
+
+      conn = call(c, "/internal/v1/ei/read", Map.merge(body, asked))
+
+      assert {conn.status, JSON.decode!(conn.resp_body)["error"]} == {404, "not_a_document"}
+    end
+
     test "the feed and the whole description answer the recipient, each refusal with its status",
          c do
       mock_review_token(@ei, 1)

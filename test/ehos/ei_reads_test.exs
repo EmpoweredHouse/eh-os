@@ -19,6 +19,7 @@ defmodule Ehos.EiReadsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.Builds.Build
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
@@ -217,10 +218,21 @@ defmodule Ehos.EiReadsTest do
           &(&1 ++ [%{unknown_exit | "exit" => "hashed"}])
         )
 
+      opened =
+        EiExportFixtures.field(
+          "opened_on",
+          EiExportFixtures.leaf("string", "date", %{"format" => "date"})
+        )
+
+      dated =
+        EiExportFixtures.accounts()
+        |> Map.merge(%{"date" => "opened_on", "medium" => "transcript"})
+        |> Map.update!("fields", &(&1 ++ [opened]))
+
       document =
         EiExportFixtures.export_document(%{
           "application" => application.name,
-          "views" => [entries, EiExportFixtures.accounts(), EiExportFixtures.audit_log()]
+          "views" => [entries, dated, EiExportFixtures.audit_log()]
         })
 
       in_force =
@@ -256,10 +268,14 @@ defmodule Ehos.EiReadsTest do
                key: ["entry_id"],
                format: "0123456789ab",
                document: false,
-               title: nil
+               title: nil,
+               date: nil,
+               medium: nil
              }
 
-      assert {accounts.document, accounts.title} == {true, "name"}
+      assert Map.take(accounts, [:document, :title, :date, :medium]) ==
+               %{document: true, title: "name", date: "opened_on", medium: "transcript"}
+
       assert Enum.map(fields, & &1.name) == ["entry_id", "member_id", "account_id", "lines"]
 
       assert Enum.find(fields, &(&1.name == "entry_id")).schema ==
@@ -363,12 +379,15 @@ defmodule Ehos.EiReadsTest do
   # The statements of docs/audit-api.md, "Before you add new keys for the recipients".
   describe "the guide to what leaves" do
     test "deletes the export documents that nothing names, and no other", c do
-      [ledger, office] = for _ <- 1..2, do: submitted(c)
-      named = deployed(c, ledger, environment_fixture(), exporting(ledger))
+      [ledger, office, visits] = for _ <- 1..3, do: submitted(c)
+      deployment = deployed(c, ledger, environment_fixture(), exporting(ledger))
+      build = built(c, visits, exporting(visits))
       [ei_export_document_id: _planted] = exporting(office)
 
       assert %{num_rows: 1} = Repo.query!(guided(:delete))
-      assert Repo.all(from d in ExportDocument, select: d.id) == [named.ei_export_document_id]
+
+      assert Enum.sort(Repo.all(from d in ExportDocument, select: d.id)) ==
+               Enum.sort([deployment.ei_export_document_id, build.ei_export_document_id])
     end
 
     test "lists the deployments that the role reads from, in each state in force", c do
@@ -431,7 +450,8 @@ defmodule Ehos.EiReadsTest do
                entry: entry,
                dropped: [],
                format: "0123456789ab",
-               generation: 1
+               generation: 1,
+               titles: %{}
              }
 
       audience = "#{application.name}/#{environment.name}"
@@ -527,7 +547,8 @@ defmodule Ehos.EiReadsTest do
 
       for malformed <- [
             Map.merge(asked, %{"first" => false, "since" => "2026-12-22T09:10:00Z"}),
-            Map.put(asked, "kind", "documents"),
+            Map.put(asked, "kind", "catalog"),
+            Map.merge(asked, %{"kind" => "documents", "since" => "2026-12-22T09:10:00Z"}),
             Map.delete(asked, "view"),
             Map.put(asked, "first", "true"),
             Map.put(asked, "since", 1)
@@ -536,6 +557,83 @@ defmodule Ehos.EiReadsTest do
       end
 
       assert rows(:refused) == []
+    end
+  end
+
+  describe "a read of a document view's documents" do
+    test "grants the titles its references can show, and a credential for those views' export too",
+         c do
+      environment = production()
+      application = submitted(c, "documents-")
+      entries = %{EiExportFixtures.entries() | "document" => true}
+
+      document =
+        EiExportFixtures.export_document(%{
+          "application" => application.name,
+          "views" => [entries, EiExportFixtures.accounts()]
+        })
+
+      in_force =
+        deployed(c, application, environment, ei_export_document_id: kept(application, document))
+
+      asked = read_params(c, environment, application, "entries", %{"kind" => "documents"})
+      assert {:ok, grant} = EiReads.read(asked)
+
+      # The member's id leaves as a pseudonym: no title is named for a person.
+      assert grant.titles == %{
+               "account" => EiExportFixtures.leaf("string", "string", %{"maxLength" => 200})
+             }
+
+      assert {:ok, claims} =
+               Credentials.verify(grant.credential, "#{application.name}/#{environment.name}")
+
+      assert claims["scp"] == %{"ehos_export" => %{"view" => ["entries", "accounts"]}}
+
+      assert [%Event{details: details}] = rows(:allowed)
+
+      assert Map.drop(details, ["pinned", "jti"]) == %{
+               "kind" => "documents",
+               "environment" => environment.name,
+               "application" => application.name,
+               "view" => "entries",
+               "first" => true,
+               "titles" => ["accounts"],
+               "deployment" => in_force.id
+             }
+    end
+
+    test "a document view whose references show no title reaches its own export alone", c do
+      environment = production()
+      application = submitted(c, "documents-")
+      document = EiExportFixtures.export_document(%{"application" => application.name})
+      deployed(c, application, environment, ei_export_document_id: kept(application, document))
+
+      asked = read_params(c, environment, application, "accounts", %{"kind" => "documents"})
+      assert {:ok, %{titles: titles, credential: credential}} = EiReads.read(asked)
+      assert titles == %{}
+
+      assert {:ok, %{"scp" => %{"ehos_export" => %{"view" => ["accounts"]}}}} =
+               Credentials.verify(credential, "#{application.name}/#{environment.name}")
+
+      assert [%Event{details: details}] = rows(:allowed)
+      refute Map.has_key?(details, "titles")
+    end
+
+    test "is refused, recorded, for a view that is not a document view", c do
+      environment = production()
+      application = submitted(c, "documents-")
+      document = EiExportFixtures.export_document(%{"application" => application.name})
+      deployed(c, application, environment, ei_export_document_id: kept(application, document))
+
+      asked = read_params(c, environment, application, "entries", %{"kind" => "documents"})
+      assert EiReads.read(asked) == {:error, :not_a_document}
+
+      assert [%Event{reason: "not_a_document", details: %{"kind" => "documents"}}] =
+               rows(:refused)
+
+      # A view that is not exported is not_exported first, whatever is asked of it.
+      refused = read_params(c, environment, application, "audit_log", %{"kind" => "documents"})
+      assert EiReads.read(refused) == {:error, :not_exported}
     end
   end
 
@@ -548,7 +646,7 @@ defmodule Ehos.EiReadsTest do
                Credentials.issue_for_recipient_read(
                  recipient,
                  {"ledger", "production"},
-                 "entries",
+                 ["entries"],
                  now + 600
                )
 
@@ -556,7 +654,7 @@ defmodule Ehos.EiReadsTest do
                Credentials.issue_for_recipient_read(
                  recipient,
                  {"ledger", "production"},
-                 "entries",
+                 ["entries"],
                  now + 30
                )
 
@@ -565,7 +663,7 @@ defmodule Ehos.EiReadsTest do
       assert Credentials.issue_for_recipient_read(
                recipient,
                {"ledger", "production"},
-               "entries",
+               ["entries"],
                now - 1
              ) ==
                {:error, :expired}
@@ -1018,6 +1116,19 @@ defmodule Ehos.EiReadsTest do
       object: "#{application.name}-#{environment.name}",
       state: :active,
       deployed_by_id: c.administrator.id
+    })
+  end
+
+  defp built(c, application, export) do
+    Repo.insert!(%Build{
+      application_id: application.version.application_id,
+      image: "registry.example/#{application.name}@" <> @digest,
+      image_digest: @digest,
+      manifest: "{}",
+      manifest_digest: application.version.digest,
+      bundle_digest: String.duplicate("e", 64),
+      ei_export_document_id: export[:ei_export_document_id],
+      registered_by_id: c.administrator.id
     })
   end
 

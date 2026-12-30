@@ -19,6 +19,8 @@ defmodule EhosWeb.APIBuild do
       bundle_digest: build.bundle_digest,
       # D-175: the name of a utility service's OpenAPI file, which its own route gives, or null.
       openapi: build.openapi_path,
+      # D-EI: the export a deployment of the build would carry.
+      ei_export: Ehos.EiExport.shown(build),
       # GitHub's token's alone; what a person stated stays under `stated`.
       ref: build.ref,
       source: source(build),

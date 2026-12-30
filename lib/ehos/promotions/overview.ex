@@ -10,7 +10,7 @@ defmodule Ehos.Promotions.Overview do
   import Ecto.Query, only: [from: 2, dynamic: 2]
 
   import Ehos.Promotions.Lookup,
-    only: [application: 1, assistant_moved?: 1, at: 1, reads?: 2, running: 2]
+    only: [application: 1, assistant_moved?: 1, at: 1, ei_export_shown: 1, reads?: 2, running: 2]
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -21,6 +21,7 @@ defmodule Ehos.Promotions.Overview do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Deployments.Promotion
+  alias Ehos.EiExport
   alias Ehos.Environments.Environment
   alias Ehos.Principals
   alias Ehos.Promotions
@@ -92,7 +93,7 @@ defmodule Ehos.Promotions.Overview do
             where: p.state == :requested,
             where: ^Enum.reduce(held, false, &reached/2),
             order_by: [asc: p.inserted_at],
-            preload: [:application, :environment, candidate: :environment]
+            preload: [:application, :environment, :in_force_deployment, candidate: :environment]
 
         promotions = query |> without_own(person, four_eyes?) |> Repo.all()
         registers = Authority.scopes(person, @register)
@@ -102,7 +103,11 @@ defmodule Ehos.Promotions.Overview do
           assistants:
             promotions
             |> Enum.map(&{&1.application_id, &1.environment_id})
-            |> Deployments.assistant_documents_may_be_in_force()
+            |> Deployments.assistant_documents_may_be_in_force(),
+          exports:
+            promotions
+            |> Enum.reject(&registers?(&1, registers))
+            |> exports()
         }
 
         Enum.filter(
@@ -114,22 +119,57 @@ defmodule Ehos.Promotions.Overview do
 
   def waiting(_scope, _four_eyes?), do: []
 
-  # D-52, D-119: approving a promotion that changes the authority in force there, or opens to an
-  # assistant what production's deployment in force hides (D-214), is also registering it, as
-  # `approvable/1` decides for the review. The versions in force, the ids of the assistant
-  # documents there, and where the person registers, are each read once for the whole list; an
-  # assistant document is read only for a promotion the person may not register whose candidate's
-  # document is another than one there (#2049).
+  # D-52, D-119: approving a promotion that changes the authority in force there, opens to an
+  # assistant what production's deployment in force hides (D-214), or widens what leaves to
+  # recipients (D-EI), is also registering it, as `approvable/1` decides for the review. The
+  # versions in force, the ids of the assistant documents there, the export documents, and where
+  # the person registers, are each read once for the whole list; an assistant document is read
+  # only for a promotion the person may not register whose candidate's document is another than
+  # one there (#2049), and an export document likewise.
   defp may_put_in_force?(promotion, in_force, registers) do
     current = in_force.versions[{promotion.application_id, promotion.environment_id}]
 
-    Enum.any?(registers, &Authority.contains?(&1, at(promotion))) or
+    registers?(promotion, registers) or
       (Applications.authority_change(current, promotion.authority_digest) == "unchanged" and
          Deployments.assistant_opened(
            promotion.candidate,
            promotion.environment_id,
            in_force.assistants
-         ) == [])
+         ) == [] and export_narrow?(promotion, in_force.exports))
+  end
+
+  defp registers?(promotion, registers),
+    do: Enum.any?(registers, &Authority.contains?(&1, at(promotion)))
+
+  # D-EI: the ids of the export documents whose pseudonyms recipients hold, for each promotion whose
+  # candidate brings another document than production's at the request, read once for the whole list.
+  defp exports(promotions) do
+    for(
+      %Promotion{candidate: %{ei_export_document_id: to}} = promotion when is_binary(to) <-
+        promotions,
+      ei_export_shown(promotion) != to,
+      do: pair(promotion)
+    )
+    |> Deployments.ei_exports_let_out()
+  end
+
+  defp pair(promotion), do: {promotion.application_id, promotion.environment_id}
+
+  # Whether the candidate lets out to recipients nothing that widens authority, against what
+  # production let out at the request, as the approval checks it (`EiExport.personal_started/3`).
+  # The documents, each up to 1 MiB of JSON, are read for one promotion at a time.
+  defp export_narrow?(%Promotion{candidate: %{ei_export_document_id: to}} = promotion, let_out)
+       when is_binary(to) do
+    from = ei_export_shown(promotion)
+    from == to or export_narrow?(from, to, List.delete(let_out[pair(promotion)] || [], from))
+  end
+
+  defp export_narrow?(_promotion, _let_out), do: true
+
+  defp export_narrow?(from, to, let_out) do
+    documents = EiExport.documents(Enum.reject([from, to | let_out], &is_nil/1))
+    let_out = Enum.map(let_out, &documents[&1])
+    EiExport.personal_started(documents[from], documents[to], let_out) == []
   end
 
   # D-132: a break on purpose waits only for someone who may approve the promotions of every

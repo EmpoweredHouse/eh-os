@@ -13,6 +13,9 @@ defmodule Ehos.Ei.Endpoint do
       valid percent-encoded UTF-8, is 400 `invalid_request` before any token is read.
     * `GET /v1/views/<environment>/<application>/<view>`: a page of the view's rows, which the
       governance plane allows and the role reads from the application (`Ehos.Ei.Views`).
+    * `GET /v1/documents/<environment>/<application>/<view>`: a page of a document view's
+      documents, likewise, always whole: a `since` is 400 `invalid_since`, and a view that is not
+      a document view 404 `not_a_document`.
 
   Every other path or method is 404 `not_found`, before any token is read. A read needs a bearer
   token in the `authorization` header; the role reads no cookie, no body and no token in the
@@ -85,6 +88,8 @@ defmodule Ehos.Ei.Endpoint do
     invalid_since:
       "since must be an RFC 3339 instant of at most 64 bytes, sent on a first page only, " <>
         "without a cursor.",
+    documents_whole: "A document view is always read whole. Send no since.",
+    not_a_document: "This view is not a document view. Read its rows at /v1/views.",
     invalid_cursor:
       "This cursor is not valid for this read. Start the read again from its first page.",
     unknown_since:
@@ -160,8 +165,8 @@ defmodule Ehos.Ei.Endpoint do
   defp answer(conn, {:current, _scope} = route, state),
     do: conn |> bearer() |> read(conn, state, route)
 
-  defp answer(conn, {:views, names}, state),
-    do: conn |> bearer() |> view(conn, state, names)
+  defp answer(conn, {kind, names}, state) when kind in [:views, :documents],
+    do: conn |> bearer() |> view(conn, state, {read_kind(kind), names})
 
   defp answer(conn, {:feed, scope}, state) do
     with {:ok, conn} <- query(conn),
@@ -252,15 +257,18 @@ defmodule Ehos.Ei.Endpoint do
 
   defp decided({:error, :unavailable}, conn, _state), do: unavailable(conn)
 
-  defp view(:none, conn, _state, _names), do: unauthorized(conn, :none)
-  defp view(:invalid, conn, _state, _names), do: unauthorized(conn, :invalid)
+  defp read_kind(:views), do: :rows
+  defp read_kind(:documents), do: :documents
 
-  defp view({:ok, token}, conn, state, names) do
+  defp view(:none, conn, _state, _read), do: unauthorized(conn, :none)
+  defp view(:invalid, conn, _state, _read), do: unauthorized(conn, :invalid)
+
+  defp view({:ok, token}, conn, state, read) do
     keys = %{pseudonym: Keys.current().pseudonym(), cursor: Keys.current().cursor()}
 
     conn
     |> query()
-    |> requested(names, keys)
+    |> requested(read, keys)
     |> asked(token, keys, state)
   end
 
@@ -271,10 +279,10 @@ defmodule Ehos.Ei.Endpoint do
     _malformed in Plug.Conn.InvalidQueryError -> {:error, conn}
   end
 
-  defp requested({:ok, conn}, names, keys),
-    do: {conn, Views.request(names, conn.query_params, keys.cursor)}
+  defp requested({:ok, conn}, {kind, names}, keys),
+    do: {conn, Views.request(kind, names, conn.query_params, keys.cursor)}
 
-  defp requested({:error, conn}, _names, _keys), do: {conn, {:error, :invalid_request}}
+  defp requested({:error, conn}, _read, _keys), do: {conn, {:error, :invalid_request}}
 
   defp asked({conn, {:ok, request}}, token, keys, state) do
     fingerprint = Pseudonyms.fingerprint(keys.pseudonym)
@@ -294,6 +302,9 @@ defmodule Ehos.Ei.Endpoint do
 
   defp granted({:error, :not_exported}, conn, _state, _request, _keys),
     do: refuse(conn, 404, "not_exported", message(:view_not_exported))
+
+  defp granted({:error, :not_a_document}, conn, _state, _request, _keys),
+    do: refuse(conn, 404, "not_a_document", message(:not_a_document))
 
   defp granted(refusal, conn, state, _request, _keys), do: decided(refusal, conn, state)
 
@@ -316,6 +327,10 @@ defmodule Ehos.Ei.Endpoint do
   # A view's limit is refused as the API describes it, with a message of its own.
   defp refused(conn, :invalid_view_limit),
     do: refuse(conn, 400, "invalid_request", message(:invalid_view_limit))
+
+  # A document view is read whole: its `since` is refused as the API describes it.
+  defp refused(conn, :documents_whole),
+    do: refuse(conn, 400, "invalid_since", message(:documents_whole))
 
   defp refused(conn, code),
     do: refuse(conn, Map.fetch!(@statuses, code), Atom.to_string(code), message(code))

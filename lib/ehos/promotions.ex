@@ -24,8 +24,10 @@ defmodule Ehos.Promotions do
     - any other waiting request (the person's own, or one the version in force has moved past) is
       withdrawn by the new one.
   - `approve/2`, by a person who holds `ehos.release.approve` there, and `ehos.application.register`
-    as well when the manifest's authority is not the one in force (P-6), or when the candidate
-    opens to an assistant a capability that the deployment in force there hides (D-214). With four
+    as well when the manifest's authority is not the one in force (P-6), when the candidate
+    opens to an assistant a capability that the deployment in force there hides (D-214), or when
+    its export document starts to let out a personal value, or lets one out as it is that was a
+    pseudonym for recipients, as the review showed it (D-EI, D-119). With four
     eyes on, neither the candidate's deployer nor the requester may approve (`:self_approval`).
     The approval decides production's deployment, the decision `Ehos.Deployments.deploy/5` makes,
     for the requester, who is its deployer and must still hold `ehos.application.deploy` there,
@@ -61,6 +63,7 @@ defmodule Ehos.Promotions do
       Ehos.Authority,
       Ehos.Builds,
       Ehos.Deployments,
+      Ehos.EiExport,
       Ehos.Environments,
       Ehos.Installation,
       Ehos.Landscape,
@@ -1077,7 +1080,16 @@ defmodule Ehos.Promotions do
     What it opens that production hides, in `diff`'s `capabilities_opened`, counts too what an
     earlier deployment there hides that is in force again if the newer ones fail; and
     `assistants_opened_earlier`, of those, the ones `assistants` does not show opened, which only
-    such an earlier deployment hides (#2246), `[]` once it is decided.
+    such an earlier deployment hides (#2246), `[]` once it is decided;
+  - `ei_export`, while an application's promotion waits, what its candidate lets out to the `ei`
+    role against production's export as it was asked for (D-EI): `from` and `to`, the export on
+    each side as `Ehos.EiExport.shown/1` gives it, `from` nil with nothing in force there;
+    `description`, whether the description of the application's business leaves on each side;
+    `views`, each value that starts or stops leaving or changes, and `widens`, whether one widens
+    authority, so that approving also needs `ehos.application.register` (D-119), as
+    `Ehos.EiExport.changes/3` gives them; and `changed`, whether production's export documents
+    moved since, which refuses the approval.
+    Nil once it is decided, for a utility service, and to someone who does not act there.
   """
   @type review :: map()
 

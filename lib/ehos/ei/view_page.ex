@@ -13,21 +13,16 @@ defmodule Ehos.Ei.ViewPage do
       each row; the row then has exactly the view's fields. Its key is its key fields' values, and
       each removed key has one part for each key field.
     * **The values.** Each value, and each part of a removed key, is valid against its field's
-      schema in the entry, with its `format` (`Ehos.Ei.Formats`).
-    * **The pseudonyms.** A leaf the entry marks `x-ehos-pseudonym`, at any depth, in a list or
-      an object, is replaced by its pseudonym (`Ehos.Ei.Pseudonyms`) in the domain of its marker:
-      `ehos/person` for `ehos.person`, `<environment>/<application>/<marker>` for any other. A
-      row's key is then made from its pseudonymised values, so a removed key is, byte for byte,
-      the key its row had.
+      schema in the entry, with its `format` (`Ehos.Ei.PageCheck`).
+    * **The pseudonyms.** A leaf the entry marks `x-ehos-pseudonym` is replaced by its pseudonym
+      (`Ehos.Ei.PageCheck`). A row's key is then made from its pseudonymised values, so a removed
+      key is, byte for byte, the key its row had.
   """
 
-  alias Ehos.Ei.{Formats, Pseudonyms}
+  alias Ehos.Ei.PageCheck
 
   @marker "x-ehos-pseudonym"
   @max_instant 64
-  # A name of a field, as the export document's schema has it, and at most so many in a reason.
-  @field_name ~r/\A[a-z][a-z0-9_]{0,254}\z/
-  @max_names 5
 
   @typedoc "A view's entry, built once for a read (`entry/3`)."
   @type entry :: %{
@@ -114,7 +109,7 @@ defmodule Ehos.Ei.ViewPage do
 
   defp field(%{"name" => name, "schema" => %{} = schema}) when is_binary(name) do
     with :ok <- reached(name, schema),
-         {:ok, root} <- built(name, schema) do
+         {:ok, root} <- PageCheck.root(name, schema) do
       {:ok, name, %{schema: schema, root: root}}
     end
   end
@@ -147,13 +142,6 @@ defmodule Ehos.Ei.ViewPage do
 
   defp anywhere(list) when is_list(list), do: Enum.sum_by(list, &anywhere/1)
   defp anywhere(_value), do: 0
-
-  defp built(name, schema) do
-    case schema |> Ehos.JsonSchema.ecma() |> JSV.build(formats: [Formats]) do
-      {:ok, root} -> {:ok, root}
-      {:error, _why} -> {:error, "the schema of field #{name} cannot be built"}
-    end
-  end
 
   defp keyed(key, fields) do
     case Enum.reject(key, &(is_binary(&1) and Map.has_key?(fields, &1))) do
@@ -194,27 +182,16 @@ defmodule Ehos.Ei.ViewPage do
 
   # Answers every raise: an identifier the pseudonyms cannot take raises in `hidden/3`.
   defp checked(entry, read, rows, removed) do
-    pseudonym = pseudonym(read)
+    pseudonym = PageCheck.pseudonym(read)
 
-    with {:ok, rows} <- each(rows, &row(entry, pseudonym, &1)),
-         {:ok, removed} <- each(removed, &removed_key(entry, pseudonym, &1)) do
+    with {:ok, rows} <- PageCheck.each(rows, &row(entry, pseudonym, &1)),
+         {:ok, removed} <-
+           PageCheck.each(removed, &key(entry, pseudonym, &1, "a removed key")) do
       {:ok, rows, removed}
     end
   rescue
     error -> invalid("the page could not be checked (#{inspect(error.__struct__)})")
   end
-
-  defp each(items, check) do
-    items
-    |> Enum.reduce_while({:ok, []}, fn item, {:ok, done} -> continued(check.(item), done) end)
-    |> reversed()
-  end
-
-  defp continued({:ok, item}, done), do: {:cont, {:ok, [item | done]}}
-  defp continued(error, _done), do: {:halt, error}
-
-  defp reversed({:ok, done}), do: {:ok, Enum.reverse(done)}
-  defp reversed(error), do: error
 
   defp row(entry, pseudonym, %{"key" => key, "values" => %{} = values}) when is_list(key) do
     values = Map.drop(values, entry.dropped)
@@ -224,34 +201,48 @@ defmodule Ehos.Ei.ViewPage do
          :ok <- valid(entry, values) do
       hidden =
         Map.new(values, fn {name, value} ->
-          {name, hidden(value, entry.fields[name].schema, pseudonym)}
+          {name, PageCheck.hidden(value, entry.fields[name].schema, pseudonym)}
         end)
 
       key = Enum.map(entry.key, &hidden[&1])
-      if Enum.all?(key, &part?/1), do: {:ok, %{key: key, values: hidden}}, else: not_a_part()
+
+      if Enum.all?(key, &PageCheck.part?/1),
+        do: {:ok, %{key: key, values: hidden}},
+        else: not_a_part()
     end
   end
 
   defp row(_entry, _pseudonym, _row), do: invalid("a row is not a key and its values")
 
-  defp removed_key(entry, pseudonym, key) when is_list(key) do
+  @doc """
+  `key`, a key of a row of `entry`'s view as the application sent it apart from the row, checked
+  and pseudonymised with `pseudonym` (`Ehos.Ei.PageCheck.pseudonym/1`): one part for each key
+  field, each valid against its field's schema, then a string, a number or a boolean. `noun` names
+  the key in the reason it is refused for, such as `"a removed key"`. Raises as
+  `Ehos.Ei.PageCheck.hidden/3` does.
+  """
+  @spec key(entry(), (String.t(), String.t() | integer() -> String.t()), term(), String.t()) ::
+          {:ok, list()} | {:error, {:invalid_value, String.t()}}
+  def key(entry, pseudonym, key, noun) when is_list(key) do
     pairs = Enum.zip(entry.key, key)
 
-    with :ok <- one_part_each(entry, key),
+    with :ok <- one_part_each(entry, key, noun),
          :ok <- valid(entry, pairs) do
       key =
-        Enum.map(pairs, fn {name, part} -> hidden(part, entry.fields[name].schema, pseudonym) end)
+        Enum.map(pairs, fn {name, part} ->
+          PageCheck.hidden(part, entry.fields[name].schema, pseudonym)
+        end)
 
-      if Enum.all?(key, &part?/1), do: {:ok, key}, else: not_a_part()
+      if Enum.all?(key, &PageCheck.part?/1), do: {:ok, key}, else: not_a_part()
     end
   end
 
-  defp removed_key(_entry, _pseudonym, _key), do: invalid("a removed key is not a list")
+  def key(_entry, _pseudonym, _key, noun), do: invalid("#{noun} is not a list")
 
-  defp one_part_each(entry, key) do
+  defp one_part_each(entry, key, noun) do
     if length(key) == length(entry.key),
       do: :ok,
-      else: invalid("a removed key does not have one part for each key field")
+      else: invalid("#{noun} does not have one part for each key field")
   end
 
   defp same_fields(entry, values) do
@@ -260,25 +251,10 @@ defmodule Ehos.Ei.ViewPage do
         :ok
 
       {[], missing} ->
-        invalid("a row does not have #{counted(missing)} of the view#{named(missing)}")
+        invalid("a row does not have #{PageCheck.fields(missing, "of the view")}")
 
       {extra, _missing} ->
-        invalid("a row has #{counted(extra)} that the view does not export#{named(extra)}")
-    end
-  end
-
-  defp counted([_field]), do: "1 field"
-  defp counted(fields), do: "#{length(fields)} fields"
-
-  # The names of an answer are the application's, and a reason is logged: a name can be any text, a
-  # person's address too, so only one that a field can have is given, and a few of them.
-  defp named(fields) do
-    names = fields |> Enum.filter(&(&1 =~ @field_name)) |> Enum.sort() |> Enum.take(@max_names)
-
-    cond do
-      names == [] -> ""
-      length(names) == length(fields) -> ": #{Enum.join(names, ", ")}"
-      true -> ", among them #{Enum.join(names, ", ")}"
+        invalid("a row has #{PageCheck.fields(extra, "that the view does not export")}")
     end
   end
 
@@ -289,44 +265,15 @@ defmodule Ehos.Ei.ViewPage do
   end
 
   defp valid(entry, values) do
-    case Enum.find(values, fn {name, value} -> not valid?(value, entry.fields[name].root) end) do
+    case Enum.find(values, fn {name, value} ->
+           not PageCheck.valid?(value, entry.fields[name].root)
+         end) do
       nil -> :ok
       {name, _value} -> invalid("a value of the field #{name} is not valid against its schema")
     end
   end
 
-  defp valid?(value, root), do: match?({:ok, _valid}, JSV.validate(value, root))
-
-  defp part?(part), do: is_binary(part) or is_number(part) or is_boolean(part)
-
   defp not_a_part, do: invalid("a part of a key is not a string, a number or a boolean")
-
-  defp hidden(nil, _schema, _pseudonym), do: nil
-
-  defp hidden(id, %{@marker => marker}, pseudonym) when is_binary(id) or is_integer(id),
-    do: pseudonym.(marker, id)
-
-  defp hidden(_value, %{@marker => _marker}, _pseudonym),
-    do: raise(ArgumentError, "a marked leaf holds no string and no integer")
-
-  defp hidden(list, %{"items" => %{} = items}, pseudonym) when is_list(list),
-    do: Enum.map(list, &hidden(&1, items, pseudonym))
-
-  defp hidden(%{} = object, %{"properties" => %{} = members}, pseudonym) do
-    Map.new(object, fn {name, value} ->
-      {name, hidden(value, Map.get(members, name, %{}), pseudonym)}
-    end)
-  end
-
-  defp hidden(value, _schema, _pseudonym), do: value
-
-  defp pseudonym(read) do
-    key = Pseudonyms.key(read.master, read.recipient, read.generation)
-    fn marker, id -> Pseudonyms.pseudonym(key, read.generation, domain(read, marker), id) end
-  end
-
-  defp domain(_read, "ehos.person"), do: "ehos/person"
-  defp domain(read, marker), do: "#{read.environment}/#{read.application}/#{marker}"
 
   defp invalid(why), do: {:error, {:invalid_value, why}}
 end

@@ -610,9 +610,10 @@ defmodule Ehos.Credentials do
   end
 
   @doc """
-  Issues the system credential of one read of `view`'s rows by the recipient `recipient`, through
-  the `ei` role (D-EI): for the audience `<application>/<environment>`, by their names, its `cap`
-  `["ehos_export"]`, its `scp` the export of `view` alone, the recipient's `client_id`, `act`
+  Issues the system credential of one read of a page by the recipient `recipient`, through the
+  `ei` role (D-EI): for the audience `<application>/<environment>`, by their names, its `cap`
+  `["ehos_export"]`, its `scp` the export of `views` alone, the view read and, for documents, the
+  document views whose titles the page shows, the recipient's `client_id`, `act`
   `{"sub": "ei"}`, the role, and `ehos_subject_kind` `recipient`. It lives 60 seconds at most, and
   never past `not_after`, the recipient's credential's expiry, in Unix seconds: `:expired` when
   that leaves less than a second. Not recorded here: the read it is issued for records its `jti`.
@@ -620,13 +621,18 @@ defmodule Ehos.Credentials do
   @spec issue_for_recipient_read(
           %{required(:id) => Ecto.UUID.t(), optional(atom()) => term()},
           {String.t(), String.t()},
-          String.t(),
+          [String.t(), ...],
           integer()
         ) ::
           {:ok, grant_issued()} | {:error, :expired}
-  def issue_for_recipient_read(%{id: id} = recipient, {application, environment}, view, not_after)
+  def issue_for_recipient_read(
+        %{id: id} = recipient,
+        {application, environment},
+        views,
+        not_after
+      )
       when is_binary(id) and is_binary(application) and is_binary(environment) and
-             is_binary(view) and is_integer(not_after) do
+             is_list(views) and views != [] and is_integer(not_after) do
     issued_at = Clock.unix_now()
 
     case min(@ei_read_lifetime_seconds, not_after - issued_at) do
@@ -634,7 +640,7 @@ defmodule Ehos.Credentials do
         extra = %{
           "client_id" => "recipient:" <> id,
           "act" => %{"sub" => @ei_actor},
-          "scp" => %{@ei_read_capability => %{"view" => [view]}},
+          "scp" => %{@ei_read_capability => %{"view" => views}},
           "ehos_subject_kind" => "recipient"
         }
 

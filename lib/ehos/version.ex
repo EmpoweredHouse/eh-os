@@ -119,7 +119,7 @@ defmodule Ehos.Version do
   manifest version its checks take, every version of a build's index, `bundle.json` (D-146), and
   the versions of the three documents an application may send with a deployment, its graph
   documents (D-123), its assistant document (D-214) and its export document (D-EI); a build
-  carries the first two. A graph document is optional to a deployment: one of another version is
+  carries all three. A graph document is optional to a deployment: one of another version is
   skipped, and the deployment kept.
   """
   @spec accepts() :: [String.t()]

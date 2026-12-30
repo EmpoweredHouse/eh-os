@@ -35,7 +35,8 @@ The record is proposed, so this page describes a plan. "What runs today" says wh
    that the recipient and its key are live. It allows a view only when an accepted export document
    of a deployment in force in production lists it. It allows the domain feed of an application only
    while such a document is in force there. For a read of a view, it issues a credential of 60
-   seconds for that one view, which names no person.
+   seconds, which names no person. It reaches that one view, and for a page of documents also the
+   document views whose titles the page can show.
 5. **The audit record** holds each decision, allowed or refused, with the recipient.
 6. **The application's engine** decides the export query, as it decides any other query, and
    records it. The role reaches the application at its public address, through the ingress
@@ -86,6 +87,16 @@ an identifier of a person or of an entity. A recipient reads a view whole, or by
 changes gives the rows that changed since a date the application gave earlier, and the keys of the
 rows that left. When the application gives no date, the recipient reads the view whole again.
 
+A recipient also reads a document view as documents, always whole. A document is one row as a
+person reads it, with a title and the label of each field. A reference shows the title of the
+document it refers to. It does so only when that document view leaves, and its title leaves as it
+is and is not personal. Otherwise it shows its id. A reference to a person is always a pseudonym.
+The role adds two things that the application's page does not say. The first is the date of the
+document: when what it tells of happened. The second is what the numbers of a field count, such as
+`cents`. The export document names both, and nobody converts a value. The export document also says
+when the documents of a view are speech, such as the transcripts of calls. The catalog passes this
+on, so that a recipient can read speech as speech and not as a written text.
+
 ## How a deployment becomes an item of the domain feed
 
 ![ehos_contract_graph reads the graph documents a deployment carries, writes what changed into the domain feed, and EI reads the items through the role ei.](../img/domain-feed.svg)
@@ -104,7 +115,8 @@ item reads the same parts again.
 ## What holds
 
 - **The engine decides every read.** The role calls an application only with a credential for
-  one view, and the application's engine decides that query as any other.
+  one view, and for a page of documents also for the views of its titles. The application's
+  engine decides that query as any other.
 - **What leaves is what a deployment brought.** A view leaves only when an accepted export
   document of a deployment in force in production lists it. The domain feed leaves only with a
   view. No setting outside a deployment widens it.
@@ -127,12 +139,15 @@ item reads the same parts again.
 ## What it does not protect against
 
 - **What an application's team marks for export by mistake.** EHOS cannot tell health data, or any
-  other kind of data, from the rest. What leaves is what the export document says. The person who
-  approves the promotion approves the export document with it, but the review does not show yet
-  what that document lets out.
+  other kind of data, from the rest. What leaves is what the export document says. The review of a
+  promotion shows what starts to leave, value by value, and what becomes another value under the
+  same name. It cannot show that one value took the place of another when the contract describes
+  both in the same way. It marks the values that the contract marks personal and the values that a
+  person writes. The person who approves the promotion decides from what the review shows.
 - **A business description that says more than the views.** The first view that leaves opens the
   description of the whole application. It also opens the older items of the domain feed, which can
-  name something that the team removed since.
+  name something that the team removed since. The review of a promotion says when the description
+  starts to leave, but it does not show the description.
 - **A compromised role `ei`.** It reads the identifiers in the clear before it puts in
   pseudonyms. It holds the pseudonym key, with which it can tell who is behind a pseudonym that a
   recipient holds. With the credentials of the recipients that call it, it reads what they
@@ -155,14 +170,14 @@ These run, and stay off until an administrator turns the role on:
 
 - the role, its chart and its network rule;
 - the recipients and their keys, through EHOS's API;
-- the export document, which EHOS takes with a deployment;
-- the views, read whole or by changes;
+- the export document, which EHOS takes with a build or a deployment;
+- the review of what a promotion starts to let out, with the stricter approval of a field marked
+  personal;
+- the views, read whole or by changes, and the documents of a document view;
 - the domain feed.
 
 These are not built yet:
 
-- The review of a promotion does not show what a candidate would let out.
-- A recipient reads no document of a view.
 - A pseudonym generation cannot be renewed, and the pseudonym key cannot be pinned again.
 - The console and `ehosctl` do not manage recipients.
 

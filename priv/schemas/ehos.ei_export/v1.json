@@ -119,6 +119,8 @@
         "because",
         "document",
         "title",
+        "date",
+        "medium",
         "key",
         "format",
         "fields"
@@ -167,7 +169,7 @@
           ]
         },
         "document": {
-          "description": "Whether the view is read as documents (ei: :document) as well as rows.",
+          "description": "Whether the view is read as documents (ei: :document or ei: :transcript) as well as rows.",
           "type": "boolean"
         },
         "title": {
@@ -178,6 +180,24 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "date": {
+          "description": "The field that says when what a document tells of happened: a leaf of x-ehos-contract-type date or timestamp that leaves as it is. null without one, for a view that is not read as documents, and for one that does not leave.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "medium": {
+          "description": "What a document of the view is, when it is not a written text: transcript for what people said, written down (ei: :transcript). null for a view whose documents are written texts, for one that is not read as documents, and for one that does not leave.",
+          "enum": [
+            "transcript",
+            null
           ]
         },
         "key": {
@@ -327,6 +347,10 @@
             "enum"
           ]
         },
+        "x-ehos-contract-unit": {
+          "description": "What a number counts, as cents: the unit: of its value. Only on a leaf, and only when its value has one. Nobody converts the value.",
+          "$ref": "#/$defs/name"
+        },
         "x-ehos-contract-refers-to": {
           "$ref": "#/$defs/name"
         },
@@ -340,6 +364,10 @@
           "description": "The domain EHOS hashes the value in: an application's subject, ehos.person for an EHOS person's sub, or untyped:id for an identifier nobody typed, one domain for the whole application.",
           "type": "string",
           "pattern": "^([a-z][a-z0-9_]*|ehos\\.person|untyped:id)$"
+        },
+        "x-ehos-contract-text": {
+          "description": "On a leaf of free text, and on no other: a string that is not a code of the domain and does not leave as a pseudonym. A name in it leaves as it is.",
+          "const": true
         }
       }
     },

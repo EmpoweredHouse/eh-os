@@ -199,31 +199,6 @@ defmodule EhosWeb.BuildAssistantTest do
     assert json_response(conn, 413)["error"] == "too_large"
   end
 
-  @tag evidence: "D-EI"
-  test "a build whose bundle.json names an export document is refused, not kept without it", c do
-    export = Ehos.EiExportFixtures.export_bytes()
-
-    index = %{
-      "schema" => "ehos.bundle/v4",
-      "manifest" => file("ehos.manifest.json", c.manifest),
-      "graph" => [],
-      "ei_export" => file("ei_export.json", export)
-    }
-
-    parts = [
-      {"build", Jason.encode!(%{"image" => @image})},
-      {"bundle", Jason.encode!(index)},
-      {"manifest", c.manifest}
-    ]
-
-    assert %{
-             "reasons" => [
-               "ei_export: a build keeps no export document; register the build with a " <>
-                 "bundle.json that names none, or deploy the bundle's files with it"
-             ]
-           } = c |> register(parts) |> json_response(422)
-  end
-
   test "a utility service's build carries none", c do
     name = "invoice-pdf-#{System.unique_integer([:positive])}"
 

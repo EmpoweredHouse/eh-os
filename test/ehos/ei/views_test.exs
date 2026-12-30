@@ -475,7 +475,7 @@ defmodule Ehos.Ei.ViewsTest do
 
     asked =
       Map.merge(
-        %{environment: "production", application: "paper-mill", view: "plan_lines"},
+        %{kind: :rows, environment: "production", application: "paper-mill", view: "plan_lines"},
         asked
       )
 
@@ -491,7 +491,8 @@ defmodule Ehos.Ei.ViewsTest do
            entry: ViewsFixtures.entry(),
            dropped: ViewsFixtures.dropped(),
            format: ViewsFixtures.format(),
-           generation: 1
+           generation: 1,
+           titles: %{}
          },
          grant
        )}

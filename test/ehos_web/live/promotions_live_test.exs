@@ -286,6 +286,128 @@ defmodule EhosWeb.PromotionsLiveTest do
   # #802: the way to production, and where the application is on it, at each step.
   # D-235: each version's step on the way to production, and one sentence for each production
   # environment, in place of the diagram of 5 steps (#802).
+  # D-EI: what the candidate lets out to recipients, beside what it changes for an AI assistant,
+  # while it waits.
+  describe "a review of what a promotion lets out to recipients" do
+    @describetag evidence: "D-EI"
+
+    defp exporting_candidate(c, opts) do
+      {:ok, candidate} =
+        Deployments.deploy(
+          Scope.for_person(c.developer),
+          c.ephemeral,
+          @later,
+          File.read!(@v2),
+          opts
+        )
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+      {:ok, promotion} =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          candidate.id,
+          c.production.name
+        )
+
+      promotion
+    end
+
+    test "marks a field marked personal and a field a person writes, and asks for the right to register",
+         c do
+      email =
+        Ehos.EiExportFixtures.field(
+          "email",
+          Ehos.EiExportFixtures.leaf("string", "string", %{"x-ehos-contract-text" => true}),
+          "plain",
+          %{"personal_allowed" => true}
+        )
+
+      untyped = %{"view" => "entries", "field" => "account_id", "path" => [], "exit" => "plain"}
+      pseudonym = %{untyped | "field" => "member_id", "exit" => "pseudonym"}
+
+      document =
+        update_in(
+          Ehos.EiExportFixtures.export_document(%{"untyped_ids" => [untyped, pseudonym]}),
+          ["views", Access.at(0), "fields"],
+          &(&1 ++ [email])
+        )
+
+      promotion =
+        exporting_candidate(c, ei_export: Ehos.EiExportFixtures.export_bytes(document))
+
+      view = reviewed(c, promotion)
+
+      entries = ~s(#promotion-ei-export [data-view="entries"][data-change="starts"])
+
+      assert has_element?(view, entries <> " button[aria-expanded=false]", "Entries")
+
+      assert has_element?(
+               view,
+               entries <> ~s( .ei-export-field[data-field="member_id"]),
+               "pseudonym"
+             )
+
+      assert has_element?(
+               view,
+               entries <> ~s( .ei-export-field[data-field="email"] [data-mark="personal"])
+             )
+
+      assert has_element?(
+               view,
+               entries <> ~s( .ei-export-field[data-field="email"] [data-mark="free-text"])
+             )
+
+      refute has_element?(view, ~s(.ei-export-field[data-field="name"] [data-mark="free-text"]))
+
+      for {field, said} <- [
+            {"account_id", "Make sure that it names no person."},
+            {"member_id", "The contract does not say what this identifier names."}
+          ] do
+        mark = entries <> ~s( .ei-export-field[data-field="#{field}"] [data-mark="untyped-id"])
+        assert has_element?(view, mark, said)
+      end
+
+      assert has_element?(
+               view,
+               ~s{#promotion-ei-export tr:has([data-view="accounts"]) [data-mark="document"]},
+               "Also as documents"
+             )
+
+      assert has_element?(
+               view,
+               entries <> ~s( .ei-export-field[data-field="lines"][data-path="amount"]),
+               "lines.amount"
+             )
+
+      refute has_element?(view, ~s(#promotion-ei-export [data-view="audit_log"]))
+      assert has_element?(view, "#promotion-ei-export-description", "starts to leave")
+      assert has_element?(view, "#ei-export-widens")
+      assert has_element?(view, ~s(#register-needed [data-reason="ei-export"]))
+      refute has_element?(view, ~s(#register-needed [data-reason="authority"]))
+    end
+
+    test "says that nothing leaves with a candidate without an export document", c do
+      promotion = exporting_candidate(c, [])
+      view = reviewed(c, promotion)
+
+      assert has_element?(view, "#promotion-ei-export-none", "nothing of the")
+      assert has_element?(view, "#promotion-ei-export", "none")
+      refute has_element?(view, "#promotion-ei-export-description")
+      refute has_element?(view, "#ei-export-widens")
+    end
+
+    test "gives a candidate's refused document its reasons", c do
+      refused = Ehos.EiExportFixtures.export_document(%{"application" => "orders"})
+
+      promotion =
+        exporting_candidate(c, ei_export: Ehos.EiExportFixtures.export_bytes(refused))
+
+      assert has_element?(reviewed(c, promotion), "#promotion-ei-export-paused", "orders")
+    end
+  end
+
   describe "the step of a version" do
     defp tab(c, person \\ nil) do
       {:ok, view, _html} =
@@ -691,7 +813,8 @@ defmodule EhosWeb.PromotionsLiveTest do
            )
 
     assert has_element?(view, "#grants-changed", "ledger.flag_entry")
-    assert has_element?(view, "#register-needed")
+    assert has_element?(view, ~s(#register-needed [data-reason="authority"]))
+    refute has_element?(view, ~s(#register-needed [data-reason="ei-export"]))
 
     bind_role(
       c.owner,

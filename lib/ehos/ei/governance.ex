@@ -38,13 +38,15 @@ defmodule Ehos.Ei.Governance do
           | :unavailable
           | :unknown_item
           | :no_document
+          | :not_a_document
           | :rendering
 
   @typedoc """
-  A page of a view's rows the role asks to read: where, whether it is the read's first page, and
-  the `since` the reader sent on it.
+  A page the role asks to read, of a view's rows or of a document view's documents: where, whether
+  it is the read's first page, and the `since` the reader sent on it, never with documents.
   """
   @type read_request :: %{
+          kind: :rows | :documents,
           environment: String.t(),
           application: String.t(),
           view: String.t(),
@@ -56,7 +58,9 @@ defmodule Ehos.Ei.Governance do
   A read the governance plane allowed and recorded (`read`, the record's id): the application's
   address, `https://<host>`; the system credential it issued for the read, which lasts 60 seconds,
   and its `jti`; the view's entry in the export document in force, without the fields EHOS could
-  not read, whose names are `dropped`; the view's format; and the recipient's pseudonym generation.
+  not read, whose names are `dropped`; the view's format; the recipient's pseudonym generation;
+  and, for documents, the schema of the title field each entity a reference of the view can show
+  the title of, by the entity's name (`titles`, empty for rows).
   """
   @type grant :: %{
           recipient: recipient(),
@@ -67,7 +71,8 @@ defmodule Ehos.Ei.Governance do
           entry: map(),
           dropped: [String.t()],
           format: String.t(),
-          generation: pos_integer()
+          generation: pos_integer(),
+          titles: %{optional(String.t()) => map()}
         }
 
   @doc """
@@ -105,9 +110,11 @@ defmodule Ehos.Ei.Governance do
             ) :: {:ok, recipient(), answer :: map()} | {:error, refusal()}
 
   @doc """
-  A read of a page of a view's rows for the recipient `token` names, as the governance plane
-  allowed and recorded it; `fingerprint` is the role's pseudonym key's. A view that is unknown,
-  not exportable, or of a paused export or a non-production environment is `:not_exported`.
+  A read of a page of a view's rows, or of a document view's documents, for the recipient `token`
+  names, as the governance plane allowed and recorded it; `fingerprint` is the role's pseudonym
+  key's. A view that is unknown, not exportable, or of a paused export or a non-production
+  environment is `:not_exported`; documents of a view that is not a document view,
+  `:not_a_document`.
   """
   @callback read(Settings.t(), token :: String.t(), fingerprint :: String.t(), read_request()) ::
               {:ok, grant()} | {:error, refusal()}
@@ -185,7 +192,7 @@ defmodule Ehos.Ei.GovernanceImpl do
       %{
         subjectToken: token,
         keyFingerprint: fingerprint,
-        kind: "rows",
+        kind: Atom.to_string(request.kind),
         environment: request.environment,
         application: request.application,
         view: request.view,
@@ -214,27 +221,36 @@ defmodule Ehos.Ei.GovernanceImpl do
            "dropped" => dropped,
            "format" => format,
            "generation" => generation
-         }
+         } = answer
        )
        when is_integer(generation) and generation >= 1 and is_list(dropped) do
-    if Enum.all?([id, name, read, credential, jti, format | dropped], &is_binary/1),
-      do:
-        {:ok,
-         %{
-           recipient: %{id: id, name: name, pseudonym_generation: generation},
-           read: read,
-           address: address,
-           credential: credential,
-           jti: jti,
-           entry: entry,
-           dropped: dropped,
-           format: format,
-           generation: generation
-         }},
-      else: {:error, :unavailable}
+    titles = Map.get(answer, "titles", %{})
+
+    if Enum.all?([id, name, read, credential, jti, format | dropped], &is_binary/1) and
+         titles?(titles),
+       do:
+         {:ok,
+          %{
+            recipient: %{id: id, name: name, pseudonym_generation: generation},
+            read: read,
+            address: address,
+            credential: credential,
+            jti: jti,
+            entry: entry,
+            dropped: dropped,
+            format: format,
+            generation: generation,
+            titles: titles
+          }},
+       else: {:error, :unavailable}
   end
 
   defp granted(_recipient, _answer), do: {:error, :unavailable}
+
+  defp titles?(%{} = titles),
+    do: Enum.all?(titles, fn {entity, schema} -> is_binary(entity) and is_map(schema) end)
+
+  defp titles?(_titles), do: false
 
   defp scoped(:all), do: %{}
 
@@ -250,6 +266,7 @@ defmodule Ehos.Ei.GovernanceImpl do
   defp refused({:ok, 400, %{"error" => "invalid_request"}}), do: {:error, :invalid_request}
   defp refused({:ok, 401, %{"error" => "invalid_token"}}), do: {:error, :invalid_token}
   defp refused({:ok, 404, %{"error" => "not_exported"}}), do: {:error, :not_exported}
+  defp refused({:ok, 404, %{"error" => "not_a_document"}}), do: {:error, :not_a_document}
 
   defp refused({:ok, 409, %{"error" => "unknown_item"}}), do: {:error, :unknown_item}
   defp refused({:ok, 404, %{"error" => "no_document"}}), do: {:error, :no_document}

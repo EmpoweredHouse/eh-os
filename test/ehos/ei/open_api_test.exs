@@ -10,6 +10,7 @@ defmodule Ehos.Ei.OpenApiTest do
 
   alias Ehos.Ei.{
     ApplicationsMock,
+    DocumentsFixtures,
     Endpoint,
     GovernanceMock,
     InFlight,
@@ -214,6 +215,43 @@ defmodule Ehos.Ei.OpenApiTest do
       end
     end
 
+    test "each answer and refusal of a document view is what the description says of its path and status",
+         c do
+      stub(KeysMock, :pseudonym, fn -> ViewsFixtures.master() end)
+      stub(KeysMock, :cursor, fn -> String.duplicate("c", 32) end)
+      stub(Ehos.RateLimitMock, :hit, fn _key, _window, _limit, 1 -> {:allow, 1} end)
+      document = DocumentsFixtures.document("p-1")
+      blocked = Map.update!(document, "attributes", &[%{"field" => "cost"} | &1])
+
+      for {query, governance, application} <- [
+            {"", :documents, {:ok, 200, DocumentsFixtures.page([document], %{"next" => "a"})}},
+            {"", :documents, {:ok, 200, DocumentsFixtures.page([%{document | "title" => nil}])}},
+            {"since=2026-12-21T02:00:04Z", nil, nil},
+            {"limit=0", nil, nil},
+            {"cursor=x", nil, nil},
+            {"", {:error, :not_a_document}, nil},
+            {"", {:error, :not_exported}, nil},
+            {"", {:error, :invalid_token}, nil},
+            {"", {:error, {:rate_limited, 3}}, nil},
+            {"", :documents, {:ok, 409, %{"error" => "format_changed"}}},
+            {"", :documents, {:error, :too_large}},
+            {"", :documents, {:ok, 200, DocumentsFixtures.page([blocked])}},
+            {"", :documents, {:ok, 503, %{"error" => "not_ready", "state" => "rebuilding"}}},
+            {"", :documents, {:error, :unavailable}}
+          ] do
+        mock_view_read(governance)
+
+        if application,
+          do: expect(ApplicationsMock, :export, fn _, _, _ -> ViewsFixtures.sent(application) end)
+
+        path = "/v1/documents/production/paper-mill/products?" <> query
+
+        {conn, _log} = with_log(fn -> Endpoint.call(with_token(conn(:get, path)), c.opts) end)
+        what = inspect({query, governance, application})
+        assert_described(conn, "/v1/documents/{environment}/{application}/{view}", what)
+      end
+    end
+
     test "a path the role does not have is a refusal of the described form", c do
       conn = Endpoint.call(conn(:get, "/v2/catalog"), c.opts)
 
@@ -251,6 +289,10 @@ defmodule Ehos.Ei.OpenApiTest do
              name
 
       assert Router.route("GET", ["v1", "views", "production", "planning", name]) != :none ==
+               valid?(name, view),
+             name
+
+      assert Router.route("GET", ["v1", "documents", "production", "planning", name]) != :none ==
                valid?(name, view),
              name
     end
@@ -306,6 +348,24 @@ defmodule Ehos.Ei.OpenApiTest do
 
   defp mock_view_read(nil), do: :ok
 
+  defp mock_view_read(:documents) do
+    expect(GovernanceMock, :read, fn _settings, _token, _fingerprint, %{kind: :documents} ->
+      {:ok,
+       %{
+         recipient: @recipient,
+         read: "read-1",
+         address: "https://paper-mill.production.ehos.test",
+         credential: "the-credential",
+         jti: "jti-1",
+         entry: DocumentsFixtures.entry(),
+         dropped: DocumentsFixtures.dropped(),
+         format: DocumentsFixtures.format(),
+         generation: 1,
+         titles: DocumentsFixtures.titles()
+       }}
+    end)
+  end
+
   defp mock_view_read(:grant) do
     expect(GovernanceMock, :read, fn _settings, _token, _fingerprint, _asked ->
       {:ok,
@@ -318,7 +378,8 @@ defmodule Ehos.Ei.OpenApiTest do
          entry: ViewsFixtures.entry(),
          dropped: ViewsFixtures.dropped(),
          format: ViewsFixtures.format(),
-         generation: 1
+         generation: 1,
+         titles: %{}
        }}
     end)
   end

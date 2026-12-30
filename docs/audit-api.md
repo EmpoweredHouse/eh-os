@@ -167,7 +167,8 @@ after you took the access away, with the owner of the database, and while no dep
 
    ```sql
    DELETE FROM ei_export_documents AS export
-   WHERE NOT EXISTS (SELECT FROM deployments WHERE ei_export_document_id = export.id);
+   WHERE NOT EXISTS (SELECT FROM deployments WHERE ei_export_document_id = export.id)
+     AND NOT EXISTS (SELECT FROM application_builds WHERE ei_export_document_id = export.id);
    ```
 
 6. Add a new key to each recipient.

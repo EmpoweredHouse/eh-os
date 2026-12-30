@@ -15,6 +15,7 @@ defmodule Ehos.Builds.ExpirerTest do
   alias Ehos.Builds
   alias Ehos.Builds.{Build, Expirer}
   alias Ehos.Deployments.Deployment
+  alias Ehos.EiExport.ExportDocument
   alias Ehos.Landscape.GraphDocument
 
   @moduletag evidence: "D-146"
@@ -56,6 +57,7 @@ defmodule Ehos.Builds.ExpirerTest do
             bundle_digest: String.duplicate("c", 64),
             registered_by_id: Keyword.get(opts, :by, c.person.id),
             assistant_document_id: opts[:assistant] && opts[:assistant].id,
+            ei_export_document_id: opts[:export] && opts[:export].id,
             registered_at: registered_at
           },
           token
@@ -87,6 +89,15 @@ defmodule Ehos.Builds.ExpirerTest do
         application_id: c.application_id,
         digest: digest,
         document: %{}
+      })
+
+  defp export!(c, digest),
+    do:
+      Repo.insert!(%ExportDocument{
+        application_id: c.application_id,
+        digest: digest,
+        document: %{},
+        exported_views: 0
       })
 
   defp link!(build, document),
@@ -246,6 +257,108 @@ defmodule Ehos.Builds.ExpirerTest do
              ["assistant_documents:" <> c.application_id],
              :build,
              ["assistant_documents:" <> c.application_id],
+             ["graph_documents:" <> c.application_id]
+           ]
+  end
+
+  @tag evidence: "D-EI"
+  test "removes the export document nothing else names, as the runtime role", c do
+    alone = export!(c, "sha256:alone")
+    shared = export!(c, "sha256:shared")
+    old = build!(c, "refs/heads/main", ago(40), export: alone)
+    older = build!(c, "refs/heads/main", ago(41), export: shared)
+    _keeper = build!(c, "refs/heads/main", ago(1), export: shared)
+
+    Repo.query!("SET LOCAL ROLE ehos_app")
+
+    assert [{_older, {:ok, 0}}, {_old, {:ok, 0}}] = Builds.expire_due(@now)
+    refute kept?(old) or kept?(older)
+    refute Repo.get(ExportDocument, alone.id)
+    assert Repo.get(ExportDocument, shared.id)
+  end
+
+  @tag evidence: "D-EI"
+  test "asks whether anything still names an export document by an index on each table" do
+    for table <- ["deployments", "application_builds"] do
+      %{rows: indexes} =
+        Repo.query!(
+          "SELECT indexdef FROM pg_indexes " <>
+            "WHERE schemaname = current_schema() AND tablename = $1",
+          [table]
+        )
+
+      assert Enum.any?(
+               indexes,
+               fn [index] ->
+                 index =~ "(ei_export_document_id)" and
+                   index =~ "WHERE (ei_export_document_id IS NOT NULL)"
+               end
+             ),
+             table
+    end
+  end
+
+  test "keeps the export document a deployment names", c do
+    document = export!(c, "sha256:deployed")
+    old = build!(c, "refs/heads/main", ago(40), export: document)
+    deployment = named!(c, build!(c, "refs/heads/main", ago(1)))
+    Repo.update!(Ecto.Changeset.change(deployment, ei_export_document_id: document.id))
+
+    assert {:ok, 0} = Builds.expire(old.id, @now)
+    refute kept?(old)
+    assert Repo.get(ExportDocument, document.id)
+  end
+
+  # A deployment or a registration takes the application's assistant documents' lock before its
+  # export documents', and those before its graph documents'.
+  @tag evidence: "D-EI"
+  test "takes the export documents' lock after the assistant documents' and before the build is deleted",
+       c do
+    old =
+      build!(c, "refs/heads/main", ago(40),
+        assistant: assistant!(c, "sha256:alone"),
+        export: export!(c, "sha256:alone")
+      )
+
+    link!(old, document!(c, "sha256:graph"))
+    handler = {__MODULE__, make_ref()}
+    test = self()
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ehos, :repo, :query],
+        fn _event, _measurements, metadata, _config ->
+          cond do
+            self() != test ->
+              :ok
+
+            metadata.query =~ "advisory_xact_lock(" ->
+              send(test, {handler, metadata.params})
+
+            metadata.query =~ ~r/^DELETE FROM "application_builds"/ ->
+              send(test, {handler, :build})
+
+            true ->
+              :ok
+          end
+        end,
+        nil
+      )
+
+    try do
+      assert {:ok, 1} = Builds.expire(old.id, @now)
+    after
+      :telemetry.detach(handler)
+    end
+
+    assert locks(handler) == [
+             ["build:" <> old.id],
+             ["assistant_documents:" <> c.application_id],
+             ["ei_export_documents:" <> c.application_id],
+             :build,
+             ["assistant_documents:" <> c.application_id],
+             ["ei_export_documents:" <> c.application_id],
              ["graph_documents:" <> c.application_id]
            ]
   end

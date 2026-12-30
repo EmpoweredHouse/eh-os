@@ -1,4 +1,4 @@
-# A bundle, `ehos.bundle/v1`, `v2` and `v3`
+# A bundle, `ehos.bundle/v1` to `v4`
 
 A deployment of an application takes an image and the files that describe it: the application
 manifest ([manifest.md](manifest.md)) and the graph documents of its domain
@@ -10,7 +10,8 @@ The image is not in it: a bundle is built beside an image, and named with it, by
 it is registered or deployed. A utility service's bundle may also hold one OpenAPI file, the
 description of the service's API (`ehos.bundle/v2`, below). An application's bundle may also hold
 its assistant document, which says what the application opens to an AI assistant
-(`ehos.bundle/v3`, below).
+(`ehos.bundle/v3`, below). It may also hold its export document, which says what of its read
+models leaves for EHOS's reader (`ehos.bundle/v4`, below).
 
 ## Writing one
 
@@ -49,7 +50,8 @@ bundle/
 
 - **EHOS**, when a pipeline or a person registers a build: the bundle is what a build holds
   ([builds-api.md](builds-api.md)). EHOS serves the schemas at `/schemas/ehos.bundle/v1.json`,
-  `/schemas/ehos.bundle/v2.json` and `/schemas/ehos.bundle/v3.json`.
+  `/schemas/ehos.bundle/v2.json`, `/schemas/ehos.bundle/v3.json` and
+  `/schemas/ehos.bundle/v4.json`.
 - **`ehosctl`**, which registers a build from a bundle and deploys one in place of `--manifest` and
   `--graph`.
 
@@ -58,14 +60,14 @@ it, and reads no file the index does not name.
 
 ## `bundle.json`
 
-Each version has a JSON Schema, `priv/schemas/ehos.bundle/v1.json`, `v2.json` and `v3.json`,
-served at `/schemas/ehos.bundle/<version>.json`. `ehos_contract` carries each version unchanged; from
-its release 0.21, it writes `v3` for each application. A released version is frozen: any change is
-a new version. EHOS reads all three versions.
+Each version has a JSON Schema, `priv/schemas/ehos.bundle/v1.json` to `v4.json`, served at
+`/schemas/ehos.bundle/<version>.json`. `ehos_contract` carries each version unchanged; from its
+release 0.21, it writes `v3` for each application, and no release of it writes `v4` yet. A
+released version is frozen: any change is a new version. EHOS reads all four versions.
 
 | Field | Required | What it holds |
 | --- | --- | --- |
-| `schema` | yes | `ehos.bundle/v1`, `ehos.bundle/v2` or `ehos.bundle/v3`. EHOS refuses an index without it, and does not guess the version |
+| `schema` | yes | `ehos.bundle/v1`, `ehos.bundle/v2`, `ehos.bundle/v3` or `ehos.bundle/v4`. EHOS refuses an index without it, and does not guess the version |
 | `manifest` | yes | The manifest, as a file: `path` is `ehos.manifest.json` |
 | `graph` | yes | Each graph document, as a file, at most 512. `mix ehos_contract.bundle` writes at least the domain's; an index written otherwise may list none. `path` is in `graph/`: a letter or digit, then letters, digits, `.`, `_` or `-`, ending in `.json` |
 
@@ -74,7 +76,7 @@ A file is `{"path", "bytes", "sha256"}`:
 | Field | What it holds |
 | --- | --- |
 | `path` | Relative to the directory that holds `bundle.json`, with `/` between its parts, at most 255 characters, `graph/` included: a domain module's name past about 240 characters makes a document the command refuses |
-| `bytes` | Its size, from 1 to 1048576 bytes (1 MiB), as EHOS reads a manifest, a graph document, an assistant document and an OpenAPI file |
+| `bytes` | Its size, from 1 to 1048576 bytes (1 MiB), as EHOS reads a manifest, a graph document, an assistant document, an export document and an OpenAPI file |
 | `sha256` | The SHA-256 of its bytes, in lowercase hexadecimal |
 
 Beside the schema, EHOS refuses an index whose graph documents hold more than 33554432 bytes
@@ -232,7 +234,62 @@ These 256 KiB hold what each application in the environment opens to that person
 applications of a person open more than that together, the assistant of that person cannot use
 the environment. Keep each assistant document well below 256 KiB.
 
+## `ehos.bundle/v4`: an application's export document
+
+An application can let some of its read models leave for EHOS's reader, the role that serves them
+to a recipient outside the installation. A read model leaves only when its contract marks it. Then
+`mix ehos_contract.ei_export` writes the marked read models, and how each field leaves, into the
+export document of the application, `ehos.ei_export/v1`. While a read model leaves, the business
+description of the application leaves too. An application that marks none has no export document,
+and nothing of it leaves. Its bundle stays `v3`. `v4` is `v3` with one more field:
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `ei_export` | no | The export document, as a file. `path` is `ei_export.json`, at the bundle's root |
+
+- Only an application's bundle names `ei_export`. EHOS refuses a build or a deployment of a
+  utility service whose bundle names one, because a utility service has no read models to export.
+- EHOS reads the document before it keeps the build. If EHOS refuses the document, it still keeps
+  the build and deploys it. The build keeps the reasons, and the export of each deployment of the
+  build is paused. While such a deployment is in force in a production environment, no view and no
+  business description of the application leaves from there. Recipients see that the export is paused, but not the reasons. Each
+  reason starts with `export document:` and gives the place of the value in the document. The
+  reasons are in `ei_export` of the build and of the deployment
+  ([deployments-api.md](deployments-api.md)). The page of the application's environment shows them
+  while the deployment is current.
+- EHOS refuses an export document of which no view leaves.
+- EHOS keeps a document that it accepted with the build, and a deployment of the build keeps the
+  same document. If a deployment has no export document, nothing of the application leaves from that
+  environment.
+- A client that sends a bundle to an EHOS that does not serve `/schemas/ehos.bundle/v4.json` sends
+  it as `v3`, without the export document. No release of `ehosctl` sends the export document yet.
+
+```json
+{
+  "schema": "ehos.bundle/v4",
+  "manifest": {
+    "path": "ehos.manifest.json",
+    "bytes": 4210,
+    "sha256": "3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8556"
+  },
+  "graph": [],
+  "assistant": {
+    "path": "ehos.assistant.json",
+    "bytes": 2048,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  },
+  "ei_export": {
+    "path": "ei_export.json",
+    "bytes": 8192,
+    "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+  }
+}
+```
+
 ## Background
 
+- [D-260](adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md):
+  what of an application's read models leaves for a recipient outside the installation, and why a
+  refused export document pauses the export and does not refuse the deployment.
 - [D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md):
   what an application opens to an AI assistant, and why a wider opening needs the right to register.

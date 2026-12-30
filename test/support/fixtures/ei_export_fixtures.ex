@@ -53,6 +53,8 @@ defmodule Ehos.EiExportFixtures do
           "because" => nil,
           "document" => false,
           "title" => nil,
+          "date" => nil,
+          "medium" => nil,
           "key" => key,
           "format" => "0123456789ab",
           "fields" => fields

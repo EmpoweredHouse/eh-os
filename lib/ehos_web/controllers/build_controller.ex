@@ -9,9 +9,11 @@ defmodule EhosWeb.BuildController do
     and `stated`; a part `bundle`, its `bundle.json`; a part `manifest`; then a part `graph` for
     each graph document, in the order `bundle.json` lists them; then a part `assistant`, an
     application's assistant document (D-214), when `bundle.json` names one; then a part
-    `openapi`, a utility service's OpenAPI file, when `bundle.json` names one
-    (`EhosWeb.Plugs.DeploymentParts`, read once the caller is admitted). 201 with the build; 200 with the build already kept for the
-    same run attempt and bundle.
+    `ei_export`, an application's export document (D-EI), when `bundle.json` names one; then a
+    part `openapi`, a utility service's OpenAPI file, when `bundle.json` names one
+    (`EhosWeb.Plugs.DeploymentParts`, read once the caller is admitted). 201 with the build; 200
+    with the build already kept for the same run attempt and bundle. An export document EHOS
+    refuses does not refuse the build: the build's `ei_export` says `paused`, with the reasons.
   - `GET /api/v1/applications/:name/builds` lists them, newest first, with `ref` for one ref's
     and `limit` for at most so many, for someone who may read the application's promotions.
   - `GET /api/v1/applications/:name/builds/:id/openapi` gives a utility service's build's OpenAPI
@@ -52,10 +54,11 @@ defmodule EhosWeb.BuildController do
     document: Ehos.Landscape.max_document_bytes(),
     total: Ehos.Landscape.max_total_bytes(),
     most: Ehos.Landscape.max_documents(),
-    # D-214: an application's assistant document; D-175: a utility service's OpenAPI file; each
-    # at most 1 MiB, as the bundle's other files.
+    # D-214: an application's assistant document; D-EI: its export document; D-175: a utility
+    # service's OpenAPI file; each at most 1 MiB, as the bundle's other files.
     trailing: [
       {"assistant", Ehos.Assistants.max_bytes()},
+      {"ei_export", Ehos.EiExport.max_bytes()},
       {"openapi", Ehos.Applications.max_manifest_bytes()}
     ]
   ]
@@ -82,6 +85,7 @@ defmodule EhosWeb.BuildController do
       manifest: conn.private.ehos_raw_body,
       graph: Map.get(conn.private, :ehos_graph_documents, []),
       assistant: conn.private.ehos_trailing_parts["assistant"],
+      ei_export: conn.private.ehos_trailing_parts["ei_export"],
       openapi: conn.private.ehos_trailing_parts["openapi"]
     }
 

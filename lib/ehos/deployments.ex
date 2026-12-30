@@ -378,11 +378,18 @@ defmodule Ehos.Deployments do
   there hides (`Ehos.Applications.opened/2`). Without it, the deployment opens nothing to an
   assistant.
 
+  With `ei_export:`, the bytes of the application's export document (D-EI), read as
+  `Ehos.EiExport.read/2` reads it against the manifest, before the decision. If EHOS refuses the
+  document, the deployment is not refused: it keeps the reasons, and its export is paused. A
+  utility service's deployment that brings one is refused. Without it, the deployment
+  exports nothing.
+
   With `build:`, the build `image` and `document` are of (`deploy_build/5`), the deployment keeps
-  it, its graph documents, its assistant document and its name (D-146), and takes it first in its
-  decision, so an expiry either removed it before, and the deployment is refused as
-  `:build_not_found`, or keeps it. `documents:`, `assistant:` and `stated:` are the build's then,
-  and none is taken beside it.
+  it, its graph documents, its assistant document, its export document or the reasons EHOS
+  refused that for, and its name (D-146), and takes it first in its decision, so an expiry either
+  removed it before, and the deployment is refused as `:build_not_found`, or keeps it.
+  `documents:`, `assistant:`, `ei_export:` and `stated:` are the build's then, and none is taken
+  beside it.
 
   Any other option raises an `ArgumentError` naming it (#780): `approver:` and `carried_from:` are
   a promotion's alone.
@@ -429,7 +436,7 @@ defmodule Ehos.Deployments do
           "image" => image
         })
         |> Map.merge(if(build, do: %{"build_id" => build.id}, else: %{}))
-        |> Map.merge(ei_export_refused(ei_export))
+        |> Map.merge(ei_export_refused(ei_export, build))
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
@@ -812,9 +819,14 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-EI: the reasons an export document was refused, which the deployment's record carries.
-  defp ei_export_refused({:error, reasons}), do: %{"ei_export_refusal" => reasons}
-  defp ei_export_refused(_kept_or_none), do: %{}
+  # D-EI: the reasons an export document was refused, which the deployment's record carries: the
+  # one read with its files, or its build's.
+  defp ei_export_refused({:error, reasons}, _build), do: %{"ei_export_refusal" => reasons}
+
+  defp ei_export_refused(nil, %Build{ei_export_refusal: [_ | _] = reasons}),
+    do: %{"ei_export_refusal" => reasons}
+
+  defp ei_export_refused(_kept_or_none, _build), do: %{}
 
   @doc """
   The assistant document in force for the application `application_id` in the environment
@@ -911,6 +923,20 @@ defmodule Ehos.Deployments do
       |> Reads.ei_export_documents_since(environment_id, deployment_id)
       |> Enum.all?(&(&1 == shown))
   end
+
+  @doc """
+  For each application and environment of `pairs`, `{application_id, environment_id}`, the ids of
+  the export documents whose pseudonyms recipients hold (D-EI): that of the last deployment that
+  was active there and brought one, and those of the deployments decided after it. One of them that
+  failed counts too, because recipients could read by it while it rolled out. A pair with none is
+  left out.
+
+  An activation only takes documents off this list, and a deployment decided later may add one. So
+  a promotion's approval reads it again, and never asks less than what recipients hold by then.
+  """
+  @spec ei_exports_let_out([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => [Ecto.UUID.t()]}
+  defdelegate ei_exports_let_out(pairs), to: Reads
 
   @doc """
   For each application and environment of `pairs`, `{application_id, environment_id}`, the ids of
@@ -1045,12 +1071,14 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-EI: the export a deployment carries: its candidate's for a promotion, or the one read with
-  # its files, kept or refused; a build's deployment carries none until builds carry one.
+  # D-EI: the export a deployment carries: its candidate's for a promotion, its build's, or the one
+  # read with its files, kept or refused.
   defp carried_ei_export(opts) do
-    case {Keyword.get(opts, :carried_from), Keyword.get(opts, :ei_export)} do
-      {%Deployment{} = from, _read} -> {:carried, from}
-      {nil, read} -> read
+    case {Keyword.get(opts, :carried_from), Keyword.get(opts, :build),
+          Keyword.get(opts, :ei_export)} do
+      {%Deployment{} = from, _build, _read} -> {:carried, from}
+      {nil, %Build{} = build, _read} -> {:carried, build}
+      {nil, nil, read} -> read
     end
   end
 
@@ -1126,6 +1154,8 @@ defmodule Ehos.Deployments do
              {parsed, assistant},
              at
            ),
+         {:ok, personal} <-
+           ei_export_allowed(Keyword.get(opts, :approver, scope), known, environment, opts, at),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(Checks.naming(environment, name, runtime)),
          :ok <- first_refusal(Checks.kept(environment, known, runtime)),
@@ -1179,7 +1209,8 @@ defmodule Ehos.Deployments do
            "activation" => opened_in(activation, opened),
            "data" => data && %{"resource" => data.resource, "schema" => data.schema}
          })
-         |> Map.merge(copies_record)}
+         |> Map.merge(copies_record)
+         |> Map.merge(exports_personal(personal))}
     end
   end
 
@@ -1473,7 +1504,9 @@ defmodule Ehos.Deployments do
   transaction: the decision `deploy/5` makes, under the same locks, of `image` with `parsed`, the
   candidate's manifest, for `requester`, who must still hold `ehos.application.deploy` there and is
   its deployer. `approver` is the one who must also hold `ehos.application.register` there when
-  the manifest's authority is not the one in force (D-52). `shown` is what production was when the
+  the manifest's authority is not the one in force (D-52), or when the candidate's export document
+  starts to let out a personal value, or lets a value out as it is that production's lets out as
+  a pseudonym (D-EI, D-119); the decision records their fields as `exports_personal`. `shown` is what production was when the
   promotion was requested: `in_force:`, the digest of the version in force then, or nil, and
   `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214), and
   `in_force_deployment:`, the id of the deployment in force then, or nil. Another document in force
@@ -1800,6 +1833,62 @@ defmodule Ehos.Deployments do
       _same_or_unasked -> :ok
     end
   end
+
+  # D-EI: a promotion whose candidate starts to let out a personal value, or lets a value out as it
+  # is that was a pseudonym for recipients, as its review showed it, widens authority (D-119): its
+  # approver also holds ehos.application.register there. The fields go with the decision's record,
+  # or with the refusal's.
+  defp ei_export_allowed(approver, application, environment, opts, at) do
+    case personal_started(application, environment, opts) do
+      [] -> {:ok, []}
+      personal -> personal_registered(approver, personal, at)
+    end
+  end
+
+  defp personal_registered(approver, personal, at) do
+    case allowed(approver, @register, at) do
+      :ok ->
+        {:ok, personal}
+
+      {:error, :forbidden, refusal} ->
+        {:error, :forbidden,
+         Keyword.update!(refusal, :details, &Map.merge(&1, exports_personal(personal)))}
+    end
+  end
+
+  # Only a promotion is bound to production's export document; its candidate's is the one it
+  # carries.
+  defp personal_started(application, environment, opts) do
+    with {:ok, shown} <- Keyword.fetch(opts, :ei_export_in_force),
+         %Deployment{ei_export_document_id: id} when is_binary(id) <-
+           Keyword.get(opts, :carried_from) do
+      EiExport.personal_started(
+        EiExport.document(shown),
+        EiExport.document(id),
+        let_out(application, environment, shown)
+      )
+    else
+      _none -> []
+    end
+  end
+
+  # The rows of deployments and activations are read with no lock of their own: the environment's
+  # and the object's, which the decision holds, order each decision there, and an activation
+  # meanwhile only takes documents off the list (`ei_exports_let_out/1`). `shown` is compared as
+  # production's own.
+  defp let_out(%Application{id: id}, environment, shown) do
+    pair = {id, environment.id}
+
+    [pair]
+    |> ei_exports_let_out()
+    |> Map.get(pair, [])
+    |> List.delete(shown)
+    |> EiExport.documents()
+    |> Map.values()
+  end
+
+  defp exports_personal([]), do: %{}
+  defp exports_personal(personal), do: %{"exports_personal" => personal}
 
   # FM-28: a need the environment cannot bind refuses the deployment before anything is written.
   defp bound(environment, application, runtime) do

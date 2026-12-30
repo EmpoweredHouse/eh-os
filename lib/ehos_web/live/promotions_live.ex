@@ -46,6 +46,7 @@ defmodule EhosWeb.PromotionsLive do
 
   import EhosWeb.ApplicationLive.Versions, only: [production: 1, versions: 1]
   import EhosWeb.CapabilityComponents
+  import EhosWeb.EiExportComponents
   import EhosWeb.SourceComponents
 
   alias Ehos.Applications.EhosYaml.Compute
@@ -392,6 +393,11 @@ defmodule EhosWeb.PromotionsLive do
         Nobody can approve this promotion now. Ask for the promotion again.
       </.notice>
 
+      <.notice :if={@review.ei_export && @review.ei_export.changed} id="ei-export-in-force-changed">
+        What {@review.promotion.application.name} lets out to recipients in {@review.promotion.environment.name} changed after the request.
+        Nobody can approve this promotion now. Ask for the promotion again.
+      </.notice>
+
       <.notice :if={@review.refusals != []} id="production-refusals">
         {@review.promotion.environment.name} does not accept this candidate now, for these reasons:
         <span :for={refusal <- @review.refusals} class="block">{refusal}</span>
@@ -461,13 +467,26 @@ defmodule EhosWeb.PromotionsLive do
         changed.
       </.notice>
 
+      <%!-- P-6, D-214, D-EI: each reason the right to register is needed, of those that hold. --%>
       <.notice
         :if={@review.register.needed and not @review.register.held}
         id="register-needed"
       >
-        This promotion changes the authority of the application. To approve it, you also need the
-        right to register the application in {@review.promotion.environment.name}. Ask for the
-        role ehos.registrar there.
+        <span :if={authority_changes?(@review)} data-reason="authority">
+          This promotion changes the authority of the application.
+        </span>
+        <span :if={ei_export_widens?(@review)} data-reason="ei-export">
+          This promotion lets out personal values, or identifiers that left as pseudonyms, to recipients outside the installation.
+        </span>
+        To approve it, you also need the right to register the application in {@review.promotion.environment.name}. Ask for the role ehos.registrar there.
+      </.notice>
+
+      <%!-- D-EI: a personal value that starts to leave, or a value that leaves as it is where it was a pseudonym, widens authority (D-119). --%>
+      <.notice :if={ei_export_widens?(@review)} id="ei-export-widens">
+        With this promotion, personal values start to leave to recipients outside the
+        installation, or identifiers that left as pseudonyms leave as they are. A personal value also
+        starts to leave when another read model takes the place of its view. The changes for
+        recipients below mark these values.
       </.notice>
 
       <%!-- #2246: what only an earlier deployment there hides, which the list of changes, against the newest, does not show opened. --%>
@@ -700,7 +719,25 @@ defmodule EhosWeb.PromotionsLive do
             show_all="assistants_all"
           />
         </:item>
+        <%!-- D-EI: what the candidate lets out to recipients there, while it waits. --%>
+        <:item
+          :if={@review.ei_export && @review.ei_export.views == []}
+          title="Changes for recipients"
+        >
+          <.ei_export_unchanged
+            id="promotion-ei-export"
+            export={@review.ei_export}
+            environment={@review.promotion.environment.name}
+          />
+        </:item>
       </.list>
+
+      <.ei_export_changes
+        :if={@review.there? && @review.ei_export}
+        id="promotion-ei-export"
+        export={@review.ei_export}
+        environment={@review.promotion.environment.name}
+      />
 
       <%!-- D-141: a host it adds that is the installation's mail relay, which the approver should know. --%>
       <.notice :if={@review.mail_relay != []} id="promotion-mail-relay">
@@ -1452,4 +1489,13 @@ defmodule EhosWeb.PromotionsLive do
     "EHOS cannot compare the code. #{String.capitalize(Enum.join(parts, " and "))} " <>
       "#{if length(parts) > 1, do: "name", else: "names"} no commit from the GitHub token."
   end
+
+  # P-6, D-214: another authority, or a capability opened to an assistant, needs the right to
+  # register; D-EI: so does a value that widens what leaves to recipients.
+  defp authority_changes?(%{authority: "changed"}), do: true
+  defp authority_changes?(%{diff: %{capabilities_opened: [_ | _]}}), do: true
+  defp authority_changes?(_review), do: false
+
+  defp ei_export_widens?(%{ei_export: %{widens: widens}}), do: widens
+  defp ei_export_widens?(_review), do: false
 end

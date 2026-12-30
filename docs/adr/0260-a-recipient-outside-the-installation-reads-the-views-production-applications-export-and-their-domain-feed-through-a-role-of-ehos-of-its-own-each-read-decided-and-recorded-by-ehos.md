@@ -132,9 +132,8 @@ stores, and the part that faces the internet holds nothing that opens the databa
   the data gateway accepts.
 - **The internal listener has a third caller** (D-149, D-214). Each caller reaches its own routes
   alone, on a database pool of its own, so one caller's traffic does not take another's
-  connections. The role's routes: the catalog, a read of a view, the domain feed and the current
-  description. **Not built yet:** the documents of a view. The role's API description names
-  their path, and the role answers it as an unknown path.
+  connections. The role's routes: the catalog, a read of a view's rows or of a document view's
+  documents, the domain feed and the current description.
 - The role holds two keys from Secrets: the pseudonym key, and the key that seals its cursors. The
   chart makes each one where the installer names no Secret (`existingSecret`), so one setting turns
   the role on. It keeps the pseudonym key across upgrades and an uninstall, and the recovery kit
@@ -210,7 +209,8 @@ stores, and the part that faces the internet holds nothing that opens the databa
   the recipient, `aud` the application in that environment, `cap` one capability reserved for the
   export query, `ehos_export`, which no role grants and EHOS issues to nobody else, and a scope
   (`scp`, [D-40](0040-queries-in-the-contract-with-scope.md)) that binds it to the one view read,
-  `act` the role, and `ehos_subject_kind` `recipient`. Its name has no dot, so no declared
+  and for a page of documents also to the document views whose titles the page can show, `act`
+  the role, and `ehos_subject_kind` `recipient`. Its name has no dot, so no declared
   capability can equal it. It lives 60 seconds, and never past the recipient's own credential. This
   amends D-33 and D-123: EHOS issues a credential with which a role of its own, never the
   governance plane, calls an application. The application's engine decides the call and records it.
@@ -250,6 +250,33 @@ stores, and the part that faces the internet holds nothing that opens the databa
   that left the view. The role checks each removed key against the schemas of the view's key fields
   and gives it the pseudonym of the row's key, so the reader finds its row. An answer whose first
   page gives no date is no answer to the date: the reader reads the view whole.
+- **A read of documents.** A document view is also read as documents: each row as a person reads
+  it, with a title, a date, the view's label and each field that leaves with its label and unit. It
+  is always read whole, so a `since` is refused. An enum shows its member's label.
+- **The date and the units come from the export document, not from the application's page.** A
+  document view can name one of its fields as its date: when what a document tells of happened, such
+  as the day of a visit. The field is one date or one timestamp that leaves as it is. It may be
+  personal, because only its own document shows it. A field's schema says what its numbers count, in
+  `x-ehos-contract-unit`, such as `cents`. The role adds both to the page. Nobody converts a value,
+  so a recipient that sums or orders values reads the unit and the date beside them.
+- **The export document says when a view's documents are speech**, such as the transcript of a call:
+  the view's `medium` is then `transcript`, and the catalog gives it to the recipient. People who
+  talk revise what they said, agree in passing and drop ideas, so a recipient that reads speech as a
+  written text takes as settled what nobody settled. Only the author of the contract knows which one
+  a document is. Documents with no medium are written texts, and a recipient that does not know a
+  medium reads the documents as written texts. The medium changes no row and no page.
+- **A reference in a document** shows the title of the document it refers to only where one
+  exportable document view is keyed by that entity, and its title is a field that leaves as it is
+  and is not personal. The governance plane names those titles to the role with the grant.
+  Elsewhere the reference shows its id. A reference to a person is always its pseudonym, whatever
+  the application sent there.
+- The role checks each attribute against its field's schema as a person reads it, and refuses an
+  attribute of a field that does not leave. It refuses a title where the view's title field gives
+  none, and a key or a title that is not what the document's own attributes show. Where a view has
+  no title field, or its value is null, the title is the document's key, its parts joined by `/`.
+  Where an id is itself free text, the role cannot tell a title from an id: there only the
+  application holds the rule of titles. For the same reason, a title that is a reference is not
+  compared with its attribute, which can show another title.
 - **No recipient gets identifiers in the clear.** If one ever needs them, a field leaves plain
   only because its application's export document says so and a promotion's review showed it
   (driver 2), never because of a setting of the recipient.
@@ -257,24 +284,88 @@ stores, and the part that faces the internet holds nothing that opens the databa
 ### The export document
 
 - `ehos.ei_export/v1`, which ehos_contract writes from the same commit as the image. The pipeline
-  sends it as a part of `ehos.bundle/v4`. EHOS keeps it once per application, by digest, and carries
-  it with the deployment, as it does the assistant document (D-214).
-- EHOS reads it strictly. **A refused document does not refuse the deployment**: EHOS keeps the
-  reasons, exports nothing from that deployment, and shows them inside. A field whose way out EHOS
-  does not know leaves nothing, and while a deployment is in force, EHOS does not use an older
-  one's document. A deployment without one exports nothing. A client that sends a bundle to an EHOS
-  that does not know v4 sends v3, without the part.
-- A promotion's review shows what the candidate would let out that production does not: the
-  personal fields whose block the team overrode, and the identifiers with no type. Whoever may
-  approve the promotion decides it (D-105), and the approval is bound to production's export
-  document as it was when the review was asked for, as it is to the assistant document. A
-  promotion that starts to export a field marked personal widens authority
+  sends it as a part of `ehos.bundle/v4`, with a build or a deployment. EHOS keeps it once per
+  application, by digest, with the build or the deployment that brought it, and a deployment of a
+  build carries the build's, as it does the assistant document (D-214).
+- EHOS reads it strictly. **A refused document refuses neither the build nor the deployment**: EHOS
+  keeps the reasons and shows them inside, and while that deployment is in force, no view and no
+  description of the application leaves. A field whose way out EHOS does not know leaves nothing,
+  and while a deployment is in force, EHOS does not use an older one's document. A deployment
+  without one exports nothing. A client that sends a bundle to an EHOS that does not know v4 sends
+  v3, without the part.
+- A promotion's review shows, value by value, what the candidate would let out that production does
+  not, what stops leaving, and what leaves another way: a value is a leaf of a field's value, so
+  one field can leave partly as pseudonyms and partly as it is. The same name here is the same
+  field and the same path inside it. A value can become another one under the same name: its
+  contract type changes, or the entity it refers to, or, where it leaves the same way as before,
+  whose pseudonym it leaves as, whether a person writes it, or whether its contract says what it
+  names. The review then shows the old value as one that stops and the new one as one that starts.
+  While its view keeps its read model, a value that left as a pseudonym and now leaves as it is
+  always shows as that one change. A value that moves to another path, such as an identifier that
+  was the field `f` and is now `f.id`, stops at the one and starts at the other. A view follows the
+  same rule: when another contract or another read model stands behind its name, the old view
+  stops, and the new one starts right after it. A view that starts or stops shows each of its
+  values, so whoever approves can compare the two, also where the view's table got another name. A
+  contract that gets another id, or a read model that gets another name, over the same table is such
+  a view, though the team changed nothing else, and its personal values then widen authority as
+  below; a new name of the contract's module alone changes nothing here. The review says on each
+  side whose pseudonym a value is, and that the one of a person of EHOS is the same in every
+  application. It marks the personal
+  values whose block the team overrode, the values a person writes, which the contract marks, and
+  the identifiers whose contract does not say what they name, and it says when a view starts or
+  stops being read as documents. It also says when the business description starts to leave, with
+  the first view, and when it stops, with the last: whoever approves the promotion decides that
+  too. Whoever may approve the promotion decides it (D-105), and the approval is bound to
+  production's export document as it was when the review was asked for, as it is to the assistant
+  document.
+- A promotion that starts to export a personal value, or that lets any value out as it is that was
+  a pseudonym for recipients, widens authority
   ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)):
-  whoever approves it also holds `ehos.application.register` there.
-- **Not built yet.** Today the approval is bound to production's export document, but the review
-  does not show what the candidate would let out. A promotion that starts to export a field marked
-  personal does not yet ask for an approver who also holds `ehos.application.register`. No release
-  of EHOS is cut between the pull request that adds the role and the one that builds both.
+  whoever approves it also holds `ehos.application.register` there. When another read model took a
+  view's place, each personal value of the new one starts, so it widens.
+- **What was a pseudonym for recipients** is read from the export document of the last deployment
+  that was active there and brought one, and from those of the deployments decided after it, also of
+  one that failed, because recipients could read by it while it rolled out. So a deployment without
+  an export between the two is no way around the rule, and one that failed counts until another with
+  an export is active. The activations of deployments say which were active. An identifier was a
+  pseudonym when one of these documents let out as one any identifier of its entity, or of an entity
+  with the same subject, in whatever view, field or path; or when it let out as one the value at its
+  own place, which is the view's name or its read model, the field and the path. So a new name for
+  the view, its read model or the field, or a second view beside the first, is no way around it
+  either. A document that let the value out as it is, at the same place of the same read model, does
+  not count for that value. The review shows such a value as one that was a pseudonym, and says when
+  it starts to leave from this view, field and path. When recipients have more than one pseudonym of
+  the identifier, it names the one of a person of EHOS, which is the same in every application. The
+  approval reads these documents again. So where another deployment brought one after the review and
+  failed, the approval can need the right although the review did not say so.
+- That leaves two ways open, and the review shows each as a value that starts. An identifier whose
+  contract does not say what it names is known by its place alone: one that was a pseudonym at `f` and
+  leaves as it is as `f.id`, or from a view whose table got another name and whose contract or read
+  model did too, widens only when its field is personal. A new name for the table alone is no way
+  around the rule. And an identifier is not known again when none of these documents let it out at
+  all, such as when its view did not leave then, or when its entity got another name since.
+- While a view keeps its read model, two changes of a value show in the review and do not widen.
+  The value that production lets out as it is now leaves as a pseudonym, also when it is now marked
+  personal: less of it leaves. Or it already leaves as it is, and the contract now marks it
+  personal: the same data leaves, and the mark only tells the truth about it. EHOS knows the same
+  value by its type and its entity. So two values of one type that refer to the same entity, or to
+  none, and have the same marks, such as two texts or two numbers, are one value to it under the
+  same name, also when they leave as they are, and the review cannot show that one took the other's
+  place. Where the new one is personal and the old one was not, the review shows only the new mark,
+  and that does not widen.
+- The export document describes only the fields that leave. So a field that starts to
+  leave because its contract no longer marks it personal shows in the review as one that starts,
+  not as personal.
+- A field whose exit EHOS does not know leaves nothing, but the kept document still holds it, and
+  no review showed it leave. So whoever teaches EHOS a new exit lets such a field out only from a
+  document kept after that change, which a promotion brings to production. Its review compares
+  the field as one that starts, also where production's older document holds it. A document
+  already in production never lets it out.
+- **Released together.** The pull request that adds the role serves
+  `/schemas/ehos.bundle/v4.json`, and a client takes that schema as the promise that a build takes
+  the export document. Every export document in production was shown by a promotion's review only
+  once the review shows it. So the pull requests that let a build keep the document, and that
+  show it in the review with the stricter approval, are in the same release of EHOS as the role.
 
 ### The domain feed
 
@@ -402,13 +493,13 @@ Reading environments other than production.
   export document says. The company's processing agreement covers a recipient but not health data,
   and pseudonymised health data are still special-category personal data (GDPR, articles 4(5) and
   9). A view leaves only when its contract marks it. In such a view, the export drops a field
-  marked personal, or puts in a pseudonym. The promotion's review is to show what would leave, and
-  a promotion that starts to export a field marked personal is to ask for an approver who also
-  holds `ehos.application.register` (D-119); neither is built yet. A view about people's health
-  whose fields are not marked personal leaves with the process owner's approval alone. This risk is
-  accepted; its safeguard is human, the application's team and the approver, since a check in EHOS
-  would need to know what health data is. The processing agreement must cover the recipient before
-  the role is turned on.
+  marked personal, or puts in a pseudonym. The promotion's review shows what would leave, and a
+  promotion that starts to export a personal value, or lets any value out as it is that was a
+  pseudonym for recipients, asks for an approver who also holds `ehos.application.register` (D-119).
+  A view about people's health whose fields are not marked personal leaves with the process owner's
+  approval alone. This risk is accepted; its safeguard is human, the application's team and the
+  approver, since a check in EHOS would need to know what health data is. The processing agreement
+  must cover the recipient before the role is turned on.
 - Bad, because whoever holds the pseudonym key and a list of identifiers can tell who a pseudonym
   is: the role, the installer, and a backup of the Secret.
 - Bad, because the pinned fingerprint is in EHOS's database. If the Secret is lost and the database
@@ -463,11 +554,19 @@ These tests would fail if the decision stopped holding:
 - the cursor: `test/ehos/ei/cursor_test.exs`; the pseudonyms: `test/ehos/ei/pseudonyms_test.exs`;
   each value against its schema, and a read by changes: `test/ehos/ei/view_page_test.exs`,
   `test/ehos/ei/views_test.exs`;
-- the export document, refused without the deployment, and its field schemas:
+- the documents, their titles, dates and units, and their references:
+  `test/ehos/ei/document_page_test.exs`, `test/ehos/ei/documents_test.exs`, and "the titles a
+  document can show" in `test/ehos/ei_export/document_test.exs`; the grant and the credential of a read of documents:
+  `test/ehos/ei_reads_test.exs`, "a read of a document view's documents";
+- the export document, refused without the deployment or the build, and its field schemas:
   `test/ehos/ei_export/document_test.exs`, `test/ehos/ei_export/field_schema_test.exs`,
-  `test/ehos/ei_export/keeping_test.exs`, `test/ehos_web/controllers/deployment_documents_test.exs`;
-- the approval bound to production's export document: `test/ehos/promotions_test.exs`, "an export
-  document";
+  `test/ehos/ei_export/keeping_test.exs`, `test/ehos_web/controllers/deployment_documents_test.exs`,
+  `test/ehos_web/controllers/build_export_test.exs`, `test/ehos/builds/expirer_test.exs`;
+- the approval bound to production's export document, the review of what starts and stops
+  leaving, and the stricter approval of a field marked personal: `test/ehos/promotions_test.exs`,
+  "an export document"; `test/ehos/ei_export/changes_test.exs`, whose property is that a document
+  compared with itself changes nothing; `test/ehos_web/live/promotions_live_test.exs` and
+  `test/ehos_web/controllers/promotion_controller_test.exs`;
 - the domain feed: `test/ehos/domain_feed_test.exs`, `test/ehos/domain_activations_test.exs`;
 - the internal listener's callers: `test/ehos_web/internal/router_test.exs`;
 - the chart, and the pseudonym key that it makes and keeps: `deploy/charts/ehos/tests/ei_test.yaml`,
@@ -476,9 +575,8 @@ These tests would fail if the decision stopped holding:
   certificate for the role's name: `test/cluster/local_ca_test.exs`, which fails until
   ehos_platform's policy `ehos-local-ca` admits that name.
 
-To be written with what is not built yet: the promotion's review of the export document, and
-the stricter approval of a field marked personal (D-119); the renewal of a generation and the
-re-pin of the pseudonym key; the documents of a view.
+To be written with what is not built yet: the renewal of a generation and the re-pin of the
+pseudonym key.
 
 ## Pros and cons of the options
 
@@ -556,10 +654,10 @@ Decided under [#2870](https://github.com/EmpoweredHouse/eh-os/issues/2870). Emil
 to accept this record.
 
 What is built: the recipients and their keys through EHOS's API, the role and its chart, the export
-document taken with a deployment, the views read whole and by changes, and the domain feed. What is
-not built: the promotion's review of the export document and the stricter approval of a field
-marked personal (D-119), the documents of a view, the renewal of a generation and the re-pin of
-the pseudonym key, and the console's and `ehosctl`'s pages for recipients.
+document taken with a build or a deployment, the promotion's review of it and the stricter
+approval of a field marked personal (D-119), the views read whole and by changes, the documents of
+a document view, and the domain feed. What is not built: the renewal of a generation and the
+re-pin of the pseudonym key, and the console's and `ehosctl`'s pages for recipients.
 
 The export document and the renderer are ehos_contract's:
 [ehos_contract#819](https://github.com/EmpoweredHouse/ehos_contract/pull/819) and

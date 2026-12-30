@@ -148,7 +148,10 @@ defmodule EhosWeb.PromotionController do
       # fail, hides, which the list does not show opened (#2246);
       assistants_opened_earlier: review.assistants_opened_earlier,
       # and whether the document in force there is no longer the one at the request (#2053).
-      assistants_changed: review.assistants_changed
+      assistants_changed: review.assistants_changed,
+      # D-EI: what the candidate lets out to EHOS's reader against production's export as it was
+      # asked for, while it waits; null once it is decided.
+      ei_export: review.ei_export
     }
   end
 
@@ -315,8 +318,11 @@ defmodule EhosWeb.PromotionController do
         :forbidden,
         :forbidden,
         "#{Promotions.summary(:forbidden)}: requesting or withdrawing needs " <>
-          "ehos.application.deploy in that production environment, approving or refusing " <>
-          "ehos.release.approve there, and ehos.application.register too when the authority changes."
+          "ehos.application.deploy in that production environment, and approving or refusing " <>
+          "needs ehos.release.approve there. Approving needs ehos.application.register there " <>
+          "too, for any of these: the promotion changes the authority, it opens to an assistant " <>
+          "a capability that production hides, it starts to let out a personal value to " <>
+          "recipients, or it lets out as it is an identifier that was a pseudonym for recipients."
       )
 
   defp refused(conn, :not_found),
