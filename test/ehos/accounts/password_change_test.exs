@@ -26,6 +26,7 @@ defmodule Ehos.Accounts.PasswordChangeTest do
                Accounts.update_person_password(Scope.for_person(c.person), attrs)
 
       assert Accounts.get_person_by_email_and_password(c.person.email, "a new password!")
+
       assert [%Event{outcome: :allowed}, %Event{outcome: :allowed}] =
                events("person.password_change", c.person)
 
@@ -59,7 +60,9 @@ defmodule Ehos.Accounts.PasswordChangeTest do
 
     test "counts a wrong current password with the wrong passwords at the log-in page", c do
       for _attempt <- 1..9,
-          do: {:error, :invalid_credentials} = Accounts.log_in_by_password(c.person.email, "no", nil)
+          do:
+            {:error, :invalid_credentials} =
+              Accounts.log_in_by_password(c.person.email, "no", nil)
 
       wrong = Map.put(@new, "current_password", "not the password")
 
@@ -82,7 +85,9 @@ defmodule Ehos.Accounts.PasswordChangeTest do
 
     test "gives back the attempt of a correct current password", c do
       for _attempt <- 1..9,
-          do: {:error, :invalid_credentials} = Accounts.log_in_by_password(c.person.email, "no", nil)
+          do:
+            {:error, :invalid_credentials} =
+              Accounts.log_in_by_password(c.person.email, "no", nil)
 
       attrs = Map.put(@new, "current_password", valid_person_password())
 
