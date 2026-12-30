@@ -110,8 +110,12 @@ defmodule Ehos.Licensing.ChangesOutsideTest do
         end
       end)
 
-      assert {"license_revocations", "insert"} in traced()
-      assert reports() == []
+      assert {traced(), reports()} ==
+               {[
+                  {"licenses", "insert"},
+                  {"license_revocations", "insert"},
+                  {"licenses", "delete"}
+                ], []}
     end
   end
 
@@ -120,7 +124,7 @@ defmodule Ehos.Licensing.ChangesOutsideTest do
       key = signing_key()
       stub(ReleaseMock, :keys, fn -> trusted([key]) end)
       stub(ReleaseMock, :features, fn -> [ExampleFeature.feature("sso")] end)
-      at(@start)
+      mock_utc_now(@start)
 
       people = remove_on_exit(fn _people -> :ok end)
 
@@ -146,7 +150,7 @@ defmodule Ehos.Licensing.ChangesOutsideTest do
           claims
         end)
 
-      at(@start + 20 * @day)
+      mock_utc_now(@start + 20 * @day)
 
       run(fn ->
         {:ok, :ok} =
@@ -186,6 +190,16 @@ defmodule Ehos.Licensing.ChangesOutsideTest do
 
       assert {traced(["second_factor_cover"]), reports()} ==
                {[{"second_factor_cover", "update"}], []}
+    end
+
+    test "written first as a node loads the licenses raises no report" do
+      run(fn -> Repo.query!("DELETE FROM second_factor_cover") end)
+      forget_changes()
+
+      run(fn -> :ok = Store.sync_second_factor_cover() end)
+
+      assert {traced(["second_factor_cover"]), reports()} ==
+               {[{"second_factor_cover", "insert"}], []}
     end
 
     test "loaded with nothing to change writes neither a trace nor a decision" do
@@ -253,5 +267,5 @@ defmodule Ehos.Licensing.ChangesOutsideTest do
     forget_changes()
   end
 
-  defp at(unix), do: stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(unix) end)
+  defp mock_utc_now(unix), do: stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(unix) end)
 end
