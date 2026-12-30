@@ -15,10 +15,10 @@ defmodule Ehos.EiExport.Changes do
 
   An identifier was a pseudonym for recipients when production's document lets it out as one, or
   when another document that recipients read by last did (`changes/3`). It is known by
-  the entity it refers to, whatever the view, the field and the path, and by its place: the view's
-  name or its read model, the field and the path. So one that starts to leave as it is, such as from
-  another view, is an `exit` that widens, not a value that starts. One that refers to no entity is
-  known by its place alone, so also when only the view's table has another name.
+  the entity it refers to, or one of the same subject, whatever the view, the field and the path, and
+  by its place: the view's name or its read model, the field and the path. So one that starts to leave
+  as it is, such as from another view, is an `exit` that widens, not a value that starts. One that
+  refers to no entity is known by its place alone, so also when only the view's table has another name.
 
   A value that leaves on both sides is listed by the first of these that applies:
 
@@ -55,7 +55,8 @@ defmodule Ehos.EiExport.Changes do
   `untyped_ids` names it, however it leaves; and whether it widens authority: it is personal and
   starts to leave, or it now leaves as it is where it was a pseudonym for recipients. `from` is
   `pseudonym` for each of the latter, also where production does not let it out at that place:
-  recipients have the pseudonym from another then, which `elsewhere` says.
+  recipients have the pseudonym from another then, which `elsewhere` says; of more than one, `from`
+  of `pseudonym` gives `ehos.person`.
   `pseudonym` says of each side whose pseudonym it is, by the leaf's `x-ehos-pseudonym`, and nil
   where it is none: a subject of the application, `ehos.person`, which is one person's in every
   application, or `untyped:id`.
@@ -150,34 +151,25 @@ defmodule Ehos.EiExport.Changes do
         do: {name, %{view: view, values: values(view, untyped)}}
   end
 
-  # What recipients hold of a document: what it let out as pseudonyms, each with whose it is, by its
-  # places, and by the entity whose identifier it is; and what it let out as it is, by the place.
-  # Entities of one subject share their identifiers, so each of them counts.
+  # What recipients hold of a document: whose pseudonym each identifier is that it let out as one, by
+  # each thing that identifier is known by; and what it let out as it is, by the place.
   defp held(document) do
     values = for {_name, side} <- leaving(document), value <- side.values, do: {side.view, value}
     {pseudonyms, plain} = Enum.split_with(values, fn {_view, value} -> value.pseudonym end)
+    subjects = Map.new(document["entities"], &{&1["name"], &1["subject"]})
 
-    referred =
-      for {_view, %{kind: {_type, entity}, pseudonym: subject}} <- pseudonyms,
-          entity,
-          do: {entity, subject}
-
-    subjects = MapSet.new(pseudonyms, fn {_view, value} -> value.pseudonym end)
-
-    of_subject =
-      for %{"name" => name, "subject" => subject} <- document["entities"],
-          MapSet.member?(subjects, subject),
-          do: {name, subject}
+    # A subject's pseudonym tells the subject itself, also where the value refers to no entity.
+    whose =
+      for {view, value} <- pseudonyms,
+          known <- [{:subject, value.pseudonym} | known_by(view, value, subjects)],
+          do: {known, value.pseudonym}
 
     %{
-      entities: Map.new(of_subject ++ referred),
-      places:
-        for(
-          {view, value} <- pseudonyms,
-          place <- places(view, value),
-          into: %{},
-          do: {place, value.pseudonym}
-        ),
+      subjects: subjects,
+      whose:
+        whose
+        |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+        |> Map.new(fn {known, pseudonyms} -> {known, telling_most(pseudonyms)} end),
       # One read model behind two views, with a pseudonym in one of them, counts as the pseudonym.
       plain:
         MapSet.difference(
@@ -187,13 +179,20 @@ defmodule Ehos.EiExport.Changes do
     }
   end
 
-  # Where a value leaves from: the view's name, which is its table's, and the read model, which keeps
-  # its contract and its name when the table gets another.
-  defp places(view, value),
-    do: [
-      {view["name"], place(value)},
-      {view["contract"], view["read_model"], place(value)}
-    ]
+  # What an identifier is known by: its place under the view's name, which is its table's, and under
+  # the read model, which keeps its contract and its name when the table gets another; the entity it
+  # refers to; and that entity's subject in the document, as entities of one share their identifiers.
+  defp known_by(view, %{kind: {_type, entity}} = value, subjects) do
+    [
+      {:view, view["name"], place(value)},
+      {:read_model, view["contract"], view["read_model"], place(value)}
+    ] ++ for {by, name} <- [entity: entity, subject: subjects[entity]], name, do: {by, name}
+  end
+
+  # Of the pseudonyms that recipients have of one identifier, a person's of EHOS tells the most: it
+  # is the same in every application.
+  defp telling_most(pseudonyms),
+    do: Enum.find(pseudonyms, List.first(pseudonyms), &(&1 == "ehos.person"))
 
   # A value of one read model, whatever its table is named, at one place, of one kind.
   defp as_it_is(view, value),
@@ -242,16 +241,17 @@ defmodule Ehos.EiExport.Changes do
           do: view_entry(side, nil, "stops", stopped(side.values))
   end
 
-  # Whose pseudonym a value of `view` was for recipients, by its places or by the entity it refers to,
-  # or nil: another name for a view, a field or a member of it is no way around the rule. One that a
-  # document let out as it is, there and of the same kind, was no pseudonym in it, and each document
-  # is asked apart.
-  defp pseudonym_of(%{kind: {_type, entity}} = value, view, held) do
-    Enum.find_value(held, fn document ->
-      if not MapSet.member?(document.plain, as_it_is(view, value)),
-        do:
-          Enum.find_value(places(view, value), &document.places[&1]) || document.entities[entity]
-    end)
+  # Whose pseudonym a value of `view` was for recipients, by anything it is known by, or nil: another
+  # name for a view, a field or a member of it is no way around the rule. One that a document let out
+  # as it is, there and of the same kind, was no pseudonym in it, and each document is asked apart.
+  defp pseudonym_of(value, view, held) do
+    telling_most(
+      for document <- held,
+          not MapSet.member?(document.plain, as_it_is(view, value)),
+          known <- known_by(view, value, document.subjects),
+          whose = document.whose[known],
+          do: whose
+    )
   end
 
   defp view_change(nil, now, pseudonym_of),

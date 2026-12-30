@@ -35,7 +35,7 @@ serves the specifications its manifest names (D-105, "What stays interim").
 | --- | --- |
 | Listing candidates and promotions | `ehos.application.deploy`, `ehos.application.register` or `ehos.release.approve` anywhere in the application |
 | Requesting a promotion | `ehos.application.deploy` for the application in that production environment |
-| Approving or refusing it | `ehos.release.approve` there; approving also needs `ehos.application.register` there when the manifest's authority differs from the version in force ([P-6](TESTING.md#a1-the-nine-properties)), when the candidate opens to an assistant a capability that production hides, or when the candidate starts to let out a personal value, or lets a value out as it is that was a pseudonym for recipients ([below](#what-a-review-shows-of-the-export)) |
+| Approving or refusing it | `ehos.release.approve` there; approving also needs `ehos.application.register` there when the manifest's authority differs from the version in force ([P-6](TESTING.md#a1-the-nine-properties)), when the candidate opens to an assistant a capability that production hides, or when the candidate starts to let out a personal value, or lets out as it is an identifier that was a pseudonym for recipients ([below](#what-a-review-shows-of-the-export)) |
 | Withdrawing it | Its requester, or `ehos.application.deploy` there |
 
 - **The process owner.** `ehos.process_owner` holds `ehos.release.approve` alone, bound on an
@@ -219,10 +219,11 @@ the promotion is decided, and for a utility service.
   old path and `starts` at the new one. So does a value whose field gets another name. A view whose
   table gets another name is a view that `stops` and a view that `starts`.
 - **An identifier that was a pseudonym for recipients, and leaves as it is, has the change `exit`.**
-  Its `from` is `pseudonym` and its `widens` is true, also when production does not let it out at
-  that place. Its `elsewhere` is then true: recipients have the pseudonym from another view, field,
-  `path` or deployment, and the value starts to leave from that place. EHOS looks for the pseudonym
-  in these export documents of production:
+  Its `from` is `pseudonym` and its `widens` is true, also when it starts to leave from this view,
+  `field` and `path`. Its `elsewhere` is then true: recipients have the pseudonym from another view,
+  field, `path` or deployment. So it is true for each such value of a view that `starts`, also when
+  only its table or its read model has another name. `elsewhere` is false for each other value.
+  EHOS looks for the pseudonym in these export documents of production:
   - the one of the last deployment that was active and brought one;
   - the one of each deployment after it, also of one that failed. Recipients could read by it while
     it rolled out.
@@ -254,6 +255,9 @@ the promotion is decided, and for a utility service.
     such a value starts to leave as it is, a recipient can see who the person is, also in the rows
     of other applications;
   - `untyped:id`, for an identifier when the contract does not say what it names.
+
+  Where `elsewhere` is true and recipients have more than one pseudonym of the identifier, its
+  `from` is `ehos.person` when that is one of them.
 - The review does not list a value when only these change: its label, its unit, the words that it can
   be, its limits, whether it can be null, or whether it is one value or a list of them. It does not
   list a change of a view's title, date or medium alone either, because the same values leave.
