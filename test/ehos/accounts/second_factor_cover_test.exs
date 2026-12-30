@@ -335,6 +335,7 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
     moved = ["second_factor_cover", "update", ["covered_until", "updated_at"]]
 
     assert traces == [
+             ["second_factor_cover", "insert", ["id", "inserted_at", "updated_at"]],
              ["second_factor_cover", "update", ["covered_until"]],
              ["second_factor_cover", "update", ["day_at_end", "day_kept_for", "updated_at"]],
              moved,

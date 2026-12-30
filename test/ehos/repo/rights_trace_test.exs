@@ -53,7 +53,7 @@ defmodule Ehos.Repo.RightsTraceTest do
     "second_factor_requirement" => {@every, [], []},
     # Whom the requirement covers after an Enterprise license ends: when the cover ends, and the
     # day kept for that end. A new row keeps no day.
-    "second_factor_cover" => {~w(update delete), ~w(updated_at), []},
+    "second_factor_cover" => {@every, ~w(updated_at), []},
     # A renewal gives the people it newly covers 7 days. When they were mailed grants nothing.
     "second_factor_renewals" => {@every, ~w(mailed_at), []},
     # Since D-257 was amended, the end of the Enterprise license that names the required second
@@ -269,11 +269,17 @@ defmodule Ehos.Repo.RightsTraceTest do
                :check_violation
     end
 
-    Repo.query!(insert <> "day_at_end) VALUES (now(), now(), now(), NULL)")
+    Repo.query!(insert <> "day_at_end) VALUES ('2026-12-30 09:00:00', now(), now(), NULL)")
     Repo.query!("UPDATE second_factor_cover SET day_at_end = '2026-12-28', day_kept_for = now()")
+    Repo.query!("UPDATE second_factor_cover SET covered_until = '2026-12-31 09:00:00'")
 
-    assert [["update", ["day_at_end", "day_kept_for"], _kept, _was]] =
-             traces("second_factor_cover")
+    assert [
+             ["insert", _columns, %{"covered_until" => "2026-12-30T09:00:00"}, %{}],
+             ["update", ["day_at_end", "day_kept_for"], _kept, _was],
+             ["update", ["covered_until"], %{"covered_until" => "2026-12-31T09:00:00"}, was]
+           ] = traces("second_factor_cover")
+
+    assert was == %{"covered_until" => "2026-12-30T09:00:00"}
   end
 
   test "a deployment that ended is traced when it is brought back in force, and not as EHOS moves one" do
