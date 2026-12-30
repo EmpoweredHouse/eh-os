@@ -77,7 +77,14 @@ defmodule Ehos.Licensing.Answer do
 
     rows = Store.licenses()
     {verified, refused} = verified(tokens, context)
-    {verified, narrower} = Enum.split_with(verified, &(not narrower?(&1, rows)))
+    stored_features = Map.new(rows, &{&1.jti, &1.features})
+    {narrower, verified} = Enum.split_with(verified, &narrower?(&1, stored_features))
+
+    Enum.each(
+      narrower,
+      &Logger.warning("Kept license #{&1.jti} as held: a token of it names fewer features")
+    )
+
     {stored, refused_stored} = Node.checked(Node.context(keys, sub, Store.revocations(), now))
     held = Queue.held(verified ++ stored, now)
     held_jtis = Enum.map(held, & &1.jti)
@@ -103,23 +110,8 @@ defmodule Ehos.Licensing.Answer do
   # D-269: a license signed again under a jti the installation stores only gains names; a
   # narrower one is the answer to a report sent before the one that brought the wider token, since
   # two reports can overlap, and the license server narrows a license only by revoking it (D-212).
-  defp narrower?(license, rows) do
-    case Enum.find(rows, &(&1.jti == license.jti)) do
-      nil ->
-        false
-
-      row ->
-        narrower = row.features -- license.features != []
-
-        if narrower,
-          do:
-            Logger.warning(
-              "Kept license #{license.jti} as held: a token of it names fewer features"
-            )
-
-        narrower
-    end
-  end
+  defp narrower?(license, stored_features),
+    do: Map.get(stored_features, license.jti, []) -- license.features != []
 
   defp new?(stored_tokens, token, from_report) do
     case Map.fetch(stored_tokens, token) do
