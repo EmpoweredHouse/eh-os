@@ -1057,8 +1057,11 @@ jobs:
     timeout-minutes: 2
     permissions:
       statuses: write
+    outputs:
+      state: ${{ steps.gate.outputs.state }}
     steps:
-      - name: Post whether this pull request waits for Cluster
+      - id: gate
+        name: Post whether this pull request waits for Cluster
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -1086,6 +1089,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
             -f state="$state" -f context='Cluster gate' -f description="$description" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "state=$state" >>"$GITHUB_OUTPUT"
 
   # D-176: settles the gate that the job above left waiting, with Cluster's result on the same head.
   # A run cancelled by a newer push leaves its head's gate waiting: that head is no longer the pull
@@ -1096,7 +1100,9 @@ jobs:
     if: >-
       ${{ !cancelled()
       && github.event_name == 'pull_request' && github.base_ref == 'main'
-      && (needs.cluster.result != 'skipped' || contains(fromJSON('["failure", "cancelled"]'), needs.cluster-plan.result))
+      && (needs.cluster.result != 'skipped'
+        || (needs.cluster-plan.result != 'success' && needs.cluster-gate-opens.outputs.state != 'success'
+          && !github.event.pull_request.draft))
       && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
         || contains(github.event.pull_request.labels.*.name, 'cluster-full')) }}
     runs-on: ubuntu-24.04
@@ -1109,8 +1115,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           # D-183: a plan that failed skips Cluster, and the gate it left waiting fails with it. So
-          # does a plan that its time limit ended, whose result is `cancelled` (#3035).
-          CLUSTER: ${{ contains(fromJSON('["failure", "cancelled"]'), needs.cluster-plan.result) && format('plan {0}', needs.cluster-plan.result) || needs.cluster.result }}
+          # does a plan that its time limit ended, whose result is `cancelled` (#3035). A gate that
+          # opened as passed, and a draft's, wait for no plan and stay as they are.
+          CLUSTER: ${{ needs.cluster-plan.result != 'success' && format('plan {0}', needs.cluster-plan.result) || needs.cluster.result }}
         run: |
           if [[ "$CLUSTER" == success ]]; then
             state=success description="Cluster passed on this commit"
