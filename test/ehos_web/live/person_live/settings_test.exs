@@ -347,6 +347,20 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       refute_received {:email, %Swoosh.Email{subject: "A new password" <> _}}
     end
 
+    test "past the limit of wrong passwords, says when to try again", c do
+      for _attempt <- 1..10,
+          do: {:error, _refused} = Accounts.log_in_by_password(c.person.email, "no", nil)
+
+      form = password_form(c.conn, valid_person_password())
+      refused = follow_trigger_action(form, c.conn)
+
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) ==
+               "EHOS did not change your password. It refused too many passwords for your " <>
+                 "email address or from your network. Try again in 15 minutes."
+
+      assert Accounts.get_person_by_email_and_password(c.person.email, valid_person_password())
+    end
+
     test "without the current password, shows the field's error", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
