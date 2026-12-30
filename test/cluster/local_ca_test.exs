@@ -169,8 +169,9 @@ defmodule Ehos.Cluster.LocalCaTest do
     end
   end
 
-  # D-EI: the role ei is served at `ei.ehos.localhost`, as the MCP server at its own name. The
-  # pinned ehos_platform admits the MCP server's name alone, so these fail until its pin moves.
+  # D-EI: the role ei is served at `ei.ehos.localhost`, as the MCP server at its own name. These fail
+  # until the pin of ehos_platform is a release whose `local-ca.yaml` admits this name: the policy
+  # of a release before it knows the name of the MCP server alone.
   test "ehos-addresses is certified for the role ei's name, with no environment's label",
        %{tmp_dir: dir} do
     assert admitted("ehos-addresses", certificate(["ei.ehos.localhost"]), dir) == :allowed
