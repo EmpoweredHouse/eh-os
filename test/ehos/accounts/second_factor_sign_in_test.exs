@@ -19,6 +19,8 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
   # A time at the start of a 30-second step, so a test knows which step a code is of.
   @now ~U[2026-12-22 12:00:00Z]
   @new_password %{"password" => "a new password!", "password_confirmation" => "a new password!"}
+  # A change in the settings gives the current password too (#2965).
+  @changed Map.put(@new_password, "current_password", "hello world!")
 
   setup do
     mock_utc_now(@now)
@@ -132,6 +134,10 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
       assert Accounts.get_person_by_email_and_password(person.email, "a new password!")
       refute Accounts.get_person_by_session_token(other)
       assert Repo.all(WrongCodes) |> Enum.filter(&(&1.person_id == c.person.id)) == []
+
+      # #2965: the person is told of the new password, as after every change of it.
+      email = person.email
+      assert_received {:email, %Swoosh.Email{to: [{"", ^email}], subject: "A new password" <> _}}
     end
 
     test "with 10 wrong codes or fewer, asks for no new password", c do
@@ -161,7 +167,7 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
 
     test "ends with a new password, a disabling or a forged one", c do
       mark = Accounts.second_factor_mark(c.person)
-      {:ok, {_person, _ended}} = Accounts.update_person_password(scope(c.person), @new_password)
+      {:ok, {_person, _ended}} = Accounts.update_person_password(scope(c.person), @changed)
 
       assert Accounts.second_factor_question(mark) == {:error, :expired}
 
@@ -181,7 +187,7 @@ defmodule Ehos.Accounts.SecondFactorSignInTest do
   describe "a new password" do
     test "starts the count of wrong codes again", c do
       wrong_codes(c.person, 50)
-      {:ok, {_person, _ended}} = Accounts.update_person_password(scope(c.person), @new_password)
+      {:ok, {_person, _ended}} = Accounts.update_person_password(scope(c.person), @changed)
 
       assert Repo.all(WrongCodes) |> Enum.filter(&(&1.person_id == c.person.id)) == []
     end

@@ -42,7 +42,11 @@ ahead, so the answer follows the clock, not a job
 
 Other parts run too. A change of email address waits for a link from the old mailbox and a link
 from the new one ([`email_change_test.exs`](../../../test/ehos/accounts/email_change_test.exs)), so
-a stolen password cannot move the mailbox first. A console session keeps the factors the person
+a stolen password cannot move the mailbox first. A change of password in the settings asks for the
+current password of a person who has one, so a session that a forwarded sign-in link opened does
+not change it. A person who has none sets a first one without it. EHOS mails the person after each
+new password, where it sends mail
+([`password_change_test.exs`](../../../test/ehos/accounts/password_change_test.exs)). A console session keeps the factors the person
 gave, and a code or a renewal for an application or a terminal carries the same. The session ends a
 fixed time after its sign-in, whatever its reissues, and its open pages close then
 ([`person_auth_test.exs`](../../../test/ehos_web/person_auth_test.exs), "the end of a session").
