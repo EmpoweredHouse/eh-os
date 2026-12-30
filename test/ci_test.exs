@@ -976,7 +976,8 @@ defmodule Ehos.CITest do
   defp run_with_stubs(dir, script, stubs) do
     for {name, body} <- stubs do
       path = Path.join(dir, name)
-      File.write!(path, "#!/bin/sh\n#{body}\n")
+      # Not `sh`: on a runner it is dash, which drops the functions that bash exports.
+      File.write!(path, "#!/usr/bin/env bash\n#{body}\n")
       File.chmod!(path, 0o755)
     end
 
