@@ -84,6 +84,39 @@ defmodule Ehos.CITest do
     assert job_names() |> Enum.filter(&(&1 == "Cluster gate")) == []
   end
 
+  # #3035: GitHub gives the result `cancelled` to a job that its `timeout-minutes` ends, and skips
+  # Cluster after it as after a plan that failed.
+  test "the Cluster gate that waits closes when the plan of Cluster fails or reaches its time limit" do
+    %{"if" => condition, "steps" => [%{"env" => env}]} = jobs()["cluster-gate-closes"]
+
+    assert String.replace(condition, ~r/\s+/, " ") =~
+             "(needs.cluster.result != 'skipped' || (needs.cluster-plan.result != 'success' " <>
+               "&& needs.cluster-gate-opens.outputs.state != 'success' && !github.event.pull_request.draft))"
+
+    assert env["CLUSTER"] ==
+             "${{ needs.cluster-plan.result != 'success' && format('plan {0}', needs.cluster-plan.result) || needs.cluster.result }}"
+  end
+
+  # #3035: a release's pull request never waits for Cluster, so a plan that does not end must not
+  # turn its gate red.
+  @tag :tmp_dir
+  test "the job that opens the Cluster gate gives the state it posted to the job that closes it",
+       %{tmp_dir: dir} do
+    waits = %{"FILTER" => "success", "TOUCHES" => "true", "FULL" => "false"}
+
+    assert jobs()["cluster-gate-opens"]["outputs"] == %{
+             "state" => "${{ steps.gate.outputs.state }}"
+           }
+
+    assert open_the_gate(dir, waits) == {"state=pending\n", "state=pending"}
+
+    assert open_the_gate(dir, Map.put(waits, "RELEASE", "true")) ==
+             {"state=success\n", "state=success"}
+
+    assert open_the_gate(dir, Map.put(waits, "TOUCHES", "false")) ==
+             {"state=success\n", "state=success"}
+  end
+
   # D-183: ExUnit's --slowest-modules and --slowest turn on --trace, which drops every test's
   # timeout and runs one module at a time.
   test "every cluster shard reports its slowest modules and keeps its timeouts" do
@@ -908,6 +941,35 @@ defmodule Ehos.CITest do
 
     {_, status} = System.cmd("bash", ["-e", "-c", plan["run"]], env: env, stderr_to_stdout: true)
     {File.read!(output), status}
+  end
+
+  # What the script that opens the Cluster gate gives the job that closes it, and the state it posts.
+  defp open_the_gate(dir, env) do
+    [%{"id" => "gate", "run" => script}] = jobs()["cluster-gate-opens"]["steps"]
+    gh = Path.join(dir, "gh")
+    File.write!(gh, ~s(#!/bin/sh\nprintf '%s\\n' "$@" >"#{dir}/posted"\n))
+    File.chmod!(gh, 0o755)
+    output = Path.join(dir, "output")
+    File.write!(output, "")
+
+    env =
+      Map.merge(
+        %{
+          "DRAFT" => "false",
+          "RELEASE" => "false",
+          "HEAD_SHA" => String.duplicate("a", 40),
+          "GITHUB_REPOSITORY" => "owner/repo",
+          "GITHUB_SERVER_URL" => "https://github.com",
+          "GITHUB_RUN_ID" => "1",
+          "GITHUB_OUTPUT" => output,
+          "PATH" => "#{dir}:#{System.get_env("PATH")}"
+        },
+        env
+      )
+
+    {_, 0} = System.cmd("bash", ["-e", "-c", script], env: env, stderr_to_stdout: true)
+    [state] = Regex.run(~r/^state=.*$/m, File.read!(Path.join(dir, "posted")))
+    {File.read!(output), state}
   end
 
   # A step of release.yml's `package` on a preview by hand, run in `repo` with `gh` from `dir`: what
