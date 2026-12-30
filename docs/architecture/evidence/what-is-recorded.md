@@ -113,9 +113,9 @@ stays and its personal fields cannot be read.
 
 - **No tamper evidence.** EHOS's audit record has no chain or signature that would show a row changed
   ([G-21](../../ADR.md#g-21)); nor does an application's record.
-- **No copy off the server yet.** The target is that each row also leaves the server as a numbered,
-  chained log line, to a receiver for evidence the company holds ([D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md)). Today the record
-  is only in the governance database.
+- **Nothing sends the record off the server yet.** The target is that each row also leaves the server as a numbered,
+  chained log line, to a receiver for evidence the company holds ([D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md)). That stream is
+  not built. Today the record leaves the server only in a copy of the governance database that a person makes.
 - **An application's command and decision rows can be changed** by its own running code, and its log
   of events by the schema's owner
   ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).

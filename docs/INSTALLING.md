@@ -1811,8 +1811,21 @@ listed addresses reach the server, add the address of the service to the list.
   > `remove-database` there either: they install EHOS again in the same way. These commands cannot
   > keep the values that name your database under `governance.database`. An `ehosctl` before 0.78.0
   > drops them and does not say so. EHOS can then start on a new, empty database in the cluster.
-  > `ehosctl` 0.78.0 and later refuses, and changes nothing. Change such an installation with
-  > `helm upgrade` and your own values, and keep these values in them.
+  > `ehosctl` 0.78.0 and later refuses, and changes nothing.
+  >
+  > The refusal reads only the last revision that Helm deployed. It does not find your database if
+  > the revision that moved EHOS to it failed, or if you uninstalled the release. In both cases, use
+  > Helm first, not `ehosctl`.
+
+  Change such an installation with `helm upgrade`. Give the chart every value that the release has
+  now, not only the values of the database: Helm can put a value that you leave out back to its
+  default. For another version of EHOS, two values change:
+
+  - Set `image.digest` to the digest of that version. With the old digest, the old EHOS runs.
+  - Leave out `installed`, the record that `ehosctl` keeps of the version.
+
+  [Installing EHOS](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/install.md)
+  in ehos-tools lists the values of the database.
 
   Your chart's values can name a database of your own
   (`governance.database.cloudnativepg.enabled: false`). That database must then offer
