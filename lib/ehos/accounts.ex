@@ -1668,7 +1668,7 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  Returns an `%Ecto.Changeset{}` for changing the person password, as a reset link or an
+  Returns an `%Ecto.Changeset{}` for changing the person's password, as a reset link or an
   invitation sets it.
 
   See `Ehos.Accounts.Person.password_changeset/3` for a list of supported options.

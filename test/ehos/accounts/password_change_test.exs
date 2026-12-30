@@ -116,6 +116,26 @@ defmodule Ehos.Accounts.PasswordChangeTest do
       assert Accounts.get_person_by_email_and_password(c.person.email, "a new password!")
     end
 
+    test "refuses a new password longer than 72 bytes before it counts an attempt", c do
+      long = String.duplicate("ż", 37)
+
+      for _attempt <- 1..10 do
+        attrs = %{
+          "current_password" => "not the password",
+          "password" => long,
+          "password_confirmation" => long
+        }
+
+        assert {:error, changeset} =
+                 Accounts.update_person_password(Scope.for_person(c.person), attrs)
+
+        assert errors_on(changeset).password == ["should be at most 72 byte(s)"]
+      end
+
+      assert {:ok, _person} =
+               Accounts.log_in_by_password(c.person.email, valid_person_password(), nil)
+    end
+
     # The attempt is given back after the check and before the transaction: a password set there
     # is one the check did not see, and the lock does.
     test "is refused when a password is set between the check and the change", c do

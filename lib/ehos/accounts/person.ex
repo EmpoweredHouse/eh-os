@@ -116,6 +116,9 @@ defmodule Ehos.Accounts.Person do
     |> cast(attrs, [:current_password])
     |> current_password_required(person)
     |> password_changeset(attrs, opts)
+    # Before the hash too, so that a form refused for its length is refused before the limit of
+    # wrong current passwords, as every other refusal of the form is.
+    |> validate_length(:password, max: 72, count: :bytes)
   end
 
   defp current_password_required(changeset, %__MODULE__{hashed_password: nil}), do: changeset

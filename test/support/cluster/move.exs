@@ -1,10 +1,10 @@
 # Run by test/cluster/move_test.exs in the governance pod, with `bin/ehos eval`, after a prelude
 # that binds administrator.exs and environment.exs. It invites `moved@move.test`, unless an earlier
 # run did, since EHOS never deletes a person and a developer's cluster would collect one a run
-# (#1311); gives them a new password as the settings page sets it, or a reset link after an earlier
-# run, and issues them a credential for EHOS's API as the terminal's sign-in does (D-89): EHOS
-# names its issuer, the console's address, in it. Prints one line, `MOVE <json>`, with the person's
-# address, password and credential, which the test never prints.
+# (#1311); gives them a new password as the settings page sets it, or with the release command's
+# link after an earlier run, and issues them a credential for EHOS's API as the terminal's sign-in
+# does (D-89): EHOS names its issuer, the console's address, in it. Prints one line,
+# `MOVE <json>`, with the person's address, password and credential, which the test never prints.
 
 alias Ehos.Accounts
 alias Ehos.Accounts.Scope

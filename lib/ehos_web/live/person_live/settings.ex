@@ -173,7 +173,8 @@ defmodule EhosWeb.PersonLive.Settings do
     person = socket.assigns.current_scope.person
     true = Accounts.sudo_mode?(person)
 
-    case Accounts.change_own_password(person, person_params) do
+    # Validated only: the controller hashes once the current password is checked.
+    case Accounts.change_own_password(person, person_params, hash_password: false) do
       %{valid?: true} = changeset ->
         {:noreply, assign(socket, trigger_submit: true, password_form: to_form(changeset))}
 
