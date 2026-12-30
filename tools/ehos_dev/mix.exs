@@ -178,7 +178,7 @@ defmodule EhosDev.MixProject do
       # #952: the data session's queries `mix ehos.reference_usage` sends through the gateway, as
       # eh-os itself takes it.
       {:postgrex, "~> 0.22"},
-      # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`, and maturity.yml.
+      # Reads the chart's values in `mix ehos.cluster`, and maturity.yml.
       {:yaml_elixir, "~> 2.13"},
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},

@@ -407,7 +407,7 @@ defmodule Ehos.Cluster.TelemetryTest do
   # D-264: a person's own certificate, as `ehosctl server tunnel` gives each installation
   # administrator, names them in the API server's audit log, whatever they do past EHOS. What the log
   # leaves out is tools/ehos_dev/test/ehos/dev/api_audit_log_test.exs. A local cluster made before
-  # deploy/k3d/ehos.yaml had the audit log writes none: make it again with `mix ehos.cluster down`.
+  # its definition had the audit log writes none: make it again with `mix ehos.cluster down`.
   @tag :tmp_dir
   @tag evidence: "D-264"
   test "a kubectl write names the person of its certificate in the security tenant alone", %{

@@ -50,7 +50,8 @@ write_files:
         - terminated-pod-gc-threshold=200
   # D-264: the API server writes who changed the cluster to a file of its own, 250 MB at most, which
   # EHOS's log collector reads. No line has a body, and none has the answer to a change of a Secret.
-  # The local cluster's policy (deploy/k3d/ehos.yaml) and the guide's are this one, held by a test.
+  # The local cluster's policy (ehos_platform's EhosPlatform.K3d) and the guide's are this one,
+  # held by a test.
   - path: /etc/rancher/k3s/ehos-audit-policy.yaml
     permissions: "0600"
     content: |

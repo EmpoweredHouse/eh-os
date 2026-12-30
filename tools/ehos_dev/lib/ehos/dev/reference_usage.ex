@@ -23,11 +23,15 @@ defmodule Ehos.Dev.ReferenceUsage do
   alias EhosPlatform.ClockImpl
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Install
+  alias EhosPlatform.K3d.Cluster, as: K3dCluster
+  alias EhosPlatform.K3d.Ports
 
   @name "ehos-reference"
   @registry "k3d-ehos-reference-registry.localhost"
   @registry_port 5112
-  @subnet "10.249.0.0/24"
+  # Not the subnet of the developer's cluster, 10.248.0.0/24, nor of `ehosctl local`'s,
+  # 10.249.0.0/24 (EhosPlatform.K3d.Cluster): Docker makes no network over another's subnet.
+  @subnet "10.250.0.0/24"
   @file_path "tools/ehos_dev/priv/reference_usage.json"
   @namespace "ehos-system"
 
@@ -51,8 +55,9 @@ defmodule Ehos.Dev.ReferenceUsage do
   def file, do: Ehos.Dev.path(@file_path)
 
   @doc """
-  The k3d configuration of the measurement's cluster: `deploy/k3d/ehos.yaml`, the local cluster's,
-  read as YAML, with a name, a registry and a subnet of its own, and its node's memory capped at
+  The k3d configuration of the measurement's cluster: the local cluster's, as
+  `EhosPlatform.K3d.Cluster.config/1` gives it for `Ehos.Dev.Cluster.cluster/0`, with a name, a
+  registry and a subnet of its own, and its node's memory capped at
   `memory`, such as `6g`. k3d then shows the kubelet that much memory too. It publishes 443 as the
   local cluster does, so the console's address is one URL in the cluster and on this machine (D-45).
   """
@@ -89,7 +94,15 @@ defmodule Ehos.Dev.ReferenceUsage do
   """
   @spec cluster() :: Cluster.t()
   def cluster,
-    do: %Cluster{name: @name, https_port: 443, registry: @registry, registry_port: @registry_port}
+    do:
+      K3dCluster.ehos(
+        name: @name,
+        context: context(),
+        registry: @registry,
+        registry_port: @registry_port,
+        subnet: @subnet,
+        config_file: Ehos.Dev.path("_build/k3d/#{@name}.yaml")
+      )
 
   @doc """
   The cluster as an installation's target, its console at `Ehos.Dev.Cluster.host/0`, for
@@ -110,7 +123,7 @@ defmodule Ehos.Dev.ReferenceUsage do
   @doc """
   Checks that the measurement can start: `GHCR_USERNAME` and `GHCR_TOKEN` in `environment`, an
   `Ehos.Dev.Environment`, no cluster of its name, and ports 443 and its registry's free on
-  127.0.0.1. `port_free?` is `Ehos.Dev.Cluster.port_free?/1` unless a test gives another.
+  127.0.0.1. `port_free?` is `EhosPlatform.K3d.Ports.free?/1` unless a test gives another.
   """
   @spec preflight(module(), (pos_integer() -> boolean()), module()) :: :ok | {:error, String.t()}
   def preflight(runner, port_free?, environment) do
@@ -303,7 +316,7 @@ defmodule Ehos.Dev.ReferenceUsage do
     clock = Keyword.get(opts, :clock, ClockImpl)
     progress = Keyword.get(opts, :progress, fn _event -> :ok end)
     environment = Keyword.get(opts, :environment, EnvironmentImpl)
-    port_free? = Keyword.get(opts, :port_free?, &Cluster.port_free?/1)
+    port_free? = Keyword.get(opts, :port_free?, &Ports.free?/1)
     cpus = Keyword.get(opts, :cpus, 2)
     memory = Keyword.get(opts, :memory, "6g")
 

@@ -13,6 +13,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
     only: [await!: 2, collect!: 4, collect!: 5, docker: 1, docker!: 1, sh!: 2]
 
   alias Ehos.Dev.CloudInit
+  alias EhosPlatform.K3d.Definition
 
   @moduletag :server_logs
   @moduletag evidence: "D-264"
@@ -320,7 +321,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
       end
 
     File.write!(Path.join(files, "audit.log"), flood_line(%{"requestURI" => "/after"}, "after"))
-    %{"image" => image} = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
+    image = Definition.image(Definition.k3s())
 
     docker!(
       ~w(run --rm --volume #{id}:/var/log --volume #{files}:/files:ro --entrypoint cp) ++
@@ -363,7 +364,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
   # server writes no line that is longer than a file, and what no request here needs is left out.
   defp start_server!(id, dir) do
     files = CloudInit.files(dir)
-    %{"image" => image} = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
+    image = Definition.image(Definition.k3s())
     config = files["/etc/rancher/k3s/config.yaml"]
     assert config =~ "audit-log-maxsize=10\n"
 
@@ -488,7 +489,7 @@ defmodule Ehos.Dev.ApiAuditLogTest do
 
   # A command on the stopped server's volume.
   defp volume!(id, script) do
-    %{"image" => image} = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
+    image = Definition.image(Definition.k3s())
     docker!(~w(run --rm --volume #{id}:/var/log --entrypoint sh) ++ [image, "-c", script])
   end
 end

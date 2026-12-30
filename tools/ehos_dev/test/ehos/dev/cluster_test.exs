@@ -6,8 +6,10 @@ defmodule Ehos.Dev.ClusterTest do
   alias Ehos.Dev.ClockMock
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.CommandRunnerMock
+  alias Ehos.Dev.LoopbackMock
   alias Ehos.Dev.OutsideDatabase
   alias EhosPlatform.Failure
+  alias EhosPlatform.K3d.Definition
 
   doctest Cluster
 
@@ -24,8 +26,8 @@ defmodule Ehos.Dev.ClusterTest do
   @port_taken_kept {"ERRO ... 0.0.0.0:443:10.248.0.2:443/tcp: address already in use\n" <>
                       "FATA Cluster creation FAILED, also FAILED to rollback changes!\n", 1}
 
-  @port_hint "\nA port the cluster needs (deploy/k3d/ehos.yaml) was taken while k3d started " <>
-               "it. Stop whatever listens on it, then run this again"
+  @port_hint " A port the cluster needs was taken while k3d started it. Stop whatever listens " <>
+               "on it, then run this again"
 
   setup :verify_on_exit!
 
@@ -33,6 +35,10 @@ defmodule Ehos.Dev.ClusterTest do
     Process.put({__MODULE__, :ca_file}, Path.join(dir, "k3d/ca.crt"))
     Process.put({__MODULE__, :values_file}, Path.join(dir, "k3d/values.json"))
     Process.put({__MODULE__, :outside_dir}, Path.join(dir, "k3d/outside-database"))
+    # D-268: the k3d configuration ehos_platform writes before it makes or deletes the cluster.
+    Process.put({__MODULE__, :config_file}, Path.join(dir, "k3d/ehos.yaml"))
+    # Every port the cluster publishes is free at 127.0.0.1, unless a test says otherwise.
+    stub(LoopbackMock, :listen, fn _port -> :ok end)
     :ok
   end
 
@@ -42,7 +48,6 @@ defmodule Ehos.Dev.ClusterTest do
   # cluster's CA's do (EhosPlatform.Install renews one that does not).
   # A CA as the installer leaves it for this cluster: permitting ehos.localhost alone, and no IP
   # address, which ehos_platform 0.5.0 checks before it goes on.
-  @config Ehos.Dev.path("deploy/k3d/ehos.yaml")
   # The image is built from the checkout's root, wherever the tests run (D-159).
   @context Ehos.Dev.path(".")
   @ca_pem File.read!(Ehos.Dev.path("test/support/fixtures/certificates/ca-ehos-localhost.pem"))
@@ -51,104 +56,42 @@ defmodule Ehos.Dev.ClusterTest do
   @cnpg "oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg@sha256:3245fa051bb21d0dd9246272f57a2760b4234817a164a3167d2a1e7fb9f63fd9"
   @traefik "oci://ghcr.io/traefik/helm/traefik@sha256:779f04f7aa930daddba2aacf0f4a75c8d83cac477c00996372680b61fdf423aa"
 
-  describe "deploy/k3d/ehos.yaml" do
-    test "reads the name, the ingress port and the registry the cluster is created with" do
-      cluster = Cluster.read_config()
+  describe "cluster/1" do
+    test "is ehos_platform's cluster ehos, its configuration under _build/k3d" do
+      cluster = Cluster.cluster()
 
-      assert cluster == %Cluster{
-               name: "ehos",
-               https_port: 443,
-               registry: "k3d-ehos-registry.localhost",
-               registry_port: 5111,
-               k3s: "v1.37.1+k3s1"
-             }
+      assert cluster ==
+               EhosPlatform.K3d.Cluster.ehos(config_file: Ehos.Dev.path("_build/k3d/ehos.yaml"))
 
+      assert cluster.k3s == Definition.k3s()
       assert Cluster.url(cluster) == "https://ehos.localhost"
       assert Cluster.context(cluster) == "k3d-ehos"
       assert Cluster.host() == "ehos.localhost"
     end
 
-    # #2512: a CI runner's proxy listens on 127.0.0.2:443; on 127.0.0.1 alone, the load balancer
-    # does not meet it.
-    test "publishes 443 on 127.0.0.1 alone" do
-      config = YamlElixir.read_from_string!(File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
+    # #2886: k3d published the Kubernetes API on every address of the machine, on a port of its
+    # choosing. #2512: 443 and the registry on 127.0.0.1 alone, so a CI runner's proxy on
+    # 127.0.0.2:443 does not meet them, and the network reaches neither.
+    @tag evidence: "D-268"
+    test "publishes every port on 127.0.0.1 alone, the Kubernetes API's included" do
+      config = EhosPlatform.K3d.Cluster.config(Cluster.cluster())
 
-      assert [%{"port" => "127.0.0.1:443:443"}] =
-               Enum.filter(config["ports"], &("loadbalancer" in &1["nodeFilters"]))
+      assert config["kubeAPI"] == %{"host" => "127.0.0.1", "hostIP" => "127.0.0.1"}
+
+      assert config["ports"] == [
+               %{"port" => "127.0.0.1:443:443", "nodeFilters" => ["loadbalancer"]}
+             ]
+
+      assert config["registries"]["create"]["host"] == "127.0.0.1"
     end
 
-    test "pins the k3s image to the Kubernetes version the chart is validated against" do
-      config = YamlElixir.read_from_string!(File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
+    # D-268: CI's Cluster job runs the oldest Kubernetes a release names on a cluster of its own.
+    test "takes another k3s, and refuses one that is not a release as rancher/k3s tags it" do
+      assert Cluster.cluster(k3s: "v1.36.4-k3s1").k3s == "v1.36.4-k3s1"
 
-      assert config["image"] == "rancher/k3s:v1.37.1-k3s1"
-    end
-  end
-
-  describe "parse_config/1 on a mistaken file" do
-    @valid """
-    metadata: {name: ehos}
-    ports: [{port: "127.0.0.1:443:443", nodeFilters: [loadbalancer]}]
-    registries: {create: {name: reg, hostPort: "5111"}}
-    """
-
-    test "refuses a k3s image it cannot read the release from" do
-      for image <- [
-            "docker.io/rancher/k3s:latest",
-            "rancher/k3s:v1.37-k3s1",
-            "rancher/k3s:vlatest"
-          ] do
-        config = @valid <> "image: #{image}\n"
-
-        error = assert_raise ArgumentError, fn -> Cluster.parse_config(config) end
-        assert error.message =~ "`image` must be rancher/k3s:v<major>.<minor>.<patch>-k3s<n>"
-      end
-    end
-
-    test "accepts a port written as a number" do
-      config = String.replace(@valid, ~s("5111"), "5111")
-
-      assert %Cluster{registry_port: 5111} = Cluster.parse_config(config)
-    end
-
-    test "names the field that is wrong" do
-      for {from, to, field} <- [
-            {~s("127.0.0.1:443:443"), ~s("8080:80"), "`ports`"},
-            {~s("5111"), ~s("fifty"), "`registries.create.hostPort`"},
-            {"name: ehos", "name: ''", "`metadata.name`"}
-          ] do
-        error =
-          assert_raise ArgumentError, fn ->
-            Cluster.parse_config(String.replace(@valid, from, to))
-          end
-
-        assert error.message =~ "deploy/k3d/ehos.yaml: " <> field
-      end
-    end
-
-    # D-45: pods reach Traefik on 443, so another host port would give EHOS two URLs.
-    test "refuses a host port other than 443, and says why" do
-      error =
-        assert_raise ArgumentError, fn ->
-          Cluster.parse_config(
-            String.replace(@valid, ~s("127.0.0.1:443:443"), ~s("127.0.0.1:8443:443"))
-          )
-        end
-
-      assert error.message =~ "127.0.0.1:443:443, so that https://ehos.localhost is the same URL"
-    end
-
-    # #2512: on every address, k3d meets a listener on another one, as a CI runner's proxy on
-    # 127.0.0.2:443, and the network reaches port 443.
-    test "refuses 443 published on any address but 127.0.0.1" do
-      for mapping <- ["443:443", "0.0.0.0:443:443", "127.0.0.2:443:443"] do
-        error =
-          assert_raise ArgumentError, fn ->
-            Cluster.parse_config(
-              String.replace(@valid, ~s("127.0.0.1:443:443"), ~s("#{mapping}"))
-            )
-          end
-
-        assert error.message =~ "only this machine reaches it"
+      for k3s <- ["v1.36.4+k3s1", "latest", "1.36"] do
+        error = assert_raise ArgumentError, fn -> Cluster.cluster(k3s: k3s) end
+        assert error.message =~ "must be a release as rancher/k3s tags it"
       end
     end
   end
@@ -158,6 +101,7 @@ defmodule Ehos.Dev.ClusterTest do
          %{tmp_dir: dir} do
       calls = mock_programs_recording(exists: false)
       ca_file = Path.join(dir, "k3d/ca.crt")
+      config = config_file()
 
       assert up(ca_file: ca_file) ==
                {:ok,
@@ -165,13 +109,19 @@ defmodule Ehos.Dev.ClusterTest do
                   "is signed by the cluster's CA, in #{ca_file}"}
 
       assert [
-               {"k3d", ["cluster", "get", "ehos"]},
-               {"k3d", ["cluster", "create", "--config", @config]},
+               # D-268: made by ehos_platform, from the configuration it writes, after it checked
+               # the cluster's ports, and its context kept as k3d writes it.
+               {"k3d", ["cluster", "list", "--output", "json"]},
+               {"k3d", ["cluster", "create", "--config", ^config]},
+               {"kubectl", ["config", "get-contexts", "--output=name"]},
+               {"docker", ["inspect", "--format", _definition, "k3d-ehos-server-0"]},
                # D-117: refused where k3s's bundled Traefik is installed, said for the local
-               # cluster, then by the prerequisites themselves; D-148: and where it runs an older
-               # k3s than deploy/k3d/ehos.yaml pins, before anything is installed.
+               # cluster, then by the prerequisites themselves; D-45, D-148: and where it
+               # publishes no 443, or runs an older k3s than ehos_platform pins, before anything
+               # is installed.
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
+               {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
                {"kubectl", ["--context", "k3d-ehos", "get", "nodes" | _]},
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
@@ -215,12 +165,12 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl",
                 ["--context", "k3d-ehos", "patch", "--type=merge", "-p", _rule_hash | coredns]},
                {"kubectl", ["--context", "k3d-ehos", "rollout", "status" | _coredns]},
-               {"k3d", ["cluster", "get", "ehos"]},
+               {"k3d", ["cluster", "list", "--output", "json"]},
                {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
+               # D-148: refused where the cluster runs an older k3s than ehos_platform pins.
+               {"kubectl", ["--context", "k3d-ehos", "get", "nodes" | _]},
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
-               # D-148: refused where the cluster runs an older k3s than deploy/k3d/ehos.yaml pins.
-               {"kubectl", ["--context", "k3d-ehos", "get", "nodes" | _]},
                {"git", ["rev-parse", "HEAD"]},
                {"git", ["status", "--porcelain", "--untracked-files=all"]},
                {"docker",
@@ -232,6 +182,7 @@ defmodule Ehos.Dev.ClusterTest do
                   "EHOS_COMMIT=" <> @commit,
                   @context
                 ]},
+               {"docker", ["tag", "localhost:5111/ehos:dev", "localhost:5111/ehos:dev"]},
                {"docker", ["push", "localhost:5111/ehos:dev"]},
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _ca]},
                {"kubectl",
@@ -416,7 +367,14 @@ defmodule Ehos.Dev.ClusterTest do
     test "refuses to start when a port the cluster needs is taken, and says which" do
       mock_programs_recording(exists: false)
 
-      assert {:error, message} = up(port_free?: &(&1 != 443))
+      stub(LoopbackMock, :listen, fn
+        443 -> {:error, :eaddrinuse}
+        _port -> :ok
+      end)
+
+      stub(LoopbackMock, :connect, fn 443 -> :ok end)
+
+      assert {:error, message} = up(loopback: LoopbackMock)
       assert message =~ "Port 443 is in use, or could not be checked"
     end
 
@@ -449,7 +407,10 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert up(clock: ClockMock) ==
                {:error,
-                "`k3d` failed with exit status 1:\n" <> elem(@port_taken, 0) <> @port_hint}
+                %Failure{
+                  said: "`k3d` failed with exit status 1." <> @port_hint,
+                  tool_output: [{"k3d", elem(@port_taken, 0)}]
+                }}
 
       assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 3
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
@@ -460,11 +421,14 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert up(clock: ClockMock) ==
                {:error,
-                "`k3d` failed with exit status 1:\n" <>
-                  elem(@port_taken_kept, 0) <>
-                  "\nA port the cluster needs (deploy/k3d/ehos.yaml) was taken while k3d " <>
-                  "started it, and k3d could not remove what it made. Run `mix ehos.cluster " <>
-                  "down`, stop whatever listens on the port, then run this again"}
+                %Failure{
+                  said:
+                    "`k3d` failed with exit status 1. A port the cluster needs was taken while " <>
+                      "k3d started it, and k3d could not remove what it made. Run " <>
+                      "`mix ehos.cluster down`, stop whatever listens on the port, then run " <>
+                      "this again",
+                  tool_output: [{"k3d", elem(@port_taken_kept, 0)}]
+                }}
 
       assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 1
     end
@@ -473,7 +437,11 @@ defmodule Ehos.Dev.ClusterTest do
       calls = mock_programs_recording(exists: false, create: [{"no space left on device\n", 1}])
 
       assert up(clock: ClockMock) ==
-               {:error, "`k3d` failed with exit status 1:\nno space left on device\n"}
+               {:error,
+                %Failure{
+                  said: "`k3d` failed with exit status 1.",
+                  tool_output: [{"k3d", "no space left on device\n"}]
+                }}
 
       assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 1
     end
@@ -488,7 +456,7 @@ defmodule Ehos.Dev.ClusterTest do
                   tool_output: [{"helm", "boom\n"}]
                 }}
 
-      refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+      refute Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1))
     end
   end
 
@@ -684,9 +652,9 @@ defmodule Ehos.Dev.ClusterTest do
       assert {:error, message} = up()
 
       assert message ==
-               "The cluster ehos does not publish port 443: it was created before EHOS was " <>
-                 "served at https://ehos.localhost (D-45). Run `mix ehos.cluster down`, then " <>
-                 "`mix ehos.cluster up`"
+               "The cluster ehos does not publish port 443: it was made before EHOS was " <>
+                 "served at https://ehos.localhost (eh-os D-45). Run `mix ehos.cluster down`, " <>
+                 "then `mix ehos.cluster up`"
 
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
     end
@@ -700,14 +668,77 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "up/1 on the k3s it is asked for" do
+    # D-268: CI's shard of the oldest Kubernetes a release names makes its cluster on that k3s, and
+    # every check of `up` and of the deploy after it holds the node to it, not to the pin.
+    @tag evidence: "D-268"
+    test "writes it into the configuration, and holds the node to it", %{tmp_dir: dir} do
+      calls = mock_programs_recording(exists: false, k3s_running: "v1.36.4+k3s1")
+
+      assert up(k3s: "v1.36.4-k3s1", ca_file: Path.join(dir, "ca.crt")) ==
+               running(Path.join(dir, "ca.crt"))
+
+      config = config_file() |> File.read!() |> Jason.decode!()
+      assert config["image"] == "rancher/k3s:v1.36.4-k3s1"
+      assert config["kubeAPI"] == %{"host" => "127.0.0.1", "hostIP" => "127.0.0.1"}
+      assert Enum.count(calls.(), &match?({"kubectl", [_, _, "get", "nodes" | _]}, &1)) == 2
+    end
+
+    test "is refused by deploy on its own, which holds the node to the pin" do
+      mock_programs_recording(exists: true, k3s_running: "v1.36.4+k3s1")
+
+      assert {:error, message} = deploy()
+      assert message =~ "runs k3s v1.36.4+k3s1, older than the v1.37.1-k3s1"
+    end
+
+    test "is refused by deploy even when deploy is given the k3s, which only up takes" do
+      mock_programs_recording(exists: true, k3s_running: "v1.36.4+k3s1")
+
+      assert {:error, message} = deploy(k3s: "v1.36.4-k3s1")
+      assert message =~ "runs k3s v1.36.4+k3s1, older than the v1.37.1-k3s1"
+    end
+  end
+
+  describe "a cluster made with an earlier definition" do
+    # #2886: a cluster made from deploy/k3d/ehos.yaml published its Kubernetes API on every
+    # address of the machine, and k3d cannot change that in a cluster that exists.
+    @tag evidence: "D-268"
+    test "is said, with what it lacks and how to make it again, and kept", %{tmp_dir: dir} do
+      mock_programs_recording(exists: true, definition: "")
+
+      assert up(progress: progress_to(self()), ca_file: Path.join(dir, "ca.crt")) ==
+               running(Path.join(dir, "ca.crt"))
+
+      assert_received {:progress,
+                       {:warning, "The cluster ehos was made with an earlier definition", detail}}
+
+      assert detail ==
+               "It lacks the Kubernetes API published on 127.0.0.1 alone, and not on every " <>
+                 "address of this computer. Run `mix ehos.cluster down`, then " <>
+                 "`mix ehos.cluster up`, to make it again: that deletes what it holds."
+
+      # Once, before anything is installed, not again before the build.
+      refute_received {:progress, {:warning, "The cluster ehos was made with" <> _, _detail}}
+    end
+
+    test "is not said for one made with the definition ehos_platform has now", %{tmp_dir: dir} do
+      mock_programs_recording(exists: true)
+
+      assert up(progress: progress_to(self()), ca_file: Path.join(dir, "ca.crt")) ==
+               running(Path.join(dir, "ca.crt"))
+
+      refute_received {:progress, {:warning, "The cluster ehos was made with" <> _, _detail}}
+    end
+  end
+
   describe "up/1 on a machine with the cluster" do
     test "keeps it, without checking its ports", %{tmp_dir: dir} do
       calls = mock_programs_recording(exists: true)
 
-      assert up(
-               port_free?: fn _port -> flunk("checked a port") end,
-               ca_file: Path.join(dir, "ca.crt")
-             ) == running(Path.join(dir, "ca.crt"))
+      stub(LoopbackMock, :listen, fn _port -> flunk("checked a port") end)
+
+      assert up(loopback: LoopbackMock, ca_file: Path.join(dir, "ca.crt")) ==
+               running(Path.join(dir, "ca.crt"))
 
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1))
     end
@@ -792,14 +823,14 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
-  describe "deploy/1 to a cluster created on an older k3s than deploy/k3d/ehos.yaml pins" do
+  describe "deploy/1 to a cluster created on an older k3s than ehos_platform pins" do
     # D-148 (#923): k3d cannot move a cluster to another image, and on Kubernetes 1.36 a policy
     # made again refuses every new environment's pods until the API server restarts.
     test "is refused before the build, naming both versions and what to do", %{tmp_dir: dir} do
       calls = mock_programs_recording(exists: true, k3s_running: "v1.36.4+k3s1")
 
       assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
-      assert message =~ "runs k3s v1.36.4+k3s1, older than the v1.37.1+k3s1"
+      assert message =~ "runs k3s v1.36.4+k3s1, older than the v1.37.1-k3s1"
       assert message =~ "`mix ehos.cluster down`, then `mix ehos.cluster up`"
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
@@ -809,7 +840,7 @@ defmodule Ehos.Dev.ClusterTest do
       calls = mock_programs_recording(exists: true, k3s_running: "v1.36.4+k3s1")
 
       assert {:error, message} = up(ca_file: Path.join(dir, "ca.crt"))
-      assert message =~ "older than the v1.37.1+k3s1"
+      assert message =~ "older than the v1.37.1-k3s1"
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
       refute Enum.any?(calls.(), &match?({"kubectl", [_, _, "apply" | _]}, &1))
     end
@@ -999,9 +1030,9 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert deploy() ==
                {:error,
-                "The cluster ehos does not publish port 443: it was created before EHOS was " <>
-                  "served at https://ehos.localhost (D-45). Run `mix ehos.cluster down`, then " <>
-                  "`mix ehos.cluster up`"}
+                "The cluster ehos does not publish port 443: it was made before EHOS was " <>
+                  "served at https://ehos.localhost (eh-os D-45). Run `mix ehos.cluster down`, " <>
+                  "then `mix ehos.cluster up`"}
 
       refute Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1))
     end
@@ -1018,14 +1049,13 @@ defmodule Ehos.Dev.ClusterTest do
       mock_programs_recording(exists: true, push_output: "pushed\n")
 
       assert {:error, message} = deploy()
-      assert message =~ "did not report a digest"
+      assert to_string(message) =~ "did not report a digest"
     end
 
     test "says how to find a missing tool" do
       mock_programs_without_docker()
 
-      assert deploy() ==
-               {:error, "`docker` is not installed. Run `mix ehos.doctor` to see what is missing"}
+      assert deploy() == {:error, "`docker` is not installed, or not on the PATH"}
     end
   end
 
@@ -1040,6 +1070,7 @@ defmodule Ehos.Dev.ClusterTest do
       end
 
       assert Cluster.down(
+               config_file: config_file(),
                runner: CommandRunnerMock,
                outside_database_dir: outside_dir(),
                confirm: confirm
@@ -1056,6 +1087,7 @@ defmodule Ehos.Dev.ClusterTest do
       mock_cluster_list(~s([{"name":"ehos"}]))
 
       assert Cluster.down(
+               config_file: config_file(),
                runner: CommandRunnerMock,
                outside_database_dir: outside_dir(),
                confirm: fn _consequences -> false end
@@ -1068,7 +1100,11 @@ defmodule Ehos.Dev.ClusterTest do
     test "keeps the cluster when it is given no way to confirm" do
       mock_cluster_list(~s([{"name":"ehos"}]))
 
-      assert Cluster.down(runner: CommandRunnerMock, outside_database_dir: outside_dir()) ==
+      assert Cluster.down(
+               config_file: config_file(),
+               runner: CommandRunnerMock,
+               outside_database_dir: outside_dir()
+             ) ==
                {:error,
                 "The cluster ehos is kept. Run `mix ehos.cluster down --yes` to delete it " <>
                   "without being asked"}
@@ -1078,6 +1114,7 @@ defmodule Ehos.Dev.ClusterTest do
       mock_cluster_list(~s(WARN[0000] a warning k3d merged in\n[{"name":"other"}]\n))
 
       assert Cluster.down(
+               config_file: config_file(),
                runner: CommandRunnerMock,
                outside_database_dir: outside_dir(),
                confirm: fn _ -> flunk("asked") end
@@ -1095,29 +1132,31 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert {:error, message} =
                Cluster.down(
+                 config_file: config_file(),
                  runner: CommandRunnerMock,
                  outside_database_dir: outside_dir(),
                  confirm: fn _ -> flunk("asked") end
                )
 
-      assert message =~ "Cannot connect to the Docker daemon"
+      assert to_string(message) =~ "Cannot connect to the Docker daemon"
     end
 
     test "says that k3d is missing, and deletes nothing" do
       mock_k3d_missing()
 
       assert Cluster.down(
+               config_file: config_file(),
                runner: CommandRunnerMock,
                outside_database_dir: outside_dir(),
                confirm: fn _ -> flunk("asked") end
              ) ==
-               {:error, "`k3d` is not installed. Run `mix ehos.doctor` to see what is missing"}
+               {:error, "`k3d` is not installed, or not on the PATH"}
     end
   end
 
   describe "status/1" do
     test "shows EHOS's pods in the cluster's own context" do
-      mock_cluster_get({"", 0})
+      mock_cluster_list(~s([{"name": "ehos"}]))
       mock_pods("ehos-governance-1   1/1   Running\n")
 
       assert Cluster.status(runner: CommandRunnerMock) ==
@@ -1125,7 +1164,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "says how to create the cluster when there is none" do
-      mock_cluster_get({"not found", 1})
+      mock_cluster_list("[]")
 
       assert Cluster.status(runner: CommandRunnerMock) ==
                {:ok, "There is no cluster ehos. Run `mix ehos.cluster up`"}
@@ -1134,7 +1173,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   describe "push_image/4" do
     test "tags the image for the cluster's registry, pushes it, and answers the digest" do
-      cluster = Cluster.parse_config(File.read!(@config))
+      cluster = Cluster.cluster(config_file: config_file())
       tag = "localhost:5111/events-a:dev"
 
       expect(CommandRunnerMock, :run, fn "docker",
@@ -1152,7 +1191,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "says what docker said when the image is not there to tag" do
-      cluster = Cluster.parse_config(File.read!(@config))
+      cluster = Cluster.cluster(config_file: config_file())
 
       expect(CommandRunnerMock, :run, fn "docker", ["tag" | _args] ->
         {"Error response from daemon: No such image", 1}
@@ -1163,81 +1202,10 @@ defmodule Ehos.Dev.ClusterTest do
                  runner: CommandRunnerMock
                )
 
-      assert message =~ "No such image"
+      assert to_string(message) =~ "No such image"
     end
   end
 
-  describe "port_free?/2" do
-    test "is false while something listens on the port, and true once it stops" do
-      {:ok, socket} = :gen_tcp.listen(0, ip: {0, 0, 0, 0})
-      {:ok, port} = :inet.port(socket)
-
-      refute Cluster.port_free?(port)
-
-      :ok = :gen_tcp.close(socket)
-      assert Cluster.port_free?(port)
-    end
-
-    # #2512: the cluster publishes on 127.0.0.1 alone, so a listener only at another loopback
-    # address, as a CI runner's proxy on 127.0.0.2:443, does not take the port. Linux has every
-    # 127.x address; a machine without 127.0.0.2 tells nothing here, and the next test holds the
-    # address asked.
-    test "is true while something listens only at another loopback address" do
-      for {:ok, socket} <- [:gen_tcp.listen(0, ip: {127, 0, 0, 2})] do
-        {:ok, port} = :inet.port(socket)
-
-        assert Cluster.port_free?(port)
-
-        :ok = :gen_tcp.close(socket)
-      end
-    end
-
-    test "listens and connects at 127.0.0.1 alone" do
-      test = self()
-
-      opts = [
-        listen: fn _port, opts ->
-          send(test, {:listen, opts[:ip]})
-          {:error, :eacces}
-        end,
-        connect: fn address, _port, _opts, _timeout ->
-          send(test, {:connect, address})
-          {:error, :econnrefused}
-        end
-      ]
-
-      assert Cluster.port_free?(443, opts)
-      assert_received {:listen, {127, 0, 0, 1}}
-      assert_received {:connect, {127, 0, 0, 1}}
-    end
-
-    # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
-    test "asks 127.0.0.1 when this user may not listen on the port" do
-      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
-      {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
-      {:ok, port} = :inet.port(socket)
-
-      refute Cluster.port_free?(port, refused)
-
-      :ok = :gen_tcp.close(socket)
-      assert Cluster.port_free?(port, refused)
-    end
-
-    test "counts any other error of listening as taken" do
-      refute Cluster.port_free?(443, listen: fn _port, _opts -> {:error, :eaddrnotavail} end)
-    end
-
-    test "counts a connection that neither succeeds nor is refused as taken" do
-      opts = [
-        listen: fn _port, _opts -> {:error, :eacces} end,
-        connect: fn _address, _port, _opts, _timeout -> {:error, :timeout} end
-      ]
-
-      refute Cluster.port_free?(443, opts)
-    end
-  end
-
-  # #2551: k3d can give a node that starts again another address than the chart's policies name.
   describe "start/1" do
     test "starts the cluster, and installs nothing when the API server kept its address" do
       calls = mock_programs_recording(exists: true)
@@ -1370,6 +1338,8 @@ defmodule Ehos.Dev.ClusterTest do
       Keyword.merge(
         [
           runner: CommandRunnerMock,
+          config_file: config_file(),
+          loopback: LoopbackMock,
           ca_file: ca_file(),
           values_file: values_file(),
           outside_database_dir: outside_dir()
@@ -1384,6 +1354,7 @@ defmodule Ehos.Dev.ClusterTest do
       Keyword.merge(
         [
           runner: CommandRunnerMock,
+          config_file: config_file(),
           ca_file: ca_file(),
           values_file: values_file(),
           outside_database_dir: outside_dir()
@@ -1398,7 +1369,8 @@ defmodule Ehos.Dev.ClusterTest do
       Keyword.merge(
         [
           runner: CommandRunnerMock,
-          port_free?: fn _port -> true end,
+          config_file: config_file(),
+          loopback: LoopbackMock,
           ca_file: ca_file(),
           values_file: values_file(),
           outside_database_dir: outside_dir()
@@ -1416,7 +1388,8 @@ defmodule Ehos.Dev.ClusterTest do
   #   * `:push_output` — what `docker push` prints (by default, a digest);
   #   * `:ca_output` — what `kubectl get secret` prints for the CA (by default, a certificate);
   #   * `:published` — the host ports the cluster's load balancer publishes (by default, 443);
-  #   * `:gh` — what `gh auth token` returns (by default, a token).
+  #   * `:gh` — what `gh auth token` returns (by default, a token);
+  #   * `:definition` — the number of the definition the cluster was made with (by default, 1).
   defp mock_programs_recording(opts) do
     creates = Keyword.get(opts, :create, [])
 
@@ -1449,8 +1422,30 @@ defmodule Ehos.Dev.ClusterTest do
         Keyword.get(opts, :running_image, "k3d-ehos-registry.localhost:5111/ehos@#{@digest}")
     })
 
+    # D-268: the number of the definition the cluster was made with, as its server's label says.
+    definition = Keyword.get(opts, :definition, "1")
+
     # Commands answered the same whatever came before.
     fixed = %{
+      {"docker",
+       [
+         "inspect",
+         "--format",
+         ~s({{index .Config.Labels "io.empoweredhouse.ehos.definition"}}),
+         "k3d-ehos-server-0"
+       ]} => {definition <> "\n", 0},
+      # Whether each of the cluster's containers runs, after a start k3d said failed.
+      {"docker",
+       [
+         "inspect",
+         "--format",
+         "{{.State.Running}}",
+         "k3d-ehos-server-0",
+         "k3d-ehos-serverlb",
+         "k3d-ehos-registry.localhost"
+       ]} => {"true\ntrue\ntrue\n", 0},
+      # The context ehos_platform looks for in the default kubeconfig, which k3d wrote.
+      {"kubectl", ["config", "get-contexts", "--output=name"]} => {"k3d-other\nk3d-ehos\n", 0},
       {"gh", ["auth", "token"]} => Keyword.get(opts, :gh, {"gho_from_gh\n", 0}),
       {"git", ["rev-parse", "HEAD"]} => Keyword.get(opts, :head, {"#{@commit}\n", 0}),
       {"git", ["status", "--porcelain", "--untracked-files=all"]} =>
@@ -1727,6 +1722,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   # Where this test's deploys write the CA's certificate, unless it names another.
   defp ca_file, do: Process.get({__MODULE__, :ca_file})
+  defp config_file, do: Process.get({__MODULE__, :config_file})
 
   # Where this test's deploys write the chart values for `shared`.
   defp values_file, do: Process.get({__MODULE__, :values_file})
@@ -1742,6 +1738,7 @@ defmodule Ehos.Dev.ClusterTest do
   defp mock_k3d_describing(description) do
     stub(CommandRunnerMock, :run, fn
       "k3d", ["cluster", "get", _name, "--output", "json"] -> {description, 0}
+      "k3d", ["cluster", "list", "--output", "json"] -> {~s([{"name": "ehos"}]), 0}
       "k3d", _args -> {"", 0}
     end)
   end
@@ -1752,6 +1749,7 @@ defmodule Ehos.Dev.ClusterTest do
   defp mock_programs_without_docker do
     stub(CommandRunnerMock, :run, fn
       "k3d", ["cluster", "get", _name, "--output", "json"] -> {k3d_description([443]), 0}
+      "k3d", ["cluster", "list", "--output", "json"] -> {~s([{"name": "ehos"}]), 0}
       "k3d", _args -> {"", 0}
       "kubectl", [_, _, "get", "nodes" | _] -> {"v1.37.1+k3s1", 0}
       "kubectl", _args -> {"", 0}
@@ -1765,21 +1763,23 @@ defmodule Ehos.Dev.ClusterTest do
     end)
   end
 
+  # ehos_platform asks k3d again whether the cluster is there before it deletes it (D-268).
   defp mock_cluster_delete do
     expect(CommandRunnerMock, :run, fn "docker", ["rm", "-f", "-v", "ehos-outside-database"] ->
       {"Error response from daemon: No such container: ehos-outside-database\n", 1}
     end)
 
-    expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "delete", "--config", @config] ->
+    mock_cluster_list(~s([{"name":"ehos"}]))
+
+    config = config_file()
+
+    expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "delete", "--config", ^config] ->
       {"", 0}
     end)
   end
 
   defp mock_k3d_missing,
     do: expect(CommandRunnerMock, :run, fn "k3d", _args -> {:error, :not_found} end)
-
-  defp mock_cluster_get(answer),
-    do: expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos"] -> answer end)
 
   defp mock_pods(output) do
     expect(CommandRunnerMock, :run, fn "kubectl",
