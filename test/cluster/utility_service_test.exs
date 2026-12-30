@@ -52,7 +52,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   @label "ehos.empowered.house/kind"
 
   setup_all do
-    cluster = Cluster.parse_config(File.read!(Cluster.config_file()))
+    cluster = Cluster.cluster()
 
     {:ok, digest} =
       Cluster.build_and_push(cluster, "converter", Ehos.Dev.path(@source), [])

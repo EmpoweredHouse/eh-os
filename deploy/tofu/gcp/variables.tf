@@ -73,7 +73,7 @@ variable "public_certificates" {
 }
 
 variable "k3s_version" {
-  description = "The k3s release to install: the one the local cluster pins in deploy/k3d/ehos.yaml."
+  description = "The k3s release to install: the one the local cluster runs, which ehos_platform pins."
   type        = string
   default     = "v1.37.1+k3s1"
 }

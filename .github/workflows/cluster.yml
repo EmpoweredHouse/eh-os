@@ -28,7 +28,7 @@ on:
         type: boolean
         default: false
       k3s:
-        description: "A k3s, vX.Y.Z-k3sN, to run instead of deploy/k3d/ehos.yaml's: the oldest Kubernetes a release names (D-268), proved by one shard alone"
+        description: "A k3s, vX.Y.Z-k3sN, to run instead of the one ehos_platform pins: the oldest Kubernetes a release names (D-268), proved by one shard alone"
         required: false
         type: string
         default: ""
@@ -311,22 +311,14 @@ jobs:
           echo "::add-mask::$with_username"
           echo "::add-mask::$without"
 
-      # D-268: the cluster on the k3s asked for, which `up` then also holds the node to (D-148). The
-      # image is built from the commit all the same.
-      - name: Run the k3s asked for
-        if: inputs.k3s != ''
-        env:
-          K3S: ${{ inputs.k3s }}
-        run: |
-          set -euo pipefail
-          if ! [[ "$K3S" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-k3s[0-9]+$ ]]; then
-            echo "::error::k3s is not a k3s as rancher/k3s tags it, vX.Y.Z-k3sN: '$K3S'"
-            exit 1
-          fi
-          sed -i "s|^image: rancher/k3s:.*$|image: rancher/k3s:$K3S|" deploy/k3d/ehos.yaml
-          test "$(grep -c "^image: rancher/k3s:$K3S$" deploy/k3d/ehos.yaml)" = 1
-          # The build names the commit only from a clean checkout (Ehos.Dev.Cluster).
-          git update-index --assume-unchanged deploy/k3d/ehos.yaml
+      # #3004: without this, the first rule with `physdev` that k3s writes, for a NetworkPolicy, has
+      # the kernel load br_netfilter while it holds the lock of nf_tables. The module's start waits
+      # for the lock of the network devices, and a device being made or removed holds that one and
+      # waits for nf_tables. Neither lock is given back: each program that asks for the network then
+      # hangs, `timeout` around it or not, and the job's log can be lost. A module that is loaded
+      # already takes no lock.
+      - name: Load the bridge's netfilter before a rule asks for it
+        run: sudo modprobe br_netfilter
 
       # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
       # the build under test over it, so every pull request runs its migrations over the last
@@ -336,12 +328,23 @@ jobs:
       # operator; the step below checks it reads ehos-ledger's package too. The pull request's code
       # that `mix` runs here holds it, as the step below explains it may anyway. It holds no
       # `actions: write`, as no job of the cluster tests does (#1879).
+      #
+      # D-268: with `k3s`, the cluster is made on that k3s instead of the one ehos_platform pins, and
+      # `up` holds the node to it (D-148). The image is built from the commit all the same.
       - name: Bring up the cluster from the newest release
+        id: up
         env:
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ github.token }}
           EHOS_RELEASE_TOKEN: ${{ github.token }}
-        run: mix ehos.cluster up --from-release newest
+          K3S: ${{ inputs.k3s }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$K3S" && ! "$K3S" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-k3s[0-9]+$ ]]; then
+            echo "::error::k3s is not a k3s as rancher/k3s tags it, vX.Y.Z-k3sN: '$K3S'"
+            exit 1
+          fi
+          mix ehos.cluster up --from-release newest ${K3S:+--k3s "$K3S"}
 
       # Step 6c's test deploys ehos-ledger's image, which is private on ghcr.io. The job's own token
       # pulls it, since the package grants this repository's workflows read access ("Manage Actions
@@ -451,40 +454,82 @@ jobs:
             ${PARTITIONS:+--partitions "$PARTITIONS"} \
             --formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes "${files[@]}"
 
-      # Also when the job's bound cancels it, the hang the bound is for.
+      # Also when the job's bound cancels it, the hang the bound is for: GitHub then leaves the steps
+      # 5 minutes in all, and a job it has to stop after them had no log (#3004). So each command has
+      # a bound of 6 seconds, however many requests it makes, the step's bound has room for every one
+      # of them to hang, and the teardown's fits in what is left. What the runner answers itself comes
+      # first, since it needs no cluster.
       - name: Show the cluster's state
         if: failure() || cancelled()
+        timeout-minutes: 3
         run: |
-          kubectl --context k3d-ehos get all,cluster.postgresql.cnpg.io -A || true
-          kubectl --context k3d-ehos get certificates,certificaterequests -A || true
-          kubectl --context k3d-ehos get orders.acme.cert-manager.io,challenges.acme.cert-manager.io -A -o wide || true
-          kubectl --context k3d-ehos -n ehos-acme-test logs deployment/pebble --tail=200 || true
-          kubectl --context k3d-ehos -n cert-manager logs deployment/cert-manager --tail=300 || true
-          kubectl --context k3d-ehos -n ehos-system describe pods || true
-          kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-governance --all-containers || true
-          kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-operator || true
-          kubectl --context k3d-ehos -n ehos-data logs deploy/ehos-keeper --tail=500 || true
-          kubectl --context k3d-ehos -n ehos-env-production describe pods || true
-          kubectl --context k3d-ehos get events -A --sort-by=.metadata.creationTimestamp || true
+          show() {
+            echo "+ $*"
+            local command="$*" status=0 bound=(timeout --kill-after=1s 6s)
+            # A `timeout` of the runner's own user cannot stop root's process.
+            if [ "$1" = sudo ]; then shift; bound=(sudo "${bound[@]}"); fi
+            "${bound[@]}" "$@" || status=$?
+            case $status in
+              0) ;;
+              124) echo "did not end within 6 seconds: $command" ;;
+              137) echo "was killed, by its bound or for want of memory: $command" ;;
+              *) echo "exit $status: $command" ;;
+            esac
+          }
+          # #1816: a pod that keeps crashing says why in the log of the container before. The 3 pods
+          # with the most restarts, since the time is short. Without --ignore-errors, a container
+          # with no earlier run ends kubectl's read of the others.
+          logs_of_pods_not_ready() {
+            local kubectl=(kubectl --context k3d-ehos -n ehos-system) pod previous
+            "${kubectl[@]}" get pods --no-headers |
+              awk '{split($2, ready, "/")} ready[1] != ready[2] && $3 != "Completed" {print $4, $1}' |
+              sort -k1,1nr | head -n 3 |
+              while read -r _ pod; do
+                for previous in false true; do
+                  echo "== $pod, previous=$previous"
+                  "${kubectl[@]}" logs "$pod" --all-containers --ignore-errors --prefix --tail=100 \
+                    --previous=$previous </dev/null || true
+                done
+              done
+          }
+          export -f logs_of_pods_not_ready
+          cluster() { show kubectl --context k3d-ehos "$@"; }
+
           # #862: a node short of disk fails pods in ways that do not name it.
-          df -h /
+          show df -h /
           # #2164: a node short of memory stalls every probe at once and kills a command with 137,
           # and no pod shows OOMKilled: the node's memory, its pressure while the tests ran, and
           # what the kernel killed.
-          kubectl --context k3d-ehos top node || true
-          kubectl --context k3d-ehos top pod -A --sort-by=memory || true
-          kubectl --context k3d-ehos describe node || true
-          free -m
-          cat /proc/meminfo
-          grep . /proc/pressure/* || true
-          sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' | tail -n 50 || true
-          tail -n 400 "$RUNNER_TEMP/node-pressure.log" || true
-          kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
+          show free -m
+          show cat /proc/meminfo
+          show grep . /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io
+          show sudo bash -c "set -o pipefail; dmesg -T | { grep -iE 'out of memory|oom-kill|killed process' || true; } | tail -n 50"
+          show tail -n 400 "$RUNNER_TEMP/node-pressure.log"
           # #2420: what held port 443 when k3d's load balancer could not bind it.
-          sudo ss -ltnp 'sport = :443' || true
-          docker ps -a || true
+          show sudo ss -ltnp 'sport = :443'
+          show docker ps -a
 
+          cluster get all,cluster.postgresql.cnpg.io -A
+          cluster get certificates,certificaterequests -A
+          cluster get orders.acme.cert-manager.io,challenges.acme.cert-manager.io -A -o wide
+          cluster -n ehos-acme-test logs deployment/pebble --tail=200
+          cluster -n cert-manager logs deployment/cert-manager --tail=300
+          cluster -n ehos-system describe pods
+          cluster -n ehos-system logs deploy/ehos-governance --all-containers --tail=5000
+          cluster -n ehos-system logs deploy/ehos-operator --tail=5000
+          show bash -c logs_of_pods_not_ready
+          cluster -n ehos-data logs deploy/ehos-keeper --tail=500
+          cluster -n ehos-env-production describe pods
+          cluster get events -A --sort-by=.metadata.creationTimestamp
+          cluster top node
+          cluster top pod -A --sort-by=memory
+          cluster describe node
+          cluster -n ehos-env-production logs deploy/ledger --all-containers --tail=5000
+
+      # Also after a step above failed or ran past its bound, unless no cluster was asked for yet.
       - name: Tear it down, leaving nothing
+        if: always() && steps.up.outcome != 'skipped'
+        timeout-minutes: 1
         run: |
           mix ehos.cluster down --yes
           test -z "$(docker ps --all --quiet --filter name=k3d-ehos)"

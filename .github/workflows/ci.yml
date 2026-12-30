@@ -74,6 +74,8 @@ jobs:
     name: Changes
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under a minute.
+    timeout-minutes: 5
     permissions:
       # On a pull request the filter lists its files through the API, without a checkout.
       pull-requests: read
@@ -151,6 +153,8 @@ jobs:
     # D-200: not in a run for Cluster alone.
     if: ${{ !cancelled() && github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full) && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true' || needs.changes.outputs.architecture == 'true') }}
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took 42 minutes, most of it `mix check`.
+    timeout-minutes: 90
     permissions:
       contents: read
     env:
@@ -374,6 +378,8 @@ jobs:
     name: Docs
     if: github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full)
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under 5 minutes, most of it the check of links.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -402,6 +408,8 @@ jobs:
     name: Workflows
     if: github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full)
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under a minute.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -429,6 +437,9 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    # #3023: its longest passing run took 10 minutes: a build with almost no cache, 5 minutes of it a
+    # fetch of the dependencies that stalled.
+    timeout-minutes: 30
     # Building, starting and scanning publish nothing, so this job holds no `packages: write`: the
     # Publish job below does, and only on main (#188).
     permissions:
@@ -649,10 +660,13 @@ jobs:
 
       - name: Show the logs of every container started
         if: always()
+        timeout-minutes: 2
         run: |
-          docker logs plaintext || true
-          docker logs governance || true
-          docker logs operator || true
+          # Each with a bound of its own, so one that hangs does not hide the others (#3004).
+          for container in plaintext governance operator; do
+            echo "+ docker logs $container"
+            timeout --kill-after=1s 10s docker logs "$container" || echo "exit $?: docker logs $container"
+          done
 
       - name: Scan for vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -684,6 +698,8 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    # #3023: Image's bound, since it builds the same image, from nothing when the cache is gone.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -773,6 +789,8 @@ jobs:
     needs: publish
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under a minute.
+    timeout-minutes: 10
     # It checks nothing out; it writes the index and its tags to GHCR.
     permissions:
       packages: write # pushes the index and moves its tags
@@ -1021,7 +1039,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     permissions:
       contents: read
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@a03ff49c22b595b02c38245ec96382e1418a99c6 # ehos_release-v0.6.0
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@ea1a19ab363cc8f2a24954aecf1f50bf055ad9db # ehos_release-v0.6.1
 
   # D-176: `main` requires the commit status `Cluster gate`, which these two jobs post on a pull
   # request's head. A status, not a job: GitHub counts a skipped required job as passed, and a job
@@ -1039,8 +1057,11 @@ jobs:
     timeout-minutes: 2
     permissions:
       statuses: write
+    outputs:
+      state: ${{ steps.gate.outputs.state }}
     steps:
-      - name: Post whether this pull request waits for Cluster
+      - id: gate
+        name: Post whether this pull request waits for Cluster
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -1068,6 +1089,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
             -f state="$state" -f context='Cluster gate' -f description="$description" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "state=$state" >>"$GITHUB_OUTPUT"
 
   # D-176: settles the gate that the job above left waiting, with Cluster's result on the same head.
   # A run cancelled by a newer push leaves its head's gate waiting: that head is no longer the pull
@@ -1078,7 +1100,9 @@ jobs:
     if: >-
       ${{ !cancelled()
       && github.event_name == 'pull_request' && github.base_ref == 'main'
-      && (needs.cluster.result != 'skipped' || needs.cluster-plan.result == 'failure')
+      && (needs.cluster.result != 'skipped'
+        || (needs.cluster-plan.result != 'success' && needs.cluster-gate-opens.outputs.state != 'success'
+          && !github.event.pull_request.draft))
       && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
         || contains(github.event.pull_request.labels.*.name, 'cluster-full')) }}
     runs-on: ubuntu-24.04
@@ -1090,8 +1114,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # D-183: a plan that failed skips Cluster, and the gate it left waiting fails with it.
-          CLUSTER: ${{ needs.cluster-plan.result == 'failure' && 'plan failure' || needs.cluster.result }}
+          # D-183: a plan that failed skips Cluster, and the gate it left waiting fails with it. So
+          # does a plan that its time limit ended, whose result is `cancelled` (#3035). A gate that
+          # opened as passed, and a draft's, wait for no plan and stay as they are.
+          CLUSTER: ${{ needs.cluster-plan.result != 'success' && format('plan {0}', needs.cluster-plan.result) || needs.cluster.result }}
         run: |
           if [[ "$CLUSTER" == success ]]; then
             state=success description="Cluster passed on this commit"

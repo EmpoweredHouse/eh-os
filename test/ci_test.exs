@@ -84,6 +84,39 @@ defmodule Ehos.CITest do
     assert job_names() |> Enum.filter(&(&1 == "Cluster gate")) == []
   end
 
+  # #3035: GitHub gives the result `cancelled` to a job that its `timeout-minutes` ends, and skips
+  # Cluster after it as after a plan that failed.
+  test "the Cluster gate that waits closes when the plan of Cluster fails or reaches its time limit" do
+    %{"if" => condition, "steps" => [%{"env" => env}]} = jobs()["cluster-gate-closes"]
+
+    assert String.replace(condition, ~r/\s+/, " ") =~
+             "(needs.cluster.result != 'skipped' || (needs.cluster-plan.result != 'success' " <>
+               "&& needs.cluster-gate-opens.outputs.state != 'success' && !github.event.pull_request.draft))"
+
+    assert env["CLUSTER"] ==
+             "${{ needs.cluster-plan.result != 'success' && format('plan {0}', needs.cluster-plan.result) || needs.cluster.result }}"
+  end
+
+  # #3035: a release's pull request never waits for Cluster, so a plan that does not end must not
+  # turn its gate red.
+  @tag :tmp_dir
+  test "the job that opens the Cluster gate gives the state it posted to the job that closes it",
+       %{tmp_dir: dir} do
+    waits = %{"FILTER" => "success", "TOUCHES" => "true", "FULL" => "false"}
+
+    assert jobs()["cluster-gate-opens"]["outputs"] == %{
+             "state" => "${{ steps.gate.outputs.state }}"
+           }
+
+    assert open_the_gate(dir, waits) == {"state=pending\n", "state=pending"}
+
+    assert open_the_gate(dir, Map.put(waits, "RELEASE", "true")) ==
+             {"state=success\n", "state=success"}
+
+    assert open_the_gate(dir, Map.put(waits, "TOUCHES", "false")) ==
+             {"state=success\n", "state=success"}
+  end
+
   # D-183: ExUnit's --slowest-modules and --slowest turn on --trace, which drops every test's
   # timeout and runs one module at a time.
   test "every cluster shard reports its slowest modules and keeps its timeouts" do
@@ -93,6 +126,110 @@ defmodule Ehos.CITest do
     assert run =~ "--formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes"
     assert run =~ ~s(--only "$ONLY")
     refute run =~ ~r/--slowest|--trace/
+  end
+
+  # #3004: a command with no bound held a failed shard for its 2 hours, and its log was lost.
+  @tag :tmp_dir
+  test "each command that shows the cluster's state is tried when every one of them hangs",
+       %{tmp_dir: dir} do
+    state = step(cluster_jobs()["cluster"], "Show the cluster's state")
+    [_functions, commands] = String.split(state["run"], ~r/^cluster\(\) .*$/m)
+
+    commands =
+      for line <- String.split(commands, "\n", trim: true), not (line =~ ~r/^\s*#/), do: line
+
+    {output, status} = run_with_every_command_hanging(dir, state["run"])
+    bounded = bounded_commands(dir)
+
+    assert Enum.reject(commands, &(&1 =~ ~r/^(show|cluster) /)) == []
+    assert status == 0
+    assert length(bounded) == length(commands)
+    assert Enum.all?(bounded, &String.starts_with?(&1, "--kill-after=1s 6s "))
+    assert length(Regex.scan(~r/^did not end within 6 seconds: /m, output)) == length(commands)
+    assert length(bounded) * 7 < state["timeout-minutes"] * 60
+  end
+
+  # #3004: GitHub ends a cancelled job 5 minutes after the cancel, the 10 seconds it takes to stop
+  # the running step included.
+  test "a cancelled shard shows its cluster's state and removes it before GitHub ends the job" do
+    cluster = cluster_jobs()["cluster"]
+    state = step(cluster, "Show the cluster's state")
+    down = step(cluster, "Tear it down, leaving nothing")
+
+    assert state["if"] == "failure() || cancelled()"
+    assert down["if"] == "always() && steps.up.outcome != 'skipped'"
+    assert step(cluster, "Bring up the cluster from the newest release")["id"] == "up"
+    assert (state["timeout-minutes"] + down["timeout-minutes"]) * 60 + 10 < 5 * 60
+  end
+
+  test "a shard loads br_netfilter before its cluster is made" do
+    {before, [%{"id" => "up"} | _]} =
+      Enum.split_while(cluster_jobs()["cluster"]["steps"], &(&1["id"] != "up"))
+
+    assert %{
+             "name" => "Load the bridge's netfilter before a rule asks for it",
+             "run" => "sudo modprobe br_netfilter"
+           } in before
+  end
+
+  # #1816: OpenBao crashed at start, and the job did not show why.
+  @tag :tmp_dir
+  test "the cluster's state holds the logs of the pods that crash, and not of those that run",
+       %{tmp_dir: dir} do
+    state = step(cluster_jobs()["cluster"], "Show the cluster's state")
+
+    pods = """
+    ehos-gateway-1      0/1   ContainerCreating   0               10m
+    ehos-governance-1   0/1   Init:0/1            0               10m
+    ehos-mcp-1          0/1   Pending             0               10m
+    ehos-migrate-1      0/1   Completed           0               10m
+    ehos-nats-1         1/2   Running             2 (4m ago)      10m
+    ehos-openbao-1      0/1   CrashLoopBackOff    11 (3m50s ago)  10m
+    ehos-operator-1     1/1   Running             1 (9m ago)      10m
+    """
+
+    File.write!(Path.join(dir, "pods"), pods)
+
+    {output, 0} =
+      run_with_stubs(dir, state["run"], %{
+        "timeout" => ~s(shift 2; exec "$@"),
+        "sudo" => ":",
+        "docker" => ":",
+        "kubectl" => """
+        case "$*" in
+          *"get pods --no-headers") cat "#{dir}/pods" ;;
+          *--ignore-errors*) echo "log: $*" ;;
+        esac
+        """
+      })
+
+    logs =
+      Regex.scan(~r/^log: .* logs (\S+) .*--previous=(\w+)$/m, output, capture: :all_but_first)
+
+    assert logs ==
+             for(
+               pod <- ["ehos-openbao-1", "ehos-nats-1", "ehos-gateway-1"],
+               previous <- ["false", "true"],
+               do: [pod, previous]
+             )
+  end
+
+  @tag :tmp_dir
+  test "the log of each container Image started is tried when every one of them hangs",
+       %{tmp_dir: dir} do
+    logs = step(jobs()["image"], "Show the logs of every container started")
+
+    {_output, status} = run_with_every_command_hanging(dir, logs["run"])
+
+    assert status == 0
+
+    assert bounded_commands(dir) ==
+             for(
+               name <- ~w(plaintext governance operator),
+               do: "--kill-after=1s 10s docker logs #{name}"
+             )
+
+    assert is_integer(logs["timeout-minutes"])
   end
 
   # D-183: a pull request waits for the core in shards; the full run adds a shard for each other
@@ -240,6 +377,15 @@ defmodule Ehos.CITest do
 
     for job <- ~w(cluster-gate-opens cluster-gate-closes),
         do: assert(jobs()[job]["if"] =~ "github.event_name == 'pull_request'")
+  end
+
+  # #3023: GitHub ends a job with no bound of its own after 6 hours. A job that calls a reusable
+  # workflow has no `runs-on`, and GitHub takes no limit on it.
+  test "each job that runs on a runner has a time limit" do
+    on_a_runner = for {name, %{"runs-on" => _} = job} <- jobs(), do: {name, job}
+
+    assert on_a_runner != []
+    assert for({name, job} <- on_a_runner, not is_integer(job["timeout-minutes"]), do: name) == []
   end
 
   # D-200: each shard repeats about 13 minutes of setup, so the core runs in two.
@@ -544,13 +690,24 @@ defmodule Ehos.CITest do
     _ = GitCheckout.git!(repo, ["update-ref", "refs/remotes/origin/main", on_main])
     _ = GitCheckout.git!(repo, ["tag", "origin/main", on_tag])
 
-    assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
+    package = "The commit is on main, and the tag names it"
+
+    assert release_step(dir, repo, package, %{"READ_FROM" => on_tag}) ==
+             {"::error::#{on_tag} is not on main\n", 1}
+
+    # D-268: Cluster k3s compiles the commit's dependencies only once it is on main.
+    assert release_step(dir, repo, "The commit is on main", %{}, "cluster-k3s") ==
              {"::error::#{on_tag} is not on main\n", 1}
 
     _ = GitCheckout.git!(repo, ["checkout", "--quiet", on_main])
 
-    assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
-             {"", 0}
+    assert release_step(dir, repo, package, %{"READ_FROM" => on_main}) == {"", 0}
+    assert release_step(dir, repo, "The commit is on main", %{}, "cluster-k3s") == {"", 0}
+
+    # Started by hand on `main`, which moved between the two checkouts.
+    assert release_step(dir, repo, package, %{"READ_FROM" => on_tag}) ==
+             {"::error::The k3s the cluster tests run on was read from #{on_tag}, not from " <>
+                "#{on_main}\n", 1}
 
     gh = """
     case "$2" in
@@ -838,11 +995,40 @@ defmodule Ehos.CITest do
     {File.read!(output), status}
   end
 
+  # What the script that opens the Cluster gate gives the job that closes it, and the state it posts.
+  defp open_the_gate(dir, env) do
+    [%{"id" => "gate", "run" => script}] = jobs()["cluster-gate-opens"]["steps"]
+    gh = Path.join(dir, "gh")
+    File.write!(gh, ~s(#!/bin/sh\nprintf '%s\\n' "$@" >"#{dir}/posted"\n))
+    File.chmod!(gh, 0o755)
+    output = Path.join(dir, "output")
+    File.write!(output, "")
+
+    env =
+      Map.merge(
+        %{
+          "DRAFT" => "false",
+          "RELEASE" => "false",
+          "HEAD_SHA" => String.duplicate("a", 40),
+          "GITHUB_REPOSITORY" => "owner/repo",
+          "GITHUB_SERVER_URL" => "https://github.com",
+          "GITHUB_RUN_ID" => "1",
+          "GITHUB_OUTPUT" => output,
+          "PATH" => "#{dir}:#{System.get_env("PATH")}"
+        },
+        env
+      )
+
+    {_, 0} = System.cmd("bash", ["-e", "-c", script], env: env, stderr_to_stdout: true)
+    [state] = Regex.run(~r/^state=.*$/m, File.read!(Path.join(dir, "posted")))
+    {File.read!(output), state}
+  end
+
   # A step of release.yml's `package` on a preview by hand, run in `repo` with `gh` from `dir`: what
   # it prints and its exit status.
-  defp release_step(dir, repo, name, env) do
+  defp release_step(dir, repo, name, env, job \\ "package") do
     step =
-      YamlElixir.read_from_file!(".github/workflows/release.yml")["jobs"]["package"]["steps"]
+      YamlElixir.read_from_file!(".github/workflows/release.yml")["jobs"][job]["steps"]
       |> Enum.find(&(&1["name"] == name))
 
     env =
@@ -858,6 +1044,31 @@ defmodule Ehos.CITest do
 
     System.cmd("bash", ["-e", "-c", step["run"]], cd: repo, env: env, stderr_to_stdout: true)
   end
+
+  # A step's script where `timeout` ends every command it is given as one that hung.
+  defp run_with_every_command_hanging(dir, script) do
+    run_with_stubs(dir, script, %{
+      "timeout" => ~s(echo "$*" >>"#{dir}/bounded"; exit 124),
+      "sudo" => ~s(exec "$@")
+    })
+  end
+
+  defp run_with_stubs(dir, script, stubs) do
+    for {name, body} <- stubs do
+      path = Path.join(dir, name)
+      # Not `sh`: on a runner it is dash, which drops the functions that bash exports.
+      File.write!(path, "#!/usr/bin/env bash\n#{body}\n")
+      File.chmod!(path, 0o755)
+    end
+
+    env = %{"PATH" => "#{dir}:#{System.get_env("PATH")}", "RUNNER_TEMP" => dir}
+    System.cmd("bash", ["-e", "-c", script], env: env, stderr_to_stdout: true)
+  end
+
+  defp bounded_commands(dir),
+    do: dir |> Path.join("bounded") |> File.read!() |> String.split("\n", trim: true)
+
+  defp step(%{"steps" => steps}, name), do: Enum.find(steps, &(&1["name"] == name))
 
   defp night(run?), do: "run=#{run?}\nfull=true\nref=#{String.duplicate("a", 40)}\n"
 

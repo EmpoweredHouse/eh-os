@@ -26,21 +26,21 @@ accepted on 29 December 2026, for [#2893](https://github.com/EmpoweredHouse/eh-o
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893), [#2995](https://github.com/EmpoweredHouse/eh-os/pull/2995) |
-| 1 · A release names its oldest Kubernetes | ◐ | [#2997](https://github.com/EmpoweredHouse/eh-os/issues/2997), [#2999](https://github.com/EmpoweredHouse/eh-os/pull/2999) |
+| 1 · A release names its oldest Kubernetes | ☑ | [#2997](https://github.com/EmpoweredHouse/eh-os/issues/2997), [#2999](https://github.com/EmpoweredHouse/eh-os/pull/2999) |
 | 2 · The code of the cluster is in `ehos_platform` | ☑ | [#2998](https://github.com/EmpoweredHouse/eh-os/issues/2998), [ehos-tools#1912](https://github.com/EmpoweredHouse/ehos-tools/pull/1912) |
-| 3 · The developer's cluster uses that code | ◐ | [#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002) |
-| 4 · A server's installation path takes `local` | ◐ | [#3003](https://github.com/EmpoweredHouse/eh-os/issues/3003), [ehos-tools#1918](https://github.com/EmpoweredHouse/ehos-tools/pull/1918) |
+| 3 · The developer's cluster uses that code | ☑ | [#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002), [#3033](https://github.com/EmpoweredHouse/eh-os/pull/3033) |
+| 4 · A server's installation path takes `local` | ☑ | [#3003](https://github.com/EmpoweredHouse/eh-os/issues/3003), [ehos-tools#1918](https://github.com/EmpoweredHouse/ehos-tools/pull/1918) |
 | 5 · `up`, `invite`, `status`, `stop`, `start`, `down` | ☐ | |
 | 6 · `setup`, `push`, `upgrade` and the sign-in | ☐ | |
 | 7 · The release, the guide and the judge | ☐ | |
 
-**Current:** `ehos_platform` 0.30.0 is released with the code of step 2. The user gave the go for steps
-3 and 4 on 29 December 2026. They run at the same time, each in a session of its own: step 3 in eh-os,
-step 4 in ehos-tools. The code of step 1 is on `main`, but its step stays open until a release of EHOS
-has the field. The user decided to make that release later, but before step 5 starts.
+**Current:** steps 1 to 4 are done. EHOS 0.51.0 is the first release with `oldest_kubernetes`, and
+`ehos_platform` 0.31.0 has the code of steps 2 and 4. Step 5 runs in a session of its own, in
+ehos-tools. The user gave the go for it on 30 December 2026, before EHOS 0.51.0 was released: only the
+end-to-end test of the step needs that release.
 
-**Next:** the end of steps 3 and 4. Before step 5: the release of EHOS with the field, on the user's
-go, which closes step 1. Beside the steps,
+**Next:** the end of step 5, then step 6 on the user's go. The `upgrade` part of its test needs a
+second release of EHOS with the field. Beside the steps,
 [#3000](https://github.com/EmpoweredHouse/eh-os/issues/3000) adds a way to start the check of an
 older Kubernetes by hand, before a release needs it.
 
