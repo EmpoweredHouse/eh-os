@@ -187,6 +187,17 @@ defmodule Ehos.Licensing.ChangesOutsideTest do
       assert {traced(["second_factor_cover"]), reports()} ==
                {[{"second_factor_cover", "update"}], []}
     end
+
+    test "loaded with nothing to change writes neither a trace nor a decision" do
+      run(fn -> :ok = Store.sync_second_factor_cover() end)
+      forget_changes()
+      decisions = run(fn -> governance_decisions("license.second_factor_cover") end)
+
+      run(fn -> :ok = Store.sync_second_factor_cover() end)
+
+      assert {traced(["second_factor_cover"]), reports()} == {[], []}
+      assert run(fn -> governance_decisions("license.second_factor_cover") end) == decisions
+    end
   end
 
   defp traced(tables \\ @traced) do
