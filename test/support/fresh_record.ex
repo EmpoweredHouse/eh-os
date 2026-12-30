@@ -23,14 +23,11 @@ defmodule Ehos.FreshRecord do
           "WHERE schemaname = current_schema() AND tablename = 'audit_events'"
       )
 
-    Repo.query!("CREATE TEMPORARY TABLE audit_events (LIKE audit_events INCLUDING DEFAULTS)")
+    _created =
+      Repo.query!("CREATE TEMPORARY TABLE audit_events (LIKE audit_events INCLUDING DEFAULTS)")
 
-    for [index] <- indexes,
-        do:
-          Repo.query!(
-            String.replace(index, ~r/ ON \S+\.audit_events /, " ON pg_temp.audit_events ")
-          )
-
-    :ok
+    Enum.each(indexes, fn [index] ->
+      Repo.query!(String.replace(index, ~r/ ON \S+\.audit_events /, " ON pg_temp.audit_events "))
+    end)
   end
 end
