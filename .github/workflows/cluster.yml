@@ -311,6 +311,15 @@ jobs:
           echo "::add-mask::$with_username"
           echo "::add-mask::$without"
 
+      # #3004: without this, the first rule with `physdev` that k3s writes, for a NetworkPolicy, has
+      # the kernel load br_netfilter while it holds the lock of nf_tables. The module's start waits
+      # for the lock of the network devices, and a device being made or removed holds that one and
+      # waits for nf_tables. Neither lock is given back: each program that asks for the network then
+      # hangs, `timeout` around it or not, and the job's log can be lost. A module that is loaded
+      # already takes no lock.
+      - name: Load the bridge's netfilter before a rule asks for it
+        run: sudo modprobe br_netfilter
+
       # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
       # the build under test over it, so every pull request runs its migrations over the last
       # release's data (test/cluster/upgrade_test.exs). The job's own token reads eh-os's release
@@ -467,6 +476,23 @@ jobs:
               *) echo "exit $status: $command" ;;
             esac
           }
+          # #1816: a pod that keeps crashing says why in the log of the container before. The 3 pods
+          # with the most restarts, since the time is short. Without --ignore-errors, a container
+          # with no earlier run ends kubectl's read of the others.
+          logs_of_pods_not_ready() {
+            local kubectl=(kubectl --context k3d-ehos -n ehos-system) pod previous
+            "${kubectl[@]}" get pods --no-headers |
+              awk '{split($2, ready, "/")} ready[1] != ready[2] && $3 != "Completed" {print $4, $1}' |
+              sort -k1,1nr | head -n 3 |
+              while read -r _ pod; do
+                for previous in false true; do
+                  echo "== $pod, previous=$previous"
+                  "${kubectl[@]}" logs "$pod" --all-containers --ignore-errors --prefix --tail=100 \
+                    --previous=$previous </dev/null || true
+                done
+              done
+          }
+          export -f logs_of_pods_not_ready
           cluster() { show kubectl --context k3d-ehos "$@"; }
 
           # #862: a node short of disk fails pods in ways that do not name it.
@@ -491,6 +517,7 @@ jobs:
           cluster -n ehos-system describe pods
           cluster -n ehos-system logs deploy/ehos-governance --all-containers --tail=5000
           cluster -n ehos-system logs deploy/ehos-operator --tail=5000
+          show bash -c logs_of_pods_not_ready
           cluster -n ehos-data logs deploy/ehos-keeper --tail=500
           cluster -n ehos-env-production describe pods
           cluster get events -A --sort-by=.metadata.creationTimestamp

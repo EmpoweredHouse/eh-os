@@ -162,6 +162,58 @@ defmodule Ehos.CITest do
     assert (state["timeout-minutes"] + down["timeout-minutes"]) * 60 + 10 < 5 * 60
   end
 
+  test "a shard loads br_netfilter before its cluster is made" do
+    {before, [%{"id" => "up"} | _]} =
+      Enum.split_while(cluster_jobs()["cluster"]["steps"], &(&1["id"] != "up"))
+
+    assert %{
+             "name" => "Load the bridge's netfilter before a rule asks for it",
+             "run" => "sudo modprobe br_netfilter"
+           } in before
+  end
+
+  # #1816: OpenBao crashed at start, and the job did not show why.
+  @tag :tmp_dir
+  test "the cluster's state holds the logs of the pods that crash, and not of those that run",
+       %{tmp_dir: dir} do
+    state = step(cluster_jobs()["cluster"], "Show the cluster's state")
+
+    pods = """
+    ehos-gateway-1      0/1   ContainerCreating   0               10m
+    ehos-governance-1   0/1   Init:0/1            0               10m
+    ehos-mcp-1          0/1   Pending             0               10m
+    ehos-migrate-1      0/1   Completed           0               10m
+    ehos-nats-1         1/2   Running             2 (4m ago)      10m
+    ehos-openbao-1      0/1   CrashLoopBackOff    11 (3m50s ago)  10m
+    ehos-operator-1     1/1   Running             1 (9m ago)      10m
+    """
+
+    File.write!(Path.join(dir, "pods"), pods)
+
+    {output, 0} =
+      run_with_stubs(dir, state["run"], %{
+        "timeout" => ~s(shift 2; exec "$@"),
+        "sudo" => ":",
+        "docker" => ":",
+        "kubectl" => """
+        case "$*" in
+          *"get pods --no-headers") cat "#{dir}/pods" ;;
+          *--ignore-errors*) echo "log: $*" ;;
+        esac
+        """
+      })
+
+    logs =
+      Regex.scan(~r/^log: .* logs (\S+) .*--previous=(\w+)$/m, output, capture: :all_but_first)
+
+    assert logs ==
+             for(
+               pod <- ["ehos-openbao-1", "ehos-nats-1", "ehos-gateway-1"],
+               previous <- ["false", "true"],
+               do: [pod, previous]
+             )
+  end
+
   @tag :tmp_dir
   test "the log of each container Image started is tried when every one of them hangs",
        %{tmp_dir: dir} do
@@ -995,12 +1047,17 @@ defmodule Ehos.CITest do
 
   # A step's script where `timeout` ends every command it is given as one that hung.
   defp run_with_every_command_hanging(dir, script) do
-    for {name, body} <- [
-          {"timeout", ~s(echo "$*" >>"#{dir}/bounded"; exit 124)},
-          {"sudo", ~s(exec "$@")}
-        ] do
+    run_with_stubs(dir, script, %{
+      "timeout" => ~s(echo "$*" >>"#{dir}/bounded"; exit 124),
+      "sudo" => ~s(exec "$@")
+    })
+  end
+
+  defp run_with_stubs(dir, script, stubs) do
+    for {name, body} <- stubs do
       path = Path.join(dir, name)
-      File.write!(path, "#!/bin/sh\n#{body}\n")
+      # Not `sh`: on a runner it is dash, which drops the functions that bash exports.
+      File.write!(path, "#!/usr/bin/env bash\n#{body}\n")
       File.chmod!(path, 0o755)
     end
 
