@@ -84,37 +84,52 @@ defmodule EhosWeb.SecondFactorRequirementLive do
               </p>
             </.notice>
 
-            <.form
-              for={@form}
-              id="requirement-form"
-              phx-submit="require"
-              class="flex max-w-md flex-wrap items-end gap-3"
+            <div
+              id="requirement-day"
+              class="space-y-3 rounded-lg border border-line-faint bg-surface-1 p-4"
             >
-              <.input
-                field={@form[:starts_on]}
-                type="date"
-                label="First day, UTC"
-                min={Date.to_iso8601(@today)}
-                required
-              />
-              <%= if is_nil(@reading.starts_on) do %>
-                <.button id="require-submit" variant="primary" {stop}>
-                  Require a second factor
-                </.button>
-              <% else %>
-                <.button id="move-submit" variant="primary">Move the day</.button>
-              <% end %>
-            </.form>
+              <h3 class="text-sm font-medium text-fg">
+                {if @reading.starts_on, do: "Move the first day", else: "Set the first day"}
+              </h3>
+              <p class="text-sm">
+                When you {if @reading.starts_on, do: "move", else: "set"} the day, EHOS sends mail to each person the requirement covers who has no second factor yet.
+              </p>
+              <.form for={@form} id="requirement-form" phx-submit="require" class="form-row">
+                <.input
+                  field={@form[:starts_on]}
+                  type="date"
+                  label="First day, UTC"
+                  min={Date.to_iso8601(@today)}
+                  required
+                />
+                <%= if is_nil(@reading.starts_on) do %>
+                  <.button id="require-submit" variant="primary" {stop}>
+                    Require a second factor
+                  </.button>
+                <% else %>
+                  <.button id="move-submit" variant="primary">Move the first day</.button>
+                <% end %>
+              </.form>
+            </div>
 
-            <.button
+            <div
               :if={@reading.starts_on}
-              id="turn-off"
-              variant="danger"
-              phx-click="turn_off"
-              data-confirm="Turn the requirement off? People without a second factor can then sign in with a password or a link alone."
+              id="requirement-off"
+              class="space-y-3 rounded-lg border border-line-faint bg-surface-1 p-4"
             >
-              Turn the requirement off
-            </.button>
+              <h3 class="text-sm font-medium text-fg">Turn the requirement off</h3>
+              <p class="text-sm">
+                If you turn the requirement off, people without a second factor can sign in with a password or a link alone.
+              </p>
+              <.button
+                id="turn-off"
+                variant="danger"
+                phx-click="turn_off"
+                data-confirm="Turn the requirement off? People without a second factor can then sign in with a password or a link alone."
+              >
+                Turn the requirement off
+              </.button>
+            </div>
           </div>
         </.enterprise_off>
       </.section>
@@ -173,8 +188,10 @@ defmodule EhosWeb.SecondFactorRequirementLive do
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
+  # A flash shows plain text, so the command loses the backquotes that the API and
+  # docs/refusals.md give it; the notice above the form shows it as code.
   defp refused({:enterprise_required, refused}, manages),
-    do: EnterpriseRequired.sentence(refused, manages)
+    do: refused |> EnterpriseRequired.sentence(manages) |> String.replace("`", "")
 
   defp refused(refusal, _manages), do: refusal(refusal)
 
