@@ -1,9 +1,9 @@
 # Run by test/cluster/move_test.exs in the governance pod, with `bin/ehos eval`, after a prelude
 # that binds administrator.exs and environment.exs. It invites `moved@move.test`, unless an earlier
 # run did, since EHOS never deletes a person and a developer's cluster would collect one a run
-# (#1311); gives them a new password as the settings page sets it, and issues them a
-# credential for EHOS's API as the terminal's sign-in does (D-89): EHOS names its issuer, the
-# console's address, in it. Prints one line, `MOVE <json>`, with the person's address, password and
+# (#1311); gives them a new password as the settings page sets it, or a reset link after an earlier
+# run, and issues them a credential for EHOS's API as the terminal's sign-in does (D-89): EHOS
+# names its issuer, the console's address, in it. Prints one line, `MOVE <json>`, with the person's address, password and
 # credential, which the test never prints.
 
 alias Ehos.Accounts
@@ -31,10 +31,19 @@ alias Ehos.Repo
     # Well past the 12 characters a password needs, and nothing a form encoding mangles.
     password = 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
-    case Accounts.update_person_password(Scope.for_person(person), %{
-           "password" => password,
-           "password_confirmation" => password
-         }) do
+    attrs = %{"password" => password, "password_confirmation" => password}
+
+    # #2965: a change in the settings asks for the current password, which an earlier run printed
+    # and kept nowhere; the release command's link sets a new one, as for a lost password.
+    set =
+      if Accounts.password?(person) do
+        {:ok, %{link: {:reset, token}}} = Accounts.release_second_factors(email)
+        Accounts.reset_password(token, attrs)
+      else
+        Accounts.update_person_password(Scope.for_person(person), attrs)
+      end
+
+    case set do
       {:ok, _changed} -> :ok
       {:error, _refused} -> raise "the password was not set"
     end

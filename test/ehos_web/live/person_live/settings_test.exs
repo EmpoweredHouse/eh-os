@@ -309,6 +309,93 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
   end
 
+  # #2965: a session that a forwarded sign-in link opened does not set a new password without the
+  # current one, and the person is told by mail.
+  describe "update password form, for a person who has a password" do
+    setup %{conn: conn} do
+      person = person_fixture() |> set_password()
+      %{conn: log_in_person(conn, person), person: person}
+    end
+
+    test "asks for the current password and offers a reset", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
+
+      assert has_element?(lv, "#password_form input[name='person[current_password]']")
+      assert has_element?(lv, ~s(#password-reset[href="/people/reset-password"]))
+    end
+
+    test "with the current password, changes it and mails the person", c do
+      form = password_form(c.conn, valid_person_password())
+      changed = follow_trigger_action(form, c.conn)
+
+      assert Phoenix.Flash.get(changed.assigns.flash, :info) == "You changed your password."
+      assert Accounts.get_person_by_email_and_password(c.person.email, "a new password!")
+
+      assert_received {:email, %Swoosh.Email{subject: "A new password" <> _}}
+    end
+
+    test "with a wrong current password, says so and changes nothing", c do
+      form = password_form(c.conn, "not the password")
+      refused = follow_trigger_action(form, c.conn)
+
+      assert redirected_to(refused) == ~p"/account/profile"
+
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) ==
+               "EHOS did not change your password. The current password is not correct."
+
+      assert Accounts.get_person_by_email_and_password(c.person.email, valid_person_password())
+      refute_received {:email, %Swoosh.Email{subject: "A new password" <> _}}
+    end
+
+    test "without the current password, shows the field's error", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
+
+      lv
+      |> form("#password_form", %{
+        "person" => %{
+          "password" => "a new password!",
+          "password_confirmation" => "a new password!"
+        }
+      })
+      |> render_submit()
+
+      assert has_element?(lv, "#password_form", "can't be blank")
+    end
+
+    test "without mail, offers no reset and promises no mail", %{conn: conn} do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      {:ok, lv, html} = live(conn, ~p"/account/profile")
+
+      refute has_element?(lv, "#password-reset")
+      refute html =~ "mails you a notice"
+    end
+
+    defp password_form(conn, current) do
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
+
+      form =
+        form(lv, "#password_form", %{
+          "person" => %{
+            "current_password" => current,
+            "password" => "a new password!",
+            "password_confirmation" => "a new password!"
+          }
+        })
+
+      render_submit(form)
+      form
+    end
+  end
+
+  describe "update password form, for a person who has no password" do
+    test "asks for no current password", %{conn: conn} do
+      {:ok, lv, html} = conn |> log_in_person(person_fixture()) |> live(~p"/account/profile")
+
+      refute has_element?(lv, "#password_form input[name='person[current_password]']")
+      assert html =~ "mails you a notice"
+    end
+  end
+
   describe "confirm email" do
     @describetag evidence: "D-257"
 

@@ -49,6 +49,7 @@ defmodule EhosWeb.PersonLive.Settings do
         name_form={@name_form}
         email_form={@email_form}
         password_form={@password_form}
+        password?={@password?}
         current_email={@current_email}
         email_change={@email_change}
         code_form={@code_form}
@@ -91,6 +92,7 @@ defmodule EhosWeb.PersonLive.Settings do
       |> assign(:name_form, to_form(Accounts.Person.name_changeset(person, %{})))
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
+      |> assign(:password?, Accounts.password?(person))
       |> assign(:trigger_submit, false)
       |> assign(:mail_enabled?, Mailer.enabled?())
       |> assign(:confirming, nil)

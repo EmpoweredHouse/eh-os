@@ -465,7 +465,10 @@ defmodule Ehos.Accounts.EmailChangeTest do
       id = change_id(c.scope)
 
       {:ok, {person, _expired}} =
-        Accounts.update_person_password(c.scope, %{password: "a new valid password"})
+        Accounts.update_person_password(c.scope, %{
+          password: "a new valid password",
+          current_password: valid_person_password()
+        })
 
       scope = Scope.for_person(person)
       assert Accounts.email_change(scope) == nil

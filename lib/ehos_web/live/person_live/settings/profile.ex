@@ -12,6 +12,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
   attr :name_form, :any, required: true
   attr :email_form, :any, required: true
   attr :password_form, :any, required: true
+  attr :password?, :boolean, required: true
   attr :current_email, :string, required: true
   attr :email_change, :map, default: nil
   attr :code_form, :any, required: true
@@ -107,7 +108,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
 
       <.row
         title="Password"
-        about="If you change your password, EHOS signs out your terminals and your AI assistants."
+        about={password_about(@mail_enabled?)}
       >
         <.form
           for={@password_form}
@@ -125,6 +126,23 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
             spellcheck="false"
             value={@current_email}
           />
+          <%!-- #2965: a session that a forwarded sign-in link opened does not know the password,
+          and so does not set a new one. --%>
+          <.input
+            :if={@password?}
+            field={@password_form[:current_password]}
+            type="password"
+            label="Current password"
+            autocomplete="current-password"
+            spellcheck="false"
+            required
+          />
+          <p :if={@password? and @mail_enabled?} class="text-sm text-fg-secondary">
+            If you do not know your current password, set a new one with a link that EHOS mails to you:
+            <.link id="password-reset" href={~p"/people/reset-password"} class="underline">
+              Forgot your password?
+            </.link>
+          </p>
           <.input
             field={@password_form[:password]}
             type="password"
@@ -244,4 +262,13 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
     </div>
     """
   end
+
+  # Without mail, EHOS tells nobody of a new password.
+  defp password_about(true = _mail_enabled?),
+    do:
+      "If you change your password, EHOS signs out your terminals and your AI assistants, and " <>
+        "mails you a notice."
+
+  defp password_about(false = _mail_enabled?),
+    do: "If you change your password, EHOS signs out your terminals and your AI assistants."
 end

@@ -17,6 +17,8 @@ defmodule Ehos.Accounts.Person do
     # D-80: optional, as the person wants to be shown; never a key, which is the id.
     field :name, :string
     field :password, :string, virtual: true, redact: true
+    # Given with a change of one's own password in the settings, never stored.
+    field :current_password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
     field :confirmed_at, :utc_datetime
     # Set by Ehos.Accounts.disable_person/2, never cast.
@@ -94,13 +96,32 @@ defmodule Ehos.Accounts.Person do
       validations on a LiveView form), this option can be set to `false`.
       Defaults to `true`.
   """
-  @spec password_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
+  @spec password_changeset(t() | Ecto.Changeset.t(), map(), keyword()) :: Ecto.Changeset.t()
   def password_changeset(person, attrs, opts \\ []) do
     person
     |> cast(attrs, [:password])
     |> validate_confirmation(:password, message: "does not match password")
     |> validate_password(opts)
   end
+
+  @doc """
+  A person changeset for a change of their own password in the settings: the new password, as
+  `password_changeset/3` validates it, and the current password when the person has one. It
+  checks that the current password is given, not that it is correct: `Ehos.Accounts` checks it,
+  within the limit of wrong passwords. It takes the options of `password_changeset/3`.
+  """
+  @spec own_password_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
+  def own_password_changeset(person, attrs, opts \\ []) do
+    person
+    |> cast(attrs, [:current_password])
+    |> current_password_required(person)
+    |> password_changeset(attrs, opts)
+  end
+
+  defp current_password_required(changeset, %__MODULE__{hashed_password: nil}), do: changeset
+
+  defp current_password_required(changeset, _person),
+    do: validate_required(changeset, [:current_password])
 
   defp validate_password(changeset, opts) do
     changeset
