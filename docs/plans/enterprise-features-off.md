@@ -41,7 +41,7 @@ their issues.
 | 7 · The digest in the report, if phase 6's record says so | ◐ | [#2662](https://github.com/EmpoweredHouse/eh-os/issues/2662), [#2701](https://github.com/EmpoweredHouse/eh-os/pull/2701), [ehos-tools#1711](https://github.com/EmpoweredHouse/ehos-tools/pull/1711); the license server's part is [ehos_license#55](https://github.com/EmpoweredHouse/ehos_license/issues/55) |
 | 8 · The judge, and the architecture | ☐ | |
 
-**Current:** phases 0, 1, 2, 3, 4 and 6 are done: the release holds an empty list of Enterprise features, the one way to check one, and the generated list of places that check one. A feature has a state with its dates, a widening action asks `Ehos.Licensing.require/2`, and the API refuses with `enterprise_required`, which `ehosctl` explains. A card of a feature that is off says why with `<.enterprise_off>`, and stops the controls that add something; no page uses it yet. From 30 days before an Enterprise license ends until 30 days after, the console shows a banner, administrators get mail, and EHOS's API and `ehosctl` say the day. Phase 7's report carries the digest and the commit, also in its minimum, while the license server does not yet read them (25 December 2026).
+**Current:** phases 0, 1, 2, 3, 4 and 6 are done: the release holds the list of Enterprise features (empty then, `required_second_factor` now), the one way to check one, and the generated list of places that check one. A feature has a state with its dates, a widening action asks `Ehos.Licensing.require/2`, and the API refuses with `enterprise_required`, which `ehosctl` explains. A card of a feature that is off says why with `<.enterprise_off>`, and stops the controls that add something; no page uses it yet. From 30 days before an Enterprise license ends until 30 days after, the console shows a banner, administrators get mail, and EHOS's API and `ehosctl` say the day. Phase 7's report carries the digest and the commit, also in its minimum, while the license server does not yet read them (25 December 2026).
 
 **Next:** phase 5, `ehos_license` reads the list of features, widened by [D-269](../adr/0269-an-enterprise-license-turns-on-all-enterprise-features-by-default-and-the-license-server-signs-each-new-one-into-it-at-the-next-answer.md) and under way in [#3059](https://github.com/EmpoweredHouse/eh-os/issues/3059) (30 December 2026). The list of features names `required_second_factor` since step 8 of [a-second-factor-at-sign-in.md](a-second-factor-at-sign-in.md). Phase 8 waits for phases 5 and 7. Phase 7 closes once the license server flags a build that no release has, in ehos_license#55.
 
@@ -282,14 +282,17 @@ Staff choose an EE license's features from `features.json`, with its labels.
 features" by default, and "Only chosen features" offers the entries of `features.json` with their
 labels. The license server signs every entry into a license for all features at each answer, and
 an issuer widens a license in force in one step
-([ehos_license#138](https://github.com/EmpoweredHouse/ehos_license/issues/138)). eh-os's part is the
-protocol's example and its test, under [#3059](https://github.com/EmpoweredHouse/eh-os/issues/3059).
+([ehos_license#138](https://github.com/EmpoweredHouse/ehos_license/issues/138)). eh-os's part, under
+[#3059](https://github.com/EmpoweredHouse/eh-os/issues/3059), is the protocol's example and its
+test, a stored license that takes every claim of a token signed again, and an answer's token that
+names fewer features than the stored license refused.
 
 Done when: `ehos_license`'s CI is green with the tests below. Stop after: yes.
 
 - `ehos_license` (modified): `features.json` copied with the protocol's examples, at the same
   commit of eh-os; the form for an EE license offers its entries that are not retired.
-- Tests first: the features staff can choose are exactly the names of `features.json`; and, as
+- Tests first: the features staff can choose are the names of `features.json` that are not retired;
+  and, as
   D-269's Confirmation says, an EE license is for all features by default, a license for all
   features names every entry, retired ones included, the next answer after the list gains an entry
   carries it under the same `jti`, `iat`, `nbf` and `exp`, and an issuer widens a license in force
