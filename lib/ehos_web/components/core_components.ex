@@ -692,6 +692,11 @@ defmodule EhosWeb.CoreComponents do
   row whose id is `for`: a button with a chevron and its label, which says what opens.
   """
   attr :for, :string, required: true, doc: "the id of the row"
+
+  attr :opens, JS,
+    default: %JS{},
+    doc: "what else a click does, such as a push that asks for a detail too large to send before"
+
   slot :inner_block, required: true
 
   @spec detail_toggle(map()) :: Phoenix.LiveView.Rendered.t()
@@ -703,9 +708,9 @@ defmodule EhosWeb.CoreComponents do
       aria-expanded="false"
       aria-controls={"#{@for}-detail"}
       phx-click={
-        {"hidden", "hidden"}
         # By attribute, not `#id`: an id may hold a dot or a colon that a selector would read.
-        |> JS.toggle_attribute(to: ~s([id="#{@for}-detail"]))
+        @opens
+        |> JS.toggle_attribute({"hidden", "hidden"}, to: ~s([id="#{@for}-detail"]))
         |> JS.toggle_attribute({"aria-expanded", "true", "false"}, to: ~s([id="#{@for}-toggle"]))
       }
       class="group inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-sm text-fg focus-ring"

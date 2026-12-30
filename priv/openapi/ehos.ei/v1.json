@@ -859,7 +859,7 @@
               "pseudonymGeneration": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "1 at creation. A new generation gives every identifier a new pseudonym."
+                "description": "1 at creation. A new generation gives every identifier a new pseudonym. When it changes, read every view whole, with no `since`: rows read before hold the older pseudonyms."
               }
             },
             "additionalProperties": false

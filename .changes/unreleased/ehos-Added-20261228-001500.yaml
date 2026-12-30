@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'If the pseudonym key of the role `ei` is lost, an administrator can accept the new key, on Installation › Empowered Intelligence or with `POST /api/v1/ei-pseudonym-key`. EHOS then lets recipients read again, and gives every recipient a new generation of pseudonyms, so a recipient must read every view again from the start. Before, a lost key refused every read for good.'
+time: 2026-12-28T00:15:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2870

@@ -122,6 +122,9 @@ words, starting with "None:".
 | DELETE | /api/v1/ei-recipients/:id | `ehosctl ei-recipients remove <name>`, which finds the id by its name (D-EI, in no ehosctl release yet) |
 | POST | /api/v1/ei-recipients/:id/keys | `ehosctl ei-recipients keys add <name> --key-file <path> [--expires-in-days N]` (D-EI, in no ehosctl release yet) |
 | DELETE | /api/v1/ei-recipients/:id/keys/:kid | `ehosctl ei-recipients keys remove <name> <kid>` (D-EI, in no ehosctl release yet) |
+| GET | /api/v1/ei-exports | `ehosctl ei-exports` (D-EI, in no ehosctl release yet) |
+| GET | /api/v1/ei-pseudonym-key | `ehosctl ei-recipients pseudonym-key` (D-EI, in no ehosctl release yet) |
+| POST | /api/v1/ei-pseudonym-key | `ehosctl ei-recipients pseudonym-key accept <fingerprint>` (D-EI, in no ehosctl release yet) |
 | GET | /api/v1/license | `ehosctl license show` (D-212); EmpoweredHouse/ehos-tools#1801 adds the line of the Enterprise features and whether each is on (D-247), and EHOS's #2924 the warning and the lapses, which `ehosctl` prints with the end and the days left (D-247, EmpoweredHouse/ehos-tools#1809) |
 | POST | /api/v1/license | `ehosctl license install <file>` (D-212) |
 | POST | /api/v1/license/register | `ehosctl license register`, which shows the code and waits for the license (D-212) |
@@ -211,6 +214,9 @@ when an action has no row, a row names no action, or a route named here is not t
 | deployment_identity.trust | `POST /api/v1/applications/:name/deployment-trusts` |
 | deployment_identity.untrust | `DELETE /api/v1/applications/:name/deployment-trusts/:id` |
 | ei.read | None: a recipient of the ei role records it when it reads through the role, which asks the governance plane's internal listener; no person and no `ehosctl` reads so (D-EI) |
+| ei_export.read | `GET /api/v1/ei-exports`, recorded only when refused |
+| ei_pseudonym_key.read | `GET /api/v1/ei-pseudonym-key`, recorded only when refused |
+| ei_pseudonym_key.renew | `POST /api/v1/ei-pseudonym-key` (D-EI) |
 | ei_recipient.add | `POST /api/v1/ei-recipients` (D-EI) |
 | ei_recipient.read | `GET /api/v1/ei-recipients`, recorded only when refused |
 | ei_recipient.remove | `DELETE /api/v1/ei-recipients/:id` (D-EI) |

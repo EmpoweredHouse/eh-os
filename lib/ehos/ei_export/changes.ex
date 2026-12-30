@@ -4,7 +4,8 @@ defmodule Ehos.EiExport.Changes do
   candidate's, each value that starts or stops leaving for the `ei` role, or that leaves on both
   sides another way, and whether the description of the business leaves (`changes/3`); and the
   fields of the values that widen authority (`personal_started/3`, D-119): its approver also holds
-  `ehos.application.register` there.
+  `ehos.application.register` there. `Ehos.EiReads.export/2` takes the values that leave now from
+  it too, as those that start against no document.
 
   A view leaves when it is exportable, named by its table, and a field of it when its exit is one
   EHOS knows, as the role is given them (`Ehos.EiExport.Document.entries/1`). No document, or one

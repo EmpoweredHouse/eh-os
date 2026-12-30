@@ -99,8 +99,8 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
 3. In the console, find the right that the row names. Compare its person, role and scope with `kept` in the row.
    The right can have changed since the report. If the row is a `delete` in `workloads`, look for a new row with
    the same `id` in `workloads`. The database does not trace a new row there, which can name another application.
-4. Remove the right in the console, for example the role binding. The console does not show the recipients of
-   the role `ei`: remove a recipient or its key [through EHOS's API](installation-api.md#the-recipients-of-the-role-ei).
+4. Remove the right in the console, for example the role binding. The page **Installation › Empowered
+   Intelligence** has the recipients of the role `ei` and their keys.
    If the `table` is `ei_export_documents`, `deployments`, `environments` or `applications`, the change can let more
    out to those recipients. Then remove each key of each recipient, so that nothing more leaves. Do not remove the
    recipients. You cannot undo that, and a recipient that you add again gets other pseudonyms.
@@ -135,7 +135,8 @@ The database of EHOS says what leaves to the recipients of the role `ei`. The tr
 let more out. So do not look for the changes: compare what leaves now with what your team approved. Do these steps
 after you took the access away, with the owner of the database, and while no deployment to production is under way:
 
-1. List the recipients through EHOS's API. Remove each one that nobody on your team added, and each key that is there.
+1. In the console, open **Installation › Empowered Intelligence**. Remove each recipient that nobody on your team added,
+   and each key that is there.
 2. List the export document of each application that runs in production:
 
    ```sql

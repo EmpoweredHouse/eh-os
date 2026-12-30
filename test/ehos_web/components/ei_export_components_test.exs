@@ -141,6 +141,30 @@ defmodule EhosWeb.EiExportComponentsTest do
     assert row =~ "Starts to leave 2 values 2 as pseudonyms"
   end
 
+  # The tab Empowered Intelligence, where no approval waits.
+  test "says of views that leave now how they do, and sets nothing apart" do
+    leaves = %{value() | change: "starts", from: nil, to: "plain", personal: true, widens: true}
+
+    said =
+      (&EiExportComponents.ei_export_views/1)
+      |> render_component(
+        id: "leaves",
+        views: [%{view([leaves]) | change: "starts", document: %{from: false, to: true}}]
+      )
+      |> LazyHTML.from_fragment()
+
+    assert [row] = texts(said, "#leaves-0 > tr:first-child")
+    assert row == "Entries entries 1 personal value As rows Also as documents 1 value"
+    assert texts(said, "[data-widens=true]") == []
+
+    assert texts(said, "#leaves-head th") == [
+             "View, name in the code",
+             "To check",
+             "Leaves",
+             "Values"
+           ]
+  end
+
   test "says of a view that is also read as documents, and only then, that it is" do
     document = fn change, from, to ->
       [%{view([]) | change: change, document: %{from: from, to: to}}]

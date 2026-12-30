@@ -12,10 +12,15 @@ defmodule Ehos.EiReads do
     2. the credential: signed by EHOS for the role's address, not expired, naming its recipient
        and the key it was issued for, both still live, so a removal stops the next read;
     3. the recipient's bound, 600 reads a minute on each node, apart from the role's own limit;
-    4. the pseudonym key: its fingerprint must be the one pinned, and the first read pins it;
+    4. the pseudonym key: its fingerprint must be the one pinned, and the first read pins it
+       (`Ehos.EiReads.PseudonymKey`);
     5. what is read: the catalog of the applications whose deployment in force in a production
        environment brought an export document, each with its export there, or one application's
        export, its views and their fields.
+
+  `exports/1` is the same export as a person who manages the recipients reads it, in the console and
+  through EHOS's API: also of an application that exports nothing, and with EHOS's reasons for a
+  document it refused.
 
   `read/2` checks the same, and for a page of one view's rows that the export document in force
   exports, issues the system credential the role reads it with, 60 seconds long. `feed/2` and
@@ -31,6 +36,7 @@ defmodule Ehos.EiReads do
     deps: [
       Ehos.Accounts,
       Ehos.Audit,
+      Ehos.Authority,
       Ehos.Credentials,
       Ehos.Deployments,
       Ehos.DomainFeed,
@@ -39,9 +45,7 @@ defmodule Ehos.EiReads do
       Ehos.RateLimit,
       Ehos.Repo
     ],
-    exports: [PseudonymFingerprint]
-
-  import Ecto.Query, only: [from: 2]
+    exports: [PseudonymFingerprint, PseudonymKey]
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit
@@ -49,7 +53,7 @@ defmodule Ehos.EiReads do
   alias Ehos.Deployments
   alias Ehos.DomainFeed
   alias Ehos.EiExport
-  alias Ehos.EiReads.PseudonymFingerprint
+  alias Ehos.EiReads.PseudonymKey
   alias Ehos.EiRecipients
   alias Ehos.EiRecipients.Settings
   alias Ehos.Repo
@@ -230,16 +234,128 @@ defmodule Ehos.EiReads do
       else: {:error, :invalid_request}
   end
 
+  @typedoc """
+  What an application in force in a production environment lets out to every recipient: its
+  `state`, as `Ehos.EiExport.shown/1` gives it, with the `reasons` of a paused one; each view that
+  leaves, with the names of its fields that do; and what does not leave, a view or a field EHOS
+  cannot read, with why, as the role's catalog says it.
+  """
+  @type export :: %{
+          environment: String.t(),
+          application: String.t(),
+          deployment: Ecto.UUID.t(),
+          version: String.t(),
+          state: String.t(),
+          reasons: [String.t()],
+          views: [
+            %{
+              name: String.t(),
+              label: String.t() | nil,
+              document: boolean(),
+              fields: [String.t()]
+            }
+          ],
+          not_exported: [%{name: String.t(), reason: String.t()}]
+        }
+
+  @doc """
+  What each application in force in a production environment lets out, for `scope`, by
+  application, then environment; also one that lets out nothing, which the role's catalog does
+  not name. It needs `ehos.ei_recipient.manage` at the platform, as the recipients do, and no
+  Enterprise license, since it widens nothing. Only a refusal is recorded.
+  """
+  @spec exports(Scope.t() | nil) :: {:ok, [export()]} | {:error, :forbidden}
+  def exports(scope) do
+    with :ok <- may_read_exports(scope) do
+      in_force = Deployments.in_force_in_production()
+      documents = kept_documents(in_force)
+      {:ok, Enum.map(in_force, &export_shown(&1, documents))}
+    end
+  end
+
+  @doc """
+  What the deployment `id` lets out, as `exports/1` gives it, with the values of each view that
+  leaves, as `Ehos.EiExport.changes/3` gives them where nothing left before; `:not_found` when it
+  is not in force in a production environment. One document can hold thousands of values, so they
+  are read for one application at a time. Checks and records as `exports/1` does.
+  """
+  @spec export(Scope.t() | nil, String.t()) ::
+          {:ok, export(), [EiExport.Changes.view_change()]} | {:error, :forbidden | :not_found}
+  def export(scope, id) do
+    with :ok <- may_read_exports(scope),
+         {:ok, in_force} <- in_force(id) do
+      documents = kept_documents([in_force])
+      document = documents[in_force.ei_export_document_id]
+      {:ok, export_shown(in_force, documents), EiExport.changes(nil, document).views}
+    end
+  end
+
+  defp in_force(id) do
+    case Enum.find(Deployments.in_force_in_production(), &(&1.deployment == id)) do
+      nil -> {:error, :not_found}
+      in_force -> {:ok, in_force}
+    end
+  end
+
+  defp may_read_exports(scope) do
+    if EiRecipients.manages?(scope) do
+      :ok
+    else
+      _ =
+        Audit.refused(scope, "ei_export.read", :missing_capability,
+          capability: "ehos.ei_recipient.manage"
+        )
+
+      {:error, :forbidden}
+    end
+  end
+
+  defp export_shown(in_force, documents) do
+    shown = Map.merge(named(in_force), EiExport.shown(in_force))
+
+    case EiExport.export_state(in_force) do
+      {:exported, id} ->
+        export = application_export(in_force, documents[id])
+
+        views =
+          for view <- export.views,
+              do: %{
+                name: view.name,
+                label: view.label,
+                document: view.document,
+                fields: Enum.map(view.fields, & &1.name)
+              }
+
+        Map.merge(shown, %{views: views, not_exported: export.notExported})
+
+      _nothing_leaves ->
+        Map.merge(shown, %{views: [], not_exported: []})
+    end
+  end
+
+  # The export documents the deployments `in_force` carry, by id.
+  defp kept_documents(in_force) do
+    in_force
+    |> Enum.map(& &1.ei_export_document_id)
+    |> Enum.reject(&is_nil/1)
+    |> EiExport.documents()
+  end
+
   @doc "The fingerprint pinned of the role's pseudonym key, or nil before the role's first read."
   @spec pinned_fingerprint() :: String.t() | nil
-  def pinned_fingerprint do
-    Repo.one(
-      from f in PseudonymFingerprint,
-        order_by: [desc: f.inserted_at, desc: f.id],
-        limit: 1,
-        select: f.fingerprint
-    )
-  end
+  defdelegate pinned_fingerprint(), to: PseudonymKey
+
+  @doc "The role's pseudonym key by its fingerprint, for `scope` (`Ehos.EiReads.PseudonymKey.shown/1`)."
+  @spec pseudonym_key(Scope.t() | nil) :: {:ok, PseudonymKey.t()} | {:error, :forbidden}
+  defdelegate pseudonym_key(scope), to: PseudonymKey, as: :shown
+
+  @doc """
+  Takes, as a decision of `scope`, the role's new pseudonym key in place of the one pinned
+  (`Ehos.EiReads.PseudonymKey.renew/2`).
+  """
+  @spec renew_pseudonym_key(Scope.t() | nil, term()) ::
+          {:ok, PseudonymKey.t()} | {:error, :forbidden | :key_not_offered}
+  defdelegate renew_pseudonym_key(scope, fingerprint), to: PseudonymKey, as: :renew
 
   defp asked(%{"subjectToken" => token, "keyFingerprint" => fingerprint} = params)
        when is_binary(token) and is_binary(fingerprint) do
@@ -345,7 +461,7 @@ defmodule Ehos.EiReads do
       [id: id, details: details(asked)],
       fn ->
         with :ok <- counted(asked, recipient),
-             {:ok, pinned} <- pinned(asked.fingerprint),
+             {:ok, recipient, pinned} <- PseudonymKey.checked(recipient, asked.fingerprint),
              {:ok, answer, entry} <- answer(recipient, asked, id) do
           {:ok, answer, Keyword.update(entry, :details, pinned, &Map.merge(&1, pinned))}
         end
@@ -407,36 +523,6 @@ defmodule Ehos.EiReads do
       {:deny, retry_after_ms} -> {:error, {:rate_limited, max(ceil(retry_after_ms / 1000), 1)}}
     end
   end
-
-  # D-EI: the first read pins the fingerprint, under a lock so that two first reads pin one; any
-  # other later is refused, and nothing pins another key yet.
-  defp pinned(fingerprint) do
-    case pinned_fingerprint() do
-      nil -> first_pin(fingerprint)
-      pinned -> compared(pinned, fingerprint)
-    end
-  end
-
-  defp first_pin(fingerprint) do
-    _ =
-      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        "ei_pseudonym_fingerprints"
-      ])
-
-    case pinned_fingerprint() do
-      nil ->
-        Repo.insert!(%PseudonymFingerprint{fingerprint: fingerprint})
-        {:ok, %{"pinned" => fingerprint}}
-
-      pinned ->
-        compared(pinned, fingerprint)
-    end
-  end
-
-  defp compared(fingerprint, fingerprint), do: {:ok, %{}}
-
-  defp compared(_pinned, offered),
-    do: {:error, :pseudonym_key_changed, details: %{"offered" => offered}}
 
   defp answer(recipient, %{target: :catalog}, _id) do
     listed =
@@ -558,11 +644,7 @@ defmodule Ehos.EiReads do
   defp application_export(in_force, document) do
     entries = EiExport.Document.entries(document)
 
-    %{
-      environment: in_force.environment,
-      application: in_force.application,
-      deployment: in_force.deployment,
-      version: version(in_force.image),
+    Map.merge(named(in_force), %{
       views: for(%{entry: %{"exportable" => true} = view} <- entries, do: exported_view(view)),
       notExported:
         for(
@@ -574,8 +656,16 @@ defmodule Ehos.EiReads do
             name <- names,
             do: %{name: view["name"] <> "." <> name, reason: "dropped"}
           )
-    }
+    })
   end
+
+  defp named(in_force),
+    do: %{
+      environment: in_force.environment,
+      application: in_force.application,
+      deployment: in_force.deployment,
+      version: version(in_force.image)
+    }
 
   defp exported_view(view),
     do: %{

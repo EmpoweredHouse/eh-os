@@ -55,4 +55,27 @@ defmodule EhosWeb.CopyComponentsTest do
            |> String.trim() ==
              "Copied"
   end
+
+  test "a download button holds the file for its hook, and links to nothing" do
+    html =
+      render_component(&CopyComponents.download_button/1,
+        id: "download-key",
+        value: ~s({"kid":"a"}),
+        file: "key.json",
+        type: "application/json",
+        inner_block: [%{__slot__: :inner_block, inner_block: fn _, _ -> "Download" end}]
+      )
+
+    document = LazyHTML.from_fragment(html)
+    button = LazyHTML.query(document, "button#download-key[type=button]")
+
+    assert for(name <- ["data-value", "data-file", "data-type"], do: attribute(button, name)) ==
+             [~s({"kid":"a"}), "key.json", "application/json"]
+
+    assert attribute(button, "phx-hook") =~ "Download"
+    assert LazyHTML.text(button) =~ "Download"
+    assert document |> LazyHTML.query("a, [href]") |> Enum.count() == 0
+  end
+
+  defp attribute(element, name), do: element |> LazyHTML.attribute(name) |> List.first()
 end

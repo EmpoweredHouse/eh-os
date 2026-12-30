@@ -51,13 +51,17 @@ defmodule Ehos.EiRecipients do
   @max_live_keys 2
   @token_path "/oauth/token"
 
-  @typedoc "A recipient as EHOS's API shows it."
+  @typedoc """
+  A recipient as EHOS's API shows it. `last_end` is the latest end of every key it ever had, removed
+  ones included: a new key that ends no later needs no license.
+  """
   @type reading :: %{
           id: Ecto.UUID.t(),
           name: String.t(),
           client_id: String.t(),
           address: String.t() | nil,
           pseudonym_generation: pos_integer(),
+          last_end: DateTime.t() | nil,
           keys: [%{kid: String.t(), not_after: DateTime.t(), added_at: DateTime.t()}]
         }
 
@@ -100,7 +104,8 @@ defmodule Ehos.EiRecipients do
             preload: [keys: ^from(k in Key, where: is_nil(k.removed_at), order_by: k.inserted_at)]
         )
 
-      {:ok, Enum.map(recipients, &reading/1)}
+      ends = last_ends(Enum.map(recipients, & &1.id))
+      {:ok, Enum.map(recipients, &reading(&1, ends[&1.id]))}
     else
       _ = Audit.refused(scope, "ei_recipient.read", :missing_capability, capability: @manage)
       {:error, :forbidden}
@@ -110,6 +115,10 @@ defmodule Ehos.EiRecipients do
   @doc "Whether `scope` holds `ehos.ei_recipient.manage` at the platform."
   @spec manages?(Scope.t() | nil) :: boolean()
   def manages?(scope), do: allowed?(scope)
+
+  @doc "Whether the installation runs the `ei` role, without which no recipient and no key is added."
+  @spec enabled?() :: boolean()
+  def enabled?, do: match?({:ok, _address}, enabled())
 
   @doc """
   Adds, as a decision of `scope`, a recipient named `"name"` from `params`, with its first key,
@@ -170,7 +179,8 @@ defmodule Ehos.EiRecipients do
             |> Repo.update!()
             |> Repo.preload(keys: from(k in Key, where: is_nil(k.removed_at)))
 
-          {:ok, reading(removed), subject_id: removed.id, details: %{"name" => removed.name}}
+          {:ok, reading(removed, last_ends([removed.id])[removed.id]),
+           subject_id: removed.id, details: %{"name" => removed.name}}
         end
       end
     )
@@ -276,6 +286,21 @@ defmodule Ehos.EiRecipients do
   def live(_id, _kid), do: :error
 
   @doc """
+  Gives every live recipient its next pseudonym generation, and answers how many there are. Only
+  the renewal of the pseudonym key calls it, in its transaction
+  (`Ehos.EiReads.PseudonymKey.renew/2`).
+  """
+  @spec raise_generations() :: non_neg_integer()
+  def raise_generations do
+    {recipients, nil} =
+      Repo.update_all(from(r in Recipient, where: is_nil(r.removed_at)),
+        inc: [pseudonym_generation: 1]
+      )
+
+    recipients
+  end
+
+  @doc """
   Records a refused token request of a recipient (D-EI, D-145): counted against the recipient its
   `client_id` names when EHOS has it, and in one bucket for every other, so that made-up ids do not
   make a bucket each. `reason` is the OAuth error answered.
@@ -352,12 +377,22 @@ defmodule Ehos.EiRecipients do
   # it asks the license. One that ends no later replaces a key, and a removed key still counts: a
   # leaked key is removed first and replaced after.
   defp licensed_until(recipient, not_after) do
-    last =
-      Repo.one(from k in Key, where: k.recipient_id == ^recipient.id, select: max(k.not_after))
+    last = last_ends([recipient.id])[recipient.id]
 
     if last && DateTime.compare(not_after, last) != :gt,
       do: :ok,
       else: Licensing.require(Features.empowered_intelligence_export())
+  end
+
+  # The latest end of every key each recipient ever had, by its id.
+  defp last_ends(ids) do
+    Repo.all(
+      from k in Key,
+        where: k.recipient_id in ^ids,
+        group_by: k.recipient_id,
+        select: {k.recipient_id, max(k.not_after)}
+    )
+    |> Map.new()
   end
 
   defp inserted(scope, name) do
@@ -449,13 +484,14 @@ defmodule Ehos.EiRecipients do
     end
   end
 
-  defp reading(%Recipient{} = recipient) do
+  defp reading(%Recipient{} = recipient, last_end) do
     %{
       id: recipient.id,
       name: recipient.name,
       client_id: Recipient.client_id(recipient.id),
       address: Settings.current().address(),
       pseudonym_generation: recipient.pseudonym_generation,
+      last_end: last_end,
       keys: Enum.map(recipient.keys, &key_reading/1)
     }
   end

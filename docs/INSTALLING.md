@@ -3052,6 +3052,80 @@ rm /somewhere/else/ei-pseudonym-key
 of the database is from before the first read, it holds no fingerprint. The role then starts with a
 new key, and a recipient gets a new pseudonym for each person with no refusal.
 
+Before you accept a new key, look for the old one in three places:
+
+- the recovery kit;
+- the Secret that the role used before. If a change of the chart's values dropped or changed
+  `ei.pseudonymKey.existingSecret`, the old key is still in the earlier Secret. The chart also keeps
+  the Secret that it made, `ehos-ei-pseudonym-key`, when you name another one;
+- the earlier revisions of the Helm release `ehos`, if the chart made the old key. Helm keeps the
+  last 10 revisions. If the role was on in a revision, the revision has the key that the chart's
+  Secret had then.
+
+To take the key from a revision, first list the revisions with their times:
+
+```bash
+helm -n ehos-system history ehos
+```
+
+Then copy the key of a revision from before the key changed. Here, that is revision 12:
+
+```bash
+(set -o pipefail; umask 077; helm -n ehos-system get manifest ehos --revision 12 | awk '/^---/ {s = 0} /^  name: "ehos-ei-pseudonym-key"$/ {s = 1} s && /^  key: / {print $2}' | base64 -d > /somewhere/else/ei-pseudonym-key)
+```
+
+If the file is empty, the revision does not have the key, so try another one. The role was off then,
+or its key was in a Secret of your own. Do not print a whole manifest: it has other secrets of EHOS.
+
+To check a key that you find, copy it to a file, as above. Then print its fingerprint:
+
+```bash
+perl -MDigest::SHA=hmac_sha256_hex -0777 -ne 's/^\s+|\s+$//g; print hmac_sha256_hex("ehos-ei-pseudonym-key-fingerprint", $_), "\n"' /somewhere/else/ei-pseudonym-key
+```
+
+It is the old key if its fingerprint is the one of the key that EHOS knows. While the role uses
+another key, **Installation › Empowered Intelligence** shows both fingerprints. EHOS's API gives the
+one that EHOS knows at any time, as `pinned` ([The pseudonym
+key](installation-api.md#the-pseudonym-key)). A fingerprint gives nothing of the key away. Delete the
+file after the check.
+
+If you find the old key, give the role that Secret again, or a Secret with the copy, as above.
+Nothing changes for the recipients then. If the key is in none of these places, accept the new key:
+
+1. Restart the role, so that each of its pods has the new key:
+   `kubectl -n ehos-system rollout restart deployment/ehos-ei`.
+2. Let a recipient read one time. EHOS refuses the read and remembers which key the role offered.
+3. In the console, open **Installation › Empowered Intelligence**. It says that the role has another
+   pseudonym key.
+4. Select **Accept the new key**. EHOS gives every recipient a new generation of pseudonyms, and
+   records who accepted the key.
+5. Copy the new key to the recovery kit, as above.
+6. Tell the owner of each recipient to read every view again from the start. The rows that a
+   recipient already has hold the old pseudonyms, which do not join with the new ones.
+
+You cannot undo this. It needs no Enterprise license.
+
+EHOS never takes a key again that it replaced. If the console says that the role used such a key,
+there are two causes:
+
+- A pod of the role still runs with it, because the role did not restart after the key changed.
+  Restart the role.
+- The Secret of the role holds it again, for example from a copy that someone restored after a
+  person accepted the new key. A restart then changes nothing. Put the key that EHOS takes now in a
+  Secret, from the recovery kit, as above. Then restart the role.
+
+If the key that EHOS takes now is lost too, give the role a new key:
+
+1. Make a Secret with a new key:
+
+   ```bash
+   openssl rand -base64 32 | kubectl -n ehos-system create secret generic ehos-ei-pseudonym-key-new --from-file=key=/dev/stdin
+   ```
+
+2. Name that Secret in the chart's `ei.pseudonymKey.existingSecret`, and upgrade.
+3. Accept the new key with the steps above, from the restart of the role on. To copy the key to the
+   recovery kit, use the name of the new Secret.
+
 ### Get a person back in after a lost phone
 
 A person who lost the phone of their second factor, and their recovery codes, cannot sign in. In

@@ -6,8 +6,9 @@ defmodule Ehos.EiRecipients.Recipient do
   fields the export documents in force export, and the domain feed of each application that exports
   one. Removing it marks it, and every key it has is refused at once.
 
-  `pseudonym_generation` is 1 when it is added. Nothing renews it yet; a renewal is to give the
-  recipient new pseudonyms for every identifier.
+  `pseudonym_generation` is 1 when it is added. Each new pseudonym key of the installation raises
+  it (`Ehos.EiReads.PseudonymKey.renew/2`), so the recipient gets a new pseudonym for every
+  identifier, and sees that it did.
   """
 
   use Ecto.Schema

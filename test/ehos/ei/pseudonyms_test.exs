@@ -64,6 +64,22 @@ defmodule Ehos.Ei.PseudonymsTest do
     refute Pseudonyms.fingerprint(@master) =~ Base.encode16(@master, case: :lower)
   end
 
+  # The guide has a person compare a key that they found with the fingerprint EHOS knows.
+  @tag :tmp_dir
+  test "names a key as the command of the installation guide does", %{tmp_dir: dir} do
+    key = Base.encode64(:crypto.strong_rand_bytes(32))
+    file = Path.join(dir, "ei-pseudonym-key")
+    File.write!(file, key <> "\n")
+
+    assert [command] =
+             Regex.run(~r/^perl -MDigest::SHA.*$/m, File.read!("docs/INSTALLING.md"))
+
+    command = String.replace(command, "/somewhere/else/ei-pseudonym-key", file)
+
+    assert System.cmd("bash", ["-e", "-c", command], stderr_to_stdout: true) ==
+             {Pseudonyms.fingerprint(key) <> "\n", 0}
+  end
+
   describe "hkdf/4" do
     # RFC 5869, appendix A, test cases 1 to 3: HKDF with SHA-256.
     test "derives the RFC's test vectors" do

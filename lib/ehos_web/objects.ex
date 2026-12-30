@@ -121,6 +121,9 @@ defmodule EhosWeb.Objects do
        ]},
       {"assistant-clients", "AI assistant clients",
        [{EhosWeb.AssistantClientsLive, ~p"/installation/assistant-clients"}]},
+      # D-EI: always shown to whoever manages recipients; no license hides it (D-212).
+      {"empowered-intelligence", "Empowered Intelligence",
+       [{EhosWeb.EiRecipientsLive, ~p"/installation/empowered-intelligence"}]},
       {"license", "License", [{EhosWeb.LicenseLive, ~p"/installation/license"}]},
       {"second-factor", "Second factor",
        [{EhosWeb.SecondFactorRequirementLive, ~p"/installation/second-factor"}]},

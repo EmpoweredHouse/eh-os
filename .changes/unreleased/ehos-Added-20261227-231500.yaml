@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'The console has a tab Installation › Empowered Intelligence, for an administrator who holds `ehos.ei_recipient.manage`. The tab adds a recipient of the role `ei` and its keys, shows a key file one time to copy or download, warns from 30 days before the last key ends, and removes keys and recipients. It also shows what each application in production lets out, each view with its values and how each value leaves, and what does not leave, with the reason. `GET /api/v1/ei-exports` gives the views with the names of their fields, and what does not leave. A new recipient needs an Enterprise license. Without one, the tab stays and says why.'
+time: 2026-12-27T23:15:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2870

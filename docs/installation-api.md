@@ -423,8 +423,9 @@ allowed or refused. A refused read is recorded as `assistant_client.read`.
 A recipient is a system outside the installation, such as Empowered Intelligence, that reads what
 production applications let out. It reads through the role `ei`, at `https://ei.<host>/`, and it
 proves itself with a key that EHOS makes. These calls list the recipients, add one, add a key,
-and remove either. Each call needs `ehos.ei_recipient.manage` at the whole platform, which only
-`ehos.administrator` grants.
+and remove either. The last one lists what the applications let out. Each call needs
+`ehos.ei_recipient.manage` at the whole platform, which only `ehos.administrator` grants. The console
+does the same on Installation › Empowered Intelligence.
 
 | Call | Answer |
 | --- | --- |
@@ -433,6 +434,7 @@ and remove either. Each call needs `ehos.ei_recipient.manage` at the whole platf
 | `DELETE /api/v1/ei-recipients/:id` | 200, the recipient as it was before EHOS removed it |
 | `POST /api/v1/ei-recipients/:id/keys` | 201, the key file of the new key |
 | `DELETE /api/v1/ei-recipients/:id/keys/:kid` | 200, the key as it was before EHOS removed it |
+| `GET /api/v1/ei-exports` | 200, `{"exports": [export]}`, in the order of the application, then of the environment |
 
 The body of a new recipient:
 
@@ -456,6 +458,7 @@ A recipient:
   "clientId": "recipient:0d6f8a52-5c6e-4b8e-9a51-6c1b0f3e2a10",
   "address": "https://ei.ehos.client.example/",
   "pseudonymGeneration": 1,
+  "lastEnd": "2030-04-15T10:00:00Z",
   "keys": [
     {
       "kid": "nPzL5s0c7n0o2V4m1S8yqkq3vZ0b8uT6w1xR9dHfJkM",
@@ -467,6 +470,7 @@ A recipient:
 ```
 
 - `keys` holds the keys that nobody removed, with the ones that ended.
+- `lastEnd` is the latest end of every key that the recipient ever had, removed keys included.
 - `pseudonymGeneration` is the number at the start of each pseudonym that the recipient gets, as in
   `p1_…`.
 
@@ -488,6 +492,87 @@ remove the key and add another.
 
 A removed key, or a key of a removed recipient, stops at the next read. You cannot undo a removal.
 
+### What applications let out
+
+`GET /api/v1/ei-exports` gives one export for each application that runs in a production
+environment, also for one that exports nothing. A view leaves only when a contract of the
+application marks it for export. Every recipient reads what leaves. This call needs no license:
+
+```json
+{
+  "environment": "production",
+  "application": "planning",
+  "deployment": "3b1f2c4d-8e9a-4b7c-9d0e-1f2a3b4c5d6e",
+  "version": "sha256:1a2b3c4d5e6f",
+  "state": "exported",
+  "reasons": [],
+  "views": [
+    {"name": "orders", "label": "Orders", "document": false, "fields": ["order_id", "due_on"]}
+  ],
+  "notExported": [{"name": "operator_notes", "reason": "no_table"}]
+}
+```
+
+- `state` is `exported`, `paused` when EHOS refused the export document, with its `reasons`, or
+  `none` when the deployment has no export document. With `exported`, the business description of
+  the application leaves with the views. With `paused`, no view and no business description leaves.
+  Recipients see that the export is paused, but not the `reasons`. With `none`, nothing of the
+  application leaves.
+- `views` has each view that leaves, with the names of its fields that leave. `document` says
+  whether recipients also read the view as documents.
+- `notExported` has each view that the export document names and that does not leave, with the
+  reason. A read model that no contract marks is not here. The reason is one of these:
+  - `no_table`: the view has no table;
+  - `refused`: the check of the contracts refuses the view;
+  - `dropped`: EHOS does not know how a field leaves. The name is then `view.field`.
+
+### The pseudonym key
+
+EHOS remembers the fingerprint of the key that the role makes pseudonyms with, and refuses every
+read with another key. A fingerprint tells one key from another. It gives nothing of the key away.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/ei-pseudonym-key` | 200, the key that EHOS takes, and another one that the role offers |
+| `POST /api/v1/ei-pseudonym-key` | 200, the same, after EHOS took the key that the role offers |
+
+```json
+{
+  "pinned": "a1b2…",
+  "pinnedAt": "2030-01-15T10:00:00.000000Z",
+  "offered": "c3d4…",
+  "offeredAt": "2030-03-01T02:00:00.000000Z",
+  "acceptable": true
+}
+```
+
+- `pinned` is null before the first read, which takes the key of the role.
+- `offered` is null, unless EHOS refused the last read because the role used another key. After you
+  put the old key back, it stays until a recipient reads again.
+- `acceptable` is true when you can accept the offered key. It is false for a key that EHOS replaced
+  before, which EHOS never takes again. There are two causes:
+  - A pod of the role still runs with that key. Restart the role.
+  - The Secret of the role holds that key again, for example from an old copy. A restart then
+    changes nothing. Put the key that EHOS takes now in the Secret, and restart the role. If that
+    key is lost, [give the role a new one](INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei).
+
+Before you accept a key, look for the old one. It can be in the recovery kit, in the Secret that the
+role used before, or in an earlier revision of Helm. If the chart's
+`ei.pseudonymKey.existingSecret` changed, the old key is still in the earlier Secret. The
+[installation guide](INSTALLING.md#back-up-the-pseudonym-key-of-the-role-ei) says how to take the key
+from a revision, and how to print the fingerprint of a key. The old key has the fingerprint in
+`pinned`. If you find it, restore it instead: then nothing changes for the recipients.
+
+To accept the offered key, send its fingerprint: `{"fingerprint": "c3d4…"}`. EHOS then refuses the
+old key, and gives every recipient the next `pseudonymGeneration`. Each recipient gets a new
+pseudonym for each person, so it must read every view again from the start. You cannot undo this.
+The call needs no license. It is recorded as `ei_pseudonym_key.renew`, with both fingerprints.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `ehos.ei_recipient.manage` is not held at the whole platform |
+| 409 | `key_not_offered` | The role did not offer a key of this fingerprint at the last read, or EHOS replaced that key before |
+
 ### What needs an Enterprise license for a recipient
 
 Two of these calls give access that was not there before. For them, the license in force must turn
@@ -506,8 +591,9 @@ If the Enterprise license ends, a recipient reads until its last key ends. It th
 applications that came to production after the license ended.
 
 Each change is recorded as `ei_recipient.add`, `ei_recipient.remove`, `ei_recipient_key.add` or
-`ei_recipient_key.remove`, allowed or refused. A refused read is recorded as `ei_recipient.read`.
-If someone changes a recipient or a key straight in EHOS's database, the database reports it
+`ei_recipient_key.remove`, allowed or refused. A refused read is recorded as `ei_recipient.read`, or
+as `ei_export.read` for what applications let out. If someone changes a recipient or a key straight
+in EHOS's database, the database reports it
 ([A right changed outside EHOS](audit-api.md#a-right-changed-outside-ehos)).
 
 | Status | `error` | When |

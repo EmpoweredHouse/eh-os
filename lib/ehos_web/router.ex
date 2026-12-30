@@ -405,6 +405,9 @@ defmodule EhosWeb.Router do
       delete "/ei-recipients/:id", EiRecipientController, :delete
       post "/ei-recipients/:id/keys", EiRecipientController, :add_key
       delete "/ei-recipients/:id/keys/:kid", EiRecipientController, :remove_key
+      get "/ei-exports", EiExportController, :index
+      get "/ei-pseudonym-key", EiPseudonymKeyController, :show
+      post "/ei-pseudonym-key", EiPseudonymKeyController, :renew
       # D-212 (#2589): the installation's licenses, and one installed from its file.
       get "/license", LicenseController, :show
       post "/license", LicenseController, :create
@@ -727,6 +730,8 @@ defmodule EhosWeb.Router do
       live "/installation/domains/applications", DomainsLive, :index
       # D-214 (#2159): the AI assistants' clients the installation lists.
       live "/installation/assistant-clients", AssistantClientsLive, :index
+      # D-EI: the recipients of the ei role, and what applications let out to them.
+      live "/installation/empowered-intelligence", EiRecipientsLive, :index
       # D-212 (#2589): the installation's licenses.
       live "/installation/license", LicenseLive, :index
       # D-257 (#2952): whether a second factor is required of everyone, and from which day.

@@ -127,7 +127,9 @@ item reads the same parts again.
   key at each request.
 - **A changed pseudonym key is refused.** The governance plane pins the fingerprint of the key at
   the first read. It refuses every read with another key, so a lost key gives nobody a new
-  pseudonym in silence.
+  pseudonym in silence. An administrator can accept the new key. Every recipient then gets a new
+  generation of pseudonyms, and EHOS records the act. A pod that still runs with the old key is
+  refused.
 - **Each request is recorded.** The audit record holds each request that the governance plane
   decided, allowed or refused.
 - **A recipient that EHOS did not add is reported.** The database traces each change of a
@@ -169,17 +171,19 @@ item reads the same parts again.
 These run, and stay off until an administrator turns the role on:
 
 - the role, its chart and its network rule;
-- the recipients and their keys, through EHOS's API;
+- the recipients and their keys, through EHOS's API and the console, which also show what each
+  application in production lets out;
 - the export document, which EHOS takes with a build or a deployment;
 - the review of what a promotion starts to let out, with the stricter approval of a field marked
   personal;
 - the views, read whole or by changes, and the documents of a document view;
-- the domain feed.
+- the domain feed;
+- the renewal of the pseudonym key, which gives every recipient a new generation.
 
 These are not built yet:
 
-- A pseudonym generation cannot be renewed, and the pseudonym key cannot be pinned again.
-- The console and `ehosctl` do not manage recipients.
+- One recipient alone cannot get a new pseudonym generation.
+- `ehosctl` does not manage recipients.
 
 ## Where the detail is
 

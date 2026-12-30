@@ -291,8 +291,9 @@ defmodule Ehos.Licensing do
 
   @doc """
   Why the Enterprise feature `feature` is off (`t:enterprise_required/0`), or `nil` while it is
-  on, for its notice in the console (D-247). Called only by `EhosWeb.LicenseComponents`, whose
-  `<.enterprise_off>` takes the feature as a direct `Features.<name>()` call. It reads this node's
+  on, for its notice in the console (D-247): `<.enterprise_off>` of `EhosWeb.LicenseComponents`
+  asks it with a direct `Features.<name>()` call. A page asks it too, to answer a stopped button with
+  the same sentence, or to offer only what needs no license. It reads this node's
   memory as `enabled?/1` does, so it never waits for a read of the licenses' version past
   2 seconds and never fails. The notice says what the refusal of its action would say when the page
   is drawn, with one exception: memory says on more than an hour after the last read of the
