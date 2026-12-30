@@ -2959,6 +2959,10 @@ bao() { curl -sS --fail-with-body --cacert openbao-ca.crt --resolve ehos-openbao
 Keep the snapshots apart from the recovery kit: together they give every secret value. Make sure
 that the recovery kit is not older than the key: `ehosctl server status` warns when the keys differ.
 
+> **The recovery kit holds the keys of the Secret, not the key that OpenBao runs with.** If a person
+> changed the Secret and OpenBao did not restart, a new recovery kit may not open the snapshots, and
+> `status` does not warn. Keep the recovery kit from before the change.
+
 **Restore** a snapshot into the same installation, which takes OpenBao back to that moment;
 `-w '%{http_code}\n'` prints 204 when it is done:
 
@@ -3072,13 +3076,13 @@ They need the tunnel and `age`, which `mise use -g aqua:FiloSottile/age@1.3.2` i
 `ehos-openbao-seal`.
 
 ```bash
-(unset data f; set +ax -o pipefail; umask 077; f="openbao-seal-trial-$(date +%F).age"; [ ! -e "$f" ] && data=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && [ -n "$data" ] && printf '%s' "$data" | age -p -o "$f")
+(unset data f; set +ax -o pipefail; umask 077; f="openbao-seal-trial-$(date +%F).age"; [ ! -e "$f" ] && data=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && [[ "$data" == *'"current":'* && "$data" != *':""'* ]] && printf '%s' "$data" | age -p -o "$f")
 ```
 
 age asks for a passphrase, and the key goes to it through a pipe. If the file of today is there
-already, the command stops and changes nothing. Open the file once, to test the
-passphrase: `age -d <file> > /dev/null`. Give the file and its passphrase to the company, apart from
-the snapshots. The file does not hold the ids of the keys. If `secrets.seal.currentKeyId` or
+already, or the Secret has no key or an empty one, the command stops and writes nothing. Open the
+file once, to test the passphrase: `age -d <file> > /dev/null`. Give the file and its passphrase to
+the company, apart from the snapshots. The file does not hold the ids of the keys. If `secrets.seal.currentKeyId` or
 `previousKeyId` is set, write each id down with the file. Then upgrade EHOS, and write the recovery kit.
 
 If the server is lost before that, restore into a new installation as above. In place of step 3, put
@@ -3086,7 +3090,7 @@ the key back from this file. The command first copies the key of the new install
 `ehos-openbao-seal-before-restore`. If that Secret is there already, it changes nothing:
 
 ```bash
-(unset data old; set +ax -o pipefail; data=$(age -d <file>.age) && [ -n "$data" ] && old=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && [ -n "$old" ] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal-before-restore","namespace":"ehos-system"},"data":%s}' "$old" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f - && printf '{"data":%s}' "$data" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system patch secret ehos-openbao-seal --type merge --patch-file /dev/stdin)
+(unset data old; set +ax -o pipefail; data=$(age -d <file>.age) && [[ "$data" == *'"current":'* && "$data" != *':""'* ]] && old=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && [ -n "$old" ] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal-before-restore","namespace":"ehos-system"},"data":%s}' "$old" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f - && printf '{"data":%s}' "$data" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system patch secret ehos-openbao-seal --type merge --patch-file /dev/stdin)
 ```
 
 If the lost installation had other ids than `ehos-1`, now set the same ids in `secrets.seal` with Helm.
@@ -3116,7 +3120,7 @@ needs each key, and the Helm release needs their ids
 From the key of the pod, which you kept in the Secret `ehos-openbao-seal-by-hand`:
 
 ```bash
-(unset data; set +ax -o pipefail; data=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal-by-hand -o jsonpath='{.data}') && [ -n "$data" ] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":%s}' "$data" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f -)
+(unset data; set +ax -o pipefail; data=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal-by-hand -o jsonpath='{.data}') && [[ "$data" == *'"current":'* && "$data" != *':""'* ]] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":%s}' "$data" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f -)
 ```
 
 If you kept the file `previous` of the pod in another Secret, add it to the new Secret as the field
