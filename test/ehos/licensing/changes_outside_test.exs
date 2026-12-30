@@ -232,6 +232,16 @@ defmodule Ehos.Licensing.ChangesOutsideTest do
     end)
   end
 
+  defp given_back(table, rows) do
+    _ = Repo.query!("DELETE FROM #{table}")
+
+    _ =
+      Repo.query!(
+        "INSERT INTO #{table} SELECT * FROM jsonb_populate_recordset(NULL::#{table}, $1)",
+        [rows]
+      )
+  end
+
   defp rows(table),
     do: Repo.query!("SELECT coalesce(jsonb_agg(t), '[]') FROM #{table} t").rows |> hd() |> hd()
 
@@ -243,15 +253,7 @@ defmodule Ehos.Licensing.ChangesOutsideTest do
         Repo.transact(fn ->
           _ = Repo.query!("SET LOCAL session_replication_role = replica")
 
-          for table <- @licensing do
-            _ = Repo.query!("DELETE FROM #{table}")
-
-            _ =
-              Repo.query!(
-                "INSERT INTO #{table} SELECT * FROM jsonb_populate_recordset(NULL::#{table}, $1)",
-                [kept[table]]
-              )
-          end
+          Enum.each(@licensing, &given_back(&1, kept[&1]))
 
           _ =
             Repo.query!(
