@@ -51,11 +51,16 @@ defmodule Ehos.Repo.RightsTraceTest do
        []},
     "second_factor_recovery_codes" => {~w(insert update), ~w(used_at), ~w(used_at)},
     "second_factor_requirement" => {@every, [], []},
-    # Whom the requirement covers after an Enterprise license ends: the day kept for that end. Each
-    # write of licenses sets the end with no decision; a new row keeps no day.
-    "second_factor_cover" => {~w(update delete), ~w(covered_until updated_at), []},
+    # Whom the requirement covers after an Enterprise license ends: when the cover ends, and the
+    # day kept for that end. A new row keeps no day.
+    "second_factor_cover" => {@every, ~w(updated_at), []},
     # A renewal gives the people it newly covers 7 days. When they were mailed grants nothing.
-    "second_factor_renewals" => {@every, ~w(mailed_at), []}
+    "second_factor_renewals" => {@every, ~w(mailed_at), []},
+    # Since D-257 was amended, the end of the Enterprise license that names the required second
+    # factor decides whom it covers, and these say when that is.
+    "licenses" => {@every, [], []},
+    "license_revocations" => {@every, [], []},
+    "licensing_feature_ends" => {@every, [], []}
   }
 
   @sessions "a forged one is a forged sign-in, whose decisions are recorded under the wrong name"
@@ -106,10 +111,7 @@ defmodule Ehos.Repo.RightsTraceTest do
     "governance_servers" => @state,
     "alert_notices" => @state,
     "role_changes_notices" => @state,
-    "licenses" => @licensing,
-    "license_revocations" => @licensing,
     "licensing_enterprise_request" => @licensing,
-    "licensing_feature_ends" => @licensing,
     "licensing_installation_key" => @licensing,
     "licensing_registration" => @licensing,
     "licensing_report" => @licensing,
@@ -146,7 +148,7 @@ defmodule Ehos.Repo.RightsTraceTest do
   end
 
   test "no trigger keeps the value of a secret, a key, a hash, a token or an email address" do
-    for {table, [_untraced, _emptied, kept]} <- arguments(), name <- String.split(kept) do
+    for {table, [_untraced, _emptied, kept, _key]} <- arguments(), name <- String.split(kept) do
       refute name =~
                ~r/email|password\z|secret|token|hash|key|handle|credential|totp|canonical|spec/,
              "#{table}'s trigger keeps #{name}"
@@ -238,6 +240,27 @@ defmodule Ehos.Repo.RightsTraceTest do
            ) == :check_violation
   end
 
+  test "a row with no id is named by the columns of its key" do
+    Repo.query!(
+      "INSERT INTO license_revocations (kind, value, exp, inserted_at) VALUES ('kid', 'k-1', NULL, now())"
+    )
+
+    Repo.query!("INSERT INTO licensing_feature_ends (name, ended_at) VALUES ('sso', 1)")
+
+    assert column(
+             "SELECT table_name || ' ' || row_id FROM state_changes " <>
+               "WHERE table_name IN ('license_revocations', 'licensing_feature_ends') ORDER BY id"
+           ) == ["license_revocations kid/k-1", "licensing_feature_ends sso"]
+
+    # When a revocation was stored is when the license it revokes ended.
+    Repo.query!("UPDATE license_revocations SET inserted_at = '2026-12-01 09:00:00'")
+
+    assert [_insert, ["update", ["inserted_at"], %{"inserted_at" => _now}, was]] =
+             traces("license_revocations")
+
+    assert Map.keys(was) == ["inserted_at"]
+  end
+
   test "a new cover of the second factor keeps no day, which only a traced change sets" do
     insert = "INSERT INTO second_factor_cover (covered_until, inserted_at, updated_at, "
 
@@ -246,11 +269,17 @@ defmodule Ehos.Repo.RightsTraceTest do
                :check_violation
     end
 
-    Repo.query!(insert <> "day_at_end) VALUES (now(), now(), now(), NULL)")
+    Repo.query!(insert <> "day_at_end) VALUES ('2026-12-30 09:00:00', now(), now(), NULL)")
     Repo.query!("UPDATE second_factor_cover SET day_at_end = '2026-12-28', day_kept_for = now()")
+    Repo.query!("UPDATE second_factor_cover SET covered_until = '2026-12-31 09:00:00'")
 
-    assert [["update", ["day_at_end", "day_kept_for"], _kept, _was]] =
-             traces("second_factor_cover")
+    assert [
+             ["insert", _columns, %{"covered_until" => "2026-12-30T09:00:00"}, %{}],
+             ["update", ["day_at_end", "day_kept_for"], _kept, _was],
+             ["update", ["covered_until"], %{"covered_until" => "2026-12-31T09:00:00"}, was]
+           ] = traces("second_factor_cover")
+
+    assert was == %{"covered_until" => "2026-12-30T09:00:00"}
   end
 
   test "a deployment that ended is traced when it is brought back in force, and not as EHOS moves one" do
@@ -436,6 +465,23 @@ defmodule Ehos.Repo.RightsTraceTest do
     end
   end
 
+  # Read from the catalogue, so that a table traced later is held to it too. No foreign key of
+  # another table stands in the way: the refusal is the table's own.
+  test "each traced table refuses TRUNCATE to the governance plane's role and to the owner" do
+    traced = Map.keys(arguments())
+    assert "role_bindings" in traced
+
+    for table <- traced, do: without_foreign_keys_to(table)
+
+    for table <- traced,
+        do: assert(refused("TRUNCATE #{table}") == :restrict_violation, table)
+
+    as_runtime_role()
+
+    for table <- traced,
+        do: assert(refused("TRUNCATE #{table}") == :insufficient_privilege, table)
+  end
+
   test "even the owner cannot change, delete or empty the trace by accident" do
     Repo.query!("UPDATE people SET email = 'x@example.com' WHERE id = $1", [
       Ecto.UUID.dump!(person_fixture().id)
@@ -514,7 +560,7 @@ defmodule Ehos.Repo.RightsTraceTest do
   # From the catalogue: bits 2, 3 and 4 of a trigger's type are insert, delete and update.
   defp triggers do
     Map.new(arguments_and_types(), fn [table, type, arguments] ->
-      [untraced, emptied, _kept] = arguments(arguments)
+      [untraced, emptied, _kept, _key] = arguments(arguments)
 
       operations =
         for {name, bit} <- [{"insert", 4}, {"update", 16}, {"delete", 8}],
@@ -534,8 +580,14 @@ defmodule Ehos.Repo.RightsTraceTest do
   defp arguments,
     do: Map.new(arguments_and_types(), fn [table, _type, given] -> {table, arguments(given)} end)
 
-  # PostgreSQL ends each argument with a NUL.
-  defp arguments(given), do: given |> String.split(<<0>>) |> Enum.take(3)
+  # PostgreSQL ends each argument with a NUL. A row is named by its id, unless a fourth argument
+  # names the columns of its key.
+  defp arguments(given) do
+    case given |> String.split(<<0>>) |> Enum.drop(-1) do
+      [untraced, emptied, kept] -> [untraced, emptied, kept, "id"]
+      [_untraced, _emptied, _kept, _key] = four -> four
+    end
+  end
 
   defp arguments_and_types do
     Repo.query!("""
@@ -568,6 +620,17 @@ defmodule Ehos.Repo.RightsTraceTest do
       )
 
     for name <- names, do: Repo.query!("ALTER TABLE #{table} DROP CONSTRAINT #{name}")
+  end
+
+  defp without_foreign_keys_to(table) do
+    rows =
+      Repo.query!(
+        "SELECT conrelid::regclass::text, quote_ident(conname) FROM pg_constraint " <>
+          "WHERE confrelid = $1::text::regclass AND contype = 'f'",
+        [table]
+      ).rows
+
+    for [from, name] <- rows, do: Repo.query!("ALTER TABLE #{from} DROP CONSTRAINT #{name}")
   end
 
   # Such as the one that sets versions_in_force.writes from the version.

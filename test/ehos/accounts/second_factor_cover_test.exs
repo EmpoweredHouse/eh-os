@@ -310,9 +310,9 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
     assert %{lapsed_on: ~D[2030-02-01], started: false} = RequiredSecondFactor.show(c.admin)
   end
 
-  # D-266: only a decision changes whom it covers. A write of licenses moves the end, which is not
-  # traced, and a renewal comes with a decision of EHOS itself.
-  test "the database traces the later day and the renewal, and no write of licenses", c do
+  # D-266: only a decision changes whom it covers. Each write of licenses that moves the end is
+  # traced beside its decision, and a renewal comes with a decision of EHOS itself.
+  test "the database traces each move of the end, the later day and each renewal", c do
     licensed(c, @start, @ends)
     {:ok, _reading} = RequiredSecondFactor.require_from(c.admin, @today)
     advance(c.clock, 11 * @day)
@@ -332,9 +332,15 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
 
     renewal = ~w(day_at_end id lapsed_at renewed_at)
 
+    moved = ["second_factor_cover", "update", ["covered_until", "updated_at"]]
+
     assert traces == [
+             ["second_factor_cover", "insert", ["id", "inserted_at", "updated_at"]],
+             ["second_factor_cover", "update", ["covered_until"]],
              ["second_factor_cover", "update", ["day_at_end", "day_kept_for", "updated_at"]],
+             moved,
              ["second_factor_renewals", "insert", renewal],
+             moved,
              ["second_factor_renewals", "insert", renewal]
            ]
   end
@@ -373,6 +379,7 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
       Repo.update_all(SecondFactorCover, set: [covered_until: DateTime.from_unix!(@ends)])
 
     {1, _rows} = Repo.delete_all(SecondFactorRenewal)
+    written = governance_decisions("license.second_factor_cover")
 
     assert Accounts.second_factor_required_from(newcomer) == nil
 
@@ -380,6 +387,16 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
 
     assert Repo.one(from c in SecondFactorCover, select: c.covered_until) ==
              DateTime.from_unix!(now(c) + 365 * @day)
+
+    # D-266: no person decided it, so the governance plane records it; a load that finds the end
+    # as it should be writes nothing.
+    until = DateTime.to_iso8601(DateTime.from_unix!(now(c) + 365 * @day))
+
+    assert governance_decisions("license.second_factor_cover") ==
+             written ++ [%{"covered_until" => until}]
+
+    loaded()
+    assert length(governance_decisions("license.second_factor_cover")) == length(written) + 1
 
     assert Accounts.second_factor_required_from(newcomer) == ~D[2030-02-03]
     assert mailed() == [~U[2030-01-27 00:00:00Z]]

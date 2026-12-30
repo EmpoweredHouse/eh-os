@@ -3,6 +3,7 @@ defmodule Ehos.Licensing.RegistrationTest do
   # that answers from the protocol's examples, and keeps the CE license the last poll brings.
   use Ehos.DataCase, async: false, group: :licensing
 
+  import Ehos.LicensingFixtures, only: [governance_decisions: 1]
   import Hammox
 
   alias Ehos.ClockMock
@@ -58,6 +59,8 @@ defmodule Ehos.Licensing.RegistrationTest do
     assert Store.registration().state == :registered
     assert {:ok, %{edition: :ce, report: 7}} = Report.reporting(t0 + 60)
     assert length(FakeServer.requests(server)) == 4
+    # D-266: the license the poll keeps, no person decided at that moment.
+    assert governance_decisions("license.receive") == [%{"from" => "registration"}]
   end
 
   test "a refused registration, and a code that ends, leave the installation unregistered" do
