@@ -4,6 +4,10 @@
 and EHOS's API let them do, and the platform plane, how the installation administrator makes a
 server and installs and upgrades EHOS, which no route of the API offers
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+`ehosctl local` is on the platform plane too: it runs a released EHOS in a k3d cluster on a
+person's computer, and invites its first administrator through the release command
+`Ehos.Release.invite/1`, as `ehosctl server invite` does, with no route
+([D-268](adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
 To keep the governed plane in step with the API, every route of EHOS's API, `/api/v1`, names here
 the `ehosctl` command that calls it, or the ehos-tools issue that will add one. A test
 (`test/ehos_web/ehosctl_routes_test.exs`) reads this table and the router, and fails when a route
