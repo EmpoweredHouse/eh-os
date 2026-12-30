@@ -173,14 +173,12 @@ defmodule Ehos.CITest do
     logs =
       Regex.scan(~r/^log: .* logs (\S+) .*--previous=(\w+)$/m, output, capture: :all_but_first)
 
-    assert [
-             ["ehos-openbao-1", "false"],
-             ["ehos-openbao-1", "true"],
-             ["ehos-nats-1", "false"],
-             ["ehos-nats-1", "true"] | third
-           ] = logs
-
-    assert length(third) == 2
+    assert logs ==
+             for(
+               pod <- ["ehos-openbao-1", "ehos-nats-1", "ehos-gateway-1"],
+               previous <- ["false", "true"],
+               do: [pod, previous]
+             )
   end
 
   @tag :tmp_dir
