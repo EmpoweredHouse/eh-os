@@ -26,14 +26,19 @@ defmodule Ehos.QueryPlans do
     name = "query_plan_#{System.unique_integer([:positive])}"
     nulls = Enum.map_join(params, ", ", fn _value -> "NULL" end)
 
-    Repo.query!("SET LOCAL plan_cache_mode = force_generic_plan")
-    Repo.query!("PREPARE #{name} AS " <> sql)
+    run("SET LOCAL plan_cache_mode = force_generic_plan")
+    run("PREPARE #{name} AS " <> sql)
     plan = explained("EXPLAIN (COSTS OFF) EXECUTE #{name}(#{nulls})", [])
-    Repo.query!("DEALLOCATE #{name}")
-    Repo.query!("SET LOCAL plan_cache_mode = auto")
+    run("DEALLOCATE #{name}")
+    run("SET LOCAL plan_cache_mode = auto")
 
     assert plan =~ ~r/\$\d/, "not a generic plan, as it names no parameter:\n#{plan}"
     plan
+  end
+
+  defp run(statement) do
+    _result = Repo.query!(statement)
+    :ok
   end
 
   defp explained(statement, params),
