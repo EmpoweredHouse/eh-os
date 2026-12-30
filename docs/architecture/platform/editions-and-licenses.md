@@ -27,9 +27,9 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   what narrows and protects access and stops what widens it.
 - **The licenses.** A Community license registers an installation, is bound to its identifier and
   never ends. An Enterprise license lies over it for the period bought and names its features.
-  By default it names every Enterprise feature: the license server signs each new feature into it
-  at the next answer to a report, so a company gets a feature that EHOS adds when it runs the
-  release that has it. A license with chosen features is the exception, and a license that allows
+  By default it names every Enterprise feature. The license server signs each new feature into it
+  at the next answer to a report. A company gets a feature that EHOS adds when it runs the release
+  that has it. A license with chosen features is the exception, and a license that allows
   no report names the features of the day it was signed
   ([D-269](../../adr/0269-an-enterprise-license-turns-on-all-enterprise-features-by-default-and-the-license-server-signs-each-new-one-into-it-at-the-next-answer.md)).
   Both are checked by the governance plane with no network call, against public keys each release
@@ -118,7 +118,9 @@ Where it falls short of the target:
 - **A license for every Enterprise feature is not issued yet.** The license server issues a
   license with the features an issuer types, and changes them only by a revocation and a new
   license ([ehos_license#138](https://github.com/EmpoweredHouse/ehos_license/issues/138)).
-  An installation already stores a license that the server signs again with more names.
+  An installation keeps a license that the server signs again with more names, with every claim
+  of its row taken from the new token. It refuses a token of a license it holds that names fewer
+  features, since that token is the answer to an earlier report.
 - **A feature says that it needs Enterprise** in the list of features, which names one
   ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The one way a feature asks, `Ehos.Licensing.require/2`, and
   the generated list of places are built. So are the state of a feature that is off, with its

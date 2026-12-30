@@ -23,7 +23,8 @@ registration, when one is on record.
 all Enterprise features by default. The license server signs such a license that reports again
 at each answer with every name of its list of features then, so "A license signed again keeps its
 claims" in "Signing" holds for every claim but its `features`. Widening the features of a
-license in force is a change of its claims, not a revocation.
+license in force is a change of its claims, not a revocation. The founders hear of a change of
+the list once, not once for each license.
 
 ## In short
 

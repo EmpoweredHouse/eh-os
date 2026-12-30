@@ -99,7 +99,8 @@ exist while it held.
    feature, in one step: the next answer carries it under the same `jti`, with no gap. Narrowing
    stays a revocation and a new license (D-212). This settles
    [ehos_license#138](https://github.com/EmpoweredHouse/ehos_license/issues/138) for a license
-   issued online.
+   issued online. A license signed offline, or one whose `exp` is further after its `iat` than a
+   key marked online may sign (D-254), is widened by a new license instead.
 7. **A closed-network license** (`report` `none`) is signed offline once, so it names the entries
    of the list when it is prepared, "all" or chosen. A feature that a later release adds reaches
    it with a new license that EmpoweredHouse prepares and a founder signs, as for any change of
@@ -108,6 +109,14 @@ exist while it held.
    for an "all" license, not the list of names. An installation, which sees only names, shows each
    feature of its release with its label and its state, as its License page and
    `ehosctl license show` do now.
+9. **An installation keeps a license signed again in step with its token, and only lets it
+   grow.** The row it stores under a `jti` takes every claim of the token it keeps, so what the
+   store reads and the database traces is what the node enforces. A token under a stored `jti`
+   that names fewer features is refused, and the one held stays: it is the answer to a report sent
+   before the one that brought the wider token, since two reports can overlap.
+10. **The founders hear of a change of the list once**, when the license server's copy gains an
+    entry, not once for each license that the next answers carry it in. D-254's mail "for each
+    change to the claims of a license" stays for an issuer's change.
 
 ### What follows from the rules
 
@@ -121,7 +130,7 @@ exist while it held.
   signed: the cover of a feature that the later license leaves out ends at the "all" license's
   `exp`.
 - **The second factor's cover** reads the names stored, as today, so its SQL does not change.
-- **Licenses issued before this record** move to "all" by rule 6, on an issuer's step.
+- **Licenses issued online before this record** move to "all" by rule 6, on an issuer's step.
 - **The report** is unchanged. `features_in_use` stays the features in use that the license in
   force names.
 
@@ -129,17 +138,18 @@ exist while it held.
 
 - Good, because a company that bought Enterprise has every Enterprise feature of the release it
   runs, also one released after its license was issued, with no new license and no request.
-- Good, because it works on every release that reads licenses, 0.51.0 included: eh-os and
-  `ehosctl` change no code for it.
+- Good, because it works on every release that reads licenses, 0.51.0 included: `ehosctl`
+  changes no code for it, and eh-os only keeps a license signed again in step with its token
+  (rule 9).
 - Good, because an installation stores, traces and audits only names that EmpoweredHouse signed,
   and only features that existed while the license held.
 - Good, because widening a license in force is one step with no gap without Enterprise.
 - Bad, because EmpoweredHouse cannot sell a feature that EHOS adds as an extra to a company whose
   license is for all features, until that license ends; the user accepted this on 30 December
   2026. Mitigation: a license with chosen features stays possible, for an offer that sells less.
-- Bad, because a new feature reaches an installation only at its next answer, up to the `report`
-  interval (7 days for a bought EE license) after the license server's
-  copy gains it. Mitigation: rule 4 lets the copy gain it before the release, so a company that
+- Bad, because a new feature reaches an installation only at its next answer: up to the
+  license's `report` interval after the license server's copy gains it, 7 days for a license that
+  an installation asked for, and at most 30. Mitigation: rule 4 lets the copy gain it before the release, so a company that
   upgrades finds the name in its license already.
 - Bad, because a closed-network installation does not get a new feature with no step: it needs a
   new license signed offline (rule 7). No installation runs EHOS in production on a closed network
@@ -153,6 +163,13 @@ exist while it held.
   last 30 days of a license, a person who closed the banner sees it again, with the new feature,
   and the administrators get the mail of that threshold again. The user accepted this on 30 December
   2026: the list grows a few times a year, and the banner then names a feature that also ends.
+- Bad, because a license for all features grows by one name with each feature, and never drops a
+  retired one, while an installation refuses a license token over 16 000 bytes. About 400 names fit,
+  which at a few features a year is decades away; the list of features would need a new form first.
+- Bad, because a release before rule 9 keeps the old `exp` and `nbf` in the row of a license signed
+  again, and takes a narrower token from a late answer. The first does no harm, since the license
+  server keeps every claim but `features`. The second turns a new feature off again until the next
+  answer, and only when two reports overlap while the list gains an entry.
 - Bad, because the terms of the licenses on `get-license.empowered.house` say that a license
   "turns on the Enterprise features that it names", and that the offer names the features. "All
   Enterprise features" is a way to name them, but the user decides whether the text changes; this
@@ -162,8 +179,10 @@ exist while it held.
 
 - In eh-os, `test/ehos/licensing/report_test.exs`, "an answer that brings the EE license held
   signed again with a new name turns the feature on": the same `jti` and `iat`, the new name
-  stored, the feature on. The warnings and the lapse of a named feature are held by
-  `test/ehos/licensing/queue_test.exs` as before.
+  stored, the feature on; and "an answer that brings the EE license held with fewer names keeps
+  the one held". In `test/ehos/licensing/store_test.exs`, "a license signed again with other
+  claims replaces every claim its row keeps". The warnings and the lapse of a named feature are
+  held by `test/ehos/licensing/queue_test.exs` as before.
 - The protocol's example `29-report-license-gains-feature` carries an EE license signed again with
   one name more, which eh-os's and `ehos_license`'s tests both read.
 - In `ehos_license`, the tests: an EE license is issued for "All Enterprise features" by default;

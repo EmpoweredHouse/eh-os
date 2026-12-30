@@ -285,11 +285,15 @@ an issuer widens a license in force in one step
 ([ehos_license#138](https://github.com/EmpoweredHouse/ehos_license/issues/138)). eh-os's part is the
 protocol's example and its test, under [#3059](https://github.com/EmpoweredHouse/eh-os/issues/3059).
 
-Done when: `ehos_license`'s CI is green with the test below. Stop after: yes.
+Done when: `ehos_license`'s CI is green with the tests below. Stop after: yes.
 
 - `ehos_license` (modified): `features.json` copied with the protocol's examples, at the same
   commit of eh-os; the form for an EE license offers its entries that are not retired.
-- Tests first: the features staff can choose are exactly the names of `features.json`.
+- Tests first: the features staff can choose are exactly the names of `features.json`; and, as
+  D-269's Confirmation says, an EE license is for all features by default, a license for all
+  features names every entry, retired ones included, the next answer after the list gains an entry
+  carries it under the same `jti`, `iat`, `nbf` and `exp`, and an issuer widens a license in force
+  in one step with no revocation.
 - [ ] `ehos_license`'s CI
 
 ## Phase 6: the record on the image's digest in the report

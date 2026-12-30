@@ -338,7 +338,7 @@ When the installation receives an answer, it does these steps in this order:
 | --- | --- | --- |
 | Nothing is new | The licenses that the installation holds | [07](../test/support/fixtures/licensing/protocol/07-report-nothing-new.json) |
 | A new license | The CE license and a new EE license | [09](../test/support/fixtures/licensing/protocol/09-report-new-license.json) |
-| An EE license for all Enterprise features, after the list of features gained one | The CE license, and the EE license held, signed again with the same `jti`, `iat`, `nbf` and `exp` and with the new name. The installation keeps it in place of the one it held. | [29](../test/support/fixtures/licensing/protocol/29-report-license-gains-feature.json) |
+| An EE license for all Enterprise features, after the list of features gained one | The CE license, and the EE license held, signed again with the same `jti`, `iat`, `nbf` and `exp` and with the new name. The installation keeps it in place of the one it held, and refuses a later token of it that names fewer features. | [29](../test/support/fixtures/licensing/protocol/29-report-license-gains-feature.json) |
 | A revoked license | The CE license, and the EE license in `revoked_licenses` | [10](../test/support/fixtures/licensing/protocol/10-report-revoked-license.json) |
 | A revoked key | A statement signed by the Community recovery key, and the CE license signed again by it | [11](../test/support/fixtures/licensing/protocol/11-report-revoked-key.json) |
 | A license signed by a key of the other edition | The CE license, and an EE license that the Community key signed. The installation refuses the EE license. | [16](../test/support/fixtures/licensing/protocol/16-report-wrong-edition-key.json) |
@@ -545,9 +545,9 @@ that the release does not know turns nothing on.
 
 An EE license is for all Enterprise features, or for features that an issuer chose. A license for
 all features names every entry of the list, retired entries included. The license server signs
-it again at each answer to a report, with every entry of the list at that time. So when the list
-gains an entry, the next answer brings the same license with one name more, and the installation
-turns the feature on when its release has it. A license that allows no report is signed one time,
+it again at each answer to a report, with every entry of the list at that time. When the list
+gains an entry, the next answer brings the same license with one name more. The installation turns
+the feature on when its release has it. A license that allows no report is signed one time,
 so it names the entries of the day when it was signed.
 
 The installation refuses a license if one of these is true:
