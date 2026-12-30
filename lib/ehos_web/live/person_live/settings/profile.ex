@@ -137,7 +137,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
             spellcheck="false"
             required
           />
-          <p :if={@password? and @mail_enabled?} class="text-sm text-fg-secondary">
+          <p :if={@password? and @mail_enabled?} class="mb-3 text-sm text-fg-secondary">
             If you do not know your current password, set a new one with a link that EHOS mails to you:
             <.link id="password-reset" href={~p"/people/reset-password"} class="underline">
               Forgot your password?
