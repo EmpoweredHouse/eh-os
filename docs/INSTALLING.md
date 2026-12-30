@@ -1817,7 +1817,8 @@ listed addresses reach the server, add the address of the service to the list.
   > the revision that moved EHOS to it failed, or if you uninstalled the release. In both cases, use
   > Helm first, not `ehosctl`.
 
-  Change such an installation with `helm upgrade`. Give the chart every value that the release has
+  Change such an installation with `helm upgrade`. If you uninstalled the release, use
+  `helm upgrade --install`: without `--install`, Helm refuses. Give the chart every value that the release has
   now, not only the values of the database: Helm can put a value that you leave out back to its
   default. For another version of EHOS, two values change:
 
