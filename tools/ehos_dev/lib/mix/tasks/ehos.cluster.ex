@@ -6,6 +6,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
       $ mix ehos.cluster up       # create the cluster, install CloudNativePG and cert-manager, then deploy
       $ mix ehos.cluster up --from-release newest   # the same, installing that EHOS release first
+      $ mix ehos.cluster up --k3s v1.36.4-k3s1      # the same, on that k3s instead of the pinned one
       $ mix ehos.cluster deploy   # build the image and install or upgrade EHOS with it
       $ mix ehos.cluster status   # EHOS's pods
       $ mix ehos.cluster start    # start a stopped cluster again, and mend what k3d's start broke
@@ -18,7 +19,9 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   When `up` or `deploy` finishes, EHOS answers on https://ehos.localhost, with a certificate
   signed by the cluster's own CA, whose certificate is in `_build/k3d/ca.crt` (D-45). The cluster
-  is described by `deploy/k3d/ehos.yaml`; see `Ehos.Dev.Cluster` for what each command does, and
+  is ehos_platform's, `EhosPlatform.K3d.Cluster.ehos/1`, with every port on 127.0.0.1 (D-268); its
+  k3d configuration is written to `_build/k3d/ehos.yaml`. See `Ehos.Dev.Cluster` for what each
+  command does, and
   `Ehos.Dev.Ledger` for `ledger`, `Ehos.Dev.OutsideDatabase` for `outside-database`, and
   `Ehos.Dev.EiRecipient` for `ei-recipient`.
 
@@ -38,6 +41,11 @@ defmodule Mix.Tasks.Ehos.Cluster do
   `GHCR_USERNAME` and `GHCR_TOKEN`, a classic token with `read:packages` alone, since it becomes the
   pull credential every environment is given. In CI, all are the job's own token.
 
+  `--k3s` (a k3s as rancher/k3s tags it, such as `v1.36.4-k3s1`) makes a new cluster on that k3s
+  instead of the one ehos_platform pins, as CI's Cluster job does for the oldest Kubernetes a release
+  names (D-268). A cluster that exists keeps its own k3s, and the other commands refuse one older
+  than the pin (D-148).
+
   `down` says what would be lost, EHOS's data and every application deployed there with its data,
   and deletes only when you answer `y`. `--yes` deletes without asking; without it, and with nothing
   to answer from, as in CI, the cluster is kept and the task fails.
@@ -52,6 +60,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   alias Ehos.Dev.Ledger
   alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.Progress
+  alias EhosPlatform.K3d.Definition
 
   @commands %{
     "up" => {Cluster, :up},
@@ -80,6 +89,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   def switches,
     do: [
       from_release: :string,
+      k3s: :string,
       yes: :boolean,
       key_file: :string,
       image: :string,
@@ -94,12 +104,13 @@ defmodule Mix.Tasks.Ehos.Cluster do
   def outcome({:ok, message}), do: Mix.shell().info(message)
   def outcome({:error, message}), do: Mix.raise(to_string(message))
 
-  # --from-release is up's alone, --yes down's alone, --key-file ei-recipient's alone. Public for
-  # its test.
+  # --from-release and --k3s are up's alone, --yes down's alone, --key-file ei-recipient's alone.
+  # Public for its test.
   @doc false
   @spec command([String.t()], keyword()) :: {{module(), atom()}, keyword()}
   def command(["up"], options) do
-    if Keyword.keys(options) -- [:from_release] != [], do: usage()
+    if Keyword.keys(options) -- [:from_release, :k3s] != [], do: usage()
+    if not k3s?(Keyword.get(options, :k3s, "v0.0.0-k3s0")), do: usage()
     {Map.fetch!(@commands, "up"), options}
   end
 
@@ -125,10 +136,16 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   def command(_args, _options), do: usage()
 
+  # A k3s as rancher/k3s tags it, as EhosPlatform.K3d.Cluster takes it, whose Kubernetes is a
+  # version: `K3d.check/2` compares it, and `Version` refuses a leading zero as in v01.37.1-k3s1.
+  defp k3s?(k3s),
+    do: k3s =~ ~r/\Av\d+\.\d+\.\d+-k3s\d+\z/ and match?({:ok, _}, Definition.kubernetes(k3s))
+
   @spec usage() :: no_return()
   defp usage do
     Mix.raise(
-      "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
+      "Usage: mix ehos.cluster up [--from-release newest|VERSION] [--k3s vX.Y.Z-k3sN] | " <>
+        "deploy | status | " <>
         "start | down [--yes] | ledger | outside-database | ei-recipient NAME --key-file PATH | " <>
         "candidate BUNDLE_DIR --image IMAGE --environment NAME [--ei-export FILE]"
     )

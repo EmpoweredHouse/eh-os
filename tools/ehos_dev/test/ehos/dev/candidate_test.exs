@@ -12,11 +12,6 @@ defmodule Ehos.Dev.CandidateTest do
   @moduletag :tmp_dir
   @moduletag evidence: "D-EI"
 
-  @config """
-  metadata: {name: ehos}
-  ports: [{port: "127.0.0.1:443:443", nodeFilters: [loadbalancer]}]
-  registries: {create: {name: k3d-ehos-registry.localhost, hostPort: "5111"}}
-  """
   @image "k3d-ehos-registry.localhost:5111/orders@sha256:" <> String.duplicate("a", 64)
   @manifest ~s({"application":"orders"})
   @graph [~s({"graph":"domain"}), ~s({"graph":"contract"})]
@@ -65,7 +60,6 @@ defmodule Ehos.Dev.CandidateTest do
         ei_export: c.export,
         image: @image,
         environment: "staging",
-        config: @config,
         runner: CommandRunnerMock,
         plug: {Req.Test, __MODULE__}
       ] ++ opts

@@ -360,21 +360,21 @@ defmodule Ehos.Dev.ServerCheck do
         # Unpacked beside the binary, never into the user's application data, where another
         # build of the same version could run instead of the one checked.
         {"EHOSCTL_INSTALL_DIR", Path.join(Path.dirname(binary), "unpacked")}
-        | passphrase(Keyword.get(opts, :env, &System.get_env/1))
+        | secrets(Keyword.get(opts, :env, &System.get_env/1))
       ]
 
       ehosctl_output(runner, binary, args, env)
     end
   end
 
-  # EhosPlatform's runner withholds the state's passphrase from a program it starts unless the
-  # caller sets it, and `ehosctl server up` and `down` read it. Unset, it stays unset: a name
-  # given as nil would unset it all the same.
-  defp passphrase(env) do
-    case env.("EHOS_STATE_PASSPHRASE") do
-      nil -> []
-      passphrase -> [{"EHOS_STATE_PASSPHRASE", passphrase}]
-    end
+  # EhosPlatform's runner withholds a secret from a program it starts unless the caller sets it:
+  # the state's passphrase, which `ehosctl server up` and `down` read, and after 0.29 the token
+  # of `GHCR_TOKEN`, which `ehosctl install` and `upgrade` read (#2962). Unset, each stays unset:
+  # a name given as nil would unset it all the same.
+  defp secrets(env) do
+    for name <- ["EHOS_STATE_PASSPHRASE", "GHCR_TOKEN"],
+        value = env.(name),
+        do: {name, value}
   end
 
   defp ehosctl_output(runner, binary, args, env) do
@@ -390,6 +390,11 @@ defmodule Ehos.Dev.ServerCheck do
       {:error, :not_found} ->
         {:error, "#{binary} is not there to run"}
     end
+  rescue
+    # A program that cannot start raises with its environment in the stacktrace, secrets included,
+    # and `down/1` has no step around it: the kind of the error alone is told.
+    exception ->
+      {:error, "#{binary} could not be started: #{inspect(exception.__struct__)}"}
   end
 
   # A path, or a function that downloads the binary when it is first needed, as `down/1` does
@@ -1291,9 +1296,11 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
+  # What runs alone, which reads no revision after the deployed one: a later failed revision
+  # that cannot be read does not fail the step (ehos_platform 0.30.0).
   defp running(ctx) do
     installed =
-      Install.installed(
+      Install.what_runs(
         name: ctx.name,
         home: Path.dirname(ctx.dir),
         runner: ctx.runner,

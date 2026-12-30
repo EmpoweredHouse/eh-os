@@ -8,7 +8,9 @@ defmodule EhosWeb.PeopleController do
   the console; `docs/people-api.md` describes each call.
 
   A person is `{id, email, name, state, second_factor}`, the last left out for an application that
-  is given only its own people. Every write and every refusal is recorded with
+  is given only its own people. A page says whose people it lists and for which capabilities, since
+  an EHOS from before the two lists ignores `in` and `capability`: beside a newer one in an upgrade,
+  only the answer tells its reader the longer list from the one it asked for. Every write and every refusal is recorded with
   `via: api`; an allowed read is not. A request that is not well formed is answered 422 and
   recorded nowhere, as no decision was made about anyone. A refusal answers `{"error",
   "message"}` with `docs/refusals.md`'s code and the console's sentence.
@@ -54,7 +56,11 @@ defmodule EhosWeb.PeopleController do
     do:
       conn
       |> next_link(params, next)
-      |> json(%{people: people_listed(people, query.list)})
+      |> json(%{
+        list: query.list || :company,
+        capabilities: Enum.uniq(query.capabilities),
+        people: people_listed(people, query.list)
+      })
 
   defp listed({:error, :forbidden}, conn, _params, _query),
     do:

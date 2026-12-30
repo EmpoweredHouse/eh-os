@@ -809,6 +809,26 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert File.exists?(Path.join(dir, "server.tfvars.json"))
     end
 
+    # The stacktrace of a program that cannot start holds its environment, the secrets included.
+    test "tells only the kind of an error that stops ehosctl from starting", %{
+      opts: opts,
+      dir: dir
+    } do
+      made(dir)
+      mock_environment(%{"EHOS_STATE_PASSPHRASE" => "p", "GHCR_TOKEN" => "t"})
+      expect(CommandRunnerMock, :run_env, fn _binary, _args, _env -> :erlang.error(:eacces) end)
+
+      opts =
+        opts
+        |> Keyword.delete(:ehosctl)
+        |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
+
+      assert ServerCheck.down(opts) ==
+               {:error, "/bin/ehosctl could not be started: ErlangError"}
+
+      assert File.exists?(Path.join(dir, "server.tfvars.json"))
+    end
+
     test "says the server is removed when its folder cannot be", %{opts: opts, dir: dir} do
       made(dir)
       locked = Path.join(dir, "locked")
@@ -878,6 +898,21 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert upgrade.detail =~ "the cluster says EHOS 0.5.0 runs, not 0.6.0"
     end
 
+    # ehos_platform 0.30.0: `Install.installed/1` reads each revision after the deployed one,
+    # and fails when it cannot; what runs is read without them.
+    test "reads the version that runs past a later failed revision it cannot read", %{opts: opts} do
+      Process.put(
+        :helm_history,
+        {~s([{"revision":1,"status":"superseded"},{"revision":2,"status":"deployed"},) <>
+           ~s({"revision":3,"status":"failed"}]), 0}
+      )
+
+      Process.put(:unreadable_revision, "3")
+      assert {:ok, steps} = ServerCheck.run(Keyword.put(opts, :upgrade_to, "0.6.0"))
+      upgrade = Enum.find(steps, &(&1.id == "upgrade"))
+      assert {upgrade.outcome, upgrade.detail} == {:passed, "EHOS 0.5.0 upgraded to 0.6.0"}
+    end
+
     test "fails with what helm printed when the release cannot be read after the upgrade", %{
       opts: opts
     } do
@@ -920,7 +955,7 @@ defmodule Ehos.Dev.ServerCheckTest do
         |> Keyword.delete(:ehosctl)
         |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
 
-      mock_passphrase("p")
+      mock_environment(%{"EHOS_STATE_PASSPHRASE" => "p", "GHCR_TOKEN" => "t"})
 
       mock_ehosctl_doctor_reported(
         {"helm: missing\nsee https://e.test/oauth/authorize?state=s\n", 1}
@@ -933,22 +968,24 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {"EHOSCTL_CONFIG_DIR", Path.join(dir, "ehosctl")} in env
       assert {"EHOSCTL_INSTALLATION", nil} in env
       assert {"EHOSCTL_INSTALL_DIR", "/bin/unpacked"} in env
-      # EhosPlatform's runner withholds the passphrase unless it is given.
+      # EhosPlatform's runner withholds these two unless they are given.
       assert {"EHOS_STATE_PASSPHRASE", "p"} in env
+      assert {"GHCR_TOKEN", "t"} in env
     end
 
-    test "gives ehosctl no passphrase when this process has none", %{opts: opts} do
+    test "gives ehosctl no passphrase and no token when this process has none", %{opts: opts} do
       opts =
         opts
         |> Keyword.delete(:ehosctl)
         |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
 
-      mock_passphrase(nil)
+      mock_environment(%{})
       mock_ehosctl_doctor_reported({"helm: missing\n", 1})
 
       assert {:error, [_doctor | _]} = ServerCheck.run(opts)
       assert_received {:env, env}
       refute List.keymember?(env, "EHOS_STATE_PASSPHRASE", 0)
+      refute List.keymember?(env, "GHCR_TOKEN", 0)
     end
   end
 
@@ -1135,7 +1172,7 @@ defmodule Ehos.Dev.ServerCheckTest do
            "changed."}
   end
 
-  # What the Helm release records, as `EhosPlatform.Install.installed/1` reads it.
+  # What the Helm release records, as `EhosPlatform.Install.what_runs/1` reads it.
   defp helm(["history" | _]) do
     Process.get(
       :helm_history,
@@ -1143,13 +1180,19 @@ defmodule Ehos.Dev.ServerCheckTest do
     )
   end
 
-  defp helm(["get", "values" | _]) do
-    version = Process.get(:runs, "0.5.0")
-    {Jason.encode!(%{"installed" => %{"version" => version, "image" => "i", "chart" => "c"}}), 0}
+  defp helm(["get", "values" | args]) do
+    if Process.get(:unreadable_revision) in args,
+      do: {"Error: release: not found\n", 1},
+      else: values()
   end
 
   # The objects the revision applied, which say nothing of four eyes here.
   defp helm(["get", "manifest" | _]), do: {"", 0}
+
+  defp values do
+    version = Process.get(:runs, "0.5.0")
+    {Jason.encode!(%{"installed" => %{"version" => version, "image" => "i", "chart" => "c"}}), 0}
+  end
 
   # A server with EHOS installed, as kubectl sees it.
   defp kubectl(args) do
@@ -1315,12 +1358,15 @@ defmodule Ehos.Dev.ServerCheckTest do
     end)
   end
 
-  # kubectl and helm, as they answer on a server with EHOS installed.
+  # kubectl and helm, as they answer on a server with EHOS installed. From ehos_platform 0.30.0
+  # on, `Install.what_runs/1` reads the release through `run_bounded/3` (ehos-tools#1850).
   defp mock_cluster do
     stub(CommandRunnerMock, :run, fn
       "kubectl", args -> kubectl(args)
       "helm", args -> helm(args)
     end)
+
+    stub(CommandRunnerMock, :run_bounded, fn "helm", args, _timeout -> helm(args) end)
   end
 
   # The server's firewall, from outside: SSH, HTTP and HTTPS answer unless a test says which do.
@@ -1350,8 +1396,8 @@ defmodule Ehos.Dev.ServerCheckTest do
     end
   end
 
-  defp mock_passphrase(passphrase),
-    do: expect(EnvironmentMock, :get, fn "EHOS_STATE_PASSPHRASE" -> passphrase end)
+  # What `ehosctl` is given from this process's environment, each name read once.
+  defp mock_environment(environment), do: expect(EnvironmentMock, :get, 2, &environment[&1])
 
   defp mock_ehosctl_doctor_reported(answer) do
     test_pid = self()

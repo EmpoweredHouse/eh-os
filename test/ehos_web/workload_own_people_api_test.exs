@@ -312,6 +312,15 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
       assert refusal(token, ~p"/api/v1/people?in=application&stat=joined", 422) == "invalid"
     end
 
+    test "is told whose people each answer lists, also when it names no list", c do
+      c = c |> deployed("read", 1) |> agreed(%{"list" => "company"})
+      token = credential(c)
+
+      assert said(token, ~p"/api/v1/people") == {"company", []}
+      assert said(token, ~p"/api/v1/people?in=company") == {"company", []}
+      assert said(token, ~p"/api/v1/people?in=application") == {"application", []}
+    end
+
     test "is refused the check and the filter, which it cannot ask for", c do
       c = c |> deployed("read", 1) |> agreed(%{"list" => "company"})
       works_here = person_with_role(c)
@@ -377,6 +386,9 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
 
       assert ids_of(people(token, filtered([@record]))) == ids([people.both, people.last])
       assert ids_of(people(token, filtered([@flag]))) == ids([people.both, people.first])
+
+      # The answer says what it was filtered by, so a reader can tell it from a longer list.
+      assert said(token, filtered([@flag, @record, @flag])) == {"application", [@flag, @record]}
 
       # A capability named twice is one, and the other filter still narrows.
       assert people(token, filtered([@flag, @record, @flag])) == [listed(people.both, "joined")]
@@ -892,6 +904,12 @@ defmodule EhosWeb.WorkloadOwnPeopleAPITest do
     do: token |> people(~p"/api/v1/people?#{%{in: list}}") |> Enum.map(& &1["email"])
 
   defp people(token, path), do: (token |> api(path) |> json_response(200))["people"]
+
+  # Whose people an answer says it lists, and the capabilities it is filtered by.
+  defp said(token, path) do
+    %{"list" => list, "capabilities" => names} = token |> api(path) |> json_response(200)
+    {list, names}
+  end
 
   defp refusal(token, path, status), do: (token |> api(path) |> json_response(status))["error"]
 

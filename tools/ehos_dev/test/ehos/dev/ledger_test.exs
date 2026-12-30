@@ -24,6 +24,7 @@ defmodule Ehos.Dev.LedgerTest do
 
       assert [
                {"docker", ["build", "--tag", "localhost:5111/ledger:dev", @source]},
+               {"docker", ["tag", "localhost:5111/ledger:dev", "localhost:5111/ledger:dev"]},
                {"docker", ["push", "localhost:5111/ledger:dev"]},
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", _dir]},
                {"kubectl", ["--context", "k3d-ehos", "-n", "ledger-staging", "wait" | _]},
@@ -249,7 +250,7 @@ defmodule Ehos.Dev.LedgerTest do
   # Stubs every program with success and returns a function listing the calls made, in order, with
   # the files a `kubectl apply -f <dir>` found there, read before the directory is deleted.
   #
-  #   * `:exists` — whether `k3d cluster get` finds the cluster (by default, it does);
+  #   * `:exists` — whether `k3d cluster list` lists the cluster (by default, it does);
   #   * `:rollout` — what `kubectl rollout status` returns.
   defp mock_programs_recording(opts \\ []) do
     {:ok, agent} = Agent.start_link(fn -> [] end)
@@ -263,13 +264,13 @@ defmodule Ehos.Dev.LedgerTest do
         {"k3d", ["cluster", "get", _name, "--output", "json"]} ->
           {k3d_description(), 0}
 
-        {"k3d", ["cluster", "get", _name]} ->
-          cluster_get(exists?)
+        {"k3d", ["cluster", "list", "--output", "json"]} ->
+          cluster_list(exists?)
 
         {"kubectl", [_, _, "get", "secret" | _]} ->
           {Base.encode64(@ca_pem), 0}
 
-        # D-148: the cluster runs the k3s release deploy/k3d/ehos.yaml pins.
+        # D-148: the cluster runs the k3s release ehos_platform pins.
         {"kubectl", [_, _, "get", "nodes" | _]} ->
           {"v1.37.1+k3s1", 0}
 
@@ -291,8 +292,8 @@ defmodule Ehos.Dev.LedgerTest do
     fn -> agent |> Agent.get(& &1) |> Enum.reverse() end
   end
 
-  defp cluster_get(true), do: {"", 0}
-  defp cluster_get(false), do: {"not found", 1}
+  defp cluster_list(true), do: {~s([{"name": "ehos"}]), 0}
+  defp cluster_list(false), do: {"[]", 0}
 
   defp k3d_description do
     Jason.encode!([
