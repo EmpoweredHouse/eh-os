@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: The database now traces each change of the stored licenses, their revocations and the ends of Enterprise features, since the end of the Enterprise license decides whom the required second factor covers. EHOS records its own writes there as decisions of the governance plane, as `license.receive`, `license.release_revocation` and `license.end`. Each traced table refuses `TRUNCATE`.
+body: The database now traces each change of the stored licenses, their revocations, the ends of Enterprise features and the end of the required second factor's cover, since these decide whom the requirement covers. EHOS records its own writes there as decisions of the governance plane, as `license.receive`, `license.release_revocation`, `license.end` and `license.second_factor_cover`. Each traced table refuses `TRUNCATE`.
 time: 2026-12-30T07:00:00.000000+01:00
 custom:
     Breaking: "No"

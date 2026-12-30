@@ -70,7 +70,7 @@ principal may do, what an application may reach, or how a person proves who they
 | How a person signs in | `second_factors`, `second_factor_recovery_codes` | a factor or a code added, a factor removed, a used code made unused, and every other change but a factor's name and what each use of it sets |
 | How a person signs in | `person_email_changes` | a new one, or a change: EHOS turns it into a new email address |
 | How everyone signs in | `second_factor_requirement` | every change: its one row is the day from which everyone needs a second factor |
-| How everyone signs in | `second_factor_cover`, `second_factor_renewals` | every change but the end of the cover, which each write of licenses sets, and when a renewal was mailed: they say whom the requirement covers after an Enterprise license ends. A new cover that keeps a day is refused |
+| How everyone signs in | `second_factor_cover`, `second_factor_renewals` | every change but when a renewal was mailed: they say whom the requirement covers after an Enterprise license ends. EHOS records each write of the end of the cover that no person makes as the governance plane's own decision. A new cover that keeps a day is refused |
 | How everyone signs in | `licenses`, `license_revocations`, `licensing_feature_ends` | every change: the end of the Enterprise license that names the required second factor decides whom the requirement covers. EHOS records each write of them that no person makes as the governance plane's own decision |
 
 These are left out, each for its reason:
@@ -211,7 +211,7 @@ the audit row in the transaction of the change. Changes made before the migratio
   when it migrates.
 - Bad, because a pod of a release that does not trace the license tables writes them with no audit
   row: as it keeps an answer of the license server, writes the end of a license by its time, or
-  records the release's revocations as it loads. While an upgrade rolls out, each such write raises
+  records the release's revocations or the end of the second factor's cover as it loads. While an upgrade rolls out, each such write raises
   a false report.
 - Neutral: `state_changes` grows with changes of rights and with deployments, by less than the audit
   record does. Nothing deletes its rows, as nothing deletes the audit record's.
@@ -288,11 +288,12 @@ Decided under [#2442](https://github.com/EmpoweredHouse/eh-os/issues/2442), step
 [logs and audit as evidence](../plans/logs-and-audit-as-evidence.md), and accepted by the user on
 28 December 2026. `second_factor_requirement` came to `main` after the record was written, and was
 added to the tables as it was built; so were `second_factor_cover` and `second_factor_renewals`, on
-29 December 2026 ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)). On 30 December 2026, with the
-user's agreement, every table of the list came to refuse `TRUNCATE`, and `licenses`,
-`license_revocations` and `licensing_feature_ends` were added, since the end of the Enterprise license decides
-whom the requirement covers. The writes of licenses that no person makes became decisions of the
-governance plane, recorded as `license.receive`, `license.release_revocation` and `license.end`.
+29 December 2026 ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)). On 30 December 2026, the user
+decided three more things. Every table of the list refuses `TRUNCATE`. `licenses`, `license_revocations` and
+`licensing_feature_ends` are added, since the end of the Enterprise license decides whom the requirement covers.
+The end of the cover in `second_factor_cover` is traced too. The writes of these that no person makes are
+decisions of the governance plane, recorded as `license.receive`, `license.release_revocation`, `license.end`
+and `license.second_factor_cover`.
 
 Revisit when EHOS gets a key outside the governance plane (#571), which would let the check tell a
 forged audit row from a true one, or when migrations stop running as the owner on every start (#569).

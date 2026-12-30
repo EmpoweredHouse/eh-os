@@ -108,9 +108,10 @@ correct code.
   moves the date of the people it covers and releases none. While a date is set, nobody
   whom it covers removes their last factor. While the license is in force, the requirement applies
   to everyone or nobody. The database traces each change of the date kept at a lapse, of each
-  renewal and of the stored licenses that say when the license ends, as it traces each change of
-  the date ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)). A renewal, and each write of
-  licenses that no person makes, is a decision of EHOS itself in the audit record. Everything else here is in every
+  renewal, of when the cover ends, and of the stored licenses that say when the license ends, as
+  it traces each change of the date ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)). A renewal, and each write of
+  licenses or of the cover's end that no person makes, is a decision of EHOS itself in the audit
+  record. Everything else here is in every
   edition.
 
 ## What it does not protect against
