@@ -129,6 +129,16 @@ defmodule Ehos.CITest do
     assert (state["timeout-minutes"] + down["timeout-minutes"]) * 60 + 10 < 5 * 60
   end
 
+  test "a shard loads br_netfilter before its cluster is made" do
+    names = for %{"name" => name} <- cluster_jobs()["cluster"]["steps"], do: name
+    load = "Load the bridge's netfilter before a rule asks for it"
+
+    assert step(cluster_jobs()["cluster"], load)["run"] == "sudo modprobe br_netfilter"
+
+    assert Enum.find_index(names, &(&1 == load)) <
+             Enum.find_index(names, &(&1 == "Bring up the cluster from the newest release"))
+  end
+
   @tag :tmp_dir
   test "the log of each container Image started is tried when every one of them hangs",
        %{tmp_dir: dir} do
