@@ -378,10 +378,10 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
     test "without mail, offers no reset and promises no mail", %{conn: conn} do
       Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
-      {:ok, lv, html} = live(conn, ~p"/account/profile")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       refute has_element?(lv, "#password-reset")
-      refute html =~ "mails you a notice"
+      refute has_element?(lv, "#profile", "mails you a notice")
     end
 
     defp password_form(conn, current) do
@@ -403,10 +403,10 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
   describe "update password form, for a person who has no password" do
     test "asks for no current password", %{conn: conn} do
-      {:ok, lv, html} = conn |> log_in_person(person_fixture()) |> live(~p"/account/profile")
+      {:ok, lv, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/account/profile")
 
       refute has_element?(lv, "#password_form input[name='person[current_password]']")
-      assert html =~ "mails you a notice"
+      assert has_element?(lv, "#profile", "mails you a notice")
     end
   end
 
