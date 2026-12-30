@@ -34,7 +34,7 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 
 | What | Why | How |
 | --- | --- | --- |
-| `ehosctl` 0.76.0 or later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools` ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
+| `ehosctl` 0.77.0 or later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools` ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
 | mise, and the tools `ehosctl` runs | OpenTofu, Helm and kubectl, at the versions EHOS is tested with | [mise](https://mise.jdx.dev/installing-mise.html); `ehosctl doctor` says which tool is missing and the `mise install` that adds it |
 | A GitHub token | EHOS's releases are public, but GitHub limits the requests without a token from one address, so `ehosctl doctor` recommends a token | `GITHUB_TOKEN`: a fine-grained token with read-only access to public repositories |
 | **On Oracle:** an account | The server | The company that owns the installation signs up at cloud.oracle.com ([Who owns the installation](#who-owns-the-installation)); an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
@@ -110,23 +110,70 @@ the old one yet (#249).
 
 #### The recovery kit
 
-The recovery kit is what the company needs to change the server when no installation
-administrator is left. The company keeps it in a password manager of its own, apart from the
-password manager that the installation administrators share:
+With the recovery kit, the company can change the server when no installation administrator is left.
+It can also open its backups after the server is lost. The company keeps it in a
+password manager of its own, apart from the password manager that the installation administrators
+share:
 
-- the state passphrase;
-- a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
-  server, and after each `ehosctl server allow` or `ehosctl server admin remove` that changed the
-  SSH entries. It is a file that the owner of the state writes with
-  `ehosctl server export --installation <installation> --passphrase`, right after each such
-  command. Keep the passphrase of the file beside it;
-- the backup of the key of OpenBao
-  ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
-- the key of second factors
-  ([Back up the key of second factors](#back-up-the-key-of-second-factors));
+- the file that `ehosctl server recovery-kit` writes, with the passphrase of the file beside it;
 - if the cluster pulls private images, the sign-in of the machine account and its current token
   ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
   the machine account can make the next one.
+
+The file is encrypted with its passphrase. It holds:
+
+- a copy of `~/.ehos/<installation>/`, with the state of the server;
+- the state passphrase;
+- the key of OpenBao ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
+- the key of second factors
+  ([Back up the key of second factors](#back-up-the-key-of-second-factors)).
+
+The file does not hold the sign-in and the token of the machine account. It does not hold a snapshot
+of OpenBao or a copy of a database either.
+
+The command needs `ehosctl` 0.77.0 or later, and EHOS 0.48.0 or later on the server. For an earlier
+EHOS, first do
+[Back up the key of OpenBao before EHOS 0.48.0](#back-up-the-key-of-openbao-before-ehos-0480).
+
+The installation administrator who owns the state writes the file, after the first `ehosctl install`:
+
+1. Open the tunnel, and write the file:
+
+   ```bash
+   ehosctl server tunnel --installation <installation>
+   ehosctl server recovery-kit --installation <installation>
+   ```
+
+   age asks for the passphrase of the file. If you give none, age makes one and prints it. The
+   command writes `ehos-<installation>-recovery-kit-<date>.age` in the current directory, and prints
+   which keys it holds. It writes no unencrypted key to the disk.
+2. Give the file to the company. Tell the company the passphrase over another channel.
+3. When the company has the file, remove it from your computer.
+
+Write a new file:
+
+- after each `ehosctl server up`, `ehosctl server allow` and `ehosctl server admin remove`, which can
+  change the state of the server. Each of them says so when it succeeds;
+- after the key of OpenBao or the key of second factors changes.
+
+Keep the old file, and its passphrase, while you keep a snapshot of OpenBao or a copy of the
+governance database from before the new one. The old file can hold the only copy of a key or of a
+state passphrase that they need.
+
+`ehosctl server status`, `ehosctl install` and `ehosctl upgrade` warn when the cluster uses other
+keys than the last file holds. They also warn when the cluster has no record of a file. `status`
+gives the date of the last file.
+
+> **No warning does not mean that the recovery kit is current.** `ehosctl` compares only the keys. It
+> does not see that the state of the server changed after the last file.
+
+If the keys differ and nobody changed a key on purpose, do not restart OpenBao or EHOS. The recovery
+kit can hold the only copy of the right key.
+[Writing the recovery kit of an installation](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-recovery-kit.md#what-do-i-do-when-the-keys-differ)
+says what to do then.
+
+A person can have made a copy of one of these keys by hand. Delete that copy once the file holds the
+same key.
 
 The recovery kit holds no SSH key and no kubeconfig. The company makes an SSH key when it needs
 one. `ehosctl server tunnel` gives each installation administrator a certificate of their own.
@@ -408,6 +455,8 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
 - Give `~/.ehos/trial/ca.crt` to everyone who signs in from a terminal, with its fingerprint
   (`openssl x509 -noout -fingerprint -sha256 -in ~/.ehos/trial/ca.crt`) sent over another channel,
   so they can check they have the right one.
+- Write the recovery kit of the company ([The recovery kit](#the-recovery-kit)). Until then, the
+  keys of the installation are on the server alone.
 - Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in one
   browser that keeps certificates of its own, such as Firefox, rather than in the whole system,
   since whoever holds the CA's key could pass for any name under the installation's host to
@@ -1882,7 +1931,8 @@ listed addresses reach the server, add the address of the service to the list.
   machine account ([A token for the cluster](#a-token-for-the-cluster)), revoke each of its tokens
   now. Until you revoke a token, it reads the packages for up to 90 days. Remove the account, or
   its access to the packages. Then remove its sign-in and its token from the shared password
-  manager and from the recovery kit.
+  manager and from the recovery kit. The file of the recovery kit holds the keys too. Remove it only
+  when you keep no snapshot of OpenBao and no copy of the governance database.
 - **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its console,
   its API or its CLI, to anyone who has not lifted it first; whoever may change the instance may
   lift it, so it guards against a mistake, not against a person. On GCP it stops a `tofu destroy`
@@ -2389,10 +2439,10 @@ The copy of `~/.ehos/<installation>/` does not go in the shared password manager
 `ehosctl server export` writes it to a file that only the key of the person opens (below).
 
 The company that owns the installation keeps its recovery kit in a password manager of its own
-([The recovery kit](#the-recovery-kit)), with the backup of the key of OpenBao. If the shared
-password manager holds the backup of the key of OpenBao, move the backup to the recovery kit. If
-it holds the SSH key that every installation administrator shared before each had their own,
-delete that key after `ehosctl server admin remove shared`.
+([The recovery kit](#the-recovery-kit)). The recovery kit holds the key of OpenBao and the key of
+second factors. If the shared password manager holds a copy of one of these keys, give the company
+a recovery kit, then delete that copy. If it holds the SSH key that every installation administrator
+shared before each had their own, delete that key after `ehosctl server admin remove shared`.
 
 Do not share these:
 
@@ -2403,9 +2453,8 @@ Do not share these:
   `roles/compute.admin` on the project is enough for `ehosctl server`, since the server has no
   service account. Do not give Owner or Editor;
 - the GitHub token that reads EHOS's releases: each installation administrator makes their own;
-- the key of OpenBao. With the `kubeconfig` that `ehosctl server tunnel` writes, the person reads
-  it from the cluster with the command in
-  [Backing up and restoring OpenBao](#backing-up-and-restoring-openbao).
+- the key of OpenBao, the key of second factors and the recovery kit. With the `kubeconfig` that
+  `ehosctl server tunnel` writes, the person can read both keys from the cluster.
 
 **The cloud role reads every secret.** The key of OpenBao, the encryption key of k3s and the data
 of OpenBao are on the one disk of the server. A person who may copy that disk can read the value of
@@ -2474,8 +2523,8 @@ copy. An `up --force` from an older copy applies the SSH entries of that copy.
 `export` does not write over a file. A second export of the day has the same default name, so give
 each export its own file with `--output`, for example `--output ehos-<installation>-<person>.age`.
 
-For the recovery kit of the company, use `--passphrase` in place of `--to`. age asks for the
-passphrase of the file, or makes one and prints it.
+A copy is not a recovery kit, because it holds no key of the cluster. For the company, write a
+recovery kit with `ehosctl server recovery-kit` ([The recovery kit](#the-recovery-kit)).
 
 The file leaves out what the next commands write again: `tofu/`, the files of the tunnel, and
 `kubeconfig`, the administrator credential of the cluster.
@@ -2550,9 +2599,11 @@ If an installation administrator leaves:
    SSH then refuses the addresses of the person who left. If a person who stays has an address or
    a block of the person who left, such as a shared office network, SSH still admits it. Make
    such a block narrower if you can.
-6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
-   them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
+6. Keep the snapshots of OpenBao and the recovery kit where the person who left cannot reach
+   them. With the key of OpenBao, they can read every snapshot. `ehosctl` cannot rotate the key yet
    ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
+7. The owner of the state writes a new recovery kit, with a new passphrase
+   ([The recovery kit](#the-recovery-kit)). Steps 4 and 5 changed the server.
 
 An SSH session that the person has open stays open after `admin remove`, with `sudo`. After step 5,
 end each open SSH connection on the server with `sudo pkill -u ubuntu sshd`. This also ends your
@@ -2582,10 +2633,11 @@ Prerequisites:
 - On GCP, a sign-in to the project with a role that changes its roles, such as Owner.
 - On Oracle Cloud, a sign-in to the tenancy as a member of the group `Administrators`, and the
   `oci` command with an API key of your own.
-- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): the file of the copy
-  of `~/.ehos/<installation>/` and its passphrase, the state passphrase, and the token of the
-  machine account that the cluster pulls images with. If the copy or the passphrase is lost, do
-  steps 1 and 2, then follow [Without a current copy](#without-a-current-copy).
+- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): the file and its
+  passphrase, and the token of the machine account if the cluster pulls images with one. If the file
+  or its passphrase is lost, do steps 1 and 2, then follow
+  [Without a current copy](#without-a-current-copy).
+- `ehosctl` 0.77.0 or later, which opens the file.
 
 1. Remove the access to the cloud account of each person who left and of the company that built
    the installation:
@@ -2624,7 +2676,10 @@ Prerequisites:
    1. Run `ehosctl server import <file>` with the passphrase of the file. If
       `~/.ehos/<installation>/` is there, add `--force`: `import` moves the folder to
       `~/.ehos/<installation>.before-import-<time>`. It puts the copy in
-      `~/.ehos/<installation>/`, and prints "Exported": the time when the file was made.
+      `~/.ehos/<installation>/`, and prints "Exported": the time when the file was made. It keeps
+      the state passphrase in the keychain of your computer, or says how to read it from the file.
+      It writes no key of OpenBao or of second factors to the computer or the cluster. Keep the
+      file, which still holds them.
    2. Run the command of step 2 again, from 1 day before that time. "Exported" is not the time of
       the state: a copy that is already old can be exported again. If you do not know that the
       owner of the state made the file right after an `up`, start from the day when the server
@@ -2651,15 +2706,15 @@ Prerequisites:
 4. If the copy is old, remove `~/.ehos/<installation>/`, and follow
    [Without a current copy](#without-a-current-copy).
 5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
-6. Make that key the provisioning key, and name yourself an installation administrator with it,
-   with the state passphrase in `EHOS_STATE_PASSPHRASE`:
+6. Make that key the provisioning key, and name yourself an installation administrator with it. If
+   `import` did not keep the state passphrase in the keychain, set `EHOS_STATE_PASSPHRASE` to it:
 
    ```bash
    ehosctl server up --installation <installation> --ssh-key ~/.ssh/<installation>_owner \
      --provisioning-key ~/.ssh/<installation>_owner.pub --administrator <your name> --force
    ```
 
-   The copy from the recovery kit does not own the state: `--force` takes the state over.
+   The copy in the recovery kit does not own the state: `--force` takes the state over.
 
    The server keeps its disk and its address. The report shows your name. On Oracle Cloud, a timer
    on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
@@ -2695,6 +2750,8 @@ Prerequisites:
 9. Do steps 2, 3, 5 and 6 of "If an installation administrator leaves" in that section, and end
    the open SSH sessions as the paragraph after those steps says: the token that the cluster
    pulls with, the SSH entries, the open sessions, and OpenBao.
+10. Write a new recovery kit on this computer, which owns the state now
+    ([The recovery kit](#the-recovery-kit)). Give it a new passphrase.
 
 You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
 to remove you while your key is the provisioning key. Keep the private key where only the company
@@ -2773,9 +2830,10 @@ change the server while you adopt it.
    On Oracle Cloud, give `up`
    `--oci-profile` with a profile that can change the server, unless that profile is `DEFAULT`.
    `up` records the profile.
-6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy. Remove
-   the old copy and its passphrase from the recovery kit and from the password manager that the
-   installation administrators share. Delete `~/.ehos/<installation>.old`.
+6. Write a new recovery kit ([The recovery kit](#the-recovery-kit)). It holds the new folder and the
+   new passphrase. Keep the old recovery kit as long as that section says. Remove the old copy and
+   its passphrase from the password manager that the installation administrators share. Delete
+   `~/.ehos/<installation>.old`.
 
 `adopt` finds each resource of the module by its name, `ehos-<installation>`. It also lists some
 other resources on the network of the module:
@@ -2867,7 +2925,10 @@ by hand, as on GCP.
 OpenBao holds the values of the secrets people supply
 ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
 A backup is two things, kept in different places: snapshots of its data, unreadable without the
-key, and the key, which holds nothing without a snapshot. Nobody holds a token for OpenBao; a
+key, and the key, which holds nothing without a snapshot. You take the snapshots by hand, as below.
+The recovery kit of the company holds the key ([The recovery kit](#the-recovery-kit)).
+
+Nobody holds a token for OpenBao; a
 backup uses the account `ehos-openbao-admin`, which no pod runs as, through a token `kubectl`
 makes for it. That account may change OpenBao's policies, so it can give itself any right: never
 let anyone but the cluster's administrators make a token for it. With the tunnel open and
@@ -2894,12 +2955,8 @@ bao() { curl -sS --fail-with-body --cacert openbao-ca.crt --resolve ehos-openbao
 (umask 077; bao -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap.part" && mv "openbao-$(date +%F).snap.part" "openbao-$(date +%F).snap")
 ```
 
-and, once and after every rotation of it, the key, with every key the Secret holds, straight to
-the recovery kit of the company ([The recovery kit](#the-recovery-kit)), apart from the snapshots:
-
-```bash
-(umask 077; kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}' > /somewhere/else/openbao-seal.json)
-```
+Keep the snapshots apart from the recovery kit: together they give every secret. Make sure that the
+recovery kit is not older than the key: `ehosctl server status` warns when the keys differ.
 
 **Restore** a snapshot into the same installation, which takes OpenBao back to that moment;
 `-w '%{http_code}\n'` prints 204 when it is done:
@@ -2909,32 +2966,63 @@ bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-
 ```
 
 **Restore into a new installation**, made with `ehosctl install`, whose OpenBao has a key of its
-own: force the snapshot in, give OpenBao the keys the snapshot was sealed with, and restart it.
-An installation whose key was rotated through `secrets.seal` sets the same ids once the Secret
-holds those keys, never before: an id with no key keeps OpenBao from starting.
+own. Use the recovery kit of the installation that the snapshot is from. Keep it, also when
+`ehosctl server up` or `ehosctl install` tells you to write a new one. Write the new one only after
+these steps.
 
-```bash
-bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot-force
-```
+1. Force the snapshot in:
 
-```bash
-kubectl -n ehos-system patch secret ehos-openbao-seal --type merge --patch-file <(printf '{"data":%s}' "$(cat /somewhere/else/openbao-seal.json)")
-```
+   ```bash
+   bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot-force
+   ```
 
-```bash
-kubectl -n ehos-system delete pod -l app.kubernetes.io/component=openbao
-```
+2. If you have a copy of the governance database, restore it now. The next step asks about the key of
+   second factors too, and checks that key against the phones in the database.
+3. Put the keys back at a terminal, with the tunnel open:
 
-If the Secret itself was removed, the chart refuses to install or upgrade until it is back, since a
-new key would leave the data unreadable. Make it again from the saved keys, marked as the
-release's, instead of patching it:
+   ```bash
+   ehosctl server restore-keys <recovery kit>.age --installation trial
+   ```
 
-```bash
-printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":%s}' "$(cat /somewhere/else/openbao-seal.json)" | kubectl create -f -
-```
+   age asks for the passphrase of the file. Then `ehosctl` asks before it writes each key, and any
+   answer but yes changes nothing. If the recovery kit is of another installation, each question gives
+   both names. `ehosctl` writes the key of OpenBao, restarts OpenBao, and says whether OpenBao is
+   unsealed. It keeps each key that it replaces in the cluster, in a Secret whose name it prints.
+4. If `ehosctl` says that it did not restart OpenBao, OpenBao was still unsealed, and only a restart
+   tests the key. Restart it, then run the command of step 3 again:
 
-`kubectl -n ehos-system exec deployment/ehos-openbao -- bao status` then says `Sealed false`. The
-chart keeps the keys it finds on every later upgrade.
+   ```bash
+   kubectl -n ehos-system rollout restart deployment/ehos-openbao
+   ```
+
+5. Write a new recovery kit when the installation works.
+
+If OpenBao stays sealed, the key is not the key of the snapshot. Run the command of step 3 again with
+the recovery kit of the installation that the snapshot is from.
+
+OpenBao finds a key by its id. If the recovery kit has other ids than the installation, `ehosctl`
+changes nothing, shows both sets, and prints a command that puts the keys in. Do not set the ids
+first: an id with no key keeps OpenBao from starting.
+[Putting the keys of a recovery kit back into a cluster](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-restore-keys.md)
+has the order, and each answer of the command.
+
+**If the Secret of the key was removed**, the chart refuses to install or upgrade until it is back,
+since a new key would leave the data unreadable. Do not restart OpenBao: its pod can hold the last
+copy of the key. Run the command of step 3 with the last recovery kit. Here the command also needs
+the state passphrase and your SSH key, to compare the key in the pod with the recovery kit:
+
+- If the two are the same, answer yes, then do step 4.
+- If the two differ, the question says so. The key in the pod is the one that OpenBao started with.
+  Answer no, unless you are sure of the recovery kit. After a yes, `ehosctl` first keeps the key of
+  the pod in the cluster.
+- If the command cannot read the key in the pod, the question says so. Answer no, unless you are sure
+  of the recovery kit: a yes loses the copy in the pod.
+
+**If the key is in a Secret of your own**, which `secrets.seal.existingSecret` names, `recovery-kit`
+reads it there, but `restore-keys` does not write it. If that Secret does not hold the key of the
+recovery kit, `restore-keys` refuses, and prints a command that puts it there. That command gives the key from
+`age` to `kubectl` through a pipe, and writes no file. Run it in bash or zsh, then do step 4.
+`mise use -g age@1.3.2` installs `age` for it.
 
 **When you are done**, end the session and remove its token. After a forced restore OpenBao no
 longer knows the token and answers 403, which is expected:
@@ -2943,6 +3031,41 @@ longer knows the token and answers 403, which is expected:
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
 
+#### Back up the key of OpenBao before EHOS 0.48.0
+
+An EHOS before 0.48.0 has no key of second factors, and `ehosctl` writes no recovery kit for it. Back
+the key of OpenBao up by hand before you upgrade. `mise use -g age@1.3.2` installs `age`, which asks
+for a passphrase:
+
+```bash
+(set -o pipefail; umask 077; kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}' | age -p -o openbao-seal.age.part && mv openbao-seal.age.part openbao-seal.age)
+```
+
+Give the file and its passphrase to the company, apart from the snapshots. Then upgrade EHOS and write
+the recovery kit. It holds the same key, so the company can then delete this file.
+
+If the server is lost before that, restore into a new installation as above. In place of step 3, put
+the key back from this file. The command replaces the key of the new installation and does not keep
+it. Then restart OpenBao as in step 4:
+
+```bash
+(unset data; set +ax -o pipefail; data=$(age -d openbao-seal.age) && [ -n "$data" ] && printf '{"data":%s}' "$data" | kubectl -n ehos-system patch secret ehos-openbao-seal --type merge --patch-file /dev/stdin)
+```
+
+`kubectl -n ehos-system exec deployment/ehos-openbao -- bao status` then says `Sealed false`.
+
+#### Put the key of OpenBao back when EHOS is uninstalled
+
+An uninstall keeps the data of OpenBao and the Secret of its key. If the Secret was removed after it,
+the chart refuses to install EHOS again. `restore-keys` works only where EHOS is installed. Make the
+Secret from the recovery kit, marked as the release's, then run `ehosctl install`:
+
+```bash
+(unset key; set +ax -o pipefail; key=$(age -d <recovery kit>.age | tar -xzOf - ehos-keys.d/openbao-current | base64) && [ -n "$key" ] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":{"current":"%s"}}' "$key" | kubectl create -f -)
+```
+
+The command needs `age`, and writes no key to a file.
+
 ### Back up the key of second factors
 
 A person can protect their account with a code from an app on their phone. EHOS keeps the secret
@@ -2950,34 +3073,39 @@ of each phone in the governance database, encrypted with a key of its own. So a 
 database alone gives nobody the codes. The key is in the Secret `ehos-governance-second-factor-key`,
 or in the Secret that `governance.secondFactorKey.existingSecret` names.
 
-Copy the key once to the recovery kit of the company
-([The recovery kit](#the-recovery-kit)), apart from any copy of the governance database. Do it
-before the first person adds a phone. With the tunnel open and
-`KUBECONFIG=~/.ehos/trial/kubeconfig`. If you named a Secret of your own, use its name:
+The recovery kit of the company holds the key ([The recovery kit](#the-recovery-kit)). Keep it
+apart from any copy of the governance database: together they give the secrets of the phones. Write
+the recovery kit before the first person adds a phone. An upgrade from an EHOS before 0.48.0 makes
+the key, so write a recovery kit after it.
+
+If you restore a copy of the governance database, give EHOS the key that it was made with. With the
+tunnel open, run this at a terminal, with the recovery kit that holds that key:
 
 ```bash
-(set -o pipefail; umask 077; kubectl -n ehos-system get secret ehos-governance-second-factor-key -o jsonpath='{.data.second-factor-key}' | base64 -d > /somewhere/else/second-factor-key)
+ehosctl server restore-keys <recovery kit>.age --installation trial
 ```
 
-Put the file in the password manager of the recovery kit, then delete it from your computer. A
-copy of the key beside a copy of the database reads the secrets of the phones.
+The command puts the key of OpenBao back too, and asks about each key apart
+([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao)). For the key of second
+factors, it first asks the governance plane whether its key reads the phone that a person added last:
+
+- If the key is right and is not the key of the recovery kit, the command refuses. The other key
+  would refuse the codes of the phones.
+- If the key is wrong, or nobody has a phone, the command asks you. After your yes, it keeps the key
+  that it replaces in the cluster, writes the key of the recovery kit, and restarts the governance
+  plane. The console does not answer for a short time. The command then checks the key again.
+
+> **An EHOS before 0.50.0 cannot check the key.** The command then says so, asks you, and puts the key
+> of the recovery kit in place. Nothing proves that the key is right until a person signs in with a
+> code from a phone added before.
+
+If `governance.secondFactorKey.existingSecret` names a Secret of your own, `restore-keys` does not
+write it. If that Secret does not hold the key of the recovery kit, the command refuses, and prints a
+command that puts it there. The printed command needs `age`, and writes no file. Run it in bash or
+zsh, then restart the governance plane:
 
 ```bash
-rm /somewhere/else/second-factor-key
-```
-
-If you restore a copy of the governance database, give EHOS the key that it was made with. Take
-the file from the recovery kit and put the key in a Secret of your own. Name that Secret in the
-chart's `governance.secondFactorKey.existingSecret` before you install or upgrade:
-
-```bash
-kubectl -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=/somewhere/else/second-factor-key
-```
-
-Then delete the file from your computer:
-
-```bash
-rm /somewhere/else/second-factor-key
+kubectl -n ehos-system rollout restart deployment/ehos-governance
 ```
 
 **A restore without the key refuses every code from an app.** EHOS starts with a new key, and the
@@ -2987,7 +3115,7 @@ one of their recovery codes. The recovery codes do not depend on the key.
 EHOS adds no phone while it runs with another key than the one that wrote the secrets already in
 its database. A person who tries sees "This installation runs with another key of second factors",
 and the governance plane writes an error to its log as it starts. Give EHOS the key from the
-recovery kit, as above, and upgrade. Then the phones work again, and people can add new ones.
+recovery kit, as above. Then the phones work again, and people can add new ones.
 
 If the key is lost for good, the phones added before the restore never work again. Each of those
 people removes their phone on their account page, after a sign-in with a recovery code. A person
@@ -3039,23 +3167,30 @@ sign-in, or by email where the installation sends it.
 
 > **`ehosctl` cannot rotate the key of OpenBao yet.** Do not rotate it with Helm by hand. The chart
 > takes a new key and its id through `secrets.seal`: `currentKeyId`, and `previousKeyId` for the
-> key before it. `ehosctl install` and `upgrade` do not keep these values. The next `install` or
-> `upgrade` sets `currentKeyId` back to `ehos-1`, while the Secret holds the new key. OpenBao can
-> then fail to unseal, with every secret in it.
+> key before it. OpenBao finds a key by its id. With an id that has no key, OpenBao does not start.
+> With a wrong key, it stays sealed, with every secret in it.
+
+If the key of an installation was changed by hand already, use `ehosctl` 0.76.0 or later there.
+`ehosctl install` and `upgrade` then keep `existingSecret`, `currentKeyId` and `previousKeyId` of
+`secrets.seal`. If the last change of the key failed, they refuse and change nothing. An earlier
+`ehosctl` sets `currentKeyId` back to `ehos-1`, while the Secret holds the new key, and OpenBao can
+then fail to unseal. Write a new recovery kit after the change
+([The recovery kit](#the-recovery-kit)): it holds the new key, and the previous one while the Secret
+has it.
 
 Until `ehosctl` can rotate the key, know what the current key opens:
 
 - **Every snapshot made with it.** A snapshot made before a rotation stays readable with the key
   that sealed it. A person who holds that key and a snapshot reads every secret in the snapshot.
 - **The data in the cluster.** Each person with the `kubeconfig` of the cluster reads the key from
-  the Secret `ehos-openbao-seal`
-  ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao)).
+  the Secret `ehos-openbao-seal`.
+- **The recovery kit.** A person who opens its file reads the key.
 - **A copy of the disk.** The key, the encryption key of k3s and the data of OpenBao are on the one
   disk of the server. A person who may copy the disk in the cloud account reads every secret.
 
 So, when a person who knew the key leaves:
 
-1. Keep the snapshots and the backup of the key where that person cannot reach them.
+1. Keep the snapshots and the recovery kit where that person cannot reach them.
 2. Remove their cloud role and their access to the cluster
    ([Share an installation](#share-an-installation-with-another-installation-administrator)).
 
@@ -3117,6 +3252,8 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `403` or `rate limit` from `mise use -g github:EmpoweredHouse/ehos-tools` | GitHub limits requests without a token from one address | `MISE_GITHUB_TOKEN` set to any GitHub token, on the same command |
 | `GitHub refused the request because the limit of requests is reached` from a command that reads EHOS's releases | GitHub limits the requests without a token from one address | `GITHUB_TOKEN` set to a fine-grained token with read-only access to public repositories, on the same command |
 | `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases, such as `server up`, `install`, `upgrade` or `versions` | GitHub refused a request without a token | `GITHUB_TOKEN` set to a fine-grained token with read-only access to public repositories, on the same command. `gh auth token` works too, but it can also write to every repository you can |
+| `The installation … uses other keys than its last recovery kit holds` from `server status`, `install` or `upgrade` | The key of OpenBao or of second factors changed after the last recovery kit | Do not restart OpenBao or EHOS before you know why. If the change is right, write a new recovery kit. If not, put the key back with `ehosctl server restore-keys` ([The recovery kit](#the-recovery-kit)) |
+| `No recovery kit of the installation … is recorded` from the same commands | Nobody wrote one, or `ehosctl` could not record it | `ehosctl server recovery-kit` ([The recovery kit](#the-recovery-kit)) |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
