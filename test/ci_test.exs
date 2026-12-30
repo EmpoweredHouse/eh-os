@@ -348,6 +348,15 @@ defmodule Ehos.CITest do
         do: assert(jobs()[job]["if"] =~ "github.event_name == 'pull_request'")
   end
 
+  # #3023: GitHub ends a job with no bound of its own after 6 hours. A job that calls a reusable
+  # workflow has no `runs-on`, and GitHub takes no limit on it.
+  test "each job that runs on a runner has a time limit" do
+    on_a_runner = for {name, %{"runs-on" => _} = job} <- jobs(), do: {name, job}
+
+    assert on_a_runner != []
+    assert for({name, job} <- on_a_runner, not is_integer(job["timeout-minutes"]), do: name) == []
+  end
+
   # D-200: each shard repeats about 13 minutes of setup, so the core runs in two.
   test "the core runs in two shards" do
     [json] =
@@ -650,13 +659,24 @@ defmodule Ehos.CITest do
     _ = GitCheckout.git!(repo, ["update-ref", "refs/remotes/origin/main", on_main])
     _ = GitCheckout.git!(repo, ["tag", "origin/main", on_tag])
 
-    assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
+    package = "The commit is on main, and the tag names it"
+
+    assert release_step(dir, repo, package, %{"READ_FROM" => on_tag}) ==
+             {"::error::#{on_tag} is not on main\n", 1}
+
+    # D-268: Cluster k3s compiles the commit's dependencies only once it is on main.
+    assert release_step(dir, repo, "The commit is on main", %{}, "cluster-k3s") ==
              {"::error::#{on_tag} is not on main\n", 1}
 
     _ = GitCheckout.git!(repo, ["checkout", "--quiet", on_main])
 
-    assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
-             {"", 0}
+    assert release_step(dir, repo, package, %{"READ_FROM" => on_main}) == {"", 0}
+    assert release_step(dir, repo, "The commit is on main", %{}, "cluster-k3s") == {"", 0}
+
+    # Started by hand on `main`, which moved between the two checkouts.
+    assert release_step(dir, repo, package, %{"READ_FROM" => on_tag}) ==
+             {"::error::The k3s the cluster tests run on was read from #{on_tag}, not from " <>
+                "#{on_main}\n", 1}
 
     gh = """
     case "$2" in
@@ -946,9 +966,9 @@ defmodule Ehos.CITest do
 
   # A step of release.yml's `package` on a preview by hand, run in `repo` with `gh` from `dir`: what
   # it prints and its exit status.
-  defp release_step(dir, repo, name, env) do
+  defp release_step(dir, repo, name, env, job \\ "package") do
     step =
-      YamlElixir.read_from_file!(".github/workflows/release.yml")["jobs"]["package"]["steps"]
+      YamlElixir.read_from_file!(".github/workflows/release.yml")["jobs"][job]["steps"]
       |> Enum.find(&(&1["name"] == name))
 
     env =

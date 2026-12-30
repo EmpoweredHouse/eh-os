@@ -74,6 +74,8 @@ jobs:
     name: Changes
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under a minute.
+    timeout-minutes: 5
     permissions:
       # On a pull request the filter lists its files through the API, without a checkout.
       pull-requests: read
@@ -151,6 +153,8 @@ jobs:
     # D-200: not in a run for Cluster alone.
     if: ${{ !cancelled() && github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full) && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true' || needs.changes.outputs.architecture == 'true') }}
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took 42 minutes, most of it `mix check`.
+    timeout-minutes: 90
     permissions:
       contents: read
     env:
@@ -374,6 +378,8 @@ jobs:
     name: Docs
     if: github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full)
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under 5 minutes, most of it the check of links.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -402,6 +408,8 @@ jobs:
     name: Workflows
     if: github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full)
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under a minute.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -429,6 +437,9 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    # #3023: its longest passing run took 10 minutes: a build with almost no cache, 5 minutes of it a
+    # fetch of the dependencies that stalled.
+    timeout-minutes: 30
     # Building, starting and scanning publish nothing, so this job holds no `packages: write`: the
     # Publish job below does, and only on main (#188).
     permissions:
@@ -687,6 +698,8 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    # #3023: Image's bound, since it builds the same image, from nothing when the cache is gone.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -776,6 +789,8 @@ jobs:
     needs: publish
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under a minute.
+    timeout-minutes: 10
     # It checks nothing out; it writes the index and its tags to GHCR.
     permissions:
       packages: write # pushes the index and moves its tags

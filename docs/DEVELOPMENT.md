@@ -132,17 +132,21 @@ the cluster ([D-45](adr/0045-local-cluster-serves-ehos-over-tls.md)).
 
 What it does, in order:
 
-1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
-   `rancher/k3s:v1.37.1-k3s1`, without k3s's bundled Traefik, port 443 published on `127.0.0.1`
-   for the Traefik the installer installs, and a registry on port 5111, also on `127.0.0.1`.
-   Only this machine reaches them. A cluster made before port 443 moved to `127.0.0.1` still
-   publishes it on every address: run `mix ehos.cluster down`, then `mix ehos.cluster up`, to
-   move it.
-   It checks both ports are free at `127.0.0.1` first: a program that listens on 443 or 5111 at
-   another address does not stop the cluster. If k3d finds a port taken while it starts the cluster,
-   it removes what it made. `up` then makes the cluster again after 10 seconds, at most 2 more
-   times. If k3d cannot remove what it made, `up` stops. An existing cluster is kept; one that
-   runs k3s's Traefik is refused (below).
+1. Creates the k3d cluster `ehos` with `ehos_platform`, the code that also makes the cluster of
+   `ehosctl local`. It has one k3s server on the k3s that `ehos_platform` pins, without k3s's
+   bundled Traefik. Port 443 is for the Traefik the installer installs, and the registry is on
+   port 5111. The Kubernetes API is on a port that k3d chooses. All of them are published on
+   `127.0.0.1`, so only this machine reaches them. On Linux with a Docker Engine older than 28,
+   other computers on the same network can still reach them. `up` writes the k3d configuration to
+   `_build/k3d/ehos.yaml`; a change to that file has no effect.
+   `up` checks that both ports are free at `127.0.0.1` first: a program that listens on 443 or
+   5111 at another address does not stop the cluster. If k3d finds a port taken while it starts
+   the cluster, it removes what it made. `up` then makes the cluster again, at most 2 more times.
+   If k3d cannot remove what it made, `up` stops. An existing cluster is kept; one that runs
+   k3s's Traefik is refused (below).
+   `mix ehos.cluster up --k3s v1.36.4-k3s1` makes the cluster on another k3s, as the cluster
+   tests of the oldest Kubernetes do. `deploy` and a plain `up` refuse a cluster on an older
+   k3s than `ehos_platform` pins. To deploy to it, run `up --k3s` again with the same k3s.
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)), pulled by the digest of its chart.
    A prerequisite already installed at its pinned version, with the same values, is left as it is.
@@ -200,10 +204,15 @@ in the cluster gets the same file as a ConfigMap and names it to `ehos_contract_
 A cluster created before D-45 keeps its port 8080: run `mix ehos.cluster down` once, then `up`.
 One created before EHOS installed its own Traefik runs k3s's, which `up` and `deploy` refuse: run
 `mix ehos.cluster down` once, then `up` ([#762](https://github.com/EmpoweredHouse/eh-os/issues/762)).
-One created on an older k3s than `deploy/k3d/ehos.yaml` pins keeps it, since k3d cannot move a
+One created on an older k3s than `ehos_platform` pins keeps it, since k3d cannot move a
 cluster to another image, and `deploy` refuses it: run `mix ehos.cluster down` once, then `up`. On
 Kubernetes 1.36 a policy made again refused every new environment's pods until the API server
 restarted ([D-148](adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)).
+One created before its Kubernetes API was kept to `127.0.0.1` offers that API on every address
+of this machine. `up`, `deploy` and `start` warn about it and go on: `The cluster ehos was made
+with an earlier definition`. Run `mix ehos.cluster down` once, then `up`, to make it again. This
+deletes what the cluster holds
+([#2886](https://github.com/EmpoweredHouse/eh-os/issues/2886)).
 One created before D-62 keeps its CA in `ehos-system` until `mix ehos.cluster up` runs once, which
 makes a new CA in cert-manager's namespace, removes the old one, and has the console's certificate
 issued again: trust the new `_build/k3d/ca.crt` in place of the old.
@@ -433,7 +442,7 @@ installation administrator:
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
 | `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | The task reads the release with a token. Set `EHOS_RELEASE_TOKEN` to a fine-grained token with read-only access to public repositories, or sign in with `gh auth login`, then run it again |
-| `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. If the message says that k3d could not remove what it made, run `mix ehos.cluster down` first. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
+| `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. If the message says that k3d could not remove what it made, run `mix ehos.cluster down` first. Neither port can be changed: pods reach EHOS on 443, and the URL must be the same in both places (D-45). Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |
 | `helm unittest` is unknown | Run `mix ehos.chart.setup` |
@@ -474,7 +483,7 @@ Found while building Stages 3 and 4, each once at least.
   repository asdf has no kubectl version: run the chart README's rotation with
   `ASDF_KUBECTL_VERSION=1.37.1`.
 - **Privileged ports in CI.** An unprivileged user cannot listen on a port below 1024 on Linux (CI's
-  runner), while Docker's daemon binds it. `Ehos.Dev.Cluster.port_free?/2` asks by connecting. A
+  runner), while Docker's daemon binds it. `EhosPlatform.K3d.Ports.free?/2` asks by connecting. A
   cluster test that passes on macOS can still fail there.
 - **Docker's credential helper.** With `credsStore: desktop` (the macOS Keychain) not answering,
   `docker build` waits forever with no output. When the base image is already local, run

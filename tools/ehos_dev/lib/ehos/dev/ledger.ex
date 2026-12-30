@@ -29,17 +29,14 @@ defmodule Ehos.Dev.Ledger do
   @doc """
   Builds the application's image and deploys it to the cluster, which must exist and run EHOS.
 
-  Options: `:runner`, `:config` and `:progress`, as for `Ehos.Dev.Cluster.up/1`.
+  Options: `:runner`, `:config_file` and `:progress`, as for `Ehos.Dev.Cluster.up/1`.
   """
   @spec deploy(keyword()) :: {:ok, String.t()} | {:error, EhosPlatform.Failure.message()}
   # The files read are this repository's own, at fixed paths; this runs only in `mix ehos.*` tasks
   # and the cluster tests.
   # sobelow_skip ["Traversal.FileModule"]
   def deploy(opts \\ []) do
-    cluster =
-      opts
-      |> Keyword.get_lazy(:config, fn -> File.read!(Cluster.config_file()) end)
-      |> Cluster.parse_config()
+    cluster = Cluster.cluster(Keyword.take(opts, [:config_file]))
 
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, fn _event -> :ok end)

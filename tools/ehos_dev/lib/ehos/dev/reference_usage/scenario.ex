@@ -84,7 +84,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
       "Creating the cluster #{ReferenceUsage.name()}, pinned to #{ctx.cpus} CPUs, with #{ctx.memory}"
     )
 
-    local = YamlElixir.read_from_file!(Cluster.config_file())
+    local = EhosPlatform.K3d.Cluster.config(Cluster.cluster())
 
     ok!(
       ReferenceUsage.create(

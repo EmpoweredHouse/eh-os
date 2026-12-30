@@ -433,7 +433,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
 
   describe "the cluster" do
     test "is the local cluster's k3d configuration with its own name, registry, subnet and memory" do
-      local = YamlElixir.read_from_file!(Cluster.config_file())
+      local = EhosPlatform.K3d.Cluster.config(Cluster.cluster())
       config = ReferenceUsage.k3d_config(local, "6g")
 
       assert config["metadata"]["name"] == "ehos-reference"
@@ -444,7 +444,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
                "hostPort" => "5112"
              }
 
-      assert config["subnet"] == "10.249.0.0/24"
+      assert config["subnet"] == "10.250.0.0/24"
       assert config["options"]["runtime"]["serversMemory"] == "6g"
       assert config["ports"] == local["ports"]
       assert config["image"] == local["image"]
