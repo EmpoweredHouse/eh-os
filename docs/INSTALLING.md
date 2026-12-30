@@ -3052,12 +3052,30 @@ rm /somewhere/else/ei-pseudonym-key
 of the database is from before the first read, it holds no fingerprint. The role then starts with a
 new key, and a recipient gets a new pseudonym for each person with no refusal.
 
-Before you accept a new key, look for the old one in two places:
+Before you accept a new key, look for the old one in three places:
 
 - the recovery kit;
 - the Secret that the role used before. If a change of the chart's values dropped or changed
   `ei.pseudonymKey.existingSecret`, the old key is still in the earlier Secret. The chart also keeps
-  the Secret that it made, `ehos-ei-pseudonym-key`, when you name another one.
+  the Secret that it made, `ehos-ei-pseudonym-key`, when you name another one;
+- the earlier revisions of the Helm release `ehos`, if the chart made the old key. Helm keeps the
+  last 10 revisions. If the role was on in a revision, the revision has the key that the chart's
+  Secret had then.
+
+To take the key from a revision, first list the revisions with their times:
+
+```bash
+helm -n ehos-system history ehos
+```
+
+Then copy the key of a revision from before the key changed. Here, that is revision 12:
+
+```bash
+(set -o pipefail; umask 077; helm -n ehos-system get manifest ehos --revision 12 | awk '/^---/ {s = 0} /^  name: "ehos-ei-pseudonym-key"$/ {s = 1} s && /^  key: / {print $2}' | base64 -d > /somewhere/else/ei-pseudonym-key)
+```
+
+If the file is empty, the revision does not have the key, so try another one. The role was off then,
+or its key was in a Secret of your own. Do not print a whole manifest: it has other secrets of EHOS.
 
 To check a key that you find, copy it to a file, as above. Then print its fingerprint:
 
@@ -3072,7 +3090,7 @@ key](installation-api.md#the-pseudonym-key)). A fingerprint gives nothing of the
 file after the check.
 
 If you find the old key, give the role that Secret again, or a Secret with the copy, as above.
-Nothing changes for the recipients then. If the key is in neither place, accept the new key:
+Nothing changes for the recipients then. If the key is in none of these places, accept the new key:
 
 1. Restart the role, so that each of its pods has the new key:
    `kubectl -n ehos-system rollout restart deployment/ehos-ei`.

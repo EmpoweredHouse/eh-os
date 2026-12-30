@@ -654,7 +654,8 @@ defmodule EhosWeb.EiRecipientsLiveTest do
       # A person can tell from the two whether a key they found is the old one.
       assert has_element?(view, "#ei-key-pinned", @pinned)
       assert has_element?(view, "#ei-key-offered", @offered)
-      assert has_element?(view, "#ei-key-changed", "in the recovery kit and in the Secret")
+      assert has_element?(view, "#ei-key-changed", "in the recovery kit, in the Secret")
+      assert has_element?(view, "#ei-key-changed", "in the earlier revisions of Helm")
       assert has_element?(view, "#ei-key-changed code", "ei.pseudonymKey.existingSecret")
       assert has_element?(view, "#ei-key-changed", "put it back and restart the role")
       assert has_element?(view, "#ei-key-changed", "stays until a recipient reads again")

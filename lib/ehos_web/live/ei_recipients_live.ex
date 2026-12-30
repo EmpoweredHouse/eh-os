@@ -249,10 +249,12 @@ defmodule EhosWeb.EiRecipientsLive do
       </dl>
       <%= if @key.acceptable? do %>
         <p>
-          Look for the old key first, in the recovery kit and in the Secret that the role used before.
-          If the chart's value <code>ei.pseudonymKey.existingSecret</code>
+          Look for the old key first: in the recovery kit, in the Secret that the role used before,
+          and in the earlier revisions of Helm. If the chart's value
+          <code>ei.pseudonymKey.existingSecret</code>
           changed, the old key is still in the earlier Secret. The old key has the fingerprint of the
-          key that EHOS knows. The guide has the command that prints the fingerprint of a key.
+          key that EHOS knows. The guide says how to take a key from each place, and has the command
+          that prints the fingerprint of a key.
           <.docs_link path={key_guide()}>Back up the pseudonym key</.docs_link>
         </p>
         <p>
