@@ -107,10 +107,16 @@ controls that account controls the host. The company's own people hold the role 
 may do what in the account. The company that built the installation and each installation
 administrator hold only a role that the owning company can take away, which is root of the
 installation all the same. In a password manager of its own, apart from the installation
-administrators', the owning company keeps a recovery kit: what `ehosctl` needs to change the
-server, without its kubeconfig, a backup of OpenBao's key and the account that pulls EHOS's
-images. The kit holds no key to the server, but together with a snapshot of OpenBao it reads every
-secret, as a copy of the disk does alone, so it is kept apart from the snapshots. With no installation administrator left, the owning company puts a key of its own on the
+administrators', the owning company keeps a recovery kit: one encrypted file that `ehosctl`
+writes, and the account that pulls the cluster's private images. The file holds what `ehosctl`
+needs to change the server, OpenBao's key and the key of second factors. It holds no kubeconfig.
+`ehosctl` puts the two keys back into a cluster from that file, and warns when the cluster uses
+other keys than the last file holds; it does not see that the copy of the server's state in the file is old
+([ehos-tools T-64](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0064-the-recovery-kit-is-one-age-file-of-format-2-that-holds-the-keys-of-the-installation-and-the-cluster-records-their-hashes.md),
+[T-66](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0066-server-restore-keys-asks-before-it-writes-each-key-of-a-recovery-kit-keeps-the-one-it-replaces-in-the-cluster-and-never-puts-it-back.md)).
+The kit holds no key to the server, but together with a snapshot of OpenBao it reads every
+secret, as a copy of the disk does alone. With a copy of the governance database, it reads the
+secrets of the phones. So it is kept apart from both. With no installation administrator left, the owning company puts a key of its own on the
 server through the provider, keeping the server, and names a new installation administrator
 ([D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)).
 The guide says so before the first server is made
