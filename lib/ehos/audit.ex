@@ -218,13 +218,14 @@ defmodule Ehos.Audit do
     "license.register" =>
       "Register the installation with the license server, which gives a code to enter (D-212)",
     "license.receive" =>
-      "Keep the licenses and revocations that the license server sends in its answer to a report " <>
-        "or to a registration (D-212)",
+      "Keep the license that the license server sends in its answer to a registration, or the " <>
+        "licenses and revocations in its answer to a report (D-212)",
     "license.release_revocation" =>
       "Record the revocations of keys and licenses that the release names, when a node first " <>
         "finds one that covers a license the installation holds (D-247)",
     "license.end" =>
-      "Write when the features of an Enterprise license that ended by its time stopped (D-247)",
+      "Write when an Enterprise license that ended by its time stopped turning on its features " <>
+        "(D-247)",
     "license.refresh" => "Send the installation's report to the license server now (D-212)",
     "license.report" => "Send the license server the full report, or only its minimum (D-212)",
     "license.request_enterprise" =>

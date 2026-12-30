@@ -209,8 +209,10 @@ the audit row in the transaction of the change. Changes made before the migratio
 - Bad, because a migration that changes these tables and forgets its audit row raises a false report
   on every installation. Only the review of migrations catches it, since a test's database is empty
   when it migrates.
-- Bad, because a pod of a release before 30 December 2026 keeps licenses with no audit row. While
-  an upgrade rolls out, an answer of the license server that such a pod keeps raises a false report.
+- Bad, because a pod of a release that does not trace the license tables writes them with no audit
+  row: as it keeps an answer of the license server, writes the end of a license by its time, or
+  records the release's revocations as it loads. While an upgrade rolls out, each such write raises
+  a false report.
 - Neutral: `state_changes` grows with changes of rights and with deployments, by less than the audit
   record does. Nothing deletes its rows, as nothing deletes the audit record's.
 

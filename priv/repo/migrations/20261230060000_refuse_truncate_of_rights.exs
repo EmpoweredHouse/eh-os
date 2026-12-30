@@ -1,9 +1,8 @@
 defmodule Ehos.Repo.Migrations.RefuseTruncateOfRights do
   use Ecto.Migration
 
-  # D-266: a TRUNCATE fires no trigger of a row, so it would empty a table that holds rights with
-  # no trace. The runtime role loses the right, as on audit_events, and a trigger refuses it to
-  # the owner too, who empties such a table only by dropping the trigger in a migration.
+  # D-266: each table that holds rights refuses TRUNCATE, as audit_events does: the runtime role
+  # does not hold the right, and a trigger refuses it to the owner.
   #
   # Each table in a transaction of its own, which holds that table's lock alone and waits for it 5
   # seconds at most, as the migration that made the triggers does. One that does not get its lock

@@ -444,7 +444,9 @@ defmodule Ehos.Licensing.Store do
   Records that the key `kid`, or the license `jti`, is revoked, deletes a revoked license, and
   raises the version. `exp` is a revoked EE license's end, `nil` otherwise. The stored EE licenses
   it ends write when their features stopped, now (D-247); a license signed by a revoked key stays
-  stored, refused, until a later write drops it.
+  stored, refused, until a later write drops it. Run it in the transaction of a decision that
+  records its audit row, as `Ehos.Licensing.Answer.keep/4` does with `received/2`: the database
+  traces each change of revocations (D-266).
   """
   @spec revoke(:kid | :jti, String.t(), integer() | nil) :: :ok
   def revoke(kind, value, exp \\ nil) when kind in [:kid, :jti] and is_binary(value) do
