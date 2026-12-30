@@ -436,6 +436,23 @@ defmodule Ehos.Repo.RightsTraceTest do
     end
   end
 
+  # Read from the catalogue, so that a table traced later is held to it too. No foreign key of
+  # another table stands in the way: the refusal is the table's own.
+  test "each traced table refuses TRUNCATE to the governance plane's role and to the owner" do
+    traced = Map.keys(arguments())
+    assert "role_bindings" in traced
+
+    for table <- traced, do: without_foreign_keys_to(table)
+
+    for table <- traced,
+        do: assert(refused("TRUNCATE #{table}") == :restrict_violation, table)
+
+    as_runtime_role()
+
+    for table <- traced,
+        do: assert(refused("TRUNCATE #{table}") == :insufficient_privilege, table)
+  end
+
   test "even the owner cannot change, delete or empty the trace by accident" do
     Repo.query!("UPDATE people SET email = 'x@example.com' WHERE id = $1", [
       Ecto.UUID.dump!(person_fixture().id)
@@ -568,6 +585,17 @@ defmodule Ehos.Repo.RightsTraceTest do
       )
 
     for name <- names, do: Repo.query!("ALTER TABLE #{table} DROP CONSTRAINT #{name}")
+  end
+
+  defp without_foreign_keys_to(table) do
+    rows =
+      Repo.query!(
+        "SELECT conrelid::regclass::text, quote_ident(conname) FROM pg_constraint " <>
+          "WHERE confrelid = $1::text::regclass AND contype = 'f'",
+        [table]
+      ).rows
+
+    for [from, name] <- rows, do: Repo.query!("ALTER TABLE #{from} DROP CONSTRAINT #{name}")
   end
 
   # Such as the one that sets versions_in_force.writes from the version.
