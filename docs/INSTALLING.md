@@ -3089,13 +3089,17 @@ upgrade EHOS, and write the recovery kit.
 
 If the server is lost before that, restore into a new installation as above. In place of step 3, put
 the key back from this file. The command first copies the key of the new installation to the Secret
-`ehos-openbao-seal-before-restore`. If that Secret is there already, it changes nothing:
+`ehos-openbao-seal-before-restore`. If that Secret is there already with another key, it changes
+nothing:
 
 ```bash
-(unset data old; set +ax -o pipefail; data=$(age -d <file>.age) && [[ "$data" == *'"current":'* && "$data" != *'"current":""'* ]] && old=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && [ -n "$old" ] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal-before-restore","namespace":"ehos-system"},"data":%s}' "$old" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f - && printf '{"data":%s}' "$data" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system patch secret ehos-openbao-seal --type merge --patch-file /dev/stdin)
+(unset data old; set +ax -o pipefail; on_trial() { kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system "$@"; }; data=$(age -d <file>.age) && [[ "$data" == *'"current":'* && "$data" != *'"current":""'* ]] && old=$(on_trial get secret ehos-openbao-seal -o jsonpath='{.data}') && [ -n "$old" ] && if [ "$old" = "$data" ]; then echo "The key is in place"; else { printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal-before-restore","namespace":"ehos-system"},"data":%s}' "$old" | on_trial create -f - || [ "$(on_trial get secret ehos-openbao-seal-before-restore -o jsonpath='{.data}')" = "$old" ]; } && printf '{"data":%s}' "$data" | on_trial patch secret ehos-openbao-seal --type merge --patch-file /dev/stdin; fi)
 ```
 
-If the command does not print `patched`, it did not change the key. Do not restart OpenBao then.
+Do not restart OpenBao before the command prints `patched` or `The key is in place`. If it prints
+neither, such as after a lost connection, run it again: it goes on from where it stopped. If it
+still stops, `ehos-openbao-seal-before-restore` can hold a key from an earlier restore. Keep that
+Secret, and write another name in the two places of the command.
 
 If the lost installation had other ids than `ehos-1`, now set the same ids in `secrets.seal` with Helm.
 Do not set them before the Secret holds the keys: an id with no key keeps OpenBao from starting. Then
@@ -3127,7 +3131,8 @@ From the key of the pod, which you kept in the Secret `ehos-openbao-seal-by-hand
 (unset data; set +ax -o pipefail; data=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal-by-hand -o jsonpath='{.data}') && [[ "$data" == *'"current":'* && "$data" != *'"current":""'* ]] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":%s}' "$data" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f -)
 ```
 
-If it does not print `created`, the command changed nothing.
+If the connection is lost before a command prints `created`, run the command again. If it then says
+`AlreadyExists`, the first run made the Secret.
 
 If you kept the file `previous` of the pod in another Secret, add it to the new Secret as the field
 `previous`. Without it, the chart refuses to install while `secrets.seal.previousKeyId` is set.
