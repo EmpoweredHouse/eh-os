@@ -39,10 +39,12 @@ defmodule Ehos.Licensing.Answer do
     {:ok, summary} =
       Repo.transact(fn ->
         :ok = Store.lock()
+        version = Store.version()
         {kids, refused_statements} = revoked_kids(answer.revoked_keys)
         jtis = revoked_jtis(answer.revoked_licenses)
         summary = licenses(answer.licenses, nil, now, server == License.issuer())
         :ok = enterprise_state(answer.enterprise_request, sent)
+        :ok = Store.received(version, :report)
 
         {:ok,
          %{

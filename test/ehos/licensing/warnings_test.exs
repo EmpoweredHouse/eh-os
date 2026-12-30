@@ -199,6 +199,9 @@ defmodule Ehos.Licensing.WarningsTest do
 
     :ok = Warnings.tick()
     assert Store.version() == version + 1
+
+    # D-266: no person decided it, so the governance plane records it, once, as its own decision.
+    assert governance_decisions("license.end") == [%{"features" => ["sso"], "ended_at" => @ends}]
   end
 
   test "writes the end of a revoked license at the moment it was revoked, and mails the lapse",

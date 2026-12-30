@@ -55,7 +55,12 @@ defmodule Ehos.Repo.RightsTraceTest do
     # write of licenses sets the end with no decision; a new row keeps no day.
     "second_factor_cover" => {~w(update delete), ~w(covered_until updated_at), []},
     # A renewal gives the people it newly covers 7 days. When they were mailed grants nothing.
-    "second_factor_renewals" => {@every, ~w(mailed_at), []}
+    "second_factor_renewals" => {@every, ~w(mailed_at), []},
+    # Since D-257 was amended, the end of the Enterprise license that names the required second
+    # factor decides whom it covers, and these say when that is.
+    "licenses" => {@every, [], []},
+    "license_revocations" => {@every, [], []},
+    "licensing_feature_ends" => {@every, [], []}
   }
 
   @sessions "a forged one is a forged sign-in, whose decisions are recorded under the wrong name"
@@ -106,10 +111,7 @@ defmodule Ehos.Repo.RightsTraceTest do
     "governance_servers" => @state,
     "alert_notices" => @state,
     "role_changes_notices" => @state,
-    "licenses" => @licensing,
-    "license_revocations" => @licensing,
     "licensing_enterprise_request" => @licensing,
-    "licensing_feature_ends" => @licensing,
     "licensing_installation_key" => @licensing,
     "licensing_registration" => @licensing,
     "licensing_report" => @licensing,
@@ -146,7 +148,7 @@ defmodule Ehos.Repo.RightsTraceTest do
   end
 
   test "no trigger keeps the value of a secret, a key, a hash, a token or an email address" do
-    for {table, [_untraced, _emptied, kept]} <- arguments(), name <- String.split(kept) do
+    for {table, [_untraced, _emptied, kept, _key]} <- arguments(), name <- String.split(kept) do
       refute name =~
                ~r/email|password\z|secret|token|hash|key|handle|credential|totp|canonical|spec/,
              "#{table}'s trigger keeps #{name}"
@@ -236,6 +238,19 @@ defmodule Ehos.Repo.RightsTraceTest do
              "INSERT INTO workloads (id, application_id, environment_id, inserted_at) " <>
                "VALUES ('#{person.id}', gen_random_uuid(), gen_random_uuid(), now())"
            ) == :check_violation
+  end
+
+  test "a row with no id is named by the columns of its key" do
+    Repo.query!(
+      "INSERT INTO license_revocations (kind, value, exp, inserted_at) VALUES ('kid', 'k-1', NULL, now())"
+    )
+
+    Repo.query!("INSERT INTO licensing_feature_ends (name, ended_at) VALUES ('sso', 1)")
+
+    assert column(
+             "SELECT table_name || ' ' || row_id FROM state_changes " <>
+               "WHERE table_name IN ('license_revocations', 'licensing_feature_ends') ORDER BY id"
+           ) == ["license_revocations kid/k-1", "licensing_feature_ends sso"]
   end
 
   test "a new cover of the second factor keeps no day, which only a traced change sets" do
@@ -531,7 +546,7 @@ defmodule Ehos.Repo.RightsTraceTest do
   # From the catalogue: bits 2, 3 and 4 of a trigger's type are insert, delete and update.
   defp triggers do
     Map.new(arguments_and_types(), fn [table, type, arguments] ->
-      [untraced, emptied, _kept] = arguments(arguments)
+      [untraced, emptied, _kept, _key] = arguments(arguments)
 
       operations =
         for {name, bit} <- [{"insert", 4}, {"update", 16}, {"delete", 8}],
@@ -551,8 +566,14 @@ defmodule Ehos.Repo.RightsTraceTest do
   defp arguments,
     do: Map.new(arguments_and_types(), fn [table, _type, given] -> {table, arguments(given)} end)
 
-  # PostgreSQL ends each argument with a NUL.
-  defp arguments(given), do: given |> String.split(<<0>>) |> Enum.take(3)
+  # PostgreSQL ends each argument with a NUL. A row is named by its id, unless a fourth argument
+  # names the columns of its key.
+  defp arguments(given) do
+    case given |> String.split(<<0>>) |> Enum.drop(-1) do
+      [untraced, emptied, kept] -> [untraced, emptied, kept, "id"]
+      [_untraced, _emptied, _kept, _key] = four -> four
+    end
+  end
 
   defp arguments_and_types do
     Repo.query!("""

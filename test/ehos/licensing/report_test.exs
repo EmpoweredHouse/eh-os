@@ -6,6 +6,7 @@ defmodule Ehos.Licensing.ReportTest do
   # Not async: two processes report at once, through the test's shared sandbox and global mocks.
   use Ehos.DataCase, async: false, group: :licensing
 
+  import Ehos.LicensingFixtures, only: [governance_decisions: 1]
   import Hammox
 
   alias Ehos.Licensing.{Answer, ClientImpl, ClientMock, ReleaseMock, Report, Store, StoredLicense}
@@ -108,6 +109,18 @@ defmodule Ehos.Licensing.ReportTest do
 
     assert {:ok, %{jti: @ee_jti, edition: :ee}} = Report.reporting(now)
     assert jtis() == Enum.sort([@ce_jti, @ee_jti])
+  end
+
+  # D-266: what the answer writes, no person decided, so the governance plane records it.
+  test "an answer that changes the licenses is recorded as the governance plane's decision, and one with nothing new is not" do
+    _now = report("07-report-nothing-new")
+    assert governance_decisions("license.receive") == []
+
+    _now = report("09-report-new-license")
+    _now = report("10-report-revoked-license")
+
+    assert governance_decisions("license.receive") ==
+             [%{"from" => "report"}, %{"from" => "report"}]
   end
 
   # D-251: an installation that does not know the state of an Enterprise request ignores it, and

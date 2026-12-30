@@ -10,6 +10,8 @@ defmodule Ehos.Licensing.Store do
   import Ecto.Query, only: [from: 2]
 
   alias Ehos.Accounts
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit
   alias Ehos.Clock
 
   alias Ehos.Licensing.{
@@ -325,7 +327,12 @@ defmodule Ehos.Licensing.Store do
       # for this transaction while this one waits for it.
       :ok = lock()
       :ok = write_ends(ends, rows)
-      raised()
+      :ok = raised()
+
+      governance_decision("license.end", %{
+        "features" => rows |> Map.keys() |> Enum.sort(),
+        "ended_at" => latest
+      })
     end
   end
 
@@ -489,7 +496,12 @@ defmodule Ehos.Licensing.Store do
 
   defp recorded_all(found, now) do
     Enum.each(found, &(:ok = recorded(&1, now)))
-    raised()
+    :ok = raised()
+
+    governance_decision("license.release_revocation", %{
+      "kids" => for({"kid", kid, _exp} <- found, do: kid),
+      "jtis" => for({"jti", jti, _exp} <- found, do: jti)
+    })
   end
 
   # The release's revocations, as `{kind, value, exp}`, that cover a stored license and that the
@@ -565,6 +577,25 @@ defmodule Ehos.Licensing.Store do
   defp raised do
     {1, _rows} = Repo.update_all("licensing_version", inc: [version: 1])
     second_factor_cover()
+  end
+
+  @doc """
+  Records, as the governance plane's own decision `license.receive`, what an answer of the license
+  server wrote, from a report or from a registration (`from`), since the version was `before`:
+  no person decides it, and the database traces each write of licenses (D-266). Records nothing
+  when the answer wrote nothing. Run in the transaction of the answer.
+  """
+  @spec received(non_neg_integer(), :report | :registration) :: :ok
+  def received(before, from) do
+    if version() == before,
+      do: :ok,
+      else: governance_decision("license.receive", %{"from" => Atom.to_string(from)})
+  end
+
+  # D-266: in the transaction of the write, so the database finds the decision that explains it.
+  defp governance_decision(action, details) do
+    _event = Audit.allowed!(Scope.governance(), action, details: details)
+    :ok
   end
 
   # D-257: after the last license that names `required_second_factor` ends, the requirement covers
