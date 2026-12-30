@@ -12,7 +12,8 @@ all Enterprise features by default, and one with chosen features is the exceptio
 server signs the names of every entry of the list of features into a license for all features at
 each answer, so a company gets a feature that EHOS adds with no new license. An installation
 still reads each name in `features` as a string; the claims do not change. It keeps a license
-signed again with every claim of the new token, and refuses one that names fewer features. A
+signed again with every claim of the new token, and refuses one from an answer that names fewer
+features. A
 license that allows no report names the features of the day it was signed.
 
 *Amended by [D-265](0265-who-administers-ehos-day-to-day-decides-what-is-a-service-a-community-feature-stays-as-released-and-a-contribution-is-licensed-to-empoweredhouse-alone.md) (27 December 2026):* a feature in a release of

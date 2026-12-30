@@ -111,9 +111,11 @@ exist while it held.
    `ehosctl license show` do now.
 9. **An installation keeps a license signed again in step with its token, and only lets it
    grow.** The row it stores under a `jti` takes every claim of the token it keeps, so what the
-   store reads and the database traces is what the node enforces. A token under a stored `jti`
-   that names fewer features is refused, and the one held stays: it is the answer to a report sent
-   before the one that brought the wider token, since two reports can overlap.
+   store reads and the database traces is what the node enforces. A token that the license
+   server's answer brings under a stored `jti` with fewer features is refused, and the one held
+   stays: it is the answer to a report sent before the one that brought the wider token, since two
+   reports can overlap. A license file that an administrator installs is not checked so: the
+   administrator chose it.
 10. **The founders hear of a change of the list once**, when the license server's copy gains an
     entry, not once for each license that the next answers carry it in. D-254's mail "for each
     change to the claims of a license" stays for an issuer's change.

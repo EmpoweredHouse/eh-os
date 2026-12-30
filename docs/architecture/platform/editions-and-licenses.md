@@ -119,8 +119,8 @@ Where it falls short of the target:
   license with the features an issuer types, and changes them only by a revocation and a new
   license ([ehos_license#138](https://github.com/EmpoweredHouse/ehos_license/issues/138)).
   An installation keeps a license that the server signs again with more names, with every claim
-  of its row taken from the new token. It refuses a token of a license it holds that names fewer
-  features, since that token is the answer to an earlier report.
+  of its row taken from the new token. It refuses a token of a license it holds that an answer
+  brings with fewer features, since that token is the answer to an earlier report.
 - **A feature says that it needs Enterprise** in the list of features, which names one
   ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The one way a feature asks, `Ehos.Licensing.require/2`, and
   the generated list of places are built. So are the state of a feature that is off, with its
