@@ -343,10 +343,11 @@ stores, and the part that faces the internet holds nothing that opens the databa
   own place, which is the view's name or its read model, the field and the path. So a new name for
   the view, its read model or the field, or a second view beside the first, is no way around it
   either. A document that let the value out as it is, at the same place of the same read model, does
-  not count for that value. The review shows a value that was a pseudonym as one that was, not as one
-  that starts, and says where production does not let it out at its own place. The approval reads
-  these documents again. So where another deployment brought one after the review and failed, the
-  approval can need the right although the review did not say so.
+  not count for that value. The review shows such a value as one that was a pseudonym, and says when
+  it starts to leave from this view, field and path. When recipients have more than one pseudonym of
+  the identifier, it names the one of a person of EHOS, which is the same in every application. The
+  approval reads these documents again. So where another deployment brought one after the review and
+  failed, the approval can need the right although the review did not say so.
 - That leaves two ways open, and the review shows each as a value that starts. An identifier whose
   contract does not say what it names is known by its place alone: one that was a pseudonym at `f` and
   leaves as it is as `f.id`, or from a view whose table got another name and whose contract or read

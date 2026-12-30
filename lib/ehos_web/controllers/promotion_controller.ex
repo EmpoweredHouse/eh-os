@@ -322,7 +322,7 @@ defmodule EhosWeb.PromotionController do
           "needs ehos.release.approve there. Approving needs ehos.application.register there " <>
           "too, for any of these: the promotion changes the authority, it opens to an assistant " <>
           "a capability that production hides, it starts to let out a personal value to " <>
-          "recipients, or it lets out as it is a value that left as a pseudonym."
+          "recipients, or it lets out as it is an identifier that was a pseudonym for recipients."
       )
 
   defp refused(conn, :not_found),
