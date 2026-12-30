@@ -151,7 +151,8 @@ exist while it held.
   `features` before and after.
 - Bad, because the warning of D-247 is keyed by its list of features: if the list grows in the
   last 30 days of a license, a person who closed the banner sees it again, with the new feature,
-  and the administrators get the mail of that threshold again.
+  and the administrators get the mail of that threshold again. The user accepted this on 30 December
+  2026: the list grows a few times a year, and the banner then names a feature that also ends.
 - Bad, because the terms of the licenses on `get-license.empowered.house` say that a license
   "turns on the Enterprise features that it names", and that the offer names the features. "All
   Enterprise features" is a way to name them, but the user decides whether the text changes; this
