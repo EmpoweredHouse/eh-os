@@ -65,7 +65,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-open.yml@a03ff49c22b595b02c38245ec96382e1418a99c6 # ehos_release-v0.6.0
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-open.yml@ea1a19ab363cc8f2a24954aecf1f50bf055ad9db # ehos_release-v0.6.1
     with:
       component: ${{ inputs.component }}
       version: ${{ inputs.version }}
@@ -80,7 +80,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-merged.yml@a03ff49c22b595b02c38245ec96382e1418a99c6 # ehos_release-v0.6.0
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-merged.yml@ea1a19ab363cc8f2a24954aecf1f50bf055ad9db # ehos_release-v0.6.1
     with:
       commit: ${{ inputs.commit || github.sha }}
 
@@ -143,7 +143,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-tag.yml@a03ff49c22b595b02c38245ec96382e1418a99c6 # ehos_release-v0.6.0
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-tag.yml@ea1a19ab363cc8f2a24954aecf1f50bf055ad9db # ehos_release-v0.6.1
     with:
       commit: ${{ inputs.commit || github.sha }}
       component: ${{ needs.merged.outputs.component }}

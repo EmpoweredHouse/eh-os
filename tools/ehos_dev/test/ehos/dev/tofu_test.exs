@@ -126,26 +126,16 @@ defmodule Ehos.Dev.TofuTest do
            ]
   end
 
-  # Every module installs the k3s the local cluster runs, with the same pinned install script: a
-  # version bumped in one alone would install another k3s there, or fail its checksum at boot.
-  test "every module pins the k3s of the local cluster, with one install script's checksum" do
-    [_, local] =
-      Regex.run(~r/image: rancher\/k3s:(v\S+)/, File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
-
+  # Every module installs one k3s, with the same pinned install script: a version bumped in one
+  # alone would install another k3s there, or fail its checksum at boot. That it is the local
+  # cluster's is Ehos.Dev.PinsTest's.
+  test "every module pins one k3s, with one install script's checksum" do
     defaults =
       for module <- Tofu.root_modules(@tofu) do
-        variables = File.read!(Path.join(module, "variables.tf"))
-
-        for name <- ["k3s_version", "k3s_install_sha256"] do
-          case Regex.run(~r/variable "#{name}" \{.*?\n  default\s*=\s*"([^"]+)"/s, variables) do
-            [_, value] -> value
-            nil -> flunk("#{module}/variables.tf has no default for #{name}")
-          end
-        end
+        for name <- ["k3s_version", "k3s_install_sha256"], do: default!(module, name)
       end
 
-    assert [[version, _sha256]] = Enum.uniq(defaults)
-    assert String.replace(version, "+", "-") == local
+    assert [[_version, _sha256]] = Enum.uniq(defaults)
   end
 
   # D-124: the address a server is reached at, and leaves from, outlives the server, so a server
@@ -349,7 +339,9 @@ defmodule Ehos.Dev.TofuTest do
   # nothing about a server.
   @tag evidence: "D-264"
   test "the local cluster's API server has a server's audit policy and flags", %{tmp_dir: tmp_dir} do
-    k3d = YamlElixir.read_from_file!(Ehos.Dev.path("deploy/k3d/ehos.yaml"))
+    # ehos_platform's definition of the local cluster (D-268), whose audit policy is its
+    # priv/k3d/audit-policy.yaml.
+    k3d = EhosPlatform.K3d.Cluster.config(Ehos.Dev.Cluster.cluster())
     files = Map.new(k3d["files"], &{&1["destination"], &1["source"]})
 
     assert files["/etc/rancher/k3s/ehos-audit-policy.yaml"] ==
@@ -458,5 +450,15 @@ defmodule Ehos.Dev.TofuTest do
   defp mock_tofu_missing do
     stub(CommandRunnerMock, :run, fn "tofu", _args -> {:error, :not_found} end)
     stub(CommandRunnerMock, :run_env, fn "tofu", _args, _env -> {:error, :not_found} end)
+  end
+
+  # The default of the variable `name` in a root module's variables.tf.
+  defp default!(module, name) do
+    variables = File.read!(Path.join(module, "variables.tf"))
+
+    case Regex.run(~r/variable "#{name}" \{.*?\n  default\s*=\s*"([^"]+)"/s, variables) do
+      [_, value] -> value
+      nil -> flunk("#{module}/variables.tf has no default for #{name}")
+    end
   end
 end

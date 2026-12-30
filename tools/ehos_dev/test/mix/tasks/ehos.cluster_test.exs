@@ -4,12 +4,13 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
 
   alias Mix.Tasks.Ehos.Cluster
 
-  @usage "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
+  @usage "Usage: mix ehos.cluster up [--from-release newest|VERSION] [--k3s vX.Y.Z-k3sN] | " <>
+           "deploy | status | " <>
            "start | down [--yes] | ledger | outside-database | ei-recipient NAME --key-file PATH | " <>
            "candidate BUNDLE_DIR --image IMAGE --environment NAME [--ei-export FILE]"
 
   test "names the commands it accepts when given none, several or an unknown one" do
-    # --from-release is up's alone, --yes down's alone.
+    # --from-release and --k3s are up's alone, --yes down's alone.
     for args <- [
           [],
           ["up", "down"],
@@ -17,6 +18,12 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
           ["start", "--yes"],
           ["deploy", "--from-release", "newest"],
           ["down", "--from-release", "newest"],
+          ["deploy", "--k3s", "v1.36.4-k3s1"],
+          ["start", "--k3s", "v1.36.4-k3s1"],
+          ["up", "--k3s", "latest"],
+          ["up", "--k3s", "v1.36.4+k3s1"],
+          # The form of a tag, but no version: Elixir's Version refuses a leading zero.
+          ["up", "--k3s", "v01.37.1-k3s1"],
           ["up", "--yes"],
           ["status", "--yes"],
           ["candidate"],
@@ -38,6 +45,15 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
 
       assert error.message == @usage
     end
+
+    # D-268: CI's shard of the oldest Kubernetes makes its cluster on the k3s it names.
+    {options, args} =
+      OptionParser.parse!(["up", "--from-release", "newest", "--k3s", "v1.36.4-k3s1"],
+        strict: Cluster.switches()
+      )
+
+    assert Cluster.command(args, options) ==
+             {{Ehos.Dev.Cluster, :up}, [from_release: "newest", k3s: "v1.36.4-k3s1"]}
 
     assert_raise OptionParser.ParseError, fn -> Cluster.run(["up", "--from"]) end
   end
