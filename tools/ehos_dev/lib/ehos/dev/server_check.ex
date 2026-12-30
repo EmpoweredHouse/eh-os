@@ -1296,9 +1296,11 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
+  # What runs alone, which reads no revision after the deployed one: a later failed revision
+  # that cannot be read does not fail the step (ehos_platform 0.30.0).
   defp running(ctx) do
     installed =
-      Install.installed(
+      Install.what_runs(
         name: ctx.name,
         home: Path.dirname(ctx.dir),
         runner: ctx.runner,

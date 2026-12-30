@@ -198,9 +198,15 @@ What runs today departs from this in places:
   [adds them by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs).
   `ehosctl install` and `upgrade` warn, and go on, on a server with less memory or fewer CPUs than
   the minimum ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)).
-  cert-manager's, trust-manager's and CloudNativePG's controllers have a memory limit taken from
-  their request, not from a worst case worked out from what they hold
-  ([ehos_platform 0.29.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_platform-v0.29.0)).
+  The memory limit of each of cert-manager's, trust-manager's and CloudNativePG's controllers is
+  at least 130% of its peak on an installation with 500 environments of applications, 1000
+  certificates and 2000 database roles, rounded up to a multiple of 16 MiB. Only cert-manager's
+  controller needed more than it had: its peak is when all of its certificates are issued again at
+  once, and its limit holds about 1300 of them
+  ([ehos_platform 0.30.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_platform-v0.30.0),
+  [ehos-tools#1808](https://github.com/EmpoweredHouse/ehos-tools/issues/1808)). The peaks come
+  from a local cluster with one database cluster, read every 10 seconds, so a shorter rise is not
+  seen: more than one database cluster, and a real server, are not measured.
   The rest of the measurement is not built yet: EHOS's own log store, the
   security store, the log collector of EHOS's own lines, which also reads the ingress controller's
   access log, and the operator's bus and egress proxies were not measured, and are sized from what

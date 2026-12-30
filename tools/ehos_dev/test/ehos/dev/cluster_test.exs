@@ -1467,7 +1467,7 @@ defmodule Ehos.Dev.ClusterTest do
        ]} => {Keyword.get(opts, :k3s_running, "v1.37.1+k3s1"), 0}
     }
 
-    stub(CommandRunnerMock, :run, fn program, args ->
+    answer = fn program, args ->
       state = Agent.get_and_update(agent, &{&1, %{&1 | calls: [{program, args} | &1.calls]}})
 
       cond do
@@ -1495,7 +1495,12 @@ defmodule Ehos.Dev.ClusterTest do
         true ->
           other_answer(program, args, state.exists, push_output, opts)
       end
-    end)
+    end
+
+    stub(CommandRunnerMock, :run, answer)
+    # From ehos_platform 0.30.0 on, `EhosPlatform.Install` reads releases through Helm, and pulls
+    # charts, with a bound (ehos-tools#1850).
+    stub(CommandRunnerMock, :run_bounded, fn program, args, _timeout -> answer.(program, args) end)
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
   end
@@ -1691,6 +1696,10 @@ defmodule Ehos.Dev.ClusterTest do
 
   defp answer("kubectl", [_, _, "-n", _, "get", "statefulset", "ehos-nats" | _], _, _, _),
     do: {Process.get({__MODULE__, :nats_version}), 0}
+
+  # No release of a prerequisite is there yet. From ehos_platform 0.30.0 on, an answer of Helm
+  # that is not JSON is an error, not a release that is not installed (ehos-tools#1850).
+  defp answer("helm", ["list" | _], _, _, _), do: {"[]\n", 0}
 
   defp answer(_program, _args, _exists?, _push, _installed?), do: {"", 0}
 
