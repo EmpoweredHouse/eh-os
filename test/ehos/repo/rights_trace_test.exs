@@ -251,6 +251,14 @@ defmodule Ehos.Repo.RightsTraceTest do
              "SELECT table_name || ' ' || row_id FROM state_changes " <>
                "WHERE table_name IN ('license_revocations', 'licensing_feature_ends') ORDER BY id"
            ) == ["license_revocations kid/k-1", "licensing_feature_ends sso"]
+
+    # When a revocation was stored is when the license it revokes ended.
+    Repo.query!("UPDATE license_revocations SET inserted_at = '2026-12-01 09:00:00'")
+
+    assert [_insert, ["update", ["inserted_at"], %{"inserted_at" => _now}, was]] =
+             traces("license_revocations")
+
+    assert Map.keys(was) == ["inserted_at"]
   end
 
   test "a new cover of the second factor keeps no day, which only a traced change sets" do

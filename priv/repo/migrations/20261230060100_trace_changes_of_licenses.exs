@@ -13,7 +13,7 @@ defmodule Ehos.Repo.Migrations.TraceChangesOfLicenses do
 
   @tables [
     {"licenses", "jti edition nbf exp kid features installed_by_id from_report", "jti"},
-    {"license_revocations", "kind value exp", "kind value"},
+    {"license_revocations", "kind value exp inserted_at", "kind value"},
     {"licensing_feature_ends", "name ended_at", "name"}
   ]
 
