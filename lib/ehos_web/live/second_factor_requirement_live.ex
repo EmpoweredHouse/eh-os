@@ -188,8 +188,10 @@ defmodule EhosWeb.SecondFactorRequirementLive do
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
+  # A flash shows plain text, so the command loses the backquotes that the API and
+  # docs/refusals.md give it; the notice above the form shows it as code.
   defp refused({:enterprise_required, refused}, manages),
-    do: EnterpriseRequired.sentence(refused, manages)
+    do: refused |> EnterpriseRequired.sentence(manages) |> String.replace("`", "")
 
   defp refused(refusal, _manages), do: refusal(refusal)
 

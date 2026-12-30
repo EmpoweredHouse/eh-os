@@ -68,7 +68,14 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
       view |> form("#requirement-form", requirement: %{starts_on: in_days(7)}) |> render_submit()
 
       assert Accounts.second_factor_requirement_day() == nil
-      assert render(view) =~ "Required second factor is an Enterprise feature"
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "Required second factor is an Enterprise feature"
+             )
+
+      assert has_element?(view, "#flash-error", "or with ehosctl license install <file>.")
     end
 
     test "with the feature, sets the day, moves it and turns it off", c do
