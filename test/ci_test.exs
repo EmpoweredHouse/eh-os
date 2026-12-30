@@ -295,7 +295,7 @@ defmodule Ehos.CITest do
   end
 
   # #3023: GitHub ends a job with no bound of its own after 6 hours. A job that calls a reusable
-  # workflow can have none; its workflow's jobs do.
+  # workflow has no `runs-on`, and GitHub takes no limit on it.
   test "each job that runs on a runner has a time limit" do
     on_a_runner = for {name, %{"runs-on" => _} = job} <- jobs(), do: {name, job}
 

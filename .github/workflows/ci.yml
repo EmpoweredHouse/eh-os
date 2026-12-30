@@ -437,7 +437,8 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    # #3023: its longest passing run took 10 minutes, with a build that found no cache.
+    # #3023: its longest passing run took 10 minutes: a build with almost no cache, 5 minutes of it a
+    # fetch of the dependencies that stalled.
     timeout-minutes: 30
     # Building, starting and scanning publish nothing, so this job holds no `packages: write`: the
     # Publish job below does, and only on main (#188).
