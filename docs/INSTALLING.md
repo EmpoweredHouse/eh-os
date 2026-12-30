@@ -55,9 +55,17 @@ security add-generic-password -s ehos-ghcr-token -a "$USER" -w
 ```
 
 and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)"` and
-`GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)"`. Elsewhere, `read -rs
-GHCR_TOKEN` asks for it without showing it or keeping it in the shell's history, and
-`GHCR_TOKEN="$GHCR_TOKEN" ehosctl install` passes it to the one command.
+`GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)"`.
+
+Elsewhere, this command asks for the token and gives it to `ehosctl install` alone. Paste the
+command. If `GitHub token:` does not show, press Enter. When it shows, paste the token, then press
+Enter. The terminal does not show the token, and the shell does not keep it in its history:
+
+```bash
+(unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] && GHCR_TOKEN="$v" ehosctl install)
+```
+
+If the token is empty, `ehosctl install` does not start: run the command again.
 
 ### Who owns the installation
 
@@ -2725,10 +2733,11 @@ change the server while you adopt it.
 
 2. Make a new state passphrase of at least 16 characters in the password manager of the company,
    and save it there first. Do not use the passphrase of the old copy: the people who left can know
-   it. Then paste it into this command, which does not show it:
+   it. Then paste this command. If `State passphrase:` does not show, press Enter. When it shows,
+   paste the passphrase, then press Enter. The terminal does not show the passphrase:
 
    ```bash
-   IFS= read -rs EHOS_STATE_PASSPHRASE && export EHOS_STATE_PASSPHRASE
+   printf 'State passphrase: ' && IFS= read -rs EHOS_STATE_PASSPHRASE && echo && export EHOS_STATE_PASSPHRASE
    ```
 
 3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
