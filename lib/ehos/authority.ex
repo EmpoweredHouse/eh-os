@@ -182,6 +182,15 @@ defmodule Ehos.Authority do
       description: "Read the installation's licenses and install one.",
       stage: 16
     },
+    # D-EI: who may give a reader outside the installation, such as EI, the key with which it reads
+    # what every production application exports. Only the administrator holds it.
+    %{
+      name: "ehos.ei_recipient.manage",
+      description:
+        "Add and remove the recipients that read what production applications export, and " <>
+          "their keys. A recipient reads that data outside the installation.",
+      stage: 16
+    },
     # D-257: whether every person needs a second factor, and from which day, so who reaches any
     # application with a password alone. Only the administrator holds it.
     %{

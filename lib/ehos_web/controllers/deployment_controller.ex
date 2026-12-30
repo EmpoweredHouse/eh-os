@@ -17,7 +17,10 @@ defmodule EhosWeb.DeploymentController do
   After the documents, a part named `assistant` may follow, the application's assistant document
   (D-214), read under its own limit and as `Ehos.Assistants.read/2` reads it: refused, it refuses
   the deployment as a graph document does; without it, the deployment opens nothing to an
-  assistant.
+  assistant. After it, a part named `ei_export` may follow, the application's export document
+  (D-EI), read under its own limit and as `Ehos.EiExport.read/2` reads it: refused, it does not
+  refuse the deployment, which keeps its reasons, and the application's export from it is paused;
+  a utility service's refuses the deployment. A preview does not read it.
 
   `POST /api/v1/deployments?environment=<name>&application=<name>&build=<id | commit | latest>`,
   with `ref=` for `latest` and `repository=<owner/name>` where builds of more than one match, and no
@@ -77,6 +80,7 @@ defmodule EhosWeb.DeploymentController do
   alias Ehos.Applications
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
+  alias Ehos.DomainFeed
   alias Ehos.Environments
   alias Ehos.Review
   alias Ehos.Services.Agreements
@@ -91,8 +95,12 @@ defmodule EhosWeb.DeploymentController do
     document: Ehos.Landscape.max_document_bytes(),
     total: Ehos.Landscape.max_total_bytes(),
     most: Ehos.Landscape.max_documents(),
-    # D-214: the application's assistant document, after the graph documents.
-    trailing: [{"assistant", Ehos.Assistants.max_bytes()}]
+    # D-214: the application's assistant document, after the graph documents; D-EI: its export
+    # document, after that.
+    trailing: [
+      {"assistant", Ehos.Assistants.max_bytes()},
+      {"ei_export", Ehos.EiExport.max_bytes()}
+    ]
   ]
 
   # #786: the parameters, the environment, and whether the caller may deploy anywhere that reaches
@@ -144,7 +152,8 @@ defmodule EhosWeb.DeploymentController do
           credential_jti: conn.assigns[:credential_jti],
           stated: stated,
           documents: Map.get(conn.private, :ehos_graph_documents, []),
-          assistant: Map.get(conn.private, :ehos_trailing_parts, %{})["assistant"]
+          assistant: Map.get(conn.private, :ehos_trailing_parts, %{})["assistant"],
+          ei_export: Map.get(conn.private, :ehos_trailing_parts, %{})["ei_export"]
         )
         |> respond(conn, environment)
 
@@ -203,14 +212,16 @@ defmodule EhosWeb.DeploymentController do
   defp read_history(conn, name, environment, limit) do
     case Deployments.history_named(conn.assigns.current_scope, name, environment, limit: limit) do
       {:ok, history} ->
+        feed = domain_feed([history.in_force | history.before], name, environment)
+
         json(conn, %{
           application: name,
           environment: environment,
-          in_force: history.in_force && past(history.in_force),
+          in_force: history.in_force && past(history.in_force, feed),
           addresses: history.addresses,
           # D-175: the hosts outside it reaches through each utility service it calls there.
           services_hosts: services_hosts(history.in_force, environment),
-          before: Enum.map(history.before, &past/1)
+          before: Enum.map(history.before, &past(&1, feed))
         })
 
       # The page never refuses it: it shows the tab only to whoever may read it.
@@ -246,7 +257,18 @@ defmodule EhosWeb.DeploymentController do
   defp services_hosts(_in_force, _environment_name), do: []
 
   # A deployment or a refusal as the application page lists it (`t:Ehos.Deployments.past/0`).
-  defp past(%{kind: :deployment, deployment: deployment, by: by, at: at} = past) do
+  # D-EI: what the domain feed made of each deployment activated in a production environment, and
+  # the item it wrote, named as the `ei` role names it.
+  defp domain_feed(pasts, name, environment) do
+    ids = for %{kind: :deployment, deployment: deployment} <- pasts, do: deployment.id
+
+    Map.new(DomainFeed.states(ids), fn {id, state} ->
+      item = if state.outcome == "item", do: "#{environment}/#{name}/#{id}"
+      {id, Map.put(state, :item, item)}
+    end)
+  end
+
+  defp past(%{kind: :deployment, deployment: deployment, by: by, at: at} = past, feed) do
     %{
       kind: :deployment,
       id: deployment.id,
@@ -259,12 +281,14 @@ defmodule EhosWeb.DeploymentController do
       # #802: the promotion that brought it to production, and the deployment decided next.
       promotion: deployment.promotion && deployment.promotion.id,
       next: next(past[:next]),
+      # Null for a deployment that did not become active in a production environment.
+      domain_feed: feed[deployment.id],
       by: by,
       at: at
     }
   end
 
-  defp past(%{kind: :refused} = refused),
+  defp past(%{kind: :refused} = refused, _feed),
     do: Map.take(refused, [:kind, :id, :image, :digest, :by, :why, :at])
 
   defp next(nil), do: nil

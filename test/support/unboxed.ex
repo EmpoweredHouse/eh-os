@@ -155,6 +155,19 @@ defmodule Ehos.Unboxed do
   def remove_template(name), do: removed("environment_templates", "name = $1", [name])
 
   @doc """
+  Removes the recipient of the `ei` role named `name` and every row that names it, its keys among
+  them, as `remove_application/1` does.
+  """
+  def remove_recipient(name), do: removed("ei_recipients", "name = $1", [name])
+
+  @doc """
+  Removes the fingerprints of the pseudonym keys that the `ei` role's reads pinned, which refuse
+  their deletion as the audit record's rows do.
+  """
+  def remove_pinned_keys,
+    do: transacted(fn -> unguarded("DELETE FROM ei_pseudonym_fingerprints", []) end)
+
+  @doc """
   Removes sign-in's rows for the client `client_id`: its refresh tokens, its client assertions,
   its codes, spent ones found by whom they were for among `person_ids`, and the audit record's
   rows that name the client.
@@ -313,9 +326,12 @@ defmodule Ehos.Unboxed do
     end
   end
 
-  # The audit record refuses deletion (D-39); see remove_people/1. Replica mode also turns off the
-  # foreign keys' checks, so it is lifted for the audit record's rows alone.
-  defp audit_removed(statement, params) do
+  # The audit record refuses deletion (D-39); see remove_people/1.
+  defp audit_removed(statement, params), do: unguarded(statement, params)
+
+  # Replica mode also turns off the foreign keys' checks, so it is on for this statement alone, of
+  # a table whose trigger refuses a deletion.
+  defp unguarded(statement, params) do
     _ = Repo.query!("SET LOCAL session_replication_role = replica")
     _ = Repo.query!(statement, params)
     _ = Repo.query!("SET LOCAL session_replication_role TO DEFAULT")

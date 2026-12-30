@@ -73,6 +73,9 @@ defmodule Ehos.ApplicationTest do
 
       assert {Ehos.Alerts.Watch, server: id} in children
 
+      # D-EI: the domain feed's renderer, which records the deployments active before it at its start.
+      assert {Ehos.DomainFeed.Renderer, backfill: &Ehos.Deployments.backfill_activations/0} in children
+
       assert {Ehos.DeploymentIdentities.Refusals, flush: true} in children
       assert {Ehos.Audit.Unrecorded, flush: true} in children
     end
@@ -147,6 +150,12 @@ defmodule Ehos.ApplicationTest do
       assert modules(Application.children(release(:mcp))) == [Ehos.Mcp]
       # The tests read no settings of the role, which it refuses (Ehos.Mcp.ChildrenTest).
       assert Application.preflight(:mcp, []) == {:error, "cannot start the mcp role: no settings"}
+    end
+
+    test "the ei role starts only its own tree: no database, no endpoint, no operator" do
+      assert modules(Application.children(release(:ei))) == [Ehos.Ei]
+      # The tests read no settings of the role, which it refuses (Ehos.Ei.ChildrenTest).
+      assert Application.preflight(:ei, []) == {:error, "cannot start the ei role: no settings"}
     end
   end
 

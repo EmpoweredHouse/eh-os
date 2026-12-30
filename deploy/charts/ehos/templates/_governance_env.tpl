@@ -78,8 +78,33 @@ pool, as after `helm upgrade --reuse-values` from a release before it. */}}
 {{- if or (lt $mcpPoolSize 1) (gt $mcpPoolSize 20) }}
 {{- fail "governance.assistants.poolSize must be from 1 to 20" }}
 {{- end }}
+{{- $listener := dict "port" 4444 "directory" "/etc/ehos/internal-tls" "audience" (include "ehos.internalAudience" .) "account" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "gateway"))) "mcpAccount" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "mcp"))) "mcpPoolSize" $mcpPoolSize }}
+{{- /* D-EI: the role `ei`'s account, a third caller with a pool of its own, where it runs. The
+listener's connections, 32 for the gateway and the MCP server as before, grow by what each pod of
+the role holds, so its reads never take their share; the listener takes at most 1000. */}}
+{{- if include "ehos.eiEnabled" . }}
+{{- $ei := .Values.ei | default dict }}
+{{- $eiPoolSize := include "ehos.wholeNumber" (dict "value" (dig "poolSize" 3 $ei) "what" "ei.poolSize") | int }}
+{{- if or (lt $eiPoolSize 1) (gt $eiPoolSize 20) }}
+{{- fail "ei.poolSize must be from 1 to 20" }}
+{{- end }}
+{{- $eiReplicas := include "ehos.wholeNumber" (dict "value" (dig "replicas" 2 $ei) "what" "ei.replicas") | int }}
+{{- $connections := add 32 (mul $eiReplicas (include "ehos.eiGovernanceConnections" . | int)) }}
+{{- if gt $connections 1000 }}
+{{- fail (printf "ei.replicas is %d: the internal listener would need %d connections, 32 and %s for each pod of the role ei, and it takes at most 1000. Run fewer pods of the role" $eiReplicas $connections (include "ehos.eiGovernanceConnections" .)) }}
+{{- end }}
+{{- $_ := set $listener "eiAccount" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "ei"))) }}
+{{- $_ := set $listener "eiPoolSize" $eiPoolSize }}
+{{- $_ := set $listener "connections" $connections }}
+{{- end }}
 - name: EHOS_INTERNAL_LISTENER
-  value: {{ dict "port" 4444 "directory" "/etc/ehos/internal-tls" "audience" (include "ehos.internalAudience" .) "account" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "gateway"))) "mcpAccount" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "mcp"))) "mcpPoolSize" $mcpPoolSize | toJson | quote }}
+  value: {{ $listener | toJson | quote }}
+{{- if include "ehos.eiEnabled" . }}
+{{- /* D-EI: the role's address, the audience of a recipient's token and the one `resource` the
+token endpoint accepts. Without it the token endpoint refuses every recipient. */}}
+- name: EHOS_EI_ADDRESS
+  value: {{ include "ehos.eiAddress" . | quote }}
+{{- end }}
 - name: EHOS_DATA_CA_FILE
   value: /etc/ehos/data-ca/ca.crt
 - name: EHOS_GATEWAY_CA_FILE

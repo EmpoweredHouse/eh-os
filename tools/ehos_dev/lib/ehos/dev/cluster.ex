@@ -25,9 +25,10 @@ defmodule Ehos.Dev.Cluster do
       and that certificate for environments, with more connections and memory for the PostgreSQL
       instance `shared` than the chart gives, a smaller CPU request for the keeper, the data gateway
       and an environment's container that names none, for the cluster tests, and waits until
-      everything is ready and the console's certificate is issued. When `ehos-system` holds the
-      Secret `ehos-pull-credential`, which the developer creates, the chart gives it to environments
-      as their pull credential;
+      everything is ready and the console's certificate is issued. It turns on the role `ei` at
+      `https://ei.ehos.localhost/`, whose keys the chart makes. When `ehos-system` holds the Secret
+      `ehos-pull-credential`, which the developer creates, the chart gives it to environments as
+      their pull credential;
     * `start/1` starts a stopped cluster again. When the API server came back at another address
       than the chart's network policies name, as k3d can give it, it installs the chart again with
       the image that runs, so EHOS's pods reach the API server again;
@@ -666,6 +667,9 @@ defmodule Ehos.Dev.Cluster do
         "assistants" => %{"mcpInspector" => true},
         "license" => %{"serverUrl" => ""}
       },
+      # D-EI: the role ei, which the chart leaves off, is on, so the cluster tests and the local
+      # check reach it at https://ei.ehos.localhost/.
+      "ei" => %{"enabled" => true},
       # D-206: the cluster tests run the NATS server, on by default, on a volume smaller than the
       # chart's, with streams of 8 MiB, so the many ephemeral environments the tests make at once
       # fit it.

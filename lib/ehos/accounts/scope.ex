@@ -6,8 +6,8 @@ defmodule Ehos.Accounts.Scope do
   the caller instead, and their docs say so.
 
   `for_person/1` makes a person's scope for the console; the other constructors make the scope of a
-  call to EHOS's API, of a workload, of a deployment identity, of the release command and of the
-  governance plane's own decisions.
+  call to EHOS's API, of a workload, of a deployment identity, of a recipient's read through the
+  `ei` role, of the release command and of the governance plane's own decisions.
   """
 
   alias Ehos.Accounts.Person
@@ -20,17 +20,24 @@ defmodule Ehos.Accounts.Scope do
   API, authenticated by a credential (D-33). Or, with no person, an application's workload calling
   EHOS's API as itself (D-81), which holds nothing a role gives. Or, with no person either, an
   application's deployment identity acting for the person in `on_behalf_of` (D-110): never in
-  `person`, so a check that reads only `person` refuses it.
+  `person`, so a check that reads only `person` refuses it. Or, with no person, a recipient reading
+  through the `ei` role (D-EI), `:ei`, which holds nothing a role gives.
   """
   @type t :: %__MODULE__{
           person: Person.t() | nil,
           workload: Workload.t() | nil,
           deployment_identity: DeploymentIdentity.t() | nil,
           on_behalf_of: Person.t() | nil,
-          via: :console | :release | :api | :governance
+          recipient: %{required(:id) => Ecto.UUID.t(), optional(atom()) => term()} | nil,
+          via: :console | :release | :api | :governance | :ei
         }
 
-  defstruct person: nil, workload: nil, deployment_identity: nil, on_behalf_of: nil, via: :console
+  defstruct person: nil,
+            workload: nil,
+            deployment_identity: nil,
+            on_behalf_of: nil,
+            recipient: nil,
+            via: :console
 
   @doc """
   Creates a scope for the given person.
@@ -109,6 +116,14 @@ defmodule Ehos.Accounts.Scope do
       do: person
 
   def acting_person(_scope), do: nil
+
+  @doc """
+  The scope of a recipient's request through the `ei` role (D-EI), or of its token request. It has
+  no person, so every check of a capability refuses it; it may read what the export documents in
+  force export, and the domain feeds of the applications that export, never what a role grants.
+  """
+  @spec recipient(%{required(:id) => Ecto.UUID.t(), optional(atom()) => term()}) :: t()
+  def recipient(%{id: _} = recipient), do: %__MODULE__{recipient: recipient, via: :ei}
 
   @doc "The scope of a release command run in the governance plane's container, where nobody signed in."
   @spec release() :: t()

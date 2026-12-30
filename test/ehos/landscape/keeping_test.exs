@@ -75,6 +75,19 @@ defmodule Ehos.Landscape.KeepingTest do
       assert Repo.reload!(first).graph_skipped_versions == []
     end
 
+    test "gives each document's JSON text, the domain's first, and none of a deployment without",
+         c do
+      {:ok, deployment} = deploy(c, [ledger_contract_graph(), ledger_graph()])
+      {:ok, without} = Deployments.deploy(c.admin, c.target, @image, File.read!(@v2))
+
+      assert [domain, contract] =
+               deployment.id |> Landscape.documents_json() |> Enum.map(&Jason.decode!/1)
+
+      assert [domain, contract] == Enum.map(Landscape.documents(deployment), & &1.document)
+      assert {domain["kind"], contract["kind"]} == {"domain", "contract"}
+      assert Landscape.documents_json(without.id) == []
+    end
+
     # #774's review: a redeploy sent every document to the database again, inside the decision's
     # transaction, for the conflict to discard.
     test "sends the database only the documents its application does not have yet", c do

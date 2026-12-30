@@ -32,7 +32,8 @@ defmodule Ehos.Dev.Parts do
     "gateway" => "data gateway",
     "relay" => "data relay",
     "bus-proxy" => "bus proxy",
-    "mcp" => "MCP server"
+    "mcp" => "MCP server",
+    "ei" => "role `ei`"
   }
 
   @doc """

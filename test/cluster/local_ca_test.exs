@@ -2,10 +2,11 @@ defmodule Ehos.Cluster.LocalCaTest do
   # D-62: the local cluster's CA is behind one ClusterIssuer, which an admission policy confines:
   # ehos-system may be certified for the console's name, ehos-addresses for the names of the
   # environment a certificate's label names (D-117, #828) and, with no such label, for the MCP
-  # server's name alone (D-215, ehos_platform 0.24.0, #2095), and nothing else for anything; an
-  # environment's namespace, where EHOS before 0.16.0 kept applications' addresses, no longer for
-  # its own environment's names either (ehos_platform 0.10.0, #846). Each request is made with
-  # --dry-run=server, as the cluster's administrator, so only the policy refuses it.
+  # server's name alone (D-215, ehos_platform 0.24.0, #2095) or the role ei's (D-EI), and nothing
+  # else for anything; an environment's namespace, where EHOS before 0.16.0 kept applications'
+  # addresses, no longer for its own environment's names either (ehos_platform 0.10.0, #846). Each
+  # request is made with --dry-run=server, as the cluster's administrator, so only the policy
+  # refuses it.
   use Ehos.ClusterCase, async: true
 
   @moduletag :tmp_dir
@@ -162,6 +163,28 @@ defmodule Ehos.Cluster.LocalCaTest do
           {labelled(certificate(["mcp.ehos.localhost"]), name), "an environment's label"},
           {certificate(["mcp.ehos.localhost", "ehos.localhost"]), "the console's name beside it"},
           {certificate(["mcp.ehos.localhost", "ledger.#{name}.ehos.localhost"]),
+           "an environment's name beside it"}
+        ] do
+      assert admitted("ehos-addresses", manifest, dir) == {:denied, @policy}, why
+    end
+  end
+
+  # D-EI: the role ei is served at `ei.ehos.localhost`, as the MCP server at its own name. These fail
+  # until the pin of ehos_platform is a release whose `local-ca.yaml` admits this name: the policy
+  # of a release before it knows the name of the MCP server alone.
+  test "ehos-addresses is certified for the role ei's name, with no environment's label",
+       %{tmp_dir: dir} do
+    assert admitted("ehos-addresses", certificate(["ei.ehos.localhost"]), dir) == :allowed
+  end
+
+  test "ehos-addresses is refused the role ei's name with an environment's label or beside another name",
+       %{name: name, tmp_dir: dir} do
+    for {manifest, why} <- [
+          {labelled(certificate(["ei.ehos.localhost"]), name), "an environment's label"},
+          {certificate(["ei.ehos.localhost", "ehos.localhost"]), "the console's name beside it"},
+          {certificate(["ei.ehos.localhost", "mcp.ehos.localhost"]),
+           "the MCP server's name beside it"},
+          {certificate(["ei.ehos.localhost", "ledger.#{name}.ehos.localhost"]),
            "an environment's name beside it"}
         ] do
       assert admitted("ehos-addresses", manifest, dir) == {:denied, @policy}, why

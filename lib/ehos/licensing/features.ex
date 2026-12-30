@@ -6,8 +6,8 @@ defmodule Ehos.Licensing.Features do
   `Ehos.Licensing.enabled?(Features.idp_sign_in())`, so a misspelt name is a call to a function
   that does not exist, which the compiler reports.
 
-  The file is read when this module compiles, and a change to it compiles the module again. No
-  feature is listed yet: a feature's own decision record adds its entry.
+  The file is read when this module compiles, and a change to it compiles the module again. A
+  feature's own decision record adds its entry.
   """
 
   alias Ehos.Licensing.Feature

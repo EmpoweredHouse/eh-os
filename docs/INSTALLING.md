@@ -126,7 +126,9 @@ password manager that the installation administrators share:
   ([Back up the key of second factors](#back-up-the-key-of-second-factors));
 - if the cluster pulls private images, the sign-in of the machine account and its current token
   ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
-  the machine account can make the next one.
+  the machine account can make the next one;
+- where the role `ei` runs, its pseudonym key
+  ([Back up the pseudonym key of the role `ei`](#back-up-the-pseudonym-key-of-the-role-ei)).
 
 The recovery kit holds no SSH key and no kubeconfig. The company makes an SSH key when it needs
 one. `ehosctl server tunnel` gives each installation administrator a certificate of their own.
@@ -598,7 +600,7 @@ the host `ehos.client.example` in the zone `client.example`, on a server at `203
 | Name | Type | Value | What it is for |
 | --- | --- | --- | --- |
 | `ehos.client.example` | `A` | `203.0.113.10` | Sends the console's host to the server. |
-| `*.ehos.client.example` | `A` | `203.0.113.10` | Sends the address of each application to the server. |
+| `*.ehos.client.example` | `A` | `203.0.113.10` | Sends the address of each application to the server, and EHOS's own `mcp.ehos.client.example` and `ei.ehos.client.example`. |
 | `_acme-dns.ehos.client.example` | `NS` | `ehos.client.example.` | Lets acme-dns on the server answer for the console's DNS challenge. |
 | `_acme-challenge.ehos.client.example` | `CNAME` | `<id>._acme-dns.ehos.client.example.` | Points Let's Encrypt to the record that acme-dns writes for the console. |
 | `ehos.client.example` | `CAA` | `0 issue "letsencrypt.org; accounturi=<console account>; validationmethods=dns-01"` | Lets only the console's account get a certificate for the console's host. |
@@ -1837,6 +1839,20 @@ listed addresses reach the server, add the address of the service to the list.
   least 64 bytes under `key`, and name it in `mcp.requestState.existingSecret`. If you name none,
   each render makes a new key, which ends each confirmation that a person has not given yet. Do
   not name the chart's own Secret, `<release>-mcp-request-state`: the chart refuses it.
+- **The role `ei`** lets a system outside the installation, such as Empowered Intelligence, read what
+  production applications let out
+  ([D-260](adr/0260-a-recipient-outside-the-installation-reads-the-views-production-applications-export-and-their-domain-feed-through-a-role-of-ehos-of-its-own-each-read-decided-and-recorded-by-ehos.md)).
+  It is off until you turn it on, with `ehosctl install --version <the version that runs> --ei`. To
+  turn it on while you move to a newer version, run `ehosctl upgrade --ei`. Without `ehosctl`, set
+  the chart's `ei.enabled` to `true`. The role runs at `https://ei.<host>/`. Point `ei.<host>` at
+  the ingress controller, as you do for the console's host. A wildcard record `*.<host>` covers
+  `ei.<host>` and `mcp.<host>`, so an installation that has one needs no other record. The role
+  needs the data gateway, applications that serve HTTPS alone (`environments.ingress.tls` and
+  `environments.ingress.httpsOnly`), and the console's address with no port. Without them, the chart
+  refuses to install. The chart makes the pseudonym key of the role. Copy it to the recovery kit,
+  as [Back up the pseudonym key of the role `ei`](#back-up-the-pseudonym-key-of-the-role-ei) says.
+  An administrator then adds a recipient, which needs an Enterprise license
+  ([the installation API](installation-api.md#the-recipients-of-the-role-ei)).
 - **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
   on, an application whose manifest lists events publishes them, and receives those it is granted,
   through a bus proxy EHOS runs for it. If you set `events.enabled` to `false` after events ran,
@@ -2994,6 +3010,47 @@ people removes their phone on their account page, after a sign-in with a recover
 who manages people removes the second factors of the others, as
 [Get a person back in after a lost phone](#get-a-person-back-in-after-a-lost-phone) says. When no
 phone from before the restore is left, people can add new phones.
+
+### Back up the pseudonym key of the role `ei`
+
+The role `ei` turns each identifier of a person into a pseudonym with one key of the installation.
+The key is in the Secret `ehos-ei-pseudonym-key`, or in the Secret that
+`ei.pseudonymKey.existingSecret` names. EHOS remembers the fingerprint of the key that the role
+first read with, and refuses every read with another key. The chart keeps its Secret across upgrades
+and an uninstall. A new server does not have it.
+
+Copy the key once to the recovery kit of the company ([The recovery kit](#the-recovery-kit)), before
+the first recipient reads. With the tunnel open and `KUBECONFIG=~/.ehos/trial/kubeconfig`. If you
+named a Secret of your own, use its name:
+
+```bash
+(set -o pipefail; umask 077; kubectl -n ehos-system get secret ehos-ei-pseudonym-key -o jsonpath='{.data.key}' | base64 -d > /somewhere/else/ei-pseudonym-key)
+```
+
+Put the file in the password manager of the recovery kit, then delete it from your computer. A
+person who has the key and a list of identifiers can tell who is behind each pseudonym.
+
+```bash
+rm /somewhere/else/ei-pseudonym-key
+```
+
+If you restore a copy of the governance database on a new server, give EHOS the same key. Put the
+file from the recovery kit in a Secret of your own. Name that Secret in the chart's
+`ei.pseudonymKey.existingSecret` before you install or upgrade:
+
+```bash
+kubectl -n ehos-system create secret generic ehos-ei-pseudonym-key-restored --from-file=key=/somewhere/else/ei-pseudonym-key
+```
+
+Then delete the file from your computer:
+
+```bash
+rm /somewhere/else/ei-pseudonym-key
+```
+
+**Without the key, EHOS refuses every read of every recipient.** There is one exception. If the copy
+of the database is from before the first read, it holds no fingerprint. The role then starts with a
+new key, and a recipient gets a new pseudonym for each person with no refusal.
 
 ### Get a person back in after a lost phone
 

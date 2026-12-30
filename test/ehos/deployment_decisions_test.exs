@@ -88,7 +88,16 @@ defmodule Ehos.DeploymentDecisionsTest do
   # that names none is a defect of its caller, not a decision with no binding.
   # What a promotion's decision is bound to, but `key`.
   defp without(key),
-    do: Keyword.delete([in_force: nil, assistant_in_force: nil, in_force_deployment: nil], key)
+    do:
+      Keyword.delete(
+        [
+          in_force: nil,
+          assistant_in_force: nil,
+          ei_export_in_force: nil,
+          in_force_deployment: nil
+        ],
+        key
+      )
 
   # #2466: the document shown is bound with the deployment that carried it.
   test "a promotion's decision names the deployment in force it was asked for against" do
@@ -111,6 +120,21 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert_raise ArgumentError, ~r/assistant_in_force: with in_force_deployment:/, fn ->
         Deployments.deploy(c.admin, c.target, @image, Jason.encode!(v2()), opts)
       end
+    end
+  end
+
+  @tag evidence: "D-EI"
+  test "a promotion's decision names the export document it was asked for against" do
+    assert_raise KeyError, ~r/key :ei_export_in_force not found/, fn ->
+      Deployments.decide_promoted(
+        nil,
+        nil,
+        %Ehos.Environments.Environment{},
+        @image,
+        %{manifest: %{application: "ledger", runtime: nil}},
+        without(:ei_export_in_force),
+        %Deployment{}
+      )
     end
   end
 
@@ -763,7 +787,12 @@ defmodule Ehos.DeploymentDecisionsTest do
                     target,
                     @image,
                     parsed,
-                    [in_force: nil, assistant_in_force: nil, in_force_deployment: nil],
+                    [
+                      in_force: nil,
+                      assistant_in_force: nil,
+                      ei_export_in_force: nil,
+                      in_force_deployment: nil
+                    ],
                     candidate
                   )}
                end)

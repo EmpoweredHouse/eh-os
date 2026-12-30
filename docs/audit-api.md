@@ -50,7 +50,9 @@ one's own activity is never refused.
 - `actor` is who acted, an agent's name saying whose agent it is, or null: a release command
   (`via: release`), EHOS itself (`via: governance`), or nobody signed in.
 - `via` is the surface the decision came through: `console`, `api`, `release`, or `governance` for
-  what EHOS decided on its own, such as an expiry, a withdrawal or a secret's rotation.
+  what EHOS decided on its own, such as an expiry, a withdrawal or a secret's rotation. It is `ei`
+  for a read through the role `ei`, and for a token request that names a recipient EHOS has, whoever
+  sent it. A token request whose `recipient:` id EHOS does not have is `api`, with no `actor`.
 - `reason` is the code of a refusal, as [refusals.md](refusals.md) names it, or null for one
   allowed.
 - `application` and `environment` say where it was decided; null for the whole platform.
@@ -97,16 +99,81 @@ EHOS does not undo the change. If nobody on your team made it, do these steps:
 3. In the console, find the right that the row names. Compare its person, role and scope with `kept` in the row.
    The right can have changed since the report. If the row is a `delete` in `workloads`, look for a new row with
    the same `id` in `workloads`. The database does not trace a new row there, which can name another application.
-4. Remove the right in the console, for example the role binding.
+4. Remove the right in the console, for example the role binding. The console does not show the recipients of
+   the role `ei`: remove a recipient or its key [through EHOS's API](installation-api.md#the-recipients-of-the-role-ei).
+   If the `table` is `ei_export_documents`, `deployments`, `environments` or `applications`, the change can let more
+   out to those recipients. Then remove each key of each recipient, so that nothing more leaves. Do not remove the
+   recipients. You cannot undo that, and a recipient that you add again gets other pseudonyms.
 5. If you removed a role binding, read the newest row of `state_changes` for the same `row_id`. Its `operation` is
    `delete`, and its `kept` says what EHOS removed. If that is not the right you compared, someone changed it meanwhile. Start again from step 3.
-6. Change the password of the database role that `database_role` in the row names.
-7. Find out who had that password, or who could run code in EHOS.
+6. Change the password of the database role that `database_role` in the row names:
+   - EHOS's server signs in as `ehos_app`, and its migrations as the owner of the database. Each password is in a
+     Secret. With CloudNativePG, the Secret of `ehos_app` is `ehos-governance-db-runtime`, or the one that
+     `governance.database.cloudnativepg.runtimeRoleSecret` names. The Secret of the owner is `ehos-governance-db-app`.
+     With another database, the values `governance.database.runtimeSecretName` and `governance.database.secretName` of
+     [the chart](../deploy/charts/ehos/README.md) name the two.
+   - Change the password in the role, and in each key of the Secret that holds it. For `ehos_app` with CloudNativePG,
+     change it in the Secret only. CloudNativePG then gives it to the role. Use only letters and digits, because EHOS
+     reads the password from a URL.
+   - When the database refuses the old password, end each connection of the role with `pg_terminate_backend`. A
+     connection that is open stays open after the password changes.
+   - If the role is `ehos_app`, restart the pods of the server. EHOS cannot read its database until then.
+   - If you removed the keys of the recipients in step 4, list them again. Remove each key that someone added since.
+7. Find out who had the old password, or who could run code in EHOS. Take that access away. If they could also read
+   the new password, do step 6 again.
+8. If you removed the keys of the recipients, do the steps of
+   [the next section](#before-you-add-new-keys-for-the-recipients). Do not add a new key before that.
 
 If someone rolled back the migrations of EHOS's database after the report, the old rows of `state_changes` are
 gone. The query then gives no row for a true report too. Restore a backup from before the rollback to compare them.
 
 An upgrade of EHOS that changes rights records a decision of its own, so it gives no report.
+
+### Before you add new keys for the recipients
+
+The database of EHOS says what leaves to the recipients of the role `ei`. The trace does not hold each change that can
+let more out. So do not look for the changes: compare what leaves now with what your team approved. Do these steps
+after you took the access away, with the owner of the database, and while no deployment to production is under way:
+
+1. List the recipients through EHOS's API. Remove each one that nobody on your team added, and each key that is there.
+2. List the export document of each application that runs in production:
+
+   ```sql
+   SELECT DISTINCT ON (deployment.application_id, deployment.environment_id)
+          application.name AS application, environment.name AS environment,
+          deployment.id AS deployment, deployment.inserted_at, deployment.image,
+          export.id AS export, export.document
+   FROM deployments AS deployment
+   JOIN applications AS application ON application.id = deployment.application_id
+   JOIN environments AS environment ON environment.id = deployment.environment_id
+   LEFT JOIN ei_export_documents AS export ON export.id = deployment.ei_export_document_id
+   WHERE deployment.state IN ('pending', 'activating', 'active')
+     AND environment.type = 'production'
+     AND environment.removed_at IS NULL
+     AND application.kind = 'application'
+   ORDER BY deployment.application_id, deployment.environment_id,
+            deployment.inserted_at DESC, deployment.id DESC;
+   ```
+
+3. Check each row that has a `document`. If a row has none, no view of that application leaves.
+   - Is `deployment` the last one that your team put in production and that did not fail? After a secret changes, EHOS
+     makes one itself, with the same `image`.
+   - Does `document` say the same as the file `ei_export.json` of the [bundle](bundle.md) that this deployment came
+     with? Do not compare it with a newer bundle: nobody approved that one for production.
+4. If one answer is no, the owner of the database corrects the row. If they correct a `document`, they set its
+   `exported_views` too: how many of its views have `exportable` true. Then do step 2 again.
+5. When each answer is yes, the owner of the database deletes each export document that nothing names. EHOS keeps no
+   such document. Someone could have added one for a later version to take:
+
+   ```sql
+   DELETE FROM ei_export_documents AS export
+   WHERE NOT EXISTS (SELECT FROM deployments WHERE ei_export_document_id = export.id);
+   ```
+
+6. Add a new key to each recipient.
+
+These steps check the views that leave. They do not check the business description of an application or the domain
+feed, and the database does not trace the tables that hold them.
 
 ## Pages
 

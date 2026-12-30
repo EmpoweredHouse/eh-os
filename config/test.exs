@@ -46,6 +46,8 @@ config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsMock
 
 # D-160: the sign-in limits are a mock, which Ehos.DataCase stubs with the real ones.
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsMock
+# D-160, D-EI: the ei role's address is a mock too; a test that needs the role on stubs one.
+config :ehos, Ehos.EiRecipients.Settings, impl: Ehos.EiRecipients.SettingsMock
 config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentMock
 
 # D-222: GitHub, and the installation's GitHub App, are mocks; a test of linking says what each answers.
@@ -118,6 +120,9 @@ config :ehos, Ehos.Gateway.Instance, impl: Ehos.Gateway.InstanceMock
 config :ehos, Ehos.Mcp.Governance, impl: Ehos.Mcp.GovernanceMock
 config :ehos, Ehos.Mcp.Applications, impl: Ehos.Mcp.ApplicationsMock
 config :ehos, Ehos.Mcp.RequestStateKey, impl: Ehos.Mcp.RequestStateKeyMock
+config :ehos, Ehos.Ei.Governance, impl: Ehos.Ei.GovernanceMock
+config :ehos, Ehos.Ei.Keys, impl: Ehos.Ei.KeysMock
+config :ehos, Ehos.Ei.Applications, impl: Ehos.Ei.ApplicationsMock
 config :ehos, Ehos.Relay.Admission, impl: Ehos.Relay.AdmissionMock
 config :ehos, Ehos.Relay.Instance, impl: Ehos.Relay.InstanceMock
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsMock
@@ -140,7 +145,8 @@ config :ehos, Ehos.DNS, impl: Ehos.DNSMock
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
 config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatusMock
 
-# Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1), take ephemeral
+# Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1), render the domain
+# feed themselves (Ehos.DomainFeed.render_next/1), take ephemeral
 # environments down themselves (Ehos.EnvironmentLifecycle.expire_due/1), check the DNS records themselves
 # (Ehos.Installation.Domain.Checker.pass/0) and the mapped domains themselves
 # (Ehos.Domains.Checker.pass/0), prune ended sign-in sessions themselves
@@ -150,6 +156,7 @@ config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatus
 config :ehos, Ehos.Application,
   starts: [
     poller: false,
+    domain_feed: false,
     environment_expirer: false,
     build_expirer: false,
     role_binding_expirer: false,

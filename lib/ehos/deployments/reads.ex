@@ -597,6 +597,45 @@ defmodule Ehos.Deployments.Reads do
     |> Enum.sort_by(&{&1.application.name, &1.environment.name})
   end
 
+  @spec in_force_in_production() :: [Ehos.Deployments.in_force_in_production()]
+  def in_force_in_production do
+    in_force_in_production_query()
+    |> Repo.all()
+    |> Enum.sort_by(&{&1.application, &1.environment})
+  end
+
+  @spec in_force_in_production(String.t(), String.t()) ::
+          Ehos.Deployments.in_force_in_production() | nil
+  def in_force_in_production(application, environment)
+      when is_binary(application) and is_binary(environment) do
+    Repo.one(
+      from [d, a, e] in in_force_in_production_query(),
+        where: a.name == ^application and e.name == ^environment
+    )
+  end
+
+  # D-EI: applications alone; a utility service exports nothing (D-175).
+  defp in_force_in_production_query do
+    from d in Deployment,
+      join: a in assoc(d, :application),
+      join: e in assoc(d, :environment),
+      where:
+        d.state in @in_force and e.type == :production and is_nil(e.removed_at) and
+          a.kind == :application,
+      distinct: [d.application_id, d.environment_id],
+      order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
+      select: %{
+        application: a.name,
+        application_id: a.id,
+        environment: e.name,
+        environment_id: e.id,
+        deployment: d.id,
+        image: d.image,
+        ei_export_document_id: d.ei_export_document_id,
+        ei_export_refusal: d.ei_export_refusal
+      }
+  end
+
   defp only(query, :all), do: query
 
   defp only(query, {:application, application_id}),
@@ -659,6 +698,33 @@ defmodule Ehos.Deployments.Reads do
         limit: 1,
         select: {d.id, d.assistant_document_id}
     )
+  end
+
+  # D-EI: the export document the deployment in force there carried, by id.
+  @spec ei_export_document_id_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: Ecto.UUID.t() | nil
+  def ei_export_document_id_in_force(application_id, environment_id) do
+    Repo.one(
+      from d in in_force_query(application_id),
+        where: d.environment_id == ^environment_id,
+        limit: 1,
+        select: d.ei_export_document_id
+    )
+  end
+
+  # D-EI: the export documents, by id, of the deployments there that may be in force and were
+  # decided after the deployment `deployment_id`, as `assistant_documents_since/3`.
+  @spec ei_export_documents_since(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t() | nil) ::
+          [Ecto.UUID.t() | nil]
+  def ei_export_documents_since(application_id, environment_id, deployment_id) do
+    from(d in Deployment,
+      where:
+        d.application_id == ^application_id and d.environment_id == ^environment_id and
+          d.state in @in_force,
+      distinct: true,
+      select: d.ei_export_document_id
+    )
+    |> decided_after(deployment_id)
+    |> Repo.all()
   end
 
   # D-214 (#2466): the assistant documents, by id, of the deployments there that may be in force

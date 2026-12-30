@@ -84,6 +84,10 @@ defmodule Ehos.Credentials do
   # D-214: the claim of an assistant token naming its sign-in, and the actor of the role's exchange.
   @sign_in_claim "ehos_sign_in"
   @mcp_actor "mcp"
+  # D-EI: the system credential of one read of a view through the `ei` role, and what it grants.
+  @ei_actor "ei"
+  @ei_read_lifetime_seconds 60
+  @ei_read_capability "ehos_export"
   # D-215: the claim of an assistant token naming its environment by id, and the environment at the
   # root of the role's addresses. One address of the role: `https://`, its host, and the root or one
   # path segment, compared without regard to the case of the scheme and the host.
@@ -579,6 +583,77 @@ defmodule Ehos.Credentials do
       issued = sign(workload, @ehos, [], %{"client_id" => client_id})
       {:ok, issued, details: details(issued)}
     end)
+  end
+
+  @doc """
+  Issues the credential of a recipient of the `ei` role, taken with the client credentials grant
+  by `client_id`, `recipient:<id>`, with its key `key_id` (D-EI): D-33's for the audience
+  `address`, the `ei` role's, ten minutes, its subject the recipient's principal, an empty `cap`,
+  the `client_id`, and `ehos_key`, the key it signed with, which every read checks is still live.
+  It carries no authority: the recipient reads what the export documents in force export, and the
+  domain feeds of the applications that export.
+  Recorded as the recipient's.
+  """
+  @spec issue_for_recipient(%{id: Ecto.UUID.t()}, String.t(), String.t(), String.t()) ::
+          {:ok, issued()} | {:error, term()}
+  def issue_for_recipient(%{id: id} = recipient, client_id, key_id, address)
+      when is_binary(id) and is_binary(client_id) and is_binary(key_id) and is_binary(address) do
+    entry = [
+      subject_id: id,
+      details: %{"audience" => address, "client_id" => client_id, "kid" => key_id}
+    ]
+
+    Audit.decide(Scope.recipient(recipient), "credential.issue", entry, fn ->
+      issued = sign(recipient, address, [], %{"client_id" => client_id, "ehos_key" => key_id})
+      {:ok, issued, details: Map.put(details(issued), "kid", key_id)}
+    end)
+  end
+
+  @doc """
+  Issues the system credential of one read of `view`'s rows by the recipient `recipient`, through
+  the `ei` role (D-EI): for the audience `<application>/<environment>`, by their names, its `cap`
+  `["ehos_export"]`, its `scp` the export of `view` alone, the recipient's `client_id`, `act`
+  `{"sub": "ei"}`, the role, and `ehos_subject_kind` `recipient`. It lives 60 seconds at most, and
+  never past `not_after`, the recipient's credential's expiry, in Unix seconds: `:expired` when
+  that leaves less than a second. Not recorded here: the read it is issued for records its `jti`.
+  """
+  @spec issue_for_recipient_read(
+          %{required(:id) => Ecto.UUID.t(), optional(atom()) => term()},
+          {String.t(), String.t()},
+          String.t(),
+          integer()
+        ) ::
+          {:ok, grant_issued()} | {:error, :expired}
+  def issue_for_recipient_read(%{id: id} = recipient, {application, environment}, view, not_after)
+      when is_binary(id) and is_binary(application) and is_binary(environment) and
+             is_binary(view) and is_integer(not_after) do
+    issued_at = Clock.unix_now()
+
+    case min(@ei_read_lifetime_seconds, not_after - issued_at) do
+      lifetime when lifetime >= 1 ->
+        extra = %{
+          "client_id" => "recipient:" <> id,
+          "act" => %{"sub" => @ei_actor},
+          "scp" => %{@ei_read_capability => %{"view" => [view]}},
+          "ehos_subject_kind" => "recipient"
+        }
+
+        issued =
+          recipient
+          |> sign_at(
+            issued_at,
+            "#{application}/#{environment}",
+            [@ei_read_capability],
+            extra,
+            lifetime
+          )
+          |> Map.put(:lifetime, lifetime)
+
+        {:ok, issued}
+
+      _past ->
+        {:error, :expired}
+    end
   end
 
   @doc """

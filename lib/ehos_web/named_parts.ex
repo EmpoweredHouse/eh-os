@@ -1,7 +1,8 @@
 defmodule EhosWeb.NamedParts do
   @moduledoc """
-  What a request to EHOS's API names of a people agreement (D-259), for the two routes that give
-  one: an environment's and an environment template's.
+  What a request to EHOS's API names, for the routes where naming nothing has a meaning of its
+  own: the two that give a people agreement (D-259), an environment's and an environment
+  template's, and the two that add a recipient or a key of one (D-EI).
   """
 
   @unread %{"body" => "unread"}
@@ -10,7 +11,7 @@ defmodule EhosWeb.NamedParts do
   Everything the caller sent but the place in the address, so a misspelt part is refused as
   `:invalid` and not passed over, and the `conn` to answer with.
 
-  A request that names no part has a meaning of its own, and can agree to the whole company. So a
+  A request that names no part can agree to the whole company, or make a key that lives a year. So a
   body that no parser read, for its content type is none EHOS parses or is missing, is named here
   too, by a key that is no part: it must not count as no body. So is a multipart form that names
   nothing, since its parser drops a part that has no name.

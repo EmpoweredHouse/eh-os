@@ -1,7 +1,7 @@
 defmodule Ehos.Application do
   @moduledoc """
   Starts EHOS in the role this node was configured with (D-26): the governance plane, the operator,
-  the keeper, the data gateway, the data relay, the bus proxy or the MCP server, never two. The role is read in `config/runtime.exs`; see `Ehos.Role`.
+  the keeper, the data gateway, the data relay, the bus proxy, the MCP server or the `ei` role, never two. The role is read in `config/runtime.exs`; see `Ehos.Role`.
   """
 
   use Application
@@ -16,12 +16,15 @@ defmodule Ehos.Application do
       Ehos.Gateway,
       Ehos.Relay,
       Ehos.BusProxy,
-      Ehos.Mcp
+      Ehos.Mcp,
+      Ehos.Ei
     ]
 
   require Logger
 
   alias Ehos.Audit.NewerDatabaseLog
+  import Cachex.Spec, only: [hook: 1]
+
   alias Ehos.Deployments.Poller
   alias Ehos.EnvironmentLifecycle.Expirer
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
@@ -34,6 +37,7 @@ defmodule Ehos.Application do
   # pass itself. `*_flush`: a counter writes what it counted on its own timer.
   @starts [
     poller: true,
+    domain_feed: true,
     environment_expirer: true,
     build_expirer: true,
     role_binding_expirer: true,
@@ -52,6 +56,7 @@ defmodule Ehos.Application do
   @typedoc "Which of the optional processes a governance node starts."
   @type starts :: %{
           poller: boolean(),
+          domain_feed: boolean(),
           environment_expirer: boolean(),
           build_expirer: boolean(),
           role_binding_expirer: boolean(),
@@ -182,7 +187,8 @@ defmodule Ehos.Application do
   credential it publishes covers the lifetime it issues (D-44), and that its issuer is HTTPS, or
   plain HTTP on a loopback host alone (#118); that the native libraries it calls load (D-224);
   and, when it ends the console's TLS itself, that its certificate reads (D-117). For the MCP
-  server, that the key its replicas share reads (`Ehos.Mcp.preflight/1`).
+  server, that the key its replicas share reads (`Ehos.Mcp.preflight/1`); for the `ei` role, that
+  its two keys read (`Ehos.Ei.preflight/1`).
 
   `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
   node starts, directly rather than through a settings behaviour: the check runs before any
@@ -208,6 +214,10 @@ defmodule Ehos.Application do
   # Its own settings, read as the node starts: the request-state key reads and is long enough.
   def preflight(:mcp, _credentials),
     do: Ehos.Mcp.preflight(Application.get_env(:ehos, Ehos.Mcp, []))
+
+  # Its own settings, read as the node starts: the pseudonym key and the cursor key read.
+  def preflight(:ei, _credentials),
+    do: Ehos.Ei.preflight(Application.get_env(:ehos, Ehos.Ei, []))
 
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
@@ -270,6 +280,13 @@ defmodule Ehos.Application do
       {Task.Supervisor, name: Ehos.Deployments.Rotations, max_children: 8},
       # D-163: what the log-in page asks for, after it answers (EhosWeb.LinkRequests).
       {Task.Supervisor, name: EhosWeb.LinkRequests, max_children: 32},
+      # D-EI: the domain feed's renders, each bounded, and the whole descriptions read last. The
+      # renders that readers start are at most 4 at once, and one for each description, so the
+      # renderer's own renders always find a task.
+      {Task.Supervisor, name: Ehos.DomainFeed.Tasks, max_children: 16},
+      {Task.Supervisor, name: Ehos.DomainFeed.CurrentTasks, max_children: 4},
+      {Registry, keys: :unique, name: Ehos.DomainFeed.Renders},
+      domain_feed_cache(),
       # D-151: the mail a requested promotion sends to the people it waits for, after it commits.
       {Task.Supervisor, name: Ehos.Promotions.WaitingMail, max_children: 8},
       # D-257: the mail a requirement of a second factor sends to the people without one.
@@ -299,6 +316,10 @@ defmodule Ehos.Application do
       four_eyes_recorded(settings.server?) ++
       second_factor_key_logged(settings.server?) ++
       started_if(settings.starts.poller, Poller) ++
+      started_if(
+        settings.starts.domain_feed,
+        {Ehos.DomainFeed.Renderer, backfill: &Ehos.Deployments.backfill_activations/0}
+      ) ++
       started_if(settings.starts.environment_expirer, Expirer) ++
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
       started_if(settings.starts.role_binding_expirer, Ehos.RoleBindings.Expirer) ++
@@ -315,6 +336,20 @@ defmodule Ehos.Application do
   def children(%{role: :relay}), do: [Ehos.Relay]
   def children(%{role: :bus_proxy}), do: [Ehos.BusProxy]
   def children(%{role: :mcp}), do: [Ehos.Mcp]
+  def children(%{role: :ei}), do: [Ehos.Ei]
+
+  # D-EI: the whole descriptions `Ehos.DomainFeed.current/2` rendered last, the oldest written
+  # dropped first.
+  defp domain_feed_cache do
+    Supervisor.child_spec(
+      {Cachex,
+       [
+         Ehos.DomainFeed.Current,
+         [hooks: [hook(module: Cachex.Limit.Evented, args: {32, []})]]
+       ]},
+      id: Ehos.DomainFeed.Current
+    )
+  end
 
   defp started_if(true, child), do: [child]
   defp started_if(false, _child), do: []

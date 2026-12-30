@@ -227,6 +227,15 @@ defmodule Ehos.Audit do
     "assistant_client.remove" =>
       "Remove the URL of an AI assistant's client, and end its sign-ins (D-214)",
     "mail.send" => "Send mail through EHOS, as an application's workload",
+    "ei_recipient.add" =>
+      "Add a recipient of the ei role, with its first key, whose private half is answered once (D-EI)",
+    "ei_recipient.remove" =>
+      "Remove a recipient of the ei role, and refuse each of its keys (D-EI)",
+    "ei_recipient.read" => "List the recipients of the ei role (recorded only when refused)",
+    "ei_recipient_key.add" => "Add a second key to a recipient of the ei role (D-EI)",
+    "ei_recipient_key.remove" => "Remove one key of a recipient of the ei role (D-EI)",
+    "ei.read" =>
+      "Read through the ei role, as a recipient: the catalog or an application's export (D-EI)",
     "deployment_identity.trust" =>
       "Trust GitHub Actions in a repository to deploy an application's candidates",
     "deployment_identity.untrust" => "Remove an application's trust of a GitHub repository",
@@ -293,9 +302,11 @@ defmodule Ehos.Audit do
 
   @typedoc """
   What a row says beyond who, what and the outcome: the capability checked, the scope decided on,
-  the principal it was about, and anything else as `details`.
+  the principal it was about, and anything else as `details`; and `id`, the row's own, for a
+  decision whose answer names its row before it is written, as a read of the `ei` role does.
   """
   @type entry :: [
+          id: Ecto.UUID.t(),
           capability: String.t(),
           scope: Authority.scope(),
           subject_id: Ecto.UUID.t() | nil,
@@ -498,6 +509,8 @@ defmodule Ehos.Audit do
   defp refused_by(%{person: %{id: id}}), do: "principal:#{id}"
   defp refused_by(%{deployment_identity: %{id: id}}), do: "principal:#{id}"
   defp refused_by(%{workload: %{id: id}}), do: "workload:#{id}"
+  # D-EI: a recipient's refusals are counted against it, not in the bucket of nobody.
+  defp refused_by(%{recipient: %{id: id}}), do: "recipient:#{id}"
   defp refused_by(_scope), do: "principal:"
 
   defp past_bound?(key) do
@@ -536,6 +549,7 @@ defmodule Ehos.Audit do
     entry = acting_for(scope, entry)
 
     %Event{
+      id: Keyword.get(entry, :id),
       actor_id: Actor.actor_id(scope),
       via: Actor.via(scope),
       action: action,

@@ -79,6 +79,8 @@ config :ehos, Ehos.Mailer.Settings, impl: Ehos.Mailer.SettingsImpl
 config :ehos, Ehos.Mailer.Delivery, impl: Ehos.Mailer.DeliveryImpl
 config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsImpl
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsImpl
+# D-EI: the ei role's address, which config/runtime.exs reads in every environment.
+config :ehos, Ehos.EiRecipients.Settings, impl: Ehos.EiRecipients.SettingsImpl
 config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentImpl
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsImpl
 config :ehos, Ehos.Licensing.Release, impl: Ehos.Licensing.ReleaseImpl
@@ -89,6 +91,9 @@ config :ehos, Ehos.Gateway.Instance, impl: Ehos.Gateway.InstanceImpl
 config :ehos, Ehos.Mcp.Governance, impl: Ehos.Mcp.GovernanceImpl
 config :ehos, Ehos.Mcp.Applications, impl: Ehos.Mcp.ApplicationsImpl
 config :ehos, Ehos.Mcp.RequestStateKey, impl: Ehos.Mcp.RequestStateKeyImpl
+config :ehos, Ehos.Ei.Governance, impl: Ehos.Ei.GovernanceImpl
+config :ehos, Ehos.Ei.Keys, impl: Ehos.Ei.KeysImpl
+config :ehos, Ehos.Ei.Applications, impl: Ehos.Ei.ApplicationsImpl
 config :ehos, Ehos.Relay.Admission, impl: Ehos.Relay.AdmissionImpl
 config :ehos, Ehos.Relay.Instance, impl: Ehos.Relay.InstanceImpl
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsImpl

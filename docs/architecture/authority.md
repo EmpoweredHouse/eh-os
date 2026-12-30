@@ -13,7 +13,8 @@ an account of that application instead
 
 ![Who acts, on the left: a person, a deployment identity and a workload principal; EHOS's governance plane in the middle, with its OpenID Connect provider issuing credentials, the role bindings, and its console and API; an application on the right, whose ehos_contract_auth checks the credential; numbered connectors for what each one presents to which](img/authority.svg)
 
-The picture leaves out agents, AI assistants and the mail an application sends.
+The picture leaves out agents, AI assistants, the mail an application sends and the role `ei`,
+which is planned ([what leaves to a recipient](authority/recipients.md)).
 
 ## How it holds together
 
@@ -75,6 +76,7 @@ refusal happens and what none of them covers.
 | [The people directory](authority/people-directory.md) | Built |
 | [Mail an application sends](authority/application-mail.md) | Built |
 | [Reaching applications from an AI assistant](authority/assistants.md) | Built |
+| [What leaves to a recipient](authority/recipients.md) | Planned |
 | [Where a permission stops something](authority/enforcement-points.md) | Built |
 
 <!-- /generated -->

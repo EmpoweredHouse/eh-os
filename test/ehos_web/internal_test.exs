@@ -12,6 +12,9 @@ defmodule EhosWeb.InternalTest do
     "account" => "system:serviceaccount:ehos-system:ehos-gateway"
   }
 
+  @mcp_account "system:serviceaccount:ehos-system:ehos-mcp"
+  @ei_account "system:serviceaccount:ehos-system:ehos-ei"
+
   test "reads the chart's internal listener, its pool and its bound defaulted" do
     assert Internal.from_env!(%{"EHOS_INTERNAL_LISTENER" => JSON.encode!(@given)}) == %{
              port: 4444,
@@ -21,7 +24,9 @@ defmodule EhosWeb.InternalTest do
              pool_size: 3,
              connections: 32,
              mcp_account: nil,
-             mcp_pool_size: 3
+             mcp_pool_size: 3,
+             ei_account: nil,
+             ei_pool_size: 3
            }
 
     assert Internal.from_env!(%{}) == nil
@@ -36,7 +41,13 @@ defmodule EhosWeb.InternalTest do
           JSON.encode!(Map.put(@given, "connections", "many")),
           JSON.encode!(Map.put(@given, "mcpPoolSize", 21)),
           JSON.encode!(Map.put(@given, "mcpAccount", @given["account"])),
-          JSON.encode!(Map.put(@given, "mcpAccount", 7))
+          JSON.encode!(Map.put(@given, "mcpAccount", 7)),
+          JSON.encode!(Map.put(@given, "eiPoolSize", 0)),
+          JSON.encode!(Map.put(@given, "eiAccount", @given["account"])),
+          JSON.encode!(
+            Map.merge(@given, %{"mcpAccount" => @mcp_account, "eiAccount" => @mcp_account})
+          ),
+          JSON.encode!(Map.put(@given, "eiAccount", 7))
         ] do
       assert_raise ArgumentError, fn ->
         Internal.from_env!(%{"EHOS_INTERNAL_LISTENER" => value})
@@ -64,6 +75,7 @@ defmodule EhosWeb.InternalTest do
     assert options[:thousand_island_options][:num_acceptors] == 1
     assert router[:account] == "system:serviceaccount:ehos-system:ehos-gateway"
     assert router[:mcp_account] == nil
+    assert router[:ei_account] == nil
   end
 
   @tag evidence: "D-214"
@@ -85,6 +97,27 @@ defmodule EhosWeb.InternalTest do
     {EhosWeb.Internal.Router, router} = Internal.listener_options(settings)[:plug]
     assert router[:mcp_repo] == Ehos.SignIn.AssistantPool
     assert router[:mcp_account] == "system:serviceaccount:ehos-system:ehos-mcp"
+  end
+
+  @tag evidence: "D-EI"
+  test "with the ei role's account, starts its pool beside the others' and admits it" do
+    given =
+      Map.merge(@given, %{
+        "mcpAccount" => @mcp_account,
+        "eiAccount" => @ei_account,
+        "eiPoolSize" => 4
+      })
+
+    settings = Internal.from_env!(%{"EHOS_INTERNAL_LISTENER" => JSON.encode!(given)})
+    assert {settings.ei_account, settings.ei_pool_size} == {@ei_account, 4}
+
+    children = Internal.children(settings)
+    assert length(children) == 7
+    assert Enum.any?(children, &(&1.id == Ehos.EiReads.Pool))
+
+    {EhosWeb.Internal.Router, router} = Internal.listener_options(settings)[:plug]
+    assert router[:ei_repo] == Ehos.EiReads.Pool
+    assert router[:ei_account] == @ei_account
   end
 
   # The options the listener is given, not only their shape: TLS 1.3 alone refuses an option of

@@ -16,6 +16,9 @@ defmodule Ehos.Bundle do
   `ehos.bundle/v3` adds `assistant`, an application's assistant document, `ehos.assistant.json`
   at the bundle's root (D-214); whoever reads the manifest refuses it for a utility service's.
 
+  `ehos.bundle/v4` adds `ei_export`, an application's export document, `ei_export.json` at the
+  bundle's root (D-EI); whoever reads the manifest refuses it for a utility service's.
+
   It checks the index, never the files: whoever reads the files checks each against its size and
   digest.
   """
@@ -30,7 +33,8 @@ defmodule Ehos.Bundle do
   @versions [
     {"ehos.bundle/v1", "v1.json"},
     {"ehos.bundle/v2", "v2.json"},
-    {"ehos.bundle/v3", "v3.json"}
+    {"ehos.bundle/v3", "v3.json"},
+    {"ehos.bundle/v4", "v4.json"}
   ]
   @dir Path.expand("../../priv/schemas/ehos.bundle", __DIR__)
 
@@ -46,7 +50,7 @@ defmodule Ehos.Bundle do
   """
   @type error :: %{path: [String.t() | non_neg_integer()], line: nil, message: String.t()}
 
-  @fields ~w(schema manifest graph assistant openapi)
+  @fields ~w(schema manifest graph assistant openapi ei_export)
   # More keys than any version names is refused before the schema reads them, whatever they are.
   @max_keys 8
   @max_reasons 50
@@ -181,7 +185,8 @@ defmodule Ehos.Bundle do
   # Each file the index names, those a version does not take included, before the schema reads it.
   defp files(index) do
     [index["manifest"] | List.wrap(index["graph"])] ++
-      List.wrap(index["assistant"]) ++ List.wrap(index["openapi"])
+      List.wrap(index["assistant"]) ++
+      List.wrap(index["openapi"]) ++ List.wrap(index["ei_export"])
   end
 
   defp refused(path, message), do: {:error, [%{path: path, line: nil, message: message}]}

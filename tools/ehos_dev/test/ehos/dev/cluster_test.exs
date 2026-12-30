@@ -932,6 +932,13 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "deploy/1" do
+    test "turns the role ei on, whose keys the chart makes (D-EI)" do
+      mock_programs_recording(exists: true)
+
+      assert deploy() == running(ca_file())
+      assert %{"ei" => %{"enabled" => true}} = values_file() |> File.read!() |> Jason.decode!()
+    end
+
     test "gives environments the pull credential the developer made in ehos-system (D-55)", %{
       tmp_dir: dir
     } do

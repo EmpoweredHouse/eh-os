@@ -158,6 +158,34 @@ defmodule Ehos.Promotions.Lookup do
     do: raise(ArgumentError, "a promotion is bound with its in-force deployment preloaded")
 
   @doc """
+  The id of the export document a promotion's approval is bound to (D-EI): that of production's
+  deployment in force when it was requested, nil when none was, or it carried none. The promotion
+  is read with its in-force deployment preloaded.
+  """
+  @spec ei_export_shown(Promotion.t()) :: Ecto.UUID.t() | nil
+  def ei_export_shown(%Promotion{in_force_deployment: %Deployment{ei_export_document_id: id}}),
+    do: id
+
+  def ei_export_shown(%Promotion{in_force_deployment_id: nil}), do: nil
+
+  def ei_export_shown(%Promotion{in_force_deployment_id: id}) when is_binary(id),
+    do: raise(ArgumentError, "a promotion is bound with its in-force deployment preloaded")
+
+  @doc """
+  Whether production's export documents are no longer as `promotion` was asked for against, so
+  that its approval is refused (`Ehos.Deployments.ei_export_as_shown?/4`).
+  """
+  @spec ei_export_moved?(Promotion.t()) :: boolean()
+  def ei_export_moved?(%Promotion{} = promotion),
+    do:
+      not Deployments.ei_export_as_shown?(
+        promotion.application_id,
+        promotion.environment_id,
+        ei_export_shown(promotion),
+        promotion.in_force_deployment_id
+      )
+
+  @doc """
   Whether production's assistant documents are no longer as `promotion` was asked for against, so
   that its approval is refused (`Ehos.Deployments.assistant_as_shown?/4`, #2466): another document
   is in force, or a deployment decided since that may be in force carries another than

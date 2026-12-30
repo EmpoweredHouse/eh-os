@@ -117,6 +117,11 @@ words, starting with "None:".
 | GET | /api/v1/assistant-clients | `ehosctl assistant-clients` (ehosctl 0.67.0, D-214), which lists the known AI assistants from ehosctl 0.69.0 (D-219) |
 | POST | /api/v1/assistant-clients | `ehosctl assistant-clients add <name-or-url> [--on-computer]` (ehosctl 0.67.0; a name from 0.69.0, D-219) |
 | DELETE | /api/v1/assistant-clients/:id | `ehosctl assistant-clients remove <url>`, which finds the id by its URL (ehosctl 0.67.0, D-214) |
+| GET | /api/v1/ei-recipients | `ehosctl ei-recipients` (D-EI, in no ehosctl release yet) |
+| POST | /api/v1/ei-recipients | `ehosctl ei-recipients add <name> --key-file <path> [--expires-in-days N]`, which writes the key file with mode 0600 and prints nothing of it (D-EI, in no ehosctl release yet) |
+| DELETE | /api/v1/ei-recipients/:id | `ehosctl ei-recipients remove <name>`, which finds the id by its name (D-EI, in no ehosctl release yet) |
+| POST | /api/v1/ei-recipients/:id/keys | `ehosctl ei-recipients keys add <name> --key-file <path> [--expires-in-days N]` (D-EI, in no ehosctl release yet) |
+| DELETE | /api/v1/ei-recipients/:id/keys/:kid | `ehosctl ei-recipients keys remove <name> <kid>` (D-EI, in no ehosctl release yet) |
 | GET | /api/v1/license | `ehosctl license show` (D-212); EmpoweredHouse/ehos-tools#1801 adds the line of the Enterprise features and whether each is on (D-247), and EHOS's #2924 the warning and the lapses, which `ehosctl` prints with the end and the days left (D-247, EmpoweredHouse/ehos-tools#1809) |
 | POST | /api/v1/license | `ehosctl license install <file>` (D-212) |
 | POST | /api/v1/license/register | `ehosctl license register`, which shows the code and waits for the license (D-212) |
@@ -205,6 +210,12 @@ when an action has no row, a row names no action, or a route named here is not t
 | deployment_identity.read | `GET /api/v1/applications/:name/deployment-trusts`, recorded only when refused |
 | deployment_identity.trust | `POST /api/v1/applications/:name/deployment-trusts` |
 | deployment_identity.untrust | `DELETE /api/v1/applications/:name/deployment-trusts/:id` |
+| ei.read | None: a recipient of the ei role records it when it reads through the role, which asks the governance plane's internal listener; no person and no `ehosctl` reads so (D-EI) |
+| ei_recipient.add | `POST /api/v1/ei-recipients` (D-EI) |
+| ei_recipient.read | `GET /api/v1/ei-recipients`, recorded only when refused |
+| ei_recipient.remove | `DELETE /api/v1/ei-recipients/:id` (D-EI) |
+| ei_recipient_key.add | `POST /api/v1/ei-recipients/:id/keys` (D-EI) |
+| ei_recipient_key.remove | `DELETE /api/v1/ei-recipients/:id/keys/:kid` (D-EI) |
 | environment.create | `POST /api/v1/environments` |
 | environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
 | environment.extend | `POST /api/v1/environments/:name/extend` |

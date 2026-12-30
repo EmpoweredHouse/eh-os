@@ -126,6 +126,13 @@ node and no CPU to spare, so the local cluster asks for less CPU too:
 
 An installation keeps the numbers of the chart.
 
+The local cluster also runs the role `ei`, which the chart leaves off, at
+`https://ei.ehos.localhost/`. The chart makes the pseudonym key of the role and keeps it in the
+Secret `ehos-ei-pseudonym-key` of `ehos-system`. EHOS keeps the fingerprint of the key that the role
+first read with, and refuses each read with another key. If you delete the Secret, the next deploy
+makes a new key. The role then answers each request with 503 until you make the cluster again with
+`mix ehos.cluster down` and `up`.
+
 `up` takes a few minutes from nothing. When it finishes, EHOS answers on
 [https://ehos.localhost](https://ehos.localhost), on this machine and, under the same name, inside
 the cluster ([D-45](adr/0045-local-cluster-serves-ehos-over-tls.md)).

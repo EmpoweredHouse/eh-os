@@ -193,7 +193,12 @@ defmodule Ehos.UtilityServiceRegistrationTest do
                c.environment,
                @image,
                parsed,
-               [in_force: nil, assistant_in_force: nil, in_force_deployment: nil],
+               [
+                 in_force: nil,
+                 assistant_in_force: nil,
+                 ei_export_in_force: nil,
+                 in_force_deployment: nil
+               ],
                candidate,
                registered_meanwhile
              )

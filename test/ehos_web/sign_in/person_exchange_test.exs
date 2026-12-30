@@ -265,6 +265,30 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       assert actor == context.grace.id
     end
 
+    # D-EI: a recipient's credential is for the `ei` role's address, never the client's own.
+    test "is refused, recorded as the workload's, for a recipient's credential of the ei role",
+         context do
+      Ehos.EiRecipientsFixtures.stub_ei_address()
+      file = Ehos.EiRecipientsFixtures.ei_recipient_fixture(context.admin)
+      client_id = "recipient:" <> file.recipient_id
+
+      {:ok, issued} =
+        Credentials.issue_for_recipient(
+          %{id: file.recipient_id},
+          client_id,
+          file.private_jwk["kid"],
+          Ehos.EiRecipientsFixtures.ei_address()
+        )
+
+      assert context |> exchange_params(issued.token) |> token() |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the credential cannot be exchanged"
+             }
+
+      assert [%{reason: "wrong_audience", actor_id: actor}] = rows(:refused)
+      assert actor == workload(context).id
+    end
+
     test "answers a malformed request before any check, and records nothing", context do
       subject = subject_token(context, context.grace)
 

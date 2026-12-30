@@ -339,6 +339,56 @@ defmodule Ehos.DeploymentSecretsTest do
       assert event.details["replaces"] == first.id
     end
 
+    # D-EI: what the deployment it replaces exports, or why its export is paused.
+    @tag evidence: "D-EI"
+    test "keeps the export document of the deployment it replaces, or its refusal", c do
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+      manifest = Jason.encode!(declaring([%{"name" => "smtp_password"}]))
+
+      {:ok, first} =
+        Deployments.deploy(c.admin, c.target, @image, manifest,
+          ei_export: Ehos.EiExportFixtures.export_bytes()
+        )
+
+      assert_received {:deployment, _first}
+      assert is_binary(first.ei_export_document_id)
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Deployments.set_secret(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert {rotated.ei_export_document_id, rotated.ei_export_refusal} ==
+               {first.ei_export_document_id, nil}
+
+      refused = Ehos.EiExportFixtures.export_document(%{"application" => "orders"})
+
+      {:ok, paused} =
+        Deployments.deploy(c.admin, c.target, @image, manifest,
+          ei_export: Ehos.EiExportFixtures.export_bytes(refused)
+        )
+
+      assert_received {:deployment, _paused}
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Deployments.set_secret(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert {rotated.ei_export_document_id, rotated.ei_export_refusal} ==
+               {nil, paused.ei_export_refusal}
+
+      assert [_ | _] = paused.ei_export_refusal
+    end
+
     # #1042: a deployment made from a build keeps naming it once a rotation replaces it (D-146).
     test "keeps the build the deployment it replaces was made from", c do
       :ok = set(c, {:environment, c.target.name}, "smtp_password")

@@ -46,6 +46,9 @@ defmodule Ehos.Landscape.Document do
   @source EhosContract.GraphRenderer.schema_path()
   @external_resource @source
   @schema @source |> File.read!() |> Jason.decode!()
+  # D-EI: kept with each document, so that the domain feed knows two documents pruned alike.
+  @schema_digest "sha256:" <>
+                   Base.encode16(:crypto.hash(:sha256, File.read!(@source)), case: :lower)
   @defs @schema["$defs"]
   # D-134: a domain's document, and a contract's and a process module's, each read against its own
   # definition. A form is that definition, the sections of lists it holds (a contract's scenarios
@@ -141,6 +144,13 @@ defmodule Ehos.Landscape.Document do
   """
   @spec versions() :: [String.t()]
   def versions, do: @versions
+
+  @doc """
+  The digest of the schema `read/2` prunes and validates a document with, `sha256:` and 64 hex
+  digits, the one the pinned `ehos_contract_graph` carries (D-EI).
+  """
+  @spec schema_digest() :: String.t()
+  def schema_digest, do: @schema_digest
 
   @doc "At most this many bytes are read of one document."
   @spec max_bytes() :: pos_integer()

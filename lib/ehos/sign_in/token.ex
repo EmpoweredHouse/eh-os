@@ -61,6 +61,15 @@ defmodule Ehos.SignIn.Token do
   lives the installation's assistant limits, seven days and one day unused unless it sets less,
   and `mcp-inspector`'s at most a day; each refresh is decided again, for someone who may open the
   console, and may narrow the scope, keeping read whenever it keeps write.
+
+  **A recipient of the `ei` role** (D-EI), `recipient:<id>`, takes only the client credentials
+  grant, with an assertion whose header's `kid` names one of its live keys, verified against that
+  key alone, so the key that signed is known. Each request returns one credential
+  (`Ehos.Credentials.issue_for_recipient/4`) for the role's address, which a request may name as
+  its `resource`, byte for byte, or leave out; any other `resource`, or none set for the role, is
+  `invalid_target`, and any `scope` is `invalid_scope`. A refused assertion is
+  `invalid_client`, as any client's, and recorded within D-145's bound: per recipient when its
+  `client_id` names one EHOS has, in one bucket otherwise.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -78,6 +87,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Credentials
   alias Ehos.DeploymentIdentities.Exchange
   alias Ehos.Deployments
+  alias Ehos.EiRecipients
   alias Ehos.Repo
   alias Ehos.Repo.Prune
   alias Ehos.SignIn
@@ -260,6 +270,7 @@ defmodule Ehos.SignIn.Token do
     with {:ok, client_id} <- ClientAssertion.peek_client_id(assertion),
          true <- params["client_id"] in [nil, client_id],
          {:ok, %Client{auth_method: :private_key_jwt} = client} <- Clients.fetch(client_id),
+         {:ok, client} <- signing_key(client, assertion),
          {:ok, claims} <-
            ClientAssertion.verify(
              assertion,
@@ -272,7 +283,7 @@ defmodule Ehos.SignIn.Token do
          :ok <- use_once(client_id, claims) do
       {:ok, client}
     else
-      _refused -> {:error, 401, "invalid_client", "client authentication failed"}
+      _refused -> client_refused(assertion)
     end
   end
 
@@ -294,6 +305,31 @@ defmodule Ehos.SignIn.Token do
 
   defp authenticate(_params),
     do: {:error, 401, "invalid_client", "private_key_jwt is required"}
+
+  # D-EI: a recipient's assertion names its key in the header's `kid`, and is verified against that
+  # one live key, so the key that signed is known rather than found by trying each. None, or one
+  # that is not a live key of this recipient, is refused.
+  defp signing_key(%Client{kind: :recipient, jwks: %{"keys" => keys}} = client, assertion) do
+    with {:ok, %{"kid" => kid}} when is_binary(kid) <- Joken.peek_header(assertion),
+         [key] <- Enum.filter(keys, &(&1["kid"] == kid)) do
+      {:ok, %{client | jwks: %{"keys" => [key]}, key_id: kid}}
+    else
+      _none -> {:error, :no_such_key}
+    end
+  end
+
+  defp signing_key(client, _assertion), do: {:ok, client}
+
+  # D-EI: a recipient's refused assertion is recorded, bounded per recipient it names; any other
+  # client's is answered alone, as before.
+  defp client_refused(assertion) do
+    _ =
+      with {:ok, "recipient:" <> _ = client_id} <- ClientAssertion.peek_client_id(assertion) do
+        EiRecipients.token_refused(client_id, :invalid_client)
+      end
+
+    {:error, 401, "invalid_client", "client authentication failed"}
+  end
 
   defp not_accepted(client_id) do
     if AssistantClients.url?(client_id),
@@ -444,6 +480,39 @@ defmodule Ehos.SignIn.Token do
 
   ## The client credentials grant
 
+  # D-EI: a recipient's credential is for the `ei` role's address alone, which `resource` may name
+  # byte for byte or leave out; without the address set, the role is off and nothing is issued.
+  # Refused requests are recorded within D-145's bound, as a refused assertion is.
+  defp client_credentials(%Client{kind: :recipient} = client, params) do
+    address = EiRecipients.Settings.current().address()
+
+    cond do
+      Map.has_key?(params, "scope") ->
+        recipient_refused(client, :invalid_scope)
+        {:error, 400, "invalid_scope", "client_credentials takes no scope"}
+
+      is_nil(address) or params["resource"] not in [nil, address] ->
+        recipient_refused(client, :invalid_target)
+        {:error, 400, "invalid_target", "the only resource is the ei role's address"}
+
+      true ->
+        {:ok, issued} =
+          Credentials.issue_for_recipient(
+            client.recipient,
+            client.client_id,
+            client.key_id,
+            address
+          )
+
+        {:ok,
+         %{
+           "access_token" => issued.token,
+           "token_type" => "Bearer",
+           "expires_in" => Credentials.lifetime_seconds()
+         }}
+    end
+  end
+
   # D-81: the workload's own credential for EHOS's API. RFC 8707's `resource` may name EHOS's
   # issuer, or nothing; a `scope` is refused, as the credential carries none. No refresh token
   # and no ID token (RFC 6749 §4.4.3): the workload asks again, with a new assertion.
@@ -472,6 +541,9 @@ defmodule Ehos.SignIn.Token do
          }}
     end
   end
+
+  defp recipient_refused(%Client{client_id: client_id}, reason),
+    do: EiRecipients.token_refused(client_id, reason)
 
   ## The code exchange
 

@@ -1,7 +1,7 @@
 defmodule Ehos.Principals do
   @moduledoc """
-  Labels each principal for display, whatever its kind (D-31): a person, an agent, a workload or a
-  deployment identity. Each context labels its own principals; this one, above them all, puts their
+  Labels each principal for display, whatever its kind (D-31): a person, an agent, a workload, a
+  deployment identity or a recipient of the `ei` role. Each context labels its own principals; this one, above them all, puts their
   labels together, for any context that lists who did something, and for the audit record's lists,
   which `Ehos.Audit` keeps below every kind of principal.
   """
@@ -13,6 +13,7 @@ defmodule Ehos.Principals do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.DeploymentIdentities,
+      Ehos.EiRecipients,
       Ehos.Environments,
       Ehos.Workloads
     ],
@@ -24,12 +25,13 @@ defmodule Ehos.Principals do
   alias Ehos.Applications
   alias Ehos.Audit
   alias Ehos.DeploymentIdentities
+  alias Ehos.EiRecipients
   alias Ehos.Environments
   alias Ehos.Workloads
 
   @typedoc "How one principal is shown."
   @type label :: %{
-          kind: :person | :agent | :workload | :deployment_identity,
+          kind: :person | :agent | :workload | :deployment_identity | :recipient,
           label: String.t()
         }
 
@@ -38,8 +40,9 @@ defmodule Ehos.Principals do
 
   @doc """
   How each principal is shown, by id: a person by their email, an agent by its name and its
-  owner's email, a workload by its application and environment (D-81), and a deployment identity
-  by its repository and application (D-110). An id that names nobody is left out.
+  owner's email, a workload by its application and environment (D-81), a deployment identity by
+  its repository and application (D-110), and a recipient of the `ei` role by its name (D-EI). An
+  id that names nobody is left out.
   """
   @spec labels([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => label()}
   def labels(ids) do
@@ -62,7 +65,18 @@ defmodule Ehos.Principals do
           into: %{},
           do: {id, %{kind: :deployment_identity, label: label}}
 
-    people |> Map.merge(agents) |> Map.merge(workloads) |> Map.merge(identities)
+    rest = Enum.reject(rest, &Map.has_key?(identities, &1))
+
+    recipients =
+      for {id, label} <- if(rest == [], do: [], else: EiRecipients.labels(rest)),
+          into: %{},
+          do: {id, %{kind: :recipient, label: label}}
+
+    people
+    |> Map.merge(agents)
+    |> Map.merge(workloads)
+    |> Map.merge(identities)
+    |> Map.merge(recipients)
   end
 
   @doc """

@@ -3,6 +3,10 @@ defmodule Ehos.Deployments.Locks do
 
   # The advisory locks a deployment's decision and the cluster's side of Ehos.Deployments take, and
   # the order the decision takes them in. Its callers name Ehos.Deployments.
+  #
+  # The documents a deployment or a build keeps are locked by application, after these: the
+  # assistant documents' lock (Ehos.Assistants) first, then the export documents'
+  # (Ehos.EiExport), by whatever keeps or removes them, so that two never wait on each other.
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment

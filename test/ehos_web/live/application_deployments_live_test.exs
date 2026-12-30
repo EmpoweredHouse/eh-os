@@ -15,6 +15,9 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.DomainFeed
+  alias Ehos.DomainFeed.{RenderImpl, RenderMock}
+  alias Ehos.DomainFeedFixtures
   alias Ehos.Repo
 
   # An environment's page reads its state from the cluster when it opens.
@@ -354,6 +357,45 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     assert has_element?(view, "#no-address")
     refute has_element?(view, "#in-force-address-0")
+  end
+
+  @tag evidence: "D-EI"
+  test "says why EHOS wrote no description of the business of the deployment in force", c do
+    feed = DomainFeedFixtures.feed(c.admin.person)
+    path = ~p"/applications/#{feed.application}/environments/#{feed.environment}"
+    conn = log_in_person(c.conn, c.admin.person)
+    described = DomainFeedFixtures.activated(feed, [DomainFeedFixtures.graph(feed, "Books")])
+    assert DomainFeed.render_next() == {:rendered, :item}
+
+    {:ok, view, _html} = live(conn, path)
+    assert has_element?(view, "#in-force-image", described.image)
+    refute has_element?(view, "#in-force-undescribed")
+
+    failed = DomainFeedFixtures.activated(feed, [DomainFeedFixtures.graph(feed, "Accounts")])
+    {:ok, view, _html} = live(conn, path)
+    assert has_element?(view, "#in-force-image", failed.image)
+    refute has_element?(view, "#in-force-undescribed")
+
+    # The description fails while the page is open, and its next refresh says so.
+    mock_description_too_large()
+    assert DomainFeed.render_next(render: RenderMock) == {:retry, "too_large"}
+    assert DomainFeed.render_next(render: RenderMock) == {:retry, "too_large"}
+    assert DomainFeed.render_next(render: RenderMock) == {:rendered, :failed}
+    send(view.pid, :refresh)
+    assert has_element?(view, "#in-force-undescribed[data-reason='too_large']")
+  end
+
+  # What changed and the whole description, each larger than the role `ei` may answer.
+  defp mock_description_too_large do
+    markdown = String.duplicate("a", DomainFeed.max_answer_bytes())
+
+    too_large = fn [part | _rest] ->
+      [%{part | markdown: markdown, bytes: byte_size(markdown)}]
+    end
+
+    stub(RenderMock, :digest, &RenderImpl.digest/0)
+    stub(RenderMock, :diff, &too_large.(RenderImpl.diff(&1, &2, &3)))
+    stub(RenderMock, :document, &too_large.(RenderImpl.document(&1, &2)))
   end
 
   # The cluster refuses the deployment of `image`, and takes every other.

@@ -1,0 +1,583 @@
+suite: the role ei (D-EI)
+templates:
+  - templates/ei.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.ingress.enabled: true
+  governance.ingress.tls.secretName: ehos-governance-tls
+  governance.ingress.tls.clusterIssuer: ehos-local-ca
+  environments.ingress.tls: true
+  ei.enabled: true
+  ei.pseudonymKey.existingSecret: ehos-ei-pseudonym
+tests:
+  - it: runs the image as the ei role, with a token for the internal listener alone and both keys
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: ehos-ei
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].env[0]
+          value:
+            name: EHOS_ROLE
+            value: ei
+      - equal:
+          path: spec.template.spec.containers[0].env[1].value
+          value: '{"cursorKeyFile":"/etc/ehos/ei-cursor-key/key","governance":"https://ehos-governance.ehos-system.svc:4444","governanceCa":"/etc/ehos/gateway-ca/ca.crt","healthPort":4001,"issuer":"https://ehos.example.com","port":8080,"pseudonymKeyFile":"/etc/ehos/ei-pseudonym-key/key","tokenFile":"/var/run/ehos/governance/token"}'
+      - equal:
+          path: spec.template.spec.volumes[1].projected.sources
+          value:
+            - serviceAccountToken:
+                audience: ehos-governance-internal
+                path: token
+                expirationSeconds: 3600
+      - equal:
+          path: spec.template.spec.volumes[2].secret.secretName
+          value: ehos-gateway-ca
+      - equal:
+          path: spec.template.spec.volumes[3].secret
+          value:
+            secretName: ehos-ei-pseudonym
+            defaultMode: 288
+            items:
+              - key: key
+                path: key
+      - equal:
+          path: spec.template.spec.volumes[4].secret
+          value:
+            secretName: ehos-ei-cursor-key
+            defaultMode: 288
+            items:
+              - key: key
+                path: key
+
+  - it: gives the role the CA of the applications' addresses, when the installation has one, so it trusts the applications it reads views from
+    set:
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-ei-applications-ca
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - equal:
+          path: data["ca.crt"]
+          value: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: '"applicationsCa":"/etc/ehos/applications-ca/ca.crt"'
+        documentSelector:
+          path: kind
+          value: Deployment
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: applications-ca
+            mountPath: /etc/ehos/applications-ca
+            readOnly: true
+        documentSelector:
+          path: kind
+          value: Deployment
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: applications-ca
+            configMap:
+              name: ehos-ei-applications-ca
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: trusts the public CAs alone for the applications' addresses when the installation names no CA
+    asserts:
+      - hasDocuments:
+          count: 0
+        documentSelector:
+          path: kind
+          value: ConfigMap
+          skipEmptyTemplates: true
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: applicationsCa
+        documentSelector:
+          path: kind
+          value: Deployment
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: applications-ca
+            configMap:
+              name: ehos-ei-applications-ca
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: runs the role on a read-only root filesystem
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+
+  - it: gives the role the MCP server's request, and a memory limit that holds 8 answers at once
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 50m
+              memory: 80Mi
+              ephemeral-storage: 32Mi
+            limits:
+              memory: 1Gi
+              ephemeral-storage: 64Mi
+
+  - it: keeps the same resources when ei.resources is not given
+    set:
+      ei.resources: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 1Gi
+
+  # So that `ei.enabled: true` alone runs the role.
+  - it: generates a pseudonym key of 32 random bytes in Base64 when no Secret is named, keeps it on uninstall, and restarts the pods when it changes
+    set:
+      ei.pseudonymKey.existingSecret: ""
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-pseudonym-key
+    asserts:
+      - equal:
+          path: kind
+          value: Secret
+      # Base64 of the 44 characters that are Base64 of 32 bytes: 60 characters, one "=" at the end.
+      - matchRegex:
+          path: data.key
+          pattern: ^[A-Za-z0-9+/]{59}=$
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.template.spec.volumes[3].secret.secretName
+          value: ehos-ei-pseudonym-key
+        documentSelector:
+          path: kind
+          value: Deployment
+      - exists:
+          path: spec.template.metadata.annotations["checksum/pseudonym-key"]
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: generates the pseudonym key when the value is missing
+    set:
+      ei.pseudonymKey: null
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-pseudonym-key
+    asserts:
+      - exists:
+          path: data.key
+
+  - it: keeps the pseudonym key it made across an upgrade
+    set:
+      ei.pseudonymKey.existingSecret: ""
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-ei-pseudonym-key
+            namespace: ehos-system
+          data:
+            key: a2VwdC1rZXk=
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-pseudonym-key
+    asserts:
+      - equal:
+          path: data.key
+          value: a2VwdC1rZXk=
+
+  - it: reads the pseudonym key from the Secret the installation names, and makes none
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: ehos-ei-pseudonym-key
+        not: true
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/pseudonym-key"]
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: refuses the chart's own pseudonym key Secret for the cursors
+    set:
+      ei.pseudonymKey.existingSecret: ""
+      ei.cursorKey.existingSecret: ehos-ei-pseudonym-key
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.cursorKey.existingSecret must not be the pseudonym key's Secret"
+
+  - it: refuses a pseudonym key Secret that is not a name
+    set:
+      ei.pseudonymKey.existingSecret: 7
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.pseudonymKey.existingSecret must be a Secret's name"
+
+  - it: refuses the chart's own cursor Secret as the pseudonym key, which an upgrade would delete
+    set:
+      ei.pseudonymKey.existingSecret: ehos-ei-cursor-key
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.pseudonymKey.existingSecret must not be ehos-ei-cursor-key"
+
+  - it: generates a cursor key of 64 characters, and restarts the pods when it changes
+    asserts:
+      - matchRegex:
+          path: data.key
+          pattern: "^[A-Za-z0-9+/=]{88}$"
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
+          path: metadata.name
+          value: ehos-ei-cursor-key
+        documentSelector:
+          path: kind
+          value: Secret
+      - exists:
+          path: spec.template.metadata.annotations["checksum/cursor-key"]
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: reads the cursor key from the Secret the installation names, and makes none
+    set:
+      ei.cursorKey.existingSecret: my-cursor-key
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+      - equal:
+          path: spec.template.spec.volumes[4].secret.secretName
+          value: my-cursor-key
+        documentSelector:
+          path: kind
+          value: Deployment
+      - notExists:
+          path: spec.template.metadata.annotations
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: keeps the cursor key it made across an upgrade
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-ei-cursor-key
+            namespace: ehos-system
+          data:
+            key: a2VwdC1rZXk=
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - equal:
+          path: data.key
+          value: a2VwdC1rZXk=
+
+  - it: refuses the chart's own cursor Secret, which an upgrade would delete
+    set:
+      ei.cursorKey.existingSecret: ehos-ei-cursor-key
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.cursorKey.existingSecret must not be ehos-ei-cursor-key, which the chart makes and would delete"
+
+  - it: refuses one Secret for both keys
+    set:
+      ei.cursorKey.existingSecret: ehos-ei-pseudonym
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.cursorKey.existingSecret must not be the pseudonym key's Secret"
+
+  - it: refuses a cursor key Secret that is not a name
+    set:
+      ei.cursorKey.existingSecret: 7
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.cursorKey.existingSecret must be a Secret's name"
+
+  - it: lets a disruption stop one pod at a time
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: ei
+
+  - it: serves ei.<host> from ehos-addresses, with TLS at the ingress controller
+    documentSelector:
+      path: kind
+      value: Ingress
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-addresses
+      - equal:
+          path: spec.rules[0].host
+          value: ei.ehos.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: ehos-ei
+      - equal:
+          path: spec.tls
+          value:
+            - hosts: [ei.ehos.example.com]
+              secretName: ehos-ei-tls
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: ehos-ingress-ehos-ei-rate-limit@kubernetescrd,ehos-ingress-ehos-ei-pool@kubernetescrd,ehos-ingress-ehos-ei-in-flight-all@kubernetescrd,ehos-ingress-ehos-ei-in-flight@kubernetescrd,ehos-ingress-ehos-ei-buffering@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd
+
+  - it: limits each client address before the role asks EHOS about a token, counted by the address its connection comes from
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-rate-limit
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec.rateLimit
+          value:
+            average: 20
+            burst: 40
+            period: 1s
+            sourceCriterion:
+              ipStrategy:
+                depth: 0
+                ipv6Subnet: 64
+
+  - it: refuses a rate limit of 0
+    set:
+      ei.rateLimit.burst: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.rateLimit.average and ei.rateLimit.burst must each be at least 1"
+
+  - it: sets one key on every request to the role, over the one a client sends
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-pool
+    asserts:
+      - equal:
+          path: spec.headers.customRequestHeaders
+          value:
+            X-Ehos-Ei-Pool: all
+
+  - it: lets all clients together hold at most 64 requests open at the ingress controller, counted by that key
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-in-flight-all
+    asserts:
+      - equal:
+          path: spec.inFlightReq
+          value:
+            amount: 64
+            sourceCriterion:
+              requestHeaderName: X-Ehos-Ei-Pool
+
+  - it: lets one client address hold at most 8 requests open at the ingress controller
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-in-flight
+    asserts:
+      - equal:
+          path: spec.inFlightReq
+          value:
+            amount: 8
+            sourceCriterion:
+              ipStrategy:
+                depth: 0
+                ipv6Subnet: 64
+
+  - it: refuses a request body at the ingress controller, since every call of the role is a GET with none
+    documentSelector:
+      path: metadata.name
+      value: ehos-ei-buffering
+    asserts:
+      - equal:
+          path: spec.buffering
+          value:
+            maxRequestBodyBytes: 1
+            memRequestBodyBytes: 1
+
+  - it: drops a connection to the role after 1 second unused, and names that transport on the Service the Ingress reaches
+    asserts:
+      - equal:
+          path: spec.forwardingTimeouts.idleConnTimeout
+          value: 1s
+        documentSelector:
+          path: kind
+          value: ServersTransport
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/service.serverstransport"]
+          value: ehos-ingress-ehos-ei@kubernetescrd
+        documentSelector:
+          path: spec.type
+          value: ExternalName
+
+  - it: admits the ingress controller alone, and reaches DNS, the internal listener and the ingress controller alone
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: ["Ingress", "Egress"]
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: ehos-ingress
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: traefik
+              ports:
+                - port: 8080
+                  protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: governance
+            ports:
+              - port: 4444
+                protocol: TCP
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - port: 8443
+              protocol: TCP
+
+  - it: makes nothing by default
+    set:
+      ei.enabled: null
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: makes nothing when the installation leaves the role off
+    set:
+      ei.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an ei.enabled that is not true or false
+    set:
+      ei.enabled: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.enabled must be true or false"
+
+  - it: refuses the role where the gateway does not run
+    set:
+      gateway.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.enabled needs the data gateway"
+
+  - it: refuses the role where a proxy in front ends the applications' TLS
+    set:
+      environments.ingress.tls: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.enabled needs the applications' Ingresses to end TLS and serve HTTPS alone"
+
+  - it: refuses the role where the applications' Ingresses also serve plain HTTP
+    set:
+      environments.ingress.httpsOnly: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.enabled needs the applications' Ingresses to end TLS and serve HTTPS alone"
+
+  - it: refuses fewer than 2 replicas
+    set:
+      ei.replicas: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: "ei.replicas must be at least 2"
+
+  - it: refuses an issuer with a port
+    set:
+      governance.url.port: 8443
+    asserts:
+      - failedTemplate:
+          errorPattern: "the role ei needs EHOS's issuer as https://<host> with no port"

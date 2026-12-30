@@ -324,7 +324,8 @@ defmodule Ehos.Landscape do
           name: kept.name,
           domain: kept.domain,
           document: kept.document,
-          names_kept: true
+          names_kept: true,
+          schema_digest: Document.schema_digest()
         }
       end
 
@@ -426,6 +427,25 @@ defmodule Ehos.Landscape do
     [id] |> carried(:all) |> Map.get(id, [])
   end
 
+  @doc """
+  The JSON text of each document `deployment_id` carried, the domains' before the contracts' and
+  process modules': for a process that decodes them itself, within bounds of its own (D-EI).
+  """
+  @spec documents_json(Ecto.UUID.t()) :: [String.t()]
+  def documents_json(deployment_id) do
+    for table <- [@domains, @parts],
+        json <-
+          Repo.all(
+            from c in table,
+              join: g in GraphDocument,
+              on: g.id == c.graph_document_id,
+              where: c.deployment_id == type(^deployment_id, :binary_id),
+              order_by: [g.kind, g.name, g.digest],
+              select: fragment("?::text", g.document)
+          ),
+        do: json
+  end
+
   @typedoc """
   What a deployment carried, without the documents themselves: each one's kind, its id (a
   contract's or a process module's; `nil` for a domain's), the name of its domain and its domain's
@@ -437,6 +457,27 @@ defmodule Ehos.Landscape do
           domain: String.t(),
           module: String.t()
         }
+
+  @doc """
+  The ids of the documents `deployment_id` carried, each with the digest of the schema it was
+  pruned with, nil for one kept before EHOS recorded it, sorted by id: without reading any
+  document, so that two deployments carrying the same documents are known as such (D-EI).
+  """
+  @spec document_ids(Ecto.UUID.t()) :: [{Ecto.UUID.t(), String.t() | nil}]
+  def document_ids(deployment_id) do
+    for table <- [@domains, @parts],
+        row <-
+          Repo.all(
+            from c in table,
+              join: g in GraphDocument,
+              on: g.id == c.graph_document_id,
+              where: c.deployment_id == type(^deployment_id, :binary_id),
+              select: {g.id, g.schema_digest}
+          ) do
+      row
+    end
+    |> Enum.sort()
+  end
 
   @doc "Whether `deployment_id` carried a domain's graph document (D-134)."
   @spec carried?(Ecto.UUID.t()) :: boolean()

@@ -399,6 +399,12 @@ defmodule EhosWeb.Router do
       get "/assistant-clients", AssistantClientController, :index
       post "/assistant-clients", AssistantClientController, :create
       delete "/assistant-clients/:id", AssistantClientController, :delete
+      # D-EI: the recipients of the ei role and their keys.
+      get "/ei-recipients", EiRecipientController, :index
+      post "/ei-recipients", EiRecipientController, :create
+      delete "/ei-recipients/:id", EiRecipientController, :delete
+      post "/ei-recipients/:id/keys", EiRecipientController, :add_key
+      delete "/ei-recipients/:id/keys/:kid", EiRecipientController, :remove_key
       # D-212 (#2589): the installation's licenses, and one installed from its file.
       get "/license", LicenseController, :show
       post "/license", LicenseController, :create

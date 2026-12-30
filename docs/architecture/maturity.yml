@@ -237,6 +237,11 @@ concepts:
     badge: built
     records: [D-214, D-215, D-217, D-219, D-227, D-229]
     releases: [0.34.0, 0.35.0, 0.37.0, 0.37.1, 0.39.0]
+  recipients:
+    area: authority
+    title: What leaves to a recipient
+    badge: planned
+    records: [D-260]
   enforcement-points:
     area: authority
     title: Where a permission stops something

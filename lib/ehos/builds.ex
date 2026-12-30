@@ -211,6 +211,7 @@ defmodule Ehos.Builds do
          :ok <- files(index, parts.manifest, parts.graph),
          {:ok, openapi} <- openapi_part(index, Map.get(parts, :openapi)),
          {:ok, assistant} <- assistant_part(index, Map.get(parts, :assistant)),
+         :ok <- no_export(index),
          {:ok, parsed} <- manifest(application, parts.manifest),
          :ok <- described(parsed, openapi),
          {:ok, graph} <- Landscape.read(application.name, parts.graph),
@@ -371,6 +372,18 @@ defmodule Ehos.Builds do
 
   defp openapi_part(_index, _bytes),
     do: {:error, ["openapi: was sent, and bundle.json names no OpenAPI file"]}
+
+  # D-EI: a build does not keep an export document, so an index that names one is refused rather
+  # than registered without it.
+  defp no_export(%{"ei_export" => _file}),
+    do:
+      {:error,
+       [
+         "ei_export: a build keeps no export document; register the build with a bundle.json " <>
+           "that names none, or deploy the bundle's files with it"
+       ]}
+
+  defp no_export(_index), do: :ok
 
   # D-214: the assistant document the index names, sent after the graph documents, or none on
   # either side.

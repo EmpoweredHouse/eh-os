@@ -51,18 +51,20 @@ as behind a proxy that ends TLS. With `governance.database.tls=false` the value 
 CloudNativePG it is always `require`. A lowered value is logged as the governance plane starts,
 and shown on the console's installation page and in `ehosctl status`.
 
-Five secrets are generated on first install and read back from the cluster on every upgrade: the key
+These secrets are generated on first install and read back from the cluster on every upgrade: the key
 that signs sessions, the password of the database role the server connects as (D-39), the keys that
-sign credentials (D-33), the key that encrypts the secrets of second factors (D-257), and the log
-store's credentials (D-232). Tools that render the chart without the cluster, such as `helm
+sign credentials (D-33), the key that encrypts the secrets of second factors (D-257), the log
+store's credentials (D-232), and, where the role `ei` runs, its pseudonym key (D-260). Tools that render the chart without the cluster, such as `helm
 template` or Argo CD, cannot read them back and would generate new ones on each render. A new
 session key logs everyone out, a new password is applied to the role while the server still holds
 the old one, a new signing key makes every credential issued so far fail to verify, a new key of
-second factors makes EHOS refuse every code from an app added before, and new store credentials
-stop the collector's writes and the console's reads of the logs until their pods restart. With such
+second factors makes EHOS refuse every code from an app added before, new store credentials
+stop the collector's writes and the console's reads of the logs until their pods restart, and a new
+pseudonym key makes EHOS refuse every read of a recipient. With such
 a tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
 `governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret`,
-`governance.secondFactorKey.existingSecret` and `telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
+`governance.secondFactorKey.existingSecret`, `telemetry.store.existingSecret` and
+`ei.pseudonymKey.existingSecret`. The same tools cannot read the Kubernetes API server's address,
 which narrows where the data instances, the log collector, OpenBao and the operator may connect,
 so they give them `dataResources.apiServer`, any address on 6443 unless you name the API server's
 own.

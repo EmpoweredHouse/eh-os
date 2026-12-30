@@ -4,6 +4,11 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
 
   alias Mix.Tasks.Ehos.Cluster
 
+  @usage "Usage: mix ehos.cluster up [--from-release newest|VERSION] [--k3s vX.Y.Z-k3sN] | " <>
+           "deploy | status | " <>
+           "start | down [--yes] | ledger | outside-database | ei-recipient NAME --key-file PATH | " <>
+           "candidate BUNDLE_DIR --image IMAGE --environment NAME [--ei-export FILE]"
+
   test "names the commands it accepts when given none, several or an unknown one" do
     # --from-release and --k3s are up's alone, --yes down's alone.
     for args <- [
@@ -20,15 +25,25 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
           # The form of a tag, but no version: Elixir's Version refuses a leading zero.
           ["up", "--k3s", "v01.37.1-k3s1"],
           ["up", "--yes"],
-          ["status", "--yes"]
+          ["status", "--yes"],
+          ["candidate"],
+          ["candidate", "bundle", "--image", "r@sha256:ab"],
+          ["candidate", "bundle", "--image", "r@sha256:ab", "--environment", "e", "--yes"],
+          ["up", "--image", "r@sha256:ab"],
+          ["ledger", "--ei-export", "ei_export.json"],
+          ["up", "--key-file", "ei-key.json"],
+          ["status", "--key-file", "ei-key.json"],
+          ["ei-recipient"],
+          ["ei-recipient", "EI"],
+          ["ei-recipient", "", "--key-file", "ei-key.json"],
+          ["ei-recipient", "EI", "more", "--key-file", "ei-key.json"],
+          ["ei-recipient", "EI", "--key-file", "ei-key.json", "--yes"]
         ] do
       # Through command/2, which runs nothing, so a word that becomes a command starts nothing.
       {options, args} = OptionParser.parse!(args, strict: Cluster.switches())
       error = assert_raise Mix.Error, fn -> Cluster.command(args, options) end
 
-      assert error.message ==
-               "Usage: mix ehos.cluster up [--from-release newest|VERSION] [--k3s vX.Y.Z-k3sN] | " <>
-                 "deploy | status | start | down [--yes] | ledger | outside-database"
+      assert error.message == @usage
     end
 
     # D-268: CI's shard of the oldest Kubernetes makes its cluster on the k3s it names.
@@ -41,6 +56,33 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
              {{Ehos.Dev.Cluster, :up}, [from_release: "newest", k3s: "v1.36.4-k3s1"]}
 
     assert_raise OptionParser.ParseError, fn -> Cluster.run(["up", "--from"]) end
+  end
+
+  @tag evidence: "D-EI"
+  test "deploys a candidate from a bundle directory, with the export document when given" do
+    args = ["candidate", "bundle", "--image", "r@sha256:ab", "--environment", "staging"]
+
+    {options, args} =
+      OptionParser.parse!(args ++ ["--ei-export", "e.json"], strict: Cluster.switches())
+
+    assert Cluster.command(args, options) ==
+             {{Ehos.Dev.Candidate, :deploy},
+              [
+                bundle: "bundle",
+                image: "r@sha256:ab",
+                environment: "staging",
+                ei_export: "e.json"
+              ]}
+  end
+
+  test "adds a recipient of the role ei with the name and the key file it is given" do
+    {options, args} =
+      OptionParser.parse!(["ei-recipient", "EI", "--key-file", "ei-key.json"],
+        strict: Cluster.switches()
+      )
+
+    assert Cluster.command(args, options) ==
+             {{Ehos.Dev.EiRecipient, :add}, [name: "EI", key_file: "ei-key.json"]}
   end
 
   test "raises with what a failed program printed, after the sentence that says it failed" do

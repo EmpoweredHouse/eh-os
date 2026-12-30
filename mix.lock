@@ -27,7 +27,7 @@
   "ed25519": {:hex, :ed25519, "1.5.2", "369dbe60e134207de5f91b0bdabb7e39159dfa0a20d5e9ff1c73a4f78994f1a6", [:mix], [], "hexpm", "9cf2d4d923e7fd97297f5537b61e77fc9e08076f816e13f0d496a6a56c9d96b8"},
   "ehos_bus": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "4b0f14aeb613dc1cdf62170096e425bfb59f377e", [sparse: "packages/ehos_bus", ref: "4b0f14aeb613dc1cdf62170096e425bfb59f377e"]},
   "ehos_contract": {:git, "https://github.com/EmpoweredHouse/ehos_contract.git", "3b6bf859106c456a737840b2a5e1cb02b868e2ae", [sparse: "packages/ehos_contract", ref: "3b6bf859106c456a737840b2a5e1cb02b868e2ae"]},
-  "ehos_contract_graph": {:git, "https://github.com/EmpoweredHouse/ehos_contract.git", "cb7d90d9cac62209848a1c4b98166e789e415a17", [sparse: "packages/ehos_contract_graph", ref: "cb7d90d9cac62209848a1c4b98166e789e415a17"]},
+  "ehos_contract_graph": {:git, "https://github.com/EmpoweredHouse/ehos_contract.git", "496d56a110e2d1aa99f46421f9d953cc7e44b0a2", [sparse: "packages/ehos_contract_graph", ref: "496d56a110e2d1aa99f46421f9d953cc7e44b0a2"]},
   "ehos_design": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "3a2d61d6454eb1319ff395ac4f08ebf3ac710790", [sparse: "packages/ehos_design", ref: "3a2d61d6454eb1319ff395ac4f08ebf3ac710790"]},
   "ehos_diagrams": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "6cd81042a4bbfa14088eda4973df701f9fe8621a", [sparse: "packages/ehos_diagrams", ref: "6cd81042a4bbfa14088eda4973df701f9fe8621a"]},
   "ehos_platform": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "b0fe895a78f38171a491faed22b2fc6c78563b32", [sparse: "packages/ehos_platform", ref: "b0fe895a78f38171a491faed22b2fc6c78563b32"]},

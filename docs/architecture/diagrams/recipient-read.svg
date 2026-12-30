@@ -1,0 +1,161 @@
+<!-- title: The governance plane allows and records each page before the role ei reads it -->
+<!-- desc: EI reads a page through the role ei; the governance plane allows and records it, and the role queries the application for it. -->
+<!-- words: role ei, governance plane, audit record, application -->
+<!-- technical: EI -->
+<!-- verbs: exchanges, issues, reads, asks, records, allows, queries, answers, sends -->
+<!-- parts: ei = -, role = recipients, governance = governance-plane-trust, audit = what-is-recorded, app = how-a-command-runs -->
+<svg viewBox="0 0 1000 780" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="recipient-read-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
+  </defs>
+
+  <rect class="bg" width="100%" height="100%"/>
+
+  <!-- Lifelines -->
+  <line class="rule" x1="110" y1="152" x2="110" y2="540"/>
+  <line class="rule" x1="300" y1="152" x2="300" y2="540"/>
+  <line class="rule" x1="490" y1="152" x2="490" y2="540"/>
+  <line class="rule" x1="680" y1="152" x2="680" y2="540"/>
+  <line class="rule" x1="870" y1="152" x2="870" y2="540"/>
+
+  <!-- Messages, in order -->
+  <line class="arr" x1="110" y1="196" x2="489" y2="196" marker-end="url(#recipient-read-arrow)"/>
+  <line class="arr" x1="490" y1="236" x2="111" y2="236" marker-end="url(#recipient-read-arrow)"/>
+  <line class="arr" x1="110" y1="276" x2="299" y2="276" marker-end="url(#recipient-read-arrow)"/>
+  <line class="arr" x1="300" y1="316" x2="489" y2="316" marker-end="url(#recipient-read-arrow)"/>
+  <line class="arr" x1="490" y1="356" x2="679" y2="356" marker-end="url(#recipient-read-arrow)"/>
+  <line class="arr" x1="490" y1="396" x2="301" y2="396" marker-end="url(#recipient-read-arrow)"/>
+  <line class="arr" x1="300" y1="436" x2="869" y2="436" marker-end="url(#recipient-read-arrow)"/>
+  <line class="arr" x1="870" y1="476" x2="301" y2="476" marker-end="url(#recipient-read-arrow)"/>
+  <line class="arr" x1="300" y1="516" x2="111" y2="516" marker-end="url(#recipient-read-arrow)"/>
+
+  <!-- Message labels, numbered to match the key -->
+  <rect class="mask" x="124" y="174" width="88" height="14" rx="2"/>
+  <circle class="badge" cx="134" cy="181" r="6"/>
+  <text class="badget" x="134" y="184" text-anchor="middle">1</text>
+  <text class="lbl" x="146" y="184">EXCHANGES</text>
+
+  <rect class="mask" x="404" y="214" width="64" height="14" rx="2"/>
+  <circle class="badge" cx="414" cy="221" r="6"/>
+  <text class="badget" x="414" y="224" text-anchor="middle">2</text>
+  <text class="lbl" x="426" y="224">ISSUES</text>
+
+  <rect class="mask" x="124" y="254" width="56" height="14" rx="2"/>
+  <circle class="badge" cx="134" cy="261" r="6"/>
+  <text class="badget" x="134" y="264" text-anchor="middle">3</text>
+  <text class="lbl" x="146" y="264">READS</text>
+
+  <rect class="mask" x="314" y="294" width="52" height="14" rx="2"/>
+  <circle class="badge" cx="324" cy="301" r="6"/>
+  <text class="badget" x="324" y="304" text-anchor="middle">4</text>
+  <text class="lbl" x="336" y="304">ASKS</text>
+
+  <rect class="mask" x="504" y="334" width="72" height="14" rx="2"/>
+  <circle class="badge" cx="514" cy="341" r="6"/>
+  <text class="badget" x="514" y="344" text-anchor="middle">5</text>
+  <text class="lbl" x="526" y="344">RECORDS</text>
+
+  <rect class="mask" x="404" y="374" width="64" height="14" rx="2"/>
+  <circle class="badge" cx="414" cy="381" r="6"/>
+  <text class="badget" x="414" y="384" text-anchor="middle">6</text>
+  <text class="lbl" x="426" y="384">ALLOWS</text>
+
+  <rect class="mask" x="314" y="414" width="72" height="14" rx="2"/>
+  <circle class="badge" cx="324" cy="421" r="6"/>
+  <text class="badget" x="324" y="424" text-anchor="middle">7</text>
+  <text class="lbl" x="336" y="424">QUERIES</text>
+
+  <rect class="mask" x="784" y="454" width="72" height="14" rx="2"/>
+  <circle class="badge" cx="794" cy="461" r="6"/>
+  <text class="badget" x="794" y="464" text-anchor="middle">8</text>
+  <text class="lbl" x="806" y="464">ANSWERS</text>
+
+  <rect class="mask" x="224" y="494" width="56" height="14" rx="2"/>
+  <circle class="badge" cx="234" cy="501" r="6"/>
+  <text class="badget" x="234" y="504" text-anchor="middle">9</text>
+  <text class="lbl" x="246" y="504">SENDS</text>
+
+  <!-- EI, a recipient -->
+  <rect class="knock" x="40" y="88" width="140" height="64" rx="6"/>
+  <rect id="recipient-read-ei" class="n-ext" x="40" y="88" width="140" height="64" rx="6"/>
+  <text class="name" x="110" y="118" text-anchor="middle">EI</text>
+  <text class="sub" x="110" y="136" text-anchor="middle">a recipient</text>
+
+  <!-- The role ei -->
+  <rect class="knock" x="230" y="88" width="140" height="64" rx="6"/>
+  <rect id="recipient-read-role" class="n-focal m-planned" x="230" y="88" width="140" height="64" rx="6"/>
+  <rect class="tag-focal" x="320" y="94" width="44" height="12" rx="2"/>
+  <text class="tagt-focal" x="342" y="103" text-anchor="middle">PLANNED</text>
+  <text class="name" x="300" y="122" text-anchor="middle">Role ei</text>
+  <text class="sub" x="300" y="140" text-anchor="middle">ei.&lt;host&gt;</text>
+
+  <!-- The governance plane -->
+  <rect class="knock" x="420" y="88" width="140" height="64" rx="6"/>
+  <rect id="recipient-read-governance" class="n-back" x="420" y="88" width="140" height="64" rx="6"/>
+  <text class="name" x="490" y="118" text-anchor="middle">Governance plane</text>
+  <text class="sub" x="490" y="136" text-anchor="middle">decides each read</text>
+
+  <!-- The audit record -->
+  <rect class="knock" x="610" y="88" width="140" height="64" rx="6"/>
+  <rect id="recipient-read-audit" class="n-store" x="610" y="88" width="140" height="64" rx="6"/>
+  <text class="name" x="680" y="118" text-anchor="middle">Audit record</text>
+  <text class="sub" x="680" y="136" text-anchor="middle">each decision</text>
+
+  <!-- The application -->
+  <rect class="knock" x="800" y="88" width="140" height="64" rx="6"/>
+  <rect id="recipient-read-app" class="n-back" x="800" y="88" width="140" height="64" rx="6"/>
+  <text class="name" x="870" y="118" text-anchor="middle">Application</text>
+  <text class="sub" x="870" y="136" text-anchor="middle">in production</text>
+
+  <!-- Key: the numbered messages in words -->
+  <g class="key">
+  <line class="rule" x1="40" y1="572" x2="960" y2="572"/>
+  <text class="eyes" x="40" y="592">HOW TO READ IT</text>
+
+  <circle class="badge" cx="46" cy="612" r="6"/>
+  <text class="badget" x="46" y="615" text-anchor="middle">1</text>
+  <text class="keyt" x="60" y="616">EI exchanges a signed assertion at the governance plane's token endpoint.</text>
+  <circle class="badge" cx="46" cy="636" r="6"/>
+  <text class="badget" x="46" y="639" text-anchor="middle">2</text>
+  <text class="keyt" x="60" y="640">The governance plane issues a credential of ten minutes, for the role alone.</text>
+  <circle class="badge" cx="46" cy="660" r="6"/>
+  <text class="badget" x="46" y="663" text-anchor="middle">3</text>
+  <text class="keyt" x="60" y="664">EI reads a page of a view through the role with it.</text>
+  <circle class="badge" cx="46" cy="684" r="6"/>
+  <text class="badget" x="46" y="687" text-anchor="middle">4</text>
+  <text class="keyt" x="60" y="688">The role asks the governance plane about the page.</text>
+  <circle class="badge" cx="46" cy="708" r="6"/>
+  <text class="badget" x="46" y="711" text-anchor="middle">5</text>
+  <text class="keyt" x="60" y="712">The governance plane records its decision, allowed or refused.</text>
+  <circle class="badge" cx="516" cy="612" r="6"/>
+  <text class="badget" x="516" y="615" text-anchor="middle">6</text>
+  <text class="keyt" x="530" y="616">It allows a view that an export document in force lists,</text>
+  <text class="keyt" x="530" y="634">and gives a credential of 60 seconds that names no person.</text>
+  <circle class="badge" cx="516" cy="660" r="6"/>
+  <text class="badget" x="516" y="663" text-anchor="middle">7</text>
+  <text class="keyt" x="530" y="664">The role queries the application with that credential.</text>
+  <circle class="badge" cx="516" cy="684" r="6"/>
+  <text class="badget" x="516" y="687" text-anchor="middle">8</text>
+  <text class="keyt" x="530" y="688">The engine decides the export query, records it and answers.</text>
+  <circle class="badge" cx="516" cy="708" r="6"/>
+  <text class="badget" x="516" y="711" text-anchor="middle">9</text>
+  <text class="keyt" x="530" y="712">The role puts in pseudonyms and sends the page on.</text>
+  </g>
+
+  <!-- Legend strip -->
+  <g class="legend">
+  <line class="rule" x1="40" y1="736" x2="960" y2="736"/>
+  <rect class="n-focal" x="40" y="752" width="14" height="10" rx="2"/>
+  <text class="legt" x="60" y="761">The role ei</text>
+  <rect class="n-back" x="140" y="752" width="14" height="10" rx="2"/>
+  <text class="legt" x="160" y="761">Runs in the installation</text>
+  <rect class="n-ext" x="300" y="752" width="14" height="10" rx="2"/>
+  <text class="legt" x="320" y="761">Outside it</text>
+  <rect class="n-store" x="400" y="752" width="14" height="10" rx="2"/>
+  <text class="legt" x="420" y="761">Kept</text>
+  <rect class="n-back m-planned" x="470" y="752" width="14" height="10" rx="2"/>
+  <text class="legt" x="490" y="761">Planned</text>
+  <line class="arr" x1="560" y1="757" x2="587" y2="757" marker-end="url(#recipient-read-arrow)"/>
+  <text class="legt" x="596" y="761">A message, in the order of its number</text>
+  </g>
+</svg>

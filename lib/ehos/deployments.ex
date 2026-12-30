@@ -20,12 +20,14 @@ defmodule Ehos.Deployments do
       Ehos.Accounts,
       Ehos.Applications,
       Ehos.Assistants,
+      Ehos.EiExport,
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Builds,
       Ehos.Clock,
       Ehos.Credentials,
       Ehos.DataAccess,
+      Ehos.DomainFeed,
       Ehos.Environments,
       Ehos.Images,
       Ehos.Installation,
@@ -78,6 +80,7 @@ defmodule Ehos.Deployments do
     Teardown
   }
 
+  alias Ehos.EiExport
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Images
@@ -195,6 +198,14 @@ defmodule Ehos.Deployments do
           room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }
+
+  @doc """
+  Records an activation in the domain feed (D-EI) for each deployment active in a production
+  environment that has none: one active before the feed was, or one a node of an older release
+  activated. Each is taken and checked still active first. Returns how many were recorded.
+  """
+  @spec backfill_activations() :: non_neg_integer()
+  defdelegate backfill_activations, to: Ehos.Deployments.Activations, as: :backfill
 
   @doc """
   What deploying `document`, an application manifest, to `environment` would do, for someone who
@@ -408,6 +419,7 @@ defmodule Ehos.Deployments do
          about = about |> Map.merge(egress_details(parsed)) |> Map.merge(events_details(parsed)),
          {:ok, graph} <- graph(scope, parsed, build, Keyword.get(opts, :documents, []), about),
          {:ok, assistant} <- assistant(scope, parsed, Keyword.get(opts, :assistant), about),
+         {:ok, ei_export} <- ei_export(scope, parsed, Keyword.get(opts, :ei_export), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
         about
@@ -417,6 +429,7 @@ defmodule Ehos.Deployments do
           "image" => image
         })
         |> Map.merge(if(build, do: %{"build_id" => build.id}, else: %{}))
+        |> Map.merge(ei_export_refused(ei_export))
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
@@ -425,7 +438,10 @@ defmodule Ehos.Deployments do
             environment,
             image,
             parsed,
-            opts |> Keyword.put(:graph, graph) |> Keyword.put(:assistant, assistant)
+            opts
+            |> Keyword.put(:graph, graph)
+            |> Keyword.put(:assistant, assistant)
+            |> Keyword.put(:ei_export, ei_export)
           )
           |> with_copies_withdrawn()
         end)
@@ -606,6 +622,7 @@ defmodule Ehos.Deployments do
            :stated,
            :documents,
            :assistant,
+           :ei_export,
            :build
          ]) do
       {taken, []} -> taken |> bound_together!() |> built_options!()
@@ -630,14 +647,15 @@ defmodule Ehos.Deployments do
 
   # D-146: a build brings its own documents and name.
   defp built_options!(opts) do
-    case {opts[:build], opts[:documents] || [], opts[:stated] || %{}, opts[:assistant]} do
-      {nil, _documents, _stated, _assistant} ->
+    case {opts[:build], opts[:documents] || [], opts[:stated] || %{},
+          {opts[:assistant], opts[:ei_export]}} do
+      {nil, _documents, _stated, _parts} ->
         opts
 
-      {%Build{}, [], stated, nil} when map_size(stated) == 0 ->
+      {%Build{}, [], stated, {nil, nil}} when map_size(stated) == 0 ->
         opts
 
-      {_build, _documents, _stated, _assistant} ->
+      {_build, _documents, _stated, _parts} ->
         raise ArgumentError, "deploy/5 takes a build, with its own documents and name"
     end
   end
@@ -774,6 +792,30 @@ defmodule Ehos.Deployments do
     end
   end
 
+  defp ei_export(_scope, _parsed, nil, _about), do: {:ok, nil}
+
+  defp ei_export(scope, parsed, bytes, about) do
+    case Checks.read_ei_export(parsed, bytes) do
+      {:ok, read} ->
+        {:ok, read}
+
+      {:error, reasons} ->
+        details = Map.put(about, "application", parsed.manifest.application)
+
+        _ =
+          Audit.refused(scope, "deployment.deploy", reasons,
+            capability: @deploy,
+            details: details
+          )
+
+        {:error, reasons}
+    end
+  end
+
+  # D-EI: the reasons an export document was refused, which the deployment's record carries.
+  defp ei_export_refused({:error, reasons}), do: %{"ei_export_refusal" => reasons}
+  defp ei_export_refused(_kept_or_none), do: %{}
+
   @doc """
   The assistant document in force for the application `application_id` in the environment
   `environment_id` (D-214): the one the deployment in force there carried, as decoded; nil when
@@ -847,6 +889,26 @@ defmodule Ehos.Deployments do
     Reads.assistant_document_id_in_force(application_id, environment_id) == shown and
       application_id
       |> Reads.assistant_documents_since(environment_id, deployment_id)
+      |> Enum.all?(&(&1 == shown))
+  end
+
+  @doc """
+  Whether the export documents that may be in force for the application `application_id` in the
+  environment `environment_id` are still as a promotion's review showed them (D-EI), as
+  `assistant_as_shown?/4` says it of the assistant documents: `shown`, the id of the document of
+  `deployment_id`, is the one in force, and each deployment decided since that may be in force
+  carries it.
+  """
+  @spec ei_export_as_shown?(
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t() | nil,
+          Ecto.UUID.t() | nil
+        ) :: boolean()
+  def ei_export_as_shown?(application_id, environment_id, shown, deployment_id) do
+    Reads.ei_export_document_id_in_force(application_id, environment_id) == shown and
+      application_id
+      |> Reads.ei_export_documents_since(environment_id, deployment_id)
       |> Enum.all?(&(&1 == shown))
   end
 
@@ -983,6 +1045,30 @@ defmodule Ehos.Deployments do
     end
   end
 
+  # D-EI: the export a deployment carries: its candidate's for a promotion, or the one read with
+  # its files, kept or refused; a build's deployment carries none until builds carry one.
+  defp carried_ei_export(opts) do
+    case {Keyword.get(opts, :carried_from), Keyword.get(opts, :ei_export)} do
+      {%Deployment{} = from, _read} -> {:carried, from}
+      {nil, read} -> read
+    end
+  end
+
+  # Kept with the deployment that read it, after its assistant document, inside its decision.
+  defp ei_export_kept(_application, {:carried, from}),
+    do: [
+      ei_export_document_id: from.ei_export_document_id,
+      ei_export_refusal: from.ei_export_refusal
+    ]
+
+  defp ei_export_kept(application, {:ok, kept}),
+    do: [ei_export_document_id: EiExport.keep(application.id, kept), ei_export_refusal: nil]
+
+  defp ei_export_kept(_application, {:error, reasons}),
+    do: [ei_export_document_id: nil, ei_export_refusal: reasons]
+
+  defp ei_export_kept(_application, nil), do: [ei_export_document_id: nil, ei_export_refusal: nil]
+
   defp assistant_document(nil), do: nil
   defp assistant_document(%{document: document}), do: document
   defp assistant_document(document), do: document
@@ -1030,6 +1116,7 @@ defmodule Ehos.Deployments do
          :ok <- Checks.serves_its_callers(environment, known, runtime),
          :ok <- as_previewed(known, environment, opts),
          :ok <- assistant_as_shown(known, environment, opts),
+         :ok <- ei_export_as_shown(known, environment, opts),
          assistant = carried_assistant(opts),
          {:ok, opened} <-
            authority_allowed(
@@ -1076,7 +1163,9 @@ defmodule Ehos.Deployments do
           {application, environment, version},
           Checks.entry_names(name, runtime),
           objects,
-          Keyword.put(opts, :assistant_document_id, assistant_kept(application, assistant))
+          opts
+          |> Keyword.put(:assistant_document_id, assistant_kept(application, assistant))
+          |> Keyword.merge(ei_export_kept(application, carried_ei_export(opts)))
         )
 
       made = copied(environment, application, copies)
@@ -1265,6 +1354,35 @@ defmodule Ehos.Deployments do
   @spec in_force_by_environment(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}
   defdelegate in_force_by_environment(application_id), to: Reads
 
+  @typedoc "A deployment in force in a production environment, as the `ei` role's reads take it."
+  @type in_force_in_production :: %{
+          application: String.t(),
+          application_id: Ecto.UUID.t(),
+          environment: String.t(),
+          environment_id: Ecto.UUID.t(),
+          deployment: Ecto.UUID.t(),
+          image: String.t(),
+          ei_export_document_id: Ecto.UUID.t() | nil,
+          ei_export_refusal: [String.t()] | nil
+        }
+
+  @doc """
+  The deployment in force of each application in each production environment not removed, with
+  the application's and the environment's names and ids, the deployment's image, and the export
+  document it carries or the reasons EHOS refused the one it brought, sorted by those names: what
+  the `ei` role's catalog is made from (D-EI); it does not name one that brought neither. A utility
+  service is left out: it exports nothing (D-175).
+  """
+  @spec in_force_in_production() :: [in_force_in_production()]
+  defdelegate in_force_in_production(), to: Reads
+
+  @doc """
+  The deployment in force of the application named `application` in the production environment
+  named `environment`, as `in_force_in_production/0` gives each, or nil when there is none.
+  """
+  @spec in_force_in_production(String.t(), String.t()) :: in_force_in_production() | nil
+  defdelegate in_force_in_production(application, environment), to: Reads
+
   @doc """
   The public entries of each application's deployment in force in each production environment
   not removed, sorted by the application's and the environment's name; an application with no
@@ -1359,7 +1477,8 @@ defmodule Ehos.Deployments do
   promotion was requested: `in_force:`, the digest of the version in force then, or nil, and
   `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214), and
   `in_force_deployment:`, the id of the deployment in force then, or nil. Another document in force
-  by now, or one that a deployment decided since carries, refuses it as `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
+  by now, or one that a deployment decided since carries, refuses it as `:changed`; so does
+  `ei_export_in_force:`, the id of the export document in force then, or nil (D-EI). `candidate` is the deployment promoted: the one decided keeps no graph document of
   its own, and names the candidate's and the versions it skipped (D-123). `check`, when given, is
   run once the environment's lock is held, after every other check: `:ok`, or `{:ok, details}`
   merged into the decision's, lets the deployment be decided, and anything else is returned as its
@@ -1377,6 +1496,7 @@ defmodule Ehos.Deployments do
           [
             in_force: String.t() | nil,
             assistant_in_force: Ecto.UUID.t() | nil,
+            ei_export_in_force: Ecto.UUID.t() | nil,
             in_force_deployment: Ecto.UUID.t() | nil
           ],
           Deployment.t(),
@@ -1402,6 +1522,7 @@ defmodule Ehos.Deployments do
           [
             in_force: Keyword.fetch!(shown, :in_force),
             assistant_in_force: Keyword.fetch!(shown, :assistant_in_force),
+            ei_export_in_force: Keyword.fetch!(shown, :ei_export_in_force),
             in_force_deployment: Keyword.fetch!(shown, :in_force_deployment)
           ] ++
             [approver: approver, carried_from: candidate, check: check]
@@ -1667,6 +1788,19 @@ defmodule Ehos.Deployments do
   defp assistant_unchanged?(application, environment, shown, opts),
     do: assistant_as_shown?(application.id, environment.id, shown, opts[:in_force_deployment])
 
+  # D-EI: a promotion's approval is bound to production's export document as its review compared
+  # the candidate's with, as it is to the assistant document.
+  defp ei_export_as_shown(application, environment, opts) do
+    with {:ok, shown} <- Keyword.fetch(opts, :ei_export_in_force),
+         true <- application != nil,
+         false <-
+           ei_export_as_shown?(application.id, environment.id, shown, opts[:in_force_deployment]) do
+      {:error, :changed, details: %{"ei_export_document_changed" => true}}
+    else
+      _same_or_unasked -> :ok
+    end
+  end
+
   # FM-28: a need the environment cannot bind refuses the deployment before anything is written.
   defp bound(environment, application, runtime) do
     needs = Checks.needs(environment, application, runtime)
@@ -1770,6 +1904,11 @@ defmodule Ehos.Deployments do
         # D-214: and the assistant document it carries, its candidate's or its build's.
         assistant_document_id:
           Keyword.get(opts, :assistant_document_id, from && from.assistant_document_id),
+        # D-EI: and the export document it carries or the reasons it was refused, its
+        # candidate's for a promotion.
+        ei_export_document_id:
+          Keyword.get(opts, :ei_export_document_id, from && from.ei_export_document_id),
+        ei_export_refusal: Keyword.get(opts, :ei_export_refusal, from && from.ei_export_refusal),
         deployed_by_id: Scope.acting_person(scope).id,
         deployed_through_id: scope.deployment_identity && scope.deployment_identity.id,
         # D-188: a utility service's copy in a preview keeps the template that named it.

@@ -1997,6 +1997,53 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
 {{- printf "mcp.%s" (include "ehos.host" .) -}}
 {{- end -}}
 
+{{/*
+"true" when the role `ei` runs (D-EI), which reads the production applications' exported views for
+a recipient: only when `ei.enabled` is `true`, off by default, so no installation opens a path for
+data that its installer did not ask for. It reaches EHOS through the data gateway's internal
+listener and the applications at their public addresses, as the MCP server does
+(`ehos.mcpEnabled`): turned on without the gateway, or where the applications' Ingresses do not
+serve HTTPS alone, the chart fails rather than install a role that could not run or would carry a
+recipient's token in the clear.
+*/}}
+{{- define "ehos.eiEnabled" -}}
+{{- $given := .Values.ei | default dict -}}
+{{- if and (hasKey $given "enabled") (not (kindIs "bool" $given.enabled)) -}}
+{{- fail "ei.enabled must be true or false" -}}
+{{- end -}}
+{{- if eq (toString $given.enabled) "true" -}}
+{{- if not (include "ehos.gatewayEnabled" .) -}}
+{{- fail "ei.enabled needs the data gateway, whose internal listener the role reaches EHOS through: give the console's TLS to the governance plane (governance.ingress.tls), or set ei.enabled to false" -}}
+{{- end -}}
+{{- if not (include "ehos.applicationHttpsOnly" .) -}}
+{{- fail "ei.enabled needs the applications' Ingresses to end TLS and serve HTTPS alone (environments.ingress.tls and httpsOnly), or the role cannot reach them: set them, or set ei.enabled to false" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/* The role `ei`'s host name, `ei.<host>` (D-EI). */}}
+{{- define "ehos.eiHost" -}}
+{{- printf "ei.%s" (include "ehos.host" .) -}}
+{{- end -}}
+
+{{/*
+The role `ei`'s address, `https://ei.<host>/`, with its trailing slash: the audience of a
+recipient's access token, and the one `resource` the token endpoint accepts, byte for byte (D-EI).
+*/}}
+{{- define "ehos.eiAddress" -}}
+{{- printf "https://%s/" (include "ehos.eiHost" .) -}}
+{{- end -}}
+
+{{/*
+The connections each pod of the role `ei` holds to the governance plane's internal listener: the
+size of its pool there (`Ehos.Ei`). The chart adds them to the listener's connections (D-EI),
+so the role's reads never take the gateway's or the MCP server's share.
+*/}}
+{{- define "ehos.eiGovernanceConnections" -}}
+8
+{{- end -}}
+
 {{/* The audience of the token the data gateway presents to the governance plane's internal listener. */}}
 {{- define "ehos.internalAudience" -}}
 ehos-governance-internal

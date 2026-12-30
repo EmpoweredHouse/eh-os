@@ -484,6 +484,63 @@ mcp:
       memory: 640Mi
       ephemeral-storage: 64Mi
 
+ei:
+  # -- Run the role `ei`, at `ei.<host>`. A recipient reads through it the views that the production
+  # applications export, and the description of the business of each application that exports one.
+  # Nothing leaves of an application whose contract marks no read model for export. The role is off
+  # unless set to `true`. Turn it on only where the data processing agreement covers the recipient. It needs the
+  # data gateway, applications that serve HTTPS alone (`environments.ingress.tls` and `httpsOnly`),
+  # and EHOS's issuer with no port (`governance.url.port` 443). Without them, the chart fails.
+  enabled: false
+  # -- How many pods of the role run, at least 2. Any pod answers any request. Each pod holds at
+  # most 8 connections to EHOS's internal listener, and the chart adds them to the listener's
+  # connections.
+  replicas: 2
+  # -- The governance plane's database connections for the role's calls, from 1 to 20. They are a
+  # pool of their own, so the role's reads never take the console's connections or the data
+  # gateway's.
+  poolSize: 3
+  # Requests to `ei.<host>` from one client address, which the ingress controller limits before
+  # the role asks EHOS about a token. The role limits each recipient again after EHOS verified the
+  # token. A client over the limit gets the answer 429. Where a proxy in front ends TLS, every
+  # client shares one limit.
+  rateLimit:
+    # -- The requests one client address may send each second, on average.
+    average: 20
+    # -- The most requests one client address may send at once, above the average.
+    burst: 40
+  pseudonymKey:
+    # -- An existing Secret in EHOS's namespace that holds, under `key`, the installation's
+    # pseudonym key: at least 32 bytes, such as `openssl rand -base64 32`. The role turns each
+    # identifier that leaves into a pseudonym with it. When empty, the chart creates one,
+    # `<release>-ei-pseudonym-key`, and keeps it across upgrades and reinstalls. Back it up with the
+    # recovery kit. If the key is lost or changes, EHOS refuses every read. EHOS cannot pin a new
+    # key yet, so restore the key from the recovery kit. Tools that render the chart without
+    # reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on
+    # every render: name a Secret here when you deploy with them.
+    existingSecret: ""
+  cursorKey:
+    # -- An existing Secret in EHOS's namespace that holds, under `key`, the key that every pod of
+    # the role seals its cursors with: at least 32 bytes, such as `openssl rand -base64 32`. When
+    # empty, the chart creates one and keeps it across upgrades. Tools that render the chart
+    # without the cluster (`helm template`, Argo CD) make a new key on every render, and each
+    # recipient then starts again the reads it was in the middle of. Name a Secret here when you
+    # deploy with them. The chart refuses its own Secret, `<release>-ei-cursor-key`.
+    existingSecret: ""
+  # -- Requests and limits of the role's container. No CPU limit (D-241). The memory request is
+  # the MCP server's, because the role's own use is not measured on a cluster yet. The role stops
+  # the work on one answer of an application past 96MiB of memory, and a pod does at most 8 at once.
+  # Its memory limit holds them: keep it at 1Gi or more. Its `ephemeral-storage` limit is also the
+  # most it may write to its `/tmp` (#586).
+  resources:
+    requests:
+      cpu: 50m
+      memory: 80Mi
+      ephemeral-storage: 32Mi
+    limits:
+      memory: 1Gi
+      ephemeral-storage: 64Mi
+
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
 # and every data resource admit it on their status and PostgreSQL ports, and nothing else but
 # their own clients (D-54, D-60).

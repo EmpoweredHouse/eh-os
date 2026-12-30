@@ -18,7 +18,7 @@
 
   <rect class="zone" x="560" y="72" width="400" height="240" rx="8"/>
   <rect class="mask" x="576" y="66" width="218" height="12" rx="2"/>
-  <text class="zlabel" x="580" y="75">EHOS · TWO OF ITS EIGHT ROLES · EHOS-SYSTEM</text>
+  <text class="zlabel" x="580" y="75">EHOS · TWO OF ITS NINE ROLES · EHOS-SYSTEM</text>
 
   <!-- Connectors (behind nodes) -->
   <line class="arr" x1="376" y1="128" x2="583" y2="128" marker-end="url(#context-arrow)"/>

@@ -69,6 +69,11 @@ defmodule Ehos.Deployments.Deployment do
     # D-214: the assistant document it carried, which its promotion and its rotations keep; nil
     # for one that brought none, which opens nothing to an assistant.
     belongs_to :assistant_document, Ehos.Assistants.AssistantDocument
+    # D-EI: the export document it carried, which its promotion and its rotations keep; nil for
+    # one that brought none or one EHOS refused, whose reasons `ei_export_refusal` keeps, and whose
+    # export is paused.
+    belongs_to :ei_export_document, Ehos.EiExport.ExportDocument
+    field :ei_export_refusal, {:array, :string}
     belongs_to :deployed_by, Principal
     # D-110: the deployment identity a pipeline decided it through, for deployed_by; nil by hand.
     # A rotation keeps both of the deployment it replaces (#559).

@@ -111,7 +111,14 @@ defmodule Ehos.BundleTest do
     assert {:ok, %{"title" => "ehos.bundle/v1"}} = Bundle.schema("ehos.bundle/v1")
     assert {:ok, %{"title" => "ehos.bundle/v2"}} = Bundle.schema("ehos.bundle/v2")
     assert {:ok, %{"title" => "ehos.bundle/v3"}} = Bundle.schema("ehos.bundle/v3")
-    assert Bundle.versions() == ["ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3"]
+    assert {:ok, %{"title" => "ehos.bundle/v4"}} = Bundle.schema("ehos.bundle/v4")
+
+    assert Bundle.versions() == [
+             "ehos.bundle/v1",
+             "ehos.bundle/v2",
+             "ehos.bundle/v3",
+             "ehos.bundle/v4"
+           ]
   end
 
   describe "ehos.bundle/v2 (D-175, #1599)" do
@@ -175,6 +182,43 @@ defmodule Ehos.BundleTest do
           Map.merge(index([]), %{"schema" => version, "assistant" => file("ehos.assistant.json")})
 
         assert ["assistant"] in refused_at(index), version
+      end
+    end
+  end
+
+  describe "ehos.bundle/v4 (D-EI)" do
+    @describetag evidence: "D-EI"
+
+    defp v4(fields \\ %{}), do: Map.merge(%{index([]) | "schema" => "ehos.bundle/v4"}, fields)
+
+    test "takes one export document at the bundle's root, or none, beside an assistant document" do
+      assert {:ok, _index} = Bundle.validate(v4())
+
+      assert {:ok, _index} =
+               Bundle.validate(
+                 v4(%{
+                   "assistant" => file("ehos.assistant.json"),
+                   "ei_export" => file("ei_export.json")
+                 })
+               )
+    end
+
+    test "refuses an export document past 1 MiB, elsewhere, or under a path named twice" do
+      assert ["ei_export", "bytes"] in refused_at(
+               v4(%{"ei_export" => file("ei_export.json", 1_048_577)})
+             )
+
+      for path <- ["export.json", "graph/ei_export.json", "EI_EXPORT.json"] do
+        assert ["ei_export", "path"] in refused_at(v4(%{"ei_export" => file(path)})), path
+      end
+    end
+
+    test "is refused by the versions before it, which name no export document" do
+      for version <- ["ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3"] do
+        index =
+          Map.merge(index([]), %{"schema" => version, "ei_export" => file("ei_export.json")})
+
+        assert ["ei_export"] in refused_at(index), version
       end
     end
   end

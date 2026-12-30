@@ -11,13 +11,14 @@ defmodule Ehos.Version do
   """
 
   use Boundary,
-    deps: [Ehos.Applications, Ehos.Assistants, Ehos.Bundle, Ehos.Landscape],
+    deps: [Ehos.Applications, Ehos.Assistants, Ehos.Bundle, Ehos.EiExport, Ehos.Landscape],
     exports: [History]
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.Manifest
   alias Ehos.Assistants.Document, as: AssistantDocument
   alias Ehos.Bundle
+  alias Ehos.EiExport.Document, as: ExportDocument
   alias Ehos.Landscape.Document, as: GraphDocument
   alias Ehos.Version.Settings
 
@@ -116,16 +117,18 @@ defmodule Ehos.Version do
   @doc """
   The interfaces EHOS accepts, each read from the module that reads it: every `ehos.yaml` and
   manifest version its checks take, every version of a build's index, `bundle.json` (D-146), and
-  the versions of the two documents an application may send with a deployment or a build, its
-  graph documents (D-123) and its assistant document (D-214). A graph document is optional to a
-  deployment: one of another version is skipped, and the deployment kept.
+  the versions of the three documents an application may send with a deployment, its graph
+  documents (D-123), its assistant document (D-214) and its export document (D-EI); a build
+  carries the first two. A graph document is optional to a deployment: one of another version is
+  skipped, and the deployment kept.
   """
   @spec accepts() :: [String.t()]
   def accepts,
     do:
       EhosYaml.versions() ++
         Manifest.versions() ++
-        Bundle.versions() ++ GraphDocument.versions() ++ AssistantDocument.versions()
+        Bundle.versions() ++
+        GraphDocument.versions() ++ AssistantDocument.versions() ++ ExportDocument.versions()
 
   @doc "The versions of other components EHOS requires, as Elixir version requirements."
   @spec requires() :: %{optional(String.t()) => String.t()}

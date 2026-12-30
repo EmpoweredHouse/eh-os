@@ -7,6 +7,8 @@ defimpl Ehos.Audit.Actor, for: Ehos.Accounts.Scope do
   def actor_id(%{workload: %{id: id}}), do: id
   # D-110: a deployment identity acts as itself; the person it acts for is in the row's details.
   def actor_id(%{deployment_identity: %{id: id}}), do: id
+  # D-EI: a recipient reads as itself.
+  def actor_id(%{recipient: %{id: id}}), do: id
   def actor_id(_scope), do: nil
 
   @spec via(Ehos.Accounts.Scope.t()) :: atom()

@@ -17,7 +17,7 @@ defmodule Ehos.PromotionsTest do
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
+  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion, Refusal}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
@@ -1984,6 +1984,98 @@ defmodule Ehos.PromotionsTest do
 
   defp mock_deployment_objects_none,
     do: stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+
+  describe "an export document (D-EI)" do
+    @describetag evidence: "D-EI"
+
+    setup c do
+      # Production runs v2 with no export document.
+      bind_role(
+        c.owner_person,
+        "ehos.registrar",
+        {:application, c.application.id, c.production.id}
+      )
+
+      {:ok, %Promotion{deployment: first}} = Promotions.approve(c.owner, requested!(c).id)
+      assert_received {:written, _spec}
+      activated(first)
+      :ok
+    end
+
+    defp exporting(c, bytes) do
+      environment = ephemeral(c, "export-#{System.unique_integer([:positive])}")
+
+      {:ok, deployment} =
+        Deployments.deploy(c.developer, environment, @later, File.read!(@v2), ei_export: bytes)
+
+      assert_received {:written, _spec}
+      activated(deployment)
+    end
+
+    test "is carried from the candidate to production", c do
+      candidate = exporting(c, Ehos.EiExportFixtures.export_bytes())
+      {:ok, promotion} = request(c, nil, candidate)
+
+      assert {:ok, %Promotion{state: :approved} = approved} =
+               Promotions.approve(c.owner, promotion.id)
+
+      assert_received {:written, _spec}
+      production = Repo.get!(Deployment, approved.deployment_id)
+
+      assert {production.ei_export_document_id, production.ei_export_refusal} ==
+               {candidate.ei_export_document_id, nil}
+
+      assert Ehos.EiExport.document(production.ei_export_document_id) ==
+               Ehos.EiExportFixtures.export_document()
+    end
+
+    test "carries the reasons the candidate's document was refused, so production's is paused",
+         c do
+      refused = Ehos.EiExportFixtures.export_document(%{"application" => "orders"})
+      candidate = exporting(c, Ehos.EiExportFixtures.export_bytes(refused))
+      assert [_ | _] = candidate.ei_export_refusal
+      {:ok, promotion} = request(c, nil, candidate)
+
+      assert {:ok, %Promotion{state: :approved} = approved} =
+               Promotions.approve(c.owner, promotion.id)
+
+      assert_received {:written, _spec}
+      production = Repo.get!(Deployment, approved.deployment_id)
+
+      assert {production.ei_export_document_id, production.ei_export_refusal} ==
+               {nil, candidate.ei_export_refusal}
+    end
+
+    # Production's deployment in force when it was asked for carried the document; it failed, and
+    # the one before it, with the same version and none, is in force again.
+    test "is refused as changed once production's document is another than its request's", c do
+      bytes = Ehos.EiExportFixtures.export_bytes()
+      {:ok, earlier} = request(c, nil, exporting(c, bytes))
+      {:ok, %Promotion{deployment: failing}} = Promotions.approve(c.owner, earlier.id)
+      assert_received {:written, _spec}
+
+      {:ok, promotion} = request(c, nil, exporting(c, bytes))
+      refute Lookup.ei_export_moved?(Repo.preload(promotion, :in_force_deployment))
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^failing.id), set: [state: :failed])
+      assert Lookup.ei_export_moved?(Repo.preload(promotion, :in_force_deployment))
+
+      assert {:error, :changed} = Promotions.approve(c.owner, promotion.id)
+      assert state(promotion) == :requested
+
+      assert [%Event{details: %{"ei_export_document_changed" => true} = details}] =
+               events("promotion.approve", :refused)
+
+      # What a person reads of the refusal names what changed, not the version.
+      assert Promotions.summary(:changed) =~ "export document"
+
+      assert Refusal.sentence(
+               "changed",
+               details,
+               %{"application" => "ledger", "environment" => "production"}
+             ) == "what ledger lets out to recipients in production changed after it was shown"
+    end
+  end
 
   defp mock_delete_deployment_ok, do: stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
 

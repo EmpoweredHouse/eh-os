@@ -1,0 +1,535 @@
+{{- /*
+D-EI: the role `ei`, at `https://ei.<host>/`, through which a recipient reads the views that the
+production applications export, and the description of the business of each that exports one. It asks the governance plane's
+internal listener to decide and record each read, as the data gateway and the MCP server reach it
+(D-149, D-214), and calls an application at its public address. It has no connection to EHOS's
+database, no access to OpenBao or to the cluster's API, and holds no key that signs. It holds the
+installation's pseudonym key, which the installation backs up, and the key its cursors are sealed
+with. It runs only where `ei.enabled` is `true`, and the chart fails without the
+gateway and HTTPS-only applications (`ehos.eiEnabled`).
+
+Its address is served as the MCP server's is (D-117, D-215): an ExternalName Service and an
+Ingress in ehos-addresses, where Traefik ends TLS with a certificate of the addresses' issuer, and
+reaches the role over plain HTTP inside the cluster.
+*/ -}}
+{{- if include "ehos.eiEnabled" . }}
+{{- $given := .Values.ei | default dict -}}
+{{- $replicas := include "ehos.wholeNumber" (dict "value" (dig "replicas" 2 $given) "what" "ei.replicas") | int -}}
+{{- if lt $replicas 2 -}}
+{{- fail "ei.replicas must be at least 2: any pod answers any request, and one pod alone would stop every read at each restart" -}}
+{{- end -}}
+{{- $rateLimit := $given.rateLimit | default dict -}}
+{{- $average := include "ehos.wholeNumber" (dict "value" (dig "average" 20 $rateLimit) "what" "ei.rateLimit.average") | int -}}
+{{- $burst := include "ehos.wholeNumber" (dict "value" (dig "burst" 40 $rateLimit) "what" "ei.rateLimit.burst") | int -}}
+{{- if or (lt $average 1) (lt $burst 1) -}}
+{{- fail "ei.rateLimit.average and ei.rateLimit.burst must each be at least 1" -}}
+{{- end -}}
+{{- /* values.yaml's: the MCP server's request, because the role's own is not measured on a cluster yet (D-241), and a limit that holds the costliest work of the role's 8 connections at once (`Ehos.Ei.Bounded`). */ -}}
+{{- $resources := $given.resources | default (dict
+  "requests" (dict "cpu" "50m" "memory" "80Mi" "ephemeral-storage" "32Mi")
+  "limits" (dict "memory" "1Gi" "ephemeral-storage" "64Mi")) -}}
+{{- $issuer := include "ehos.issuer" . -}}
+{{- if not (regexMatch `^https://[^:/]+$` $issuer) -}}
+{{- fail (printf "the role ei needs EHOS's issuer as https://<host> with no port, not %s: a recipient's token names https://ei.<host>/ as its audience. Set governance.url.port to 443, or set ei.enabled to false" $issuer) -}}
+{{- end -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $addresses := include "ehos.addressesNamespace" . -}}
+{{- $name := include "ehos.name" (dict "context" . "component" "ei") -}}
+{{- $ei := include "ehos.selectorLabels" (dict "context" . "component" "ei") -}}
+{{- $governanceName := include "ehos.name" (dict "context" . "component" "governance") -}}
+{{- $governance := include "ehos.selectorLabels" (dict "context" . "component" "governance") -}}
+{{- $gatewayName := include "ehos.name" (dict "context" . "component" "gateway") -}}
+{{- $environment := include "ehos.environmentSettings" . | fromJson -}}
+{{- $ingressController := $environment.ingressController -}}
+{{- $ingress := include "ehos.applicationIngress" . | fromJson -}}
+{{- $host := include "ehos.eiHost" . -}}
+{{- $ca := (.Values.environments | default dict).caCertificate -}}
+{{- $settings := dict
+  "governance" (printf "https://%s.%s.svc:4444" $governanceName $namespace)
+  "governanceCa" "/etc/ehos/gateway-ca/ca.crt"
+  "tokenFile" "/var/run/ehos/governance/token"
+  "issuer" $issuer
+  "pseudonymKeyFile" "/etc/ehos/ei-pseudonym-key/key"
+  "cursorKeyFile" "/etc/ehos/ei-cursor-key/key"
+  "port" 8080
+  "healthPort" 4001
+-}}
+{{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
+{{- $ownCursor := printf "%s-cursor-key" $name -}}
+{{- /* The pseudonym key: a Secret the installation makes, or one the chart makes and keeps. */ -}}
+{{- $pseudonymSecret := dig "pseudonymKey" "existingSecret" "" $given -}}
+{{- if not (kindIs "string" $pseudonymSecret) -}}
+{{- fail "ei.pseudonymKey.existingSecret must be a Secret's name" -}}
+{{- end -}}
+{{- if eq $pseudonymSecret $ownCursor -}}
+{{- fail (printf "ei.pseudonymKey.existingSecret must not be %s, which the chart makes for the cursors and would delete: make a Secret of another name" $ownCursor) -}}
+{{- end -}}
+{{- $pseudonymName := $pseudonymSecret | default (printf "%s-pseudonym-key" $name) -}}
+{{- $pseudonymKey := "" -}}
+{{- if not $pseudonymSecret -}}
+{{- $kept := dig "data" "key" "" (lookup "v1" "Secret" $namespace $pseudonymName) -}}
+{{- $pseudonymKey = $kept | default (randBytes 32 | b64enc) -}}
+{{- end -}}
+{{- /* The cursor key: a Secret the installation makes, or one the chart makes and keeps. */ -}}
+{{- $cursorSecret := dig "cursorKey" "existingSecret" "" $given -}}
+{{- if not (kindIs "string" $cursorSecret) -}}
+{{- fail "ei.cursorKey.existingSecret must be a Secret's name" -}}
+{{- end -}}
+{{- if eq $cursorSecret $ownCursor -}}
+{{- fail (printf "ei.cursorKey.existingSecret must not be %s, which the chart makes and would delete: copy its key into a Secret of another name" $ownCursor) -}}
+{{- end -}}
+{{- if eq $cursorSecret $pseudonymName -}}
+{{- fail "ei.cursorKey.existingSecret must not be the pseudonym key's Secret: each key has one use" -}}
+{{- end -}}
+{{- $cursorName := $cursorSecret | default $ownCursor -}}
+{{- $cursorKey := "" -}}
+{{- if not $cursorSecret -}}
+{{- $existing := lookup "v1" "Secret" $namespace $cursorName -}}
+{{- $cursorKey = randAlphaNum 64 | b64enc -}}
+{{- with $existing }}{{ $cursorKey = dig "data" "key" $cursorKey . }}{{ end -}}
+{{- end -}}
+{{- if $pseudonymKey }}
+# The installation's pseudonym key: 32 random bytes in Base64, generated once and read back on an
+# upgrade. The secret outlives an uninstall, and an upgrade that turns the role off. The governance
+# plane pins the fingerprint of the key that the first read used, and refuses every read with
+# another key, so a key generated anew never gives a person a new pseudonym in silence. A render
+# without the cluster (`helm template`, Argo CD) cannot read it back and would generate a new key on
+# every render: values.yaml and the README say to name an existing secret there.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $pseudonymName | quote }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  key: {{ $pseudonymKey }}
+---
+{{- end }}
+{{- if $cursorKey }}
+# The key every pod shares to seal the cursors it gives a recipient, generated once and read back on
+# an upgrade. A render without the cluster makes a new one, which refuses every cursor given before
+# it: a recipient starts each read it was in the middle of again. `ei.cursorKey.existingSecret`
+# names one the installation makes instead.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $cursorName | quote }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+type: Opaque
+data:
+  key: {{ $cursorKey }}
+---
+{{- end }}
+{{- if $ca }}
+# The CA that certifies the applications' addresses (D-45), or the ACME server's roots with public
+# certificates: the role verifies each application it reads a view from with it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-applications-ca
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+data:
+  ca.crt: {{ $ca | quote }}
+---
+{{- end }}
+# Bound to no role: its one token is projected for the internal listener's audience, which admits
+# this account to the role's own routes alone (D-EI).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+spec:
+  replicas: {{ $replicas }}
+  selector:
+    matchLabels:
+      {{- $ei | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: ei
+      {{- if or $cursorKey $pseudonymKey }}
+      annotations:
+        # A new key restarts the pods, so all of them seal with the same cursor key, and a changed
+        # pseudonym key is refused at the upgrade that changed it, not at a later restart. A key in
+        # the installation's own Secret is read as each pod starts: restart them when one changes.
+        {{- if $cursorKey }}
+        checksum/cursor-key: {{ $cursorKey | sha256sum | trunc 16 | quote }}
+        {{- end }}
+        {{- if $pseudonymKey }}
+        checksum/pseudonym-key: {{ $pseudonymKey | sha256sum | trunc 16 | quote }}
+        {{- end }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: ei
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: EHOS_ROLE
+              value: ei
+            - name: EHOS_EI
+              value: {{ $settings | toJson | quote }}
+          # Traefik learns that a terminating pod left the Service a little after it is sent
+          # SIGTERM: the pause keeps it answering until then.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          ports:
+            - name: http
+              containerPort: 8080
+            # The probes' own listener, in the pod spec only.
+            - name: health
+              containerPort: 4001
+          # The release boots before the probes' listener starts: as the gateway's (#1984).
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 2
+            failureThreshold: 90
+            timeoutSeconds: 1
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            timeoutSeconds: 1
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: health
+            timeoutSeconds: 1
+          resources:
+            {{- toYaml $resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: governance-token
+              mountPath: /var/run/ehos/governance
+              readOnly: true
+            - name: gateway-ca
+              mountPath: /etc/ehos/gateway-ca
+              readOnly: true
+            - name: pseudonym-key
+              mountPath: /etc/ehos/ei-pseudonym-key
+              readOnly: true
+            - name: cursor-key
+              mountPath: /etc/ehos/ei-cursor-key
+              readOnly: true
+            {{- if $ca }}
+            - name: applications-ca
+              mountPath: /etc/ehos/applications-ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
+        {{- include "ehos.tmpVolume" (dict "resources" $resources "default" "64Mi") | nindent 8 }}
+        # A token for the internal listener's audience alone, which the kubelet renews; it opens
+        # nothing of the API server's.
+        - name: governance-token
+          projected:
+            defaultMode: 288
+            sources:
+              - serviceAccountToken:
+                  audience: {{ include "ehos.internalAudience" . }}
+                  path: token
+                  expirationSeconds: 3600
+        # The gateway CA's certificate, without its key, which certified the internal listener.
+        - name: gateway-ca
+          secret:
+            secretName: {{ $gatewayName }}-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: pseudonym-key
+          secret:
+            secretName: {{ $pseudonymName | quote }}
+            defaultMode: 288
+            items:
+              - key: key
+                path: key
+        - name: cursor-key
+          secret:
+            secretName: {{ $cursorName | quote }}
+            defaultMode: 288
+            items:
+              - key: key
+                path: key
+        {{- if $ca }}
+        - name: applications-ca
+          configMap:
+            name: {{ $name }}-applications-ca
+        {{- end }}
+---
+# A drain stops one pod at a time, so the other answers while it moves (#2119).
+{{ include "ehos.disruptionBudget" (dict "context" . "name" $name "namespace" $namespace "component" "ei") }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+spec:
+  selector:
+    {{- $ei | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# The role's address, as the MCP server's (D-117, D-215): the Service in ehos-system named from
+# ehos-addresses, and an Ingress to it, whose certificate the addresses' issuer gives.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $addresses }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+  annotations:
+    traefik.ingress.kubernetes.io/service.serverstransport: {{ printf "%s-%s@kubernetescrd" (include "ehos.ingressNamespace" .) $name }}
+spec:
+  type: ExternalName
+  externalName: {{ printf "%s.%s.svc.cluster.local" $name $namespace }}
+  ports:
+    - name: http
+      port: 80
+---
+{{- $controller := include "ehos.ingressNamespace" . }}
+{{- $limit := include "ehos.name" (dict "context" . "component" "ei-rate-limit") }}
+{{- $annotations := deepCopy $ingress.annotations }}
+{{- with $ingress.className }}
+{{- $_ := set $annotations "kubernetes.io/ingress.class" . }}
+{{- end }}
+{{- $middlewares := "traefik.ingress.kubernetes.io/router.middlewares" }}
+{{- $buffering := include "ehos.name" (dict "context" . "component" "ei-buffering") }}
+{{- $inFlight := include "ehos.name" (dict "context" . "component" "ei-in-flight") }}
+{{- $inFlightAll := include "ehos.name" (dict "context" . "component" "ei-in-flight-all") }}
+{{- $pool := include "ehos.name" (dict "context" . "component" "ei-pool") }}
+{{- $_ := set $annotations $middlewares (compact (list (printf "%s-%s@kubernetescrd" $controller $limit) (printf "%s-%s@kubernetescrd" $controller $pool) (printf "%s-%s@kubernetescrd" $controller $inFlightAll) (printf "%s-%s@kubernetescrd" $controller $inFlight) (printf "%s-%s@kubernetescrd" $controller $buffering) (get $annotations $middlewares)) | join ",") }}
+# The requests one client address sends, limited before the role asks EHOS about a token: each
+# request costs a call to the internal listener. The role limits each recipient again once EHOS
+# has verified its token, never on a claim it read itself. In ehos-ingress, which Traefik reads,
+# and named by the Ingress's annotation. Counted by the address the connection comes from, and an
+# IPv6 client by its whole /64 (#2111, #2438).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $limit }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+spec:
+  rateLimit:
+    average: {{ $average }}
+    burst: {{ $burst }}
+    period: 1s
+    sourceCriterion:
+      ipStrategy:
+        depth: 0
+        ipv6Subnet: 64
+---
+# The key the requests of all clients share at the bound below. The ingress controller sets this
+# header on each request to `ei.<host>`, over any value a client sends, so a port, a capital letter
+# or a final dot in the Host header reach no other key (#2438).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $pool }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+spec:
+  headers:
+    customRequestHeaders:
+      X-Ehos-Ei-Pool: all
+---
+# The requests all clients together hold open at the ingress controller, so the answers it keeps
+# in memory for them stay bounded however many addresses send requests: each holds up to 1 MiB of
+# an answer in memory (the buffering below), and an answer of the role is at most 4 MiB. Before the
+# bound of one address, so a request it refuses counts against no address (#2438).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $inFlightAll }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+spec:
+  inFlightReq:
+    amount: 64
+    sourceCriterion:
+      requestHeaderName: X-Ehos-Ei-Pool
+---
+# The requests one client address holds open, counted by the address the connection comes from
+# and an IPv6 client by its whole /64, so one address cannot take the 64 above, nor get 8 more for
+# each address it changes to (#2237, #2438).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $inFlight }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+spec:
+  inFlightReq:
+    amount: 8
+    sourceCriterion:
+      ipStrategy:
+        depth: 0
+        ipv6Subnet: 64
+---
+# Every call of the role is a GET with no body. The ingress controller reads a request's whole body
+# before it sends it on, and refuses one of more than 1 byte, the smallest bound Traefik takes (0
+# is none), so a body sent a little at a time holds no connection of a pod. It holds each answer
+# until it ends, up to 1 MiB of it in memory and the rest on disk, Traefik's defaults (#2237).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $buffering }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+spec:
+  buffering:
+    maxRequestBodyBytes: 1
+    memRequestBodyBytes: 1
+---
+# The ingress controller drops a connection to a pod after 1 second unused, before the pod closes
+# it after 2 (`Ehos.Ei`), so it never sends a request on a connection the pod is closing (#2237).
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+spec:
+  forwardingTimeouts:
+    idleConnTimeout: 1s
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ $addresses }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: {{ $name }}-tls
+---
+# D-EI: the ingress controller alone reaches the role, on its port; the role reaches the cluster's
+# DNS, the governance plane's internal listener, and the ingress controller, and nothing else.
+# NetworkPolicy cannot tell a host apart, so through the ingress controller it reaches every
+# address it serves: the applications', the console and EHOS's API, and the data gateway's. Its
+# health port is the kubelet's, whose probes NetworkPolicy does not filter on k3s. kube-router
+# evaluates after a Service's translation, so the rules name pods and their own ports.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-network
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ei
+spec:
+  podSelector:
+    matchLabels:
+      {{- $ei | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ include "ehos.ingressNamespace" . }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $ingressController.podLabels | nindent 14 }}
+      ports:
+        - port: 8080
+          protocol: TCP
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- $governance | nindent 14 }}
+      ports:
+        - port: 4444
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ include "ehos.ingressNamespace" . }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $ingressController.podLabels | nindent 14 }}
+      ports:
+        {{- toYaml $ingressController.ports | nindent 8 }}
+{{- end }}

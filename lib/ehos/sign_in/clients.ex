@@ -3,14 +3,15 @@ defmodule Ehos.SignIn.Clients do
   Where the clients of sign-in come from (D-64): exactly the workloads EHOS deploys that serve
   pages, one per workload × environment, never registered by hand or dynamically, the
   terminal's one client, `ehosctl`, built in (D-89), and the MCP Inspector's, `mcp-inspector`,
-  built in and there only while the installation turns it on, and the AI assistants' clients the
-  installation lists (D-214).
+  built in and there only while the installation turns it on, the AI assistants' clients the
+  installation lists (D-214), and the recipients of the `ei` role, `recipient:<id>` (D-EI).
 
   The implementation is chosen at compile time (`config :ehos, Ehos.SignIn.Clients, impl: module`),
   so `config/runtime.exs` cannot point a release at another: a release derives them from the
   deployments EHOS has made (`Ehos.SignIn.ClientsImpl`), and tests supply theirs.
   """
 
+  alias Ehos.EiRecipients
   alias Ehos.SignIn.{AssistantClients, Client, Settings}
 
   @doc "The client with `client_id`, if there is one."
@@ -36,11 +37,21 @@ defmodule Ehos.SignIn.Clients do
       client_id == Client.terminal_id() -> {:ok, Client.terminal()}
       client_id == Client.inspector_id() -> inspector(Settings.current().mcp_inspector?())
       AssistantClients.url?(client_id) -> listed(AssistantClients.client(client_id))
+      String.starts_with?(client_id, "recipient:") -> recipient(client_id)
       true -> current().fetch(client_id)
     end
   end
 
   def fetch(_client_id), do: :error
+
+  # D-EI: a recipient of the `ei` role while it and one of its keys are live; never the
+  # implementation's, whose workloads' ids have a slash.
+  defp recipient("recipient:" <> id) do
+    case EiRecipients.client(id) do
+      {:ok, %{recipient: recipient, jwks: jwks}} -> {:ok, Client.recipient(recipient, jwks)}
+      :error -> :error
+    end
+  end
 
   defp inspector(true), do: {:ok, Client.inspector()}
   defp inspector(false), do: :error

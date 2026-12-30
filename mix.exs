@@ -242,13 +242,16 @@ defmodule Ehos.MixProject do
       # in :dev and :test only, so its tasks run from this root and the release never has them.
       {:ehos_dev, path: "tools/ehos_dev", only: [:dev, :test]},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
-      # same one an application's dashboard draws with. Not on Hex: from ehos_contract,
-      # pinned to the commit tagged `v0.20.0`, which releases it as 0.13.0. It carries the
-      # schema of the format it draws, which Ehos.Landscape.Document reads from it (#701).
-      {:ehos_contract_graph, "~> 0.13.0",
+      # same one an application's dashboard draws with. Not on Hex: from ehos_contract. It carries
+      # the schema of the format it draws, which Ehos.Landscape.Document reads from it (#701).
+      # D-EI: pinned to the head of the pull request that adds the business description the domain
+      # feed writes (`EhosContract.GraphRenderer.Business`, ehos_contract#809), not merged or
+      # released yet: its version is 0.15.0, the last release, which has no such description. Moved
+      # to its merge commit on main once it is merged.
+      {:ehos_contract_graph, "~> 0.15.0",
        github: "EmpoweredHouse/ehos_contract",
        sparse: "packages/ehos_contract_graph",
-       ref: "cb7d90d9cac62209848a1c4b98166e789e415a17"},
+       ref: "496d56a110e2d1aa99f46421f9d953cc7e44b0a2"},
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
