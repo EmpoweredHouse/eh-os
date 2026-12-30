@@ -18,6 +18,7 @@ defmodule EhosWeb.GrantAPITest do
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials
+  alias Ehos.FreshRecord
   alias Ehos.Mailer.{DeliveryImpl, DeliveryMock}
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, ClientsMock}
@@ -772,8 +773,6 @@ defmodule EhosWeb.GrantAPITest do
     end
 
     test "is counted by an index of its own, whatever else the person did", context do
-      changed(context, 3)
-      Repo.query!("SET LOCAL enable_seqscan = off")
       {ref, me} = {make_ref(), self()}
 
       :telemetry.attach(
@@ -794,8 +793,29 @@ defmodule EhosWeb.GrantAPITest do
       |> json_response(201)
 
       assert_received {^ref, sql, params}
-      %{rows: plan} = Repo.query!("EXPLAIN " <> sql, params)
-      assert Enum.join(List.flatten(plan), "\n") =~ "audit_events_role_changes_index"
+
+      # On a record of the test's own, where the person made 5,000 other decisions in the same place
+      # that day: every other index reads them all, so the planner's choice is no tie (#2996).
+      FreshRecord.create!()
+      changed(context, 3)
+      exchanged_often(context, 5_000)
+      Repo.query!("ANALYZE audit_events")
+
+      # A prepared statement is planned with its values, and may settle on a plan made without them.
+      # EXPLAIN (GENERIC_PLAN) with values bound still plans with them, so the statement is prepared
+      # for the second; that plan reads none of the values EXECUTE needs.
+      nulls = Enum.map_join(params, ", ", fn _value -> "NULL" end)
+      Repo.query!("SET LOCAL plan_cache_mode = force_generic_plan")
+      Repo.query!("PREPARE role_changes_count AS " <> sql)
+      generic = explained("EXECUTE role_changes_count(#{nulls})")
+      Repo.query!("DEALLOCATE role_changes_count")
+      assert generic =~ "actor_id = $1"
+
+      for plan <- [explained(sql, params), generic] do
+        assert plan =~ "using audit_events_role_changes_index on"
+        # The index answers the whole condition: no row is read to be left out.
+        refute plan =~ "Filter:"
+      end
     end
 
     test "counts what the person changed in the last 24 hours", context do
@@ -823,6 +843,31 @@ defmodule EhosWeb.GrantAPITest do
         environment_id: context.production.id
       })
     end
+  end
+
+  defp explained(sql, params \\ []),
+    do: Enum.map_join(Repo.query!("EXPLAIN (COSTS OFF) " <> sql, params).rows, "\n", &hd/1)
+
+  # `count` decisions of Grace there that changed no role, a minute ago.
+  defp exchanged_often(context, count) do
+    at = DateTime.add(DateTime.utc_now(), -60)
+
+    decisions =
+      for _decision <- 1..count do
+        %{
+          id: Ecto.UUID.generate(),
+          occurred_at: at,
+          actor_id: context.grace.id,
+          via: :api,
+          action: "credential.exchange",
+          outcome: :allowed,
+          application_id: context.application.id,
+          environment_id: context.production.id,
+          details: %{}
+        }
+      end
+
+    {^count, _} = Repo.insert_all(Event, decisions)
   end
 
   # The clients of sign-in are exactly `clients`, by client_id.
