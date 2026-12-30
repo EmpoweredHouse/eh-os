@@ -189,6 +189,17 @@ defmodule Ehos.Accounts.PasswordChangeTest do
     end
   end
 
+  describe "the forms" do
+    test "of a reset link and an invitation ask for no current password" do
+      person = person_fixture() |> set_password()
+
+      assert Accounts.change_person_password(person, @new, hash_password: false).errors == []
+
+      assert errors_on(Accounts.change_own_password(person, @new, hash_password: false)) ==
+               %{current_password: ["can't be blank"]}
+    end
+  end
+
   describe "a reset" do
     test "mails the person after the new password is set" do
       person = person_fixture() |> set_password()

@@ -1668,10 +1668,10 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  Returns an `%Ecto.Changeset{}` for a change of the person's own password, which asks for the
-  current password when they have one.
+  Returns an `%Ecto.Changeset{}` for changing the person password, as a reset link or an
+  invitation sets it.
 
-  See `Ehos.Accounts.Person.own_password_changeset/3` for a list of supported options.
+  See `Ehos.Accounts.Person.password_changeset/3` for a list of supported options.
 
   ## Examples
 
@@ -1681,6 +1681,17 @@ defmodule Ehos.Accounts do
   """
   @spec change_person_password(Person.t(), map(), keyword()) :: Ecto.Changeset.t()
   def change_person_password(person, attrs \\ %{}, opts \\ []) do
+    Person.password_changeset(person, attrs, opts)
+  end
+
+  @doc """
+  Returns an `%Ecto.Changeset{}` for a change of the person's own password in the settings, which
+  asks for the current password when they have one, as `update_person_password/3` does.
+
+  See `Ehos.Accounts.Person.own_password_changeset/3` for a list of supported options.
+  """
+  @spec change_own_password(Person.t(), map(), keyword()) :: Ecto.Changeset.t()
+  def change_own_password(person, attrs \\ %{}, opts \\ []) do
     Person.own_password_changeset(person, attrs, opts)
   end
 

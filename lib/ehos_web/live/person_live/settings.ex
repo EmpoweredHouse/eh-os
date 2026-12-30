@@ -83,7 +83,7 @@ defmodule EhosWeb.PersonLive.Settings do
     {held, socket} = EhosWeb.Authorize.held(socket)
     socket = assign(socket, :console?, EhosWeb.Authorize.console?(held))
     email_changeset = Accounts.change_person_email(person, %{}, validate_unique: false)
-    password_changeset = Accounts.change_person_password(person, %{}, hash_password: false)
+    password_changeset = Accounts.change_own_password(person, %{}, hash_password: false)
 
     socket =
       socket
@@ -161,7 +161,7 @@ defmodule EhosWeb.PersonLive.Settings do
 
     password_form =
       socket.assigns.current_scope.person
-      |> Accounts.change_person_password(person_params, hash_password: false)
+      |> Accounts.change_own_password(person_params, hash_password: false)
       |> Map.put(:action, :validate)
       |> to_form()
 
@@ -173,7 +173,7 @@ defmodule EhosWeb.PersonLive.Settings do
     person = socket.assigns.current_scope.person
     true = Accounts.sudo_mode?(person)
 
-    case Accounts.change_person_password(person, person_params) do
+    case Accounts.change_own_password(person, person_params) do
       %{valid?: true} = changeset ->
         {:noreply, assign(socket, trigger_submit: true, password_form: to_form(changeset))}
 
