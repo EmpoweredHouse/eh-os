@@ -294,6 +294,15 @@ defmodule Ehos.CITest do
         do: assert(jobs()[job]["if"] =~ "github.event_name == 'pull_request'")
   end
 
+  # #3023: GitHub ends a job with no bound of its own after 6 hours. A job that calls a reusable
+  # workflow has no `runs-on`, and GitHub takes no limit on it.
+  test "each job that runs on a runner has a time limit" do
+    on_a_runner = for {name, %{"runs-on" => _} = job} <- jobs(), do: {name, job}
+
+    assert on_a_runner != []
+    assert for({name, job} <- on_a_runner, not is_integer(job["timeout-minutes"]), do: name) == []
+  end
+
   # D-200: each shard repeats about 13 minutes of setup, so the core runs in two.
   test "the core runs in two shards" do
     [json] =
