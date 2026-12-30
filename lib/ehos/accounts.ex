@@ -1711,11 +1711,14 @@ defmodule Ehos.Accounts do
 
   ## Examples
 
-      iex> update_person_password(scope, %{password: ...})
+      iex> update_person_password(scope, %{current_password: ..., password: ...})
       {:ok, {%Person{}, [...]}}
 
-      iex> update_person_password(scope, %{password: ...}, session: token)
+      iex> update_person_password(scope, %{current_password: ..., password: ...}, session: token)
       {:ok, {%Person{}, [...], token}}
+
+      iex> update_person_password(scope, %{current_password: "wrong", password: ...})
+      {:error, :invalid_credentials}
 
       iex> update_person_password(scope, %{password: "too short"})
       {:error, %Ecto.Changeset{}}
@@ -1731,9 +1734,14 @@ defmodule Ehos.Accounts do
              | {:too_many_attempts, non_neg_integer()}
              | Ecto.Changeset.t()}
   def update_person_password(%Scope{person: %Person{} = person} = scope, attrs, opts \\ []) do
-    # Validated, checked and hashed before the transaction, so no lock waits on bcrypt.
-    changeset = Person.own_password_changeset(person, attrs)
-    checked = current_password_checked(changeset, person.id, Keyword.get(opts, :client))
+    # Validated, checked and hashed before the transaction, so no lock waits on bcrypt; hashed
+    # only after the limit and the check, so a refused attempt costs no hash.
+    checked =
+      person
+      |> Person.own_password_changeset(attrs, hash_password: false)
+      |> current_password_checked(person.id, Keyword.get(opts, :client))
+
+    new_hash = new_password_hash(person, attrs, checked)
     session = Keyword.fetch(opts, :session)
 
     Audit.decide(
@@ -1741,8 +1749,7 @@ defmodule Ehos.Accounts do
       "person.password_change",
       [subject_id: person.id],
       fn ->
-        with {:ok, %Person{hashed_password: hashed}} <-
-               Ecto.Changeset.apply_action(changeset, :update),
+        with {:ok, hashed} <- new_hash,
              {:ok, checked_hash} <- checked,
              {:ok, current} <- enabled_locked(person.id),
              :ok <- password_unchanged(current, checked_hash),
@@ -1763,9 +1770,9 @@ defmodule Ehos.Accounts do
 
   # #2965: the hash the current password was checked against, read fresh, since the scope's copy
   # of the person is from before the request: `nil` for a person who has no password. A form the
-  # changeset refuses counts no attempt, and is refused before this is read.
-  defp current_password_checked(%Ecto.Changeset{valid?: false}, _person_id, _client),
-    do: {:ok, :not_checked}
+  # changeset refuses counts no attempt.
+  defp current_password_checked(%Ecto.Changeset{valid?: false} = changeset, _person_id, _client),
+    do: Ecto.Changeset.apply_action(changeset, :update)
 
   defp current_password_checked(changeset, person_id, client) do
     person = Repo.get!(Person, person_id)
@@ -1791,6 +1798,16 @@ defmodule Ehos.Accounts do
       do: given_back({:ok, person.hashed_password}, keys),
       else: {:error, :invalid_credentials}
   end
+
+  # The hash checks the new password's length in bytes too, which the form's validation leaves
+  # out, so its changeset can still refuse.
+  defp new_password_hash(person, attrs, {:ok, _checked}) do
+    with {:ok, %Person{hashed_password: hashed}} <-
+           person |> Person.own_password_changeset(attrs) |> Ecto.Changeset.apply_action(:update),
+         do: {:ok, hashed}
+  end
+
+  defp new_password_hash(_person, _attrs, refused), do: refused
 
   # Under the person's lock, which every change of password takes: the password the current one
   # was checked against is still theirs, or none still is.

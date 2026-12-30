@@ -9,7 +9,7 @@ defmodule Ehos.Accounts.PasswordChangeTest do
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{PersonToken, Scope}
+  alias Ehos.Accounts.{Person, PersonToken, Scope}
   alias Ehos.Audit.Event
 
   @new %{"password" => "a new password!", "password_confirmation" => "a new password!"}
@@ -114,6 +114,46 @@ defmodule Ehos.Accounts.PasswordChangeTest do
 
       assert Accounts.update_person_password(scope, again) == {:error, :invalid_credentials}
       assert Accounts.get_person_by_email_and_password(c.person.email, "a new password!")
+    end
+
+    # The attempt is given back after the check and before the transaction: a password set there
+    # is one the check did not see, and the lock does.
+    test "is refused when a password is set between the check and the change", c do
+      meanwhile = Bcrypt.hash_pwd_salt("a password set meanwhile")
+
+      Hammox.stub(Ehos.RateLimitMock, :give_back, fn key ->
+        {1, _rows} =
+          Repo.update_all(from(p in Person, where: p.id == ^c.person.id),
+            set: [hashed_password: meanwhile]
+          )
+
+        Ehos.RateLimitImpl.give_back(key)
+      end)
+
+      attrs = Map.put(@new, "current_password", valid_person_password())
+
+      assert Accounts.update_person_password(Scope.for_person(c.person), attrs) ==
+               {:error, :invalid_credentials}
+
+      assert Accounts.get_person_by_email_and_password(c.person.email, "a password set meanwhile")
+      refute_received {:email, _mail}
+    end
+
+    test "counts a wrong current password against the client too", c do
+      client = "client-#{System.unique_integer([:positive])}"
+
+      for _attempt <- 1..30,
+          do:
+            {:error, :invalid_credentials} =
+              Accounts.log_in_by_password(unique_person_email(), "no", client)
+
+      attrs = Map.put(@new, "current_password", valid_person_password())
+
+      assert {:error, {:too_many_attempts, _retry_after_ms}} =
+               Accounts.update_person_password(Scope.for_person(c.person), attrs, client: client)
+
+      assert {:ok, {_person, _ended}} =
+               Accounts.update_person_password(Scope.for_person(c.person), attrs)
     end
 
     test "is made where the installation sends no mail, and mails nothing", c do
