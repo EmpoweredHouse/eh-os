@@ -46,8 +46,10 @@ defmodule Ehos.Repo.Migrations.RefuseTruncateOfRights do
     end
   end
 
+  # The license tables too: the next migration gives them the same trigger, and one that stopped
+  # half way leaves it on some of them, with no migration recorded to take it away.
   def down do
-    for table <- @tables do
+    for table <- @tables ++ ~w(licenses license_revocations licensing_feature_ends) do
       locked([
         "DROP TRIGGER IF EXISTS rights_are_not_truncated ON public.#{table}",
         "GRANT TRUNCATE ON public.#{table} TO #{@role}"
