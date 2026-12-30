@@ -190,9 +190,10 @@ unless it breaks something. To release a higher version, add `-f version=X.Y.Z` 
 release. The release adds no commit after the merge, so `main` keeps the version of the release.
 
 If the merge commit fails a check of the workflow, or a costly check fails, the workflow does not
-tag the commit. It opens an issue that says why. If the workflow fails before it decides, it opens
-the issue "The release workflow fails before it decides", or comments on it when it is open. The
-issue names the commit and the run. Read that run of `release-pull-request` to find the cause.
+tag the commit. It opens an issue that says why. If the workflow fails or reaches its time limit
+before it decides, it opens the issue "The release workflow fails before it decides", or comments on
+it when it is open. The issue names the commit and the run. Read that run of `release-pull-request`
+to find the cause.
 
 First, check if the tag `vX.Y.Z` exists: `git ls-remote --tags origin vX.Y.Z`. If it exists, the
 workflow tagged the commit before it failed, and a new run refuses the commit. Then read the run of
