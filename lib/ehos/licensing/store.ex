@@ -658,13 +658,7 @@ defmodule Ehos.Licensing.Store do
           :ok = lock()
 
           # Read again under the lock: a write of licenses in between wrote it already.
-          if out_of_date?(opts) do
-            :ok =
-              Accounts.put_second_factor_cover!(
-                second_factor_covered_until(opts),
-                Clock.current().utc_now()
-              )
-          end
+          if out_of_date?(opts), do: :ok = second_factor_cover_written(opts)
 
           {:ok, :ok}
         end,
@@ -672,6 +666,16 @@ defmodule Ehos.Licensing.Store do
       )
 
     :ok
+  end
+
+  # D-266: the database traces the end of the cover, and no person decides this write of it.
+  defp second_factor_cover_written(opts) do
+    until = second_factor_covered_until(opts)
+    :ok = Accounts.put_second_factor_cover!(until, Clock.current().utc_now())
+
+    governance_decision("license.second_factor_cover", %{
+      "covered_until" => until && DateTime.to_iso8601(until)
+    })
   end
 
   @doc "The registration an administrator started last, or `nil`."

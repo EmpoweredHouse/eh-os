@@ -170,11 +170,30 @@ defmodule Ehos.Licensing.ChangesOutsideTest do
     end
   end
 
-  defp traced do
+  describe "the end of the second factor's cover" do
+    setup do
+      stub(ReleaseMock, :keys, fn -> trusted([signing_key()]) end)
+      stub(ReleaseMock, :features, fn -> [] end)
+      :ok
+    end
+
+    test "written again as a node loads the licenses raises no report" do
+      run(fn -> :ok = Store.sync_second_factor_cover() end)
+      run(fn -> Repo.query!("UPDATE second_factor_cover SET covered_until = '2099-01-01'") end)
+      forget_changes()
+
+      run(fn -> :ok = Store.sync_second_factor_cover() end)
+
+      assert {traced(["second_factor_cover"]), reports()} ==
+               {[{"second_factor_cover", "update"}], []}
+    end
+  end
+
+  defp traced(tables \\ @traced) do
     run(fn ->
       Repo.query!(
         "SELECT table_name, operation FROM state_changes WHERE table_name = ANY($1) ORDER BY id",
-        [@traced]
+        [tables]
       ).rows
       |> Enum.map(&List.to_tuple/1)
     end)

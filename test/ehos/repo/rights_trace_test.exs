@@ -51,9 +51,9 @@ defmodule Ehos.Repo.RightsTraceTest do
        []},
     "second_factor_recovery_codes" => {~w(insert update), ~w(used_at), ~w(used_at)},
     "second_factor_requirement" => {@every, [], []},
-    # Whom the requirement covers after an Enterprise license ends: the day kept for that end. Each
-    # write of licenses sets the end with no decision; a new row keeps no day.
-    "second_factor_cover" => {~w(update delete), ~w(covered_until updated_at), []},
+    # Whom the requirement covers after an Enterprise license ends: when the cover ends, and the
+    # day kept for that end. A new row keeps no day.
+    "second_factor_cover" => {~w(update delete), ~w(updated_at), []},
     # A renewal gives the people it newly covers 7 days. When they were mailed grants nothing.
     "second_factor_renewals" => {@every, ~w(mailed_at), []},
     # Since D-257 was amended, the end of the Enterprise license that names the required second

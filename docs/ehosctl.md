@@ -216,6 +216,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | license.open_enterprise_page | `POST /api/v1/license/enterprise-page` (D-251) |
 | license.receive | None: the governance plane's own decision, as it keeps the license server's answer to a registration or to a report (D-212) |
 | license.release_revocation | None: the governance plane's own decision, as a node first finds a revocation of the release that covers a license the installation holds (D-247) |
+| license.second_factor_cover | None: the governance plane's own decision, as a node that loads the licenses finds the stored end of the required second factor's cover out of date (D-257) |
 | license.end | None: the governance plane's own decision, as it writes when an Enterprise license that ended by its time stopped turning on its features (D-247) |
 | license.request_enterprise | None: EHOS before D-251 was amended on 20 December 2026 sent the Enterprise request itself, which no route does now |
 | parked_message.deliver | `POST /api/v1/environments/:name/parked` with `action` `deliver` (D-216) |

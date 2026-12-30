@@ -226,6 +226,9 @@ defmodule Ehos.Audit do
     "license.end" =>
       "Write when an Enterprise license that ended by its time stopped turning on its features " <>
         "(D-247)",
+    "license.second_factor_cover" =>
+      "Write when the cover of the required second factor ends, from the licenses the " <>
+        "installation holds, where the end stored was out of date as a node loaded them (D-257)",
     "license.refresh" => "Send the installation's report to the license server now (D-212)",
     "license.report" => "Send the license server the full report, or only its minimum (D-212)",
     "license.request_enterprise" =>
