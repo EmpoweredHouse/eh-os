@@ -811,8 +811,6 @@ defmodule EhosWeb.GrantAPITest do
       Repo.query!("DEALLOCATE role_changes_count")
       assert generic =~ "actor_id = $1"
 
-      Repo.query!("SET LOCAL plan_cache_mode = force_custom_plan")
-
       for plan <- [explained(sql, params), generic] do
         assert plan =~ "using audit_events_role_changes_index on"
         # The index answers the whole condition: no row is read to be left out.
