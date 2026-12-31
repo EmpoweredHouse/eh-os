@@ -76,7 +76,8 @@ with the cluster's own access can too.
 
 **A change that went past EHOS.** Whoever holds the running server's password can change who may do
 what with SQL, and no decision is recorded. So the database itself writes down each change of the
-tables that hold rights, in a trace that the server can read and never write. As such a change
+tables that hold rights, in a trace that the server can read and never write. The server cannot
+empty such a table at once, nor can the owner by accident. As such a change
 commits with no allowed decision in its transaction, the database adds a report to the audit
 record, and each governance node says it in EHOS's own logs ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)). The
 change is found, not stopped. Someone who also adds a false decision in the same transaction gets

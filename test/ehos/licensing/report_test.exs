@@ -6,9 +6,20 @@ defmodule Ehos.Licensing.ReportTest do
   # Not async: two processes report at once, through the test's shared sandbox and global mocks.
   use Ehos.DataCase, async: false, group: :licensing
 
+  import Ehos.LicensingFixtures, only: [governance_decisions: 1]
   import Hammox
 
-  alias Ehos.Licensing.{Answer, ClientImpl, ClientMock, ReleaseMock, Report, Store, StoredLicense}
+  alias Ehos.Licensing.{
+    Answer,
+    ClientImpl,
+    ClientMock,
+    Queue,
+    ReleaseMock,
+    Report,
+    Store,
+    StoredLicense
+  }
+
   alias Ehos.LicensingFakeServer, as: FakeServer
   alias Ehos.LicensingProtocolExamples, as: Examples
   alias Ehos.Repo
@@ -108,6 +119,55 @@ defmodule Ehos.Licensing.ReportTest do
 
     assert {:ok, %{jti: @ee_jti, edition: :ee}} = Report.reporting(now)
     assert jtis() == Enum.sort([@ce_jti, @ee_jti])
+  end
+
+  # D-269: a license for all Enterprise features gains each new name at the next answer, under the
+  # same jti, so a feature EHOS adds turns on with no new license.
+  test "an answer that brings the EE license held signed again with a new name turns the feature on" do
+    now = report("09-report-new-license")
+    assert {:ok, %{jti: @ee_jti, features: []} = before} = Report.reporting(now)
+    refute Queue.enabled?([before], "required_second_factor", now)
+
+    now = report("29-report-license-gains-feature")
+
+    assert jtis() == Enum.sort([@ce_jti, @ee_jti])
+    assert {:ok, %{jti: @ee_jti, iat: iat} = signed_again} = Report.reporting(now)
+    assert iat == before.iat
+    assert Queue.enabled?([signed_again], "required_second_factor", now)
+
+    # The stored row gains the name too, so the requirement's cover ends with the license (D-257).
+    assert Repo.get_by!(StoredLicense, jti: @ee_jti).features == ["required_second_factor"]
+
+    assert Ehos.Accounts.second_factor_cover_stored() ==
+             {:ok, DateTime.from_unix!(signed_again.exp)}
+
+    assert governance_decisions("license.receive") ==
+             [%{"from" => "report"}, %{"from" => "report"}]
+  end
+
+  # D-269: two reports can overlap, so the answer to the earlier one, with the token from before
+  # the list gained a name, can come last; it does not take the name away.
+  test "an answer that brings the EE license held with fewer names keeps the one held" do
+    _now = report("09-report-new-license")
+    now = report("29-report-license-gains-feature")
+
+    _now = report("09-report-new-license", now)
+
+    assert Repo.get_by!(StoredLicense, jti: @ee_jti).features == ["required_second_factor"]
+    assert {:ok, license} = Report.reporting(now)
+    assert Queue.enabled?([license], "required_second_factor", now)
+  end
+
+  # D-266: what the answer writes, no person decided, so the governance plane records it.
+  test "an answer that changes the licenses is recorded as the governance plane's decision, and one with nothing new is not" do
+    _now = report("07-report-nothing-new")
+    assert governance_decisions("license.receive") == []
+
+    _now = report("09-report-new-license")
+    _now = report("10-report-revoked-license")
+
+    assert governance_decisions("license.receive") ==
+             [%{"from" => "report"}, %{"from" => "report"}]
   end
 
   # D-251: an installation that does not know the state of an Enterprise request ignores it, and

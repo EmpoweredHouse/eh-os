@@ -4,6 +4,10 @@
 and EHOS's API let them do, and the platform plane, how the installation administrator makes a
 server and installs and upgrades EHOS, which no route of the API offers
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+`ehosctl local` is on the platform plane too. It runs a released EHOS in a k3d cluster on a
+person's computer. It invites the first administrator through the release command
+`Ehos.Release.invite/1`, as `ehosctl server invite` does, with no route
+([D-268](adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
 To keep the governed plane in step with the API, every route of EHOS's API, `/api/v1`, names here
 the `ehosctl` command that calls it, or the ehos-tools issue that will add one. A test
 (`test/ehos_web/ehosctl_routes_test.exs`) reads this table and the router, and fails when a route
@@ -214,6 +218,10 @@ when an action has no row, a row names no action, or a route named here is not t
 | license.register | `POST /api/v1/license/register` (D-212) |
 | license.report | `PUT /api/v1/license/report` (D-212) |
 | license.open_enterprise_page | `POST /api/v1/license/enterprise-page` (D-251) |
+| license.receive | None: the governance plane's own decision, as it keeps the license server's answer to a registration or to a report (D-212) |
+| license.release_revocation | None: the governance plane's own decision, as a node first finds a revocation of the release that covers a license the installation holds (D-247) |
+| license.second_factor_cover | None: the governance plane's own decision, as a node that loads the licenses finds the stored end of the required second factor's cover out of date (D-257) |
+| license.end | None: the governance plane's own decision, as it writes when an Enterprise license that ended by its time stopped turning on its features (D-247) |
 | license.request_enterprise | None: EHOS before D-251 was amended on 20 December 2026 sent the Enterprise request itself, which no route does now |
 | parked_message.deliver | `POST /api/v1/environments/:name/parked` with `action` `deliver` (D-216) |
 | parked_message.drop | `POST /api/v1/environments/:name/parked` with `action` `drop` (D-216) |

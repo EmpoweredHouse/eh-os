@@ -409,7 +409,8 @@ defmodule EhosWeb.PersonSessionController do
 
   @doc """
   `POST /people/update-password`: sets the signed-in person's password and reissues their session,
-  with the time of its sign-in and its factors (D-257): a change of password is no new sign-in.
+  with the time of its sign-in and its factors (D-257): a change of password is no new sign-in. A
+  person who has a password gives it too, counted with the wrong passwords of the log-in page.
   """
   @spec update_password(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def update_password(conn, %{"person" => person_params}) do
@@ -420,7 +421,10 @@ defmodule EhosWeb.PersonSessionController do
     person_params = if is_map(person_params), do: person_params, else: %{}
     session = get_session(conn, :person_token)
 
-    case Accounts.update_person_password(scope, person_params, session: session) do
+    case Accounts.update_person_password(scope, person_params,
+           session: session,
+           client: client(conn)
+         ) do
       {:ok, {_person, expired_tokens, reissued}} ->
         # disconnect all existing LiveViews with old sessions
         PersonAuth.disconnect_sessions(expired_tokens)
@@ -428,6 +432,23 @@ defmodule EhosWeb.PersonSessionController do
         conn
         |> put_flash(:info, "You changed your password.")
         |> PersonAuth.put_reissued_token(reissued)
+        |> redirect(to: ~p"/account/profile")
+
+      {:error, :invalid_credentials} ->
+        conn
+        |> put_flash(
+          :error,
+          "EHOS did not change your password. The current password is not correct."
+        )
+        |> redirect(to: ~p"/account/profile")
+
+      {:error, {:too_many_attempts, retry_after_ms}} ->
+        conn
+        |> put_flash(
+          :error,
+          "EHOS did not change your password. It refused too many passwords for your email " <>
+            "address or from your network. Try again in #{minutes(retry_after_ms)}."
+        )
         |> redirect(to: ~p"/account/profile")
 
       # The settings page validates first, so only a request made without it, by someone disabled

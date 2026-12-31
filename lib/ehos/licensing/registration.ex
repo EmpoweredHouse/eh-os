@@ -154,7 +154,10 @@ defmodule Ehos.Licensing.Registration do
     {:ok, state} =
       Repo.transact(fn ->
         :ok = Store.lock()
-        {:ok, kept_answer(Store.registration(), registration, token, now)}
+        version = Store.version()
+        state = kept_answer(Store.registration(), registration, token, now)
+        :ok = Store.received(version, :registration)
+        {:ok, state}
       end)
 
     changed(state)

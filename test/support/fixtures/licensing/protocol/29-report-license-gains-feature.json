@@ -1,0 +1,94 @@
+{
+  "decoded": [
+    {
+      "at": "/request/body",
+      "claims": {
+        "applications": 3,
+        "aud": "https://get-license.empowered.house",
+        "commit": "9b1f3c7d2e4a6b8c0d1e2f3a4b5c6d7e8f9a0b1c",
+        "environments": 2,
+        "features_in_use": [],
+        "iat": 1798624800,
+        "image": "sha256:4e7a1c9d0b3f5e8a2c6d1f0b9e8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b17",
+        "license": "b3e2a8d4-61f7-4f0a-8a8e-5c2d9e4f1b22",
+        "utility_services": 1,
+        "version": "1.0.0"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-report+jwt"
+      }
+    },
+    {
+      "at": "/response/body/licenses/0",
+      "claims": {
+        "edition": "ce",
+        "features": [],
+        "iat": 1797415260,
+        "iss": "https://get-license.empowered.house",
+        "jti": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
+        "nbf": 1797415260,
+        "org": "Example Company",
+        "report": 7,
+        "sub": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "2fkAM--vUG-omOqRIrvW7oDXrdvnicBi0PY6SIjZgxc",
+        "typ": "ehos-license+jwt"
+      }
+    },
+    {
+      "at": "/response/body/licenses/1",
+      "claims": {
+        "edition": "ee",
+        "exp": 1805450400,
+        "features": [
+          "required_second_factor"
+        ],
+        "iat": 1797674400,
+        "iss": "https://get-license.empowered.house",
+        "jti": "b3e2a8d4-61f7-4f0a-8a8e-5c2d9e4f1b22",
+        "nbf": 1797674400,
+        "org": "Example Company",
+        "report": 7,
+        "sub": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "UXVJcOHOQ8pkl39EkclaI4mxHB9SSjF0vE5w4FhMuz8",
+        "typ": "ehos-license+jwt"
+      }
+    }
+  ],
+  "description": "The EE license is for all Enterprise features, and the list of features gained one. The answer brings the same EE license, with the same jti, iat, nbf and exp, signed again with the new name; the installation keeps it in place of the one it held.",
+  "name": "29-report-license-gains-feature",
+  "request": {
+    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiY29tbWl0IjoiOWIxZjNjN2QyZTRhNmI4YzBkMWUyZjNhNGI1YzZkN2U4ZjlhMGIxYyIsImVudmlyb25tZW50cyI6MiwiZmVhdHVyZXNfaW5fdXNlIjpbXSwiaWF0IjoxNzk4NjI0ODAwLCJpbWFnZSI6InNoYTI1Njo0ZTdhMWM5ZDBiM2Y1ZThhMmM2ZDFmMGI5ZThhN2M2ZDVlNGYzYTJiMWMwZDllOGY3YTZiNWM0ZDNlMmYxYTBiIiwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IxNyIsImxpY2Vuc2UiOiJiM2UyYThkNC02MWY3LTRmMGEtOGE4ZS01YzJkOWU0ZjFiMjIiLCJ1dGlsaXR5X3NlcnZpY2VzIjoxLCJ2ZXJzaW9uIjoiMS4wLjAifQ.stTvJdMZLbLlpdIQjeSZ2W29KlESGfkwzjj7ZcTEFOJ4eYaX2v2zuGKhwJC3Of-9Bkz1wE_XDyYJLuoGrs43AQ",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/jwt"
+    },
+    "method": "POST",
+    "path": "/api/v1/reports"
+  },
+  "response": {
+    "body": {
+      "enterprise_request": null,
+      "licenses": [
+        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiMmZrQU0tLXZVRy1vbU9xUklydlc3b0RYcmR2bmljQmkwUFk2U0lqWmd4YyIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiY2UiLCJmZWF0dXJlcyI6W10sImlhdCI6MTc5NzQxNTI2MCwiaXNzIjoiaHR0cHM6Ly9nZXQtbGljZW5zZS5lbXBvd2VyZWQuaG91c2UiLCJqdGkiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJuYmYiOjE3OTc0MTUyNjAsIm9yZyI6IkV4YW1wbGUgQ29tcGFueSIsInJlcG9ydCI6Nywic3ViIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCJ9.1bO-5MMSBm4ezKh9yC7rwsH34s6BkFEcxBA1QK8M2AgUuoqxIG6bSzoNi-Q93c_g8VHJF_U-lGAgGOs8EFSXDg",
+        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVVhWSmNPSE9ROHBrbDM5RWtjbGFJNG14SEI5U1NqRjB2RTV3NEZoTXV6OCIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiZWUiLCJleHAiOjE4MDU0NTA0MDAsImZlYXR1cmVzIjpbInJlcXVpcmVkX3NlY29uZF9mYWN0b3IiXSwiaWF0IjoxNzk3Njc0NDAwLCJpc3MiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImp0aSI6ImIzZTJhOGQ0LTYxZjctNGYwYS04YThlLTVjMmQ5ZTRmMWIyMiIsIm5iZiI6MTc5NzY3NDQwMCwib3JnIjoiRXhhbXBsZSBDb21wYW55IiwicmVwb3J0Ijo3LCJzdWIiOiJVMU41d25ucV82N205VXJaS3lEc2N6ck05R3lkV20tcW9teUVhX0JoN3M4In0.kXKLfiJ2hGoJ34WKRegYcVCHNflzyMPhaUOluKUYhGjdGPKj9WJe0s8cJxYZRnfHZT8rvC8Za1YKfqY6o-qPAA"
+      ],
+      "revoked_keys": [],
+      "revoked_licenses": []
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "time": 1798624800
+}

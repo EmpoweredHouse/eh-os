@@ -274,10 +274,12 @@ defmodule Ehos.LicensingProtocolExamplesTest do
         |> Enum.find(&(&1["edition"] == "ee"))
 
       for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}}} <- files do
-        # The EE license reached the installation in 09's answer, and holds until 10's revokes it.
+        # The EE license reached the installation in 09's answer, and holds until 10's revokes it;
+        # 29's report comes while it holds, before it gains a name (D-269).
         in_force =
           if file in ~w(10-report-revoked-license.json 11-report-revoked-key.json
-                        17-report-wrong-edition-revocation.json),
+                        17-report-wrong-edition-revocation.json
+                        29-report-license-gains-feature.json),
             do: ee,
             else: ce
 

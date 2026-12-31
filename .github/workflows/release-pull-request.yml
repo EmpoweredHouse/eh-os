@@ -7,8 +7,9 @@
 # (`ehos-release-tag.yml`) tags it `vX.Y.Z`, with the message `ehos-release: run <this run's id>`,
 # and release.yml publishes that tag once it has found this run's shards passed. A refused release
 # opens an issue that says why, and `action: tag` with the merge commit runs the last three again,
-# under a name that holds the commit (run-name), which release.yml reads. If `merged` fails before
-# its verdict, `merged-fails` opens an issue, since `tag` then does not run.
+# under a name that holds the commit (run-name), which release.yml reads. If `merged` fails or
+# reaches its time limit before its verdict, `merged-fails` opens an issue, since `tag` then does
+# not run.
 #
 # This is the one workflow that names the release App's secrets, and no workflow here names the
 # environment that holds them: the called jobs do, in ehos-tools, which read them only after they
@@ -88,11 +89,13 @@ jobs:
   # issue would say that the commit has no tag. As `Report Cluster on main` in ci.yml, this opens an
   # issue, or comments on the open one. On a failed `merged`, it runs exactly when `tag` does not:
   # when no release was found (a push that is not a release's merge can fail here too), or a release
-  # was found and no verdict given. A failed check that gave a verdict is `tag`'s to report.
+  # was found and no verdict given. A failed check that gave a verdict is `tag`'s to report. A job that
+  # reaches its time limit is `cancelled`, not `failure` (#3041), and `!cancelled()` still leaves out
+  # a run that a person cancels. `skipped` is an `open` or a `refresh`, which has no commit to tag.
   merged-fails:
     name: Report a release stage that failed
     needs: merged
-    if: ${{ !cancelled() && needs.merged.result == 'failure' && (needs.merged.outputs.release != 'true' || needs.merged.outputs.refused == '') }}
+    if: ${{ !cancelled() && (needs.merged.result == 'failure' || needs.merged.result == 'cancelled') && (needs.merged.outputs.release != 'true' || needs.merged.outputs.refused == '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
@@ -106,7 +109,7 @@ jobs:
         run: |
           title='The release workflow fails before it decides'
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="The stage \`merged\` of the release workflow failed on $COMMIT before it decided whether to tag the commit: $run. If the commit is the merge of a release, the workflow did not tag it. Repair the cause, then tag it again as docs/releases.md, \"Make a release\", says."
+          body="The stage \`merged\` of the release workflow failed or reached its time limit on $COMMIT before it decided whether to tag the commit: $run. If the commit is the merge of a release, the workflow did not tag it. Repair the cause, then tag it again as docs/releases.md, \"Make a release\", says."
           number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
             --jq "map(select(.title == \"$title\")) | first | .number // empty")
           if [[ -n "$number" ]]; then

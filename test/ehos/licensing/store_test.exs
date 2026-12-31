@@ -119,6 +119,21 @@ defmodule Ehos.Licensing.StoreTest do
     assert Store.ends(@start + 2 * @day) == %{enterprise: nil, features: %{}}
   end
 
+  # D-269: the license server signs a license again at each answer; the row the store reads and
+  # the database traces follows the token the node enforces.
+  test "a license signed again with other claims replaces every claim its row keeps", c do
+    claims = install(c, ee_claims(c.sub, @start))
+    [license] = Node.held(Node.context(trusted([c.key]), c.sub, Store.revocations(), @start))
+    signed_again = %{license | exp: license.exp + @day, features: ["sso", "audit"]}
+
+    locked(fn -> Store.put(signed_again, [], c.admin.person.id, true) end)
+
+    assert %StoredLicense{exp: exp, features: ["sso", "audit"]} =
+             Repo.get!(StoredLicense, claims["jti"])
+
+    assert exp == license.exp + @day
+  end
+
   test "a license whose key the release revokes ends when a node first finds it, and its row stays",
        c do
     claims = install(c, ee_claims(c.sub, @start))
@@ -132,6 +147,10 @@ defmodule Ehos.Licensing.StoreTest do
 
     assert [%StoredLicense{jti: jti}] = Repo.all(StoredLicense)
     assert jti == claims["jti"]
+
+    # D-266: no person decided it, so the governance plane records it as its own decision.
+    assert governance_decisions("license.release_revocation") ==
+             [%{"kids" => [kid(c.key, :ee)], "jtis" => []}]
   end
 
   test "a license the release revokes by its jti ends when a node first finds it, and its row goes",
@@ -161,6 +180,8 @@ defmodule Ehos.Licensing.StoreTest do
 
     assert {Store.version(), Store.ends(@start + 5 * @day)} ==
              {version, %{enterprise: @start + 2 * @day, features: %{"sso" => @start + 2 * @day}}}
+
+    assert length(governance_decisions("license.release_revocation")) == 1
   end
 
   test "a release whose revocations cover no stored license writes nothing", c do
@@ -173,6 +194,8 @@ defmodule Ehos.Licensing.StoreTest do
     assert {Store.version(), Store.revocations(), Store.ends(@start + 2 * @day)} ==
              {version, %{kids: MapSet.new(), jtis: MapSet.new()},
               %{enterprise: nil, features: %{}}}
+
+    assert governance_decisions("license.release_revocation") == []
   end
 
   test "a release that revokes a license before it starts gives it no end", c do

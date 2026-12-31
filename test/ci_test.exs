@@ -762,15 +762,16 @@ defmodule Ehos.CITest do
 
   # D-205: a `merged` stage that fails gives `tag` no verdict. Its own job opens an issue, as
   # `Report Cluster on main` does, for a push and for a run by hand that tags again.
-  test "a release stage that fails before it decides opens an issue on its commit" do
+  test "a release stage that fails or reaches its time limit before it decides opens an issue on its commit" do
     %{"jobs" => jobs} = YamlElixir.read_from_file!(@release)
     report = jobs["merged-fails"]
     [step] = report["steps"]
 
     assert report["needs"] == "merged"
-    # It runs on a failed `merged` exactly when `tag`, which reports a verdict, does not.
+    # It runs on a failed `merged` exactly when `tag`, which reports a verdict, does not. A job
+    # that its time limit ends is `cancelled` (#3041).
     assert report["if"] ==
-             "${{ !cancelled() && needs.merged.result == 'failure' && (needs.merged.outputs.release != 'true' || needs.merged.outputs.refused == '') }}"
+             "${{ !cancelled() && (needs.merged.result == 'failure' || needs.merged.result == 'cancelled') && (needs.merged.outputs.release != 'true' || needs.merged.outputs.refused == '') }}"
 
     assert jobs["tag"]["if"] ==
              "${{ !cancelled() && needs.merged.outputs.release == 'true' && (needs.merged.result == 'success' || needs.merged.outputs.refused != '') }}"

@@ -661,6 +661,11 @@ Each installation is recorded as `license.install`, allowed or refused. A refuse
 as `license.read`. A registration is recorded as `license.register`, a report now as
 `license.refresh`, a change of the report as `license.report`, and the address of the Enterprise
 page as `license.open_enterprise_page`.
+EHOS records its own writes of licenses as the governance plane's decisions, with no person:
+`license.receive` when it keeps what the license server sends, `license.release_revocation` when a
+node finds a revocation of the release, `license.end` when it writes the end of a license that
+ended by its time, and `license.second_factor_cover` when a node finds the stored end of the
+required second factor's cover out of date.
 
 | Status | `error` | When |
 | --- | --- | --- |

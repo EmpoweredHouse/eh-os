@@ -55,9 +55,11 @@ security add-generic-password -s ehos-ghcr-token -a "$USER" -w
 ```
 
 and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)"` and
-`GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)"`. Elsewhere, `read -rs
-GHCR_TOKEN` asks for it without showing it or keeping it in the shell's history, and
-`GHCR_TOKEN="$GHCR_TOKEN" ehosctl install` passes it to the one command.
+`GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)"`.
+
+Elsewhere, a command can ask for the secret. The guide of `ehosctl server` has
+[the command for the passphrase](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server.md#give-the-state-passphrase).
+[Install EHOS](#3--install-ehos) has the command for the token.
 
 ### Who owns the installation
 
@@ -122,7 +124,7 @@ share:
 
 The file is encrypted with its passphrase. It holds:
 
-- a copy of `~/.ehos/<installation>/`, with the state of the server;
+- a copy of `~/.ehos/<installation>/`, with the state of the server, but not its recovery kits;
 - the state passphrase;
 - the key of OpenBao ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
 - the key of second factors
@@ -137,8 +139,11 @@ EHOS, first do
 
 The installation administrator who owns the state writes the file, after the first `ehosctl install`:
 
-1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. Open the tunnel,
-   and write the file:
+1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. `ehosctl` 0.78.0
+   and earlier write the file in the current directory. Later versions write it in
+   `~/.ehos/<installation>/recovery-kits/`, a folder that only you can open. With 0.78.0 or earlier,
+   run the command outside a Git repository, or give `--output` a path outside one. A commit or a
+   push copies the file, and the history keeps it. Open the tunnel, and write the file:
 
    ```bash
    ehosctl server tunnel --installation <installation>
@@ -146,12 +151,13 @@ The installation administrator who owns the state writes the file, after the fir
    ```
 
    age asks for the passphrase of the file. If you give none, age makes one and prints it. The
-   command writes `ehos-<installation>-recovery-kit-<date>.age` in the current directory, and prints
-   which keys it holds. It writes no unencrypted key to the disk. For a second file on one day, give
-   another name with `--output`.
+   command writes `ehos-<installation>-recovery-kit-<date>.age`. It prints the path of the file and
+   which keys the file holds. It writes no unencrypted key to the disk. For a second file on one
+   day, give another path with `--output`.
 2. Give the file to the company. Tell the company the passphrase over another channel.
 3. The company opens the file once, to test the passphrase: `age -d <file> > /dev/null`.
-4. Remove the file from your computer.
+4. Remove the file from your computer. The state passphrase in the file opens the copies of
+   the database that `ehosctl server backup` keeps on your computer.
 
 Write a new file:
 
@@ -448,7 +454,18 @@ If an application has a private image, give the token of the cluster in the same
 GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install
 ```
 
-About three minutes. It reads the release's `release.json`, which names its image and its chart,
+If the token is not in the keychain, use this command. If you gave options to `ehosctl install`, such
+as `--version`, add them here too. Paste the command. If `GitHub token:` does not show, press Enter.
+When it shows, paste the token, then press Enter. The terminal does not show the token, and the
+shell does not keep it in its history:
+
+```bash
+(unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] && GHCR_TOKEN="$v" ehosctl install)
+```
+
+If the token is empty, `ehosctl install` does not start: run the command again.
+
+The install takes about three minutes. It reads the release's `release.json`, which names its image and its chart,
 each by digest, so no digest is copied by hand. It installs CloudNativePG, cert-manager and
 trust-manager, the installation's own certificate authority, and EHOS from that release. The console
 then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with dashes.
@@ -1955,11 +1972,12 @@ listed addresses reach the server, add the address of the service to the list.
   the installation's provider, region and console, and removes nothing until you type the
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
-  `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. The folder also
-  holds the copies of EHOS's database, in `backups/`: move them to another place before you remove
-  it. If you do not make the server again, remove that folder. Then remove its copy and the state
-  passphrase from the shared password manager. Keep the passphrase if another installation uses it,
-  or while you keep a copy of EHOS's database that it opens. The file of the recovery kit
+  `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. If you do not
+  make it again, first move two things in that folder to another place: the recovery kits in
+  `recovery-kits/`, and the copies of EHOS's database in `backups/`. Then remove
+  `~/.ehos/<installation>/`. Then remove its copy and the state passphrase from the shared
+  password manager. Keep the passphrase if another installation uses it, or while you keep a copy of
+  EHOS's database that it opens. The file of the recovery kit
   ([The recovery kit](#the-recovery-kit)) holds the keys of the snapshots and of these copies. The
   company removes the file only when it keeps none of them.
   An `up` from a copy that stays makes a new server. If no other installation pulls with the
@@ -2817,11 +2835,14 @@ change the server while you adopt it.
 
 2. Make a new state passphrase of at least 16 characters in the password manager of the company,
    and save it there first. Do not use the passphrase of the old copy: the people who left can know
-   it. Then paste it into this command, which does not show it:
+   it. Then paste this command. If `State passphrase:` does not show, press Enter. When it shows,
+   paste the passphrase, then press Enter. The terminal does not show the passphrase:
 
    ```bash
-   IFS= read -rs EHOS_STATE_PASSPHRASE && export EHOS_STATE_PASSPHRASE
+   printf 'State passphrase: ' && IFS= read -rs EHOS_STATE_PASSPHRASE && echo && [ -n "${EHOS_STATE_PASSPHRASE:+set}" ] && export EHOS_STATE_PASSPHRASE && echo 'The passphrase is set.'
    ```
+
+   If `The passphrase is set.` does not show, the passphrase was empty: run the command again.
 
 3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
    lists the resources with the first, and OpenTofu reads them with the second. The account must
@@ -2865,8 +2886,8 @@ change the server while you adopt it.
    On Oracle Cloud, give `up`
    `--oci-profile` with a profile that can change the server, unless that profile is `DEFAULT`.
    `up` records the profile.
-6. If `~/.ehos/<installation>.old/backups/` holds copies of EHOS's database that you want to keep,
-   move them to another place.
+6. If `~/.ehos/<installation>.old/` holds copies of EHOS's database in `backups/`, or recovery kits in
+   `recovery-kits/`, move those that you want to keep to another place.
 7. Write a new recovery kit ([The recovery kit](#the-recovery-kit)). It holds the new folder and the
    new passphrase. Keep the old recovery kit as long as that section says: it holds the passphrase
    that opens the old copies. Remove the old copy of the folder and its passphrase from the password

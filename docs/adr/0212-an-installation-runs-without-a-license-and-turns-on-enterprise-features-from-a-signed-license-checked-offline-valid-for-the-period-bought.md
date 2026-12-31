@@ -7,6 +7,15 @@ consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
+*Amended by [D-269](0269-an-enterprise-license-turns-on-all-enterprise-features-by-default-and-the-license-server-signs-each-new-one-into-it-at-the-next-answer.md) (accepted, 30 December 2026, not built yet):* an EE license is for
+all Enterprise features by default, and one with chosen features is the exception. The license
+server signs the names of every entry of the list of features into a license for all features at
+each answer, so a company gets a feature that EHOS adds with no new license. An installation
+still reads each name in `features` as a string; the claims do not change. It keeps a license
+signed again with every claim of the new token, and refuses one from an answer that names fewer
+features. A
+license that allows no report names the features of the day it was signed.
+
 *Amended by [D-265](0265-who-administers-ehos-day-to-day-decides-what-is-a-service-a-community-feature-stays-as-released-and-a-contribution-is-licensed-to-empoweredhouse-alone.md) (27 December 2026):* a feature in a release of
 CE stays in CE as it was released, a new capability of it may be in EE, and a feature may leave all
 editions for a technical or security reason.

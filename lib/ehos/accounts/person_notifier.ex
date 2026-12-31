@@ -1,9 +1,10 @@
 defmodule Ehos.Accounts.PersonNotifier do
   @moduledoc """
   Sends a person the emails EHOS writes them: an invitation, a sign-in link, a link that resets a
-  password or confirms a new address, and the one that tells an approver a promotion waits for
-  them, and the one that tells a person a GitHub account is linked to them. Each is rendered in `ehos_design`'s mail layout, `EhosDesign.Mail`, as HTML and as plain
-  text (D-122).
+  password or confirms a new address, the one that tells an approver a promotion waits for them,
+  the one that tells a person a GitHub account is linked to them, and the notices that tell a
+  person their password or their second factors changed. Each is rendered in `ehos_design`'s mail
+  layout, `EhosDesign.Mail`, as HTML and as plain text (D-122).
 
   Each link must be absolute, as the console's are: the layout raises `ArgumentError` on any
   other, since it leads a button only to an `http`, `https` or `mailto` link.
@@ -374,6 +375,38 @@ defmodule Ehos.Accounts.PersonNotifier do
          "Your account has no second factor yet. Add one on the tab Second factor of your " <>
            "account. If you have none on that day, EHOS shows you only that page until you add one."},
         action("Add a second factor", "#{console}#{@second_factor_path}")
+      ]
+    })
+  end
+
+  @doc """
+  Mails `person` that someone set a new password for their account: in the settings, with a reset
+  link, with an invitation, or at the question after a password. It says what to do if it was not
+  them, and holds no password.
+  """
+  @spec deliver_password_changed(Person.t()) :: {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_password_changed(%Person{} = person) do
+    deliver(person.email, password_changed(person))
+  end
+
+  # As a second factor's notice: most who get it set the password themselves and do nothing, so
+  # the way to a new password is a link under its sentence, not a button (#2897).
+  defp password_changed(person) do
+    {%{context: installation} = base, console} = base()
+
+    Map.merge(base, %{
+      subject: "A new password on #{installation}",
+      preview: "If it was you, do nothing.",
+      label: "Password",
+      heading: "A new password",
+      body: [
+        {:paragraph,
+         "Someone set a new password for #{person.email}. EHOS signed out your other sessions " <>
+           "and your terminals."},
+        {:paragraph, "If it was you, do nothing."},
+        {:paragraph,
+         "If it was not you, set a new password now. Then tell a person who manages people."},
+        reset_link(console)
       ]
     })
   end
