@@ -127,8 +127,8 @@ Where it falls short of the target:
   An installation keeps a license that the server signs again with more names, with every claim
   of its row taken from the new token. It refuses a token of a license it holds that an answer
   brings with fewer features, since that token is the answer to an earlier report.
-- **The console does not tell of a newer EHOS yet.** The license server's answer names no release,
-  and the console links no list of releases
+- **The console does not tell of a newer EHOS yet.** The license server's answer names no release.
+  The console only links the list of releases, so a person must open it to see a newer one
   ([#3070](https://github.com/EmpoweredHouse/eh-os/issues/3070)).
 - **A feature says that it needs Enterprise** in the list of features, which names one
   ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The one way a feature asks, `Ehos.Licensing.require/2`, and
