@@ -63,7 +63,7 @@ defmodule Ehos.Audit do
     "person.password_change" => "Change one's own password",
     "person.second_factor_link" =>
       "Ask for a link that shows one's mailbox before one sets up 2FA (D-257)",
-    "person.second_factor_add" => "Add an authenticator app of one's own for 2FA (D-257)",
+    "person.second_factor_add" => "Add a passkey or an authenticator app of one's own (D-257)",
     "person.second_factor_rename" =>
       "Name a passkey or an authenticator app of one's own again (D-257)",
     "person.second_factor_remove" =>

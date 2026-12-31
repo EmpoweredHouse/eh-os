@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: The console, the mails and the messages call the second factor "two-factor authentication (2FA)", and name what a person adds as a passkey or an authenticator app. "Remove second factors" on People is now "Reset 2FA". Addresses, the API, its fields and refusal codes do not change.
+body: The console, the mails and the messages call the second factor "two-factor authentication (2FA)", and name what a person adds as a passkey or an authenticator app. "Remove second factors" on People is now "Reset 2FA". Addresses, JSON fields and refusal codes do not change; the sentences of refusals and errors do.
 time: 2026-12-31T16:45:17.768006+01:00
 custom:
     Breaking: "No"

@@ -150,7 +150,7 @@ defmodule EhosWeb.PersonAuth do
   defp second_factor_change(:removed_on_server),
     do:
       "the installation administrator reset your sign-in on the server, and removed your " <>
-        "passkeys and authenticator apps if you had any"
+        "passkeys, authenticator apps and recovery codes if you had any"
 
   # #2823: the password changed, or the person was disabled, while they signed in. Nothing started,
   # and the session the browser held stays as it was.
@@ -167,8 +167,8 @@ defmodule EhosWeb.PersonAuth do
 
   defp not_started_message(:new_password_required),
     do:
-      "EHOS did not sign you in. Someone reset the two-factor authentication (2FA) of your " <>
-        "account. Set a new password first."
+      "EHOS did not sign you in. Someone reset the sign-in of your account. Set a new " <>
+        "password first."
 
   defp not_started_message(:second_factor_required),
     do:

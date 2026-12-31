@@ -339,7 +339,6 @@ A person who lost their phone cannot sign in. A people manager resets the 2FA of
 they made sure that it is them who asks. EHOS then:
 
 - removes the passkeys, the authenticator apps and the recovery codes of the person;
-
 - ends every session of the person, what they signed in to through EHOS, and their terminals;
 - lets the person enter codes again, as below;
 - refuses the old password alone, with a sign-in link too, until the person sets a new password;

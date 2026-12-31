@@ -341,7 +341,11 @@ defmodule Ehos.Release do
 
     case Accounts.release_second_factors(email) do
       {:ok, %{person: person, link: {kind, token}, code: {code, expires_at}}} ->
-        IO.puts("EHOS reset the 2FA of #{person.email} and ended their sessions.")
+        IO.puts(
+          "EHOS reset the sign-in of #{person.email}, removed their passkeys, authenticator " <>
+            "apps and recovery codes, if any, and ended their sessions."
+        )
+
         IO.puts(link_line(kind))
         IO.puts(sign_in_url(token))
 

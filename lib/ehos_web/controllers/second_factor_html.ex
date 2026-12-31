@@ -29,8 +29,8 @@ defmodule EhosWeb.SecondFactorHTML do
           <.header>
             Set a new password
             <:subtitle>
-              Someone reset the two-factor authentication (2FA) of your account {@person.email},
-              and your old password alone does not sign you in. Enter the code that you got from a person who
+              Someone reset the sign-in of your account {@person.email}, and your old password
+              alone does not sign you in. Enter the code that you got from a person who
               manages people or from the installation administrator, and a new password.
             </:subtitle>
           </.header>
