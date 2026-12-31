@@ -167,7 +167,8 @@ The installation administrator who owns the state writes the file, after the fir
 1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. The command
    writes the file in `~/.ehos/<installation>/recovery-kits/`, a folder that only you can open.
    An `ehosctl` before 0.79.0 writes it in the current directory, which can be a Git repository:
-   update `ehosctl` first. Open the tunnel, and write the file:
+   update `ehosctl` first. A commit can publish the file, and the history keeps it. Open the
+   tunnel, and write the file:
 
    ```bash
    ehosctl server tunnel --installation <installation>
