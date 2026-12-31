@@ -171,8 +171,8 @@ What runs departs from this in places:
   upgraded again.
 
 An upgrade replaces every pod of EHOS at once, and each new pod needs room beside the old one for a
-moment. What runs: EHOS's pods, but its databases, come before an application's pod in the
-scheduler's queue and evict none to start
+moment. What runs: EHOS's pods made beside their old pod, in a rolling update, come before an
+application's pod in the scheduler's queue and evict none to start
 ([`priority-classes.yaml`](../../../deploy/charts/ehos/templates/priority-classes.yaml)), so on a
 node without the room a new pod of EHOS's waits while its old pod serves, and the upgrade waits
 with it. A part of EHOS with two or more replicas replaces its pods one at a time, with no extra

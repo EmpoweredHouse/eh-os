@@ -1928,8 +1928,9 @@ listed addresses reach the server, add the address of the service to the list.
     databases of EHOS work the same way.
   - The new pods of EHOS need 153m of CPU and 336 MiB of memory free beside what the pods of the
     server request. If the server has less, some new pods wait, and their old pods keep working.
-    `ehosctl upgrade` then fails after 10 minutes. The upgrade continues by itself when the server
-    has room. [The smallest server](#1--make-the-server) does not have this room beside an
+    `ehosctl upgrade` then fails after 10 minutes, and the upgrade is not complete. The new pods
+    still start by themselves when the server has room. Then run `ehosctl upgrade` again with the
+    same version: it completes the upgrade, and changes nothing that is already in place. [The smallest server](#1--make-the-server) does not have this room beside an
     application. To see what the pods request, open the tunnel and run `kubectl describe node`: the
     section "Allocated resources" shows it.
   - If an upgrade waits for room, make room: give the server more CPU or memory, or remove an

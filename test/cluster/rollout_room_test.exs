@@ -210,9 +210,38 @@ defmodule Ehos.Cluster.RolloutRoomTest do
 
     Enum.join(
       ["preempted:" | preemptions(DateTime.from_unix!(0))] ++
-        ["pods:" | pending] ++ ["events:" | events] ++ ["allocated:", allocated],
+        ["pods:" | pending] ++
+        ["events:" | events] ++
+        ["allocated:", allocated, "deployments:" | conditions(deployments)] ++
+        ["not ready:" | not_ready_logs(deployments)],
       "\n"
     )
+  end
+
+  # Why a Deployment did not end its rollout: its conditions, such as ProgressDeadlineExceeded.
+  defp conditions(deployments) do
+    for {dns, name} <- Map.keys(deployments) do
+      conditions = json!(["-n", dns, "get", "deployment", name])["status"]["conditions"] || []
+
+      "#{dns}/#{name}: " <>
+        Enum.map_join(conditions, "; ", &"#{&1["type"]}=#{&1["status"]} #{&1["message"]}")
+    end
+  end
+
+  # Why a new pod that runs is not ready: the last lines of its containers, now and before a
+  # restart, with any credential taken out, since CI's log keeps what a test prints.
+  defp not_ready_logs(deployments) do
+    for {dns, _name} <- Map.keys(deployments) |> Enum.uniq_by(&elem(&1, 0)),
+        pod <- json!(["-n", dns, "get", "pods", "--field-selector", "status.phase=Running"]),
+        Map.has_key?(deployments, {dns, deployment(pod)}),
+        Enum.any?(pod["status"]["containerStatuses"] || [], &(not &1["ready"])),
+        previous <- [[], ["--previous"]] do
+      name = pod["metadata"]["name"]
+      logs = ["-n", dns, "logs", name, "--all-containers", "--ignore-errors", "--tail=40"]
+
+      "#{dns}/#{name}#{if previous != [], do: " (before its restart)"}:\n" <>
+        (kubectl(logs ++ previous) |> elem(0) |> redacted())
+    end
   end
 
   defp surge(count, _replicas) when is_integer(count), do: count

@@ -9,13 +9,13 @@ consulted: [D-138, D-143, D-241, "#952", "#1736", "#1984", "#3081"]
 
 ## In short
 
-When EHOS is upgraded, each part of it starts a new copy before the old copy stops. On a small
-server, these new copies need more processor time than the server has free. Until now, the server
-then stopped applications to make room, and a production application could be down for some
-minutes. With this decision, a new copy of EHOS waits for free room and stops no application. While
-it waits, the old copy keeps working, so the console and the sign-in of applications do not stop. A
-part that runs two copies replaces them one at a time, so it needs no extra room. On a full server,
-the upgrade waits until there is room.
+When EHOS is upgraded, most parts of it start a new copy before the old copy stops. On a small
+server, these new copies need more processor time than is free. Until now, the server then stopped
+applications to make room, and a production application could be down for some minutes. With this
+decision, such a new copy waits for free room and stops no application. Meanwhile the old copy
+works, so the console and the sign-in of applications do not stop. A part that runs two copies
+replaces them one at a time. A part that stops before its new copy starts still takes its room
+back, from an application if it must.
 
 ## Context and problem statement
 
