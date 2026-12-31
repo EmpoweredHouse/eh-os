@@ -397,11 +397,11 @@ defmodule EhosWeb.SecondFactorPathsTest do
              )
 
       # The second button reads as the password's does; a screen reader, which lists the page's
-      # buttons apart from their forms, gets its whole action.
-      assert on_page?(
-               lv,
-               "#passkey-sign-in-once[aria-label='Sign in only this time with a passkey']"
-             )
+      # buttons apart from their forms, gets its whole action. The name starts with the visible
+      # words, so a voice-control user who says them reaches this button (WCAG 2.5.3).
+      once = LazyHTML.query(lv.document, "#passkey-sign-in-once")
+      assert LazyHTML.text(once) |> String.trim() == "Sign in only this time"
+      assert LazyHTML.attribute(once, "aria-label") == ["Sign in only this time with a passkey"]
 
       refute on_page?(lv, "#login_form_passkey input[type=checkbox]")
     end
