@@ -104,13 +104,16 @@ defmodule EhosWeb.Passkeys do
   With `once`, the form asks as the password does whether the person stays signed in: the button of
   `inner_block` keeps the person signed in, a second button signs in only for this browser
   session, and the hook writes the clicked button's answer into the hidden field
-  `person[remember_me]`.
+  `person[remember_me]`. The `label` of `once` gives a screen reader the second button's whole
+  action, where its visible words are as short as the password's.
   """
   attr :id, :string, required: true
   attr :for, :atom, required: true, values: [:sign_in, :second_factor]
   attr :class, :any, default: "btn btn-secondary w-full"
   slot :inner_block, required: true
-  slot :once
+  slot :once do
+    attr :label, :string, doc: "the button's whole action, for a screen reader"
+  end
 
   @spec passkey_button(map()) :: Phoenix.LiveView.Rendered.t()
   def passkey_button(assigns) do
@@ -152,6 +155,7 @@ defmodule EhosWeb.Passkeys do
       data-passkey-for={@for}
       data-passkey-options={~p"/people/passkey-options"}
       data-passkey-remember-me="false"
+      aria-label={@once |> List.first() |> Map.get(:label)}
       class="btn btn-secondary w-full mt-2"
     >
       {render_slot(@once)}
