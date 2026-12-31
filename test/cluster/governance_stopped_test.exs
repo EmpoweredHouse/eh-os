@@ -54,10 +54,11 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
   # governance plane, which has no pod: the handshake is closed, or answered with Traefik's own
   # certificate, which no client trusts for EHOS's name; it is never served by anything else.
   # Traefik may take a moment to see the governance plane's endpoints gone. A workload that reads
-  # the people (D-81) can neither take a credential nor read anyone, as the token endpoint and the
-  # people's path show.
+  # the people (D-81) can neither take a credential, nor read anyone, nor check what they may do
+  # (D-259), as the token endpoint and the people's paths show, and ledger serves all the same.
   @tag evidence: "P-7"
-  test "a connection to EHOS's address fails, for the console's pages and the paths programs call" do
+  test "a connection to EHOS's address fails, for the console's pages and the paths programs call, and ledger serves",
+       %{clerk: clerk} do
     await("EHOS's address still answered", 30, fn ->
       match?({:error, %Req.TransportError{}}, request("/", retry: false))
     end)
@@ -67,12 +68,15 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
           {:post, "/api/v1/deployments?environment=#{environment()}"},
           {:get, "/.well-known/jwks.json"},
           {:post, "/oauth/token"},
-          {:get, "/api/v1/people"}
+          {:get, "/api/v1/people"},
+          {:post, "/api/v1/people/capability-checks"}
         ] do
       assert {:error, %Req.TransportError{}} =
                request(path, method: method, body: "{}", retry: false),
              "#{method} #{path} was answered"
     end
+
+    assert {200, _recorded} = record_entry(clerk["token"])
   end
 
   # FM-11: applications serve, and credentials are verified locally.
