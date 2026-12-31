@@ -97,7 +97,7 @@ spec:
         app.kubernetes.io/component: {{ .component }}
     spec:
       automountServiceAccountToken: false
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $root "for" "platform") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $root "for" "platform-waits") }}
       securityContext:
         {{- include "ehos.podSecurityContext" $root | nindent 8 }}
       containers:

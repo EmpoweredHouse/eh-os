@@ -1,7 +1,9 @@
 defmodule Ehos.Cluster.PriorityTest do
-  # D-143 (#1039) on the local cluster: every pod EHOS's chart runs as `ehos-platform`, above every
-  # workload, so the scheduler places it first when the node runs short, and every database it
-  # keeps names it. A workload's own class is held in test/cluster/rollout_test.exs.
+  # D-143 (#1039) on the local cluster: every pod EHOS's chart runs comes above every workload, so
+  # the scheduler places it first when the node runs short. Every database it keeps names
+  # `ehos-platform`; every other pod `ehos-platform-waits`, of the same value, which evicts no
+  # workload's pod to start (D-271, #3081). A workload's own class is held in
+  # test/cluster/rollout_test.exs.
   #
   # Async: the only pods the other async tests start in ehos-system are Ehos.ClusterCase.probe/6's,
   # with no class, which this test leaves out by the name probe/6 gives them. Their labels are the
@@ -12,7 +14,7 @@ defmodule Ehos.Cluster.PriorityTest do
 
   # A database's instances take the class at their next restart, which CloudNativePG does not make
   # for it, and CI's cluster is upgraded from the last release: its Cluster is held instead.
-  test "every pod of EHOS's runs as ehos-platform, and every database it keeps names it" do
+  test "every pod of EHOS's runs as ehos-platform-waits, and every database it keeps names ehos-platform" do
     for {ns, name} <- [
           {namespace(), "ehos-governance-db"},
           {"ehos-data", "shared"},
@@ -49,9 +51,19 @@ defmodule Ehos.Cluster.PriorityTest do
 
     assert running != [], "#{ns} runs no pod"
 
+    assert kubectl!([
+             "get",
+             "priorityclass",
+             "ehos-platform-waits",
+             "-o",
+             "jsonpath={.value} {.preemptionPolicy}"
+           ])
+           |> String.split("\n", trim: true)
+           |> List.last() == "1000000 Never"
+
     for pod <- running do
       assert {pod["metadata"]["name"], pod["spec"]["priorityClassName"], pod["spec"]["priority"]} ==
-               {pod["metadata"]["name"], "ehos-platform", 1_000_000}
+               {pod["metadata"]["name"], "ehos-platform-waits", 1_000_000}
     end
   end
 

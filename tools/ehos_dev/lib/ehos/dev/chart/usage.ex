@@ -155,7 +155,8 @@ defmodule Ehos.Dev.Chart.Usage do
   defp pod(_document, _image), do: nil
 
   # A Deployment that rolls its pods, as Kubernetes does with its default of 25% and 25% when it
-  # names none: a pod it adds rounds up, a pod it may stop rounds down.
+  # names none: a pod it adds rounds up, a pod it may stop rounds down, and when both come to none
+  # it stops one.
   defp with_rollout(pod, "Deployment", spec, replicas) do
     case Map.get(spec, "strategy", %{}) do
       %{"type" => "Recreate"} ->
@@ -163,11 +164,11 @@ defmodule Ehos.Dev.Chart.Usage do
 
       strategy ->
         update = Map.get(strategy, "rollingUpdate", %{})
+        surge = pods(Map.get(update, "maxSurge", "25%"), replicas, :up)
+        unavailable = pods(Map.get(update, "maxUnavailable", "25%"), replicas, :down)
+        unavailable = if surge == 0 and unavailable == 0, do: 1, else: unavailable
 
-        Map.put(pod, :rollout, %{
-          surge: pods(Map.get(update, "maxSurge", "25%"), replicas, :up),
-          unavailable: pods(Map.get(update, "maxUnavailable", "25%"), replicas, :down)
-        })
+        Map.put(pod, :rollout, %{surge: surge, unavailable: unavailable})
     end
   end
 

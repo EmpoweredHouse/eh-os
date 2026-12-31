@@ -176,15 +176,21 @@ defmodule Ehos.Dev.ChartTest do
         })
       )
 
-      assert {:ok, "usage", message} = usage(check(chart))
-      assert message =~ "; a rollout of EHOS takes 50m and 96 MiB more while it runs"
+      assert usage(check(chart)) ==
+               {:ok, "usage",
+                "every pod requests what it was measured to use; the requests take " <>
+                  "752 of 3828 MiB and 351m of 2000m; a rollout of EHOS takes 50m and 96 MiB " <>
+                  "more while it runs"}
     end
 
     test "counts no room for a Deployment that is recreated", %{chart: chart} do
       mock_rendered(rendered(%{}, %{"ehos-gateway" => {1, :recreate}}))
 
-      assert {:ok, "usage", message} = usage(check(chart))
-      assert message =~ "; a rollout of EHOS takes 50m and 96 MiB more while it runs"
+      assert usage(check(chart)) ==
+               {:ok, "usage",
+                "every pod requests what it was measured to use; the requests take " <>
+                  "672 of 3828 MiB and 251m of 2000m; a rollout of EHOS takes 50m and 96 MiB " <>
+                  "more while it runs"}
     end
 
     test "refuses an extra pod in the rollout of two or more replicas, Kubernetes' default too",
@@ -204,6 +210,20 @@ defmodule Ehos.Dev.ChartTest do
                   "maxSurge 0 and maxUnavailable 1, so that an upgrade takes no room for it (D-271)\n" <>
                   "ehos-system/ehos-gateway runs 2 replicas and adds 1 pod in a rollout: give it " <>
                   "maxSurge 0 and maxUnavailable 1, so that an upgrade takes no room for it (D-271)"}
+    end
+
+    # Kubernetes stops one pod when both values come to none.
+    test "refuses a rollout that stops the only replica because it may add none", %{
+      chart: chart
+    } do
+      mock_rendered(
+        rendered(%{}, %{"ehos-operator" => {1, %{"maxSurge" => 0, "maxUnavailable" => "25%"}}})
+      )
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator runs 1 replica and stops it in a rollout: give it " <>
+                  "maxSurge 1 and maxUnavailable 0, so that it serves while its new pod starts (D-271)"}
     end
 
     test "refuses a rollout that stops the only replica, in numbers or in a percentage", %{

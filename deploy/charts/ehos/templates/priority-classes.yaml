@@ -8,7 +8,9 @@ with requests of their own, so no pod of EHOS's evicts one it depends on
 (EmpoweredHouse/ehos-tools#500, EmpoweredHouse/ehos-tools#576). An installation made with an
 ehosctl before 0.29.0 runs those controllers so only once ehosctl 0.29.0 or later upgrades it to
 another EHOS, or installs the version it runs again (`ehosctl install --installation <name>
---version <that version>`).
+--version <that version>`). Since D-271 (#3081), only the databases name the first class, which
+evicts a workload's pod to start; every other pod of EHOS's names the last, of the same value, which
+waits for room instead.
 */ -}}
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
@@ -54,3 +56,24 @@ value: -1000
 globalDefault: false
 preemptionPolicy: Never
 description: An ephemeral environment's workloads, which give way to the rest and evict nothing (D-143).
+---
+{{- /*
+D-271 (#3081): every other pod the chart runs, at the databases' value, so that the scheduler still
+places it before any workload, but evicting nothing to start. An upgrade starts a new pod of each
+part before the old one ends, and on a full server that new pod waits for room, while its old pod
+serves, rather than stop an application. The databases keep the class above, since CloudNativePG
+restarts an instance to change it.
+*/}}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "ehos.priorityClass" (dict "context" . "for" "platform-waits") }}
+  annotations:
+    # As the classes above, though no kept object names it: a release's pods name it until the end.
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+value: 1000000
+globalDefault: false
+preemptionPolicy: Never
+description: EHOS's own pods but its databases, before any application, waiting for room rather than evicting one (D-271).

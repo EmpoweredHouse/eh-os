@@ -189,7 +189,7 @@ spec:
         app.kubernetes.io/component: governance
     spec:
       serviceAccountName: {{ $name }}
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform-waits") }}
       # D-55: the server writes EHOS objects, so it carries its account's token again, but only in
       # its own container (the kube-api volume below), not in the migrations'.
       automountServiceAccountToken: false

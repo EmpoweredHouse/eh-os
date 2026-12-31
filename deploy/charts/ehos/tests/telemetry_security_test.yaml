@@ -308,7 +308,7 @@ tests:
           value: 512Mi
       - equal:
           path: spec.template.spec.priorityClassName
-          value: ehos-platform
+          value: ehos-platform-waits
 
   - it: takes the security store's limit and retention as given
     template: templates/telemetry-security-store.yaml

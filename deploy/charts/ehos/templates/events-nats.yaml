@@ -171,7 +171,7 @@ spec:
       terminationGracePeriodSeconds: 60
       # The sidecar signals the server, which it must see.
       shareProcessNamespace: true
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform-waits") }}
       securityContext:
         {{- include "ehos.podSecurityContext" . | nindent 8 }}
       containers:

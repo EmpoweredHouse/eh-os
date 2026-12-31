@@ -155,7 +155,7 @@ spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false
       enableServiceLinks: false
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform-waits") }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

@@ -1567,7 +1567,7 @@ tests:
           value: 512Mi
       - equal:
           path: spec.template.spec.priorityClassName
-          value: ehos-platform
+          value: ehos-platform-waits
       - matchRegex:
           path: spec.template.spec.containers[0].image
           pattern: "^docker\\.io/victoriametrics/victoria-logs:v[0-9.]+@sha256:[a-f0-9]{64}$"

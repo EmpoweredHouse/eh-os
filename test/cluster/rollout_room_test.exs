@@ -1,17 +1,20 @@
 defmodule Ehos.Cluster.RolloutRoomTest do
-  # D-271 (#3081): a rollout of EHOS's Deployments takes only the room of the extra pods its
-  # Deployments of one replica add, so on a node with that room free, and a little more, it stops
-  # no workload. On 31 December 2026, every Deployment added a pod at once, the extra pods asked for
-  # 353m of CPU with 228m free, and EHOS's pods preempted an application's.
+  # D-271 (#3081): a rollout of EHOS's pods evicts no workload's pod. On 31 December 2026, every
+  # Deployment of EHOS's added a pod at once, the extra pods asked for 353m of CPU with 228m free,
+  # and EHOS's pods preempted an application's, which answered 502 for about 4 minutes. Now EHOS's
+  # pods run as `ehos-platform-waits`, which preempts nothing: on a full node a new pod of EHOS's
+  # waits for room while its old pod serves.
   #
-  # The test fills the node with a pod at a workload's priority, 0, to the room the rollout takes
-  # now and half the room the Deployments of two or more replicas took before. It then restarts
-  # every rolling Deployment of the chart at once, as an upgrade replaces their pods, and holds that
-  # the scheduler preempted no pod and the filling pod kept running.
+  # The test fills the node with a pod at a workload's priority, 0, so that half the room the
+  # rollout's extra pods take is left. It restarts every rolling Deployment of the chart at once, as
+  # an upgrade replaces their pods, and holds that a new pod of EHOS's waits, that every Deployment
+  # keeps a pod ready, and that the scheduler preempts nothing. It then removes the filling pod, and
+  # holds that the rollout ends.
   #
   # What it does not cover: an upgrade between two releases (the migrations, the hooks, the
-  # operator's pods in the environments that start again after it), a node of 2 CPUs, and an
-  # application's answers over HTTP. It holds the cause of #3081's outage, the preemption.
+  # operator's pods in the environments that start again after it), a node of 2 CPUs, the pods of
+  # the databases, which keep the class that preempts, and an application's answers over HTTP. It
+  # holds the cause of #3081's outage, the preemption.
   #
   # In the load tier, whose shard runs on a cluster of its own, and not async: it restarts the
   # governance plane, which every other test needs, and fills the node.
@@ -26,7 +29,12 @@ defmodule Ehos.Cluster.RolloutRoomTest do
   setup do
     ns = "ehos-rollout-room-#{System.unique_integer([:positive])}"
     kubectl!(["create", "namespace", ns])
-    on_exit(fn -> kubectl(["delete", "namespace", ns, "--wait=false"]) end)
+
+    on_exit(fn ->
+      # The filling pod first, at once, so that the next test does not find the node full.
+      kubectl(["-n", ns, "delete", "pod", "filler", "--grace-period=0", "--ignore-not-found"])
+      kubectl(["delete", "namespace", ns, "--wait=false"])
+    end)
 
     deployments = rolling_deployments()
     for {dns, name} <- Map.keys(deployments), do: rolled_out!(dns, name)
@@ -34,35 +42,42 @@ defmodule Ehos.Cluster.RolloutRoomTest do
     %{ns: ns, deployments: deployments}
   end
 
-  test "a rollout of every Deployment of EHOS's at once preempts no workload on a nearly full node",
+  test "on a full node a rollout of EHOS's pods waits for room and evicts no workload's pod",
        %{ns: ns, deployments: deployments, tmp_dir: dir} do
-    room = room(deployments, :now)
-    before = room(deployments, :default)
+    room = room(deployments)
+    assert room > 1, "the chart's rollout takes no room, so the test shows nothing"
 
-    assert before > room,
-           "the chart has no Deployment of two or more replicas, so the test shows nothing: " <>
-             "#{inspect(Map.keys(deployments))}"
-
-    # The room left free: the rollout's, and half of what the Deployments of two or more replicas
-    # added before D-271, so that the rollout of before would not fit.
-    free_after_filler = room + div(before - room, 2)
+    left = div(room, 2)
     node = governance_node()
-    filler = filler!(ns, node, free(node) - free_after_filler, dir)
+    filler = filler!(ns, node, free(node) - left, dir)
     since = DateTime.utc_now()
 
     for {dns, name} <- Map.keys(deployments),
         do: kubectl!(["-n", dns, "rollout", "restart", "deployment/#{name}"])
 
-    for {dns, name} <- Map.keys(deployments), do: rolled_out!(dns, name)
+    await_or_flunk(
+      "no new pod of EHOS's waited for room, with #{left}m of the #{room}m the rollout takes free",
+      120,
+      fn -> waiting(deployments) != [] end,
+      deployments
+    )
 
-    assert preemptions(since) == [],
-           "the rollout took #{room}m of #{free_after_filler}m free, and preempted:\n" <>
-             Enum.join(preemptions(since), "\n")
+    for {dns, name} <- Map.keys(deployments) do
+      assert available(dns, name) >= 1, "#{dns}/#{name} has no pod ready:\n#{state(deployments)}"
+    end
+
+    assert preemptions(since) == [], state(deployments)
 
     pod = pod(ns, filler.name)
 
     assert {pod["metadata"]["uid"], pod["status"]["phase"], pod["metadata"]["deletionTimestamp"]} ==
              {filler.uid, "Running", nil}
+
+    kubectl!(["-n", ns, "delete", "pod", filler.name, "--grace-period=0"])
+
+    for {dns, name} <- Map.keys(deployments), do: rolled_out!(dns, name, deployments)
+
+    assert preemptions(since) == [], state(deployments)
   end
 
   # Every Deployment of the chart that rolls its pods, by namespace and name, with its replicas, the
@@ -85,16 +100,59 @@ defmodule Ehos.Cluster.RolloutRoomTest do
     end
   end
 
-  # The CPU the extra pods of a rollout request: as the chart rolls now, or with Kubernetes'
-  # default, one extra pod each, as before D-271.
-  defp room(deployments, how) do
-    deployments
-    |> Map.values()
-    |> Enum.map(fn deployment ->
-      pods = if how == :now, do: deployment.surge, else: 1
-      pods * deployment.cpu
-    end)
-    |> Enum.sum()
+  # The CPU the extra pods of a rollout request, in millicores.
+  defp room(deployments) do
+    deployments |> Map.values() |> Enum.map(&(&1.surge * &1.cpu)) |> Enum.sum()
+  end
+
+  # The new pods of the restarted Deployments that the scheduler could not place yet.
+  defp waiting(deployments) do
+    for {dns, _name} <- Map.keys(deployments) |> Enum.uniq_by(&elem(&1, 0)),
+        pod <- json!(["-n", dns, "get", "pods", "--field-selector", "status.phase=Pending"]),
+        Enum.any?(
+          pod["status"]["conditions"] || [],
+          &(&1["type"] == "PodScheduled" and &1["reason"] == "Unschedulable")
+        ),
+        do: pod["metadata"]["name"]
+  end
+
+  defp available(dns, name),
+    do: json!(["-n", dns, "get", "deployment", name])["status"]["availableReplicas"] || 0
+
+  # What a failure prints: the pods that wait, the node's requests, and the scheduler's events.
+  defp state(deployments) do
+    pending =
+      for {dns, _name} <- Map.keys(deployments) |> Enum.uniq_by(&elem(&1, 0)),
+          do: kubectl(["-n", dns, "get", "pods", "-o", "wide"]) |> elem(0)
+
+    events =
+      kubectl([
+        "get",
+        "events",
+        "-A",
+        "--field-selector",
+        "reason!=Pulled,reason!=Created,reason!=Started",
+        "--sort-by=.lastTimestamp"
+      ])
+      |> elem(0)
+      |> long_lines_out()
+      |> String.split("\n")
+      |> Enum.filter(&(&1 =~ ~r/FailedScheduling|Preempted|Killing/))
+      |> Enum.take(-40)
+
+    allocated = kubectl(["describe", "node", governance_node()]) |> elem(0)
+
+    allocated =
+      case String.split(allocated, "Allocated resources:") do
+        [_before, after_] -> after_ |> String.split("Events:") |> hd()
+        _other -> allocated
+      end
+
+    Enum.join(
+      ["preempted:" | preemptions(DateTime.from_unix!(0))] ++
+        ["pods:" | pending] ++ ["events:" | events] ++ ["allocated:", allocated],
+      "\n"
+    )
   end
 
   defp surge(count, _replicas) when is_integer(count), do: count
@@ -147,6 +205,8 @@ defmodule Ehos.Cluster.RolloutRoomTest do
       "spec" => %{
         "nodeSelector" => %{"kubernetes.io/hostname" => node},
         "automountServiceAccountToken" => false,
+        # `sleep` as the container's first process ignores SIGTERM: end it at once.
+        "terminationGracePeriodSeconds" => 0,
         "securityContext" => %{
           "runAsNonRoot" => true,
           "runAsUser" => 65_534,
@@ -172,17 +232,34 @@ defmodule Ehos.Cluster.RolloutRoomTest do
 
     kubectl!(["apply", "-f", write!(manifest, dir)])
 
-    await("the filling pod of #{millicores}m did not run", 120, fn ->
+    Enum.find_value(1..120, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
       pod(ns, "filler")["status"]["phase"] == "Running"
-    end)
+    end) ||
+      flunk(
+        "the filling pod of #{millicores}m did not run within 120 s: " <>
+          inspect(pod(ns, "filler")["status"])
+      )
 
     %{name: "filler", uid: pod(ns, "filler")["metadata"]["uid"]}
   end
 
   defp pod(ns, name), do: json!(["-n", ns, "get", "pod", name])
 
-  defp rolled_out!(dns, name),
-    do: kubectl!(["-n", dns, "rollout", "status", "--timeout=5m", "deployment/#{name}"])
+  defp rolled_out!(dns, name, deployments \\ nil) do
+    case kubectl(["-n", dns, "rollout", "status", "--timeout=5m", "deployment/#{name}"]) do
+      {_output, 0} -> :ok
+      {output, _status} when deployments == nil -> flunk(output)
+      {output, _status} -> flunk(output <> "\n" <> state(deployments))
+    end
+  end
+
+  defp await_or_flunk(what, seconds, fun, deployments) do
+    Enum.find_value(1..seconds, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+      fun.()
+    end) || flunk("#{what} within #{seconds} s\n#{state(deployments)}")
+  end
 
   # The scheduler's preemptions since `since`, from the events of every namespace.
   defp preemptions(since) do
