@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: The database now traces each change of the stored licenses, their revocations, the ends of Enterprise features and the end of the required second factor's cover, since these decide whom the requirement covers. EHOS records its own writes there as decisions of the governance plane, as `license.receive`, `license.release_revocation`, `license.end` and `license.second_factor_cover`. Each traced table refuses `TRUNCATE`. While an upgrade rolls out, a pod of the earlier release that writes licenses or the end of the cover can add a `rights.change_outside` report for that write.
+time: 2026-12-30T07:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3037

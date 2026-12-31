@@ -59,8 +59,17 @@ defmodule Ehos.AccountsFixtures do
   def set_password(person) do
     {:ok, {person, _expired_tokens}} =
       Accounts.update_person_password(Scope.for_person(person), %{
-        password: valid_person_password()
+        password: valid_person_password(),
+        # Asked for only of a person who has a password: this fixture's own.
+        current_password: valid_person_password()
       })
+
+    # The notice of the new password is the fixture's own, not what the test looks for.
+    receive do
+      {:email, %Swoosh.Email{subject: "A new password" <> _}} -> :ok
+    after
+      0 -> :ok
+    end
 
     person
   end

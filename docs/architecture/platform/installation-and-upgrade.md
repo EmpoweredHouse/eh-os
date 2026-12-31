@@ -107,10 +107,16 @@ controls that account controls the host. The company's own people hold the role 
 may do what in the account. The company that built the installation and each installation
 administrator hold only a role that the owning company can take away, which is root of the
 installation all the same. In a password manager of its own, apart from the installation
-administrators', the owning company keeps a recovery kit: what `ehosctl` needs to change the
-server, without its kubeconfig, a backup of OpenBao's key and the account that pulls EHOS's
-images. The kit holds no key to the server, but together with a snapshot of OpenBao it reads every
-secret, as a copy of the disk does alone, so it is kept apart from the snapshots. With no installation administrator left, the owning company puts a key of its own on the
+administrators', the owning company keeps a recovery kit: one encrypted file that `ehosctl`
+writes, and the account that pulls the cluster's private images. The file holds what `ehosctl`
+needs to change the server, OpenBao's key and the key of second factors. It holds no kubeconfig.
+`ehosctl` puts the two keys back into a cluster from that file, and warns when the cluster uses
+other keys than the last file holds; it does not see that the copy of the server's state in the file is old
+([ehos-tools T-64](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0064-the-recovery-kit-is-one-age-file-of-format-2-that-holds-the-keys-of-the-installation-and-the-cluster-records-their-hashes.md),
+[T-66](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0066-server-restore-keys-asks-before-it-writes-each-key-of-a-recovery-kit-keeps-the-one-it-replaces-in-the-cluster-and-never-puts-it-back.md)).
+The kit holds no key to the server, but together with a snapshot of OpenBao it reads every
+secret, as a copy of the disk does alone. With a copy of the governance database, it reads the
+secrets of the phones. So it is kept apart from both. With no installation administrator left, the owning company puts a key of its own on the
 server through the provider, keeping the server, and names a new installation administrator
 ([D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)).
 The guide says so before the first server is made
@@ -183,10 +189,12 @@ What runs today departs from this in places:
 
 - Only the developers of EHOS have a command for the local cluster, which needs a checkout of eh-os.
   The one for everyone else is not built yet
-  ([#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893)). The Kubernetes API of the developers'
-  cluster is not kept to the computer yet
-  ([#2886](https://github.com/EmpoweredHouse/eh-os/issues/2886)). On Linux with a Docker Engine
-  older than 28, its other ports are not either.
+  ([#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893)). The developers' cluster is made
+  by the same code that will make it, so its ports, the Kubernetes API's too, are kept to the
+  computer ([#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002)). A cluster made before
+  keeps its Kubernetes API on every address until it is made again, and the command warns about
+  it each time. On Linux with a Docker Engine older than 28, the ports are not kept to the
+  computer.
 - Oracle Cloud and Google Cloud have made and removed real servers.
   The AWS and OVHcloud modules are checked, but no account has run them
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
@@ -198,9 +206,15 @@ What runs today departs from this in places:
   [adds them by hand](../../INSTALLING.md#reserve-memory-for-k3s-on-a-server-that-runs).
   `ehosctl install` and `upgrade` warn, and go on, on a server with less memory or fewer CPUs than
   the minimum ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)).
-  cert-manager's, trust-manager's and CloudNativePG's controllers have a memory limit taken from
-  their request, not from a worst case worked out from what they hold
-  ([ehos_platform 0.29.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_platform-v0.29.0)).
+  The memory limit of each of cert-manager's, trust-manager's and CloudNativePG's controllers is
+  at least 130% of its peak on an installation with 500 environments of applications, 1000
+  certificates and 2000 database roles, rounded up to a multiple of 16 MiB. Only cert-manager's
+  controller needed more than it had: its peak is when all of its certificates are issued again at
+  once, and its limit holds about 1300 of them
+  ([ehos_platform 0.30.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_platform-v0.30.0),
+  [ehos-tools#1808](https://github.com/EmpoweredHouse/ehos-tools/issues/1808)). The peaks come
+  from a local cluster with one database cluster, read every 10 seconds, so a shorter rise is not
+  seen: more than one database cluster, and a real server, are not measured.
   The rest of the measurement is not built yet: EHOS's own log store, the
   security store, the log collector of EHOS's own lines, which also reads the ingress controller's
   access log, and the operator's bus and egress proxies were not measured, and are sized from what

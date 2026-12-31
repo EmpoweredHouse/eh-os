@@ -10,6 +10,9 @@ defmodule Ehos.LicensingFixtures do
 
   use Boundary, top_level?: true, check: [out: false]
 
+  import Ecto.Query, only: [from: 2]
+
+  alias Ehos.Audit.Event
   alias Ehos.Licensing.Keys
 
   @day 86_400
@@ -107,6 +110,23 @@ defmodule Ehos.LicensingFixtures do
       key |> JOSE.JWS.sign(Jason.encode!(claims), header) |> JOSE.JWS.compact()
 
     token
+  end
+
+  @doc """
+  The details of each `action` that the governance plane recorded as its own decision, allowed and
+  with no actor, in the order recorded: a write of licenses that no person made (D-266).
+  """
+  @spec governance_decisions(String.t()) :: [map()]
+  def governance_decisions(action) do
+    Ehos.Repo.all(
+      from(e in Event,
+        where:
+          e.action == ^action and e.via == :governance and e.outcome == :allowed and
+            is_nil(e.actor_id),
+        order_by: [e.occurred_at, e.id],
+        select: e.details
+      )
+    )
   end
 
   # D-254: the closed-network key signs every EE license, and a CE license with `report` `none`.

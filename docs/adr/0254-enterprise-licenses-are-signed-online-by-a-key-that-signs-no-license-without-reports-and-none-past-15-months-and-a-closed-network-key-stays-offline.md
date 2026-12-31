@@ -19,6 +19,13 @@ request has no contact. "Signing" says that the back office warns about an older
 gives no sentence to send, and that an issuer who tells the company writes to the email of the
 registration, when one is on record.
 
+*Amended by [D-269](0269-an-enterprise-license-turns-on-all-enterprise-features-by-default-and-the-license-server-signs-each-new-one-into-it-at-the-next-answer.md) (accepted, 30 December 2026, not built yet):* an EE license is for
+all Enterprise features by default. The license server signs such a license that reports again
+at each answer with every name of its list of features then, so "A license signed again keeps its
+claims" in "Signing" holds for every claim but its `features`. Widening the features of a
+license in force is a change of its claims, not a revocation. The founders hear of a change of
+the list once, not once for each license.
+
 ## In short
 
 Today a founder signs every paid license by hand, with a key from a password vault. A company

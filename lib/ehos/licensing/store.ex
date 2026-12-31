@@ -10,6 +10,8 @@ defmodule Ehos.Licensing.Store do
   import Ecto.Query, only: [from: 2]
 
   alias Ehos.Accounts
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit
   alias Ehos.Clock
 
   alias Ehos.Licensing.{
@@ -203,10 +205,13 @@ defmodule Ehos.Licensing.Store do
             from_report: from_report
           }
         ],
-        # The same license signed again, by a recovery key after a key is revoked, keeps its
-        # jti and its claims and replaces the token signed before, where it came from, and the
-        # key that signed it: a revocation of that key ends it, not one of the key before.
-        on_conflict: {:replace, [:token, :from_report, :kid, :features]},
+        # The same license signed again, by a recovery key after a key is revoked or by the
+        # license server with the names its list gained (D-269), replaces the token signed
+        # before, where it came from, and the key that signed it: a revocation of that key ends
+        # it, not one of the key before. Every claim the row keeps follows the token, so what the
+        # store reads and the database traces (D-266) is what the node enforces.
+        on_conflict:
+          {:replace, [:token, :from_report, :kid, :edition, :iat, :nbf, :exp, :features]},
         conflict_target: [:jti]
       )
 
@@ -325,7 +330,12 @@ defmodule Ehos.Licensing.Store do
       # for this transaction while this one waits for it.
       :ok = lock()
       :ok = write_ends(ends, rows)
-      raised()
+      :ok = raised()
+
+      governance_decision("license.end", %{
+        "features" => rows |> Map.keys() |> Enum.sort(),
+        "ended_at" => latest
+      })
     end
   end
 
@@ -437,7 +447,9 @@ defmodule Ehos.Licensing.Store do
   Records that the key `kid`, or the license `jti`, is revoked, deletes a revoked license, and
   raises the version. `exp` is a revoked EE license's end, `nil` otherwise. The stored EE licenses
   it ends write when their features stopped, now (D-247); a license signed by a revoked key stays
-  stored, refused, until a later write drops it.
+  stored, refused, until a later write drops it. Run it in the transaction of a decision that
+  records its audit row, as `Ehos.Licensing.Answer.keep/4` does with `received/2`: the database
+  traces each change of revocations (D-266).
   """
   @spec revoke(:kid | :jti, String.t(), integer() | nil) :: :ok
   def revoke(kind, value, exp \\ nil) when kind in [:kid, :jti] and is_binary(value) do
@@ -489,7 +501,12 @@ defmodule Ehos.Licensing.Store do
 
   defp recorded_all(found, now) do
     Enum.each(found, &(:ok = recorded(&1, now)))
-    raised()
+    :ok = raised()
+
+    governance_decision("license.release_revocation", %{
+      "kids" => for({"kid", kid, _exp} <- found, do: kid),
+      "jtis" => for({"jti", jti, _exp} <- found, do: jti)
+    })
   end
 
   # The release's revocations, as `{kind, value, exp}`, that cover a stored license and that the
@@ -567,6 +584,25 @@ defmodule Ehos.Licensing.Store do
     second_factor_cover()
   end
 
+  @doc """
+  Records, as the governance plane's own decision `license.receive`, what an answer of the license
+  server wrote, from a report or from a registration (`from`), since the version was `before`:
+  no person decides it, and the database traces each write of licenses (D-266). Records nothing
+  when the answer wrote nothing. Run in the transaction of the answer.
+  """
+  @spec received(non_neg_integer(), :report | :registration) :: :ok
+  def received(before, from) do
+    if version() == before,
+      do: :ok,
+      else: governance_decision("license.receive", %{"from" => Atom.to_string(from)})
+  end
+
+  # D-266: in the transaction of the write, so the database finds the decision that explains it.
+  defp governance_decision(action, details) do
+    _event = Audit.allowed!(Scope.governance(), action, details: details)
+    :ok
+  end
+
   # D-257: after the last license that names `required_second_factor` ends, the requirement covers
   # only the people whose accounts existed then. `Ehos.Accounts` cannot read the licenses, since
   # this context depends on it, so each write of licenses tells it when the feature's cover ends,
@@ -625,13 +661,7 @@ defmodule Ehos.Licensing.Store do
           :ok = lock()
 
           # Read again under the lock: a write of licenses in between wrote it already.
-          if out_of_date?(opts) do
-            :ok =
-              Accounts.put_second_factor_cover!(
-                second_factor_covered_until(opts),
-                Clock.current().utc_now()
-              )
-          end
+          if out_of_date?(opts), do: :ok = second_factor_cover_written(opts)
 
           {:ok, :ok}
         end,
@@ -639,6 +669,16 @@ defmodule Ehos.Licensing.Store do
       )
 
     :ok
+  end
+
+  # D-266: the database traces the end of the cover, and no person decides this write of it.
+  defp second_factor_cover_written(opts) do
+    until = second_factor_covered_until(opts)
+    :ok = Accounts.put_second_factor_cover!(until, Clock.current().utc_now())
+
+    governance_decision("license.second_factor_cover", %{
+      "covered_until" => until && DateTime.to_iso8601(until)
+    })
   end
 
   @doc "The registration an administrator started last, or `nil`."

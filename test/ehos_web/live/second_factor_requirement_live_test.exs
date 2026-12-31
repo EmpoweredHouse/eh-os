@@ -68,19 +68,31 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
       view |> form("#requirement-form", requirement: %{starts_on: in_days(7)}) |> render_submit()
 
       assert Accounts.second_factor_requirement_day() == nil
-      assert render(view) =~ "Required second factor is an Enterprise feature"
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "Required second factor is an Enterprise feature"
+             )
+
+      assert has_element?(view, "#flash-error", "or with ehosctl license install <file>.")
     end
 
     test "with the feature, sets the day, moves it and turns it off", c do
       licensed(c)
       view = page(c)
       refute has_element?(view, "#required-second-factor-off")
+      assert has_element?(view, "#requirement-day #requirement-form #require-submit")
+      refute has_element?(view, "#requirement-off")
 
       view |> form("#requirement-form", requirement: %{starts_on: in_days(7)}) |> render_submit()
 
       assert Accounts.second_factor_requirement_day() == Date.from_iso8601!(in_days(7))
       assert has_element?(view, "#requirement-state", "from")
       assert has_element?(view, "#without-second-factor")
+      assert has_element?(view, "#requirement-day #requirement-form #move-submit")
+      assert has_element?(view, "#requirement-off #turn-off")
+      refute has_element?(view, "#requirement-day #turn-off")
 
       view |> form("#requirement-form", requirement: %{starts_on: in_days(14)}) |> render_submit()
       assert Accounts.second_factor_requirement_day() == Date.from_iso8601!(in_days(14))
@@ -103,6 +115,7 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
              )
 
       assert has_element?(view, "#without-second-factor", "Every person the requirement covers")
+      assert has_element?(view, "#requirement-day", "each person the requirement covers")
     end
 
     test "says that a requirement whose day had not come by the end does not start", c do

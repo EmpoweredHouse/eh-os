@@ -49,6 +49,7 @@ defmodule EhosWeb.PersonLive.Settings do
         name_form={@name_form}
         email_form={@email_form}
         password_form={@password_form}
+        password?={@password?}
         current_email={@current_email}
         email_change={@email_change}
         code_form={@code_form}
@@ -82,7 +83,7 @@ defmodule EhosWeb.PersonLive.Settings do
     {held, socket} = EhosWeb.Authorize.held(socket)
     socket = assign(socket, :console?, EhosWeb.Authorize.console?(held))
     email_changeset = Accounts.change_person_email(person, %{}, validate_unique: false)
-    password_changeset = Accounts.change_person_password(person, %{}, hash_password: false)
+    password_changeset = Accounts.change_own_password(person, %{}, hash_password: false)
 
     socket =
       socket
@@ -91,6 +92,7 @@ defmodule EhosWeb.PersonLive.Settings do
       |> assign(:name_form, to_form(Accounts.Person.name_changeset(person, %{})))
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
+      |> assign(:password?, Accounts.password?(person))
       |> assign(:trigger_submit, false)
       |> assign(:mail_enabled?, Mailer.enabled?())
       |> assign(:confirming, nil)
@@ -159,7 +161,7 @@ defmodule EhosWeb.PersonLive.Settings do
 
     password_form =
       socket.assigns.current_scope.person
-      |> Accounts.change_person_password(person_params, hash_password: false)
+      |> Accounts.change_own_password(person_params, hash_password: false)
       |> Map.put(:action, :validate)
       |> to_form()
 
@@ -171,7 +173,8 @@ defmodule EhosWeb.PersonLive.Settings do
     person = socket.assigns.current_scope.person
     true = Accounts.sudo_mode?(person)
 
-    case Accounts.change_person_password(person, person_params) do
+    # Validated only: the controller hashes once the current password is checked.
+    case Accounts.change_own_password(person, person_params, hash_password: false) do
       %{valid?: true} = changeset ->
         {:noreply, assign(socket, trigger_submit: true, password_form: to_form(changeset))}
 

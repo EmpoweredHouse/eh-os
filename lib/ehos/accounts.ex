@@ -558,12 +558,11 @@ defmodule Ehos.Accounts do
          {:ok, factors} <- factors_given(person, :mailbox, typed, "invitation") do
       hashed = hashed_password(person, attrs)
 
-      Audit.decide(
-        Scope.for_person(person),
-        "person.password_change",
-        [subject_id: person.id],
-        fn -> joined(token, hashed, factors) end
-      )
+      Scope.for_person(person)
+      |> Audit.decide("person.password_change", [subject_id: person.id], fn ->
+        joined(token, hashed, factors)
+      end)
+      |> password_told(person.id)
     end
   end
 
@@ -770,12 +769,11 @@ defmodule Ehos.Accounts do
          {:ok, factors} <- factors_given(person, :mailbox, typed, "reset") do
       hashed = hashed_password(person, attrs)
 
-      Audit.decide(
-        Scope.for_person(person),
-        "person.password_change",
-        [subject_id: person.id],
-        fn -> reset(token, hashed, factors) end
-      )
+      Scope.for_person(person)
+      |> Audit.decide("person.password_change", [subject_id: person.id], fn ->
+        reset(token, hashed, factors)
+      end)
+      |> password_told(person.id)
     end
   end
 
@@ -1670,7 +1668,8 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  Returns an `%Ecto.Changeset{}` for changing the person password.
+  Returns an `%Ecto.Changeset{}` for changing the person's password, as a reset link or an
+  invitation sets it.
 
   See `Ehos.Accounts.Person.password_changeset/3` for a list of supported options.
 
@@ -1686,7 +1685,31 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
+  Returns an `%Ecto.Changeset{}` for a change of the person's own password in the settings, which
+  asks for the current password when they have one, as `update_person_password/3` does.
+
+  See `Ehos.Accounts.Person.own_password_changeset/3` for a list of supported options.
+  """
+  @spec change_own_password(Person.t(), map(), keyword()) :: Ecto.Changeset.t()
+  def change_own_password(person, attrs \\ %{}, opts \\ []) do
+    Person.own_password_changeset(person, attrs, opts)
+  end
+
+  @doc "Whether `person` has a password, which a change of it in the settings asks for."
+  @spec password?(Person.t()) :: boolean()
+  def password?(%Person{hashed_password: hashed}), do: not is_nil(hashed)
+
+  @doc """
   Changes the scope's person's password, and deletes every token they hold.
+
+  A person who has a password gives it as `current_password`; one who has none sets a first one
+  without it. A wrong current password is refused as `:invalid_credentials`, and counted with the
+  wrong passwords for the person's address and for `client:`, the address the request came from,
+  as `log_in_by_password/3` counts them: past that limit it is refused as
+  `{:too_many_attempts, retry_after_ms}` before it is checked, and a correct one takes its attempt
+  back. The password is checked again under the person's lock, so one set meanwhile refuses the
+  change. Each refusal is recorded within a bound for the person (D-46, D-169). After the change,
+  EHOS mails the person a notice where the installation sends mail.
 
   Returns the updated person with the tokens deleted, so the caller can disconnect their live
   sessions. It is recorded, allowed or refused (D-46).
@@ -1699,11 +1722,14 @@ defmodule Ehos.Accounts do
 
   ## Examples
 
-      iex> update_person_password(scope, %{password: ...})
+      iex> update_person_password(scope, %{current_password: ..., password: ...})
       {:ok, {%Person{}, [...]}}
 
-      iex> update_person_password(scope, %{password: ...}, session: token)
+      iex> update_person_password(scope, %{current_password: ..., password: ...}, session: token)
       {:ok, {%Person{}, [...], token}}
+
+      iex> update_person_password(scope, %{current_password: "wrong", password: ...})
+      {:error, :invalid_credentials}
 
       iex> update_person_password(scope, %{password: "too short"})
       {:error, %Ecto.Changeset{}}
@@ -1712,26 +1738,92 @@ defmodule Ehos.Accounts do
   @spec update_person_password(Scope.t(), map(), keyword()) ::
           {:ok, {Person.t(), [PersonToken.t()]}}
           | {:ok, {Person.t(), [PersonToken.t()], binary()}}
-          | {:error, :disabled | :signed_out | Ecto.Changeset.t()}
+          | {:error,
+             :disabled
+             | :signed_out
+             | :invalid_credentials
+             | {:too_many_attempts, non_neg_integer()}
+             | Ecto.Changeset.t()}
   def update_person_password(%Scope{person: %Person{} = person} = scope, attrs, opts \\ []) do
-    # Validated and hashed before the transaction, so no lock waits on bcrypt.
-    changeset = Person.password_changeset(person, attrs)
+    # Validated, checked and hashed before the transaction, so no lock waits on bcrypt; hashed
+    # only after the limit and the check, so a refused attempt costs no hash.
+    checked =
+      person
+      |> Person.own_password_changeset(attrs, hash_password: false)
+      |> current_password_checked(person.id, Keyword.get(opts, :client))
+
+    new_hash = new_password_hash(person, attrs, checked)
     session = Keyword.fetch(opts, :session)
 
-    Audit.decide(scope, "person.password_change", [subject_id: person.id], fn ->
-      with {:ok, %Person{hashed_password: hashed}} <-
-             Ecto.Changeset.apply_action(changeset, :update),
-           {:ok, current} <- enabled_locked(person.id),
-           {:ok, live} <- session_to_reissue(session, person),
-           {:ok, changed} <-
-             current
-             |> Ecto.Changeset.change(hashed_password: hashed)
-             |> update_and_expire_tokens(),
-           {:ok, result} <- reissued(changed, live) do
-        {:ok, result, []}
-      end
-    end)
+    Audit.decide(
+      scope,
+      "person.password_change",
+      [subject_id: person.id],
+      fn ->
+        with {:ok, hashed} <- new_hash,
+             {:ok, checked_hash} <- checked,
+             {:ok, current} <- enabled_locked(person.id),
+             :ok <- password_unchanged(current, checked_hash),
+             {:ok, live} <- session_to_reissue(session, person),
+             {:ok, changed} <-
+               current
+               |> Ecto.Changeset.change(hashed_password: hashed)
+               |> update_and_expire_tokens(),
+             {:ok, result} <- reissued(changed, live) do
+          {:ok, result, []}
+        end
+      end,
+      # #2965: a person who holds a session can repeat a wrong current password at will.
+      bounded: true
+    )
+    |> password_told(person.id)
   end
+
+  # #2965: the hash the current password was checked against, read fresh, since the scope's copy
+  # of the person is from before the request: `nil` for a person who has no password. A form the
+  # changeset refuses counts no attempt.
+  defp current_password_checked(%Ecto.Changeset{valid?: false} = changeset, _person_id, _client),
+    do: Ecto.Changeset.apply_action(changeset, :update)
+
+  defp current_password_checked(changeset, person_id, client) do
+    person = Repo.get!(Person, person_id)
+    given = Ecto.Changeset.get_change(changeset, :current_password)
+    current_password_attempt(person, given, client)
+  end
+
+  defp current_password_attempt(%Person{hashed_password: nil}, _given, _client), do: {:ok, nil}
+
+  # Counted as a password at the log-in page is, against the person's address and the client, so
+  # a session gets no more guesses than the log-in page gives.
+  defp current_password_attempt(person, given, client) do
+    keys = password_attempt_keys(person.email, client)
+
+    case Enum.find_value(keys, &refused_attempt/1) do
+      nil -> current_password_given(person, given, keys)
+      {retry_after_ms, _key} -> {:error, {:too_many_attempts, retry_after_ms}}
+    end
+  end
+
+  defp current_password_given(person, given, keys) do
+    if is_binary(given) and Person.valid_password?(person, given),
+      do: given_back({:ok, person.hashed_password}, keys),
+      else: {:error, :invalid_credentials}
+  end
+
+  # The hash checks the new password's length in bytes too, which the form's validation leaves
+  # out, so its changeset can still refuse.
+  defp new_password_hash(person, attrs, {:ok, _checked}) do
+    with {:ok, %Person{hashed_password: hashed}} <-
+           person |> Person.own_password_changeset(attrs) |> Ecto.Changeset.apply_action(:update),
+         do: {:ok, hashed}
+  end
+
+  defp new_password_hash(_person, _attrs, refused), do: refused
+
+  # Under the person's lock, which every change of password takes: the password the current one
+  # was checked against is still theirs, or none still is.
+  defp password_unchanged(%Person{hashed_password: checked}, checked), do: :ok
+  defp password_unchanged(_current, _checked), do: {:error, :invalid_credentials}
 
   # Read before the change ends it, under the person's lock, which a sign-out does not take: a
   # session signed out before this read is not found, and one signed out after it is checked
@@ -2022,12 +2114,11 @@ defmodule Ehos.Accounts do
   defp signed_in_with(person, attrs, factors) do
     hashed = hashed_password(person, attrs)
 
-    Audit.decide(
-      Scope.for_person(person),
-      "person.password_change",
-      [subject_id: person.id],
-      fn -> password_set(person, hashed, factors) end
-    )
+    Scope.for_person(person)
+    |> Audit.decide("person.password_change", [subject_id: person.id], fn ->
+      password_set(person, hashed, factors)
+    end)
+    |> password_told(person.id)
   end
 
   # Under the person's lock, as a change of password takes it: a password changed since the mark
@@ -2476,6 +2567,20 @@ defmodule Ehos.Accounts do
 
     decided
   end
+
+  # #2965: each change of a person's password is mailed to them, so that a person whose password
+  # someone else set learns of it. Read again, as the change left them. Where the installation
+  # sends no mail, nothing tells them: whoever signs in next is whoever set the password. The
+  # relay's refusal is logged by the notifier, and changes nothing that was decided.
+  defp password_told({:ok, _changed} = decided, person_id) do
+    _told =
+      if Ehos.Mailer.enabled?(),
+        do: person_id |> get_person!() |> PersonNotifier.deliver_password_changed()
+
+    decided
+  end
+
+  defp password_told(refused, _person_id), do: refused
 
   @doc """
   Names the factor `id` of the person `scope` names by `name`. It needs a recent sign-in, as every

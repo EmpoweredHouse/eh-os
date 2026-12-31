@@ -3,6 +3,8 @@ defmodule Ehos.Dev.PinsTest do
   # mix.exs (D-159) and in mix.lock alike: moving the pin in one and not the other fails here.
   use ExUnit.Case, async: true
 
+  alias EhosPlatform.K3d.Definition
+
   test "mix.lock pins ehos_platform from ehos-tools by the commit the tools' mix.exs names" do
     [_, lock_commit] =
       Regex.run(
@@ -57,6 +59,36 @@ defmodule Ehos.Dev.PinsTest do
     for %{tool: tool, version: version} <- EhosPlatform.Tools.all() do
       assert named[tool] == version,
              "#{tool}: .tool-versions says #{named[tool]}, ehos_platform #{version}"
+    end
+  end
+
+  # D-268: the developer's cluster and `ehosctl local`'s are made by ehos_platform's code, with
+  # the k3d it pins, which .tool-versions gives developers and the Cluster job, and the k3s it pins,
+  # which every OpenTofu module installs on a server, so the cluster tests run what servers run
+  # (D-148). A bump of one alone fails here.
+  @tag evidence: "D-268"
+  test "k3d and k3s are ehos_platform's, in .tool-versions and in every OpenTofu module" do
+    named =
+      for line <- String.split(File.read!(Ehos.Dev.path(".tool-versions")), "\n", trim: true),
+          [tool, version | _] <- [String.split(line)],
+          into: %{},
+          do: {tool, version}
+
+    assert named["k3d"] == EhosPlatform.Tools.k3d().version
+
+    # rancher/k3s tags `v1.37.1-k3s1` the release k3s's installer calls `v1.37.1+k3s1`.
+    k3s = String.replace(Definition.k3s(), "-k3s", "+k3s")
+    modules = Path.wildcard(Ehos.Dev.path("deploy/tofu/*/variables.tf"))
+    assert length(modules) == 4
+
+    for variables <- modules do
+      [_, version] =
+        Regex.run(
+          ~r/variable "k3s_version" \{.*?\n  default\s*=\s*"([^"]+)"/s,
+          File.read!(variables)
+        )
+
+      assert {variables, version} == {variables, k3s}
     end
   end
 

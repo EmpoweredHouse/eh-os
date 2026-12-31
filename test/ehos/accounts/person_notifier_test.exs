@@ -268,6 +268,30 @@ defmodule Ehos.Accounts.PersonNotifierTest do
         email.html_body |> LazyHTML.from_document() |> LazyHTML.query("a.button") |> Enum.count()
   end
 
+  # #2965: as a second factor's notice, it says first that the person who set the password does
+  # nothing, and leads someone who did not to a new password with a link, not a button.
+  describe "the notice of a new password" do
+    setup do
+      mock_description("office")
+      %{person: %Person{email: unique_person_email(), confirmed_at: DateTime.utc_now()}}
+    end
+
+    test "names the installation, says what to do if it was not the person, and shows no button",
+         c do
+      reset = "#{Ehos.Console.description().console}/people/reset-password"
+
+      assert {:ok, email} = PersonNotifier.deliver_password_changed(c.person)
+
+      assert email.subject == "A new password on office"
+      assert buttons(email) == 0
+      assert email.text_body =~ c.person.email
+
+      [first, not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+      assert first =~ "If it was you, do nothing."
+      assert not_you =~ reset
+    end
+  end
+
   describe "a relay that refuses" do
     setup do
       mock_deliver_refused()

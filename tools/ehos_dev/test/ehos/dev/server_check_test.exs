@@ -898,6 +898,21 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert upgrade.detail =~ "the cluster says EHOS 0.5.0 runs, not 0.6.0"
     end
 
+    # ehos_platform 0.30.0: `Install.installed/1` reads each revision after the deployed one,
+    # and fails when it cannot; what runs is read without them.
+    test "reads the version that runs past a later failed revision it cannot read", %{opts: opts} do
+      Process.put(
+        :helm_history,
+        {~s([{"revision":1,"status":"superseded"},{"revision":2,"status":"deployed"},) <>
+           ~s({"revision":3,"status":"failed"}]), 0}
+      )
+
+      Process.put(:unreadable_revision, "3")
+      assert {:ok, steps} = ServerCheck.run(Keyword.put(opts, :upgrade_to, "0.6.0"))
+      upgrade = Enum.find(steps, &(&1.id == "upgrade"))
+      assert {upgrade.outcome, upgrade.detail} == {:passed, "EHOS 0.5.0 upgraded to 0.6.0"}
+    end
+
     test "fails with what helm printed when the release cannot be read after the upgrade", %{
       opts: opts
     } do
@@ -1157,7 +1172,7 @@ defmodule Ehos.Dev.ServerCheckTest do
            "changed."}
   end
 
-  # What the Helm release records, as `EhosPlatform.Install.installed/1` reads it.
+  # What the Helm release records, as `EhosPlatform.Install.what_runs/1` reads it.
   defp helm(["history" | _]) do
     Process.get(
       :helm_history,
@@ -1165,13 +1180,19 @@ defmodule Ehos.Dev.ServerCheckTest do
     )
   end
 
-  defp helm(["get", "values" | _]) do
-    version = Process.get(:runs, "0.5.0")
-    {Jason.encode!(%{"installed" => %{"version" => version, "image" => "i", "chart" => "c"}}), 0}
+  defp helm(["get", "values" | args]) do
+    if Process.get(:unreadable_revision) in args,
+      do: {"Error: release: not found\n", 1},
+      else: values()
   end
 
   # The objects the revision applied, which say nothing of four eyes here.
   defp helm(["get", "manifest" | _]), do: {"", 0}
+
+  defp values do
+    version = Process.get(:runs, "0.5.0")
+    {Jason.encode!(%{"installed" => %{"version" => version, "image" => "i", "chart" => "c"}}), 0}
+  end
 
   # A server with EHOS installed, as kubectl sees it.
   defp kubectl(args) do
@@ -1337,12 +1358,15 @@ defmodule Ehos.Dev.ServerCheckTest do
     end)
   end
 
-  # kubectl and helm, as they answer on a server with EHOS installed.
+  # kubectl and helm, as they answer on a server with EHOS installed. From ehos_platform 0.30.0
+  # on, `Install.what_runs/1` reads the release through `run_bounded/3` (ehos-tools#1850).
   defp mock_cluster do
     stub(CommandRunnerMock, :run, fn
       "kubectl", args -> kubectl(args)
       "helm", args -> helm(args)
     end)
+
+    stub(CommandRunnerMock, :run_bounded, fn "helm", args, _timeout -> helm(args) end)
   end
 
   # The server's firewall, from outside: SSH, HTTP and HTTPS answer unless a test says which do.

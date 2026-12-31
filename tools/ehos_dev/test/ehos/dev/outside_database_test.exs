@@ -347,8 +347,8 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
     fn -> agent |> Agent.get(& &1) |> Enum.reverse() end
   end
 
-  defp answer("k3d", ["cluster", "get", _name], opts),
-    do: if(Keyword.get(opts, :exists, true), do: {"", 0}, else: {"not found", 1})
+  defp answer("k3d", ["cluster", "list", "--output", "json"], opts),
+    do: if(Keyword.get(opts, :exists, true), do: {~s([{"name": "ehos"}]), 0}, else: {"[]", 0})
 
   defp answer("k3d", ["cluster", "get", _name, "--output", "json"], _opts) do
     {Jason.encode!([
@@ -365,6 +365,10 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
   end
 
   defp answer("kubectl", [_, _, "get", "nodes" | _], _opts), do: {"v1.37.1+k3s1", 0}
+
+  # D-268: the cluster was made with the definition ehos_platform has now.
+  defp answer("docker", ["inspect", "--format", "{{index .Config.Labels" <> _, _server], _opts),
+    do: {"1\n", 0}
 
   defp answer("docker", ["run" | _], opts), do: Keyword.get(opts, :run, {"an id\n", 0})
 

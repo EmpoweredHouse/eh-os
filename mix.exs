@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.50.0",
+      version: "0.51.0",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -223,11 +223,11 @@ defmodule Ehos.MixProject do
        sparse: "packages/ehos_design",
        ref: "3a2d61d6454eb1319ff395ac4f08ebf3ac710790"},
       # D-180: the data tunnel's wire (D-179), which the data gateway and `ehosctl` share. Not on
-      # Hex: from ehos-tools, pinned to the commit tagged `ehos_tunnel-v0.2.1`.
-      {:ehos_tunnel, "~> 0.2.1",
+      # Hex: from ehos-tools, pinned to the commit tagged `ehos_tunnel-v0.2.2`.
+      {:ehos_tunnel, "~> 0.2.2",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_tunnel",
-       ref: "d72ecd4953e699e7cfe9f2dc74e176d24c73772d"},
+       ref: "f129e280ae59ce4dbca12500fc78627f941ae29a"},
       # D-206, D-210: an application's adapter to its bus proxy, which the Cluster job runs
       # `EhosContract.Bus.Suite` through (test/cluster/bus_suite_test.exs). Not on Hex: from
       # ehos-tools, pinned to the commit tagged `ehos_bus-v0.1.0`. Its `ehos_contract` comes with
@@ -257,9 +257,9 @@ defmodule Ehos.MixProject do
       # with its private section, which each release of the library carries and Dependabot updates.
       # The same library ehos_platform's installer refuses one with.
       # 0.10.20261223 is the first release that Hex has not retired since 0.7: the 0.8 and 0.9
-      # releases raise an error on some invalid UTF-8 (#2966). ehos_platform still asks for
-      # `~> 0.8.20261106`; `override: true` goes once it allows 0.10 (#2973).
-      {:public_sufx, "~> 0.10.20261223", override: true},
+      # releases raise an error on some invalid UTF-8 (#2966). ehos_platform asks for the same
+      # from 0.30.0 on (#2973).
+      {:public_sufx, "~> 0.10.20261223"},
       # D-155: a domain is kept as its IDNA A-label; already a dependency of public_sufx.
       # EEF-CVE-2026-117678: idna before 8.0.0 Punycode-decodes a label before it checks the
       # 63-octet limit, so one long label costs seconds of CPU (#1735). JSV and swoosh
