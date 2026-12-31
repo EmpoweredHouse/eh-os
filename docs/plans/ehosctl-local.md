@@ -31,25 +31,24 @@ accepted on 29 December 2026, for [#2893](https://github.com/EmpoweredHouse/eh-o
 | 3 · The developer's cluster uses that code | ☑ | [#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002), [#3033](https://github.com/EmpoweredHouse/eh-os/pull/3033) |
 | 4 · A server's installation path takes `local` | ☑ | [#3003](https://github.com/EmpoweredHouse/eh-os/issues/3003), [ehos-tools#1918](https://github.com/EmpoweredHouse/ehos-tools/pull/1918) |
 | 5 · `up`, `invite`, `status`, `stop`, `start`, `down` | ☑ | [#3040](https://github.com/EmpoweredHouse/eh-os/issues/3040), [ehos-tools#1956](https://github.com/EmpoweredHouse/ehos-tools/pull/1956) |
-| 6 · `setup`, `push`, `upgrade` and the sign-in | ◐ | [#3045](https://github.com/EmpoweredHouse/eh-os/issues/3045), [ehos-tools#1963](https://github.com/EmpoweredHouse/ehos-tools/pull/1963), [ehos-tools#1971](https://github.com/EmpoweredHouse/ehos-tools/pull/1971) |
+| 6 · `setup`, `push`, `upgrade` and the sign-in | ☑ | [#3045](https://github.com/EmpoweredHouse/eh-os/issues/3045), [ehos-tools#1963](https://github.com/EmpoweredHouse/ehos-tools/pull/1963), [ehos-tools#1971](https://github.com/EmpoweredHouse/ehos-tools/pull/1971), [ehos-tools#1987](https://github.com/EmpoweredHouse/ehos-tools/pull/1987) |
 | 7 · The release, the guide and the judge | ☐ | |
 
-**Current:** steps 1 to 5 are done, and step 6 is open. EHOS 0.51.0 is the first release with
-`oldest_kubernetes`, and `ehos_platform` 0.31.0 has the code of steps 2 and 4. The `ehosctl local`
-of steps 5 and 6 and their changes to `ehos_platform` are on ehos-tools' `main`, with no release
-yet: the release at the end of the plan ships them. The end-to-end job signs in, runs `setup` and
-`push` and deploys an application. Its `upgrade` moves only to the release that runs, since no
-second release has the field. The job also makes a second cluster and kills `up` twice, once the
-cluster is made and while Helm installs EHOS. After the second kill, a next `up` refuses until the
-killed Helm can no longer run. After that time, the Secrets that OpenBao waits for are still
-missing after the end of the stopped install, and the install fails:
-[ehos-tools#1981](https://github.com/EmpoweredHouse/ehos-tools/issues/1981). Until it is fixed, the
-job makes that cluster again from nothing, and says that the end is not tested.
+**Current:** steps 1 to 6 are done. EHOS 0.51.0 is the first release with `oldest_kubernetes`,
+and `ehos_platform` 0.31.0 has the code of steps 2 and 4. The `ehosctl local` of steps 5 and 6 and
+their changes to `ehos_platform` are on ehos-tools' `main`, with no release yet: the release at the
+end of the plan ships them. The end-to-end job signs in, runs `setup` and `push` and deploys an
+application. Its `upgrade` moves only to the release that runs, since no second release has the
+field. The job also makes a second cluster and kills `up` twice, once the cluster is made and while
+Helm installs EHOS. After the second kill, a next `up` refuses until the killed Helm can no longer
+run. After that time, a next `up` ends the stopped install, restarts what passed its progress
+deadline while it waited, and installs EHOS
+([ehos-tools#1981](https://github.com/EmpoweredHouse/ehos-tools/issues/1981)).
 
-**Next:** step 6 closes with the fix of ehos-tools#1981. Then step 7 on the user's go. The upgrade
-from the release before stays unproven until a second release of EHOS has `oldest_kubernetes`.
-Beside the steps, [#3000](https://github.com/EmpoweredHouse/eh-os/issues/3000) adds a way to start
-the check of an older Kubernetes by hand, before a release needs it.
+**Next:** step 7 on the user's go. The upgrade from the release before stays unproven until a second
+release of EHOS has `oldest_kubernetes`. Beside the steps,
+[#3000](https://github.com/EmpoweredHouse/eh-os/issues/3000) adds a way to start the check of an
+older Kubernetes by hand, before a release needs it.
 
 Steps 1 and 2 can run at the same time: they are in two repositories. After step 2, steps 3 and 4
 can run at the same time, for the same reason. Steps 5, 6 and 7 run in order. Step 5 also needs the
@@ -251,9 +250,9 @@ second release has the field, upgrades from the release before. Stop after: yes.
 - Docs: as step 5.
 - [x] the tests of `ehosctl`
 - [x] the gate of ehos-tools
-- [ ] the end-to-end job: it passes without the upgrade from the release before, which no second
-  release has the field for yet, and without the end of an install that a killed Helm left pending
-  (ehos-tools#1981)
+- [x] the end-to-end job: it passes, with the end of an install that a killed Helm left pending
+  (ehos-tools#1981), and without the upgrade from the release before, which no second release has
+  the field for yet
 
 ## Step 7: The release, the guide and the judge
 
