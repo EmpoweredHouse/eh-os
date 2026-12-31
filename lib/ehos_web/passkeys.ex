@@ -100,11 +100,17 @@ defmodule EhosWeb.Passkeys do
   second factor. The browser asks `EhosWeb.PasskeyController` for the challenge. Why it used no
   passkey is on the page, hidden until the hook shows it. A browser without passkeys hides the
   button.
+
+  With `once`, the form asks as the password does whether the person stays signed in: the button of
+  `inner_block` keeps the person signed in, a second button signs in only for this browser
+  session, and the hook writes the clicked button's answer into the hidden field
+  `person[remember_me]`.
   """
   attr :id, :string, required: true
   attr :for, :atom, required: true, values: [:sign_in, :second_factor]
   attr :class, :any, default: "btn btn-secondary w-full"
   slot :inner_block, required: true
+  slot :once
 
   @spec passkey_button(map()) :: Phoenix.LiveView.Rendered.t()
   def passkey_button(assigns) do
@@ -118,6 +124,13 @@ defmodule EhosWeb.Passkeys do
       id={"#{@id}-#{field}"}
       value=""
     />
+    <input
+      :if={@once != []}
+      type="hidden"
+      name="person[remember_me]"
+      id={"#{@id}-remember-me"}
+      value="false"
+    />
     <button
       type="button"
       id={@id}
@@ -125,9 +138,23 @@ defmodule EhosWeb.Passkeys do
       data-passkey="sign-in"
       data-passkey-for={@for}
       data-passkey-options={~p"/people/passkey-options"}
+      data-passkey-remember-me={@once != [] && "true"}
       class={@class}
     >
       {render_slot(@inner_block)}
+    </button>
+    <button
+      :if={@once != []}
+      type="button"
+      id={"#{@id}-once"}
+      phx-hook="Passkey"
+      data-passkey="sign-in"
+      data-passkey-for={@for}
+      data-passkey-options={~p"/people/passkey-options"}
+      data-passkey-remember-me="false"
+      class="btn btn-secondary w-full mt-2"
+    >
+      {render_slot(@once)}
     </button>
     <p
       :for={name <- ["NotAllowedError", "Error"]}

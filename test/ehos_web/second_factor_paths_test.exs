@@ -378,16 +378,28 @@ defmodule EhosWeb.SecondFactorPathsTest do
       assert factors(signed_in) == {:passkey, :passkey}
     end
 
-    # #2904: the person chooses on the passkey's form, as on the password's, whether the session
-    # outlives the browser.
-    test "alone, keeps the person signed in when they choose so", c do
+    # #2904, #3084: the passkey asks with two buttons, as the password does, whether the session
+    # outlives the browser; the button the person clicks writes its answer into the form.
+    test "alone, asks with its own two buttons whether the person stays signed in" do
       lv = open_page(build_conn(), ~p"/people/log-in")
+
+      assert on_page?(lv, "#login_form_passkey #passkey-sign-in[data-passkey-remember-me=true]")
 
       assert on_page?(
                lv,
-               "#login_form_passkey input[type=checkbox][name='person[remember_me]']"
+               "#login_form_passkey #passkey-sign-in-once[data-passkey-remember-me=false]"
              )
 
+      assert on_page?(
+               lv,
+               "#login_form_passkey input#passkey-sign-in-remember-me[type=hidden]" <>
+                 "[name='person[remember_me]'][value=false]"
+             )
+
+      refute on_page?(lv, "#login_form_passkey input[type=checkbox]")
+    end
+
+    test "alone, keeps the person signed in when they choose so", c do
       remembered =
         post(build_conn(), ~p"/people/log-in", %{
           "_action" => "passkey",
@@ -395,11 +407,22 @@ defmodule EhosWeb.SecondFactorPathsTest do
         })
 
       assert get_session(remembered, :person_remember_me)
-      assert remembered.resp_cookies["_ehos_web_person_remember_me"]
+      assert lasting_cookie?(remembered)
 
-      once = post_passkey(build_conn(), passkey_answer(c.passkey, nil))
+      once =
+        post(build_conn(), ~p"/people/log-in", %{
+          "_action" => "passkey",
+          "person" => %{"passkey" => passkey_answer(c.passkey, nil), "remember_me" => "false"}
+        })
+
       assert get_session(once, :person_token)
       refute get_session(once, :person_remember_me)
+      refute lasting_cookie?(once)
+
+      without_choice = post_passkey(build_conn(), passkey_answer(c.passkey, nil))
+      assert get_session(without_choice, :person_token)
+      refute get_session(without_choice, :person_remember_me)
+      refute lasting_cookie?(without_choice)
     end
 
     test "alone, is refused when EHOS does not know it, and starts nothing" do
@@ -654,6 +677,10 @@ defmodule EhosWeb.SecondFactorPathsTest do
       "person" => %{"code" => "", "attempt" => attempt(conn), "passkey" => passkey}
     })
   end
+
+  # A response may delete the cookie, with max age 0; only one with a max age outlives the browser.
+  defp lasting_cookie?(conn),
+    do: match?(%{max_age: age} when age > 0, conn.resp_cookies["_ehos_web_person_remember_me"])
 
   # The attempt that the question's page posts, from the session that `conn` was answered with.
   defp attempt(conn), do: conn.private[:plug_session]["second_factor"]["attempt"]
