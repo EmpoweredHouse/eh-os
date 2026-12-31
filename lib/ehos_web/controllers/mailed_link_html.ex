@@ -189,7 +189,7 @@ defmodule EhosWeb.MailedLinkHTML do
     ~H"""
     <div :if={@passkey} class="mb-4">
       <p class="mb-2 text-sm text-fg-secondary">
-        Your account has a second factor. Use your passkey, or enter a code.
+        Use your passkey, or enter a code.
       </p>
       <EhosWeb.Passkeys.passkey_button id={"#{@id}-passkey"} for={:second_factor}>
         Use your passkey
@@ -209,10 +209,9 @@ defmodule EhosWeb.MailedLinkHTML do
       />
       <p class="-mt-1 mb-4 text-sm text-fg-secondary">
         <%= if @passkey do %>
-          Or enter the 6-digit code that your app shows, or one of your recovery codes.
+          Or enter the 6-digit code from your app, or one of your recovery codes.
         <% else %>
-          Your account has a second factor. Enter the 6-digit code that your app shows, or one of
-          your recovery codes.
+          Enter the 6-digit code from your app, or one of your recovery codes.
         <% end %>
       </p>
     </div>

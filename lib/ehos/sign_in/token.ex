@@ -99,7 +99,7 @@ defmodule Ehos.SignIn.Token do
   # How long past its expiry a used assertion is kept: more than replicas' clocks disagree by.
   @assertion_kept_after_expiry_seconds 60
   # D-257 (#2952): why a sign-in without a second factor gets no credential while one is required.
-  @second_factor_required "a second factor is required; add one in the console, then sign in again"
+  @second_factor_required "2FA is required; set it up in the console, then sign in again"
 
   @typedoc """
   A response of the token endpoint: its body, its HTTP status and OAuth error, or, past a limit of

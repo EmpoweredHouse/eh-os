@@ -16,14 +16,11 @@ defmodule EhosWeb.SecondFactorHTML do
           <:subtitle>
             <%= cond do %>
               <% @passkey and @phone -> %>
-                Your account {@person.email} has a second factor. Use your passkey, or enter the
-                6-digit code that the app on your phone shows for EHOS.
+                Use your passkey for {@person.email}, or enter the 6-digit code from your app.
               <% @passkey -> %>
-                Your account {@person.email} has a passkey as its second factor. Use it, or enter
-                one of your recovery codes.
+                Use your passkey for {@person.email}, or enter one of your recovery codes.
               <% true -> %>
-                Your account {@person.email} has a second factor. Open the app on your phone, and
-                enter the 6-digit code that it shows for EHOS.
+                Enter the 6-digit code from your app for {@person.email}.
             <% end %>
           </:subtitle>
         </.header>
@@ -32,8 +29,8 @@ defmodule EhosWeb.SecondFactorHTML do
           <.header>
             Set a new password
             <:subtitle>
-              The second factors of your account {@person.email} were removed, and your old
-              password alone does not sign you in. Enter the code that you got from a person who
+              Someone reset the two-factor authentication (2FA) of your account {@person.email},
+              and your old password alone does not sign you in. Enter the code that you got from a person who
               manages people or from the installation administrator, and a new password.
             </:subtitle>
           </.header>
@@ -78,7 +75,7 @@ defmodule EhosWeb.SecondFactorHTML do
           <.input
             field={@form[:code]}
             type="text"
-            label={if(@ask == :mailbox_code, do: "Code you got for the removal", else: "Code")}
+            label={if(@ask == :mailbox_code, do: "Code you got for the reset", else: "Code")}
             autocomplete={if(@ask == :mailbox_code, do: "off", else: "one-time-code")}
             spellcheck="false"
             required
@@ -86,12 +83,12 @@ defmodule EhosWeb.SecondFactorHTML do
             autofocus={!@passkey}
           />
           <p :if={@ask == :second_factor} class="-mt-1 mb-4 text-sm text-fg-secondary">
-            If you do not have your phone, enter one of your recovery codes. Each recovery code
-            works one time.
+            If you cannot use your app or your passkey, enter one of your recovery codes. Each
+            recovery code works one time.
           </p>
           <p :if={@ask == :mailbox_code} class="-mt-1 mb-4 text-sm text-fg-secondary">
-            The code has 10 letters and digits. After you sign in, add a new second factor with
-            the same code, within the hour that the code works.
+            The code has 10 letters and digits. After you sign in, set up 2FA again with the same
+            code, within the hour that the code works.
           </p>
           <%= if @new_password do %>
             <.input

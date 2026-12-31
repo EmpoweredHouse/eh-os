@@ -33,12 +33,12 @@ defmodule EhosWeb.SecondFactorRequirementLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.installation_frame object={@object} active="second-factor" />
 
-      <.section id="second-factor-requirement" title="Second factor for everyone">
+      <.section id="second-factor-requirement" title="Two-factor authentication (2FA) for everyone">
         <:description>
-          If EHOS requires a second factor of everyone, each person needs a passkey or a code from
-          an app on their phone to sign in. Until the day you set, EHOS asks each person who has
-          none to add one, by mail and at each sign-in. From that day, a person with no second
-          factor can only add one.
+          If EHOS requires 2FA of everyone, each person needs a passkey or a code from an
+          authenticator app to sign in. Until the day you set, EHOS asks each person without 2FA
+          to set it up, by mail and at each sign-in. From that day, a person without 2FA can only
+          set it up.
         </:description>
 
         <.enterprise_off
@@ -51,17 +51,17 @@ defmodule EhosWeb.SecondFactorRequirementLive do
             <p id="requirement-state" class="text-sm">
               <%= cond do %>
                 <% is_nil(@reading.starts_on) -> %>
-                  EHOS does not require a second factor. Each person can add one of their own.
+                  EHOS does not require 2FA. Each person can set it up for their own account.
                 <% !@reading.started -> %>
-                  EHOS does not require a second factor. The Enterprise license ended on {day(
-                    @reading.lapsed_on
-                  )}, before the first day, {day(@reading.starts_on)}.
+                  EHOS does not require 2FA. The Enterprise license ended on {day(@reading.lapsed_on)}, before the first day, {day(
+                    @reading.starts_on
+                  )}.
                 <% @reading.in_force and @reading.lapsed_on -> %>
-                  EHOS requires a second factor since {day(@reading.starts_on)} of the people it still covers.
+                  EHOS requires 2FA since {day(@reading.starts_on)} of the people it still covers.
                 <% @reading.in_force -> %>
-                  EHOS requires a second factor of everyone since {day(@reading.starts_on)}.
+                  EHOS requires 2FA of everyone since {day(@reading.starts_on)}.
                 <% true -> %>
-                  EHOS requires a second factor of everyone from {day(@reading.starts_on)}.
+                  EHOS requires 2FA of everyone from {day(@reading.starts_on)}.
               <% end %>
             </p>
 
@@ -77,9 +77,9 @@ defmodule EhosWeb.SecondFactorRequirementLive do
             <.notice :if={!@own_factor} id="own-second-factor-first" class="flex gap-3">
               <.icon name="hero-exclamation-triangle" class="size-5 shrink-0 text-fg-tertiary" />
               <p>
-                Add a second factor of your own before you set a day, so that the requirement does not stop you.
+                Set up 2FA for your own account before you set a day, so that the requirement does not stop you.
                 <.link navigate={~p"/account/second-factor"} class="underline">
-                  Add a second factor
+                  Set up 2FA
                 </.link>
               </p>
             </.notice>
@@ -92,7 +92,7 @@ defmodule EhosWeb.SecondFactorRequirementLive do
                 {if @reading.starts_on, do: "Move the first day", else: "Set the first day"}
               </h3>
               <p class="text-sm">
-                When you {if @reading.starts_on, do: "move", else: "set"} the day, EHOS sends mail to each person the requirement covers who has no second factor yet.
+                When you {if @reading.starts_on, do: "move", else: "set"} the day, EHOS sends mail to each person the requirement covers who has no 2FA yet.
               </p>
               <.form for={@form} id="requirement-form" phx-submit="require" class="form-row">
                 <.input
@@ -104,7 +104,7 @@ defmodule EhosWeb.SecondFactorRequirementLive do
                 />
                 <%= if is_nil(@reading.starts_on) do %>
                   <.button id="require-submit" variant="primary" {stop}>
-                    Require a second factor
+                    Require 2FA
                   </.button>
                 <% else %>
                   <.button id="move-submit" variant="primary">Move the first day</.button>
@@ -119,13 +119,13 @@ defmodule EhosWeb.SecondFactorRequirementLive do
             >
               <h3 class="text-sm font-medium text-fg">Turn the requirement off</h3>
               <p class="text-sm">
-                If you turn the requirement off, people without a second factor can sign in with a password or a link alone.
+                If you turn the requirement off, people without 2FA can sign in with a password or a link alone.
               </p>
               <.button
                 id="turn-off"
                 variant="danger"
                 phx-click="turn_off"
-                data-confirm="Turn the requirement off? People without a second factor can then sign in with a password or a link alone."
+                data-confirm="Turn the requirement off? People without 2FA can then sign in with a password or a link alone."
               >
                 Turn the requirement off
               </.button>
@@ -143,7 +143,7 @@ defmodule EhosWeb.SecondFactorRequirementLive do
 
     {:ok,
      socket
-     |> assign(:page_title, "Second factor")
+     |> assign(:page_title, "Two-factor authentication (2FA)")
      |> assign(:manages, Licensing.manages?(scope))
      |> assign(:own_factor, Accounts.second_factor?(scope.person))
      |> assign(:today, DateTime.to_date(Ehos.Clock.current().utc_now()))
@@ -165,7 +165,10 @@ defmodule EhosWeb.SecondFactorRequirementLive do
       {:ok, %{starts_on: day}} ->
         {:noreply,
          socket
-         |> put_flash(:info, "EHOS requires a second factor of everyone from #{day(day)}.")
+         |> put_flash(
+           :info,
+           "EHOS requires two-factor authentication (2FA) of everyone from #{day(day)}."
+         )
          |> read()}
 
       {:error, refusal} ->
@@ -178,7 +181,10 @@ defmodule EhosWeb.SecondFactorRequirementLive do
       {:ok, _reading} ->
         {:noreply,
          socket
-         |> put_flash(:info, "EHOS no longer requires a second factor of everyone.")
+         |> put_flash(
+           :info,
+           "EHOS no longer requires two-factor authentication (2FA) of everyone."
+         )
          |> read()}
 
       {:error, refusal} ->
@@ -202,18 +208,18 @@ defmodule EhosWeb.SecondFactorRequirementLive do
   @spec refusal(:no_second_factor | :date_passed | :missing_capability) :: String.t()
   def refusal(:no_second_factor),
     do:
-      "EHOS did not set the day. You have no second factor, and the requirement would stop you. Add one on the tab Second factor of your account first."
+      "EHOS did not set the day. Your account has no two-factor authentication (2FA), and the requirement would stop you. Set up 2FA on the tab 2FA of your account first."
 
   def refusal(:date_passed),
     do: "EHOS did not set the day. The day has passed. Choose today or a later day."
 
   def refusal(:missing_capability),
     do:
-      "Reading and changing the requirement of a second factor needs ehos.second_factor_requirement.manage. Ask an administrator of EHOS."
+      "Reading and changing the requirement of two-factor authentication (2FA) needs ehos.second_factor_requirement.manage. Ask an administrator of EHOS."
 
-  defp without(0), do: "Every person the requirement covers has a second factor."
-  defp without(1), do: "1 person the requirement covers has no second factor yet."
-  defp without(n), do: "#{n} people the requirement covers have no second factor yet."
+  defp without(0), do: "Every person the requirement covers has 2FA."
+  defp without(1), do: "1 person the requirement covers has no 2FA yet."
+  defp without(n), do: "#{n} people the requirement covers have no 2FA yet."
 
   # D-257 (#2961): after the license ends, the requirement covers only the people whose accounts
   # existed then; the administrator reads how many it leaves out, and why.
@@ -232,7 +238,7 @@ defmodule EhosWeb.SecondFactorRequirementLive do
   defp renewal,
     do:
       "A new Enterprise license covers everyone again, and gives each person it adds at least " <>
-        "#{Accounts.second_factor_renewal_days()} days to add a second factor."
+        "#{Accounts.second_factor_renewal_days()} days to set up 2FA."
 
   defp day(date), do: Calendar.strftime(date, "%-d %B %Y")
 end

@@ -63,7 +63,7 @@ defmodule Ehos.Accounts.SecondFactor.Vault do
     do:
       raise(
         ArgumentError,
-        "SECOND_FACTOR_KEY is not set: the key that encrypts the secrets of second factors (D-257)"
+        "SECOND_FACTOR_KEY is not set: the key that encrypts the 2FA secrets (D-257)"
       )
 
   def key!(encoded) when is_binary(encoded) do
@@ -74,7 +74,7 @@ defmodule Ehos.Accounts.SecondFactor.Vault do
       _other ->
         raise ArgumentError,
               "SECOND_FACTOR_KEY is not #{@key_bytes} bytes in Base64: the key that encrypts " <>
-                "the secrets of second factors (D-257)"
+                "the 2FA secrets (D-257)"
     end
   end
 end

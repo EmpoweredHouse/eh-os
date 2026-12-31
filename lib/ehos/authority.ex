@@ -187,7 +187,7 @@ defmodule Ehos.Authority do
     %{
       name: "ehos.second_factor_requirement.manage",
       description:
-        "Require a second factor of every person from a date, move the date, and turn the " <>
+        "Require 2FA of every person from a date, move the date, and turn the " <>
           "requirement off.",
       stage: 16
     },
