@@ -158,17 +158,15 @@ The file is encrypted with its passphrase. It holds:
 The file does not hold the sign-in and the token of the machine account. It does not hold a snapshot
 of OpenBao or a copy of a database either.
 
-The command needs `ehosctl` 0.77.0 or later, and EHOS 0.48.0 or later on the server. For an earlier
+The command needs `ehosctl` 0.79.0 or later, and EHOS 0.48.0 or later on the server. For an earlier
 EHOS, first do
 [Back up the key of OpenBao before EHOS 0.48.0](#back-up-the-key-of-openbao-before-ehos-0480).
 
 The installation administrator who owns the state writes the file, after the first `ehosctl install`:
 
-1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. `ehosctl` 0.78.0
-   and earlier write the file in the current directory. Later versions write it in
-   `~/.ehos/<installation>/recovery-kits/`, a folder that only you can open. With 0.78.0 or earlier,
-   run the command outside a Git repository, or give `--output` a path outside one. A commit or a
-   push copies the file, and the history keeps it. Open the tunnel, and write the file:
+1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. The command
+   writes the file in `~/.ehos/<installation>/recovery-kits/`, a folder that only you can open.
+   Open the tunnel, and write the file:
 
    ```bash
    ehosctl server tunnel --installation <installation>
