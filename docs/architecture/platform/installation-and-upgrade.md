@@ -205,14 +205,15 @@ decides and records there as it does on a server
 
 What runs today departs from this in places:
 
-- Only the developers of EHOS have a command for the local cluster, which needs a checkout of eh-os.
-  The one for everyone else is not built yet
-  ([#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893)). The developers' cluster is made
-  by the same code that will make it, so its ports, the Kubernetes API's too, are kept to the
-  computer ([#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002)). A cluster made before
-  keeps its Kubernetes API on every address until it is made again, and the command warns about
-  it each time. On Linux with a Docker Engine older than 28, the ports are not kept to the
-  computer.
+- `ehosctl local` makes the local cluster for a person, from a released EHOS and with no checkout
+  of eh-os, from `ehosctl` 0.79.0
+  ([its page](https://github.com/EmpoweredHouse/ehos-tools/blob/v0.79.0/packages/ehosctl/docs/commands/local.md)).
+  On Linux, it refuses a Docker Engine older than 28. The developers of EHOS make their cluster
+  with a command that needs a checkout of eh-os, by the same code, so its ports, the Kubernetes
+  API's too, are kept to the computer ([#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002)).
+  A developers' cluster made before keeps its Kubernetes API on every address until it is made
+  again, and the command warns about it each time. On Linux with a Docker Engine older than 28,
+  the developers' command does not keep the ports to the computer.
 - Oracle Cloud and Google Cloud have made and removed real servers.
   The AWS and OVHcloud modules are checked, but no account has run them
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
