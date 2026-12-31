@@ -237,7 +237,17 @@ defmodule Ehos.Cluster.RolloutRoomTest do
         Enum.any?(pod["status"]["containerStatuses"] || [], &(not &1["ready"])),
         previous <- [[], ["--previous"]] do
       name = pod["metadata"]["name"]
-      logs = ["-n", dns, "logs", name, "--all-containers", "--ignore-errors", "--tail=40"]
+
+      logs = [
+        "-n",
+        dns,
+        "logs",
+        name,
+        "--all-containers",
+        "--ignore-errors",
+        "--tail=40",
+        "--request-timeout=10s"
+      ]
 
       "#{dns}/#{name}#{if previous != [], do: " (before its restart)"}:\n" <>
         (kubectl(logs ++ previous) |> elem(0) |> redacted())
