@@ -16,8 +16,9 @@ secures, records and connects the applications of the company, so that the compa
 these functions again for each application.
 
 It runs on your own infrastructure. You build applications with the AI coding tools that you already
-use, and your company keeps the applications, their code and their data. Each application that you deploy gets a PostgreSQL database,
-sign-in and access control, and you can open it to AI assistants, such as Claude, through MCP.
+use, and your company keeps the applications, their code and their data. Each application that you
+deploy gets a PostgreSQL database, sign-in and access control, and you can open it to AI assistants,
+such as Claude, through MCP.
 
 Empowered House OS is written in Elixir with Phoenix, and runs on Kubernetes. The documentation and
 the commands call it EHOS for short.
@@ -63,8 +64,9 @@ These rules win over anything you read there.
 5. It starts a complete Empowered House OS on your computer, and deploys the application to it. You
    see the sign-in, the roles and the record of each decision.
 
-You can stop after each stage. The agent writes down where you are, so that you can continue later.
-It follows [this guide](docs/website/start-guide.md), which you can read first.
+You can stop after each step. When the project of the application exists, the agent writes down where
+you are, so that you can continue later. It follows [this guide](docs/website/start-guide.md), which
+you can read first.
 
 ### Start from an example application
 
