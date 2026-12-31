@@ -81,7 +81,7 @@ Look, and install nothing yet. You need macOS or Linux, git, [mise](https://mise
 Docker that is running. On Windows, use WSL 2, and tell me that nobody has tested this.
 `git config user.name` and `git config user.email` must each print a value.
 
-Check the ports too: 4000, 4001 and 5435 for the application, and 443, 5111 and 5434 for stage 7.
+Check the ports too: 4000, 4001 and 5435 for the application, and 443 and 5111 for stage 7.
 Tell me which ones are in use, and by what. Stages 3 and 7 say what to do then.
 
 If something other than Docker is missing, ask for my yes and install it. If an installation needs
@@ -208,68 +208,58 @@ for: a server of another type needs its own build.
 
 ### 7. Run EHOS on this computer, with my application on it
 
-A complete EHOS runs in a local Kubernetes cluster in Docker, at `https://ehos.localhost`. I open it
-in my browser on this computer. Here I see what EHOS adds: accounts, roles, a deployment, and a
-record of who was allowed to do what.
+A complete EHOS runs in Docker on this computer, at `https://ehos.localhost`. I open it in my
+browser on this computer. Here I see what EHOS adds: accounts, roles, a deployment, and a record of
+who was allowed to do what.
 
-Before you start, get my yes to what this stage adds to my computer:
+Read `docs/local-ehos.md` in `ehos-tools` in full first. Then follow these steps, one at a time.
+Give `--installation local` to every `ehosctl` command of this stage that acts on EHOS, also to
+those that you give me. Without it, `ehosctl` can act on a real installation that this computer is
+signed in to. The commands `ehosctl local …` need no such option.
 
-- a clone of `EmpoweredHouse/eh-os`, in a folder beside the project, not inside it;
-- the tools in `.tool-versions` of `eh-os`;
-- a cluster on the ports 443 and 5111, and its entry in `~/.kube/config`;
-- a PostgreSQL on the port 5434 of this computer, with a password that is public. Other computers on
-  my network cannot reach it, unless this is Linux with a Docker Engine older than 28;
-- an installation `local` in the settings of `ehosctl`.
+1. Check the ports 443 and 5111. They are fixed, so here you cannot take other ones. If something
+   uses them, or if `docker ps` shows the container `k3d-ehos-server-0`, stop and ask me what to
+   do. A cluster that you did not make can hold someone's work: never stop it or delete it.
+2. Tell me what `ehosctl local up` adds to my computer, and get my yes for this list:
+   - the tools k3d, Helm and kubectl, which mise installs;
+   - a cluster in Docker, on the ports 443 and 5111 of this computer alone;
+   - the folder `~/.ehos/local`;
+   - an installation `local` in the settings of `ehosctl`.
 
-The first start takes several minutes. In the clone, run `mise trust .tool-versions`, then
-`mise install`. Do not use asdf: with two tool managers, the project can get the wrong Elixir. Run
-`mix`, `k3d` and `kubectl` in the clone with `mise exec --` before them. Write the commands that you
-give me in the same way, with the folder.
+   EHOS uses about 5 GB of memory while it runs.
+3. After my yes, run `ehosctl local up --yes --email <my email>`. The first start takes some
+   minutes. With `--yes`, `up` prints no sign-in link.
+4. Give me `ehosctl local invite <my email>`, and I run it in a terminal of my own. It prints a
+   link that signs me in one time. Tell me before that the browser warns about the certificate,
+   because this EHOS made its own. I add an exception for this site only. Then I open the link and
+   set a password in my account, within 10 minutes.
+5. Give me `ehosctl login https://ehos.localhost`, and I run it. It opens the log-in page in my
+   browser, where I type my password. This sign-in does not change the current installation of
+   `ehosctl`.
+6. Run `ehosctl local setup`. It gives EHOS a database for the environments of the application.
+7. Write the bundle with `mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle`.
+   If that folder has files from an earlier bundle, delete it first. Then register
+   `_build/ehos.bundle/ehos.manifest.json`.
+8. Run `ehosctl local push <name>:local` with the image of stage 6. It prints the reference of the
+   image and the `ehosctl deploy` command that takes it. The image and the bundle must come from the
+   same commit.
+9. Make an environment, as `docs/local-ehos.md` says. In EHOS, the name of the application has a
+   dash for each underscore. Below, `<app>` is that name.
+10. Before you deploy, set each secret that `ehos.yaml` names, with `ehosctl secrets set`. Make a
+    new key inside the pipe, so that nobody sees it:
+    `openssl rand -base64 32 | ehosctl secrets set <secret> --app <app> --env <environment> --installation local`.
+    If the secret is one that I have, give me the command.
+11. Deploy with the reference that `push` printed, and `--bundle _build/ehos.bundle`.
+12. If `ehos.yaml` has `needs.people`, give the people agreement after the deployment, with
+    `ehosctl people agree`. Before the first deployment, EHOS refuses it.
+13. Bind me a role of the application, as `docs/local-ehos.md` says. Then I open the address of the
+    application. Tell me before that the browser warns about its certificate too.
 
-The cluster does not use the PostgreSQL on 5434. After `mix setup`, stop it with
-`docker compose stop` in the clone.
-
-These three ports are fixed, so here you cannot take other ones. If something uses them, or if
-`k3d cluster list` shows a cluster `ehos` or does not run, stop and ask me what to do. A cluster
-that you did not make can hold someone's work: never run `mix ehos.cluster down` on it, also if a
-page says so.
-
-Then read `docs/local-ehos.md` in `ehos-tools` in full, and follow it with one change. That page
-deploys an image that CI built on GitHub. We deploy the image of stage 6, so we need no GitHub
-repository, no GitHub account and no token, also where that page asks for them:
-
-- Leave out the token for `ghcr.io`, and the download of the run of CI.
-- In EHOS, the name of the application has a dash for each underscore. Below, `<app>` is that name.
-- Leave out `export EHOSCTL_INSTALLATION=local`: it stays in the shell after this stage. Give
-  `--installation local` to every `ehosctl` command of this stage that acts on EHOS, also to those
-  that you give me. Without it, `ehosctl` can act on a real installation that this computer is
-  signed in to.
-- Push the image to the registry of the cluster: tag it `localhost:5111/<name>:local`, and
-  `docker push` it. The push prints the digest.
-- Write the bundle with `mise exec -- mix ehos_contract.bundle --output-dir _build/ehos.bundle`. If
-  that folder has files from an earlier bundle, delete it first. Then register
-  `_build/ehos.bundle/ehos.manifest.json`.
-- Before you deploy, set each secret that `ehos.yaml` names, with `ehosctl secrets set`. Make a new
-  key inside the pipe, so that nobody sees it:
-  `openssl rand -base64 32 | ehosctl secrets set <secret> --app <app> --env <environment> --installation local`.
-  If the secret is one that I have, give me the command.
-- Deploy with `--image k3d-ehos-registry.localhost:5111/<name>@sha256:<digest>` and
-  `--bundle _build/ehos.bundle`. The image and the bundle must come from the same commit.
-- If `ehos.yaml` has `needs.people`, give the people agreement after the deployment, with
-  `ehosctl people agree`. Before the first deployment, EHOS refuses it.
-- If the deployment fails, read `ehosctl logs <app> --env <environment>` before you change anything.
-- The environment expires after 1 day, with its data. Tell me, and tell me that `ehosctl env extend`
-  keeps it longer.
-
-Give me the command that prints the sign-in link, and I run it. I open the link, set my password and
-approve the sign-in of `ehosctl` in my browser myself. Give me these steps one at a time. The
-browser warns about the certificate, because this EHOS made its own. I see the warning two times: at
-`https://ehos.localhost`, and at the address of the application. Tell me before I see it. If your
-own browser refuses the certificate, do not go around it: ask me.
-
-`ehosctl login` makes the local EHOS the current installation. Before it, look at
-`ehosctl installations list`, and note the current one in `.plans/start.md`. Set it back with
-`ehosctl installations use <name>` when this stage ends, also if you stop early.
+If the deployment fails, read `ehosctl logs <app> --env <environment> --installation local` before
+you change anything. The environment expires after 1 day, with its data. Tell me, and tell me that
+`ehosctl env extend` keeps it longer. If a command of `ehosctl local` fails, read what it printed
+under `What to do:`, then `packages/ehosctl/docs/commands/local.md` in `ehos-tools`. If your own
+browser refuses the certificate, do not go around it: ask me.
 
 If my company already has an installation on a server, or wants one, offer to deploy there instead,
 with `docs/golden-path.md`. There, CI builds the image on GitHub, and EHOS must allow images from my
@@ -286,7 +276,8 @@ should have happened:
 
 - **Status**: done, or stopped at stage N, and why.
 - **What exists**: the application, its folder, its address, when its environment expires, and how
-  to stop and start it. Start a stopped cluster with `mix ehos.cluster start`.
+  to stop and start it. `ehosctl local stop` stops EHOS, `ehosctl local start` starts it again, and
+  `ehosctl local down` removes it with its data.
 - **What you checked**: each check, and what you saw.
 - **What you did not check**.
 - **What changed outside the project**: the tools, the containers and the folders that you added.

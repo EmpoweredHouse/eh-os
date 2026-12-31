@@ -44,3 +44,20 @@ compare the answers with the expected ones. A person or a new AI agent can be th
 | 24 | How fast does someone answer a question? | No time is promised, except for a report of a security problem |
 | 25 | Where does a person report an error? | As an issue on GitHub |
 | 26 | Can EmpoweredHouse build an application for the company? | Yes, it has a team for this, which can also lead Event Storming workshops |
+
+## The start guide
+
+The start guide is a page for an AI agent, so the reader of this test is a person with an agent.
+Do this test before each change to the guide that a reader can see, and on macOS and on Linux.
+
+1. Use a computer that never had EHOS: no `~/.ehos`, no k3d cluster, and no `ehosctl`.
+2. Give the reader only the start text from the website. Do not help them, and do not answer
+   questions about EHOS.
+3. Write down each place where the reader or the agent stops, asks for help or goes around a step.
+4. At the end, check what the guide says for stage 7: the application is active on the local EHOS,
+   the reader has a role in it, and the reader gave one command in it.
+5. Ask the reader to run `ehosctl local down`, and check that `docker ps --all` shows no container
+   whose name starts with `k3d-ehos-local-`.
+
+The test passes when the reader sees the application at its address with the help of the guide
+only.
