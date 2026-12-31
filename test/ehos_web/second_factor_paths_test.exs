@@ -676,11 +676,11 @@ defmodule EhosWeb.SecondFactorPathsTest do
     })
   end
 
-  # The attempt that the question's page posts, from the session that `conn` was answered with.
   # A response may delete the cookie, with max age 0; only one with a max age outlives the browser.
   defp lasting_cookie?(conn),
     do: match?(%{max_age: age} when age > 0, conn.resp_cookies["_ehos_web_person_remember_me"])
 
+  # The attempt that the question's page posts, from the session that `conn` was answered with.
   defp attempt(conn), do: conn.private[:plug_session]["second_factor"]["attempt"]
 
   # `token` signed again as though `seconds` from now, as Phoenix.Token reads the system's clock.
