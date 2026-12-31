@@ -62,3 +62,8 @@ max_retries = 3
 # that answers 502, 503 or 504 for good passes, and the anchor of a link that answers one of them
 # goes unchecked in that run.
 accept = ["200..=299", "429", "502..=504"]
+# A site that does not answer in time is slow or down, which says nothing about the link, and the 3
+# retries above have already been spent on it (#2850). The job's summary still lists each timeout. A
+# page that answers 404 still fails, and so does a refused connection, which lychee counts as an
+# error. A site that never answers again passes, so read the summary's timeouts now and then.
+accept_timeouts = true
