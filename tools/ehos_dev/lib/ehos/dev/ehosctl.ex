@@ -25,7 +25,9 @@ defmodule Ehos.Dev.Ehosctl do
   # on, `server recovery-kit` writes the kit in `~/.ehos/<installation>/recovery-kits/` and no
   # longer in the current directory (EmpoweredHouse/ehos-tools#1969), the installation `local` is
   # never the current one, and `server status` shows the nodes as a short table; the server check
-  # reads only its first line. From 0.76.0 on, `install` and `upgrade` need `GHCR_TOKEN` only for a private package,
+  # reads only its first line. From 0.78.0 on, `ehosctl init` makes an application from ehos_app
+  # 0.52.0, on ehos_contract 0.23.0, whose production session cookie starts with `__Host-`. From
+  # 0.76.0 on, `install` and `upgrade` need `GHCR_TOKEN` only for a private package,
   # and the programs ehosctl starts no longer get it, and the texts of its commands say "current"
   # for "in force", whose JSON does not change. From 0.75.0 on, the text of every command
   # follows one set of shapes, and `db tunnel` prints each value of the connection with its label at

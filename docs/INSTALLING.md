@@ -166,7 +166,8 @@ The installation administrator who owns the state writes the file, after the fir
 
 1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. The command
    writes the file in `~/.ehos/<installation>/recovery-kits/`, a folder that only you can open.
-   Open the tunnel, and write the file:
+   An `ehosctl` before 0.79.0 writes it in the current directory, which can be a Git repository:
+   update `ehosctl` first. Open the tunnel, and write the file:
 
    ```bash
    ehosctl server tunnel --installation <installation>
@@ -176,7 +177,7 @@ The installation administrator who owns the state writes the file, after the fir
    age asks for the passphrase of the file. If you give none, age makes one and prints it. The
    command writes `ehos-<installation>-recovery-kit-<date>.age`. It prints the path of the file and
    which keys the file holds. It writes no unencrypted key to the disk. For a second file on one
-   day, give another path with `--output`.
+   day, give another path with `--output`, outside a Git repository.
 2. Give the file to the company. Tell the company the passphrase over another channel.
 3. The company opens the file once, to test the passphrase: `age -d <file> > /dev/null`.
 4. Remove the file from your computer. The state passphrase in the file opens the copies of
