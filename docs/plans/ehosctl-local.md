@@ -32,7 +32,7 @@ accepted on 29 December 2026, for [#2893](https://github.com/EmpoweredHouse/eh-o
 | 4 · A server's installation path takes `local` | ☑ | [#3003](https://github.com/EmpoweredHouse/eh-os/issues/3003), [ehos-tools#1918](https://github.com/EmpoweredHouse/ehos-tools/pull/1918) |
 | 5 · `up`, `invite`, `status`, `stop`, `start`, `down` | ☑ | [#3040](https://github.com/EmpoweredHouse/eh-os/issues/3040), [ehos-tools#1956](https://github.com/EmpoweredHouse/ehos-tools/pull/1956) |
 | 6 · `setup`, `push`, `upgrade` and the sign-in | ☑ | [#3045](https://github.com/EmpoweredHouse/eh-os/issues/3045), [ehos-tools#1963](https://github.com/EmpoweredHouse/ehos-tools/pull/1963), [ehos-tools#1971](https://github.com/EmpoweredHouse/ehos-tools/pull/1971), [ehos-tools#1987](https://github.com/EmpoweredHouse/ehos-tools/pull/1987) |
-| 7 · The release, the guide and the judge | ☐ | |
+| 7 · The release, the guide and the judge | ◐ | [#3077](https://github.com/EmpoweredHouse/eh-os/issues/3077) |
 
 **Current:** steps 1 to 6 are done. EHOS 0.51.0 is the first release with `oldest_kubernetes`,
 and `ehos_platform` 0.31.0 has the code of steps 2 and 4. The `ehosctl local` of steps 5 and 6 and
