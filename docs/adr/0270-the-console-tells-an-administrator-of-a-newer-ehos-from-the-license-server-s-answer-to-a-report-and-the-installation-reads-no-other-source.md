@@ -74,7 +74,8 @@ and no new data sent. The link of option 6 comes with it, since it serves every 
   field as `null`. The value is the same for every installation and edition.
 - It names the highest version among eh-os's published releases that is no draft, no pre-release
   and not withdrawn. Staff of EmpoweredHouse mark a release as withdrawn on the license server when
-  nobody should move to it.
+  nobody should move to it. EHOS has tens of releases, so one is always left to name, and a
+  withdrawal always arrives as a lower version.
 - The license server reads the list of releases every hour, whatever the reports say, and stores it
   with the time of the read. So a restart neither loses the list nor reads it sooner. It answers from
   the list it holds, and never waits for GitHub. While reads fail, it keeps the list for a day, and
@@ -132,8 +133,9 @@ It does not upgrade itself, download anything, or refuse or slow any work becaus
 - Good, because EmpoweredHouse can stop the message for a release that turns out to be wrong. A
   published release cannot change, and migrations do not run backwards.
 - Good, because the date tells "nothing newer" apart from "nobody told EHOS for months".
-- Bad, because an installation that is not registered, that has no license server set, or whose
-  license has `report` `none` never sees the message. Mitigation: the link on the Overview, and
+- Bad, because an installation that never got an answer to a report does not see the message: it is
+  not registered, has no license server set, or has only had a license whose `report` is `none`. One
+  that stopped reporting keeps what it last heard. Mitigation: the link on the Overview, and
   `ehosctl` on a computer that reaches GitHub. The console already asks an unregistered
   installation to register.
 - Bad, because the message comes late: up to one report interval and about an hour after a release,

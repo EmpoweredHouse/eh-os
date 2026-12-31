@@ -48,7 +48,7 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   request's state and its license show in the console with no click. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
 - **News of a newer EHOS.** The answer to a report also names the newest release of EHOS that
-  EmpoweredHouse did not withdraw. The console tells an administrator, and gives the date of the news.
+  EmpoweredHouse did not withdraw, or says that the license server does not know it. The console tells an administrator, and gives the date of the news.
   The governance plane asks no other source, so it reaches no new host. The console also links the
   list of releases, in every installation. The news changes nothing that the
   installation does: a person upgrades it
