@@ -74,8 +74,8 @@ and no new data sent. The link of option 6 comes with it, since it serves every 
   field as `null`. The value is the same for every installation and edition.
 - It names the highest version among eh-os's published releases that is no draft, no pre-release
   and not withdrawn. Staff of EmpoweredHouse mark a release as withdrawn on the license server when
-  nobody should move to it. EHOS has tens of releases, so one is always left to name, and a
-  withdrawal always arrives as a lower version.
+  nobody should move to it. EHOS has tens of releases, so one is always left to name: when the
+  newest is withdrawn, the answer names the next lower version, not `null`.
 - The license server reads the list of releases every hour, whatever the reports say, and stores it
   with the time of the read. So a restart neither loses the list nor reads it sooner. It answers from
   the list it holds, and never waits for GitHub. While reads fail, it keeps the list for a day, and
