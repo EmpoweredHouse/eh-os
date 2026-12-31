@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: An installation keeps every claim of a license that the license server signs again under the same identifier, such as an Enterprise license for all features that gains a new feature. It refuses a token of a license it holds that names fewer Enterprise features, which an answer to an earlier report can bring.
-time: 2026-12-30T23:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#3059
