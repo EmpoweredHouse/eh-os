@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: If the Secret that the chart made for the key of second factors is gone or empty, an upgrade no longer makes a new key. A new key made EHOS refuse the code of each phone that people added before. The chart now refuses, leaves EHOS as it is, and says to put the key back with `ehosctl server restore-keys`. The installation guide says how to make a new key when the old one is lost for good.
-time: 2026-12-31T01:43:25.796779+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#3047
