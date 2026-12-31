@@ -52,6 +52,10 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
       assert redirected_to(refused) == ~p"/people/log-in"
       refute get_session(refused, :person_token)
       refute get_session(refused, :second_factor)
+
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) =~
+               "Someone reset the sign-in of your account"
+
       assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "Set a new password first"
     end
 

@@ -373,7 +373,7 @@ defmodule EhosWeb.PeopleLive do
           id={"remove-second-factors-#{@person.id}"}
           phx-click="remove_second_factors"
           phx-value-id={@person.id}
-          data-confirm={"Reset the 2FA of #{@person.email}? EHOS removes their passkeys, authenticator apps and recovery codes, and signs them out everywhere. They must set a new password and set up 2FA again. You cannot undo this."}
+          data-confirm={"Reset the 2FA of #{@person.email}? EHOS removes their passkeys, authenticator apps and recovery codes, and signs them out everywhere. If they have a password, they must set a new one. They must also set up 2FA again. You cannot undo this."}
         >
           Reset 2FA
         </.button>

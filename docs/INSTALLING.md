@@ -3253,10 +3253,10 @@ database of your own: copy that one with the means of its provider.
 [Backing up the database of EHOS](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-backup.md)
 in ehos-tools has the rest.
 
-### Back up the 2FA key
-
 <!-- The old address of this section, which ehosctl 0.79.0 and earlier link. -->
 <a id="back-up-the-key-of-second-factors"></a>
+
+### Back up the 2FA key
 
 A person can protect their account with two-factor authentication (2FA): a code from an
 authenticator app on their phone. EHOS keeps the secret of each authenticator app in the governance
@@ -3351,10 +3351,10 @@ who manages people resets the 2FA of the others, as
 [Get a person back in after a lost phone](#get-a-person-back-in-after-a-lost-phone) says. When no
 authenticator app from before the restore is left, people can add new ones.
 
-#### Make the Secret of the 2FA key again
-
-<!-- The old address of this section, which ehosctl 0.79.0 and earlier link. -->
+<!-- The old address of this section. -->
 <a id="make-the-secret-of-the-key-of-second-factors-again"></a>
+
+#### Make the Secret of the 2FA key again
 
 Use this when EHOS runs, the chart refuses because the Secret holds no key, and you have no recovery
 kit. The commands are for the installation `trial`, and need the tunnel. Run them in one terminal, in

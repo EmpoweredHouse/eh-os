@@ -361,7 +361,7 @@ defmodule Ehos.Release do
 
       {:error, :disabled} ->
         raise ArgumentError,
-              "cannot reset the 2FA of #{inspect(email)}: they are disabled; " <>
+              "cannot reset the sign-in of #{inspect(email)}: they are disabled; " <>
                 "enable them in the console first"
     end
   end

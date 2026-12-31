@@ -88,6 +88,7 @@ defmodule Ehos.ReleaseSecondFactorTest do
 
     output = capture_io(fn -> Release.print_second_factor_reset(person.email) end)
 
+    assert output =~ "EHOS reset the sign-in of #{person.email}, removed their passkeys"
     assert output =~ "/people/log-in/"
     assert Regex.match?(~r/^[A-Z2-9]{5}-[A-Z2-9]{5}$/m, output)
   end
