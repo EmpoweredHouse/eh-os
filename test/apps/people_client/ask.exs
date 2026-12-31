@@ -11,7 +11,8 @@
 
 alias EhosContract.Auth.{People, Workload}
 
-{:ok, _started} = Application.ensure_all_started([:req, :jose, :logger])
+# The package's own application holds the pools its requests go through.
+{:ok, _started} = Application.ensure_all_started([:ehos_contract_auth, :logger])
 
 Application.put_env(:ehos_contract_auth, :issuer, System.fetch_env!("EHOS_ISSUER"))
 

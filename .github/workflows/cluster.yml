@@ -290,6 +290,17 @@ jobs:
           path: _build/ehosctl
           key: ${{ steps.ehosctl-cache.outputs.cache-primary-key }}
 
+      # test/cluster/people_client_test.exs runs the released client of the people directory from
+      # this project, with its own lock (#3098). Fetched and compiled here, a download that stalls
+      # ends the step rather than the job after its bound: ExUnit puts none on a module's setup.
+      - name: Fetch the people client's dependencies
+        if: matrix.only == 'cluster_full'
+        timeout-minutes: 10
+        working-directory: test/apps/people_client
+        env:
+          MIX_ENV: prod
+        run: mix do deps.get --check-locked + compile
+
       # #2548: the job's token reaches the cluster as the pull credential. The runner masks the
       # token and its plain encodings, but not the forms nested in the Secret: `user:token` in
       # base64, inside the whole `.dockerconfigjson` document in base64, which the operator copies

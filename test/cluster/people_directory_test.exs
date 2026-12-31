@@ -286,6 +286,8 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     {pages |> List.flatten() |> Enum.sort(), length(pages)}
   end
 
+  # Compared with `==`, never asserted bare: ExUnit prints the arguments of a bare call that fails,
+  # and one is the credential.
   defp may_record?(token, id) do
     assert %{status: 200, checks: %{^id => may?}} =
              api(token, :post, @checks, %{people: [id], capabilities: [@record]})
@@ -341,9 +343,9 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     on_exit(fn -> decide("withdraw", own) end)
 
     assert own_pages(token, run, "&capability=#{@record}") == {[clerk["id"]], 1}
-    assert may_record?(token, clerk["id"])
-    refute may_record?(token, auditor["id"])
-    refute may_record?(token, stranger["id"])
+    assert may_record?(token, clerk["id"]) == true
+    assert may_record?(token, auditor["id"]) == false
+    assert may_record?(token, stranger["id"]) == false
 
     assert %{"unbound" => _id} = decide("unbind", own, binding_id: clerk["binding_id"])
 
@@ -357,7 +359,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
                "/api/v1/people?in=application&capability=#{@record}&q=own-#{run}-"
              )
 
-    refute may_record?(token, clerk["id"])
+    assert may_record?(token, clerk["id"]) == false
 
     # A record that names them keeps a name to show.
     assert %{status: 200, person: named} = api(token, :get, "/api/v1/people/#{clerk["id"]}")

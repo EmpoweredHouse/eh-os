@@ -53,9 +53,12 @@ defmodule Ehos.Cluster.PeopleClientTest do
     # Matched without printing it: what does not match would show the password in CI's log.
     manager =
       case eval!("manager", run: run) do
-        %{"email" => _, "password" => _} = manager -> manager
+        %{"email" => _, "password" => _, "binding_id" => _} = manager -> manager
         other -> flunk("the script printed #{inspect(Map.keys(other))}, not a manager")
       end
+
+    # A cluster that is kept does not gather an administrator from each run.
+    on_exit(fn -> eval!("unbind", binding_id: manager["binding_id"]) end)
 
     terminal = terminal!(root, "manager", binary!())
     _signed_in = login!(terminal, "https://#{Cluster.host()}", manager)
@@ -147,9 +150,24 @@ defmodule Ehos.Cluster.PeopleClientTest do
       ])
 
     case Regex.run(~r/^PEOPLE_CLIENT (.+)$/m, output, capture: :all_but_first) do
-      [json] -> Jason.decode!(json)
+      [json] -> json |> Jason.decode!() |> answered!(output)
       nil -> flunk("the client printed no answers:\n#{redacted(output)}")
     end
+  end
+
+  # Nothing here expects another error than `not_agreed`. The client says why only in its log, so
+  # that is shown: statuses and reasons, never a credential.
+  defp answered!(answers, output) do
+    errors =
+      for {_question, answer} <- answers,
+          %{"error" => reason} <- List.wrap(answer),
+          reason != "not_agreed",
+          do: reason
+
+    if errors != [],
+      do: flunk("the client answered #{Enum.join(errors, ", ")}:\n#{redacted(output)}")
+
+    answers
   end
 
   # Its dependencies as its mix.lock has them, before anything waits on EHOS.

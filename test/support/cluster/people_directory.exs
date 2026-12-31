@@ -23,8 +23,8 @@
 # - `"unbind"`, with `binding_id`: that role binding removed.
 # - `"manager"`, with `run`: a person joined as those are, with a password of their own, since only
 #   a password signs a terminal in (D-89), and bound `ehos.administrator` at the whole platform,
-#   which manages people. Prints their id, email and password: the password is a credential, and the
-#   test never prints it.
+#   which manages people. Prints their email, their password and the id of that role binding: the
+#   password is a credential, and the test never prints it.
 # - `"agree"` and `"withdraw"`, with `application_id` and `environment_id`: a people manager's
 #   agreement that the application's workload may read the people there, as far as `parts` says
 #   when it is given (D-259), and its withdrawal, which prints the refusal when there is none to
@@ -103,6 +103,28 @@ bound = fn admin, person, role, where ->
   end
 end
 
+unbound = fn admin ->
+  case RoleBindings.unbind(admin, given.binding_id) do
+    {:ok, binding} -> %{unbound: binding.id}
+    {:error, reason} -> raise "the role was not taken away: #{inspect(reason)}"
+  end
+end
+
+manager = fn admin ->
+  person = joined.(admin, "manager-#{given.run}@people-directory.test", "The manager")
+  binding = bound.(admin, person, "ehos.administrator", :platform)
+
+  # 43 characters, which `Ehos.ClusterCase.redacted/1` cuts wherever they are printed, and nothing a
+  # form encoding mangles.
+  password = 32 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+  attrs = %{"password" => password, "password_confirmation" => password}
+
+  case Accounts.update_person_password(Scope.for_person(person), attrs) do
+    {:ok, _changed} -> %{email: person.email, password: password, binding_id: binding.id}
+    {:error, _refused} -> raise "the manager's password was not set"
+  end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     database_awaited.()
@@ -155,23 +177,10 @@ end
           end
 
         "unbind" ->
-          case RoleBindings.unbind(admin, given.binding_id) do
-            {:ok, binding} -> %{unbound: binding.id}
-            {:error, reason} -> raise "the role was not taken away: #{inspect(reason)}"
-          end
+          unbound.(admin)
 
         "manager" ->
-          person = joined.(admin, "manager-#{given.run}@people-directory.test", "The manager")
-          bound.(admin, person, "ehos.administrator", :platform)
-
-          # Well past the 12 characters a password needs, and nothing a form encoding mangles.
-          password = 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
-          attrs = %{"password" => password, "password_confirmation" => password}
-
-          case Accounts.update_person_password(Scope.for_person(person), attrs) do
-            {:ok, _changed} -> %{id: person.id, email: person.email, password: password}
-            {:error, _refused} -> raise "the manager's password was not set"
-          end
+          manager.(admin)
 
         "agree" ->
           agreed.(admin)
