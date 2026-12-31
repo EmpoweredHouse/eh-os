@@ -30,13 +30,18 @@ defmodule Ehos.Cluster.RolloutRoomTest do
     ns = "ehos-rollout-room-#{System.unique_integer([:positive])}"
     kubectl!(["create", "namespace", ns])
 
+    deployments = rolling_deployments()
+
     on_exit(fn ->
-      # The filling pod first, at once, so that the next test does not find the node full.
+      # The filling pod first, at once, so that the next test does not find the node full, then
+      # the rollouts this test started, also after a failure.
       kubectl(["-n", ns, "delete", "pod", "filler", "--grace-period=0", "--ignore-not-found"])
       kubectl(["delete", "namespace", ns, "--wait=false"])
+
+      for {dns, name} <- Map.keys(deployments),
+          do: kubectl(["-n", dns, "rollout", "status", "--timeout=5m", "deployment/#{name}"])
     end)
 
-    deployments = rolling_deployments()
     for {dns, name} <- Map.keys(deployments), do: rolled_out!(dns, name)
 
     %{ns: ns, deployments: deployments}
@@ -49,6 +54,16 @@ defmodule Ehos.Cluster.RolloutRoomTest do
 
     left = div(room, 2)
     node = governance_node()
+
+    # A pod that is still terminating holds its room only until it is gone, and would leave more
+    # free than the test means to.
+    await_or_flunk(
+      "pods on #{node} were still terminating",
+      120,
+      fn -> terminating(node) == [] end,
+      deployments
+    )
+
     filler = filler!(ns, node, free(node) - left, dir)
     since = DateTime.utc_now()
 
@@ -58,13 +73,9 @@ defmodule Ehos.Cluster.RolloutRoomTest do
     await_or_flunk(
       "no new pod of EHOS's waited for room, with #{left}m of the #{room}m the rollout takes free",
       120,
-      fn -> waiting(deployments) != [] end,
+      fn -> each_ready!(deployments) && waiting(deployments) != [] end,
       deployments
     )
-
-    for {dns, name} <- Map.keys(deployments) do
-      assert available(dns, name) >= 1, "#{dns}/#{name} has no pod ready:\n#{state(deployments)}"
-    end
 
     assert preemptions(since) == [], state(deployments)
 
@@ -75,7 +86,12 @@ defmodule Ehos.Cluster.RolloutRoomTest do
 
     kubectl!(["-n", ns, "delete", "pod", filler.name, "--grace-period=0"])
 
-    for {dns, name} <- Map.keys(deployments), do: rolled_out!(dns, name, deployments)
+    await_or_flunk(
+      "the rollout did not end once the room was back",
+      300,
+      fn -> each_ready!(deployments) && Enum.all?(Map.keys(deployments), &rolled?/1) end,
+      deployments
+    )
 
     assert preemptions(since) == [], state(deployments)
   end
@@ -109,6 +125,7 @@ defmodule Ehos.Cluster.RolloutRoomTest do
   defp waiting(deployments) do
     for {dns, _name} <- Map.keys(deployments) |> Enum.uniq_by(&elem(&1, 0)),
         pod <- json!(["-n", dns, "get", "pods", "--field-selector", "status.phase=Pending"]),
+        Map.has_key?(deployments, {dns, deployment(pod)}),
         Enum.any?(
           pod["status"]["conditions"] || [],
           &(&1["type"] == "PodScheduled" and &1["reason"] == "Unschedulable")
@@ -116,8 +133,45 @@ defmodule Ehos.Cluster.RolloutRoomTest do
         do: pod["metadata"]["name"]
   end
 
-  defp available(dns, name),
-    do: json!(["-n", dns, "get", "deployment", name])["status"]["availableReplicas"] || 0
+  # The Deployment a pod's ReplicaSet belongs to: the ReplicaSet's name without its hash.
+  defp deployment(pod) do
+    case pod["metadata"]["ownerReferences"] do
+      [%{"kind" => "ReplicaSet", "name" => name} | _] ->
+        String.replace_suffix(name, "-" <> pod["metadata"]["labels"]["pod-template-hash"], "")
+
+      _other ->
+        nil
+    end
+  end
+
+  # Fails the test when a restarted Deployment has no pod ready: each part keeps serving.
+  defp each_ready!(deployments) do
+    for {dns, name} <- Map.keys(deployments) do
+      available =
+        json!(["-n", dns, "get", "deployment", name])["status"]["availableReplicas"] || 0
+
+      assert available >= 1, "#{dns}/#{name} has no pod ready:\n#{state(deployments)}"
+    end
+
+    true
+  end
+
+  # Whether a Deployment's rollout has ended: every pod of the new template, and ready.
+  defp rolled?({dns, name}) do
+    deployment = json!(["-n", dns, "get", "deployment", name])
+    status = deployment["status"]
+    replicas = deployment["spec"]["replicas"]
+
+    status["observedGeneration"] >= deployment["metadata"]["generation"] and
+      status["updatedReplicas"] == replicas and status["availableReplicas"] == replicas and
+      status["replicas"] == replicas
+  end
+
+  defp terminating(node) do
+    for pod <- json!(["get", "pods", "-A", "--field-selector", "spec.nodeName=#{node}"]),
+        pod["metadata"]["deletionTimestamp"] != nil,
+        do: pod["metadata"]["name"]
+  end
 
   # What a failure prints: the pods that wait, the node's requests, and the scheduler's events.
   defp state(deployments) do
@@ -246,13 +300,8 @@ defmodule Ehos.Cluster.RolloutRoomTest do
 
   defp pod(ns, name), do: json!(["-n", ns, "get", "pod", name])
 
-  defp rolled_out!(dns, name, deployments \\ nil) do
-    case kubectl(["-n", dns, "rollout", "status", "--timeout=5m", "deployment/#{name}"]) do
-      {_output, 0} -> :ok
-      {output, _status} when deployments == nil -> flunk(output)
-      {output, _status} -> flunk(output <> "\n" <> state(deployments))
-    end
-  end
+  defp rolled_out!(dns, name),
+    do: kubectl!(["-n", dns, "rollout", "status", "--timeout=5m", "deployment/#{name}"])
 
   defp await_or_flunk(what, seconds, fun, deployments) do
     Enum.find_value(1..seconds, fn attempt ->

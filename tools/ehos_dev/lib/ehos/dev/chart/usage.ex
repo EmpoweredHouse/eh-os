@@ -334,7 +334,7 @@ defmodule Ehos.Dev.Chart.Usage do
   end
 
   # D-271 (#3081): what the extra pods of a rollout request together. An upgrade rolls every
-  # Deployment at once, and EHOS's pods preempt a workload's for the room.
+  # Deployment at once, and on a node without this room free the extra pods wait for it.
   defp rollout_room(pods) do
     for %{rollout: %{surge: surge}} = pod <- pods, reduce: {0, 0} do
       {memory, cpu} ->

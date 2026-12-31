@@ -180,7 +180,9 @@ pod, while the other replicas serve; a part with one replica starts its new pod 
 old one, so the governance plane, and with it the console and the applications' sign-in, keeps
 answering; OpenBao and the log stores stop while their new pod starts. The chart's check holds these
 rules and says the room a rollout takes, and a cluster test holds that a rollout on a full node
-waits and evicts nothing (`Ehos.Dev.Chart.Usage`, `test/cluster/rollout_room_test.exs`). Nothing
+waits and evicts nothing. A part whose new pod starts only once the old one is gone (OpenBao, the
+log stores, NATS, the log collectors, the databases) keeps the class that evicts, so that it gets
+its room back (`Ehos.Dev.Chart.Usage`, `test/cluster/rollout_room_test.exs`). Nothing
 keeps that room free: an application's requests can take it, and the smallest server does not have
 it beside the reference installation's application
 ([#1736](https://github.com/EmpoweredHouse/eh-os/issues/1736)). These rules are proposed as the

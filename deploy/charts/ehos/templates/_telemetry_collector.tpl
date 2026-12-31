@@ -81,7 +81,7 @@ spec:
         checksum/config: {{ $config | sha256sum }}
     spec:
       serviceAccountName: {{ $name }}
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ctx "for" "platform-waits") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ctx "for" "platform") }}
       # Every node's pods write logs, a tainted one's too.
       tolerations:
         - operator: Exists

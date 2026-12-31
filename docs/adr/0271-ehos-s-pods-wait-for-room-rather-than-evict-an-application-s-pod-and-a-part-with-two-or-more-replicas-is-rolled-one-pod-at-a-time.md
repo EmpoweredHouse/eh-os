@@ -53,9 +53,9 @@ pod first.
 
 ## Considered options
 
-1. EHOS's pods, but its databases, run at a class of the same value that preempts nothing; a
-   Deployment of two or more replicas rolls one pod at a time with no extra pod, and one of one
-   replica keeps its extra pod.
+1. EHOS's pods that a rolling update makes run at a class just below EHOS's own that preempts
+   nothing; a Deployment of two or more replicas rolls one pod at a time with no extra pod, and one
+   of one replica keeps its extra pod.
 2. No extra pod for a Deployment of two or more replicas, the class unchanged.
 3. No extra pod for any Deployment, the class unchanged.
 4. `Recreate` for every Deployment.
@@ -67,15 +67,21 @@ pod first.
 
 Chosen option: **1**, chosen by Emil on 31 December 2026 under #3081, because it is the only option
 that stops neither an application nor EHOS. Option 2 was chosen first, and set aside the same day
-when the reviews showed that the old pod's termination needs the same room.
+when the reviews showed that the old pod's termination needs the same room. The reviews of option
+1 then showed that a part that stops before its new pod starts must keep the class that preempts,
+or it can stay down; option 1 is that refinement.
 
-- A new class, `ehos-platform-waits`: value 1000000, `preemptionPolicy: Never`. Every pod the chart
-  runs names it: the Deployments, the NATS StatefulSet and the log collectors. The scheduler still
-  places such a pod before any workload, but evicts nothing for it. A class's
-  `preemptionPolicy` cannot change once made, so `ehos-platform` stays as it was.
-- The databases, CloudNativePG's `Cluster`s, keep `ehos-platform`, which preempts. CloudNativePG
-  restarts an instance to change its class, and an instance's pod is made again in place, into the
-  room it held.
+- A new class, `ehos-platform-waits`: value 999999, `preemptionPolicy: Never`. Every Deployment of
+  the chart that rolls its pods names it: its new pod is made beside the old one, and needs room
+  the old one still holds. The scheduler still places such a pod before any workload, but evicts
+  nothing for it. A class's `preemptionPolicy` cannot change once made, so `ehos-platform` stays
+  as it was.
+- Every pod made only once its old one is gone keeps `ehos-platform`, 1000000, which preempts: the
+  databases (CloudNativePG's `Cluster`s), OpenBao and the log stores (`Recreate`), NATS (a
+  StatefulSet) and the log collectors (DaemonSets). Such a pod needs no more room than it held.
+  Its higher value puts it before a rolling pod that waits, so it gets that room back first, and it
+  evicts a workload's pod that took the room meanwhile, as before. Without it, such a part could
+  stay down while a waiting pod held its room.
 - Every Deployment of the chart that rolls its pods names its strategy, from its replicas, through
   the chart's helper `ehos.rollingUpdate`. With two or more: `maxSurge: 0`, `maxUnavailable: 1`.
   With one: `maxSurge: 1`, `maxUnavailable: 0`. With the chart's defaults the gateway, the relay and
@@ -86,9 +92,9 @@ when the reviews showed that the old pod's termination needs the same room.
 
 ### Consequences
 
-- Good, because an upgrade stops no application, whatever the room on the node.
-- Good, because a part of EHOS whose new pod waits keeps its old pod serving: nothing of EHOS's
-  stops that did not stop before.
+- Good, because the extra pods of an upgrade stop no application, whatever the room on the node.
+- Good, because a part of EHOS whose new pod waits keeps its old pod serving, and a part that
+  stops before its new pod starts gets its room back: nothing of EHOS's stops longer than before.
 - Good, because a part with two replicas needs no extra room: its new pod waits a few seconds for
   the old pod's.
 - Bad, because on a node without 153m of CPU and 336 MiB of memory free, the new pods of the parts
@@ -98,24 +104,26 @@ when the reviews showed that the old pod's termination needs the same room.
   what room to keep and what to do; a warning in `ehosctl upgrade` before it starts is
   [EmpoweredHouse/ehos-tools#1998](https://github.com/EmpoweredHouse/ehos-tools/issues/1998); a
   bound over all environments together, which would keep the room, is #1736's.
-- Bad, because a pod of EHOS's that is gone outside a rollout, evicted for memory or deleted, also
-  no longer evicts a workload to start again. Its room is usually still free, since it held it; a
-  workload's pod that started meanwhile can take it, and the part then waits. D-143's "EHOS first"
-  becomes an order in the scheduler's queue, not a right to evict.
+- Bad, because a pod of a rolling Deployment that is gone outside a rollout, evicted for memory or
+  deleted, also no longer evicts a workload to start again. Its room is usually still free, since
+  it held it; a workload's pod that started meanwhile can take it, and the part then waits, while
+  its other replicas serve where it has any. For these parts, D-143's "EHOS first" becomes an order
+  in the scheduler's queue, not a right to evict.
 - Bad, because the gateway, the relay and the MCP server run on one replica while each of their two
   pods is replaced, 20 to 80 s each time as measured on #3081's upgrade: half their capacity, and
   their limits per pod (the gateway's tunnels and connections per client, the MCP server's calls)
   are those of one pod. A release whose new pod never becomes ready leaves them on one pod until
   it is rolled back, where before both old pods served.
-- Bad, because a database instance that CloudNativePG makes again during an upgrade still
-  preempts, when a pod of EHOS's that waited took its room first.
+- Bad, because a pod made once its old one is gone still preempts, when a workload's pod took its
+  room in the moment between the two. In an upgrade, that is OpenBao, a log store, NATS, a log
+  collector or a database instance, and a workload's pod that waited for room at that moment.
 - Neutral: an application's own rollout keeps `maxSurge: 1`, `maxUnavailable: 0` (D-143).
 
 ### Confirmation
 
-- The chart's tests `tests/priority_test.yaml` (every Deployment, StatefulSet and DaemonSet names
-  `ehos-platform-waits`, which preempts nothing; every database `ehos-platform`) and
-  `tests/rollout_test.yaml` (the helper).
+- The chart's tests `tests/priority_test.yaml` (every rolling Deployment names
+  `ehos-platform-waits`, which preempts nothing; every recreated Deployment, StatefulSet, DaemonSet
+  and database `ehos-platform`) and `tests/rollout_test.yaml` (the helper).
 - `mix ehos.chart.check`'s usage check (`Ehos.Dev.Chart.Usage`) refuses a Deployment of the chart
   with two or more replicas that adds a pod in a rollout, and a rolling Deployment with one replica
   that stops it, Kubernetes' default counted where a Deployment names none. It says the room a
@@ -123,13 +131,14 @@ when the reviews showed that the old pod's termination needs the same room.
 - The cluster tests `Ehos.Cluster.PriorityTest`, and `Ehos.Cluster.RolloutRoomTest` (the load
   tier): with half the rollout's room free, a restart of every rolling Deployment at once leaves a
   new pod of EHOS's waiting, keeps a pod ready in each, and preempts nothing; once the room is back,
-  the rollout ends.
+  the rollout ends. It does not restart the parts that stop first.
 
 ## Pros and cons of the options
 
-### A class that preempts nothing, and one pod at a time for two or more replicas
+### A class that preempts nothing for rolling pods, and one pod at a time for two or more replicas
 
-- Good, because no upgrade stops an application, and nothing of EHOS's stops.
+- Good, because no extra pod of an upgrade stops an application, and nothing of EHOS's stops
+  longer than before.
 - Bad, because an upgrade can wait for room, and an evicted pod of EHOS's no longer pushes a
   workload out.
 

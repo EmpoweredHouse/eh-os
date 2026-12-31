@@ -9,19 +9,34 @@ set:
   governance.host: ehos.example.com
 tests:
   # #1039: every pod EHOS's chart runs comes before any application's, whichever template adds it.
-  # D-271 (#3081): and waits for room rather than evict an application's pod for it.
-  - it: gives every Deployment of the chart EHOS's own class that evicts nothing
+  # D-271 (#3081): a pod made beside its old one, in a rolling update, waits for room rather than
+  # evict an application's pod; a pod made once its old one is gone takes its room back, evicting
+  # if it must.
+  - it: gives every Deployment of the chart that rolls its pods EHOS's class that evicts nothing
     documentSelector:
-      path: kind
-      value: Deployment
+      path: spec.strategy.type
+      value: RollingUpdate
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: ehos-platform-waits
+
+  - it: gives every Deployment of the chart that is recreated EHOS's own class
+    documentSelector:
+      path: spec.strategy.type
+      value: Recreate
       matchMany: true
       skipEmptyTemplates: true
     asserts:
       - equal:
           path: spec.template.spec.priorityClassName
-          value: ehos-platform-waits
+          value: ehos-platform
 
-  - it: gives every DaemonSet of the chart EHOS's own class that evicts nothing
+  - it: gives every DaemonSet of the chart EHOS's own class
     documentSelector:
       path: kind
       value: DaemonSet
@@ -30,9 +45,9 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.priorityClassName
-          value: ehos-platform-waits
+          value: ehos-platform
 
-  - it: gives every StatefulSet of the chart EHOS's own class that evicts nothing
+  - it: gives every StatefulSet of the chart EHOS's own class
     documentSelector:
       path: kind
       value: StatefulSet
@@ -41,7 +56,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.priorityClassName
-          value: ehos-platform-waits
+          value: ehos-platform
 
   - it: gives every database the chart runs EHOS's own class
     documentSelector:
@@ -82,8 +97,9 @@ tests:
           value: false
         documentIndex: 2
 
-  # D-271: the same place as the class the databases keep, evicting nothing to start.
-  - it: places EHOS's other pods as high as its databases, evicting nothing
+  # D-271: below EHOS's own class, so that a pod made once its old one is gone gets its room back
+  # before a rolling pod that waits, and above every workload, evicting nothing to start.
+  - it: places EHOS's rolling pods just below its own class, evicting nothing
     template: templates/priority-classes.yaml
     asserts:
       - equal:
@@ -92,7 +108,7 @@ tests:
         documentIndex: 3
       - equal:
           path: value
-          value: 1000000
+          value: 999999
         documentIndex: 3
       - equal:
           path: preemptionPolicy

@@ -52,8 +52,9 @@ There is no third type: no permanent staging environment.
   gives a workload's pods their class from the environment's object, and an admission policy
   refuses a pod in an environment that names EHOS's own
   ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)).
-  Priority makes no room the server does not have. What runs: only EHOS's databases evict a
-  workload's pod to start; EHOS's other pods wait for room, an upgrade's new pods among them,
+  Priority makes no room the server does not have. What runs: a pod of EHOS's that rolls, made
+  beside the pod it replaces, waits for room and evicts nothing; a pod made only once its old one
+  is gone, such as a database's or OpenBao's, still evicts a workload's pod to take its room back,
   which [D-271](../../adr/0271-ehos-s-pods-wait-for-room-rather-than-evict-an-application-s-pod-and-a-part-with-two-or-more-replicas-is-rolled-one-pod-at-a-time.md) proposes as the target
   ([#3081](https://github.com/EmpoweredHouse/eh-os/issues/3081)). Nor does it decide alone when
   memory runs low: the kubelet first evicts pods that use

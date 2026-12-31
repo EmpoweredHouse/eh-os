@@ -33,7 +33,7 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 
 {{- /*
-D-143 (#1039): the name of the PriorityClass `for` names, platform, production or ephemeral
+D-143 (#1039): the name of the PriorityClass `for` names, platform, platform-waits (D-271), production or ephemeral
 (templates/priority-classes.yaml).
 */ -}}
 {{- define "ehos.priorityClass" -}}

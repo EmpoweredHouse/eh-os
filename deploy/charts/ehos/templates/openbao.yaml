@@ -252,7 +252,7 @@ spec:
         checksum/config: {{ include "ehos.openbaoConfig" . | sha256sum | trunc 16 | quote }}
     spec:
       serviceAccountName: {{ $name }}
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform-waits") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
       automountServiceAccountToken: false
       # The distroless image's own user.
       securityContext:
