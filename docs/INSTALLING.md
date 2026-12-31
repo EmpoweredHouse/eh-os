@@ -124,7 +124,7 @@ share:
 
 The file is encrypted with its passphrase. It holds:
 
-- a copy of `~/.ehos/<installation>/`, with the state of the server;
+- a copy of `~/.ehos/<installation>/`, with the state of the server, but not its recovery kits;
 - the state passphrase;
 - the key of OpenBao ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
 - the key of second factors
@@ -139,8 +139,11 @@ EHOS, first do
 
 The installation administrator who owns the state writes the file, after the first `ehosctl install`:
 
-1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. Open the tunnel,
-   and write the file:
+1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. `ehosctl` 0.78.0
+   and earlier write the file in the current directory. Later versions write it in
+   `~/.ehos/<installation>/recovery-kits/`, a folder that only you can open. With 0.78.0 or earlier,
+   run the command outside a Git repository, or give `--output` a path outside one. A commit or a
+   push copies the file, and the history keeps it. Open the tunnel, and write the file:
 
    ```bash
    ehosctl server tunnel --installation <installation>
@@ -148,12 +151,13 @@ The installation administrator who owns the state writes the file, after the fir
    ```
 
    age asks for the passphrase of the file. If you give none, age makes one and prints it. The
-   command writes `ehos-<installation>-recovery-kit-<date>.age` in the current directory, and prints
-   which keys it holds. It writes no unencrypted key to the disk. For a second file on one day, give
-   another name with `--output`.
+   command writes `ehos-<installation>-recovery-kit-<date>.age`. It prints the path of the file and
+   which keys the file holds. It writes no unencrypted key to the disk. For a second file on one
+   day, give another path with `--output`.
 2. Give the file to the company. Tell the company the passphrase over another channel.
 3. The company opens the file once, to test the passphrase: `age -d <file> > /dev/null`.
-4. Remove the file from your computer.
+4. Remove the file from your computer. The state passphrase in the file opens the copies of
+   the database that `ehosctl server backup` keeps on your computer.
 
 Write a new file:
 
@@ -1937,9 +1941,11 @@ listed addresses reach the server, add the address of the service to the list.
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
   `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. If you do not
-  make it again, remove that folder. Then remove its copy and the state passphrase from the shared
-  password manager. Keep the passphrase if another installation uses it, or while you keep a copy of
-  the governance database that `ehosctl server backup` encrypted with it. The file of the recovery kit
+  make it again, move the recovery kits in its `recovery-kits/` folder to another place. Then
+  remove `~/.ehos/<installation>/`. Then remove its copy and the state passphrase from the shared
+  password manager.
+  Keep the passphrase if another installation uses it, or while you keep a copy of the governance
+  database that `ehosctl server backup` encrypted with it. The file of the recovery kit
   ([The recovery kit](#the-recovery-kit)) holds the keys of the snapshots and of these copies. The
   company removes the file only when it keeps none of them.
   An `up` from a copy that stays makes a new server. If no other installation pulls with the
