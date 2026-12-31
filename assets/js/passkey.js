@@ -14,7 +14,10 @@
 //   form whose data-passkey-failed names the browser's error, or "Error" for any other. When the
 //   server has no options for the form's attempt, as the time to answer ended or another sign-in
 //   started, it submits the form with no answer, and the server says why it refuses. When it gives
-//   none otherwise, it opens the page again, which says what to do now.
+//   none otherwise, it opens the page again, which says what to do now. A button with
+//   data-passkey-remember-me writes that value into the form's field person[remember_me] before it
+//   submits, so a form with two such buttons asks, as the password does, whether to stay signed in.
+//   While one button of a form waits for the browser, the form's other buttons do nothing.
 //
 // A browser without WebAuthn hides the control: data-passkey-unsupported names the element to show
 // instead, if any.
@@ -98,11 +101,10 @@ const showFailure = (form, name) => {
 
 const signIn = button => {
   const form = button.form
-  let busy = false
 
   button.addEventListener("click", async event => {
     event.preventDefault()
-    if (busy || !form) return
+    if (!form || form.dataset.passkeyBusy) return
 
     const optional = [...form.querySelectorAll("[data-passkey-optional]")]
     const required = optional.map(input => input.required)
@@ -110,7 +112,7 @@ const signIn = button => {
     optional.forEach(input => { input.required = false })
     if (!form.reportValidity()) { restore(); return }
 
-    busy = true
+    form.dataset.passkeyBusy = "true"
     try {
       const response = await askOptions(button, form)
       if (response.status === 404 && held(form, "attempt")) { form.submit(); return }
@@ -132,9 +134,11 @@ const signIn = button => {
         const input = form.querySelector(`input[name="person[passkey][${key}]"]`)
         if (input) input.value = value
       }
+      const remember = form.querySelector('input[name="person[remember_me]"]')
+      if (remember && button.dataset.passkeyRememberMe) remember.value = button.dataset.passkeyRememberMe
       form.submit()
     } catch (error) {
-      busy = false
+      delete form.dataset.passkeyBusy
       restore()
       showFailure(form, error.name)
     }

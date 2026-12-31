@@ -177,6 +177,10 @@ Use the component before writing markup: it already follows the rules.
 - **A button that removes something for good** (an environment, a template, a secret, a trust) is
   `variant="danger"`: a secondary button in the error colour, as signing out is in the account
   menu. One that only undoes a binding, which can be bound again, stays secondary.
+- **A choice that belongs to one action is made with its button.** A way to sign in asks whether
+  the person stays signed in with two buttons: a primary one that stays and a secondary one, "only
+  this time". The password and the passkey on the log-in page do so. A checkbox apart from its
+  button reads as a choice for the whole page (#3084).
 - **Forms** put the label above the field and the action below it. A field is `surface-2` with a
   soft hairline; focus turns the hairline lime and adds the ring.
 - **Density.** 13–14px for interface text, 28px of page padding, 24px between blocks.
