@@ -227,14 +227,15 @@ defmodule EhosWeb.LogInHTML do
           <input :if={@reauthenticate} type="hidden" name="from" value="reauthenticate" />
           <%!-- #2904, #3084: the person chooses with the button, as with a password, whether the
           session outlives the browser. A checkbox apart from the button read as a choice for the
-          whole page. --%>
+          whole page. The primary button stays signed in, the default, and says only what it is:
+          its whole choice made the label too long. --%>
           <EhosWeb.Passkeys.passkey_button
             id="passkey-sign-in"
             for={:sign_in}
             class="btn btn-primary w-full"
           >
-            Sign in with a passkey and stay signed in <span aria-hidden="true">→</span>
-            <:once>Sign in with a passkey only this time</:once>
+            Sign in with a passkey <span aria-hidden="true">→</span>
+            <:once label="Sign in only this time with a passkey">Sign in only this time</:once>
           </EhosWeb.Passkeys.passkey_button>
         </.form>
 
