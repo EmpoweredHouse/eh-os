@@ -94,7 +94,7 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
 
       assert {:error,
               {:enterprise_required,
-               %{feature: "required_second_factor", label: "Required 2FA"} = refused}} =
+               %{feature: "required_second_factor", label: "Required second factor"} = refused}} =
                RequiredSecondFactor.require_from(c.admin, ~D[2030-02-01])
 
       assert refused.state == :not_licensed

@@ -300,18 +300,17 @@ the feature that the console shows, and `<date>` is a day in UTC, as "18 January
 | `enterprise_required`, `starts_later` | Conflict | `<Label>` is an Enterprise feature, and the Enterprise license that turns it on starts on `<date>`. | — | — |
 | `enterprise_required`, `lapsed` | Conflict | The Enterprise license ended on `<date>`, so `<label>` adds nothing new. What it set up still holds. | Install a new Enterprise license on the License page, or with `ehosctl license install <file>`. | Ask an administrator of EHOS for a new Enterprise license. |
 
-### A second factor that EHOS requires of everyone
+### Two-factor authentication (2FA) that EHOS requires of everyone
 
-From the day an administrator sets, a person with no second factor can open only the page that
-adds one. EHOS refuses the sign-in of such a person's terminal or application, and does not renew its
+From the day an administrator sets, a person without 2FA can open only the page that sets it up. EHOS refuses the sign-in of such a person's terminal or application, and does not renew its
 credential. The terminal or the application gets the error `invalid_grant` of OAuth, with this
 sentence as its description.
 
 | Code | Kind | Sentence |
 | --- | --- | --- |
-| `invalid_grant` | Not signed in | a second factor is required; add one in the console, then sign in again |
-| `second_factor_required` | Conflict | EHOS did not remove your last second factor. EHOS requires a second factor of everyone, so add another one first. |
-| `no_second_factor` | Conflict | EHOS did not set the day. You have no second factor, and the requirement would stop you. Add one on the tab Second factor of your account first. |
+| `invalid_grant` | Not signed in | 2FA is required; set it up in the console, then sign in again |
+| `second_factor_required` | Conflict | EHOS did not remove your last passkey or authenticator app. EHOS requires 2FA of everyone, so add another one first. |
+| `no_second_factor` | Conflict | EHOS did not set the day. Your account has no two-factor authentication (2FA), and the requirement would stop you. Set up 2FA on the tab 2FA of your account first. |
 | `date_passed` | Invalid | EHOS did not set the day. The day has passed. Choose today or a later day. |
 
 ## Where the codes come from

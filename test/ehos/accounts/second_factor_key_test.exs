@@ -24,7 +24,7 @@ defmodule Ehos.Accounts.SecondFactorKeyTest do
     assert {:ok, _other} = add(person_fixture(), "Phone")
 
     assert SecondFactor.key_check() == :ok
-    refute capture_log(fn -> Accounts.log_second_factor_key() end) =~ "key of second factors"
+    refute capture_log(fn -> Accounts.log_second_factor_key() end) =~ "2FA key"
   end
 
   test "adds no phone while the phone added last does not read, and says so at start", c do

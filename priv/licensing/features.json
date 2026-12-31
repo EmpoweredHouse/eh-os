@@ -1,7 +1,7 @@
 [
   {
     "name": "required_second_factor",
-    "label": "Required 2FA",
+    "label": "Required second factor",
     "record": "D-257",
     "retired": false
   }

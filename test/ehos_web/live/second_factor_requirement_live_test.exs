@@ -72,7 +72,7 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
       assert has_element?(
                view,
                "#flash-error",
-               "Required 2FA is an Enterprise feature"
+               "Required second factor is an Enterprise feature"
              )
 
       assert has_element?(view, "#flash-error", "or with ehosctl license install <file>.")
