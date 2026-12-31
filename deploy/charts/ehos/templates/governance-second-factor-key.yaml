@@ -27,7 +27,7 @@ good makes the secret by hand (docs/INSTALLING.md), so no value stays behind tha
 {{- end -}}
 {{- end -}}
 {{- if and $read (not $kept) (ne $read $name) -}}
-{{- fail (printf "The governance plane runs with the key of second factors in the Secret %s, but governance.secondFactorKey.existingSecret does not name that Secret. With a new key, EHOS would refuse every code from a phone that people added before. Set governance.secondFactorKey.existingSecret to %s, and run the command again." $read $read) -}}
+{{- fail (printf "The governance plane runs with the key of second factors in the Secret %s, but governance.secondFactorKey.existingSecret does not name that Secret. With a new key, EHOS would refuse every code from a phone that people added before. Make sure that the Secret %s holds the key. Then set governance.secondFactorKey.existingSecret to %s, and run the command again." $read $read $read) -}}
 {{- else if and $read (not $kept) -}}
 {{- fail (printf "The governance plane runs with a key of second factors, but the Secret %s does not hold the key of second factors. With a new key, EHOS would refuse every code from a phone that people added before. Do not restart the governance plane: it can have the last copy of the key. Put the key back with `ehosctl server restore-keys <recovery kit>.age --installation <installation>`, and run the command again. If you have no recovery kit, read \"Make the Secret of the key of second factors again\" in docs/INSTALLING.md of eh-os." $name) -}}
 {{- end -}}

@@ -3204,8 +3204,9 @@ that a person added last:
 > of the recovery kit in place. Nothing proves that the key is right until a person signs in with a
 > code from a phone added before.
 
-**If the Secret of the key was removed or is empty**, the chart refuses an install or an upgrade of the
-EHOS that runs. It changes nothing, since a new key would make EHOS refuse the codes of the phones.
+**If the Secret that the chart made for the key was removed or is empty**, the chart refuses an install
+or an upgrade of the EHOS that runs. EHOS and its keys then stay as they are. A new key would make EHOS
+refuse the codes of the phones.
 The chart of EHOS 0.51.0 or earlier does not refuse, and makes a new key. So does each chart after an
 uninstall. Do not restart the governance plane: it can have the last copy of the key. Run the same
 command. If the governance plane runs with the key of the recovery kit, the command asks you, writes
@@ -3253,8 +3254,21 @@ phone from before the restore is left, people can add new phones.
 
 Use this when EHOS runs, the chart refuses because the Secret holds no key, and you have no recovery
 kit. The commands make the Secret `ehos-governance-second-factor-key` for the installation `trial`, with
-the marks by which Helm knows it. If the Secret is there but holds no key, remove it first. The
-commands do not write over a Secret: they end with `AlreadyExists`.
+the marks by which Helm knows it. They need the tunnel. They do not write over a Secret: they end with
+`AlreadyExists`. If the connection was lost before, the first run can have made the Secret.
+
+If the Secret is there, look at its fields. This shows their names and sizes, not the key:
+
+```bash
+kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system describe secret ehos-governance-second-factor-key
+```
+
+If a field has bytes, do not remove the Secret: it can hold the key under a wrong name. If no field has
+bytes, remove it:
+
+```bash
+kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system delete secret ehos-governance-second-factor-key
+```
 
 First try the key that the governance plane runs with. It goes through a pipe, and no file holds it:
 
@@ -3265,8 +3279,18 @@ First try the key that the governance plane runs with. It goes through a pipe, a
 If it prints `created`, each phone that works now keeps working. Run the install or the upgrade
 again, and write a recovery kit.
 
-If no governance plane runs, Helm can still have the key in its last revision. Find the number of
-that revision, and go back to that same revision. Helm then makes the Secret again:
+If no governance plane runs, look for another copy of the key. `ehosctl` and this guide keep copies in
+Secrets with these names. A name that ends in `-restored`, in `-before-restore` or in 12 characters after
+`-replaced-` is one:
+
+```bash
+kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secrets -o name | grep second-factor
+```
+
+To use such a Secret, name it in `governance.secondFactorKey.existingSecret` with Helm.
+
+Helm can also have the key in its last revision. Find the number of that revision, and go back to that
+same revision. Helm then makes the Secret again:
 
 ```bash
 helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system history ehos
@@ -3276,10 +3300,14 @@ helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-sys
 helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system rollback ehos <the last revision>
 ```
 
+A copy can be of another time than the phones. When the governance plane runs, make sure that a code
+from a phone added before works. If it does not, an earlier revision of Helm can hold the right key. Do
+not go back to an earlier revision, because EHOS goes back with it.
+
 > **A new key ends every phone that people added before, and nothing undoes it.** Make one only if
-> you have no copy of the old key: not in a recovery kit, in Helm or in a governance plane that runs.
-> Each person with a phone then needs a recovery code or a passkey to sign in. Nobody can add a phone
-> until each old phone is removed.
+> each place above has no copy of the old key. Look also for the file that an earlier version of this
+> guide wrote. Each person with a phone then needs a recovery code or a passkey to sign in. Nobody can
+> add a phone until each old phone is removed.
 
 This makes the Secret with a new key:
 
@@ -3291,7 +3319,7 @@ Run the install or the upgrade again. Then restart the governance plane, so that
 and write a recovery kit:
 
 ```bash
-kubectl -n ehos-system rollout restart deployment/ehos-governance
+kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system rollout restart deployment/ehos-governance
 ```
 
 ### Get a person back in after a lost phone
