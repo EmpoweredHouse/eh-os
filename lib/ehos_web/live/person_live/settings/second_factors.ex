@@ -88,31 +88,34 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
           With 2FA, EHOS asks for your passkey or a code from your authenticator app after your password or a link from your mail. A stolen password alone then opens nothing. You can add several, and a passkey alone also signs you in.
         </:description>
         <:actions>
-          <p
-            :if={length(@factors) >= @limits.phones}
-            id="phones-at-limit"
-            class="text-sm text-fg-secondary"
-          >
-            You have {@limits.phones} passkeys and authenticator apps, the most EHOS accepts. Remove one to add another.
-          </p>
-          <.button
-            :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
-            id="start-passkey"
-            variant="primary"
-            phx-click="start_passkey"
-          >
-            Add a passkey
-          </.button>
-          <.button
-            :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
-            id="start-phone"
-            phx-click="start_phone"
-          >
-            {if(phone?(@factors),
-              do: "Add another authenticator app",
-              else: "Add an authenticator app"
-            )}
-          </.button>
+          <%!-- The buttons wrap on a narrow screen: the card head keeps its actions on one line. --%>
+          <div class="flex flex-wrap items-center gap-2">
+            <p
+              :if={length(@factors) >= @limits.phones}
+              id="phones-at-limit"
+              class="text-sm text-fg-secondary"
+            >
+              You have {@limits.phones} passkeys and authenticator apps, the most EHOS accepts. Remove one to add another.
+            </p>
+            <.button
+              :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
+              id="start-passkey"
+              variant="primary"
+              phx-click="start_passkey"
+            >
+              Add a passkey
+            </.button>
+            <.button
+              :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
+              id="start-phone"
+              phx-click="start_phone"
+            >
+              {if(phone?(@factors),
+                do: "Add another authenticator app",
+                else: "Add an authenticator app"
+              )}
+            </.button>
+          </div>
         </:actions>
         <:notice :if={@recovery_codes}>
           <.notice id="recovery-codes">
