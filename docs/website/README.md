@@ -55,6 +55,8 @@ EHOS on that computer.
 
 - Copy the whole of `start-prompt.txt`, with no change. Show the text beside the button, so that the
   visitor sees what they paste.
+- The [README of the repository](../../README.md#start-with-an-ai-agent) shows the same text. If you
+  change `start-prompt.txt`, change the README in the same pull request.
 - Say what the visitor needs: macOS or Linux, Docker, and an AI coding agent that can run commands.
   The visitor needs no GitHub account.
 - Publish the button after the code of EHOS is public. Before that, the address in the text answers
