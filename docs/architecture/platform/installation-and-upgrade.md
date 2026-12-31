@@ -170,6 +170,22 @@ What runs departs from this in places:
 - An older release installed over a database that a newer one migrated decides nothing until it is
   upgraded again.
 
+An upgrade replaces every pod of EHOS at once, and EHOS's pods come before an application's
+([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)),
+so the room the rollout takes beside EHOS at rest comes from the node, or from an application's pods
+that the scheduler stops for it. What runs: a part of EHOS with two or more replicas replaces its
+pods one at a time, with no extra pod, while the other replicas serve; a part with one replica starts
+its new pod before it stops the old one, so the governance plane, and with it the console and the
+applications' sign-in, keeps answering; OpenBao and the log stores stop while their new pod starts.
+The chart's check holds these rules and says the room a rollout takes, and a cluster test holds that
+a rollout with that room free stops no workload (`Ehos.Dev.Chart.Usage`,
+`test/cluster/rollout_room_test.exs`). Nothing keeps that room free: an application's requests can
+take it, and the smallest server does not have it beside the reference installation's application
+([#1736](https://github.com/EmpoweredHouse/eh-os/issues/1736)). These rules are proposed as the
+target in
+[D-271](../../adr/0271-a-part-of-ehos-with-two-or-more-replicas-is-rolled-one-pod-at-a-time-with-no-extra-pod-and-a-part-with-one-replica-keeps-its-extra-pod.md)
+([#3081](https://github.com/EmpoweredHouse/eh-os/issues/3081)).
+
 `ehosctl` records which release, and which digests, it installed, in the installation itself. So it
 can tell an upgrade from a reinstall, and refuse a reinstall of the same version with other digests.
 EHOS records for itself which version, from which commit, an install or upgrade first ran, and

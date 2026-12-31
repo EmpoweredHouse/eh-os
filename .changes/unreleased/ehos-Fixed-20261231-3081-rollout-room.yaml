@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: An upgrade of EHOS needs less free room on the server, so it stops applications less often. The data gateway, the relay and the MCP server now replace their two pods one at a time, with no extra pod. Before, every part of EHOS started an extra pod at the same time. On a small server, the server then stopped pods of applications to make room, and an application in production was down for some minutes. The console and the sign-in of applications still do not stop. The installation guide says what stops during an upgrade, and how much room to keep free.
+time: 2026-12-31T16:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3081

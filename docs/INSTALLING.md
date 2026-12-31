@@ -1912,6 +1912,22 @@ listed addresses reach the server, add the address of the service to the list.
   again. An EHOS installed with `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
   and moves one no release's image matches only with `--allow-unrecorded`. An application is
   upgraded by deploying its new image, as in step 6. `ehosctl versions` names a newer EHOS.
+- **What stops during an upgrade**: an upgrade replaces each pod of EHOS. These times come from
+  an upgrade on a server of 2 CPUs:
+  - The console, the API and the sign-in of applications do not stop. Each of these parts starts
+    its new pod before it stops the old one.
+  - The data gateway, the relay and the MCP server run on one pod of their two for 20 to 80 seconds
+    each. They replace their pods one at a time.
+  - OpenBao stops for about 1 minute, and the log stores for less. They stop before their new pod
+    starts.
+  - Applications do not stop if the server has 153m of CPU and 336 MiB of memory free beside what
+    its pods request. If it has less, the server stops pods of applications to make room for the
+    new pods of EHOS: first those of ephemeral environments, then those of production. Such an
+    application is down until the server has room again and its pod has started. On a server of
+    2 CPUs this took about 4 minutes. [The smallest server](#1--make-the-server) does not have this
+    room beside an application. To see what the pods request, open the tunnel and run
+    `kubectl describe node`: the section "Allocated resources" shows it. Give the server more CPU or
+    memory if it does not have the room.
 - **Logs**: what EHOS and the applications write is kept for seven days on the server's disk; past
   80% of the disk, the oldest days go first
   ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
