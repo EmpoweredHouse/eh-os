@@ -232,9 +232,9 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, :added)
 
       [_first, not_you] = String.split(email.text_body, "If it was not you", parts: 2)
-      assert not_you =~ "remove the phone that you do not know"
+      assert not_you =~ "remove the authenticator app that you do not know"
       # Whoever added a first phone holds its recovery codes too: the owner may not sign in again.
-      [before_remove, _] = String.split(not_you, "remove the phone", parts: 2)
+      [before_remove, _] = String.split(not_you, "remove the authenticator app", parts: 2)
       assert before_remove =~ "tell a person who manages people"
     end
 

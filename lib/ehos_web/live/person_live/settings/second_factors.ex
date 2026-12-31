@@ -52,13 +52,15 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         <.icon name="hero-shield-check" class="size-5 shrink-0 text-fg-tertiary" />
         <div class="space-y-2 text-sm">
           <p :if={@factors == [] and !@due?}>
-            From {day(@required_from)}, EHOS requires a second factor of you. Add one now, or before that day. Until you add one, EHOS asks you at each sign-in.
+            From {day(@required_from)}, EHOS requires two-factor authentication (2FA) of you. Set it up now, or before that day. Until you set it up, EHOS asks you at each sign-in.
           </p>
           <p :if={@factors == [] and @due?}>
-            EHOS requires a second factor of you since {day(@required_from)}. Add a passkey or a phone to open the console and your applications.
+            EHOS requires two-factor authentication (2FA) of you since {day(@required_from)}. Add a passkey or an authenticator app to open the console and your applications.
           </p>
           <p :if={@factors != []}>
-            You have a second factor. EHOS requires one of you from {day(@required_from)}, so you cannot remove your last one.
+            Your account has two-factor authentication (2FA). EHOS requires 2FA of you from {day(
+              @required_from
+            )}, so you cannot remove your last passkey or authenticator app.
           </p>
           <p :if={@go_on}>
             <.link
@@ -67,7 +69,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
               href={@go_on}
               class="underline"
             >
-              Add one later
+              Set it up later
             </.link>
             <.link :if={@factors != []} id="second-factor-continue" href={@go_on} class="underline">
               Continue
@@ -77,39 +79,49 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       </.notice>
       <%!-- #2896: each second factor is a row of one list, so that a person sees that a new
       phone adds a row and the others stay. Another kind of factor is another row. --%>
-      <.table_card id="second-factors" title="Second factors" count={length(@factors)}>
+      <.table_card
+        id="second-factors"
+        title="Two-factor authentication (2FA)"
+        count={length(@factors)}
+      >
         <:description>
-          With a second factor, EHOS asks for your passkey or a code from your phone after your password or a link from your mail. A stolen password alone then opens nothing. You can add several, and a passkey alone also signs you in.
+          With 2FA, EHOS asks for your passkey or a code from your authenticator app after your password or a link from your mail. A stolen password alone then opens nothing. You can add several, and a passkey alone also signs you in.
         </:description>
         <:actions>
-          <p
-            :if={length(@factors) >= @limits.phones}
-            id="phones-at-limit"
-            class="text-sm text-fg-secondary"
-          >
-            You have {@limits.phones} second factors, the most EHOS accepts. Remove one to add another.
-          </p>
-          <.button
-            :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
-            id="start-passkey"
-            variant="primary"
-            phx-click="start_passkey"
-          >
-            Add a passkey
-          </.button>
-          <.button
-            :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
-            id="start-phone"
-            phx-click="start_phone"
-          >
-            {if(phone?(@factors), do: "Add another phone", else: "Add a phone")}
-          </.button>
+          <%!-- The buttons wrap on a narrow screen: the card head keeps its actions on one line. --%>
+          <div class="flex flex-wrap items-center gap-2">
+            <p
+              :if={length(@factors) >= @limits.phones}
+              id="phones-at-limit"
+              class="text-sm text-fg-secondary"
+            >
+              You have {@limits.phones} passkeys and authenticator apps, the most EHOS accepts. Remove one to add another.
+            </p>
+            <.button
+              :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
+              id="start-passkey"
+              variant="primary"
+              phx-click="start_passkey"
+            >
+              Add a passkey
+            </.button>
+            <.button
+              :if={adding?(@mailbox_needed?, @phone, @passkey, @factors, @limits)}
+              id="start-phone"
+              phx-click="start_phone"
+            >
+              {if(phone?(@factors),
+                do: "Add another authenticator app",
+                else: "Add an authenticator app"
+              )}
+            </.button>
+          </div>
         </:actions>
         <:notice :if={@recovery_codes}>
           <.notice id="recovery-codes">
             <p class="font-medium">Copy your recovery codes now. EHOS does not show them again.</p>
             <p class="mt-1 text-sm">
-              Each code works once, in place of your passkey or a code from your phone. Keep them where you keep your passwords.
+              Each code works once, in place of your passkey or a code from your authenticator app. Keep them where you keep your passwords.
             </p>
             <ul class="mt-2 grid grid-cols-2 gap-1 font-mono text-sm">
               <li :for={code <- @recovery_codes}>{code}</li>
@@ -131,7 +143,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
               <span :if={@mail?}>Select Mail me a link to get a new link.</span>
             </p>
             <p :if={@mail?} class="mt-1">
-              EHOS mails you a link. Open it in this browser. Then add a passkey or a phone.
+              EHOS mails you a link. Open it in this browser. Then add a passkey or an authenticator app.
             </p>
             <div :if={@mail?} class="mt-2">
               <.button id="mail-link" phx-click="mail_link" phx-disable-with="Sending...">
@@ -165,7 +177,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         </:notice>
         <:notice :if={@factors == [] and @mailbox != nil and !@recovery_codes}>
           <p id="mailbox-shown" class="max-w-xl text-sm">
-            You showed that you can open your mailbox. Now add a passkey or a phone.
+            You showed that you can open your mailbox. Now add a passkey or an authenticator app.
           </p>
         </:notice>
         <:form :if={@phone}>
@@ -198,7 +210,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         </:form>
         <:empty>
           <span id="no-factors">
-            No second factors. A phone or a passkey shows here when you add it.
+            No passkeys or authenticator apps. A passkey or an authenticator app shows here when you add it.
           </span>
         </:empty>
         <.table id="factor-list" rows={@factors} row_id={&"factor-#{&1.id}"} align="middle">
@@ -237,7 +249,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
             <div>
               <h3 class="text-[13.5px] font-medium text-fg">Recovery codes</h3>
               <p class="mt-0.5 text-xs text-fg-tertiary">
-                Each code works once, in place of your passkey or a code from your phone. New codes end the old ones.
+                Each code works once, in place of your passkey or a code from your authenticator app. New codes end the old ones.
               </p>
             </div>
             <.button
@@ -267,7 +279,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       class="my-3 size-48"
       shape-rendering="crispEdges"
       role="img"
-      aria-label="QR code of the new phone's key"
+      aria-label="QR code of the key for the new authenticator app"
     >
       <rect x="-2" y="-2" width={@qr.size + 4} height={@qr.size + 4} fill="#ffffff" />
       <path d={@qr.path} fill="#000000" />
@@ -296,10 +308,10 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
     ~H"""
     <div id="new-phone" class="max-w-md">
       <p class="text-sm">
-        Install an app that makes codes, such as an authenticator app, on the phone. Then scan this QR code with the app.
+        Install an authenticator app on your phone. Then scan this QR code with the app.
       </p>
       <p :if={@others?} id="other-phones-stay" class="mt-1 text-sm">
-        Your other phones keep working.
+        Your other authenticator apps keep working.
       </p>
       <.qr_code id="phone-qr" qr={@phone.qr} />
       <p class="text-xs text-fg-tertiary">
@@ -309,7 +321,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         <.input
           field={@form[:name]}
           type="text"
-          label="Name of the phone"
+          label="Name of the authenticator app"
           placeholder="My phone"
           required
         />
@@ -322,10 +334,10 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
           required
         />
         <p class="mb-3 text-xs text-fg-tertiary">
-          EHOS signs out your other sessions and your terminals when you add a phone.
+          EHOS signs out your other sessions and your terminals when you add an authenticator app.
         </p>
         <div class="flex gap-3">
-          <.button variant="primary" phx-disable-with="Adding...">Add phone</.button>
+          <.button variant="primary" phx-disable-with="Adding...">Add authenticator app</.button>
           <.button type="button" id="cancel-phone" phx-click="cancel">Cancel</.button>
         </div>
       </.form>
@@ -374,16 +386,16 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         </div>
       </.form>
       <p id="passkey-unsupported" class="mt-3 text-sm" hidden>
-        This browser cannot make a passkey. Use another browser, or add a phone.
+        This browser cannot make a passkey. Use another browser, or add an authenticator app.
       </p>
     </div>
     """
   end
 
   # What a row of the list says of a kind of factor, and calls it in its actions.
-  defp kind(:totp), do: "Phone, with an app that makes codes"
+  defp kind(:totp), do: "Authenticator app"
   defp kind(:passkey), do: "Passkey"
-  defp noun(:totp), do: "phone"
+  defp noun(:totp), do: "authenticator app"
   defp noun(:passkey), do: "passkey"
 
   defp phone?(factors), do: Enum.any?(factors, &(&1.kind == :totp))
@@ -411,7 +423,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
        |> assign(:due?, due?)
        |> assign(:required_from, Accounts.second_factor_required_from(scope.person))
        |> assign(:go_on, session["after_second_factor"] || if(due?, do: ~p"/"))
-       |> assign(:page_title, "Second factor")
+       |> assign(:page_title, "Two-factor authentication (2FA)")
        |> assign(:keep, session["person_token"])
        |> assign_mailbox(scope, session["person_token"], params)
        |> assign(:mail?, Ehos.Mailer.enabled?())
@@ -548,7 +560,10 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
          |> assign(phone: nil, recovery_codes: codes, mailbox: nil)
          |> assign(:current_scope, with_second_factor(scope, :totp))
          |> assign(:phone_form, to_form(%{}, as: "phone"))
-         |> put_flash(:info, "You added the phone #{String.trim(params["name"] || "")}.")
+         |> put_flash(
+           :info,
+           "You added the authenticator app #{String.trim(params["name"] || "")}."
+         )
          |> read()}
 
       {:error, refusal} ->
@@ -713,7 +728,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp removed(kind, true),
     do:
-      "You removed your last #{noun(kind)}. EHOS no longer asks for a second factor, and your recovery codes end."
+      "You removed your last #{noun(kind)}. EHOS no longer asks for 2FA, and your recovery codes end."
 
   defp removed(kind, false), do: "You removed the #{noun(kind)}. #{no_longer(kind)}"
 
@@ -721,12 +736,12 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
   defp noun_of(socket, id) do
     case Enum.find(socket.assigns.factors, &(&1.id == id)) do
       %{kind: kind} -> noun(kind)
-      nil -> "second factor"
+      nil -> "passkey or authenticator app"
     end
   end
 
   # `noun` names the factor the refusal is about: what the person was adding, or a listed one.
-  defp refused(socket, refusal, noun \\ "phone")
+  defp refused(socket, refusal, noun \\ "authenticator app")
 
   defp refused(socket, :sign_in_again, _noun), do: sign_in_again(socket)
 
@@ -747,7 +762,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp message(:invalid_code, _limits, _noun),
     do:
-      "EHOS did not add the phone. The code is not correct. Enter the code that your app shows now."
+      "EHOS did not add the authenticator app. The code is not correct. Enter the code that your app shows now."
 
   defp message(:invalid_passkey, _limits, _noun),
     do:
@@ -768,11 +783,11 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
 
   defp message(:wrong_key, _limits),
     do:
-      "EHOS did not add the phone. This installation runs with another key of second factors than the one its database was made with. Tell the installation administrator."
+      "EHOS did not add the authenticator app. This installation runs with another 2FA key than the one its database was made with. Tell the installation administrator."
 
   defp message(:too_many_factors, limits),
     do:
-      "EHOS did not add the second factor. You have #{limits.phones} second factors. Remove one first."
+      "EHOS did not add the passkey or authenticator app. You have #{limits.phones} of them. Remove one first."
 
   defp message(:too_many_links, limits),
     do:
@@ -783,7 +798,7 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
       "EHOS sends no mail here. Ask a people manager for a code, and enter it here. An administrator of the platform asks another administrator of the platform."
 
   defp message(:has_second_factor, _limits),
-    do: "You have a second factor already. Add another one without a link."
+    do: "Your account has 2FA already. Add another passkey or authenticator app without a link."
 
   defp message(:not_mailed, _limits),
     do:
@@ -791,19 +806,19 @@ defmodule EhosWeb.PersonLive.Settings.SecondFactors do
         @server_code
 
   defp message(:not_found, _limits),
-    do: "This second factor is not one of yours. Reload the page."
+    do: "This passkey or authenticator app is not one of yours. Reload the page."
 
   defp message(:second_factor_required, _limits),
     do:
-      "EHOS did not remove your last second factor. EHOS requires a second factor of everyone, so add another one first."
+      "EHOS did not remove your last passkey or authenticator app. EHOS requires 2FA of everyone, so add another one first."
 
   defp message(:no_second_factor, _limits),
     do:
-      "You have no second factor. Add a phone or a passkey first: EHOS then makes your recovery codes."
+      "Your account has no 2FA. Add a passkey or an authenticator app first: EHOS then makes your recovery codes."
 
   defp sign_in_again(socket) do
     socket
-    |> put_flash(:error, "Sign in again to change your second factor.")
+    |> put_flash(:error, "Sign in again to change your 2FA.")
     |> redirect(to: ~p"/people/reauthenticate")
   end
 

@@ -93,7 +93,7 @@ server, so the company owns the cloud account too. Set up the account this way b
 server:
 
 1. The company makes the cloud account or the project, and pays for it. At least two people of the
-   company have the owner role of the provider, each with a second factor. Then the company does
+   company have the owner role of the provider, each with two-factor authentication (2FA). Then the company does
    not lose the installation if it loses one person or one password.
 2. Only people of the company have a role that changes the roles in the account. The company that
    builds the installation never gets such a role: with it, the builder can lock the owner out.
@@ -152,8 +152,8 @@ The file is encrypted with its passphrase. It holds:
 - a copy of `~/.ehos/<installation>/`, with the state of the server, but not its recovery kits;
 - the state passphrase;
 - the key of OpenBao ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
-- the key of second factors
-  ([Back up the key of second factors](#back-up-the-key-of-second-factors)).
+- the 2FA key
+  ([Back up the 2FA key](#back-up-the-2fa-key)).
 
 The file does not hold the sign-in and the token of the machine account. It does not hold a snapshot
 of OpenBao or a copy of a database either.
@@ -188,7 +188,7 @@ Write a new file:
 
 - after each `ehosctl server up`, `ehosctl server allow` and `ehosctl server admin remove`, which can
   change the state of the server. Each of them says so when it succeeds;
-- after the key of OpenBao or the key of second factors changes.
+- after the key of OpenBao or the 2FA key changes.
 
 Keep the old file and its passphrase as long as older snapshots of OpenBao or older copies of the
 database. The old file can hold the only copy of a key or of a state passphrase that they
@@ -795,7 +795,7 @@ The move has these consequences:
 - Each application rolls out one time, with the new address of EHOS. Its code does not change.
 - Links to the old host stop. Each address of an application moves under the new host.
 - Each passkey stops working. A browser uses a passkey only at the host that it was made for.
-  After the move, each person adds a new passkey on the tab Second factor of their account, and
+  After the move, each person adds a new passkey on the tab 2FA of their account, and
   removes the old one.
 - EHOS removes the CA of the installation and its key.
 
@@ -803,9 +803,9 @@ Before you start:
 
 - Remove each domain that is mapped to an application. `install` refuses the move while one is
   mapped.
-- Tell each person whose only second factor is a passkey to add a phone, or to keep their
-  recovery codes. Without one of them, that person cannot sign in after the move. A person who
-  manages people can then remove the person's second factors.
+- Tell each person who has passkeys and no authenticator app to add an authenticator app, or to
+  keep their recovery codes. Without one of them, that person cannot sign in after the
+  move. A person who manages people can then reset the 2FA of that person.
 - Remove ephemeral environments that you do not need. Let's Encrypt issues at most 50
   certificates in a week for one registered domain, and each address needs one. `install` refuses
   the move above that limit. Your company's other certificates under that domain count too.
@@ -1918,9 +1918,9 @@ listed addresses reach the server, add the address of the service to the list.
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
-- **The secrets of second factors**: the governance database keeps them, encrypted with a key that
+- **The secrets of two-factor authentication (2FA)**: the governance database keeps them, encrypted with a key that
   the installation keeps in a Secret. Back the key up, apart from the database, as
-  [Back up the key of second factors](#back-up-the-key-of-second-factors) says.
+  [Back up the 2FA key](#back-up-the-2fa-key) says.
 - **AI assistants** sign people in to EHOS through the clients that an administrator lists, as
   [Allow an AI assistant](#allow-an-ai-assistant) says. A developer can also use the built-in
   client `mcp-inspector`, only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
@@ -2516,8 +2516,8 @@ The copy of `~/.ehos/<installation>/` does not go in the shared password manager
 `ehosctl server export` writes it to a file that only the key of the person opens (below).
 
 The company that owns the installation keeps its recovery kit in a password manager of its own
-([The recovery kit](#the-recovery-kit)). The recovery kit holds the key of OpenBao and the key of
-second factors. If the shared password manager holds a copy of one of these keys, move that copy to
+([The recovery kit](#the-recovery-kit)). The recovery kit holds the key of OpenBao and the 2FA
+key. If the shared password manager holds a copy of one of these keys, move that copy to
 the password manager of the company. If it holds the SSH key that every installation administrator
 shared before each had their own, delete that key after `ehosctl server admin remove shared`.
 
@@ -2530,7 +2530,7 @@ Do not share these:
   `roles/compute.admin` on the project is enough for `ehosctl server`, since the server has no
   service account. Do not give Owner or Editor;
 - the GitHub token that reads EHOS's releases: each installation administrator makes their own;
-- the key of OpenBao, the key of second factors and the recovery kit. With the `kubeconfig` that
+- the key of OpenBao, the 2FA key and the recovery kit. With the `kubeconfig` that
   `ehosctl server tunnel` writes, the person can read both keys from the cluster.
 
 **The cloud role reads every secret.** The key of OpenBao, the encryption key of k3s and the data
@@ -2647,7 +2647,7 @@ If an installation administrator leaves:
    If their token is revoked first, the cluster cannot pull a new image.
 3. If they could read the token of the machine account, replace it. Make a new token for the
    machine account, and run `ehosctl install` with it as in step 2. Then revoke the old token. If
-   they could sign in as the machine account, change its password and its second factor first, and
+   they could sign in as the machine account, change its password and its 2FA first, and
    revoke each of its tokens except the new one. Check its email address, its recovery codes, its
    SSH keys and the applications that it authorized. Put the new token in the shared password
    manager. Put it in the recovery kit of the company too, with the sign-in if it changed
@@ -2756,7 +2756,7 @@ Prerequisites:
       `~/.ehos/<installation>.before-import-<time>`. It puts the copy in
       `~/.ehos/<installation>/`, and prints "Exported": the time when the file was made. It keeps
       the state passphrase in the keychain of your computer, or says how to read it from the file.
-      It writes no key of OpenBao or of second factors to the computer or the cluster. Keep the
+      It writes neither the key of OpenBao nor the 2FA key to the computer or the cluster. Keep the
       file, which still holds them.
    2. Run the command of step 2 again, from 1 day before that time. "Exported" is not the time of
       the state: a copy that is already old can be exported again. If you do not know that the
@@ -3065,7 +3065,7 @@ these steps.
 
 2. If you have a copy of the governance database, restore it now
    ([Open a copy](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-backup.md#open-a-copy)).
-   The next step asks about the key of second factors too, and checks that key against the phones in
+   The next step asks about the 2FA key too, and checks that key against the authenticator apps in
    the database.
 3. Put the keys back at a terminal, with the tunnel open:
 
@@ -3092,7 +3092,7 @@ the recovery kit of the installation that the snapshot is from.
 
 > **Do not put an old key back into an OpenBao that works.** If you did not restore a snapshot, and the
 > key in the cluster is right, answer no to the question about the key of OpenBao. With a wrong key,
-> OpenBao is sealed after its next restart. The command then goes on to the key of second factors, and
+> OpenBao is sealed after its next restart. The command then goes on to the 2FA key, and
 > ends with an error, because one key is not in place.
 
 OpenBao finds a key by its id. If the recovery kit has other ids than the installation, `ehosctl`
@@ -3151,7 +3151,7 @@ bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v
 
 #### Back up the key of OpenBao before EHOS 0.48.0
 
-An EHOS before 0.48.0 has no key of second factors, and `ehosctl` writes no recovery kit for it. Back
+An EHOS before 0.48.0 has no 2FA key, and `ehosctl` writes no recovery kit for it. Back
 the key of OpenBao up by hand before you upgrade. The commands below are for the installation `trial`.
 They need the tunnel and `age`, which `mise use -g aqua:FiloSottile/age@1.3.2` installs. If
 `secrets.seal.existingSecret` names a Secret of your own, use its name in place of
@@ -3219,7 +3219,7 @@ If you kept the file `previous` of the pod in another Secret, add it to the new 
 `previous`. Without it, the chart refuses to install while `secrets.seal.previousKeyId` is set.
 
 If EHOS was uninstalled, run `ehosctl install`, then `ehosctl server restore-keys` with the recovery
-kit. That command checks OpenBao, and puts the key of second factors back if its Secret was removed
+kit. That command checks OpenBao, and puts the 2FA key back if its Secret was removed
 too.
 
 ### Copy the database of EHOS
@@ -3247,23 +3247,27 @@ person who has the copy and the passphrase can read the whole database. Keep the
 day as long as you keep the copy: a later passphrase does not open it. For a copy made with `--to`,
 the person keeps the private key instead.
 
-The copy does not hold the key of second factors or the key of OpenBao.
+The copy does not hold the 2FA key or the key of OpenBao.
 [The recovery kit](#the-recovery-kit) holds them. The command refuses an EHOS that uses a
 database of your own: copy that one with the means of its provider.
 [Backing up the database of EHOS](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-backup.md)
 in ehos-tools has the rest.
 
-### Back up the key of second factors
+<!-- The old address of this section, which ehosctl 0.79.0 and earlier link. -->
+<a id="back-up-the-key-of-second-factors"></a>
 
-A person can protect their account with a code from an app on their phone. EHOS keeps the secret
-of each phone in the governance database, encrypted with a key of its own. So a copy of the
+### Back up the 2FA key
+
+A person can protect their account with two-factor authentication (2FA): a code from an
+authenticator app on their phone. EHOS keeps the secret of each authenticator app in the governance
+database, encrypted with a key of its own. So a copy of the
 database alone gives nobody the codes. The key is in the Secret `ehos-governance-second-factor-key`,
 or in the Secret that `governance.secondFactorKey.existingSecret` names.
 
 The recovery kit of the company holds the key ([The recovery kit](#the-recovery-kit)). Keep it apart
-from any copy of the governance database: together they give the secrets of the phones. The state
+from any copy of the governance database: together they give the secrets of the authenticator apps. The state
 passphrase in the recovery kit also opens the copies that `ehosctl server backup` encrypts with it.
-Write the recovery kit before the first person adds a phone. An upgrade from an EHOS before 0.48.0
+Write the recovery kit before the first person adds an authenticator app. An upgrade from an EHOS before 0.48.0
 makes the key, so write a recovery kit after it.
 
 If you restore a copy of the governance database, give EHOS the key that it was made with. With the
@@ -3275,45 +3279,45 @@ ehosctl server restore-keys <recovery kit>.age --installation trial
 ```
 
 > **Answer no to the question about the key of OpenBao, unless you also restored its snapshot.** A wrong
-> key seals OpenBao at its next restart. After a no, the command goes on to the key of second factors,
+> key seals OpenBao at its next restart. After a no, the command goes on to the 2FA key,
 > and ends with an error because one key is not in place.
 
 If the command says that the ids of the keys of OpenBao differ, it changes neither key. Do not run
-the command that it prints, unless you also restored the snapshot of OpenBao. Put the key of second
-factors back by hand, as
+the command that it prints, unless you also restored the snapshot of OpenBao. Put the 2FA key back
+by hand, as
 [Take a key from the file without ehosctl](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)
 says. Then name the new Secret, `ehos-second-factor-key-restored`, in
 `governance.secondFactorKey.existingSecret` with Helm. `ehosctl install` and `upgrade` keep the name.
 
-For the key of second factors, it first asks the governance plane whether its key reads the phone
-that a person added last:
+For the 2FA key, it first asks the governance plane whether its key reads the
+authenticator app that a person added last:
 
 - If the key is right and is not the key of the recovery kit, the command refuses. With the key of the
-  recovery kit, EHOS would refuse the codes of the phones.
+  recovery kit, EHOS would refuse the codes of the authenticator apps.
 - If the key is wrong and is the key of the recovery kit, the command changes nothing. The recovery kit
   is then of another installation, or of another time.
-- If another key is wrong, or nobody has a phone, the command asks you. After your yes, it keeps the key
+- If another key is wrong, or nobody has an authenticator app, the command asks you. After your yes, it keeps the key
   that it replaces in the cluster, writes the key of the recovery kit, and restarts the governance
   plane. The console does not answer for a short time. The command then checks the key again.
 
 > **An EHOS before 0.50.0 cannot check the key.** The command then says so, asks you, and puts the key
 > of the recovery kit in place. Nothing proves that the key is right until a person signs in with a
-> code from a phone added before.
+> code from an authenticator app added before.
 
 **If the Secret that the chart made for the key was removed or is empty**, the chart refuses an install
 or an upgrade of the EHOS that runs. EHOS and its keys then stay as they are. A new key would make EHOS
-refuse the codes of the phones.
+refuse the codes of the authenticator apps.
 The chart of EHOS 0.51.0 or earlier does not refuse, and makes a new key. So does each chart after an
 uninstall. Do not restart the governance plane: it can have the last copy of the key. Run the same
 command. If the governance plane runs with the key of the recovery kit, the command asks you, writes
 the key and restarts nothing. If it runs with another key that is right, the command refuses, and
 prints a command that puts that key back in the Secret. If you have no recovery kit,
-[make the Secret again](#make-the-secret-of-the-key-of-second-factors-again).
+[make the Secret again](#make-the-secret-of-the-2fa-key-again).
 
 If `governance.secondFactorKey.existingSecret` names a Secret of your own, `restore-keys` does not
 write it. If that Secret does not hold the key of the recovery kit, the command refuses, and prints a
 command that puts it there. For such a Secret, the command does not check whether its present key is
-right. Run the printed command only if codes from the phones are refused. It needs `age`, runs in bash
+right. Run the printed command only if codes from the authenticator apps are refused. It needs `age`, runs in bash
 or zsh, and writes no file. Then restart the governance plane:
 
 ```bash
@@ -3329,24 +3333,28 @@ kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-syste
 ```
 
 Then name the Secret in `governance.secondFactorKey.existingSecret` with Helm. `ehosctl install` and
-`upgrade` keep the name. When a code from a phone works, write a recovery kit, and delete the file.
+`upgrade` keep the name. When a code from an authenticator app works, write a recovery kit, and delete the file.
 
 **A restore without the key refuses every code from an app.** EHOS starts with a new key, and the
-secrets of the phones added before can no longer be read. Each person who added a phone then needs
+secrets of the authenticator apps added before can no longer be read. Each person who added an
+authenticator app then needs
 one of their recovery codes. The recovery codes do not depend on the key.
 
-EHOS adds no phone while it runs with another key than the one that wrote the secrets already in
-its database. A person who tries sees "This installation runs with another key of second factors",
+EHOS adds no authenticator app while it runs with another key than the one that wrote the secrets already in
+its database. A person who tries sees "This installation runs with another 2FA key",
 and the governance plane writes an error to its log as it starts. Give EHOS the key from the
-recovery kit, as above. Then the phones work again, and people can add new ones.
+recovery kit, as above. Then the authenticator apps work again, and people can add new ones.
 
-If the key is lost for good, the phones added before the restore never work again. Each of those
-people removes their phone on their account page, after a sign-in with a recovery code. A person
-who manages people removes the second factors of the others, as
+If the key is lost for good, the authenticator apps added before the restore never work again.
+Each of those people removes their authenticator app on their account page, after a sign-in with a recovery code. A person
+who manages people resets the 2FA of the others, as
 [Get a person back in after a lost phone](#get-a-person-back-in-after-a-lost-phone) says. When no
-phone from before the restore is left, people can add new phones.
+authenticator app from before the restore is left, people can add new ones.
 
-#### Make the Secret of the key of second factors again
+<!-- The old address of this section. -->
+<a id="make-the-secret-of-the-key-of-second-factors-again"></a>
+
+#### Make the Secret of the 2FA key again
 
 Use this when EHOS runs, the chart refuses because the Secret holds no key, and you have no recovery
 kit. The commands are for the installation `trial`, and need the tunnel. Run them in one terminal, in
@@ -3381,7 +3389,7 @@ make_key_secret() ( unset key; set +ax; key=$(tr -d '\n'); [ ${#key} -eq 60 ] ||
 
 Take the key from the first of these places that has it. `No key` means that a place does not have it.
 
-1. The governance plane, if it runs. Each phone that works now then keeps working:
+1. The governance plane, if it runs. Each authenticator app that works now then keeps working:
 
    ```bash
    kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system exec deployment/ehos-governance --container governance -- printenv SECOND_FACTOR_KEY | tr -d '\n' | base64 | make_key_secret
@@ -3414,13 +3422,13 @@ governance plane, restart the governance plane:
 kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system rollout restart deployment/ehos-governance
 ```
 
-Then make sure that a code from a phone added before works, and write a recovery kit. If the code does
+Then make sure that a code from an authenticator app added before works, and write a recovery kit. If the code does
 not work, the copy is of another time. Remove the Secret that you made, and take the next copy.
 
-> **A new key ends every phone that people added before, and nothing undoes it.** Make one only if
+> **A new key ends every authenticator app that people added before, and nothing undoes it.** Make one only if
 > none of these places has the old key. Look also for the file that an earlier version of this guide
-> wrote. Each person with a phone then needs a recovery code or a passkey to sign in. Nobody can add a
-> phone until each old phone is removed.
+> wrote. Each person with an authenticator app then needs a recovery code or a passkey to sign in. Nobody
+> can add an authenticator app until each old one is removed.
 
 This makes the Secret with a new key:
 
@@ -3433,9 +3441,9 @@ recovery kit.
 
 ### Get a person back in after a lost phone
 
-A person who lost the phone of their second factor, and their recovery codes, cannot sign in. In
-most cases a people manager helps them on the console's **People** page: they remove the second
-factors of the person. A people manager cannot do it for an administrator of the platform, nor for
+A person who lost the phone with their authenticator app, and their recovery codes, cannot sign
+in. In most cases a people manager helps them on the console's **People** page: they reset the
+two-factor authentication (2FA) of the person. A people manager cannot do it for an administrator of the platform, nor for
 themselves. If no other administrator of the platform can help, run the command below on the
 server. It also helps a person who forgot their password where the installation sends no email.
 
@@ -3446,13 +3454,13 @@ Make sure first that the request comes from the person. Then, with the tunnel op
 kubectl -n ehos-system exec deployment/ehos-governance --container governance -- bin/ehos eval 'Ehos.Release.reset_second_factor("you@example.com")'
 ```
 
-The command removes the second factors and the recovery codes of the person. It ends their
+The command removes the passkeys, the authenticator apps and the recovery codes of the person. It ends their
 sessions and their terminals. It mails no link and no code. It prints two things:
 
 - A link that sets a new password and signs the person in, one time, within 60 minutes. For a
   person who has not joined yet, it is an invitation link instead.
 - A code of 10 letters and digits, which works one time, for 60 minutes. The person enters it
-  when they add a new phone, in place of the link that EHOS would mail.
+  when they set up 2FA again, in place of the link that EHOS would mail.
 
 Give both to the person alone, as for an invitation link: whoever has them can take the account.
 The old password of the person no longer signs them in. If the link or the code expires, run the
@@ -3495,7 +3503,7 @@ Until `ehosctl` can rotate the key, know what the current key opens:
 - **The keys that `restore-keys` replaced.** They stay in Secrets of `ehos-system` whose names hold
   `-replaced-` or end in `-before-restore`. A copy that you made by hand stays in
   `ehos-openbao-seal-by-hand`. Such a Secret can hold the last copy of the right key.
-  First make sure that OpenBao is unsealed after a restart, and that a code from a phone added before
+  First make sure that OpenBao is unsealed after a restart, and that a code from an authenticator app added before
   works. Then remove the Secret, if no snapshot or copy of the database that you keep needs its key.
 - **A copy of the disk.** The key, the encryption key of k3s and the data of OpenBao are on the one
   disk of the server. A person who may copy the disk in the cloud account reads every secret.
@@ -3564,7 +3572,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `403` or `rate limit` from `mise use -g github:EmpoweredHouse/ehos-tools` | GitHub limits requests without a token from one address | `MISE_GITHUB_TOKEN` set to any GitHub token, on the same command |
 | `GitHub refused the request because the limit of requests is reached` from a command that reads EHOS's releases | GitHub limits the requests without a token from one address | `GITHUB_TOKEN` set to a fine-grained token with read-only access to public repositories, on the same command |
 | `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases, such as `server up`, `install`, `upgrade` or `versions` | GitHub refused a request without a token | `GITHUB_TOKEN` set to a fine-grained token with read-only access to public repositories, on the same command. `gh auth token` works too, but it can also write to every repository you can |
-| `The installation … uses other keys than its last recovery kit holds` from `server status`, `install` or `upgrade` | The key of OpenBao or of second factors changed after the last recovery kit | Do not restart OpenBao or EHOS before you know why. If the change is right, write a new recovery kit. If not, put the key back with `ehosctl server restore-keys` ([The recovery kit](#the-recovery-kit)) |
+| `The installation … uses other keys than its last recovery kit holds` from `server status`, `install` or `upgrade` | The key of OpenBao or the 2FA key changed after the last recovery kit | Do not restart OpenBao or EHOS before you know why. If the change is right, write a new recovery kit. If not, put the key back with `ehosctl server restore-keys` ([The recovery kit](#the-recovery-kit)) |
 | `No recovery kit of the installation … is recorded` from the same commands | Nobody wrote one, or `ehosctl` could not record it | `ehosctl server recovery-kit` ([The recovery kit](#the-recovery-kit)) |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |

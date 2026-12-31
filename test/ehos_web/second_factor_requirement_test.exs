@@ -135,7 +135,7 @@ defmodule EhosWeb.SecondFactorRequirementTest do
       assert refresh(refresh_token) |> json_response(400) == %{
                "error" => "invalid_grant",
                "error_description" =>
-                 "a second factor is required; add one in the console, then sign in again"
+                 "2FA is required; set it up in the console, then sign in again"
              }
     end
 
@@ -225,7 +225,7 @@ defmodule EhosWeb.SecondFactorRequirementTest do
 
       {:ok, view, _html} = live(recycle(conn), ~p"/account/second-factor")
 
-      assert has_element?(view, "#second-factor-required", "Add one now, or before that day")
+      assert has_element?(view, "#second-factor-required", "Set it up now, or before that day")
       assert has_element?(view, ~s(#second-factor-later[href="/"]))
       assert conn |> recycle() |> get(~p"/account/roles") |> html_response(200)
     end

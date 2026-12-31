@@ -49,7 +49,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
       assert Accounts.request_second_factor_link(scope, keep, &"https://console.example/sf/#{&1}") ==
                :ok
 
-      assert_received {:email, %Swoosh.Email{subject: "Add a second factor" <> _} = mail}
+      assert_received {:email, %Swoosh.Email{subject: "Set up 2FA" <> _} = mail}
 
       [token] =
         Regex.run(~r{https://console\.example/sf/([\w-]+)}, mail.text_body,
@@ -71,7 +71,7 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
                {:allowed, nil, %{"second_factor" => "totp"}}
              ]
 
-      assert_received {:email, %Swoosh.Email{subject: "A phone was added on " <> _}}
+      assert_received {:email, %Swoosh.Email{subject: "An authenticator app was added on " <> _}}
 
       # The session in use counts the code it just gave, so the page goes on without a sign-in.
       assert Accounts.own_second_factors_changeable?(scope_of(keep))
@@ -354,7 +354,9 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
 
       assert ended.token == other
       assert Accounts.get_person!(c.person.id).terminals_signed_out_at != before
-      assert_received {:email, %Swoosh.Email{subject: "A phone was removed on " <> _}}
+
+      assert_received {:email,
+                       %Swoosh.Email{subject: "An authenticator app was removed on " <> _}}
 
       refute Accounts.second_factor?(c.person)
 

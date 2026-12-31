@@ -571,7 +571,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
     assert exchange(code) |> json_response(400) == %{
              "error" => "invalid_grant",
              "error_description" =>
-               "a second factor is required; add one in the console, then sign in again"
+               "2FA is required; set it up in the console, then sign in again"
            }
   end
 

@@ -373,7 +373,7 @@ defmodule EhosWeb.PeopleLiveTest do
       view = edit(view, person)
 
       assert render_click(element(view, "#remove-second-factors-#{person.id}")) =~
-               "You removed the second factors of #{person.email}"
+               "You reset the 2FA of #{person.email}"
 
       refute Accounts.second_factor?(person)
       refute Accounts.get_person_by_session_token(session)
