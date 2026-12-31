@@ -37,11 +37,11 @@ one. A phase gets its issue from the "Stage step" template when it starts.
 | 8 · The other repositories, the storage and the domain | ◐ | for the storage and the domain (M2, M6, M7): the user's access to GCP, DNS and mail | [#2842](https://github.com/EmpoweredHouse/eh-os/issues/2842), [eh-ksef#16](https://github.com/EmpoweredHouse/eh-ksef/pull/16), [accrete#8](https://github.com/EmpoweredHouse/accrete/pull/8), [eh-surveys#8](https://github.com/EmpoweredHouse/eh-surveys/pull/8), [process-native-starter#10](https://github.com/EmpoweredHouse/process-native-starter/pull/10), [ehos_contract#828](https://github.com/EmpoweredHouse/ehos_contract/pull/828) |
 | 9 · The retest and the report | ☐ | all the others | |
 
-**Current:** phase 2 is merged (#2810): a long-poll request past 512 KiB, or one that does not say its length, is refused before EHOS reads it. Phase 3 is merged (#2811): `main` runs on Erlang/OTP 28.5.0.11 and Elixir 1.20.5. The code of phase 6 is merged: the bound on long-poll sessions (#2933), the limits for callers without an account (#2976), the headers of an answer with an error (#2977) and the alerts (#2979). The answers to M4, L1 to L13 and the load test are still to go on #2840. No release has any of these phases yet.
+**Current:** phase 2 is merged (#2810): a long-poll request past 512 KiB, or one that does not say its length, is refused before EHOS reads it. Phase 3 is merged (#2811): `main` runs on Erlang/OTP 28.5.0.11 and Elixir 1.20.5. The code of phase 6 is merged: the bound on long-poll sessions (#2933), the limits for callers without an account (#2976), the headers of an answer with an error (#2977) and the alerts (#2979). The answers to M4, L1 to L13 and the load test are on #2840; L12 waits for the user's decision, and L11 for phase 1. No release has any of these phases yet.
 
 **Next:** the code. On 23 December 2026 the user had no access keys to the servers of Macgraf and Kestrow,
 and chose to correct the code first. Phases 4, 6 and the repositories of phase 8 can start now, side
-by side; phase 7 follows phase 4. Phase 6 has its answers to the report left. Phases 1 and 5, and the deployments of
+by side; phase 7 follows phase 4. Phase 6 has the decision on L12 left. Phases 1 and 5, and the deployments of
 phase 4, wait for the access. **Until then both demo installations keep the faults of the reports.**
 
 ## Outcome
