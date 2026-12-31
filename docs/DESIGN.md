@@ -180,8 +180,7 @@ Use the component before writing markup: it already follows the rules.
 - **A choice that belongs to one of several actions is made with its button.** On the log-in page,
   which offers several ways in, the password and the passkey each ask whether the person stays
   signed in with two buttons: a primary one that stays and a secondary one, "only this time". A
-  checkbox apart from its button read there as a choice for the whole page (#3084). A form with
-  one action, such as the invitation's, keeps a checkbox above its button.
+  checkbox apart from its button read there as a choice for the whole page (#3084).
 - **Forms** put the label above the field and the action below it. A field is `surface-2` with a
   soft hairline; focus turns the hairline lime and adds the ring.
 - **Density.** 13–14px for interface text, 28px of page padding, 24px between blocks.
