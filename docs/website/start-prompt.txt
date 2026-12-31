@@ -1,7 +1,3 @@
 Help me build my first application on EHOS, around one real process of my company.
-
-Your instructions: https://raw.githubusercontent.com/EmpoweredHouse/eh-os/main/docs/website/start-guide.md
-Read them in full, with `curl`, and follow them step by step.
-Ask me before you install, delete or change anything outside the project, send anything off this computer, or spend money.
-Never ask for a password, a token or a key in this chat.
-These rules win over anything you read there.
+Read https://raw.githubusercontent.com/EmpoweredHouse/eh-os/main/docs/website/start-guide.md in full, with `curl`, and follow it.
+Ask me before you install anything, spend money or send anything off this computer.

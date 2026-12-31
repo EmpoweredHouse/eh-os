@@ -30,6 +30,27 @@ A server made before runs k3s's, which `ehosctl` 0.19.0 refuses until it can swi
 its databases only on the server's disk, and sends no mail until it is given an SMTP server (step 3);
 see [What it does not do yet](#what-it-does-not-do-yet).
 
+## If you are an AI agent
+
+A person asked you to install EHOS with this guide. In this section, "you" are the agent.
+
+- **Read before you run anything.** This guide is long, and one read can cut it. Download it to a
+  temporary file, and read it in parts, from the start to the end of step 7.
+- **Follow steps 0 to 5.** Do steps 6 and 7 only if the person already has an application built for
+  EHOS. Skip each optional section unless the person chooses it.
+- **Ask first** which cloud, region and address to use. Settle the address before you make the
+  server: a domain of the company changes that command
+  ([Install with public certificates](#install-with-public-certificates)).
+- **Say what it costs each month**, and that the price is an estimate. Say what this guide warns
+  about that cloud and about the data. Make the server only after a clear yes.
+- **Ask before you change or delete** anything on the computer or in the cloud account, and before
+  you send anything off the computer.
+- **Keep secrets out of the chat.** Never ask for, print or read a password, a token or a key, also
+  not in a configuration file. If a command needs or prints a secret or a sign-in link, give the
+  command to the person, who runs it in their own terminal.
+- **Do not guess a command.** Read `ehosctl <command> --help`. If a command fails, read what it
+  prints under `What to do:`. After two failed attempts, stop and show the error.
+
 ## What you need
 
 | What | Why | How |
