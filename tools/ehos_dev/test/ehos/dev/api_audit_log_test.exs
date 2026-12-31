@@ -395,10 +395,10 @@ defmodule Ehos.Dev.ApiAuditLogTest do
            --disable=metrics-server --disable=servicelb --disable-helm-controller)
     )
 
-    await!("the API server did not start", fn ->
-      {_output, status} =
-        docker(~w(exec #{id} kubectl get --raw /api/v1/namespaces/default/configmaps))
-
+    # The namespace itself: the server makes it after it first answers, refuses a write in it until
+    # then, and lists what a missing namespace holds as empty, with 200 (#3053).
+    await!("the API server did not make the namespace default", fn ->
+      {_output, status} = docker(~w(exec #{id} kubectl get --raw /api/v1/namespaces/default))
       status == 0
     end)
   rescue
