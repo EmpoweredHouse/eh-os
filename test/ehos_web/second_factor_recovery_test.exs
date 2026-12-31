@@ -38,7 +38,7 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
 
       refute Accounts.get_person_by_session_token(session)
       refute SecondFactor.has_second_factor?(c.person)
-      assert_received {:email, %Swoosh.Email{subject: "Your second factors were removed" <> _}}
+      assert_received {:email, %Swoosh.Email{subject: "Your 2FA was reset" <> _}}
 
       assert [%Event{outcome: :allowed, details: %{"removed" => 1}}] =
                events(c.person, "person.second_factors_remove")
@@ -147,7 +147,7 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
       signed_in = c.person |> post_password(valid_person_password()) |> answer(code, @new)
 
       told = Phoenix.Flash.get(signed_in.assigns.flash, :error)
-      assert told =~ "a person who manages people removed your second factors"
+      assert told =~ "a person who manages people reset your 2FA"
       # The person set a new password a moment ago, so the console does not ask for another.
       assert told =~ "If you did not ask for it, tell a person who manages people."
 
@@ -168,7 +168,7 @@ defmodule EhosWeb.SecondFactorRecoveryTest do
       c.person |> post_password(valid_person_password()) |> answer(app_code(c.secret))
 
     told = Phoenix.Flash.get(signed_in.assigns.flash, :error)
-    assert told =~ "someone signed in as you added a phone"
+    assert told =~ "someone signed in as you added an authenticator app"
     assert told =~ "If it was not you, set a new password now"
   end
 

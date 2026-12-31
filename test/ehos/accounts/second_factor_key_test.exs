@@ -36,7 +36,7 @@ defmodule Ehos.Accounts.SecondFactorKeyTest do
     assert SecondFactor.key_check() == :wrong_key
 
     assert capture_log(fn -> assert Accounts.log_second_factor_key() == :ok end) =~
-             ~r/The key of second factors does not read 1 of the \d+ phones/
+             ~r/The 2FA key does not read 1 of the \d+ authenticator apps/
   end
 
   # A database that holds phones under two keys, as one restored without its key and given phones
@@ -50,7 +50,7 @@ defmodule Ehos.Accounts.SecondFactorKeyTest do
     assert SecondFactor.unread_phones() |> Map.fetch!(:unread) == 1
 
     assert capture_log(fn -> Accounts.log_second_factor_key() end) =~
-             ~r/does not read 1 of the \d+ phones/
+             ~r/does not read 1 of the \d+ authenticator apps/
   end
 
   test "adds phones again once the phones under the lost key are removed", c do

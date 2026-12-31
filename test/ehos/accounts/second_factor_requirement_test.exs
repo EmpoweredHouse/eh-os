@@ -94,7 +94,7 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
 
       assert {:error,
               {:enterprise_required,
-               %{feature: "required_second_factor", label: "Required second factor"} = refused}} =
+               %{feature: "required_second_factor", label: "Required 2FA"} = refused}} =
                RequiredSecondFactor.require_from(c.admin, ~D[2030-02-01])
 
       assert refused.state == :not_licensed
@@ -148,7 +148,7 @@ defmodule Ehos.Accounts.SecondFactorRequirementTest do
 
       assert_receive {:email, %Swoosh.Email{to: [{_, address}], subject: subject} = email}, 1_000
       assert address == without.email
-      assert subject == "Add a second factor by 1 February 2030"
+      assert subject == "Set up 2FA by 1 February 2030"
       # The mail's button opens the account's page that adds a factor.
       assert email.text_body =~ "/account/second-factor"
 
