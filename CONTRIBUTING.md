@@ -547,7 +547,8 @@ checks the workflows (`actionlint`, `zizmor`).
   though no hook checks them.
 - A pull request gets **at most two rounds** of those reviews: one of the change, and one of the
   commits that fix what the first found. What the second round finds beyond a defect in those
-  fixes is filed as a follow-up, not fixed in a third round.
+  fixes is filed as a follow-up, not fixed in a third round. A security defect that only this
+  change has is fixed all the same.
 - A finding is settled by its weight. One in the change's own code, or one that breaks a decision
   or a requirement, is fixed in the pull request. One that is real but outside the change, or of
   low weight (it needs a crafted request, gains nobody anything, and at worst ends in an error or a
@@ -555,7 +556,9 @@ checks the workflows (`actionlint`, `zizmor`).
   template, labelled `follow-up`, under the milestone of the work whose review found it, naming that
   pull request, and follow-ups are taken up together, by priority. A finding that may be a security
   one is never filed as an issue, nor named in the pull request: it goes through
-  [the private vulnerability report](SECURITY.md), and the author tells the maintainer.
+  [the private vulnerability report](SECURITY.md), and the author tells the maintainer. A defect
+  that only an unmerged change had is fixed in that change, and its pull request can name it once
+  the fix is pushed.
 - Before starting work a review asked for, look for an open pull request or issue about the same
   fault or the same code. Work that touches what an open pull request touches starts from that
   branch, or waits for it to be merged, never from `main` beside it.
