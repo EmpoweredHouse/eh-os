@@ -3210,11 +3210,15 @@ that a person added last:
 > of the recovery kit in place. Nothing proves that the key is right until a person signs in with a
 > code from a phone added before.
 
-**If the Secret of the key was removed**, do not restart the governance plane: it can have the last
-copy of the key. Do not run `ehosctl install` or `upgrade` either: the chart then makes a new key. Run
-the same command. If the governance plane runs with the key of the recovery
-kit, the command asks you, writes the key and restarts nothing. If it runs with another key that is
-right, the command refuses, and prints a command that puts that key back in the Secret.
+**If the Secret that the chart made for the key was removed or is empty**, the chart refuses an install
+or an upgrade of the EHOS that runs. EHOS and its keys then stay as they are. A new key would make EHOS
+refuse the codes of the phones.
+The chart of EHOS 0.51.0 or earlier does not refuse, and makes a new key. So does each chart after an
+uninstall. Do not restart the governance plane: it can have the last copy of the key. Run the same
+command. If the governance plane runs with the key of the recovery kit, the command asks you, writes
+the key and restarts nothing. If it runs with another key that is right, the command refuses, and
+prints a command that puts that key back in the Secret. If you have no recovery kit,
+[make the Secret again](#make-the-secret-of-the-key-of-second-factors-again).
 
 If `governance.secondFactorKey.existingSecret` names a Secret of your own, `restore-keys` does not
 write it. If that Secret does not hold the key of the recovery kit, the command refuses, and prints a
@@ -3251,6 +3255,91 @@ people removes their phone on their account page, after a sign-in with a recover
 who manages people removes the second factors of the others, as
 [Get a person back in after a lost phone](#get-a-person-back-in-after-a-lost-phone) says. When no
 phone from before the restore is left, people can add new phones.
+
+#### Make the Secret of the key of second factors again
+
+Use this when EHOS runs, the chart refuses because the Secret holds no key, and you have no recovery
+kit. The commands are for the installation `trial`, and need the tunnel. Run them in one terminal, in
+bash or zsh. They write no key to a file or to the terminal.
+
+First look at the Secret. This shows the names and the sizes of its fields:
+
+```bash
+kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system describe secret ehos-governance-second-factor-key
+```
+
+- If there is no such Secret, go on.
+- If the only field with bytes has another name, it can be the key. Give it the right name, then run
+  the install or the upgrade again:
+
+  ```bash
+  kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system patch secret ehos-governance-second-factor-key --type json -p '[{"op":"move","from":"/data/<field>","path":"/data/second-factor-key"}]'
+  ```
+
+- If no field has bytes, remove the Secret:
+
+  ```bash
+  kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system delete secret ehos-governance-second-factor-key
+  ```
+
+This defines a command that makes the Secret from a key, with the marks by which Helm knows it. It
+does not write over a Secret: it ends with `AlreadyExists`.
+
+```bash
+make_key_secret() ( unset key; set +ax; key=$(tr -d '\n'); [ ${#key} -eq 60 ] || { echo "No key" >&2; exit 1; }; printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-governance-second-factor-key","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":{"second-factor-key":"%s"}}' "$key" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f - )
+```
+
+Take the key from the first of these places that has it. `No key` means that a place does not have it.
+
+1. The governance plane, if it runs. Each phone that works now then keeps working:
+
+   ```bash
+   kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system exec deployment/ehos-governance --container governance -- printenv SECOND_FACTOR_KEY | tr -d '\n' | base64 | make_key_secret
+   ```
+
+2. A Secret in which `ehosctl` or a person kept a copy. The first command lists the names:
+
+   ```bash
+   kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secrets -o name | grep second-factor
+   ```
+
+   ```bash
+   kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret <name> -o jsonpath='{.data.second-factor-key}' | make_key_secret
+   ```
+
+3. A revision of Helm, the last one first. The first command lists the numbers:
+
+   ```bash
+   helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system history ehos
+   ```
+
+   ```bash
+   helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system get manifest ehos --revision <number> | awk '$1 == "second-factor-key:" {print $2}' | make_key_secret
+   ```
+
+When a command prints `created`, run the install or the upgrade again. If the key is not from the
+governance plane, restart the governance plane:
+
+```bash
+kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system rollout restart deployment/ehos-governance
+```
+
+Then make sure that a code from a phone added before works, and write a recovery kit. If the code does
+not work, the copy is of another time. Remove the Secret that you made, and take the next copy.
+
+> **A new key ends every phone that people added before, and nothing undoes it.** Make one only if
+> none of these places has the old key. Look also for the file that an earlier version of this guide
+> wrote. Each person with a phone then needs a recovery code or a passkey to sign in. Nobody can add a
+> phone until each old phone is removed.
+
+This makes the Secret with a new key:
+
+```bash
+openssl rand -base64 32 | tr -d '\n' | base64 | make_key_secret
+```
+
+Run the install or the upgrade again, restart the governance plane with the command above, and write a
+recovery kit.
 
 ### Get a person back in after a lost phone
 
