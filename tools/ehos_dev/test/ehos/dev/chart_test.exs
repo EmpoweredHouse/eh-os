@@ -187,9 +187,10 @@ defmodule Ehos.Dev.ChartTest do
       assert message =~ "; a rollout of EHOS takes 50m and 96 MiB more while it runs"
     end
 
-    test "refuses an extra pod in the rollout of two or more replicas, Kubernetes' default too", %{
-      chart: chart
-    } do
+    test "refuses an extra pod in the rollout of two or more replicas, Kubernetes' default too",
+         %{
+           chart: chart
+         } do
       mock_rendered(
         rendered(%{}, %{
           "ehos-gateway" => {2, %{"maxSurge" => 1, "maxUnavailable" => 1}},
