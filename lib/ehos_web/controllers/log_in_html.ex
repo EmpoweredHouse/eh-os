@@ -235,7 +235,7 @@ defmodule EhosWeb.LogInHTML do
             class="btn btn-primary w-full"
           >
             Sign in with a passkey <span aria-hidden="true">→</span>
-            <:once label="Sign in with a passkey only this time">Sign in only this time</:once>
+            <:once label="Sign in only this time with a passkey">Sign in only this time</:once>
           </EhosWeb.Passkeys.passkey_button>
         </.form>
 

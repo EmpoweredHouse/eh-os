@@ -400,7 +400,7 @@ defmodule EhosWeb.SecondFactorPathsTest do
       # buttons apart from their forms, gets its whole action.
       assert on_page?(
                lv,
-               "#passkey-sign-in-once[aria-label='Sign in with a passkey only this time']"
+               "#passkey-sign-in-once[aria-label='Sign in only this time with a passkey']"
              )
 
       refute on_page?(lv, "#login_form_passkey input[type=checkbox]")

@@ -111,6 +111,7 @@ defmodule EhosWeb.Passkeys do
   attr :for, :atom, required: true, values: [:sign_in, :second_factor]
   attr :class, :any, default: "btn btn-secondary w-full"
   slot :inner_block, required: true
+
   slot :once do
     attr :label, :string, doc: "the button's whole action, for a screen reader"
   end
