@@ -7,6 +7,11 @@ consulted: [D-54, D-78, D-91, D-92, D-160, D-205, D-211, D-212, D-236, D-243, D-
 
 # D-249 · The report carries the digest and the commit of the image EHOS runs, and the license server flags a build no release has for staff and never refuses
 
+*Amended by [D-270](0270-the-console-tells-an-administrator-of-a-newer-ehos-from-the-license-server-s-answer-to-a-report-and-the-installation-reads-no-other-source.md) (accepted, 31 December 2026, not built yet):* the
+license server reads the list of releases every hour, not only when a report names a version it does
+not know, and the answer to a report names the newest release. eh-os is public now, so reading its
+releases needs no token.
+
 ## In short
 
 EmpoweredHouse cannot tell if an installation runs a release of EHOS or a changed copy. The report

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-31
 decision-makers: [Emil]
 consulted: [D-91, D-125, D-212, D-222, D-249, D-251, "docs/licensing-protocol.md", "EmpoweredHouse/ehos-tools#1838"]
@@ -62,7 +62,7 @@ far fewer once EHOS settles. Until then, a message shown on every page would be 
 
 ## Decision outcome
 
-Proposed option: **1, the license server's answer to a report names the newest release**, because
+Chosen option: **1, the license server's answer to a report names the newest release**, because
 it is the only one that gives the console the message with no new way out of the governance plane
 and no new data sent. The link of option 6 comes with it, since it serves every installation.
 
@@ -142,7 +142,8 @@ It does not upgrade itself, download anything, or refuse or slow any work becaus
   runs the withdrawn release is not told to go back.
 - Bad, because the mark stops only the console's message. `ehosctl upgrade` with no version still
   takes the newest release from GitHub, a withdrawn one too. Mitigation: the console's command names
-  the version; how `ehosctl` learns of a withdrawal is ehos-tools' to decide.
+  the version; how `ehosctl` learns of a withdrawal is
+  [ehos-tools#1983](https://github.com/EmpoweredHouse/ehos-tools/issues/1983)'s to decide.
 - Bad, because at more than 3 releases a week, as in December 2026, an administrator closes the
   banner several times a week, and can learn to ignore it. The user accepts this on 31 December
   2026: the number of releases will fall.
@@ -231,9 +232,10 @@ and does not wait for this record.
 The user chose on 31 December 2026 the banner on Home, that a person can close it for one version,
 and the license server as the source, though an unregistered installation then sees no message.
 
-Once the record is accepted, D-249 gets a line that this record amends it, and ehos-tools gets an
-issue for `ehosctl license show`, which prints the reading, and for what `ehosctl upgrade` does with
-a withdrawn release.
+The user accepted the record on 31 December 2026. It is built under
+[#3070](https://github.com/EmpoweredHouse/eh-os/issues/3070). `ehosctl license show`, and what
+`ehosctl upgrade` does with a withdrawn release, are
+[ehos-tools#1983](https://github.com/EmpoweredHouse/ehos-tools/issues/1983).
 
 ### Red team
 
