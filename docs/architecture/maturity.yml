@@ -67,7 +67,7 @@ concepts:
     area: platform
     title: Editions and licenses
     badge: building
-    records: [D-20, D-212, D-247, D-248, D-249, D-251, D-254, D-255, D-265]
+    records: [D-20, D-212, D-247, D-248, D-249, D-251, D-254, D-255, D-265, D-269]
     plans: [licensing.md, enterprise-features-off.md]
 
   # The agreement

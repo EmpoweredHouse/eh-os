@@ -119,6 +119,21 @@ defmodule Ehos.Licensing.StoreTest do
     assert Store.ends(@start + 2 * @day) == %{enterprise: nil, features: %{}}
   end
 
+  # D-269: the license server signs a license again at each answer; the row the store reads and
+  # the database traces follows the token the node enforces.
+  test "a license signed again with other claims replaces every claim its row keeps", c do
+    claims = install(c, ee_claims(c.sub, @start))
+    [license] = Node.held(Node.context(trusted([c.key]), c.sub, Store.revocations(), @start))
+    signed_again = %{license | exp: license.exp + @day, features: ["sso", "audit"]}
+
+    locked(fn -> Store.put(signed_again, [], c.admin.person.id, true) end)
+
+    assert %StoredLicense{exp: exp, features: ["sso", "audit"]} =
+             Repo.get!(StoredLicense, claims["jti"])
+
+    assert exp == license.exp + @day
+  end
+
   test "a license whose key the release revokes ends when a node first finds it, and its row stays",
        c do
     claims = install(c, ee_claims(c.sub, @start))

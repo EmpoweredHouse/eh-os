@@ -114,6 +114,7 @@ defmodule Ehos.LicensingProtocolExamples do
         report_nothing_new(keys),
         report_minimal(keys),
         report_new_license(keys),
+        report_license_gains_feature(keys),
         report_revoked_license(keys),
         report_revoked_key(keys),
         report_refused_audience(keys),
@@ -322,6 +323,33 @@ defmodule Ehos.LicensingProtocolExamples do
       "09-report-new-license",
       "Staff of EmpoweredHouse issued an EE license for three months, and the license server signed it with the Enterprise key. The answer brings it beside the CE license, and the installation keeps both.",
       @first_report,
+      report_request(report.token),
+      response(200, answer([ce.token, ee.token], [], [])),
+      [
+        decoded("/request/body", report),
+        decoded("/response/body/licenses/0", ce),
+        decoded("/response/body/licenses/1", ee)
+      ]
+    )
+  end
+
+  # D-269: the license server signs an EE license for all Enterprise features again at each
+  # answer, with every name of its list then: the same jti, iat, nbf and exp, one name more.
+  defp report_license_gains_feature(keys) do
+    report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b17", @ee_jti, :full)
+    ce = license(keys, "community", ce_claims(keys))
+
+    ee =
+      license(
+        keys,
+        "enterprise",
+        Map.put(ee_claims(keys), "features", ["required_second_factor"])
+      )
+
+    example(
+      "29-report-license-gains-feature",
+      "The EE license is for all Enterprise features, and the list of features gained one. The answer brings the same EE license, with the same jti, iat, nbf and exp, signed again with the new name; the installation keeps it in place of the one it held.",
+      @second_report,
       report_request(report.token),
       response(200, answer([ce.token, ee.token], [], [])),
       [

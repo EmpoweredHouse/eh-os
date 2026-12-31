@@ -205,10 +205,13 @@ defmodule Ehos.Licensing.Store do
             from_report: from_report
           }
         ],
-        # The same license signed again, by a recovery key after a key is revoked, keeps its
-        # jti and its claims and replaces the token signed before, where it came from, and the
-        # key that signed it: a revocation of that key ends it, not one of the key before.
-        on_conflict: {:replace, [:token, :from_report, :kid, :features]},
+        # The same license signed again, by a recovery key after a key is revoked or by the
+        # license server with the names its list gained (D-269), replaces the token signed
+        # before, where it came from, and the key that signed it: a revocation of that key ends
+        # it, not one of the key before. Every claim the row keeps follows the token, so what the
+        # store reads and the database traces (D-266) is what the node enforces.
+        on_conflict:
+          {:replace, [:token, :from_report, :kid, :edition, :iat, :nbf, :exp, :features]},
         conflict_target: [:jti]
       )
 
