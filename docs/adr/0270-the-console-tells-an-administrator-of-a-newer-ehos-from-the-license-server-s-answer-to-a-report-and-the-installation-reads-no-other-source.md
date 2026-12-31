@@ -25,7 +25,7 @@ computer. That `ehosctl` also says it once a day, unasked, is
 [ehos-tools#1838](https://github.com/EmpoweredHouse/ehos-tools/issues/1838). The console cannot
 take the same way, because it runs in the governance plane, which has few ways out:
 
-- The governance plane reaches the internet only through a proxy that admits named hosts
+- The governance plane reaches a host over HTTPS only through a proxy that admits named hosts
   ([D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)). `api.github.com` is not one of them, unless the installation has a GitHub App
   ([D-222](0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
   [The governance plane's trust](../architecture/cross-cutting/governance-plane-trust.md) says
@@ -75,12 +75,15 @@ and no new data sent. The link of option 6 comes with it, since it serves every 
 - It names the highest version among eh-os's published releases that is no draft, no pre-release
   and not withdrawn. Staff of EmpoweredHouse mark a release as withdrawn on the license server when
   nobody should move to it.
-- The license server reads the list of releases when it starts and then every hour, whatever the
-  reports say. It answers from the list it holds, and never waits for GitHub. A failed read keeps
-  the list held. This amends D-249, which reads the list only when a report names a version it
-  does not know: both kinds of read share its limit of one read an hour, and its other bounds stay.
+- The license server reads the list of releases every hour, whatever the reports say, and stores it
+  with the time of the read. So a restart neither loses the list nor reads it sooner. It answers from
+  the list it holds, and never waits for GitHub. While reads fail, it keeps the list for a day, and
+  then answers `null`, so an installation's date does not move on old news.
+- This amends D-249, which reads the list when a report names a version it does not know: the
+  hourly read takes the place of that one, and such a version waits for the next read. D-249's
+  other bounds on a read stay.
 - The installation takes the field only when `version` is three numbers with no leading zero, of at
-  most 9 digits each, and `published_at` is a time in the protocol's bounds. It ignores anything
+  most 9 digits each, and `published_at` is an integer from 0 to 253402300799. It ignores anything
   else, and `null`: it keeps the rest of the answer, and the release known before.
 - A valid field replaces the release kept, also when it is lower, which is how a withdrawal
   arrives. An answer to a report sent no later than the one that set the value changes nothing.
@@ -151,11 +154,17 @@ It does not upgrade itself, download anything, or refuse or slow any work becaus
   say so either. A later record can add it, and could then give such a release a louder message.
 - Bad, because the message waits for the license server to hold the list of releases, which D-249
   decided and nobody has built.
+- Bad, because the license server must reach GitHub's hosts, which it does not need for licenses. It
+  needs no token for access, but without one GitHub allows 60 requests an hour from an address that
+  other workloads share. Mitigation: a token with no permissions raises that limit, and a list that
+  gets too old becomes `null`.
 - Bad, because it costs a migration in the governance database: the release kept with its date, and
   the version that each person closed. Home is no LiveView, so the close is a form with a route.
 - Bad, because a compromised license server could hide a release, or name one that does not exist.
   Accepted: the message only informs, its link leads to EHOS's own releases, and `ehosctl upgrade`
-  reads the release itself.
+  reads the release itself. The server can also name a real release that was withdrawn, which
+  `ehosctl upgrade` installs until
+  [ehos-tools#1983](https://github.com/EmpoweredHouse/ehos-tools/issues/1983) settles it.
 
 ### Confirmation
 
@@ -163,12 +172,13 @@ Tests to write with the code:
 
 - eh-os, `test/ehos/licensing/report_test.exs`: an answer with `newest_release` is kept, also when
   its version is lower than the one kept; a missing field, `null`, and a field out of bounds, such
-  as `01.2.3`, keep the release and the date known before, and the answer's licenses; so does a
+  as `01.2.3` or a time past the bound, keep the release and the date known before, and the answer's licenses; so does a
   failed report; an answer to a report sent no later than the one that set the value changes
   nothing.
 - eh-os, the protocol's examples: every answer to a report carries the field, one names a newer
   release and one a lower one after a withdrawal. The tests of eh-os and of the license server read
-  them. The protocol page gains the field and its bounds.
+  them. The protocol page gains the field, its bounds, and why an
+  unsigned answer can carry it.
 - eh-os, the tests of Home: an administrator sees the banner when the version kept is higher, with
   0.100.0 above 0.99.0, and not when it is the same, lower or unknown; it links the Overview; closed,
   it stays away for that version and that person, and shows for the next one; a close that names
@@ -183,8 +193,8 @@ Tests to write with the code:
 - The license server: an answer names the highest published release that is not withdrawn, and
   leaves out drafts and pre-releases; with no report in between, a release published after one read
   is in the first answer after the next read; an answer comes at once, with the list held or `null`,
-  while GitHub does not answer; after the read at its start, it reads at
-  most once an hour.
+  while GitHub does not answer; after a day of failed reads it says
+  `null`; it reads at most once an hour, also after a restart.
 
 ## Pros and cons of the options
 

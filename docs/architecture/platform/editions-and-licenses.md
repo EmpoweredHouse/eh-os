@@ -48,9 +48,9 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   request's state and its license show in the console with no click. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
 - **News of a newer EHOS.** The answer to a report also names the newest release of EHOS that
-  EmpoweredHouse did not withdraw. The console tells an administrator, and says how old the news is.
-  The governance plane asks no other source, so it reaches no new host, and an installation that
-  never reports gets a link to the list of releases instead. The news changes nothing that the
+  EmpoweredHouse did not withdraw. The console tells an administrator, and gives the date of the news.
+  The governance plane asks no other source, so it reaches no new host. The console also links the
+  list of releases, in every installation. The news changes nothing that the
   installation does: a person upgrades it
   ([D-270](../../adr/0270-the-console-tells-an-administrator-of-a-newer-ehos-from-the-license-server-s-answer-to-a-report-and-the-installation-reads-no-other-source.md)).
 - **The signing keys.** Five keys sign licenses ([D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)).
@@ -127,7 +127,8 @@ Where it falls short of the target:
   An installation keeps a license that the server signs again with more names, with every claim
   of its row taken from the new token. It refuses a token of a license it holds that an answer
   brings with fewer features, since that token is the answer to an earlier report.
-- **The console does not tell of a newer EHOS yet.** The license server's answer names no release
+- **The console does not tell of a newer EHOS yet.** The license server's answer names no release,
+  and the console links no list of releases
   ([#3070](https://github.com/EmpoweredHouse/eh-os/issues/3070)).
 - **A feature says that it needs Enterprise** in the list of features, which names one
   ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The one way a feature asks, `Ehos.Licensing.require/2`, and
