@@ -80,13 +80,16 @@ Authorization: Bearer <the credential of the workload>
   0.49.0 and earlier have neither field and ignore `in` and `capability`. They can give everyone in
   the company in place of the list that you name. During an upgrade of EHOS, an older one can answer
   beside the newer. EHOS 0.49.0 refuses an application with `list` in its `ehos.yaml` (403
-  `forbidden`). EHOS 0.50.0 gives the list that you name, but has neither field.
+  `forbidden`). EHOS 0.50.0 gives the list that you name, but has neither field. Do not use a page
+  with neither field: it does not say which EHOS wrote it.
 - **`EhosContract.Auth.People` compares them for you when the call names a list**, from
   `ehos_contract_auth` 0.25.0. If a page differs from the request, the call returns an error and
   gives no people. If a page has neither field, the error is `:unsupported`. So a call that names a
   list needs EHOS 0.51.0 or later.
-- **If a cursor comes back from a browser, give `in:` and `capabilities:` again beside `after:`.**
-  Without them, the cursor alone says which list the call asks for, and a person can change it.
+- **If the client's `next` comes back from a browser, give `in:` and `capabilities:` again beside
+  `after:`.** Without them, `next` alone says which list the call asks for, and a person can change
+  it. If they differ from `next`, the call raises `ArgumentError`. The client does not see a changed
+  `q`, `state` or `limit`. If a page must hold these, keep `next` on the server.
 - **The deployment must ask for the list too.** `list: company` and `people: read` include the list
   of the application.
 - **With `list` in its `ehos.yaml`** ([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)), an
