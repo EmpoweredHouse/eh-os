@@ -139,6 +139,7 @@ metadata:
     app.kubernetes.io/component: egress-proxy
 spec:
   replicas: {{ if hasKey $proxyValues "replicas" }}{{ $proxyValues.replicas }}{{ else }}1{{ end }}
+  {{- include "ehos.rollingUpdate" (ternary $proxyValues.replicas 1 (hasKey $proxyValues "replicas")) | nindent 2 }}
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "egress-proxy") | nindent 6 }}

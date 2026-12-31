@@ -17,7 +17,14 @@ defmodule Ehos.Dev.Chart.Usage do
     * a CPU request below the pod's mean, or below the 50m a pod of EHOS's release needs to start
       during an upgrade, 100m for the gateway;
     * requests that, with ehos_platform's, k3s's and the application's, do not fit what the minimum
-      server has to allocate.
+      server has to allocate;
+    * a Deployment of two or more replicas that adds a pod in a rollout, and a rolling Deployment of
+      one replica that stops it (D-271), Kubernetes' default of 25% and 25% counted where it names
+      none.
+
+  It says the room a rollout of EHOS takes beside EHOS at rest: what the extra pods of the
+  Deployments request. It does not hold that room to the minimum server, which does not have it
+  beside the application (D-271).
 
   A pod's request is what the scheduler holds for it: the sum of its containers', or its largest
   init container's when that is larger.
@@ -80,8 +87,15 @@ defmodule Ehos.Dev.Chart.Usage do
           required(:init) => [map()],
           required(:beam) => boolean(),
           required(:sized) => sized(),
+          optional(:rollout) => rollout(),
           optional(:matches) => Regex.t()
         }
+
+  @typedoc """
+  How a Deployment that rolls its pods replaces them: the pods it adds, and the pods it may stop,
+  each resolved from its replicas as Kubernetes resolves a percentage.
+  """
+  @type rollout :: %{surge: non_neg_integer(), unavailable: non_neg_integer()}
 
   @typedoc "A pod's values in the file, derived from the runs that set them."
   @type measured :: %{
@@ -124,18 +138,52 @@ defmodule Ehos.Dev.Chart.Usage do
     containers = Map.get(template, "containers", [])
     name = name(metadata)
 
+    replicas = Map.get(spec, "replicas", 1)
+
     %{
       name: name,
       # A DaemonSet runs one pod on the one node EHOS runs on.
-      replicas: Map.get(spec, "replicas", 1),
+      replicas: replicas,
       containers: containers,
       init: Map.get(template, "initContainers", []),
       beam: Enum.any?(containers, &beam?(&1, image)),
       sized: sized(name)
     }
+    |> with_rollout(kind, spec, replicas)
   end
 
   defp pod(_document, _image), do: nil
+
+  # A Deployment that rolls its pods, as Kubernetes does with its default of 25% and 25% when it
+  # names none: a pod it adds rounds up, a pod it may stop rounds down.
+  defp with_rollout(pod, "Deployment", spec, replicas) do
+    case Map.get(spec, "strategy", %{}) do
+      %{"type" => "Recreate"} ->
+        pod
+
+      strategy ->
+        update = Map.get(strategy, "rollingUpdate", %{})
+
+        Map.put(pod, :rollout, %{
+          surge: pods(Map.get(update, "maxSurge", "25%"), replicas, :up),
+          unavailable: pods(Map.get(update, "maxUnavailable", "25%"), replicas, :down)
+        })
+    end
+  end
+
+  defp with_rollout(pod, _kind, _spec, _replicas), do: pod
+
+  defp pods(count, _replicas, _round) when is_integer(count), do: count
+
+  defp pods(percent, replicas, round) do
+    {percent, "%"} = Integer.parse(percent)
+    share = percent * replicas
+
+    case round do
+      :up -> div(share + 99, 100)
+      :down -> div(share, 100)
+    end
+  end
 
   defp name(metadata), do: "#{metadata["namespace"]}/#{metadata["name"]}"
 
@@ -266,20 +314,50 @@ defmodule Ehos.Dev.Chart.Usage do
     minimum = EhosPlatform.Install.minimum_server()
     budget = (minimum.memory_mib - @reserve_mib - @eviction_mib) * @mib
 
+    {rollout_memory, rollout_cpu} = rollout_room(pods)
+
     refusals =
-      Enum.flat_map(pods, &refusals(&1, measured)) ++
+      Enum.flat_map(pods, &(refusals(&1, measured) ++ rollout_refusals(&1))) ++
         over(memory, budget, cpu, minimum)
 
     case refusals do
       [] ->
         {:ok,
          "every pod requests what it was measured to use; the requests take " <>
-           "#{mib(memory)} of #{mib(budget)} MiB and #{cpu}m of #{minimum.millicores}m"}
+           "#{mib(memory)} of #{mib(budget)} MiB and #{cpu}m of #{minimum.millicores}m; " <>
+           "a rollout of EHOS takes #{rollout_cpu}m and #{mib(rollout_memory)} MiB more while it runs"}
 
       _refused ->
         {:error, refusals}
     end
   end
+
+  # D-271 (#3081): what the extra pods of a rollout request together. An upgrade rolls every
+  # Deployment at once, and EHOS's pods preempt a workload's for the room.
+  defp rollout_room(pods) do
+    for %{rollout: %{surge: surge}} = pod <- pods, reduce: {0, 0} do
+      {memory, cpu} ->
+        {memory + surge * request(pod, "memory"), cpu + surge * request(pod, "cpu")}
+    end
+  end
+
+  # D-271: two or more replicas roll with no extra pod, as one keeps serving; one replica keeps its
+  # extra pod, so the part it runs never stops.
+  defp rollout_refusals(%{rollout: %{surge: surge}, replicas: replicas} = pod)
+       when replicas >= 2 and surge > 0,
+       do: [
+         "#{pod.name} runs #{replicas} replicas and adds #{surge} pod in a rollout: give it " <>
+           "maxSurge 0 and maxUnavailable 1, so that an upgrade takes no room for it (D-271)"
+       ]
+
+  defp rollout_refusals(%{rollout: %{unavailable: unavailable}, replicas: 1} = pod)
+       when unavailable > 0,
+       do: [
+         "#{pod.name} runs 1 replica and stops it in a rollout: give it maxSurge 1 and " <>
+           "maxUnavailable 0, so that it serves while its new pod starts (D-271)"
+       ]
+
+  defp rollout_refusals(_pod), do: []
 
   defp refusals(pod, measured) do
     limits(pod) ++

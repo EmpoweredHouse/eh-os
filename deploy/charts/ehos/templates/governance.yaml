@@ -178,6 +178,7 @@ metadata:
     app.kubernetes.io/component: governance
 spec:
   replicas: {{ .Values.governance.replicas }}
+  {{- include "ehos.rollingUpdate" .Values.governance.replicas | nindent 2 }}
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 6 }}

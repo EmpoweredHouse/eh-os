@@ -136,6 +136,7 @@ metadata:
     app.kubernetes.io/component: mcp
 spec:
   replicas: {{ $replicas }}
+  {{- include "ehos.rollingUpdate" $replicas | nindent 2 }}
   selector:
     matchLabels:
       {{- $mcp | nindent 6 }}

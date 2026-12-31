@@ -37,6 +37,7 @@ metadata:
     app.kubernetes.io/component: relay
 spec:
   replicas: {{ int $gatewaySettings.replicas }}
+  {{- include "ehos.rollingUpdate" (int $gatewaySettings.replicas) | nindent 2 }}
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "relay") | nindent 6 }}

@@ -2078,3 +2078,22 @@ spec:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" .context "component" .component) | nindent 6 }}
 {{- end -}}
+
+{{/*
+D-271 (#3081): how a Deployment of EHOS's replaces its pods, from its replicas. An upgrade rolls
+every Deployment at once, and EHOS's pods preempt a workload's for the room the extra pods take.
+With two or more replicas, one pod at a time stops before its new pod starts, with no extra pod: the
+others serve meanwhile. With one, the new pod starts first, so the part it runs never stops.
+*/}}
+{{- define "ehos.rollingUpdate" -}}
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    {{- if ge (int .) 2 }}
+    maxSurge: 0
+    maxUnavailable: 1
+    {{- else }}
+    maxSurge: 1
+    maxUnavailable: 0
+    {{- end }}
+{{- end -}}

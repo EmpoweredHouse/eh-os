@@ -325,6 +325,7 @@ metadata:
     app.kubernetes.io/component: gateway
 spec:
   replicas: {{ int $gatewaySettings.replicas }}
+  {{- include "ehos.rollingUpdate" (int $gatewaySettings.replicas) | nindent 2 }}
   selector:
     matchLabels:
       {{- $gateway | nindent 6 }}

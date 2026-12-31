@@ -83,6 +83,7 @@ metadata:
     app.kubernetes.io/component: telemetry-store-proxy
 spec:
   replicas: 1
+  {{- include "ehos.rollingUpdate" 1 | nindent 2 }}
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store-proxy") | nindent 6 }}
