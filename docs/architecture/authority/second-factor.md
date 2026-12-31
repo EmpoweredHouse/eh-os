@@ -80,7 +80,10 @@ given. A copy of EHOS's database alone then gives nobody the codes, and a restor
 refuses them all. EHOS keeps only the hashes of recovery codes, which do not depend on that key.
 While the key in use cannot read the phone added last, EHOS adds no phone under it, and the server
 says as it starts how many phones its key does not read. This keeps the secrets of one database
-under one key while the servers of an installation share one key.
+under one key while the servers of an installation share one key. An upgrade that finds the key gone
+while the governance plane runs with one stops before it changes anything, rather than make a new
+key ([`second_factor_key_test.yaml`](../../../deploy/charts/ehos/tests/second_factor_key_test.yaml)).
+A render without the cluster, or an install after an uninstall, cannot see that a key was lost.
 
 ## Where it is asked
 
