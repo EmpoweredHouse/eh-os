@@ -557,8 +557,9 @@ checks the workflows (`actionlint`, `zizmor`).
   pull request, and follow-ups are taken up together, by priority. A finding that may be a security
   one is never filed as an issue, nor named in the pull request: it goes through
   [the private vulnerability report](SECURITY.md), and the author tells the maintainer. A defect
-  that only an unmerged change had is fixed in that change, and its pull request can name it once
-  the fix is pushed.
+  that only an unmerged change had, and that is not on `main`, in a release or in the code it was
+  copied from, is fixed in that change, and its pull request can name it once the fix is pushed. In
+  doubt, it is kept private.
 - Before starting work a review asked for, look for an open pull request or issue about the same
   fault or the same code. Work that touches what an open pull request touches starts from that
   branch, or waits for it to be merged, never from `main` beside it.
