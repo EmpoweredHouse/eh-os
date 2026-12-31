@@ -3253,74 +3253,87 @@ phone from before the restore is left, people can add new phones.
 #### Make the Secret of the key of second factors again
 
 Use this when EHOS runs, the chart refuses because the Secret holds no key, and you have no recovery
-kit. The commands make the Secret `ehos-governance-second-factor-key` for the installation `trial`, with
-the marks by which Helm knows it. They need the tunnel. They do not write over a Secret: they end with
-`AlreadyExists`. If the connection was lost before, the first run can have made the Secret.
+kit. The commands are for the installation `trial`, and need the tunnel. Run them in one terminal, in
+bash or zsh. They write no key to a file or to the terminal.
 
-If the Secret is there, look at its fields. This shows their names and sizes, not the key:
+First look at the Secret. This shows the names and the sizes of its fields:
 
 ```bash
 kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system describe secret ehos-governance-second-factor-key
 ```
 
-If a field has bytes, do not remove the Secret: it can hold the key under a wrong name. If no field has
-bytes, remove it:
+- If there is no such Secret, go on.
+- If the only field with bytes has another name, it can be the key. Give it the right name, then run
+  the install or the upgrade again:
+
+  ```bash
+  kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system patch secret ehos-governance-second-factor-key --type json -p '[{"op":"move","from":"/data/<field>","path":"/data/second-factor-key"}]'
+  ```
+
+- If no field has bytes, remove the Secret:
+
+  ```bash
+  kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system delete secret ehos-governance-second-factor-key
+  ```
+
+This defines a command that makes the Secret from a key, with the marks by which Helm knows it. It
+does not write over a Secret: it ends with `AlreadyExists`.
 
 ```bash
-kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system delete secret ehos-governance-second-factor-key
+make_key_secret() ( unset key; set +ax; key=$(tr -d '\n'); [ ${#key} -eq 60 ] || { echo "No key" >&2; exit 1; }; printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-governance-second-factor-key","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":{"second-factor-key":"%s"}}' "$key" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f - )
 ```
 
-First try the key that the governance plane runs with. It goes through a pipe, and no file holds it:
+Take the key from the first of these places that has it. `No key` means that a place does not have it.
 
-```bash
-(unset key; set +ax -o pipefail; on_trial() { kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system "$@"; }; key=$(on_trial exec deployment/ehos-governance --container governance -- printenv SECOND_FACTOR_KEY | tr -d '\n' | base64 | tr -d '\n') && [ -n "$key" ] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-governance-second-factor-key","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":{"second-factor-key":"%s"}}' "$key" | on_trial create -f -)
-```
+1. The governance plane, if it runs. Each phone that works now then keeps working:
 
-If it prints `created`, each phone that works now keeps working. Run the install or the upgrade
-again, and write a recovery kit.
+   ```bash
+   kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system exec deployment/ehos-governance --container governance -- printenv SECOND_FACTOR_KEY | tr -d '\n' | base64 | make_key_secret
+   ```
 
-If no governance plane runs, look for another copy of the key. `ehosctl` and this guide keep copies in
-Secrets with these names. A name that ends in `-restored`, in `-before-restore` or in 12 characters after
-`-replaced-` is one:
+2. A Secret in which `ehosctl` or a person kept a copy. The first command lists the names:
 
-```bash
-kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secrets -o name | grep second-factor
-```
+   ```bash
+   kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secrets -o name | grep second-factor
+   ```
 
-To use such a Secret, name it in `governance.secondFactorKey.existingSecret` with Helm.
+   ```bash
+   kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret <name> -o jsonpath='{.data.second-factor-key}' | make_key_secret
+   ```
 
-Helm can also have the key in its last revision. Find the number of that revision, and go back to that
-same revision. Helm then makes the Secret again:
+3. A revision of Helm, the last one first. The first command lists the numbers:
 
-```bash
-helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system history ehos
-```
+   ```bash
+   helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system history ehos
+   ```
 
-```bash
-helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system rollback ehos <the last revision>
-```
+   ```bash
+   helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system get manifest ehos --revision <number> | awk '$1 == "second-factor-key:" {print $2}' | make_key_secret
+   ```
 
-A copy can be of another time than the phones. When the governance plane runs, make sure that a code
-from a phone added before works. If it does not, an earlier revision of Helm can hold the right key. Do
-not go back to an earlier revision, because EHOS goes back with it.
-
-> **A new key ends every phone that people added before, and nothing undoes it.** Make one only if
-> each place above has no copy of the old key. Look also for the file that an earlier version of this
-> guide wrote. Each person with a phone then needs a recovery code or a passkey to sign in. Nobody can
-> add a phone until each old phone is removed.
-
-This makes the Secret with a new key:
-
-```bash
-(unset key; set +ax -o pipefail; key=$(openssl rand -base64 32 | tr -d '\n' | base64 | tr -d '\n') && [ -n "$key" ] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-governance-second-factor-key","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":{"second-factor-key":"%s"}}' "$key" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f -)
-```
-
-Run the install or the upgrade again. Then restart the governance plane, so that it reads the new key,
-and write a recovery kit:
+When a command prints `created`, run the install or the upgrade again. If the key is not from the
+governance plane, restart the governance plane:
 
 ```bash
 kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system rollout restart deployment/ehos-governance
 ```
+
+Then make sure that a code from a phone added before works, and write a recovery kit. If the code does
+not work, the copy is of another time. Remove the Secret that you made, and take the next copy.
+
+> **A new key ends every phone that people added before, and nothing undoes it.** Make one only if
+> none of these places has the old key. Look also for the file that an earlier version of this guide
+> wrote. Each person with a phone then needs a recovery code or a passkey to sign in. Nobody can add a
+> phone until each old phone is removed.
+
+This makes the Secret with a new key:
+
+```bash
+openssl rand -base64 32 | tr -d '\n' | base64 | make_key_secret
+```
+
+Run the install or the upgrade again, restart the governance plane with the command above, and write a
+recovery kit.
 
 ### Get a person back in after a lost phone
 

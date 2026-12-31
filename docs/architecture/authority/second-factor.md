@@ -80,9 +80,9 @@ given. A copy of EHOS's database alone then gives nobody the codes, and a restor
 refuses them all. EHOS keeps only the hashes of recovery codes, which do not depend on that key.
 While the key in use cannot read the phone added last, EHOS adds no phone under it, and the server
 says as it starts how many phones its key does not read. This keeps the secrets of one database
-under one key while the servers of an installation share one key. The chart makes
-no new key while the governance plane runs with one: an upgrade stops when the secret that the chart
-made for the key is gone ([`second_factor_key_test.yaml`](../../../deploy/charts/ehos/tests/second_factor_key_test.yaml)).
+under one key while the servers of an installation share one key. The chart makes no new key while
+the governance plane runs with one. An upgrade stops when the secret that the chart made for the key
+is gone ([`second_factor_key_test.yaml`](../../../deploy/charts/ehos/tests/second_factor_key_test.yaml)).
 A render without the cluster, or an install after an uninstall, cannot see that a key was lost. The
 chart does not check a secret that the installation supplies.
 
