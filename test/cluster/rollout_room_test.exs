@@ -73,7 +73,10 @@ defmodule Ehos.Cluster.RolloutRoomTest do
     await_or_flunk(
       "no new pod of EHOS's waited for room, with #{left}m of the #{room}m the rollout takes free",
       120,
-      fn -> each_ready!(deployments) && waiting(deployments) != [] end,
+      fn ->
+        each_ready!(deployments)
+        waiting(deployments) != []
+      end,
       deployments
     )
 
@@ -89,7 +92,10 @@ defmodule Ehos.Cluster.RolloutRoomTest do
     await_or_flunk(
       "the rollout did not end once the room was back",
       300,
-      fn -> each_ready!(deployments) && Enum.all?(Map.keys(deployments), &rolled?/1) end,
+      fn ->
+        each_ready!(deployments)
+        Enum.all?(Map.keys(deployments), &rolled?/1)
+      end,
       deployments
     )
 
@@ -153,7 +159,7 @@ defmodule Ehos.Cluster.RolloutRoomTest do
       assert available >= 1, "#{dns}/#{name} has no pod ready:\n#{state(deployments)}"
     end
 
-    true
+    :ok
   end
 
   # Whether a Deployment's rollout has ended: every pod of the new template, and ready.
