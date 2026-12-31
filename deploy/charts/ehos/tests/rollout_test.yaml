@@ -1,0 +1,58 @@
+suite: how EHOS's Deployments replace their pods in an upgrade (D-271)
+templates:
+  - templates/gateway.yaml
+  - templates/governance.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.ingress.tls.secretName: ehos-governance-tls
+tests:
+  # #3081: the gateway's two replicas roll one pod at a time, with no extra pod to make room for.
+  - it: rolls a Deployment of two replicas with no extra pod
+    template: templates/gateway.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.strategy
+          value:
+            type: RollingUpdate
+            rollingUpdate:
+              maxSurge: 0
+              maxUnavailable: 1
+
+  # The console, the API and the applications' sign-in keep serving while the new pod starts.
+  - it: starts the new pod of a Deployment of one replica before it stops the old one
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.strategy
+          value:
+            type: RollingUpdate
+            rollingUpdate:
+              maxSurge: 1
+              maxUnavailable: 0
+
+  - it: follows the replicas a value gives
+    template: templates/governance.yaml
+    set:
+      governance.replicas: 2
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.strategy.rollingUpdate
+          value:
+            maxSurge: 0
+            maxUnavailable: 1

@@ -1912,6 +1912,29 @@ listed addresses reach the server, add the address of the service to the list.
   again. An EHOS installed with `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
   and moves one no release's image matches only with `--allow-unrecorded`. An application is
   upgraded by deploying its new image, as in step 6. `ehosctl versions` names a newer EHOS.
+- **What stops during an upgrade**: an upgrade replaces each pod of EHOS. A new pod of EHOS that
+  starts before its old pod stops waits for free room on the server, and does not stop the pod of
+  an application to make room. The times below come from an upgrade on a server of 2 CPUs, with
+  the replicas that the chart gives by default:
+  - The console, the API and the sign-in of applications do not stop. Each of these parts starts
+    its new pod before it stops the old one.
+  - The data gateway, the relay and the MCP server replace their two pods one at a time. While
+    each pod is replaced, 20 to 80 seconds each time, one pod does all the work. A session past the
+    limits of one pod, such as the tunnels of the data gateway, is refused until the second pod is
+    ready.
+  - OpenBao stops for about 1 minute, and the log stores for less. They stop before their new pod
+    starts. Such a pod takes back the room of its old pod. If the pod of an application took that
+    room in the meantime, EHOS stops that pod, as before. NATS, the log collectors and the
+    databases of EHOS work the same way.
+  - The new pods of EHOS need 153m of CPU and 336 MiB of memory free beside what the pods of the
+    server request. If the server has less, some new pods wait, and their old pods keep working.
+    `ehosctl upgrade` then fails after 10 minutes, and the upgrade is not complete. The new pods
+    still start by themselves when the server has room. Then run `ehosctl upgrade` again with the
+    same version: it completes the upgrade, and changes nothing that is already in place. [The smallest server](#1--make-the-server) does not have this room beside an
+    application. To see what the pods request, open the tunnel and run `kubectl describe node`: the
+    section "Allocated resources" shows it.
+  - If an upgrade waits for room, make room: give the server more CPU or memory, or remove an
+    ephemeral environment. A pod that waits shows `Pending` in `kubectl get pods -n ehos-system`.
 - **Logs**: what EHOS and the applications write is kept for seven days on the server's disk; past
   80% of the disk, the oldest days go first
   ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).

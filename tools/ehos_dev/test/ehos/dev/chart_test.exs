@@ -160,7 +160,88 @@ defmodule Ehos.Dev.ChartTest do
 
       assert message ==
                "every pod requests what it was measured to use; the requests take " <>
-                 "672 of 3828 MiB and 251m of 2000m"
+                 "672 of 3828 MiB and 251m of 2000m; a rollout of EHOS takes 150m and 176 MiB " <>
+                 "more while it runs"
+    end
+
+    # D-271 (#3081): a Deployment of one replica keeps its extra pod, and one of two or more rolls
+    # with none; what the extra pods request is the room a rollout takes beside EHOS at rest.
+    test "counts the room a rollout takes: one extra pod for one replica, none for two", %{
+      chart: chart
+    } do
+      mock_rendered(
+        rendered(%{}, %{
+          "ehos-gateway" => {2, %{"maxSurge" => 0, "maxUnavailable" => 1}},
+          "ehos-operator" => {1, %{"maxSurge" => 1, "maxUnavailable" => 0}}
+        })
+      )
+
+      assert usage(check(chart)) ==
+               {:ok, "usage",
+                "every pod requests what it was measured to use; the requests take " <>
+                  "752 of 3828 MiB and 351m of 2000m; a rollout of EHOS takes 50m and 96 MiB " <>
+                  "more while it runs"}
+    end
+
+    test "counts no room for a Deployment that is recreated", %{chart: chart} do
+      mock_rendered(rendered(%{}, %{"ehos-gateway" => {1, :recreate}}))
+
+      assert usage(check(chart)) ==
+               {:ok, "usage",
+                "every pod requests what it was measured to use; the requests take " <>
+                  "672 of 3828 MiB and 251m of 2000m; a rollout of EHOS takes 50m and 96 MiB " <>
+                  "more while it runs"}
+    end
+
+    test "refuses an extra pod in the rollout of two or more replicas, Kubernetes' default too",
+         %{
+           chart: chart
+         } do
+      mock_rendered(
+        rendered(%{}, %{
+          "ehos-gateway" => {2, %{"maxSurge" => 1, "maxUnavailable" => 1}},
+          "ehos-operator" => {3, nil}
+        })
+      )
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator runs 3 replicas and adds 1 pod in a rollout: give it " <>
+                  "maxSurge 0 and maxUnavailable 1, so that an upgrade takes no room for it (D-271)\n" <>
+                  "ehos-system/ehos-gateway runs 2 replicas and adds 1 pod in a rollout: give it " <>
+                  "maxSurge 0 and maxUnavailable 1, so that an upgrade takes no room for it (D-271)"}
+    end
+
+    # Kubernetes stops one pod when both values come to none.
+    test "refuses a rollout that stops the only replica because it may add none", %{
+      chart: chart
+    } do
+      mock_rendered(
+        rendered(%{}, %{"ehos-operator" => {1, %{"maxSurge" => 0, "maxUnavailable" => "25%"}}})
+      )
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator runs 1 replica and stops it in a rollout: give it " <>
+                  "maxSurge 1 and maxUnavailable 0, so that it serves while its new pod starts (D-271)"}
+    end
+
+    test "refuses a rollout that stops the only replica, in numbers or in a percentage", %{
+      chart: chart
+    } do
+      mock_rendered(
+        rendered(%{}, %{
+          "ehos-gateway" => {1, %{"maxSurge" => 0, "maxUnavailable" => 1}},
+          "ehos-operator" => {1, %{"maxSurge" => "25%", "maxUnavailable" => "100%"}}
+        })
+      )
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator runs 1 replica and stops it in a rollout: give it " <>
+                  "maxSurge 1 and maxUnavailable 0, so that it serves while its new pod starts (D-271)\n" <>
+                  "ehos-system/ehos-gateway runs 1 replica and stops it in a rollout: give it " <>
+                  "maxSurge 1 and maxUnavailable 0, so that it serves while its new pod starts (D-271)"}
     end
 
     test "renders every feature the reference installation runs", %{chart: chart} do
@@ -651,19 +732,23 @@ defmodule Ehos.Dev.ChartTest do
   end
 
   # The rendered chart, each pod requesting its peak rounded up to 16Mi; `overrides` replaces a
-  # pod's resources by its name.
-  defp rendered(overrides \\ %{}) do
+  # pod's resources by its name, and `rollouts` a Deployment's replicas and its rolling update, nil
+  # for none named, or `:recreate`.
+  defp rendered(overrides \\ %{}, rollouts \\ %{}) do
     resources = fn name, default -> Map.get(overrides, name, default) end
+    rollout = fn name -> Map.get(rollouts, name, {1, nil}) end
 
     Enum.join(
       [
         deployment(
           "ehos-operator",
-          resources.("ehos-operator", resources("50m", "96Mi", "224Mi"))
+          resources.("ehos-operator", resources("50m", "96Mi", "224Mi")),
+          rollout.("ehos-operator")
         ),
         deployment(
           "ehos-gateway",
-          resources.("ehos-gateway", resources("100m", "80Mi", "208Mi"))
+          resources.("ehos-gateway", resources("100m", "80Mi", "208Mi")),
+          rollout.("ehos-gateway")
         ),
         nats(resources.("ehos-nats", resources("1m", "24Mi", "152Mi", "nats"))),
         Jason.encode!(%{
@@ -685,19 +770,27 @@ defmodule Ehos.Dev.ChartTest do
     )
   end
 
-  defp deployment(name, resources) do
+  defp deployment(name, resources, {replicas, rolling} \\ {1, nil}) do
+    strategy =
+      case rolling do
+        nil -> %{}
+        :recreate -> %{"strategy" => %{"type" => "Recreate"}}
+        update -> %{"strategy" => %{"type" => "RollingUpdate", "rollingUpdate" => update}}
+      end
+
     Jason.encode!(%{
       "apiVersion" => "apps/v1",
       "kind" => "Deployment",
       "metadata" => %{"name" => name, "namespace" => "ehos-system"},
-      "spec" => %{
-        "replicas" => 1,
-        "template" => %{
-          "spec" => %{
-            "containers" => [%{"name" => "main", "image" => @image, "resources" => resources}]
+      "spec" =>
+        Map.merge(strategy, %{
+          "replicas" => replicas,
+          "template" => %{
+            "spec" => %{
+              "containers" => [%{"name" => "main", "image" => @image, "resources" => resources}]
+            }
           }
-        }
-      }
+        })
     })
   end
 

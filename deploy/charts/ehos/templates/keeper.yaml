@@ -24,6 +24,7 @@ spec:
   # One: each pod holds a connection to every instance's pod, within ehos_keeper's limit of 3; a
   # rolling update runs two for a moment.
   replicas: 1
+  {{- include "ehos.rollingUpdate" 1 | nindent 2 }}
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "keeper") | nindent 6 }}
@@ -36,7 +37,7 @@ spec:
       # No access to the cluster's API (D-171).
       automountServiceAccountToken: false
       enableServiceLinks: false
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform-waits") }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

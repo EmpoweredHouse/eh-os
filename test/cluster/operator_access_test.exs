@@ -529,7 +529,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
                inspect(class)
       end
 
-      for class <- ["ehos-platform", "system-cluster-critical"] do
+      for class <- ["ehos-platform", "ehos-platform-waits", "system-cluster-critical"] do
         {output, status} =
           kubectl([
             "-n",
