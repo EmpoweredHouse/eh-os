@@ -88,12 +88,13 @@ work in it. It says in each request which list it wants, and EHOS refuses one th
 rather than give the other. An older EHOS does not know this choice and can answer with the whole
 company. Each answer therefore says which list it is and what it is filtered by. The application
 must compare both with its request on every page, and refuse an answer that differs: EHOS cannot do
-this for it. The client in ehos_contract's `ehos_contract_auth` compares them and returns an error in
-place of such an answer. Apart from the list, it can ask whether people hold capabilities of its own in that
-environment: for people it names, or as a filter on the list of its own people. EHOS answers yes or
-no by the rule it issues credentials by, from the version in force, and says nothing about roles or
-other applications. What it cannot answer, a person or a capability it does not know, it refuses,
-and never answers no. The people agreement has a part for each: the list, and the question
+this for it. The client in ehos_contract's `ehos_contract_auth` compares them and returns an error
+in place of such an answer. Apart from the list, it can ask whether people hold capabilities of its
+own in that environment: for people it names, or as a filter on the list of its own people. EHOS
+answers yes or no by the rule it issues credentials by, from the version in force, and says nothing
+about roles or other applications. What it cannot answer, a person or a capability it does not know,
+it refuses, and never answers no. The people agreement has a part for each: the list, and the
+question
 ([D-259](../../adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
 
 A yes is not a permission. A role can grant a capability only within a scope, such as one branch,
