@@ -25,7 +25,7 @@ computer. That `ehosctl` also says it once a day, unasked, is
 [ehos-tools#1838](https://github.com/EmpoweredHouse/ehos-tools/issues/1838). The console cannot
 take the same way, because it runs in the governance plane, which has few ways out:
 
-- The governance plane reaches a host over HTTPS only through a proxy that admits named hosts
+- The governance plane reaches a host outside over HTTPS only through a proxy that admits named hosts
   ([D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)). `api.github.com` is not one of them, unless the installation has a GitHub App
   ([D-222](0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
   [The governance plane's trust](../architecture/cross-cutting/governance-plane-trust.md) says
@@ -141,7 +141,8 @@ It does not upgrade itself, download anything, or refuse or slow any work becaus
   most. Mitigation: **Check now** on the License page asks at once, and gets a list at most about an
   hour old.
 - Bad, because a withdrawal reaches an installation only at its next report, and one that stopped
-  reporting keeps the message. Mitigation: the date on the Overview. An installation that already
+  reporting keeps the message. While the license server's list is older than a day, a withdrawal also
+  waits for the next read that succeeds. Mitigation: the date on the Overview. An installation that already
   runs the withdrawn release is not told to go back.
 - Bad, because the mark stops only the console's message. `ehosctl upgrade` with no version still
   takes the newest release from GitHub, a withdrawn one too. Mitigation: the console's command names
