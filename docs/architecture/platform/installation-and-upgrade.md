@@ -170,8 +170,8 @@ What runs departs from this in places:
 - An older release installed over a database that a newer one migrated decides nothing until it is
   upgraded again.
 
-An upgrade replaces every pod of EHOS at once, and each new pod needs room beside the old one for a
-moment. What runs: EHOS's pods made beside their old pod, in a rolling update, come before an
+An upgrade replaces every pod of EHOS at once. A new pod made in a rolling update needs room beside
+the old one for a moment; one made only once its old pod is gone takes the room back. What runs: EHOS's pods made beside their old pod, in a rolling update, come before an
 application's pod in the scheduler's queue and evict none to start
 ([`priority-classes.yaml`](../../../deploy/charts/ehos/templates/priority-classes.yaml)), so on a
 node without the room a new pod of EHOS's waits while its old pod serves, and the upgrade waits
