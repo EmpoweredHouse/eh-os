@@ -37,7 +37,7 @@ one. A step with no issue yet gets one from the "Stage step" template when it st
 | 6 · The release, and the run on ehos.empowered.house | ☑ | [#2873](https://github.com/EmpoweredHouse/eh-os/issues/2873): [#2878](https://github.com/EmpoweredHouse/eh-os/pull/2878), which closed [#2869](https://github.com/EmpoweredHouse/eh-os/issues/2869), [#2879](https://github.com/EmpoweredHouse/eh-os/pull/2879) (EHOS 0.48.0) |
 | 7 · Passkeys | ☑ | [#2898](https://github.com/EmpoweredHouse/eh-os/issues/2898): [#2901](https://github.com/EmpoweredHouse/eh-os/pull/2901), [#2900](https://github.com/EmpoweredHouse/eh-os/pull/2900), which closed [#2896](https://github.com/EmpoweredHouse/eh-os/issues/2896) and [#2897](https://github.com/EmpoweredHouse/eh-os/issues/2897), [#2906](https://github.com/EmpoweredHouse/eh-os/pull/2906) (EHOS 0.49.0) |
 | 8 · The requirement, with an Enterprise license | ☑ | [#2952](https://github.com/EmpoweredHouse/eh-os/issues/2952): [#2955](https://github.com/EmpoweredHouse/eh-os/pull/2955), which closed [#2942](https://github.com/EmpoweredHouse/eh-os/issues/2942) too, [ehos-tools#1823](https://github.com/EmpoweredHouse/ehos-tools/pull/1823); after a lapse, [#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961): [#2982](https://github.com/EmpoweredHouse/eh-os/pull/2982), [ehos-tools#1897](https://github.com/EmpoweredHouse/ehos-tools/pull/1897) |
-| 9 · The judge, and the architecture | ☐ | |
+| 9 · The judge, and the architecture | ◐ | [#3082](https://github.com/EmpoweredHouse/eh-os/issues/3082) |
 
 **Current:** step 8 is done, and in EHOS 0.50.0. With an Enterprise license that names
 `required_second_factor`, an administrator sets a day on the installation's tab Second factor, through
