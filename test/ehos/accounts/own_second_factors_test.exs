@@ -354,7 +354,9 @@ defmodule Ehos.Accounts.OwnSecondFactorsTest do
 
       assert ended.token == other
       assert Accounts.get_person!(c.person.id).terminals_signed_out_at != before
-      assert_received {:email, %Swoosh.Email{subject: "An authenticator app was removed on " <> _}}
+
+      assert_received {:email,
+                       %Swoosh.Email{subject: "An authenticator app was removed on " <> _}}
 
       refute Accounts.second_factor?(c.person)
 

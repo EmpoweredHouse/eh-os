@@ -3255,6 +3255,9 @@ in ehos-tools has the rest.
 
 ### Back up the 2FA key
 
+<!-- The old address of this section, which ehosctl 0.79.0 and earlier link. -->
+<a id="back-up-the-key-of-second-factors"></a>
+
 A person can protect their account with two-factor authentication (2FA): a code from an
 authenticator app on their phone. EHOS keeps the secret of each authenticator app in the governance
 database, encrypted with a key of its own. So a copy of the
@@ -3349,6 +3352,9 @@ who manages people resets the 2FA of the others, as
 authenticator app from before the restore is left, people can add new ones.
 
 #### Make the Secret of the 2FA key again
+
+<!-- The old address of this section, which ehosctl 0.79.0 and earlier link. -->
+<a id="make-the-secret-of-the-key-of-second-factors-again"></a>
 
 Use this when EHOS runs, the chart refuses because the Secret holds no key, and you have no recovery
 kit. The commands are for the installation `trial`, and need the tunnel. Run them in one terminal, in
