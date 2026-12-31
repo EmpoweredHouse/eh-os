@@ -11,8 +11,8 @@ consulted: [D-91, D-125, D-212, D-222, D-249, D-251, "docs/licensing-protocol.md
 
 An administrator opens the console each day. A new EHOS comes out with a fix that the company
 needs, and the console does not say so. The installation stays on the old release, and nobody
-knows. Under this decision, the console shows an administrator that a newer EHOS exists, with a
-link to what changed. The installation learns it from the license server, which it already reports
+knows. Under this decision, Home shows an administrator a banner that a newer EHOS exists. The
+banner leads to the Installation page, which links what changed. The installation learns it from the license server, which it already reports
 to, so it sends nothing new and connects to no new address. The console only tells: it does not
 upgrade EHOS. An installation that sends no report does not see the message in the console.
 
@@ -39,8 +39,8 @@ take the same way, because it runs in the governance plane, which has few ways o
 - D-249 has the license server hold the list of EHOS's releases, to flag a version that was never
   released. That part is not built yet.
 
-EHOS releases often: 15 releases from 3 to 30 December 2026. A message shown on every page would
-be there almost always.
+EHOS releases often now: 15 releases from 3 to 30 December 2026. The user expects far fewer once
+EHOS settles. Until then, a message shown on every page would be there almost always.
 
 ## Decision drivers
 
@@ -83,15 +83,16 @@ and no new data sent.
 
 - **Who:** whoever holds `ehos.license.manage`, which only an administrator does. Others cannot act
   on it.
-- **Where:** one line on the installation's Overview, beside the version that runs. It is no banner
-  on every page, and no mail.
-- **When:** only while the version kept is higher than the one that runs. After the upgrade the
-  line goes, with no new report.
-- **What:** the newer version, when it came out, a link to its release notes, and
-  `ehosctl upgrade`. EHOS builds the link from the version. The license server sends no text and no
-  address.
+- **Where:** a banner on Home, which leads to the installation's Overview, and a line there beside
+  the version that runs. Home already shows its notices about the license so. No other page has the
+  banner, and EHOS sends no mail.
+- **When:** only while the version kept is higher than the one that runs. After the upgrade both
+  go, with no new report. The banner has no button that closes it.
+- **What:** the banner names the newer version. The Overview adds when it came out, a link to its
+  release notes, and `ehosctl upgrade`. EHOS builds the link from the version. The license server
+  sends no text and no address.
 - **Before the upgrade**, `ehosctl upgrade` decides if this installation can move, as today. The
-  line does not say that it can.
+  console does not say that it can.
 - `GET /api/v1/license` gives the same reading, with when the answer brought it, so `ehosctl` can
   use it where GitHub does not answer. `ehosctl` keeps GitHub as its first source.
 
@@ -105,18 +106,19 @@ It does not upgrade itself, download anything, or refuse or slow any work becaus
   no new setting.
 - Good, because turning the report to its minimum keeps the message: the version is in both.
 - Bad, because an installation that is not registered, that has no license server set, or whose
-  license has `report` `none` never sees the line. Mitigation: `ehosctl` tells, from a computer that
+  license has `report` `none` never sees the message. Mitigation: `ehosctl` tells, from a computer that
   reaches GitHub; and the console already asks an unregistered installation to register.
-- Bad, because the line comes late: up to 7 days after a release by default, and up to 30 with the
+- Bad, because the message comes late: up to 7 days after a release by default, and up to 30 with the
   longest `report`. Mitigation: **Check now** on the License page asks at once.
-- Bad, because a person who does not open the Overview does not see the line. This is the price of
-  no banner, at more than 3 releases a week.
-- Bad, because the line does not say if a release fixes a security problem: `release.json` does not
+- Bad, because at more than 3 releases a week, as in December 2026, Home shows the banner almost
+  always, and administrators can learn to ignore it. The user accepts this on 31 December 2026: the
+  number of releases will fall. Only Home shows it, and only to an administrator.
+- Bad, because the message does not say if a release fixes a security problem: `release.json` does not
   say so either. A later record can add it, and could then give such a release a louder message.
 - Bad, because the message waits for the license server to hold the list of releases, which D-249
   decided and nobody has built.
 - Bad, because a compromised license server could hide a release, or name one that does not exist.
-  Accepted: the line only informs, its link leads to EHOS's own releases, and `ehosctl upgrade`
+  Accepted: the message only informs, its link leads to EHOS's own releases, and `ehosctl upgrade`
   reads the release itself.
 
 ### Confirmation
@@ -128,9 +130,9 @@ Tests to write with the code:
   answer to an earlier report does not replace a later one.
 - eh-os, the protocol's examples: an answer that names a newer release, read by the tests of eh-os
   and of the license server.
-- eh-os, the tests of the Overview: an administrator sees the line when the version kept is higher
+- eh-os, the tests of Home and of the Overview: an administrator sees the banner and the line when the version kept is higher
   than the one that runs, and not when it is the same, lower or unknown; a person without
-  `ehos.license.manage` never sees it.
+  `ehos.license.manage` never sees them; and the banner links the Overview.
 - eh-os, `deploy/charts/ehos/tests/egress_test.yaml`, "admits neither github.com nor api.github.com
   without a GitHub App", stays as it is.
 - The license server: an answer names the highest published release and leaves out drafts and
@@ -175,9 +177,7 @@ It is the best alternative if unregistered installations must see the line too.
 The part of `ehosctl` is [ehos-tools#1838](https://github.com/EmpoweredHouse/ehos-tools/issues/1838)
 and does not wait for this record.
 
-Not decided here, for the user to settle before the record is accepted:
-
-1. Whether one line on the Overview is enough, or the menu's **Installation** also gets a mark.
-2. Whether an unregistered installation must see the line, which would favour the public file.
+The user chose on 31 December 2026 the banner on Home, and the license server as the source also
+though an unregistered installation then sees no message.
 
 The record had no red team yet.
