@@ -2,9 +2,10 @@ defmodule Ehos.SignInSessionsTest do
   # D-64, D-89: what ends a sign-in, asked of the context that keeps its rows. Ending sessions keeps
   # each as ended once, whatever the list's repeats; ending a person's sign-ins at one client cuts
   # off their codes not yet exchanged and revokes their refresh families, and leaves another client's.
-  # Its plan tests write the sign-in tables' statistics, as Ehos.Repo.PruneTest's do.
-  use Ehos.DataCase, async: true, group: :sign_in_statistics
+  # Its plan tests plan on tables of their own, as Ehos.Repo.PruneTest's do.
+  use Ehos.DataCase, async: true
 
+  alias Ehos.FreshTable
   alias Ehos.QueryPlans
   alias Ehos.SignIn.CodeStore
   alias Ehos.SignInSessions
@@ -78,9 +79,10 @@ defmodule Ehos.SignInSessionsTest do
   end
 
   # The table keeps a redeemed code while its refresh family lives, so a password change's cut-off
-  # must not read it whole. ANALYZE writes the table's size in place, so it outlives the sandbox's
-  # rollback, and on an empty table every plan is a sequential scan.
+  # must not read it whole.
   test "a cut-off of a person's sign-ins, or of sessions, finds their codes by an index" do
+    FreshTable.create!("sign_in_codes")
+
     rows =
       for n <- 1..20_000 do
         grant = %{
@@ -119,6 +121,8 @@ defmodule Ehos.SignInSessionsTest do
   # password change revokes a person's refresh families by subject. Neither may read its table
   # whole: a redeemed code stays while its family has a token.
   test "a family's codes, and a person's refresh tokens, are found by an index" do
+    FreshTable.create!("sign_in_codes")
+    FreshTable.create!("sign_in_refresh_tokens")
     now = DateTime.truncate(DateTime.utc_now(), :second)
 
     {codes, tokens} =
