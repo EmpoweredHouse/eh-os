@@ -67,13 +67,13 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/templates/:template/service-entries/:service | `ehosctl env template service-entry remove` (D-188, D-190, EmpoweredHouse/ehos-tools#1008) |
 | PUT | /api/v1/applications/:name/templates/:template/service-entries/:service/application | `ehosctl env template service-entry agree` (D-188, EmpoweredHouse/ehos-tools#1008) |
 | DELETE | /api/v1/applications/:name/templates/:template/service-entries/:service/application | `ehosctl env template service-entry withdraw` (D-188, EmpoweredHouse/ehos-tools#1008) |
-| GET | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people show` (D-161, EmpoweredHouse/ehos-tools#836); the two parts of an agreement (D-259) are EmpoweredHouse/ehos-tools#1800, in no ehosctl release yet |
-| POST | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people agree` (D-161, EmpoweredHouse/ehos-tools#836); the two parts of an agreement (D-259) are EmpoweredHouse/ehos-tools#1800, in no ehosctl release yet |
+| GET | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people show` (D-161, EmpoweredHouse/ehos-tools#836); the two parts of an agreement (D-259) since ehosctl 0.79.0 (EmpoweredHouse/ehos-tools#1800) |
+| POST | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people agree` (D-161, EmpoweredHouse/ehos-tools#836); the two parts of an agreement (D-259) since ehosctl 0.79.0 (EmpoweredHouse/ehos-tools#1800) |
 | DELETE | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people withdraw` (D-161, EmpoweredHouse/ehos-tools#836) |
 | GET | /api/v1/applications/:name/environments/:environment/sign-in | `ehosctl apps sign-in list` |
 | POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |
-| POST | /api/v1/applications/:name/environments/:environment/people | `ehosctl people agree`; the two parts of an agreement (D-259) are EmpoweredHouse/ehos-tools#1800, in no ehosctl release yet |
+| POST | /api/v1/applications/:name/environments/:environment/people | `ehosctl people agree`; the two parts of an agreement (D-259) since ehosctl 0.79.0 (EmpoweredHouse/ehos-tools#1800) |
 | DELETE | /api/v1/applications/:name/environments/:environment/people | `ehosctl people withdraw` |
 | POST | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail withdraw` |
@@ -139,7 +139,7 @@ words, starting with "None:".
 | GET | /api/v1/me/assistant-sign-ins | `ehosctl assistants` (ehosctl 0.66.0) |
 | DELETE | /api/v1/me/assistant-sign-ins/:id | `ehosctl assistants end` (ehosctl 0.66.0) |
 | GET | /api/v1/me/assistants | `ehosctl assistants`, which shows the MCP server's addresses before the sign-ins (ehosctl 0.69.0, EmpoweredHouse/ehos-tools#1495) |
-| GET | /api/v1/people-agreements | `ehosctl people agreements`; the two parts of an agreement (D-259) are EmpoweredHouse/ehos-tools#1800, in no ehosctl release yet |
+| GET | /api/v1/people-agreements | `ehosctl people agreements`; the two parts of an agreement (D-259) since ehosctl 0.79.0 (EmpoweredHouse/ehos-tools#1800) |
 | GET | /api/v1/mail-agreements | `ehosctl mail agreements` |
 | GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email. None for `in=application`: it is the list of an application, and whoever manages role bindings lists those people already (D-259). None for `capability`, which goes only with it |
 | POST | /api/v1/people/capability-checks | None: only an application's workload may ask it, with its own credential, and `ehosctl` acts as a person (D-259) |
