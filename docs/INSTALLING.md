@@ -187,7 +187,8 @@ After the company gets in with a key of its own, it keeps that key apart from th
 the key logs in to the server with `sudo`.
 
 **A copy of the disk reads every secret.** The recovery kit with a snapshot of OpenBao reads every
-secret too. Keep the recovery kit apart from the snapshots of OpenBao. Without a role in the cloud
+secret too. Keep the recovery kit apart from the snapshots of OpenBao and from
+[the copies of EHOS's database](#copy-the-database-of-ehos). Without a role in the cloud
 account or a key on the server, the recovery kit changes nothing on the server.
 
 [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left)
@@ -1333,6 +1334,9 @@ installation, who is also an administrator of that database. The
 > check cannot pass on RDS, EHOS refuses every deployment there
 > ([#1859](https://github.com/EmpoweredHouse/eh-os/issues/1859)).
 
+If EHOS itself uses a database of your own, do not run the `ehosctl resources` commands of this
+section that change the list. The warning in [Keep it running](#keep-it-running) says why.
+
 EHOS does not take a backup of such a database and does not restore it. EHOS opens no data session
 there either: a person reaches the data with the provider's own means, as
 [the next section](#give-a-person-a-way-to-an-applications-data-on-a-database-outside-the-installation)
@@ -1817,7 +1821,31 @@ listed addresses reach the server, add the address of the service to the list.
 - **The sign-in of EHOS to its own database** is bound to its TLS connection. So a server that
   has a certificate that EHOS trusts, but not the key of the database, cannot take the password.
   It also cannot pass the sign-in on. On the database that `ehosctl install` makes, this always
-  holds. Your chart's values can name a database of your own
+  holds.
+
+  > **Do not run `ehosctl upgrade` or `ehosctl install` on an installation whose EHOS uses a
+  > database of your own.** Do not run `ehosctl resources add-database`, `mark-gone` or
+  > `remove-database` there either: they install EHOS again in the same way. These commands cannot
+  > keep the values that name your database under `governance.database`. An `ehosctl` before 0.78.0
+  > drops them and does not say so. EHOS can then start on a new, empty database in the cluster.
+  > `ehosctl` 0.78.0 and later refuses, and changes nothing.
+  >
+  > The refusal reads only the last revision that Helm deployed. It does not find your database if
+  > the revision that moved EHOS to it failed, or if you uninstalled the release. In both cases, use
+  > Helm first, not `ehosctl`.
+
+  Change such an installation with `helm upgrade`. If you uninstalled the release, use
+  `helm upgrade --install`: without `--install`, Helm refuses. Give the chart every value that the release has
+  now, not only the values of the database: Helm can put a value that you leave out back to its
+  default. For another version of EHOS, two values change:
+
+  - Set `image.digest` to the digest of that version. With the old digest, the old EHOS runs.
+  - Leave out `installed`, the record that `ehosctl` keeps of the version.
+
+  [Installing EHOS](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/install.md)
+  in ehos-tools lists the values of the database.
+
+  Your chart's values can name a database of your own
   (`governance.database.cloudnativepg.enabled: false`). That database must then offer
   SCRAM-SHA-256-PLUS. PostgreSQL offers it for a role whose password it keeps as SCRAM-SHA-256.
   Otherwise EHOS cannot sign in after the upgrade to this version, and its pods do not start. For
@@ -1845,11 +1873,14 @@ listed addresses reach the server, add the address of the service to the list.
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.
 - **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`, with
-  `ehosctl` 0.41.0 or later for EHOS 0.29.0 and later ([Install EHOS](#3--install-ehos)). It prints
+  `ehosctl` 0.41.0 or later for EHOS 0.29.0 and later ([Install EHOS](#3--install-ehos)). If EHOS
+  uses a database of your own, do not run it: the warning under "The sign-in of EHOS to its own
+  database" above says why. The command prints
   the notes of every release on the way first, refuses to go back to an older version without
   `--allow-downgrade`, since migrations do not run backwards, and asks before a release that changes
-  the governance database, since there are no backups yet (#249). While a new version rolls out,
-  a server of the earlier version still answers. Once the new version has changed the database,
+  the governance database, since you cannot go back after such a change. To write a copy first,
+  answer no, and [copy EHOS's own database](#copy-the-database-of-ehos). While a new version rolls
+  out, a server of the earlier version still answers. Once the new version has changed the database,
   that server refuses each change and each credential, except a sign-in to the console: try again
   when the upgrade has finished. For the same reason, an older version installed with
   `--allow-downgrade` over a database that a newer one changed refuses them until you upgrade
@@ -1936,16 +1967,17 @@ listed addresses reach the server, add the address of the service to the list.
   every database on it. It releases the server's address, which the provider
   may give to someone else: take it out of whatever admits it first, such as a mail relay's rule or a
   service an application calls ([Deploy an application](#6--deploy-an-application)).
-  There are no backups yet (#249): this cannot be undone. `down` says all this, with the
-  installation's provider, region and console, and removes nothing until you type the
+  This cannot be undone, and nothing copies the databases of the applications (#249). You can first
+  [copy EHOS's own database](#copy-the-database-of-ehos). `down` says all this, with
+  the installation's provider, region and console, and removes nothing until you type the
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
   `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. If you do not
-  make it again, move the recovery kits in its `recovery-kits/` folder to another place. Then
-  remove `~/.ehos/<installation>/`. Then remove its copy and the state passphrase from the shared
-  password manager.
-  Keep the passphrase if another installation uses it, or while you keep a copy of the governance
-  database that `ehosctl server backup` encrypted with it. The file of the recovery kit
+  make it again, first move two things in that folder to another place: the recovery kits in
+  `recovery-kits/`, and the copies of EHOS's database in `backups/`. Then remove
+  `~/.ehos/<installation>/`. Then remove its copy and the state passphrase from the shared
+  password manager. Keep the passphrase if another installation uses it, or while you keep a copy of
+  EHOS's database that it opens. The file of the recovery kit
   ([The recovery kit](#the-recovery-kit)) holds the keys of the snapshots and of these copies. The
   company removes the file only when it keeps none of them.
   An `up` from a copy that stays makes a new server. If no other installation pulls with the
@@ -2854,10 +2886,12 @@ change the server while you adopt it.
    On Oracle Cloud, give `up`
    `--oci-profile` with a profile that can change the server, unless that profile is `DEFAULT`.
    `up` records the profile.
-6. Write a new recovery kit ([The recovery kit](#the-recovery-kit)). It holds the new folder and the
-   new passphrase. Keep the old recovery kit as long as that section says. Remove the old copy and
-   its passphrase from the password manager that the installation administrators share. Delete
-   `~/.ehos/<installation>.old`.
+6. If `~/.ehos/<installation>.old/` holds copies of EHOS's database in `backups/`, or recovery kits in
+   `recovery-kits/`, move those that you want to keep to another place.
+7. Write a new recovery kit ([The recovery kit](#the-recovery-kit)). It holds the new folder and the
+   new passphrase. Keep the old recovery kit as long as that section says: it holds the passphrase
+   that opens the old copies. Remove the old copy of the folder and its passphrase from the password
+   manager that the installation administrators share. Delete `~/.ehos/<installation>.old`.
 
 `adopt` finds each resource of the module by its name, `ehos-<installation>`. It also lists some
 other resources on the network of the module:
@@ -3162,6 +3196,37 @@ If you kept the file `previous` of the pod in another Secret, add it to the new 
 If EHOS was uninstalled, run `ehosctl install`, then `ehosctl server restore-keys` with the recovery
 kit. That command checks OpenBao, and puts the key of second factors back if its Secret was removed
 too.
+
+### Copy the database of EHOS
+
+The governance database holds the people, the role bindings, the audit record and the deployments of
+the installation. `ehosctl server backup`, in `ehosctl` 0.77.0 and later, writes an encrypted copy of
+it to your computer.
+
+> **A copy covers EHOS's own database only, and no command restores it yet.** It does not hold the
+> databases of the applications, which still have no backup
+> ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)). To read a copy, a person opens it with
+> `age` and `pg_restore`.
+
+Make a copy before you upgrade EHOS. With the tunnel open:
+
+```bash
+ehosctl server backup --installation trial
+```
+
+The command prints the paths of 2 files in `~/.ehos/trial/backups/`. Move both to another place than
+this computer, apart from the state passphrase and the recovery kit.
+
+The state passphrase opens the copy, unless you give the public key of a person with `--to`. A
+person who has the copy and the passphrase can read the whole database. Keep the passphrase of that
+day as long as you keep the copy: a later passphrase does not open it. For a copy made with `--to`,
+the person keeps the private key instead.
+
+The copy does not hold the key of second factors or the key of OpenBao.
+[The recovery kit](#the-recovery-kit) holds them. The command refuses an EHOS that uses a
+database of your own: copy that one with the means of its provider.
+[Backing up the database of EHOS](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-backup.md)
+in ehos-tools has the rest.
 
 ### Back up the key of second factors
 
@@ -3523,8 +3588,10 @@ Each is an issue, and none of it is needed for a trial:
 - **A move from public certificates to another host**, or back to sslip.io: `install` moves an
   installation only from its own CA ([Move an installation to public
   certificates](#move-an-installation-to-public-certificates)).
-- **Backups** of the databases that EHOS runs on its server (#249), and of OpenBao's snapshots, which are
-  taken by hand above. A [database outside the
+- **Backups** of the applications' databases that EHOS runs on its server (#249), and of OpenBao's
+  snapshots, which are taken by hand above. For EHOS's own database, a person makes
+  [an encrypted copy](#copy-the-database-of-ehos) with `ehosctl server backup`. Nothing makes that
+  copy on a schedule, and no command restores it yet. A [database outside the
   installation](#use-a-database-outside-the-installation) gets its backups from its provider, as
   you set them.
 - **Shared state**: only the workstation that ran `up` can change the server (#251).

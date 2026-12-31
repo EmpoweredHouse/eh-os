@@ -24,9 +24,10 @@ the commands call it EHOS for short.
 > [!IMPORTANT]
 > **Empowered House OS is before version 1.0.** Applications in production use run on it. A database
 > at a cloud provider gets its backups from the provider, as the company sets them. Empowered House
-> OS does not yet back up a database that it runs on its own server. A server on AWS or OVHcloud is
-> not yet proven. [What it does not do yet](docs/INSTALLING.md#what-it-does-not-do-yet) has the full
-> list.
+> OS does not yet back up the database of an application that it runs on its own server. For its own
+> database, `ehosctl server backup` writes an encrypted copy, which no command restores yet. A server
+> on AWS or OVHcloud is not yet proven.
+> [What it does not do yet](docs/INSTALLING.md#what-it-does-not-do-yet) has the full list.
 
 ## Which problem does Empowered House OS solve?
 
