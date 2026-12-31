@@ -148,9 +148,10 @@ The installation administrator who owns the state writes the file, after the fir
    ```
 
    age asks for the passphrase of the file. If you give none, age makes one and prints it. The
-   command writes `ehos-<installation>-recovery-kit-<date>.age` in the current directory, and prints
-   which keys it holds. It writes no unencrypted key to the disk. For a second file on one day, give
-   another name with `--output`.
+   command writes `ehos-<installation>-recovery-kit-<date>.age`. It prints the path of the file and
+   which keys the file holds. It writes no unencrypted key to the disk. Do not keep the file in a
+   Git repository: a commit or a push copies it. For a second file on one day, give another name
+   with `--output`.
 2. Give the file to the company. Tell the company the passphrase over another channel.
 3. The company opens the file once, to test the passphrase: `age -d <file> > /dev/null`.
 4. Remove the file from your computer.
