@@ -200,8 +200,8 @@ the application cannot check it now.
 - `name` is optional, as the person or a people manager wrote it; two people can share one, so show
   the email beside it.
 - `state` is `invited`, `joined` or `disabled`.
-- `second_factor` is `true` when the person signs in with a second factor, such as a phone. It
-  does not say which factor. An application that is given only the people with a role in it does not
+- `second_factor` is `true` when the person signs in with two-factor authentication (2FA), such
+  as a code from an authenticator app. It does not say which kind. An application that is given only the people with a role in it does not
   get this field.
 
 ## The calls
@@ -336,14 +336,15 @@ EHOS refuses the code in these cases:
 - For `email_change`, the installation does not send email (409, `mail_required`). The new address
   must still confirm the change.
 - For `second_factor`, the installation sends email (409, `mail_enabled`). EHOS mails the person a
-  link instead. Or the person has a second factor already (409, `has_second_factor`).
+  link instead. Or the person has 2FA already (409, `has_second_factor`).
 - The purpose is not one EHOS knows (422, `invalid`).
 
-### Removing a person's second factors
+### Resetting a person's 2FA
 
-A person who lost their phone cannot sign in. A people manager removes all the second factors of
-the person, after they made sure that it is them who asks. EHOS then:
+A person who lost their phone cannot sign in. A people manager resets the 2FA of the person, after
+they made sure that it is them who asks. EHOS then:
 
+- removes the passkeys, the authenticator apps and the recovery codes of the person;
 - ends every session of the person, what they signed in to through EHOS, and their terminals;
 - lets the person enter codes again, as below;
 - refuses the old password alone, with a sign-in link too, until the person sets a new password;
@@ -352,20 +353,20 @@ the person, after they made sure that it is them who asks. EHOS then:
 A thief who knows the old password may be the one who asked, so the new password comes first. With
 email, the person selects "Forgot your password?" on the sign-in page. Without email, give the
 person a code with the purpose `second_factor`. They enter it with a new password after their old
-one, and again when they add a new phone, within the hour that it works.
+one, and again when they set up 2FA again, within the hour that it works.
 
 ### Letting a person enter codes again
 
 After 100 wrong codes in a row, EHOS refuses the codes from the person's app, and a recovery code
 still signs them in. A people manager starts the count again. The factors stay, and EHOS tells the
-person as it does for a removal.
+person as it does for a reset.
 
 Both calls refuse in these cases:
 
 - The caller names themselves (409, `self`). Another people manager does it, or the person changes
-  their own factors on their account page.
+  their own 2FA on their account page.
 - The person administers the platform, and the caller does not (403, `platform_administrator`).
-- The person has no second factor (409, `no_second_factor`).
+- The person has no 2FA (409, `no_second_factor`).
 
 ### Signing out their terminals
 
@@ -385,7 +386,7 @@ is a decision about whoever the id was meant to name, as the rest of this call i
 Every invitation, rename, disabling and enabling, every reset of a password
 (`person.password_reset`), every invitation sent again (`person.invitation_resend`), every code
 given in place of a mailbox (`person.mailbox_code`, with its purpose and never the code), every
-removal of another person's second factors (`person.second_factors_remove`, with how many), every
+reset of another person's 2FA (`person.second_factors_remove`, with how many removed), every
 count of wrong codes started again (`person.second_factor_count`), and every signing out of their
 terminals (`sign_in.revoke`), allowed or refused, every refused read, and every refused check of
 capabilities (`person.check_capabilities`), with `via: api`. An allowed read is not recorded, and

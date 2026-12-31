@@ -4,10 +4,12 @@
 and EHOS's API let them do, and the platform plane, how the installation administrator makes a
 server and installs and upgrades EHOS, which no route of the API offers
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
-`ehosctl local` is on the platform plane too. It runs a released EHOS in a k3d cluster on a
-person's computer. It invites the first administrator through the release command
-`Ehos.Release.invite/1`, as `ehosctl server invite` does, with no route
+`ehosctl local` runs a released EHOS in a k3d cluster on a person's computer. It is on the platform
+plane too, except `ehosctl local setup`. It invites the first administrator through the release
+command `Ehos.Release.invite/1`, as `ehosctl server invite` does, with no route
 ([D-268](adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
+`ehosctl local setup` prepares that EHOS for applications through the API, as the person who
+signed in to it. It talks to no other installation.
 To keep the governed plane in step with the API, every route of EHOS's API, `/api/v1`, names here
 the `ehosctl` command that calls it, or the ehos-tools issue that will add one. A test
 (`test/ehos_web/ehosctl_routes_test.exs`) reads this table and the router, and fails when a route
@@ -98,12 +100,12 @@ words, starting with "None:".
 | GET | /api/v1/environments/:name/events | EmpoweredHouse/ehos-tools#1212, for a command that lists the integration events in force in an environment: what each application the caller may see there publishes and subscribes to |
 | GET | /api/v1/applications/:name/deployments/:id/graph | `ehosctl graph` (D-134) |
 | GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | `ehosctl graph --domain`, `--contract` or `--process` (D-134) |
-| GET | /api/v1/environment-templates | `ehosctl env template list`; its `secret_defaults`, EmpoweredHouse/ehos-tools#470 |
-| POST | /api/v1/environment-templates | `ehosctl env template create` |
+| GET | /api/v1/environment-templates | `ehosctl env template list`, `ehosctl local setup`; its `secret_defaults`, EmpoweredHouse/ehos-tools#470 |
+| POST | /api/v1/environment-templates | `ehosctl env template create`, `ehosctl local setup` |
 | GET | /api/v1/environment-templates/:name | `ehosctl env template show`; its `secret_defaults`, EmpoweredHouse/ehos-tools#470 |
-| PATCH | /api/v1/environment-templates/:name | `ehosctl env template update` |
+| PATCH | /api/v1/environment-templates/:name | `ehosctl env template update`, `ehosctl local setup` |
 | DELETE | /api/v1/environment-templates/:name | `ehosctl env template remove` |
-| POST | /api/v1/environment-templates/:name/bindings | `ehosctl env template bind` |
+| POST | /api/v1/environment-templates/:name/bindings | `ehosctl env template bind`, `ehosctl local setup` |
 | DELETE | /api/v1/environment-templates/:name/bindings/:kind | `ehosctl env template unbind` |
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
@@ -157,8 +159,8 @@ words, starting with "None:".
 | GET | /api/v1/platform/security-logs | EmpoweredHouse/ehos-tools#1681, `ehosctl logs --security` |
 | GET | /api/v1/platform/security-logs/tail | EmpoweredHouse/ehos-tools#1681, `ehosctl logs --security --follow` |
 | GET | /api/v1/resources | `ehosctl resources list` |
-| GET | /api/v1/resources/:name | `ehosctl resources show`, `ehosctl resources check` (EmpoweredHouse/ehos-tools#992) |
-| POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
+| GET | /api/v1/resources/:name | `ehosctl resources show`, `ehosctl local setup`, `ehosctl resources check` (EmpoweredHouse/ehos-tools#992) |
+| POST | /api/v1/resources/:name/classify | `ehosctl resources classify`, `ehosctl local setup` |
 | GET | /api/v1/role-bindings | `ehosctl role-bindings list`, which shows the end and the reason of a role binding to a production environment's data, `expires_at` and `reason`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
 | POST | /api/v1/role-bindings | `ehosctl role-bindings bind`; `duration` and `reason`, for a role binding to a production environment's data, are its `--for` and `--reason`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
 | DELETE | /api/v1/role-bindings/:id | `ehosctl role-bindings unbind` |
@@ -277,7 +279,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | person.invite | `POST /api/v1/people` |
 | person.mailbox_code | `POST /api/v1/people/:id/mailbox-codes` (D-257) |
 | person.recovery_codes | None: a person makes recovery codes in the browser, which shows them once (D-257) |
-| person.second_factor_add | None: a person adds a phone in the browser, which shows its secret (D-257) |
+| person.second_factor_add | None: a person adds a passkey or an authenticator app in the browser, which shows the secret of an authenticator app (D-257) |
 | person.second_factor_count | `POST /api/v1/people/:id/second-factor-count` (D-257) |
 | person.second_factor_link | None: a person asks for the link that shows their mailbox in the browser where they add a phone (D-257) |
 | person.second_factor_remove | None: a person changes their own second factors in the browser, after a recent sign-in (D-257) |

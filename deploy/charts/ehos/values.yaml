@@ -123,10 +123,11 @@ governance:
     # -- An existing secret holding the key that encrypts the secrets of second factors in the
     # governance database (D-257): 32 random bytes in Base64, under `second-factor-key`
     # (`openssl rand -base64 32`). When empty, the chart creates one and keeps it across upgrades and
-    # reinstalls. Back it up with the database: a database restored without it refuses every code
-    # from an app. Tools that render the chart without reading the cluster (`helm template`, Argo
-    # CD) cannot keep it and would generate a new key on every render: name a secret here when
-    # deploying with them.
+    # reinstalls. If the governance plane runs with a key and that secret holds none, the
+    # chart refuses to render rather than make a new one (docs/INSTALLING.md). Back it up with the
+    # database: a database restored without it refuses every code from an app. Tools that render the
+    # chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate
+    # a new key on every render: name a secret here when deploying with them.
     existingSecret: ""
   database:
     cloudnativepg:

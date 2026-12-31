@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: 'On the installation''s tab Second factor, the button that sets or moves the first day stands level with the date field. The day and its button sit in a panel of their own, with a sentence about the mail that EHOS sends, and turning the requirement off sits in another panel.'
-time: 2026-12-30T21:40:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#3056

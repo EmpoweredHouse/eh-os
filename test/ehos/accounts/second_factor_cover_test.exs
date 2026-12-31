@@ -237,7 +237,7 @@ defmodule Ehos.Accounts.SecondFactorCoverTest do
       address = c.newcomer.email
 
       assert_receive {:email, %Swoosh.Email{to: [{_, ^address}], subject: subject}}, 1_000
-      assert subject == "Add a second factor by 3 February 2030"
+      assert subject == "Set up 2FA by 3 February 2030"
 
       :ok = Node.changed()
       refute_receive {:email, %Swoosh.Email{}}, 200

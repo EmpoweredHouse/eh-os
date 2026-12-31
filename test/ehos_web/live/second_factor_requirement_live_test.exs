@@ -63,7 +63,7 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
 
       assert has_element?(view, "#required-second-factor-off[data-state=not_licensed]")
       assert has_element?(view, ~s(#require-submit[aria-disabled="true"]))
-      assert has_element?(view, "#requirement-state", "does not require a second factor")
+      assert has_element?(view, "#requirement-state", "does not require 2FA")
 
       view |> form("#requirement-form", requirement: %{starts_on: in_days(7)}) |> render_submit()
 
@@ -122,7 +122,7 @@ defmodule EhosWeb.SecondFactorRequirementLiveTest do
       ended(c, Date.add(Date.utc_today(), 7))
       view = page(c)
 
-      assert has_element?(view, "#requirement-state", "does not require a second factor")
+      assert has_element?(view, "#requirement-state", "does not require 2FA")
       assert has_element?(view, "#requirement-not-covered", "covers none of the 2 people")
     end
 

@@ -225,16 +225,16 @@ defmodule EhosWeb.LogInHTML do
           method="post"
         >
           <input :if={@reauthenticate} type="hidden" name="from" value="reauthenticate" />
-          <%!-- #2904: the person chooses here, as with a password, whether the session outlives
-          the browser. --%>
-          <.input
-            field={@form[:remember_me]}
-            id="passkey_remember_me"
-            type="checkbox"
-            label="Stay signed in"
-          />
-          <EhosWeb.Passkeys.passkey_button id="passkey-sign-in" for={:sign_in}>
-            Sign in with a passkey
+          <%!-- #2904, #3084: the person chooses with the button, as with a password, whether the
+          session outlives the browser. A checkbox apart from the button read as a choice for the
+          whole page. --%>
+          <EhosWeb.Passkeys.passkey_button
+            id="passkey-sign-in"
+            for={:sign_in}
+            class="btn btn-primary w-full"
+          >
+            Sign in with a passkey and stay signed in <span aria-hidden="true">→</span>
+            <:once>Sign in with a passkey only this time</:once>
           </EhosWeb.Passkeys.passkey_button>
         </.form>
 

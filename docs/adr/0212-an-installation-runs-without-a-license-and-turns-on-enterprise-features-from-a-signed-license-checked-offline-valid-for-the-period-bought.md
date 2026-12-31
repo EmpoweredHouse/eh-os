@@ -7,6 +7,10 @@ consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
+*Amended by [D-270](0270-the-console-tells-an-administrator-of-a-newer-ehos-from-the-license-server-s-answer-to-a-report-and-the-installation-reads-no-other-source.md) (accepted, 31 December 2026, not built yet):* the
+answer to a report also names the newest release of EHOS, which the console shows to an
+administrator. The report does not change.
+
 *Amended by [D-269](0269-an-enterprise-license-turns-on-all-enterprise-features-by-default-and-the-license-server-signs-each-new-one-into-it-at-the-next-answer.md) (accepted, 30 December 2026, not built yet):* an EE license is for
 all Enterprise features by default, and one with chosen features is the exception. The license
 server signs the names of every entry of the list of features into a license for all features at

@@ -18,7 +18,7 @@ defmodule EhosWeb.GrantAPITest do
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials
-  alias Ehos.FreshRecord
+  alias Ehos.FreshTable
   alias Ehos.Mailer.{DeliveryImpl, DeliveryMock}
   alias Ehos.QueryPlans
   alias Ehos.Repo
@@ -797,7 +797,7 @@ defmodule EhosWeb.GrantAPITest do
 
       # On a record of the test's own, where the person made 5,000 other decisions in the same place
       # that day: every other index reads them all, so the planner's choice is no tie (#2996).
-      FreshRecord.create!()
+      FreshTable.create!("audit_events")
       changed(context, 3)
       exchanged_often(context, 5_000)
       Repo.query!("ANALYZE audit_events")

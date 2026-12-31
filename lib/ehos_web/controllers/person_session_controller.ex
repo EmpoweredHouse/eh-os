@@ -285,8 +285,8 @@ defmodule EhosWeb.PersonSessionController do
   # nothing; with mail, a reset link sets the new one.
   defp new_password_message,
     do:
-      "EHOS did not sign you in. The second factors of your account were removed, and your " <>
-        "old password alone no longer signs you in. Set a new password first: select " <>
+      "EHOS did not sign you in. Someone reset the sign-in of your account, and your old " <>
+        "password alone no longer signs you in. Set a new password first: select " <>
         "\"Forgot your password?\" and open the link that EHOS sends you."
 
   defp typed_for_this?(conn, %{"for" => for_request}) when is_binary(for_request),

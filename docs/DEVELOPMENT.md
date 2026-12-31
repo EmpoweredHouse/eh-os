@@ -19,7 +19,8 @@ mix setup
 
 `mix setup` checks the machine (`mix ehos.doctor`), installs the Helm plugin the chart tests need
 (`mix ehos.chart.setup`), starts PostgreSQL from `docker-compose.yml` on port 5434, and prepares
-the database and assets.
+the database and assets. Other computers on your network cannot reach the port, unless you use Linux
+with a Docker Engine older than 28.
 
 The console's design system, `ehos_design`, comes from
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools)
@@ -42,7 +43,7 @@ For almost all work: the governance plane runs from source with live reload, aga
 PostgreSQL.
 
 ```bash
-docker compose up --detach --wait    # if it is not running
+docker compose up --detach --wait    # also once if `docker compose ps` does not show 127.0.0.1:5434
 mix phx.server                       # http://localhost:4000
 mix run -e 'Ehos.Release.invite("you@example.com")'   # the first administrator (D-37), and
                                      # a link that signs you in once (D-35); pass the server's

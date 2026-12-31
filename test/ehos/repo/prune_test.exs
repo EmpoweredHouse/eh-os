@@ -1,11 +1,10 @@
 defmodule Ehos.Repo.PruneTest do
   # #162: sign-in's tables are pruned in batches, one bounded statement each, until a batch comes
   # back short, so a backlog larger than a batch is pruned whole in one pass.
-  # The plan tests write the sign-in tables' statistics with ANALYZE, which outlive the sandbox and
-  # are shared: the files whose tests do so run one at a time (:sign_in_statistics).
-  use Ehos.DataCase, async: true, group: :sign_in_statistics
+  use Ehos.DataCase, async: true
 
   alias Attesto.Secret
+  alias Ehos.FreshTable
   alias Ehos.QueryPlans
   alias Ehos.Repo.Prune
   alias Ehos.SignIn.{ClientAssertion, CodeStore}
@@ -140,10 +139,11 @@ defmodule Ehos.Repo.PruneTest do
     assert Repo.all(from c in Code, select: c.code_hash) == [recent.code_hash]
   end
 
-  # The plan tests give their table statistics of its own: ANALYZE writes a table's size in place,
-  # so it outlives the sandbox's rollback, and on an empty table every plan is a sequential scan.
-  # Each reads both plans: the generic one knows neither the cutoff nor the batch.
+  # Each plan test plans on a table of its own, filled and analyzed: on the shared one the plan
+  # changes with the rows other tests rolled back (#3052), and on an empty one every plan is a
+  # sequential scan. Each reads both plans: the generic one knows neither the cutoff nor the batch.
   test "a batch finds its rows by ctid, without scanning the table" do
+    FreshTable.create!("sign_in_client_assertions")
     now = System.os_time(:second)
     jtis = for n <- 1..20_000, do: "jti-#{n}"
 
@@ -161,6 +161,7 @@ defmodule Ehos.Repo.PruneTest do
   end
 
   test "a batch picks expired rows by the column's index, in no heap order" do
+    FreshTable.create!("sign_in_codes")
     now = System.os_time(:second)
 
     # Expiries in no order with the heap, half of them past: a scan in heap order would have
@@ -183,6 +184,7 @@ defmodule Ehos.Repo.PruneTest do
   # As Ehos.SignIn.RefreshStore.prune/0 narrows it: each client's rows by its own limit (D-89,
   # D-113).
   test "a narrowed batch, resumed, still picks its rows by the column's index and finds them by ctid" do
+    FreshTable.create!("sign_in_refresh_tokens")
     now = System.os_time(:second)
 
     rows =
@@ -222,6 +224,8 @@ defmodule Ehos.Repo.PruneTest do
   # As Ehos.SignIn.CodeStore.prune/0 narrows it: a redeemed code stays while its refresh family has
   # a token, which each row asks of the refresh tokens' table.
   test "the codes' narrowed batch asks each row's family by its index, without scanning either table" do
+    FreshTable.create!("sign_in_codes")
+    FreshTable.create!("sign_in_refresh_tokens")
     now = System.os_time(:second)
 
     codes =

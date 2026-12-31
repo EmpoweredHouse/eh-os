@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The log-in page asks with two buttons, as for a password, whether a person who signs in with a passkey stays signed in. The checkbox under "or" read as a choice for the whole page.
+time: 2026-12-31T17:27:13.903136+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3084

@@ -62,16 +62,18 @@ defmodule Ehos.Audit do
       "Give a person a code that stands in for their mailbox once, such as a lost old address (D-257)",
     "person.password_change" => "Change one's own password",
     "person.second_factor_link" =>
-      "Ask for a link that shows one's mailbox before one's first second factor (D-257)",
-    "person.second_factor_add" => "Add a second factor of one's own: a phone (D-257)",
-    "person.second_factor_rename" => "Name a second factor of one's own again (D-257)",
-    "person.second_factor_remove" => "Remove a second factor of one's own (D-257)",
+      "Ask for a link that shows one's mailbox before one sets up 2FA (D-257)",
+    "person.second_factor_add" => "Add a passkey or an authenticator app of one's own (D-257)",
+    "person.second_factor_rename" =>
+      "Name a passkey or an authenticator app of one's own again (D-257)",
+    "person.second_factor_remove" =>
+      "Remove a passkey or an authenticator app of one's own (D-257)",
     "person.recovery_codes" => "Make new recovery codes of one's own (D-257)",
     "person.second_factors_remove" =>
-      "Remove all second factors of another person, as a people manager or with a command on " <>
-        "the server, after a lost phone (D-257)",
+      "Reset the 2FA of another person, as a people manager or with a command on the server, " <>
+        "after a lost phone (D-257)",
     "person.second_factor_count" =>
-      "Let another person enter the codes of their second factor again, after too many wrong " <>
+      "Let another person enter their 2FA codes again, after too many wrong " <>
         "codes (D-257)",
     "person.password_reset" => "Have EHOS mail a person a link that resets their password",
     "person.invite" => "Invite a person",
@@ -90,10 +92,10 @@ defmodule Ehos.Audit do
     "installation.domain_check" =>
       "Check the company's DNS records at its name servers now (recorded only when refused, D-162)",
     "installation.second_factor_requirement" =>
-      "Require a second factor of everyone from a date, move the date, or turn it off (D-257)",
+      "Require 2FA of everyone from a date, move the date, or turn it off (D-257)",
     "installation.second_factor_renewal" =>
-      "Cover everyone again with the requirement of a second factor, as a new Enterprise license " <>
-        "ends a lapse, giving each person it newly covers days to add one (D-257)",
+      "Cover everyone again with the requirement of 2FA, as a new Enterprise license ends a " <>
+        "lapse, giving each person it newly covers days to set it up (D-257)",
     "installation.four_eyes" =>
       "Start a server with four eyes on promotions as the chart set it (recorded when it changes, D-128)",
     "audit.read" => "Read the audit record (recorded only when refused)",
@@ -227,7 +229,7 @@ defmodule Ehos.Audit do
       "Write when an Enterprise license that ended by its time stopped turning on its features " <>
         "(D-247)",
     "license.second_factor_cover" =>
-      "Write when the cover of the required second factor ends, from the licenses the " <>
+      "Write when the cover of the required 2FA ends, from the licenses the " <>
         "installation holds, where the end stored was out of date as a node loaded them (D-257)",
     "license.refresh" => "Send the installation's report to the license server now (D-212)",
     "license.report" => "Send the license server the full report, or only its minimum (D-212)",

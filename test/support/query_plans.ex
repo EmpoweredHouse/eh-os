@@ -29,10 +29,14 @@ defmodule Ehos.QueryPlans do
     run("SET LOCAL plan_cache_mode = force_generic_plan")
     run("PREPARE #{name} AS " <> sql)
     plan = explained("EXPLAIN (COSTS OFF) EXECUTE #{name}(#{nulls})", [])
+
+    %{rows: [[generic_plans]]} =
+      Repo.query!("SELECT generic_plans FROM pg_prepared_statements WHERE name = $1", [name])
+
     run("DEALLOCATE #{name}")
     run("SET LOCAL plan_cache_mode = auto")
 
-    assert plan =~ ~r/\$\d/, "not a generic plan, as it names no parameter:\n#{plan}"
+    assert generic_plans == 1, "not a generic plan:\n#{plan}"
     plan
   end
 

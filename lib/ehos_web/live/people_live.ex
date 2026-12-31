@@ -107,7 +107,7 @@ defmodule EhosWeb.PeopleLive do
             </EhosDesign.Components.badge>
           </:col>
           <%!-- D-257: whether a person has a second factor, never which. --%>
-          <:col :let={{id, person}} label="Second factor">
+          <:col :let={{id, person}} label="2FA">
             <span id={"#{id}-second-factor"} class="text-fg-secondary">
               {if MapSet.member?(@with_factor, person.id), do: "Yes", else: "No"}
             </span>
@@ -351,18 +351,19 @@ defmodule EhosWeb.PeopleLive do
   # new password and a first factor.
   defp second_factor(assigns) do
     ~H"""
-    <.section id="second-factor" title="Second factor">
+    <.section id="second-factor" title="Two-factor authentication (2FA)">
       <:description>
         <%= if @second_factor? do %>
-          This person signs in with a second factor. If they lost it, remove their second
-          factors. EHOS then signs them out everywhere, and they must set a new password before
-          they sign in again. If they entered too many wrong codes, let them enter codes again.
+          This person signs in with 2FA. If they lost their passkey or authenticator app, reset
+          their 2FA. EHOS then removes their passkeys, authenticator apps and recovery codes, and
+          signs them out everywhere. They must set a new password before they sign in again. If
+          they entered too many wrong codes, let them enter codes again.
         <% else %>
-          This person has no second factor.
+          This person has no 2FA.
         <% end %>
         <%= if not @mail? do %>
-          This installation does not send email. To set a new password after a removal, or to add
-          a first second factor, this person needs a code from you.
+          This installation does not send email. To set a new password after a reset, or to set up
+          2FA, this person needs a code from you.
         <% end %>
       </:description>
       <div class="flex flex-wrap gap-3">
@@ -372,9 +373,9 @@ defmodule EhosWeb.PeopleLive do
           id={"remove-second-factors-#{@person.id}"}
           phx-click="remove_second_factors"
           phx-value-id={@person.id}
-          data-confirm={"Remove the second factors of #{@person.email}? EHOS signs them out everywhere, and they must set a new password and add a second factor again. You cannot undo this."}
+          data-confirm={"Reset the 2FA of #{@person.email}? EHOS removes their passkeys, authenticator apps and recovery codes, and signs them out everywhere. If they have a password, they must set a new one. They must also set up 2FA again. You cannot undo this."}
         >
-          Remove second factors
+          Reset 2FA
         </.button>
         <.button
           :if={@second_factor?}
@@ -390,7 +391,7 @@ defmodule EhosWeb.PeopleLive do
           id={"give-second-factor-code-#{@person.id}"}
           phx-click="give_second_factor_code"
           phx-value-id={@person.id}
-          data-confirm={"Give a code to #{@person.email}? With it, they set a new password if needed, and add a second factor. Make sure that it is them before you tell them the code."}
+          data-confirm={"Give a code to #{@person.email}? With it, they set a new password if needed, and set up 2FA. Make sure that it is them before you tell them the code."}
         >
           Give code
         </.button>
@@ -404,8 +405,8 @@ defmodule EhosWeb.PeopleLive do
           Tell this code to {@person.email} yourself, for example by telephone. It works until {Calendar.strftime(
             @mailbox_code.expires_at,
             "%H:%M"
-          )} UTC, for a new password and for
-          their first second factor. EHOS does not show it again.
+          )} UTC, for a new password and to set up
+          2FA. EHOS does not show it again.
         </p>
         <code class="block font-mono text-base text-fg">{@mailbox_code.code}</code>
       </.notice>
@@ -804,7 +805,7 @@ defmodule EhosWeb.PeopleLive do
        |> assign(:second_factor?, false)
        |> put_flash(
          :info,
-         "You removed the second factors of #{person.email}. EHOS signed them out everywhere."
+         "You reset the 2FA of #{person.email}. EHOS signed them out everywhere."
        )}
     else
       {:error, reason} -> {:noreply, put_flash(socket, :error, second_factor_refusal(reason))}
@@ -1078,12 +1079,12 @@ defmodule EhosWeb.PeopleLive do
   def mailbox_code_refusal(:mail_enabled),
     do:
       "EHOS did not give a code. This installation sends email, so EHOS mails the person a " <>
-        "link when they add their first second factor."
+        "link when they set up two-factor authentication (2FA)."
 
   def mailbox_code_refusal(:has_second_factor),
     do:
-      "EHOS did not give a code. The person has a second factor already. If they lost it, " <>
-        "remove their second factors first."
+      "EHOS did not give a code. The person has two-factor authentication (2FA) already. If " <>
+        "they lost their passkey or authenticator app, reset their 2FA first."
 
   def mailbox_code_refusal(:not_found), do: "That person no longer exists."
 
@@ -1096,16 +1097,16 @@ defmodule EhosWeb.PeopleLive do
 
   def second_factor_refusal(:self),
     do:
-      "You cannot change your own second factors here. Use your account page, or ask another " <>
-        "person who manages people."
+      "You cannot change your own two-factor authentication (2FA) here. Use your account page, " <>
+        "or ask another person who manages people."
 
   def second_factor_refusal(:platform_administrator),
     do:
-      "You cannot change the second factors of an administrator of the platform. Ask another " <>
-        "administrator of the platform."
+      "You cannot change the two-factor authentication (2FA) of an administrator of the " <>
+        "platform. Ask another administrator of the platform."
 
   def second_factor_refusal(:no_second_factor),
-    do: "EHOS changed nothing. The person has no second factor."
+    do: "EHOS changed nothing. The person has no two-factor authentication (2FA)."
 
   def second_factor_refusal(:not_found), do: "That person no longer exists."
 

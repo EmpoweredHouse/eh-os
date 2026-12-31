@@ -35,7 +35,7 @@ defmodule EhosWeb.PeopleParts do
     ~H"""
     <span class="mt-2 block">
       <strong>Everyone in the company:</strong>
-      the application learns the name, email address and state of each person, and if the person has a second factor. This includes the people who use only other applications.
+      the application learns the name, email address and state of each person, and if the person has two-factor authentication (2FA). This includes the people who use only other applications.
     </span>
     <span class="mt-2 block">
       <strong>Only the people with a role in it:</strong>

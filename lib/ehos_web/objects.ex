@@ -122,7 +122,7 @@ defmodule EhosWeb.Objects do
       {"assistant-clients", "AI assistant clients",
        [{EhosWeb.AssistantClientsLive, ~p"/installation/assistant-clients"}]},
       {"license", "License", [{EhosWeb.LicenseLive, ~p"/installation/license"}]},
-      {"second-factor", "Second factor",
+      {"second-factor", "2FA",
        [{EhosWeb.SecondFactorRequirementLive, ~p"/installation/second-factor"}]},
       # The page shows the requests to send mail only to whoever manages mail.
       {"mail", "Mail",
@@ -154,7 +154,7 @@ defmodule EhosWeb.Objects do
       {"sign-ins", "Sign-ins", [{:signed_in, ~p"/account/sign-ins"}]},
       # D-257: the second factors of anyone signed in, so that a person who may not open the
       # console protects their sign-in to applications too.
-      {"second-factor", "Second factor", [{:signed_in, ~p"/account/second-factor"}]},
+      {"second-factor", "2FA", [{:signed_in, ~p"/account/second-factor"}]},
       {"assistants", "AI assistants", [{:console, ~p"/account/assistants"}]},
       {"credentials", "Credentials", [{:console, ~p"/account/credentials"}]},
       {"data-sessions", "Data sessions", [{:console, ~p"/account/data-sessions"}]},

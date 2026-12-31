@@ -79,8 +79,10 @@ The events it publishes are read from its log; there is no second table of them
   was; deleting it after an uninstall is a deliberate act, by whoever may delete it in the cluster
   ([the chart](../../../deploy/charts/ehos/README.md#uninstalling)).
 - **The server**: everything but the data on a database outside the installation, which the
-  company backs up with its provider. Nothing backs up EHOS's database or an application's data on
-  an instance EHOS runs ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); OpenBao can be backed up by hand
+  company backs up with its provider. Nothing backs up an application's data on an instance EHOS
+  runs ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)). EHOS's database can be copied
+  by hand, encrypted, to a computer outside the server, and no command restores the copy yet;
+  OpenBao can be backed up by hand
   ([INSTALLING.md](../../INSTALLING.md)).
 - **Time**: logs, OpenBao's audit among them, are kept for the stores' retention, a week unless the
   installation sets otherwise, fewer when a store reaches its limit in bytes
