@@ -158,17 +158,17 @@ The file is encrypted with its passphrase. It holds:
 The file does not hold the sign-in and the token of the machine account. It does not hold a snapshot
 of OpenBao or a copy of a database either.
 
-The command needs `ehosctl` 0.77.0 or later, and EHOS 0.48.0 or later on the server. For an earlier
+The command needs `ehosctl` 0.79.0 or later, and EHOS 0.48.0 or later on the server. For an earlier
 EHOS, first do
 [Back up the key of OpenBao before EHOS 0.48.0](#back-up-the-key-of-openbao-before-ehos-0480).
 
 The installation administrator who owns the state writes the file, after the first `ehosctl install`:
 
-1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. `ehosctl` 0.78.0
-   and earlier write the file in the current directory. Later versions write it in
-   `~/.ehos/<installation>/recovery-kits/`, a folder that only you can open. With 0.78.0 or earlier,
-   run the command outside a Git repository, or give `--output` a path outside one. A commit or a
-   push copies the file, and the history keeps it. Open the tunnel, and write the file:
+1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. The command
+   writes the file in `~/.ehos/<installation>/recovery-kits/`, a folder that only you can open.
+   An `ehosctl` before 0.79.0 writes it in the current directory, which can be a Git repository:
+   update `ehosctl` first. A commit can publish the file, and the history keeps it. Open the
+   tunnel, and write the file:
 
    ```bash
    ehosctl server tunnel --installation <installation>
@@ -178,7 +178,7 @@ The installation administrator who owns the state writes the file, after the fir
    age asks for the passphrase of the file. If you give none, age makes one and prints it. The
    command writes `ehos-<installation>-recovery-kit-<date>.age`. It prints the path of the file and
    which keys the file holds. It writes no unencrypted key to the disk. For a second file on one
-   day, give another path with `--output`.
+   day, give another path with `--output`, outside a Git repository.
 2. Give the file to the company. Tell the company the passphrase over another channel.
 3. The company opens the file once, to test the passphrase: `age -d <file> > /dev/null`.
 4. Remove the file from your computer. The state passphrase in the file opens the copies of

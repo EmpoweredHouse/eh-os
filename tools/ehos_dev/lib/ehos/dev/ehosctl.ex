@@ -14,16 +14,21 @@ defmodule Ehos.Dev.Ehosctl do
   # (tools/ehos_dev/test/ehos/dev/pins_test.exs).
   # Its template's Erlang and Elixir (`Ehosctl.Template` in ehos-tools) are TEMPLATE_ERLANG and
   # TEMPLATE_ELIXIR in tools/ehos_dev/priv/events/init.Dockerfile, which no test compares.
-  @version "0.77.0"
+  @version "0.79.0"
 
   # The SHA-256 of each binary of that release, as the release's SHA256SUMS lists them
   # (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS comes from the
   # same release as the binary, so it says the download is whole, not that it is the build pinned
   # here: a release replaced since is refused. A download is refused while its asset has no line
-  # here. Copied from v0.77.0 on 29 December 2026: its ehos_platform is the one pinned in
-  # tools/ehos_dev/mix.exs without `EhosPlatform.K3d`, so it runs the same OpenTofu, Helm and
-  # kubectl; from 0.76.0 on, `install` and `upgrade` need `GHCR_TOKEN` only for a private package,
-  # and the programs ehosctl starts no longer get it, and the texts of its commands say "current"
+  # here. Copied from v0.79.0 on 31 December 2026: its ehos_platform pins the same OpenTofu, Helm and
+  # kubectl as the one pinned in tools/ehos_dev/mix.exs, so the pin there stays. From 0.79.0 on,
+  # `server recovery-kit` writes the kit in `~/.ehos/<installation>/recovery-kits/` and no longer in
+  # the current directory (EmpoweredHouse/ehos-tools#1969), the installation `local` is never the
+  # current one, and `server status` shows the nodes as a short table; the server check reads only
+  # its first line. From 0.78.0 on, `ehosctl init` makes an application from ehos_app 0.52.0, on
+  # ehos_contract 0.23.0, whose production session cookie starts with `__Host-`. From 0.76.0 on,
+  # `install` and `upgrade` need `GHCR_TOKEN` only for a private package, and the programs ehosctl
+  # starts no longer get it, and the texts of its commands say "current"
   # for "in force", whose JSON does not change. From 0.75.0 on, the text of every command
   # follows one set of shapes, and `db tunnel` prints each value of the connection with its label at
   # the line's start, which the Stage 14 closing test reads (EmpoweredHouse/ehos-tools#1754). Its
@@ -51,10 +56,10 @@ defmodule Ehos.Dev.Ehosctl do
   # which the cluster test of D-188 runs (#1789). It runs the OpenTofu, Helm and kubectl that
   # .tool-versions names, as v0.37.0 did.
   @pinned_sha256sums """
-  68703c5c40520b73c78ab84453a6b7624e740ce370258c2fcf483e2d9d82cc1f  ehosctl_linux_arm64
-  c09bb0fa13abe555681dc60471ac994058431e9aa8da8a2d00d3dadd1ca19d31  ehosctl_linux_x64
-  23559e15c8b022c896e38146781aa215543cc4716425234bf7013709fcd75b8c  ehosctl_macos_arm64
-  5df0eb82ba187f8836f90ea863c18dde16477e76f9ffa8286a2ee90b285a7954  ehosctl_macos_x64
+  232e613211c7c038074d4291c9f2802c4ec84cd8a2eddd71230b32c0146f073f  ehosctl_linux_arm64
+  6447e1470db180332638588854334a4d9af52655720ae329cb1bd863f9308c6c  ehosctl_linux_x64
+  58ae82edc32e912dd2bbc75c3561a75a45c0041230f050f9bb4bdde062ce839f  ehosctl_macos_arm64
+  35f703258374024d5d73b764e1a9ef9a26a9e03af6fa492f99264fbb196b1ca7  ehosctl_macos_x64
   """
   @repository "EmpoweredHouse/ehos-tools"
   @downloads "https://github.com/#{@repository}/releases/download/v#{@version}"
