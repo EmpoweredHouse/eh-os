@@ -64,7 +64,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
     {:ok, lv, _html} = open(c.person, {:password, nil})
 
     assert has_element?(lv, "#second-factors")
-    assert has_element?(lv, ~s(a[href="/account/second-factor"]), "Second factor")
+    assert has_element?(lv, ~s(a[href="/account/second-factor"]), "2FA")
     refute has_element?(lv, "#your-applications")
   end
 
@@ -94,7 +94,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       refute has_element?(lv, "#new-passkey")
 
       lv |> element("#mail-link") |> render_click()
-      assert_received {:email, %Swoosh.Email{subject: "Add a second factor" <> _}}
+      assert_received {:email, %Swoosh.Email{subject: "Set up 2FA" <> _}}
 
       # Where EHOS sends mail, a people manager gives no code: the refusal names the link.
       html = lv |> form("#mailbox-code-form", mailbox: %{code: "WRONGCODE1"}) |> render_submit()
@@ -123,7 +123,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       refute has_element?(lv, "#mailbox-needed")
       assert has_element?(lv, "#mailbox-shown")
       assert has_element?(lv, "#start-passkey")
-      assert has_element?(lv, "#start-phone", "Add a phone")
+      assert has_element?(lv, "#start-phone", "Add an authenticator app")
 
       lv |> element("#start-phone") |> render_click()
       refute has_element?(lv, "#other-phones-stay")
@@ -387,7 +387,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       assert has_element?(lv, "#factor-#{c.factor.id}", added)
       assert has_element?(lv, "#factor-#{c.factor.id} #remove-#{c.factor.id}")
       refute has_element?(lv, "#rename-#{c.factor.id}")
-      assert has_element?(lv, "#start-phone", "Add another phone")
+      assert has_element?(lv, "#start-phone", "Add another authenticator app")
 
       lv |> element("#start-phone") |> render_click()
 
@@ -423,7 +423,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
         |> form("#rename-#{c.factor.id}", factor: %{id: c.factor.id, name: "Old phone"})
         |> render_submit()
 
-      assert html =~ "This second factor is not one of yours"
+      assert html =~ "This passkey or authenticator app is not one of yours"
       refute has_element?(lv, "#rename-#{c.factor.id}")
       assert has_element?(lv, "#no-factors")
     end
@@ -436,7 +436,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
       other |> element("#remove-#{c.factor.id}") |> render_click()
       html = lv |> element("#remove-#{c.factor.id}") |> render_click()
 
-      assert html =~ "This second factor is not one of yours"
+      assert html =~ "This passkey or authenticator app is not one of yours"
       refute has_element?(lv, "#factor-#{c.factor.id}")
     end
 
@@ -484,7 +484,7 @@ defmodule EhosWeb.PersonLive.SecondFactorsTest do
         |> form("#phone_form", phone: %{name: "New phone", code: app_code(secret)})
         |> render_submit()
 
-      assert html =~ "runs with another key of second factors"
+      assert html =~ "runs with another 2FA key"
       assert [%{name: name}] = factors(c.person)
       refute name == "New phone"
     end

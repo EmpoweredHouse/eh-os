@@ -341,12 +341,16 @@ defmodule Ehos.Release do
 
     case Accounts.release_second_factors(email) do
       {:ok, %{person: person, link: {kind, token}, code: {code, expires_at}}} ->
-        IO.puts("EHOS removed the second factors of #{person.email} and ended their sessions.")
+        IO.puts(
+          "EHOS reset the sign-in of #{person.email}, removed their passkeys, authenticator " <>
+            "apps and recovery codes, if any, and ended their sessions."
+        )
+
         IO.puts(link_line(kind))
         IO.puts(sign_in_url(token))
 
         IO.puts(
-          "When they add a phone, they enter this code in place of the link EHOS would mail. " <>
+          "When they set up 2FA, they enter this code in place of the link EHOS would mail. " <>
             "It works one time, until #{Calendar.strftime(expires_at, "%H:%M")} UTC:"
         )
 
@@ -357,7 +361,7 @@ defmodule Ehos.Release do
 
       {:error, :disabled} ->
         raise ArgumentError,
-              "cannot remove the second factors of #{inspect(email)}: they are disabled; " <>
+              "cannot reset the sign-in of #{inspect(email)}: they are disabled; " <>
                 "enable them in the console first"
     end
   end

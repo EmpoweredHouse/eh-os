@@ -665,7 +665,7 @@ EHOS records its own writes of licenses as the governance plane's decisions, wit
 `license.receive` when it keeps what the license server sends, `license.release_revocation` when a
 node finds a revocation of the release, `license.end` when it writes the end of a license that
 ended by its time, and `license.second_factor_cover` when a node finds the stored end of the
-required second factor's cover out of date.
+required 2FA's cover out of date.
 
 | Status | `error` | When |
 | --- | --- | --- |
@@ -692,13 +692,13 @@ required second factor's cover out of date.
 | 502 | `license_server` | The license server did not answer, or did not answer as the protocol says. The licenses stay in force |
 | 503 | `upgrade` | An upgrade of EHOS is in progress |
 
-## The second factor that EHOS requires of everyone
+## Two-factor authentication (2FA) that EHOS requires of everyone
 
-An administrator of EHOS can require a second factor of every person from a day. Before that day,
-EHOS mails each person who has no second factor, and asks them at each sign-in to add one. From
-that day, a person with no second factor can open only the page that adds one. EHOS also refuses
-the sign-in of their terminal or application, and does not renew its credential. The console's tab **Second factor** of
-the installation does the same, through the same functions. While the Enterprise license is in
+An administrator of EHOS can require 2FA of every person from a day. Before that day, EHOS mails
+each person without 2FA, and asks them at each sign-in to set it up. From that day, a person
+without 2FA can open only the page that sets it up. EHOS also refuses the sign-in of their
+terminal or application, and does not renew its credential. The console's tab **2FA** of the
+installation does the same, through the same functions. While the Enterprise license is in
 force, the requirement applies to every person, with no groups and no exceptions. After the
 license ends, it applies only to the people whose accounts existed then, as
 [After the Enterprise license ends](#after-the-enterprise-license-ends) says.
@@ -731,11 +731,11 @@ The reading:
 }
 ```
 
-- `starts_on` is the first day on which EHOS requires a second factor, or `null` while it requires
-  none. The day starts at 00:00 UTC.
+- `starts_on` is the first day on which EHOS requires 2FA, or `null` while it does not require
+  it. The day starts at 00:00 UTC.
 - `in_force` is `true` from that day, for the people whom the requirement covers.
 - `without_second_factor` is the number of enabled people whom the requirement covers and who have
-  no second factor.
+  no 2FA.
 - `lapsed_on` is the day, in UTC, on which the last Enterprise license that turned on
   `required_second_factor` ended. It is `null` while the requirement covers everyone.
 - `started` is `false` if the Enterprise license ended before the first day. The requirement then
@@ -745,13 +745,15 @@ The reading:
 ### Set the day, move it, or turn the requirement off
 
 - `PUT` sets the first day, or moves it. The day must be today or later, in UTC.
-- The administrator who sets the day must have a second factor. Otherwise the requirement would
+- The administrator who sets the day must have 2FA. Otherwise the requirement would
   stop them too.
 - When the day is set or moves, and the installation sends mail, EHOS mails each enabled person
-  whom the requirement covers and who has no second factor. It mails one time for each day that is
+  whom the requirement covers and who has no 2FA. It mails one time for each day that is
   set. A `PUT` of the same day mails nobody.
-- `DELETE` turns the requirement off. People keep the second factors that they added.
-- While a day is set, a person whom the requirement covers cannot remove their last second factor.
+- `DELETE` turns the requirement off. People keep the passkeys and authenticator apps that they
+  added.
+- While a day is set, a person whom the requirement covers cannot remove their last passkey or
+  authenticator app.
 
 ### What needs an Enterprise license
 
@@ -766,12 +768,13 @@ The Enterprise license ends at its end date, or when the installation learns tha
 A gap before a license that you bought ahead is not an end.
 
 - If the first day had come, the requirement stays in force for each person whose account existed
-  when the license ended. These people still cannot remove their last second factor.
-- A person who joins later is not covered. They can sign in without a second factor, and can add
-  one of their own. `not_covered` counts these people.
+  when the license ended. These people still cannot remove their last passkey or authenticator
+  app.
+- A person who joins later is not covered. They can sign in without 2FA, and can set it up for
+  their own account. `not_covered` counts these people.
 - If the first day had not come, the requirement does not start, and covers nobody.
 - A new Enterprise license that turns on `required_second_factor` covers everyone again. Each person
-  that it adds needs a second factor from 7 days after the day, in UTC, on which it is installed,
+  that it adds needs 2FA from 7 days after the day, in UTC, on which it is installed,
   or from the first day if that is later. EHOS mails them, and asks them at each sign-in until
   then.
 - An administrator can turn the requirement off, or move the day later, with no license. A later
@@ -785,6 +788,6 @@ decision of EHOS itself, with when the license ended and when the new one starte
 | Status | `error` | When |
 | --- | --- | --- |
 | 403 | `missing_capability` | `ehos.second_factor_requirement.manage` is not held at the whole platform |
-| 409 | `no_second_factor` | The administrator who sets the day has no second factor |
+| 409 | `no_second_factor` | The administrator who sets the day has no 2FA |
 | 409 | `enterprise_required` | The license in force does not turn on `required_second_factor`, and the change turns the requirement on or brings the day earlier |
 | 422 | `date_passed` | The day is before today, in UTC, or is not a date |

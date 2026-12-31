@@ -362,19 +362,19 @@ defmodule Ehos.Accounts.PersonNotifier do
     date = Calendar.strftime(day, "%-d %B %Y")
 
     Map.merge(base, %{
-      subject: "Add a second factor by #{date}",
-      preview: "From #{date}, #{installation} asks for one at each sign-in.",
-      label: "Second factor",
-      heading: "Add a second factor by #{date}",
+      subject: "Set up 2FA by #{date}",
+      preview: "From #{date}, #{installation} asks for it at each sign-in.",
+      label: "2FA",
+      heading: "Set up 2FA by #{date}",
       body: [
         {:paragraph,
-         "From #{date}, each person who signs in to #{installation} needs a second factor: a " <>
-           "passkey, or a code from an app on their phone. A stolen password alone then opens " <>
-           "nothing."},
+         "From #{date}, each person who signs in to #{installation} needs two-factor " <>
+           "authentication (2FA): a passkey, or a code from an authenticator app. A stolen " <>
+           "password alone then opens nothing."},
         {:paragraph,
-         "Your account has no second factor yet. Add one on the tab Second factor of your " <>
-           "account. If you have none on that day, EHOS shows you only that page until you add one."},
-        action("Add a second factor", "#{console}#{@second_factor_path}")
+         "Your account has no 2FA yet. Set it up on the tab 2FA of your account. If your " <>
+           "account has no 2FA on that day, EHOS shows you only that page until you set it up."},
+        action("Set up 2FA", "#{console}#{@second_factor_path}")
       ]
     })
   end
@@ -429,7 +429,7 @@ defmodule Ehos.Accounts.PersonNotifier do
     Map.merge(base, %{
       subject: "#{subject} on #{installation}",
       preview: preview(change),
-      label: "Second factor",
+      label: "2FA",
       heading: subject,
       body:
         Enum.map(what_happened(person, change, what), &{:paragraph, &1}) ++
@@ -472,8 +472,8 @@ defmodule Ehos.Accounts.PersonNotifier do
   defp what_happened(_person, _removed, what),
     do: [
       "#{what}. EHOS signed you out everywhere, and your password alone no longer signs you in.",
-      "Set a new password before you sign in again: select the button below. Then add a " <>
-        "second factor again.",
+      "Set a new password before you sign in again: select the button below. Then set up " <>
+        "2FA again.",
       "If you did not ask for it, tell a person who manages people now."
     ]
 
@@ -483,22 +483,23 @@ defmodule Ehos.Accounts.PersonNotifier do
   defp not_you(:added),
     do:
       "If it was not you, tell a person who manages people now. Set a new password. Then " <>
-        "remove the phone that you do not know, on the tab Second factor of your account."
+        "remove the authenticator app that you do not know, on the tab 2FA of your account."
 
   # As for a phone, whoever added it may hold the recovery codes. A passkey alone signs in, so a
   # new password does not shut its holder out: its removal comes before the password.
   defp not_you(:passkey_added),
     do:
       "If it was not you, tell a person who manages people now. Remove the passkey that you do " <>
-        "not know, on the tab Second factor of your account. Then set a new password."
+        "not know, on the tab 2FA of your account. Then set a new password."
 
   defp not_you(_change),
     do: "If it was not you, set a new password now. Then tell a person who manages people."
 
-  defp second_factor_change(:added), do: {"A phone was added", "added a phone to your account"}
+  defp second_factor_change(:added),
+    do: {"An authenticator app was added", "added an authenticator app to your account"}
 
   defp second_factor_change(:removed),
-    do: {"A phone was removed", "removed a phone from your account"}
+    do: {"An authenticator app was removed", "removed an authenticator app from your account"}
 
   defp second_factor_change(:passkey_added),
     do: {"A passkey was added", "added a passkey to your account"}
@@ -511,20 +512,22 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   defp second_factor_change(:removed_by_manager),
     do:
-      {"Your second factors were removed",
-       "A person who manages people removed the second factors of your account"}
+      {"Your 2FA was reset",
+       "A person who manages people reset the two-factor authentication (2FA) of your " <>
+         "account, and removed your passkeys, authenticator apps and recovery codes"}
 
   defp second_factor_change(:removed_on_server),
     do:
       {"Your sign-in was reset",
        "The administrator of the installation reset the sign-in of your account with a command " <>
-         "on the server, and removed its second factors if it had any"}
+         "on the server, and removed its passkeys, authenticator apps and recovery codes if it " <>
+         "had any"}
 
   defp second_factor_change(:count_again),
     do:
       {"You can enter codes again",
-       "A person who manages people let you enter the codes of your second factor again, " <>
-         "after too many wrong codes"}
+       "A person who manages people let you enter the codes of your two-factor " <>
+         "authentication (2FA) again, after too many wrong codes"}
 
   # D-257: whoever holds only the password cannot add a factor and shut the owner out.
   @spec second_factor_link(Person.t(), String.t()) :: Message.t()
@@ -533,20 +536,20 @@ defmodule Ehos.Accounts.PersonNotifier do
     minutes = PersonToken.magic_link_validity_in_minutes()
 
     Map.merge(base, %{
-      subject: "Add a second factor to your account on #{installation}",
+      subject: "Set up 2FA for your account on #{installation}",
       preview: "It works once, within #{minutes} minutes.",
-      label: "Second factor",
-      heading: "Add a second factor",
+      label: "2FA",
+      heading: "Set up 2FA",
       body: [
         {:paragraph,
-         "Someone signed in to #{installation} as #{person.email} and asked to add a second " <>
-           "factor. If it was you, open the link below in the browser where you asked for it. " <>
-           "It works only there."},
-        action("Add a second factor", url),
+         "Someone signed in to #{installation} as #{person.email} and asked to set up " <>
+           "two-factor authentication (2FA). If it was you, open the link below in the browser " <>
+           "where you asked for it. It works only there."},
+        action("Set up 2FA", url),
         {:notice,
          [
            "This link works once, within #{minutes} minutes. It changes nothing until you " <>
-             "add the factor on the page it opens.",
+             "add a passkey or an authenticator app on the page it opens.",
            "If you did not ask for it, do not open it, and change your password: someone " <>
              "else may know it."
          ]}
@@ -849,7 +852,7 @@ defmodule Ehos.Accounts.PersonNotifier do
          "If it was you, wait. Then enter the code that your app shows, or a recovery code."},
         {:paragraph,
          "If it was not you, someone may know your password or read your mail. Set a new " <>
-           "password now. Your second factor still keeps them out."},
+           "password now. Your two-factor authentication (2FA) still keeps them out."},
         reset_link(console)
       ]
     })

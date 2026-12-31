@@ -1900,9 +1900,9 @@ defmodule Ehos.Accounts do
 
   defp log_unread_phones(%{unread: unread, phones: phones}) do
     Logger.error(
-      "The key of second factors does not read #{unread} of the #{phones} phones in the " <>
-        "database. EHOS accepts no code from those phones until it runs with their key again: " <>
-        "see \"Back up the key of second factors\" in docs/INSTALLING.md."
+      "The 2FA key does not read #{unread} of the #{phones} authenticator apps in " <>
+        "the database. EHOS accepts no code from those apps until it runs with their key again: " <>
+        "see \"Back up the 2FA key\" in docs/INSTALLING.md."
     )
   end
 

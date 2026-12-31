@@ -333,14 +333,14 @@ defmodule Ehos.Licensing.Node do
   rescue
     exception ->
       Logger.warning(
-        "The renewal of the required second factor could not be mailed: #{inspect(exception.__struct__)}"
+        "The renewal of the required 2FA could not be mailed: #{inspect(exception.__struct__)}"
       )
 
       :ok
   catch
     # As when the process that sends the mail is not running; its reason can carry arguments.
     :exit, _reason ->
-      Logger.warning("The renewal of the required second factor could not be mailed: exit")
+      Logger.warning("The renewal of the required 2FA could not be mailed: exit")
       :ok
   end
 
@@ -523,7 +523,7 @@ defmodule Ehos.Licensing.Node do
   rescue
     exception ->
       Logger.warning(
-        "The cover of the required second factor could not be written: #{inspect(exception.__struct__)}"
+        "The cover of the required 2FA could not be written: #{inspect(exception.__struct__)}"
       )
 
       :ok

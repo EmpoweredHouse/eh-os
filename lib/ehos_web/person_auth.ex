@@ -112,7 +112,7 @@ defmodule EhosWeb.PersonAuth do
         "On #{Calendar.strftime(at, "%d %B %Y at %H:%M")} UTC, #{second_factor_change(change)}."
       end)
 
-    "The second factors of your account changed since you last signed in. #{changes} " <>
+    "The two-factor authentication (2FA) of your account changed since you last signed in. #{changes} " <>
       what_to_do(Enum.map(notices, & &1.change))
   end
 
@@ -123,7 +123,7 @@ defmodule EhosWeb.PersonAuth do
     cond do
       :passkey_added in changes ->
         "If it was not you, tell a person who manages people now. Remove the passkey that you " <>
-          "do not know, on the tab Second factor of your account. Then set a new password."
+          "do not know, on the tab 2FA of your account. Then set a new password."
 
       Enum.any?(changes, &(&1 in Accounts.own_second_factor_changes())) ->
         "If it was not you, set a new password now, and tell a person who manages people."
@@ -133,8 +133,8 @@ defmodule EhosWeb.PersonAuth do
     end
   end
 
-  defp second_factor_change(:added), do: "someone signed in as you added a phone"
-  defp second_factor_change(:removed), do: "someone signed in as you removed a phone"
+  defp second_factor_change(:added), do: "someone signed in as you added an authenticator app"
+  defp second_factor_change(:removed), do: "someone signed in as you removed an authenticator app"
   defp second_factor_change(:passkey_added), do: "someone signed in as you added a passkey"
   defp second_factor_change(:passkey_removed), do: "someone signed in as you removed a passkey"
 
@@ -142,7 +142,7 @@ defmodule EhosWeb.PersonAuth do
     do: "someone signed in as you made new recovery codes"
 
   defp second_factor_change(:removed_by_manager),
-    do: "a person who manages people removed your second factors"
+    do: "a person who manages people reset your 2FA"
 
   defp second_factor_change(:count_again),
     do: "a person who manages people started your count of wrong codes again"
@@ -150,7 +150,7 @@ defmodule EhosWeb.PersonAuth do
   defp second_factor_change(:removed_on_server),
     do:
       "the installation administrator reset your sign-in on the server, and removed your " <>
-        "second factors if you had any"
+        "passkeys, authenticator apps and recovery codes if you had any"
 
   # #2823: the password changed, or the person was disabled, while they signed in. Nothing started,
   # and the session the browser held stays as it was.
@@ -167,12 +167,12 @@ defmodule EhosWeb.PersonAuth do
 
   defp not_started_message(:new_password_required),
     do:
-      "EHOS did not sign you in. The second factors of your account were removed. Set a new " <>
+      "EHOS did not sign you in. Someone reset the sign-in of your account. Set a new " <>
         "password first."
 
   defp not_started_message(:second_factor_required),
     do:
-      "EHOS did not sign you in. Your account has a second factor. Sign in again, and enter your code."
+      "EHOS did not sign you in. Your account has two-factor authentication (2FA). Sign in again, and enter your code."
 
   # D-163: a log-in that lands on the home page marks the session, so that the home page takes a
   # person who may not open the console on to an application: the one an invitation was made for,
@@ -836,7 +836,7 @@ defmodule EhosWeb.PersonAuth do
   @doc "What a page says to a person whom the requirement of a second factor sends to add one."
   @spec second_factor_due_message() :: String.t()
   def second_factor_due_message,
-    do: "EHOS requires a second factor of everyone now. Add one to go on."
+    do: "EHOS requires two-factor authentication (2FA) of everyone now. Set it up to go on."
 
   # D-214: a console page asked for supersedes an assistant's consent still asked, as a sign-in begun
   # at the authorization endpoint does, and a path longer than a client's request is not kept: the

@@ -623,7 +623,9 @@ defmodule EhosWeb.SecondFactorPathsTest do
 
       assert redirected_to(conn) == ~p"/people/log-in"
       refute get_session(conn, :person_token)
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Your account has a second factor"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~
+               "Your account has two-factor authentication (2FA)"
     end
   end
 
