@@ -59,5 +59,5 @@ Do this test before each change to the guide that a reader can see, and on macOS
 5. Ask the reader to run `ehosctl local down`, and check that `docker ps --all` shows no container
    whose name starts with `k3d-ehos-local-`.
 
-The test passes when the reader sees the application at its address with the help of the guide
-only.
+The test passes when the checks of steps 4 and 5 pass, and the reader needed only the guide for
+them.

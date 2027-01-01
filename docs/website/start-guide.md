@@ -220,11 +220,15 @@ Give `--installation local` to every `ehosctl` command of this stage that acts o
 those that you give me. Without it, `ehosctl` can act on a real installation that this computer is
 signed in to. The commands `ehosctl local …` need no such option.
 
-1. Check the ports 443 and 5111. They are fixed, so here you cannot take other ones. If the
-   containers `k3d-ehos-local-…` hold them, a local EHOS runs already. Ask me if it is mine, from an
-   earlier session, before you go on with it: `up` then adds nothing. If something else uses them, or if `docker ps` shows the container
-   `k3d-ehos-server-0`, stop and ask me what to do. A cluster that you did not make can hold
-   someone's work: never stop it or delete it.
+1. Run `docker ps --all`. It also shows the containers of a stopped cluster, which hold no port.
+   - If it shows containers `k3d-ehos-local-…`, running or stopped, a local EHOS is on this
+     computer already. Ask me if it is mine, from an earlier session, before you go on with it.
+     `up` then adds nothing, and it can start that cluster or finish a change of it.
+   - If it shows the container `k3d-ehos-server-0`, running or stopped, stop and ask me what to do.
+   - Check the ports 443 and 5111. They are fixed, so here you cannot take other ones. If a program
+     that is not a local EHOS of mine uses them, stop and ask me what to do.
+
+   A cluster that you did not make can hold someone's work: never stop it or delete it.
 2. Tell me what `ehosctl local up` adds to my computer, and get my yes for this list:
    - the tools k3d, Helm and kubectl, which mise installs;
    - the images of k3s, and of the load balancer, the tools and the registry of k3d, in Docker;
@@ -240,7 +244,8 @@ signed in to. The commands `ehosctl local …` need no such option.
    tools and the images.
 3. After my yes, run `ehosctl local up --yes --email <my email>`. The first start takes some
    minutes. With `--yes`, `up` prints no sign-in link. If a change of the local EHOS stopped
-   halfway, `up --yes` also finishes it, without a question.
+   halfway, `up --yes` also finishes it. Run it over an existing local EHOS only after my yes in
+   step 1.
 4. Give me `ehosctl local invite <my email>`. I run it in a terminal that you have no tool to read
    or see. Never run `invite` yourself, and never read its output. It prints a link that
    signs me in one time, within 15 minutes. Tell me before that the browser warns about the
