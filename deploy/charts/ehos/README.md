@@ -649,7 +649,7 @@ kubectl -n ehos-system delete secret ehos-governance-db-runtime
 
 Under another release name, `helm template` shows the names. To install under another release
 name after an uninstall, delete the kept classes first, `kubectl delete priorityclass
-ehos-platform ehos-production ehos-ephemeral` for the release `ehos`, or helm refuses them as
+ehos-platform ehos-platform-waits ehos-production ehos-ephemeral` for the release `ehos`, or helm refuses them as
 another release's. Skip the secret if `runtimeRoleSecret`
 names your own: a new database then gets that secret's password. The volume and CloudNativePG's
 secrets belong to the `Cluster` and go with it. The disk under the volume goes too unless its

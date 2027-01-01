@@ -1,7 +1,9 @@
 defmodule Ehos.Cluster.PriorityTest do
-  # D-143 (#1039) on the local cluster: every pod EHOS's chart runs as `ehos-platform`, above every
-  # workload, so the scheduler places it first when the node runs short, and every database it
-  # keeps names it. A workload's own class is held in test/cluster/rollout_test.exs.
+  # D-143 (#1039) on the local cluster: every pod EHOS's chart runs comes above every workload, so
+  # the scheduler places it first when the node runs short. A pod made in a rolling update, beside
+  # the pod it replaces, names `ehos-platform-waits`, just below, which evicts no workload's pod to
+  # start; every other pod, and every database it keeps, `ehos-platform` (D-271, #3081). A
+  # workload's own class is held in test/cluster/rollout_test.exs.
   #
   # Async: the only pods the other async tests start in ehos-system are Ehos.ClusterCase.probe/6's,
   # with no class, which this test leaves out by the name probe/6 gives them. Their labels are the
@@ -12,7 +14,7 @@ defmodule Ehos.Cluster.PriorityTest do
 
   # A database's instances take the class at their next restart, which CloudNativePG does not make
   # for it, and CI's cluster is upgraded from the last release: its Cluster is held instead.
-  test "every pod of EHOS's runs as ehos-platform, and every database it keeps names it" do
+  test "a rolling pod of EHOS's waits for room, every other pod and database runs as ehos-platform" do
     for {ns, name} <- [
           {namespace(), "ehos-governance-db"},
           {"ehos-data", "shared"},
@@ -49,9 +51,46 @@ defmodule Ehos.Cluster.PriorityTest do
 
     assert running != [], "#{ns} runs no pod"
 
+    assert kubectl!([
+             "get",
+             "priorityclass",
+             "ehos-platform-waits",
+             "-o",
+             "jsonpath={.value} {.preemptionPolicy}"
+           ])
+           |> String.split("\n", trim: true)
+           |> List.last() == "999999 Never"
+
+    rolling = rolling_deployments(ns)
+
     for pod <- running do
+      expected =
+        if deployment(pod) in rolling,
+          do: {"ehos-platform-waits", 999_999},
+          else: {"ehos-platform", 1_000_000}
+
       assert {pod["metadata"]["name"], pod["spec"]["priorityClassName"], pod["spec"]["priority"]} ==
-               {pod["metadata"]["name"], "ehos-platform", 1_000_000}
+               Tuple.insert_at(expected, 0, pod["metadata"]["name"])
+    end
+  end
+
+  # The names of the Deployments in `ns` that roll their pods.
+  defp rolling_deployments(ns) do
+    output = kubectl_stdout!(["-n", ns, "get", "deployments", "-o", "json"])
+
+    for item <- Jason.decode!(output)["items"],
+        get_in(item, ["spec", "strategy", "type"]) != "Recreate",
+        do: item["metadata"]["name"]
+  end
+
+  # The Deployment a pod's ReplicaSet belongs to: the ReplicaSet's name without its hash.
+  defp deployment(pod) do
+    case pod["metadata"]["ownerReferences"] do
+      [%{"kind" => "ReplicaSet", "name" => name} | _] ->
+        String.replace_suffix(name, "-" <> pod["metadata"]["labels"]["pod-template-hash"], "")
+
+      _other ->
+        nil
     end
   end
 

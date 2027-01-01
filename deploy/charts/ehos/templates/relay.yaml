@@ -37,6 +37,7 @@ metadata:
     app.kubernetes.io/component: relay
 spec:
   replicas: {{ int $gatewaySettings.replicas }}
+  {{- include "ehos.rollingUpdate" (int $gatewaySettings.replicas) | nindent 2 }}
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "relay") | nindent 6 }}
@@ -49,7 +50,7 @@ spec:
       # No access to the cluster's API (D-194).
       automountServiceAccountToken: false
       enableServiceLinks: false
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform-waits") }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

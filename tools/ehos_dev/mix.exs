@@ -92,7 +92,10 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.30.0`, whose runner gives a program it starts
+  # by the commit of its tag, `ehos_platform-v0.32.0`, whose `K3d.start/2` stops the cluster's own load
+  # balancer or registry when it holds the address k3d fixed for the node, and refuses, naming it,
+  # when another container holds it (#3040), whose `Install.server/1` installs `local` for
+  # `ehosctl local` (D-268, #3003), which eh-os does not call, whose runner gives a program it starts
   # `GHCR_TOKEN`, `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET` only when the caller passes them
   # (ehos-tools#1829, ehos-tools#1834; the server check passes `GHCR_TOKEN` to ehosctl), whose
   # cert-manager limit is 304Mi, 130% of its peak with 1000 certificates issued again at once
@@ -141,10 +144,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.30.0",
+        {:ehos_platform, "~> 0.32.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "b0fe895a78f38171a491faed22b2fc6c78563b32"}
+         ref: "836d24d1124172a254c7b53c72d2f95e978cdcb5"}
     end
   end
 

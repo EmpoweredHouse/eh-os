@@ -325,6 +325,7 @@ metadata:
     app.kubernetes.io/component: gateway
 spec:
   replicas: {{ int $gatewaySettings.replicas }}
+  {{- include "ehos.rollingUpdate" (int $gatewaySettings.replicas) | nindent 2 }}
   selector:
     matchLabels:
       {{- $gateway | nindent 6 }}
@@ -337,7 +338,7 @@ spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false
       enableServiceLinks: false
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform-waits") }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

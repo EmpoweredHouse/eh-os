@@ -8,7 +8,8 @@ with requests of their own, so no pod of EHOS's evicts one it depends on
 (EmpoweredHouse/ehos-tools#500, EmpoweredHouse/ehos-tools#576). An installation made with an
 ehosctl before 0.29.0 runs those controllers so only once ehosctl 0.29.0 or later upgrades it to
 another EHOS, or installs the version it runs again (`ehosctl install --installation <name>
---version <that version>`).
+--version <that version>`). Since D-271 (#3081), a pod the chart makes in a rolling update names
+the last class, which evicts nothing and waits for room instead.
 */ -}}
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
@@ -54,3 +55,26 @@ value: -1000
 globalDefault: false
 preemptionPolicy: Never
 description: An ephemeral environment's workloads, which give way to the rest and evict nothing (D-143).
+---
+{{- /*
+D-271 (#3081): every pod the chart makes in a rolling update, beside the pod it replaces, just
+below the class above, and above every workload. The scheduler still places it before any
+workload, but evicts nothing for it: on a full server the new pod waits for room while its old pod
+serves, rather than stop an application. A pod made only once its old one is gone (a database's,
+OpenBao's, a log store's, NATS's, a log collector's) needs no more room than it held, and keeps the
+class above to take that room back. It comes before a rolling pod that waits, and evicts a workload
+that took the room meanwhile.
+*/}}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "ehos.priorityClass" (dict "context" . "for" "platform-waits") }}
+  annotations:
+    # As the classes above, though no kept object names it: a release's pods name it until the end.
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+value: 999999
+globalDefault: false
+preemptionPolicy: Never
+description: EHOS's pods in a rolling update, before any application, waiting for room rather than evicting one (D-271).

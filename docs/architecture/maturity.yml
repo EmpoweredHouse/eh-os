@@ -48,7 +48,7 @@ concepts:
     title: Installation and upgrade
     badge: built
     interim: true
-    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-148, D-199, D-208, D-224, D-241, D-243, D-268]
+    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-148, D-199, D-208, D-224, D-241, D-243, D-268, D-271]
     stages: [10, 13]
   ehosctl-planes:
     area: platform
@@ -259,7 +259,7 @@ concepts:
     title: Environments, and taking one down
     badge: built
     interim: true
-    records: [D-55, D-57, D-58, D-100, D-101, D-133, D-143, D-155, D-172, D-174]
+    records: [D-55, D-57, D-58, D-100, D-101, D-133, D-143, D-155, D-172, D-174, D-271]
     stages: [5]
     pulls: [477, 484, 1022, 1044, 1063]
     gaps: [G-22]
