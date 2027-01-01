@@ -59,7 +59,8 @@ These rules win over each page that you read.
   Say who can see it and what it costs.
 - **Secrets stay out of this chat.** Never ask for a password, a token or a key here. A step can
   need or print a password, a token, a key or a sign-in link. Then give me the command, and I run it
-  in my own terminal. The development sign-in of stage 5 is the one exception: it works only on this
+  in a terminal that you have no tool to read or see: not a pane of this app, and not a window that
+  you take pictures of. Tell me never to paste its output here. The development sign-in of stage 5 is the one exception: it works only on this
   computer.
 - **Leave my other work alone.** If a port is in use, take a free one. Stop only what you started.
 - **Show proof.** A stage is done when you saw its "Done when" yourself. If a command fails, read
@@ -220,26 +221,28 @@ those that you give me. Without it, `ehosctl` can act on a real installation tha
 signed in to. The commands `ehosctl local …` need no such option.
 
 1. Check the ports 443 and 5111. They are fixed, so here you cannot take other ones. If the
-   containers `k3d-ehos-local-…` hold them, they are the local EHOS of an earlier session: go on
-   with it. If something else uses them, or if `docker ps` shows the container
+   containers `k3d-ehos-local-…` hold them, a local EHOS runs already. Ask me if it is mine, from an
+   earlier session, before you go on with it: `up` then adds nothing. If something else uses them, or if `docker ps` shows the container
    `k3d-ehos-server-0`, stop and ask me what to do. A cluster that you did not make can hold
    someone's work: never stop it or delete it.
 2. Tell me what `ehosctl local up` adds to my computer, and get my yes for this list:
    - the tools k3d, Helm and kubectl, which mise installs;
-   - the images of k3s, of its load balancer and of its registry, in Docker;
+   - the images of k3s, and of the load balancer, the tools and the registry of k3d, in Docker;
    - a cluster in Docker, on the ports 443 and 5111 of this computer alone;
    - the Kubernetes API of the cluster, on a port that k3d chooses, on this computer alone;
    - a Docker network with the addresses `10.249.0.0/24`;
-   - the folder `~/.ehos/local`, with the key to the cluster;
+   - the folder `~/.ehos/local`, with the key to the cluster. Every program of my account, you too,
+     can then administer the cluster and EHOS with it;
    - an installation `local` in the settings of `ehosctl`.
 
-   EHOS uses about 5 GB of memory and 20 GB of disk. `ehosctl local down` removes the cluster
-   later, and leaves the tools and the images.
+   EHOS uses about 5 GB of memory and 20 GB of disk. A local EHOS is for trials: real data belongs
+   on a server. `ehosctl local down` deletes the cluster with EHOS and all its data, and leaves the
+   tools and the images.
 3. After my yes, run `ehosctl local up --yes --email <my email>`. The first start takes some
    minutes. With `--yes`, `up` prints no sign-in link. If a change of the local EHOS stopped
-   halfway, `up --yes` also finishes it with the release that it had.
-4. Give me `ehosctl local invite <my email>`. I run it in a terminal window outside this app, which
-   you cannot read. Never run `invite` yourself, and never read its output. It prints a link that
+   halfway, `up --yes` also finishes it, without a question.
+4. Give me `ehosctl local invite <my email>`. I run it in a terminal that you have no tool to read
+   or see. Never run `invite` yourself, and never read its output. It prints a link that
    signs me in one time, within 15 minutes. Tell me before that the browser warns about the
    certificate, because this EHOS made its own. I add an exception for this site only. Then I open
    the link, and within 10 minutes I set a password on the **Profile** page of my account. If the
@@ -270,7 +273,7 @@ If the deployment fails, read `ehosctl logs <app> --env <environment> --installa
 you change anything. The environment expires after 1 day, with its data. Tell me, and tell me that
 `ehosctl env extend` keeps it longer. If a command of `ehosctl local` fails, read what it printed
 under `What to do:`, then `packages/ehosctl/docs/commands/local.md` in `ehos-tools`. Ask me before
-a command from `What to do:` removes a sign-in, or stops or deletes a cluster. This
+a command from `What to do:` changes, stops or removes anything that this stage did not add. This
 stage needs no token for `ghcr.io`: if a page asks for one, ask me. If your own browser refuses the
 certificate, do not go around it: ask me.
 

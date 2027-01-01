@@ -208,9 +208,9 @@ What runs today departs from this in places:
 - `ehosctl local` makes the local cluster for a person, from a released EHOS and with no checkout
   of eh-os, from `ehosctl` 0.79.0
   ([its page](https://github.com/EmpoweredHouse/ehos-tools/blob/v0.79.0/packages/ehosctl/docs/commands/local.md)).
-  Its ports, the Kubernetes API's too, are kept to the computer, and on Linux it refuses a Docker
+  It keeps its ports to the computer, the Kubernetes API's too. On Linux, it refuses a Docker
   Engine older than 28. The developers of EHOS make their cluster with a command that needs a
-  checkout of eh-os, by the same code, so its ports are kept to the computer too
+  checkout of eh-os. That command uses the same code, so it keeps the ports to the computer too
   ([#3002](https://github.com/EmpoweredHouse/eh-os/issues/3002)).
   A developers' cluster made before keeps its Kubernetes API on every address until it is made
   again, and the command warns about it each time. On Linux with a Docker Engine older than 28,
