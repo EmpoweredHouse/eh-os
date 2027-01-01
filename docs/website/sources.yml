@@ -330,10 +330,10 @@ pages:
       - says: "What EHOS is, and the words contract, process owner, ehosctl and installation"
         source: docs/architecture/glossary.md
         concepts: []
-      - says: "The local EHOS: `ehosctl local`, its ports 443 and 5111, the installation local, and the sign-in link in a terminal of the person's own"
-        source: docs/ehosctl.md
-        concepts: []
-        note: "Each command is described in packages/ehosctl/docs/commands/local.md of ehos-tools."
+      - says: "The local EHOS: `ehosctl local` makes it from a released EHOS, with its ports kept to the computer"
+        source: docs/architecture/platform/installation-and-upgrade.md
+        concepts: [installation-and-upgrade, ehosctl-planes]
+        note: "The ports 443 and 5111, the installation local and the sign-in link at a terminal are in packages/ehosctl/docs/commands/local.md of ehos-tools, at v0.79.0."
       - says: "The migration and the sample data get no secret"
         source: docs/secrets-api.md
         concepts: [secrets]
