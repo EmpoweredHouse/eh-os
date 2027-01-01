@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: The Overview of the installation in the console links the list of EHOS releases, so a person can see if a newer EHOS exists.
+time: 2026-12-31T18:41:54.152196+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3070
