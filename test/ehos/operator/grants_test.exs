@@ -564,6 +564,37 @@ defmodule Ehos.Operator.GrantsTest do
                  )
       end
     end
+
+    # #3085: on a busy node the first connection (TLS, SCRAM) can take seconds. DBConnection's
+    # queue drops a request still waiting at its second poll, about 4 s by default, though the
+    # connection would come: the Job's first query waits for it, up to the call's own timeout.
+    test "its first query waits for a first connection slower than DBConnection's queue" do
+      config =
+        Ehos.Repo.config()
+        |> Keyword.take([:hostname, :port, :database, :username, :password])
+
+      env = %{
+        "PGHOST" => config[:hostname],
+        "PGPORT" => Integer.to_string(config[:port] || 5432),
+        "PGDATABASE" => config[:database],
+        "PGUSER" => config[:username],
+        "PGPASSWORD" => config[:password] || "",
+        "PGSSLROOTCERT" => "/nonexistent/ca.crt"
+      }
+
+      slow = fn options ->
+        Process.sleep(5_000)
+        options
+      end
+
+      {:ok, conn} =
+        env
+        |> Grants.connection()
+        |> Keyword.merge(ssl: false, channel_binding: :disable, configure: slow)
+        |> Postgrex.start_link()
+
+      assert {:ok, :ok} = Postgrex.transaction(conn, fn _conn -> :ok end)
+    end
   end
 
   # One connection with the Job's options, as Postgrex's pool opens it, with the impostor trusted

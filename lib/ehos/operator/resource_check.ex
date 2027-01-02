@@ -937,6 +937,9 @@ defmodule Ehos.Operator.ResourceCheck do
       timeout: 30_000,
       pool_size: 1,
       backoff_type: :stop,
+      # #3085: the first query waits for the first connection, as the grants Job's does.
+      queue_target: 30_000,
+      queue_interval: 30_000,
       # A server outside the installation runs with its provider's settings.
       parameters: [application_name: "ehos-resource-check", statement_timeout: "20000"]
     ]

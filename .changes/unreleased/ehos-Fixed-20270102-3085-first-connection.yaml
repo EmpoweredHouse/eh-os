@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The grants Job and the resource check Job of a resource binding no longer fail when the server is busy and their first connection to the database is slow. Before, such a Job could fail once after an upgrade and complete only when it ran again. Now its first query waits for the connection, for up to 30 seconds.
+time: 2027-01-02T10:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3085

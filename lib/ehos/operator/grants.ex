@@ -75,7 +75,8 @@ defmodule Ehos.Operator.Grants do
   @doc """
   Postgrex's options from libpq's variables: TLS verified against `PGSSLROOTCERT`, the server's
   name checked, the channel binding from `PGCHANNELBINDING` (`Ehos.ChannelBinding`), `require`
-  when it is not set, and a bounded wait. Raises `ArgumentError`, naming only the variable, for a
+  when it is not set, and a bounded wait, for which the first query waits for the first
+  connection. Raises `ArgumentError`, naming only the variable, for a
   channel binding that is not `require`, `prefer` or `disable`.
   """
   @spec connection(%{String.t() => String.t()}) :: keyword()
@@ -94,7 +95,11 @@ defmodule Ehos.Operator.Grants do
       connect_timeout: 10_000,
       timeout: 30_000,
       pool_size: 1,
-      backoff_type: :stop
+      backoff_type: :stop,
+      # #3085: the first query waits for the first connection, slow on a busy node. DBConnection
+      # drops a request only after two queue intervals, so at the call's timeout that bounds it.
+      queue_target: 30_000,
+      queue_interval: 30_000
     ]
   end
 

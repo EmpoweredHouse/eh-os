@@ -624,6 +624,33 @@ defmodule Ehos.Operator.ResourceCheckTest do
     assert ResourceCheck.connection(env, :plain)[:connect_timeout] == 10_000
   end
 
+  # #3085: as the grants Job's, the check's first query waits for a first connection that is
+  # slower than DBConnection's queue drops a request at by default, about 4 s.
+  test "its first query waits for a first connection slower than DBConnection's queue" do
+    config = Keyword.take(Ehos.Repo.config(), [:hostname, :port, :database, :username, :password])
+
+    env = %{
+      "PGHOST" => config[:hostname],
+      "PGPORT" => Integer.to_string(config[:port] || 5432),
+      "PGDATABASE" => config[:database],
+      "PGUSER" => config[:username],
+      "PGPASSWORD" => config[:password] || ""
+    }
+
+    slow = fn options ->
+      Process.sleep(5_000)
+      options
+    end
+
+    {:ok, conn} =
+      env
+      |> ResourceCheck.connection(:plain)
+      |> Keyword.put(:configure, slow)
+      |> Postgrex.start_link()
+
+    assert {:ok, :ok} = Postgrex.transaction(conn, fn _conn -> :ok end)
+  end
+
   # D-240: the entry's value reaches Postgrex; the probe without TLS has no channel to bind, and
   # must still see a server that asks for a password in clear.
   @tag :tmp_dir
