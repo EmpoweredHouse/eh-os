@@ -534,7 +534,7 @@ checks the workflows (`actionlint`, `zizmor`).
   has none ([From a step to `main`](#from-a-step-to-main)); the description follows the template
   every EHOS repository shares, from the problem in plain words to the review, with this
   repository's Changelog and Traceability sections. The `ehos-dev:pull-request` skill writes it;
-  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.22.2/plugins/ehos-dev/skills/pull-request/references/description.md)
+  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.22.4/plugins/ehos-dev/skills/pull-request/references/description.md)
   say how each section is written.
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main...HEAD` run in parallel, one for correctness and one for security and performance,
@@ -547,7 +547,8 @@ checks the workflows (`actionlint`, `zizmor`).
   though no hook checks them.
 - A pull request gets **at most two rounds** of those reviews: one of the change, and one of the
   commits that fix what the first found. What the second round finds beyond a defect in those
-  fixes is filed as a follow-up, not fixed in a third round.
+  fixes is filed as a follow-up, not fixed in a third round. A security defect that only this
+  change has is fixed all the same.
 - A finding is settled by its weight. One in the change's own code, or one that breaks a decision
   or a requirement, is fixed in the pull request. One that is real but outside the change, or of
   low weight (it needs a crafted request, gains nobody anything, and at worst ends in an error or a
@@ -555,7 +556,10 @@ checks the workflows (`actionlint`, `zizmor`).
   template, labelled `follow-up`, under the milestone of the work whose review found it, naming that
   pull request, and follow-ups are taken up together, by priority. A finding that may be a security
   one is never filed as an issue, nor named in the pull request: it goes through
-  [the private vulnerability report](SECURITY.md), and the author tells the maintainer.
+  [the private vulnerability report](SECURITY.md), and the author tells the maintainer. A defect
+  that only an unmerged change had, and that is not on `main`, in a release or in the code it was
+  copied from, is fixed in that change, and its pull request can name it once the fix is pushed. In
+  doubt, it is kept private.
 - Before starting work a review asked for, look for an open pull request or issue about the same
   fault or the same code. Work that touches what an open pull request touches starts from that
   branch, or waits for it to be merged, never from `main` beside it.

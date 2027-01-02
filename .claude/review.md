@@ -99,8 +99,8 @@ the change does that the unit tests cannot see.
 A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the work
 whose review found it (a stage's, or a follow-ups milestone's), naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
 
-A finding that may be a security one is never an issue, and the pull request does not name it: it
-goes through the private vulnerability report, as `SECURITY.md` says, and the session tells the user.
+A skipped finding that may be a security one is never an issue, and the pull request does not name
+it: it goes through the private vulnerability report, as `SECURITY.md` says, and the session tells the user.
 
 ## The pull request
 
