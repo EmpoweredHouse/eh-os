@@ -12,6 +12,7 @@ defmodule Ehos.Operator.GrantsTest do
 
   doctest Grants
   doctest Ehos.Operator.JobEnvironment
+  doctest Ehos.Operator.JobConnection
 
   setup :verify_on_exit!
 
@@ -566,7 +567,7 @@ defmodule Ehos.Operator.GrantsTest do
     end
 
     # #3085: on a busy node the first connection (TLS, SCRAM) can take seconds. DBConnection's
-    # queue drops a request still waiting at its second poll, about 4 s by default, though the
+    # queue drops a request still waiting at its third poll, 6 s by default, though the
     # connection would come: the Job's first query waits for it, up to the call's own timeout.
     test "its first query waits for a first connection slower than DBConnection's queue" do
       config =
@@ -583,7 +584,7 @@ defmodule Ehos.Operator.GrantsTest do
       }
 
       slow = fn options ->
-        Process.sleep(5_000)
+        Process.sleep(7_000)
         options
       end
 
@@ -593,7 +594,10 @@ defmodule Ehos.Operator.GrantsTest do
         |> Keyword.merge(ssl: false, channel_binding: :disable, configure: slow)
         |> Postgrex.start_link()
 
-      assert {:ok, :ok} = Postgrex.transaction(conn, fn _conn -> :ok end)
+      assert {:ok, :ok} =
+               Postgrex.transaction(conn, fn _conn -> :ok end,
+                 timeout: Ehos.Operator.JobConnection.call_timeout()
+               )
     end
   end
 

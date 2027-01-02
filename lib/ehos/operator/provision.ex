@@ -64,7 +64,7 @@ defmodule Ehos.Operator.Provision do
   `Ehos.Operator.JobEnvironment`.
   """
 
-  alias Ehos.Operator.{Binding, JobEnvironment, ProvisionJob, ResourceCheck}
+  alias Ehos.Operator.{Binding, JobConnection, JobEnvironment, ProvisionJob, ResourceCheck}
 
   @marker "ehos-provision "
   # D-170: written after a role's comment, which only a role with CREATEROLE and ADMIN OPTION on
@@ -187,7 +187,10 @@ defmodule Ehos.Operator.Provision do
 
     with :ok <- reached(options),
          {:ok, conn} <- Postgrex.start_link(options),
-         {:ok, result} <- Postgrex.transaction(conn, &transaction.(&1, request)) do
+         {:ok, result} <-
+           Postgrex.transaction(conn, &transaction.(&1, request),
+             timeout: JobConnection.call_timeout()
+           ) do
       result
     else
       # A refusal, or what the transaction rolled back with.

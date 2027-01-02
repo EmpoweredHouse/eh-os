@@ -35,6 +35,7 @@ defmodule Ehos.Operator.Grants do
   """
 
   alias Ehos.Operator.Binding
+  alias Ehos.Operator.JobConnection
   alias Ehos.Operator.JobEnvironment
 
   # Names the binding derives and the definition checks; quoted all the same.
@@ -59,10 +60,14 @@ defmodule Ehos.Operator.Grants do
       )
 
     {:ok, :ok} =
-      Postgrex.transaction(conn, fn conn ->
-        Enum.each(statements, &Postgrex.query!(conn, &1, []))
-        :ok
-      end)
+      Postgrex.transaction(
+        conn,
+        fn conn ->
+          Enum.each(statements, &Postgrex.query!(conn, &1, []))
+          :ok
+        end,
+        timeout: JobConnection.call_timeout()
+      )
 
     IO.puts(
       "Granted #{env["EHOS_RUNTIME_ROLE"]} and the read and write groups their privileges in " <>
@@ -75,8 +80,8 @@ defmodule Ehos.Operator.Grants do
   @doc """
   Postgrex's options from libpq's variables: TLS verified against `PGSSLROOTCERT`, the server's
   name checked, the channel binding from `PGCHANNELBINDING` (`Ehos.ChannelBinding`), `require`
-  when it is not set, and a bounded wait, for which the first query waits for the first
-  connection. Raises `ArgumentError`, naming only the variable, for a
+  when it is not set, and a bounded wait, in which the first query waits for the first
+  connection (`Ehos.Operator.JobConnection`). Raises `ArgumentError`, naming only the variable, for a
   channel binding that is not `require`, `prefer` or `disable`.
   """
   @spec connection(%{String.t() => String.t()}) :: keyword()
@@ -93,14 +98,8 @@ defmodule Ehos.Operator.Grants do
       ssl: [cacertfile: JobEnvironment.fetch!(env, "PGSSLROOTCERT")],
       channel_binding: Ehos.ChannelBinding.from_env!(env, "PGCHANNELBINDING"),
       connect_timeout: 10_000,
-      timeout: 30_000,
-      pool_size: 1,
-      backoff_type: :stop,
-      # #3085: the first query waits for the first connection, slow on a busy node. DBConnection
-      # drops a request only after two queue intervals, so at the call's timeout that bounds it.
-      queue_target: 30_000,
-      queue_interval: 30_000
-    ]
+      timeout: 30_000
+    ] ++ JobConnection.pool()
   end
 
   @doc """

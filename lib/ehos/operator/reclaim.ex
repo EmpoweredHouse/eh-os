@@ -20,6 +20,7 @@ defmodule Ehos.Operator.Reclaim do
   """
 
   alias Ehos.Operator.Grants
+  alias Ehos.Operator.JobConnection
   alias Ehos.Operator.JobEnvironment
 
   # Names the binding derives and the definition checks; quoted all the same.
@@ -39,14 +40,18 @@ defmodule Ehos.Operator.Reclaim do
     schema = JobEnvironment.fetch!(env, "EHOS_SCHEMA")
 
     {:ok, :ok} =
-      Postgrex.transaction(conn, fn conn ->
-        Enum.each(
-          statements(schema, JobEnvironment.fetch!(env, "PGUSER")),
-          &Postgrex.query!(conn, &1, [])
-        )
+      Postgrex.transaction(
+        conn,
+        fn conn ->
+          Enum.each(
+            statements(schema, JobEnvironment.fetch!(env, "PGUSER")),
+            &Postgrex.query!(conn, &1, [])
+          )
 
-        :ok
-      end)
+          :ok
+        end,
+        timeout: JobConnection.call_timeout()
+      )
 
     IO.puts("Dropped the schema #{schema} and everything in it.")
     :ok

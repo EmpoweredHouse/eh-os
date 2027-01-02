@@ -65,6 +65,7 @@ defmodule Ehos.Operator.ResourceCheck do
   """
 
   alias Ehos.Cluster.V1Alpha1.EhosResource
+  alias Ehos.Operator.JobConnection
   alias Ehos.Operator.JobEnvironment
 
   @marker "ehos-resource-check "
@@ -162,14 +163,18 @@ defmodule Ehos.Operator.ResourceCheck do
          {:ok, conn} <-
            Postgrex.start_link(Keyword.put(connection(env, ca), :channel_binding, binding)) do
       {:ok, result} =
-        Postgrex.transaction(conn, fn conn ->
-          checked(
-            fn sql, params -> Postgrex.query!(conn, sql, params).rows end,
-            listed_version(env),
-            administrator(env),
-            lines
-          )
-        end)
+        Postgrex.transaction(
+          conn,
+          fn conn ->
+            checked(
+              fn sql, params -> Postgrex.query!(conn, sql, params).rows end,
+              listed_version(env),
+              administrator(env),
+              lines
+            )
+          end,
+          timeout: JobConnection.call_timeout()
+        )
 
       Map.put(result, "checkedWith", signed_in_with(env, ca))
     else
@@ -935,14 +940,9 @@ defmodule Ehos.Operator.ResourceCheck do
       channel_binding: channel_binding(env, tls),
       connect_timeout: 10_000,
       timeout: 30_000,
-      pool_size: 1,
-      backoff_type: :stop,
-      # #3085: the first query waits for the first connection, as the grants Job's does.
-      queue_target: 30_000,
-      queue_interval: 30_000,
       # A server outside the installation runs with its provider's settings.
       parameters: [application_name: "ehos-resource-check", statement_timeout: "20000"]
-    ]
+    ] ++ JobConnection.pool()
   end
 
   # Postgrex adds verify_peer and the host name check to the CA's certificates, as it does to a CA
